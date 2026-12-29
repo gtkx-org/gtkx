@@ -50,10 +50,11 @@ type AccessorOwner = {
     shadowedNames: Set<string>;
 };
 
+const NON_NULLABLE_KINDS: Set<string> = new Set(["primitive", "enum"]);
+const CONTAINER_KINDS: ReadonlySet<string> = new Set(["carray", "list", "hashtable"]);
+
 const getUnderlyingType = (context: LibraryContext, property: GirProperty): GirType | undefined =>
     property.type === undefined ? undefined : underlyingType(context.library, property.type);
-
-const NON_NULLABLE_KINDS: Set<string> = new Set(["primitive", "enum"]);
 
 const isNullablePropertyType = (context: LibraryContext, type: TypeId | undefined): boolean => {
     if (type === undefined) {
@@ -79,6 +80,7 @@ const isNullableProperty = (context: LibraryContext, property: GirProperty): boo
 const findGetterProperty = (context: LibraryContext, method: GirFunction): GirProperty | undefined => {
     const { type } = method.returnValue;
     const owner = method.instance?.type === undefined ? undefined : context.library.typeFor(method.instance.type);
+
     const canReturnNull =
         isNullablePropertyType(context, type) || primitiveCategoryThroughAliases(context.library, type) === "string";
 
@@ -157,8 +159,6 @@ const canAccessPropertyWithoutDescriptor = (context: ModuleContext, ref: TypeId 
         }
     }
 };
-
-const CONTAINER_KINDS: ReadonlySet<string> = new Set(["carray", "list", "hashtable"]);
 
 const isContainerType = (context: LibraryContext, ref: TypeId | undefined): boolean => {
     const type = ref === undefined ? undefined : underlyingType(context.library, ref);

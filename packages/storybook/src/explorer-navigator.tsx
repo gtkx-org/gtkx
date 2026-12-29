@@ -47,6 +47,7 @@ const compareIndexPaths = (left: number[], right: number[]): number => {
 
 const groupStoriesByTitle = (stories: StoryEntry[]): Group[] => {
     const firstOccurrence: Map<string, number> = new Map();
+
     const groups = [...Map.groupBy(stories, (entry) => entry.title)].map(([title, entries], order) => ({
         title,
         entries,
@@ -106,6 +107,7 @@ const LoadErrors = ({ errors }: Pick<NavigatorProps, "errors">): ReactNode =>
 const StoryNavigator = ({ stories, errors, selectedId, onSelect }: NavigatorProps): ReactNode => {
     const [search, setSearch] = useState("");
     const query = search.trim().toLocaleLowerCase();
+
     const groups = groupStoriesByTitle(
         stories.filter((entry) => `${entry.title} ${entry.name}`.toLocaleLowerCase().includes(query)),
     );

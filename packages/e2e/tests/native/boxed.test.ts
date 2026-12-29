@@ -1,11 +1,7 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
-
 import { drainGC } from "./helpers/memory.js";
 
 test("boxed struct constructs with defaults and props", () => {
@@ -238,23 +234,28 @@ test("boxed arguments reject wrong JS types", () => {
         // @ts-expect-error a plain object is not a TestBoxed
         Regress.testBoxedsNotAMethod({});
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not a TestBoxed
         Regress.testBoxedsNotAMethod("boxed");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a TestBoxed
         Regress.testBoxedsNotAMethod(42);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not a TestBoxed
         Regress.testBoxedsNotAMethod(Symbol("boxed"));
     }).toThrow();
+
     const boxed = Regress.TestBoxed.new();
     // @ts-expect-error a plain object is not a TestBoxed
     expect(() => boxed.equals({})).toThrow();
     // @ts-expect-error the compared boxed is not nullable
     expect(() => boxed.equals(null)).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a ParamSpec
         GIMarshallingTests.paramSpecInBool({});
@@ -265,12 +266,10 @@ test("a boxed with C invariants is built by its own constructor", () => {
     const boxed = new Regress.TestBoxed({ someInt8: 7 });
     expect(boxed.someInt8).toBe(7);
     expect(boxed.priv instanceof Regress.TestBoxedPrivate).toBeTruthy();
-
     const copy = boxed.copy();
     expect(copy.someInt8).toBe(7);
     expect(boxed.equals(copy)).toBe(true);
     boxed.notAMethod();
-
     expect(new Regress.TestBoxed({}).someInt8).toBe(Regress.TestBoxed.new().someInt8);
     expect(new Regress.TestBoxedC({}).anotherThing).toBe(Regress.TestBoxedC.new().anotherThing);
     expect(new GIMarshallingTests.BoxedStruct({}).long).toBe(GIMarshallingTests.BoxedStruct.new().long);
@@ -292,10 +291,12 @@ test("a boxed argument rejects a value of an unrelated boxed type", () => {
         // @ts-expect-error a BoxedStruct is not a TestBoxed
         Regress.testBoxedsNotAMethod(new GIMarshallingTests.BoxedStruct({ long: 42n }));
     }).toThrow(TypeError);
+
     expect(() => {
         // @ts-expect-error a TestBoxedB is not a TestBoxed
         Regress.testBoxedsNotAMethod(Regress.TestBoxedB.new(1, 2n));
     }).toThrow(TypeError);
+
     expect(() => {
         // @ts-expect-error a TestObj is not a TestBoxed
         Regress.testBoxedsNotAMethod(new Regress.TestObj({}));
@@ -311,6 +312,7 @@ test("a boxed field rejects a value of an unrelated boxed type", () => {
         // @ts-expect-error a BoxedStruct is not a TestSimpleBoxedA
         boxed.nestedA = new GIMarshallingTests.BoxedStruct({ long: 42n });
     }).toThrow(TypeError);
+
     expect(boxed.nestedA.someInt).toBe(4);
 });
 
@@ -319,9 +321,11 @@ test("boxed field writes reject invalid values", () => {
     expect(() => new GIMarshallingTests.BoxedStruct({ long: "x" })).toThrow();
     expect(() => new GIMarshallingTests.BoxedStruct({ long: 1.5 })).toThrow();
     const s = new GIMarshallingTests.BoxedStruct({});
+
     expect(() => {
         s.long = 1.5;
     }).toThrow();
+
     // @ts-expect-error a string is not an int8 argument
     expect(() => Regress.TestBoxedB.new("x", 1n)).toThrow();
     expect(() => Regress.TestBoxedB.new(128, 1n)).toThrow();

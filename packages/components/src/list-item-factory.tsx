@@ -51,6 +51,7 @@ function ListItemFactory<T extends GObject.Object>({
         width: estimatedItemWidth,
         height: estimatedItemHeight,
     });
+
     const render = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
             const content = renderItem(listItemArgs(store, record, bound, itemClass));
@@ -63,6 +64,7 @@ function ListItemFactory<T extends GObject.Object>({
         },
         [store, itemClass, renderItem, estimatedItemWidth, estimatedItemHeight],
     );
+
     const resolveRow = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem) =>
             resolveRowProps(record.host, rowProps?.(listItemArgs(store, record, bound, itemClass)) ?? {}, false),

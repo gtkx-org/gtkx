@@ -120,6 +120,8 @@ declare module "../gsk.js" {
     }
 }
 
+type ChainingMethod = (this: Transform | null, ...args: never[]) => Transform | null;
+
 const CHAINING_METHODS = [
     "matrix2d",
     "rotate",
@@ -131,8 +133,6 @@ const CHAINING_METHODS = [
     "translate",
     "translate3d",
 ] as const;
-
-type ChainingMethod = (this: Transform | null, ...args: never[]) => Transform | null;
 
 const transformPrototype: Record<(typeof CHAINING_METHODS)[number], ChainingMethod> = Transform.prototype;
 

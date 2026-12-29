@@ -5,6 +5,7 @@ import { deployOutDirFor } from "./deploy-out-dir.js";
 import { type EntryCommand, resolveCwd, resolveEntry } from "./entry-arg.js";
 
 type ProjectArgs = { entry?: string; cwd?: string; config?: string };
+
 type PreparedProject = {
     cwd: string;
     entry: string;
@@ -13,6 +14,7 @@ type PreparedProject = {
     configDependencies: string[];
     deployOutDir: string;
 };
+
 type ResolvedProject = PreparedProject & { context: CodegenContext };
 
 const resolveProject = async (args: ProjectArgs, mode: string, command: EntryCommand): Promise<ResolvedProject> => {

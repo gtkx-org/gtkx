@@ -18,6 +18,7 @@ import { type ReactNode, useMemo, useState } from "react";
 const ViewSwitcherDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
     const [narrow, setNarrow] = useState(false);
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
+
     const condition = useMemo(
         () => Adw.BreakpointCondition.newLength(Adw.BreakpointConditionLengthType.MAX_WIDTH, 550, Adw.LengthUnit.SP),
         [],
@@ -93,7 +94,7 @@ const ViewSwitcherDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
     );
 };
 
-export const ViewSwitcherPage = (): ReactNode => {
+const ViewSwitcherPage = (): ReactNode => {
     const [open, setOpen] = useState(false);
 
     return (
@@ -116,3 +117,5 @@ export const ViewSwitcherPage = (): ReactNode => {
         </>
     );
 };
+
+export { ViewSwitcherPage };

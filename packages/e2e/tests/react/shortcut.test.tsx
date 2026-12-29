@@ -57,6 +57,7 @@ describe("declarative shortcuts", () => {
         const first = createRef<Gtk.ShortcutAction>();
         const second = createRef<Gtk.ShortcutAction>();
         const singleton = NativeAction.get();
+
         const tree = (isFirstMounted: boolean) => (
             <GtkBox>
                 {isFirstMounted && (
@@ -107,15 +108,12 @@ describe("declarative shortcuts", () => {
         const { rerender, unmount } = await render(tree(true));
         expect(first.current).toBe(singleton);
         expect(second.current).toBe(singleton);
-
         await rerender(tree(false));
         expect(first.current).toBeNull();
         expect(second.current).toBe(singleton);
-
         await rerender(tree(true));
         expect(first.current).toBe(singleton);
         expect(second.current).toBe(singleton);
-
         await unmount();
         expect(first.current).toBeNull();
         expect(second.current).toBeNull();
@@ -130,6 +128,7 @@ describe("declarative shortcuts", () => {
     ])("preserves native $name activation through keyboard shortcuts", async ({ Action, signal, expectedEvents }) => {
         const events = { activate: 0, mnemonic: 0 };
         let controls = 0;
+
         const { container } = await render(
             <GtkButton
                 name="target"
@@ -163,8 +162,8 @@ describe("declarative shortcuts", () => {
                 }
             />,
         );
-        const target = await within(container).findByName("target");
 
+        const target = await within(container).findByName("target");
         await userEvent.keyboard(target, "{F5}");
         await userEvent.keyboard(target, "{F6}");
         expect(controls).toBe(1);
@@ -174,16 +173,19 @@ describe("declarative shortcuts", () => {
     it("activates, updates callbacks, replaces triggers, and unmounts", async () => {
         const calls: string[] = [];
         const controllerRef = createRef<Gtk.ShortcutController>();
+
         const first = () => {
             calls.push("first");
 
             return true;
         };
+
         const second = () => {
             calls.push("second");
 
             return true;
         };
+
         const third = () => {
             calls.push("third");
 
@@ -193,15 +195,13 @@ describe("declarative shortcuts", () => {
         const { container, rerender } = await render(
             <ShortcutTree accelerator="F5" callback={first} controllerRef={controllerRef} />,
         );
-        const field = await within(container).findByName("field");
 
+        const field = await within(container).findByName("field");
         await userEvent.keyboard(field, "{F5}");
         expect(calls).toEqual(["first"]);
-
         await rerender(<ShortcutTree accelerator="F5" callback={second} controllerRef={controllerRef} />);
         await userEvent.keyboard(field, "{F5}");
         expect(calls).toEqual(["first", "second"]);
-
         await rerender(<ShortcutTree accelerator="F6" callback={third} controllerRef={controllerRef} />);
         await userEvent.keyboard(field, "{F5}");
         await userEvent.keyboard(field, "{F6}");
@@ -210,6 +210,7 @@ describe("declarative shortcuts", () => {
         await rerender(
             <ShortcutTree accelerator="F6" callback={third} controllerRef={controllerRef} isMounted={false} />,
         );
+
         expect(controllerRef.current?.nItems).toBe(0);
         await userEvent.keyboard(field, "{F6}");
         expect(calls).toEqual(["first", "second", "third"]);
@@ -218,6 +219,7 @@ describe("declarative shortcuts", () => {
     it("runs each press on the state the previous press set", async () => {
         const Counter = () => {
             const [count, setCount] = useState(0);
+
             const increment = () => {
                 setCount(count + 1);
 
@@ -244,18 +246,19 @@ describe("declarative shortcuts", () => {
         const { container } = await render(<Counter />);
         const button = within(container).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Count 0" });
         await userEvent.keyboard(button, "{ArrowUp}{ArrowUp}");
-
         expect(within(container).queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Count 2" })).toBe(button);
     });
 
     it("propagates a false result and stops a true result", async () => {
         let shortcutCalls = 0;
         let keyCalls = 0;
+
         const handleKeyPressed = () => {
             keyCalls += 1;
 
             return false;
         };
+
         const tree = (isHandled: boolean) => (
             <ShortcutTree
                 accelerator="F5"
@@ -270,10 +273,8 @@ describe("declarative shortcuts", () => {
 
         const { container, rerender } = await render(tree(false));
         const field = await within(container).findByName("field");
-
         await userEvent.keyboard(field, "{F5}");
         expect([shortcutCalls, keyCalls]).toEqual([1, 1]);
-
         await rerender(tree(true));
         await userEvent.keyboard(field, "{F5}");
         expect([shortcutCalls, keyCalls]).toEqual([2, 1]);
@@ -281,6 +282,7 @@ describe("declarative shortcuts", () => {
 
     it("constructs a keyval trigger through its existing props", async () => {
         let calls = 0;
+
         const { container } = await render(
             <GtkBox
                 name="host"
@@ -318,11 +320,13 @@ describe("declarative shortcuts", () => {
     it("keeps native shortcut objects as valid prop values", async () => {
         let calls = 0;
         const trigger = Gtk.ShortcutTrigger.parseString("F7");
+
         const action = Gtk.CallbackAction.new(() => {
             calls += 1;
 
             return true;
         });
+
         const { container } = await render(
             <GtkBox
                 name="host"

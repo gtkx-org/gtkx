@@ -1,6 +1,6 @@
 import { errorMessage } from "@gtkx/utils";
-import { McpClient } from "./client.js";
 import type { TestingModuleLoader } from "./testing-loader.js";
+import { McpClient } from "./client.js";
 
 type McpClientController = {
     start: (
@@ -54,6 +54,7 @@ function createMcpClientController(): McpClientController {
                 isHeadless,
                 ...(socketPath !== undefined && { socketPath }),
             });
+
             current = client;
             await connectQuietly(client);
 

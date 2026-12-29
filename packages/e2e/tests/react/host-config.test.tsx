@@ -57,11 +57,36 @@ type ReorderCase<Container> = {
     read: (container: Container) => string[];
 };
 
+type SheetPageProps = {
+    hasDelete?: boolean;
+    hasAdd?: boolean;
+    isVisible?: boolean;
+    mode?: ActivityProps["mode"];
+};
+
+type Wrap = (children: ReactNode) => ReactNode;
+type OrderCheck = (initial: string[], next: string[]) => Promise<string[][]>;
+
 const TEXT_SEGMENTS = ["First", "Second", "Third"];
 const renderApplication = createApplicationRenderer("org.gtkx.hostconfigtest");
 const CAROUSEL_CASE: ReorderCase<Adw.Carousel> = { build: buildCarousel, read: carouselLabels };
 const NOTEBOOK_CASE: ReorderCase<Gtk.Notebook> = { build: buildPlainNotebook, read: tabLabels };
 const TAB_VIEW_CASE: ReorderCase<Adw.TabView> = { build: buildTabView, read: tabViewTitles };
+
+const IN_PLACE_CONTAINERS: [string, Wrap][] = [
+    ["GtkBox", (children) => <GtkBox>{children}</GtkBox>],
+    ["AdwWrapBox", (children) => <AdwWrapBox>{children}</AdwWrapBox>],
+    ["GtkOverlay", (children) => <GtkOverlay overlay={children} />],
+    ["GtkFixed", (children) => <GtkFixed>{children}</GtkFixed>],
+    ["GtkGrid", (children) => <GtkGrid>{children}</GtkGrid>],
+];
+
+const INSERTING_CONTAINERS: [string, Wrap][] = [
+    ...IN_PLACE_CONTAINERS,
+    ["AdwPreferencesPage", (children) => <AdwPreferencesPage>{children}</AdwPreferencesPage>],
+];
+
+const notText: unknown = 42;
 
 const getLabelTexts = (boxRef: RefObject<Gtk.Box | null>): string[] => {
     const box = boxRef.current;
@@ -112,13 +137,6 @@ function RemovableChildBox({ shouldShowChild }: { shouldShowChild: boolean }) {
 function RemovableChildFrame({ shouldShowChild }: { shouldShowChild: boolean }) {
     return <GtkFrame>{shouldShowChild && <GtkLabel>Child</GtkLabel>}</GtkFrame>;
 }
-
-type SheetPageProps = {
-    hasDelete?: boolean;
-    hasAdd?: boolean;
-    isVisible?: boolean;
-    mode?: ActivityProps["mode"];
-};
 
 function SheetPage({ hasDelete = true, hasAdd = false, isVisible = true, mode = "visible" }: SheetPageProps) {
     return (
@@ -273,21 +291,6 @@ const expectRebuiltTitles = async (initial: string[], rebuilt: string[]): Promis
     expect(getRowTitles(ref)).toEqual(rebuilt);
 };
 
-type Wrap = (children: ReactNode) => ReactNode;
-
-const IN_PLACE_CONTAINERS: [string, Wrap][] = [
-    ["GtkBox", (children) => <GtkBox>{children}</GtkBox>],
-    ["AdwWrapBox", (children) => <AdwWrapBox>{children}</AdwWrapBox>],
-    ["GtkOverlay", (children) => <GtkOverlay overlay={children} />],
-    ["GtkFixed", (children) => <GtkFixed>{children}</GtkFixed>],
-    ["GtkGrid", (children) => <GtkGrid>{children}</GtkGrid>],
-];
-
-const INSERTING_CONTAINERS: [string, Wrap][] = [
-    ...IN_PLACE_CONTAINERS,
-    ["AdwPreferencesPage", (children) => <AdwPreferencesPage>{children}</AdwPreferencesPage>],
-];
-
 const buildGroups = (wrap: Wrap, ref: Ref<Gtk.Box>) => (titles: string[]) => (
     <GtkBox ref={ref}>{wrap(titles.map((title) => <AdwPreferencesGroup key={title} title={title} />))}</GtkBox>
 );
@@ -297,29 +300,13 @@ const getGroups = (container: Gtk.Widget): Adw.PreferencesGroup[] =>
 
 const getGroupTitles = (container: Gtk.Widget): string[] => getGroups(container).map((group) => group.getTitle());
 
-type OrderCheck = (initial: string[], next: string[]) => Promise<string[][]>;
-
-class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
-    static getDerivedStateFromError(): { hasFailed: boolean } {
-        return { hasFailed: true };
-    }
-
-    override state = { hasFailed: false };
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
-    }
-}
-
 const LayoutEffect = ({ onLayout }: { onLayout: () => void }): ReactNode => {
     useLayoutEffect(onLayout);
 
     return null;
 };
 
-const notText: unknown = 42;
 const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
-
 const isPopover = (item: string): boolean => item.startsWith("p");
 
 const withPopovers = (items: string[], child: (item: string) => ReactNode): ReactNode =>
@@ -480,6 +467,18 @@ const POPOVER_CASES: [string, OrderCheck][] = [
     ],
 ];
 
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+    }
+}
+
 describe("host-config - children", () => {
     describe("adding children", () => {
         it("appends child to appendable widget (Box)", async () => {
@@ -511,6 +510,7 @@ describe("host-config - children", () => {
         it("moves the focus out of a removed paned before detaching it", async () => {
             const viewRef = createRef<Gtk.TextView>();
             const panedRef = createRef<Gtk.Paned>();
+
             const view = (isEditing: boolean) => (
                 <GtkBox>
                     <GtkButton label="Outside" />
@@ -527,6 +527,7 @@ describe("host-config - children", () => {
                     )}
                 </GtkBox>
             );
+
             const { rerender } = await render(view(true));
             const paned = panedRef.current;
             viewRef.current?.grabFocus();
@@ -544,6 +545,7 @@ describe("host-config - children", () => {
             const { rerender } = await render(<SheetPage hasAdd />);
             const root = grabbedRoot("Delete");
             await rerender(<SheetPage hasAdd {...next} />);
+
             await waitFor(() => {
                 expect(root.getFocus()).toBe(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Add" }));
             });
@@ -556,6 +558,7 @@ describe("host-config - children", () => {
             const { rerender } = await render(<SheetPage />);
             const root = grabbedRoot("Delete");
             await rerender(<SheetPage {...next} />);
+
             await waitFor(() => {
                 expect(root.getFocus()).toBeNull();
             });
@@ -563,6 +566,7 @@ describe("host-config - children", () => {
 
         it("moves the focus past a closed bottom sheet when the popover around it closes", async () => {
             const popoverRef = createRef<Gtk.Popover>();
+
             const view = (isOpen: boolean) => (
                 <AdwBottomSheet sheet={<GtkLabel>Sheet</GtkLabel>}>
                     <GtkBox>
@@ -575,12 +579,16 @@ describe("host-config - children", () => {
                     </GtkBox>
                 </AdwBottomSheet>
             );
+
             const { rerender } = await render(view(true));
+
             await waitFor(() => {
                 expect(popoverRef.current?.getMapped()).toBe(true);
             });
+
             const root = grabbedRoot("Delete");
             await rerender(view(false));
+
             await waitFor(() => {
                 expect(root.getFocus()).toBe(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Add" }));
             });
@@ -819,12 +827,14 @@ describe("host-config - text restrictions", () => {
 
     it("renders text in a label or text buffer passed as an element-valued prop", async () => {
         const view = createRef<Gtk.TextView>();
+
         await render(
             <GtkPaned
                 startChild={<GtkLabel>Start</GtkLabel>}
                 endChild={<GtkTextView ref={view} buffer={<GtkTextBuffer>End</GtkTextBuffer>} />}
             />,
         );
+
         expect(await screen.findByText("Start")).toBeRooted();
         expect(getBufferText(getTextBuffer(view))).toBe("End");
     });
@@ -910,7 +920,6 @@ describe("reorder op - containers whose children stay in the window", () => {
         const container = ref.current as Gtk.Box;
         const parentNotifications = getGroups(container).map(countParentNotifications);
         await rerender(["A", "B", "C", "D"]);
-
         expect(getGroupTitles(container)).toEqual(["A", "B", "C", "D"]);
         expect(parentNotifications.map((count) => count())).toEqual([0, 0]);
     });
@@ -925,7 +934,6 @@ describe("reorder op - containers whose children stay in the window", () => {
                 const kept = getGroups(container).filter((group) => next.includes(group.getTitle()));
                 const parentNotifications = kept.map(countParentNotifications);
                 await rerender(next);
-
                 expect(getGroupTitles(container)).toEqual(next);
                 expect(parentNotifications.map((count) => count())).toEqual(kept.map(() => 0));
             },
@@ -938,13 +946,13 @@ describe("reorder op - containers whose children stay in the window", () => {
             const children = first?.getParent()?.observeChildren();
             expect(children?.getNItems()).toBe(3);
             await rerender(["B", "C", "A"]);
-
             expect(children?.getNItems()).toBe(3);
         });
     });
 
     it("takes only the group that moves out of a preferences page, and keeps the focus in it", async () => {
         const ref = createRef<Adw.PreferencesPage>();
+
         const { rerender } = await renderChildren(["A", "B", "C"], (titles) => (
             <AdwPreferencesPage ref={ref}>
                 {titles.map((title) => (
@@ -954,12 +962,12 @@ describe("reorder op - containers whose children stay in the window", () => {
                 ))}
             </AdwPreferencesPage>
         ));
+
         const page = ref.current as Adw.PreferencesPage;
         const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Edit A" });
         button.grabFocus();
         const parentNotifications = getGroups(page).slice(1).map(countParentNotifications);
         await rerender(["B", "C", "A"]);
-
         expect(getGroupTitles(page)).toEqual(["B", "C", "A"]);
         expect(parentNotifications.map((count) => count())).toEqual([0, 0]);
         expect(page.getRoot()?.getFocus()).toBe(button);
@@ -967,18 +975,20 @@ describe("reorder op - containers whose children stay in the window", () => {
 
     it("keeps an overlay's child below the overlays added and moved before others", async () => {
         const ref = createRef<Gtk.Overlay>();
+
         const { rerender } = await renderChildren(["B", "C"], (items) => (
             <GtkOverlay ref={ref} overlay={items.map(labelChild)}>
                 <GtkLabel label="Base" />
             </GtkOverlay>
         ));
-        await rerender(["C", "A", "B"]);
 
+        await rerender(["C", "A", "B"]);
         expect(directLabels(ref.current as Gtk.Overlay)).toEqual(["Base", "C", "A", "B"]);
     });
 
     it("keeps the context of a GL area when an overlay is added below it", async () => {
         const log: string[] = [];
+
         const { rerender } = await renderChildren(["Area"], (items) => (
             <GtkOverlay
                 overlay={items.map((item) =>
@@ -998,8 +1008,8 @@ describe("reorder op - containers whose children stay in the window", () => {
                 )}
             />
         ));
-        await rerender(["Ruler", "Area"]);
 
+        await rerender(["Ruler", "Area"]);
         expect(log).toEqual(["realize"]);
     });
 });
@@ -1050,7 +1060,6 @@ describe("reinsert fallback - add/remove container without insert", () => {
         const { rerender } = await renderChildren(["A", "B", "C", "D", "E", "F"], buildGroup(ref));
         const parentNotifications = getRows(ref).map(countParentNotifications);
         await rerender(["A", "X", "B", "C", "Y", "D", "E", "Z", "F"]);
-
         expect(getRowTitles(ref)).toEqual(["A", "X", "B", "C", "Y", "D", "E", "Z", "F"]);
         expect(parentNotifications.map((count) => count())).toEqual([0, 2, 2, 2, 2, 2]);
     });
@@ -1060,17 +1069,18 @@ describe("placement in a slot that several behaviors share", () => {
     it("keeps a widget anchored before a text view's buffer", async () => {
         const viewRef = createRef<Gtk.TextView>();
         const buttonRef = createRef<Gtk.Button>();
+
         const view = (anchor: Gtk.TextChildAnchor | null) => (
             <GtkTextView ref={viewRef}>
                 {anchor && <GtkButton ref={buttonRef} label="Anchored" textChildAnchor={anchor} />}
                 <GtkTextBuffer />
             </GtkTextView>
         );
+
         const { rerender } = await render(view(null));
         const buffer = getTextBuffer(viewRef);
         const anchor = buffer.createChildAnchor(buffer.getEndIter());
         await rerender(view(anchor));
-
         expect(anchor.getWidgets()).toEqual([buttonRef.current]);
     });
 
@@ -1123,6 +1133,7 @@ describe("a write that throws while React commits", () => {
         const onCaughtError = vi.fn();
         const onLayout = vi.fn();
         const { rerender } = await render(<Boundary>{before}</Boundary>, { onCaughtError });
+
         await rerender(
             <Boundary>
                 {failing}
@@ -1132,15 +1143,14 @@ describe("a write that throws while React commits", () => {
 
         expect(screen.getByText("Recovered")).toBeVisible();
         expect(onLayout).toHaveBeenCalledOnce();
-
         await rerender(<GtkLabel label="Again" />);
-
         expect(screen.getByText("Again")).toBeVisible();
         expect(onCaughtError).toHaveBeenCalledOnce();
     });
 
     it("reaches an error boundary React inserts with it for a widget prop its property refuses", async () => {
         const onCaughtError = vi.fn();
+
         await render(
             <Boundary>
                 <AdwNavigationSplitView {...untyped({ content: new Gtk.Label({ label: "Not a page" }) })} />
@@ -1154,10 +1164,8 @@ describe("a write that throws while React commits", () => {
 
     it("renders again after a default prop write throws outside an error boundary", async () => {
         const { rerender } = await render(<GtkBox />);
-
         await expect(rerender(<GtkEntry defaultText={notText as string} />)).rejects.toThrow(TypeError);
         await rerender(<GtkLabel label="Again" />);
-
         expect(screen.getByText("Again")).toBeVisible();
     });
 
@@ -1173,8 +1181,8 @@ describe("a write that throws while React commits", () => {
                 </>,
             ),
         ).rejects.toThrow(TypeError);
-        await rerender(<GtkLabel label="Again" />);
 
+        await rerender(<GtkLabel label="Again" />);
         expect(onLayout).toHaveBeenCalledOnce();
         expect(screen.getByText("Again")).toBeVisible();
     });
@@ -1184,11 +1192,13 @@ describe("a ref callback that throws while React commits", () => {
     it("finishes the commit when the callback for an element already on screen throws", async () => {
         const onLayout = vi.fn();
         const seenCells = new Set<Gtk.GridLayoutChild>();
+
         const refuseSecondCell = (cell: Gtk.GridLayoutChild | null): void => {
             if (cell !== null && seenCells.add(cell).size > 1) {
                 throw new Error("The ref refuses a second layout child");
             }
         };
+
         const build = (layout: string, extra?: ReactNode) => (
             <>
                 <GtkBox layoutManager={<GtkGridLayout key={layout} />}>
@@ -1199,11 +1209,10 @@ describe("a ref callback that throws while React commits", () => {
                 {extra}
             </>
         );
-        const { rerender } = await render(build("first"));
 
+        const { rerender } = await render(build("first"));
         await expect(rerender(build("second", <LayoutEffect onLayout={onLayout} />))).rejects.toThrow();
         await rerender(<GtkLabel label="Again" />);
-
         expect(onLayout).toHaveBeenCalledOnce();
         expect(screen.getByText("Again")).toBeVisible();
     });
@@ -1225,6 +1234,7 @@ describe("a render React abandons", () => {
         const child = new Gtk.Label({ label: "Child" });
         const button = createRef<Gtk.Button>();
         let attempts = 0;
+
         const FailingOnce = (): ReactNode => {
             attempts += 1;
 
@@ -1234,6 +1244,7 @@ describe("a render React abandons", () => {
 
             return null;
         };
+
         const criticals = await collectCriticals(async () => {
             await render(
                 <GtkBox>
@@ -1270,9 +1281,11 @@ describe("Root.unmount", () => {
         }
 
         let shutdownCount = 0;
+
         const shutdownHandler = (): void => {
             shutdownCount += 1;
         };
+
         app.on("shutdown", shutdownHandler);
         expect(app.getIsRegistered()).toBe(true);
         await unmount();

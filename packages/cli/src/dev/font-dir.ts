@@ -1,5 +1,5 @@
-import { stageProjectFonts } from "../internal/font-staging.js";
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
+import { stageProjectFonts } from "../internal/font-staging.js";
 import { prependXdgDataDir } from "../internal/xdg-data-dirs.js";
 
 const prepareDevFontDir = (root: string, staging: RetainedStagingDir): string => {

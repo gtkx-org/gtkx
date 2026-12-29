@@ -10,6 +10,7 @@ test.each([...returnedContainers, { cell: "gptrarray<object> full, shared with C
             const values = call();
             Shapes.release();
             expect(getValues(values)).toEqual([1, 2, 3]);
+
             return values;
         });
     },
@@ -20,6 +21,7 @@ test("call.return carray-sized<paramspec> container: the param specs stay readab
         const params = Shapes.returnParamsContainer();
         Shapes.release();
         expect(params.map((param) => Shapes.getParamValue(param))).toEqual([1, 2, 3]);
+
         return params;
     });
 });
@@ -32,6 +34,7 @@ test.each([
     await expectFixtureReleased(() => {
         const items = [1, 2, 3].map((value) => Shapes.Item.new(value));
         expect(sum(items)).toBe(6);
+
         return items;
     });
 });
@@ -43,6 +46,7 @@ test("call.in gvalue full: C frees the value it takes, and the object the value 
         value.init(Shapes.Item);
         value.setObject(item);
         expect(Shapes.takeValue(value)).toBe(7);
+
         return [item, value];
     });
 });
@@ -65,6 +69,7 @@ test("call.out variant full: the caller owns the variant C transfers, and it is 
     await expectFixtureReleased(() => {
         const variant = Shapes.outVariant(9);
         expect(variant.getUint32()).toBe(9);
+
         return [variant];
     });
 });
@@ -73,6 +78,7 @@ test("call.out boxed-refcounted full: the caller owns the record C transfers, an
     await expectFixtureReleased(() => {
         const counted = Shapes.outCounted(4);
         expect(counted.getValue()).toBe(4);
+
         return [counted];
     });
 });
@@ -82,6 +88,7 @@ test("call.out object none: the object C lends stays readable after C drops it, 
         const item = Shapes.outItem(5);
         Shapes.release();
         expect(item.getValue()).toBe(5);
+
         return [item];
     });
 });
@@ -90,6 +97,7 @@ test("call.out gptrarray<object> full: the caller owns the array C transfers, an
     await expectFixtureReleased(() => {
         const items = Shapes.outItems();
         expect(getValues(items)).toEqual([1, 2, 3]);
+
         return items;
     });
 });
@@ -99,6 +107,7 @@ test("call.inout gptrarray<object> full: C takes the caller's array, returns ano
         const items = [4, 5].map((value) => Shapes.Item.new(value));
         const replacements = Shapes.replaceItems(items);
         expect(getValues([...items, ...replacements])).toEqual([4, 5, 1, 2, 3]);
+
         return [...items, ...replacements];
     });
 });
@@ -113,6 +122,7 @@ test("call.inout carray-fixed<object> none: C lends back the caller's objects in
     await expectFixtureReleased(() => {
         const items = [1, 2].map((value) => Shapes.Item.new(value));
         expect(getValues(Shapes.swapItems(items))).toEqual([2, 1]);
+
         return items;
     });
 });
@@ -149,6 +159,7 @@ test("call.inout boxed-refcounted full: C takes the caller's record, returns ano
         const original = Shapes.Counted.new(4);
         const replacement = Shapes.replaceCounted(original);
         expect([original.getValue(), replacement.getValue()]).toEqual([4, 5]);
+
         return [original, replacement];
     });
 });
@@ -157,6 +168,7 @@ test("async-finish.return glist<object> full: the caller owns the list and its o
     await expectFixtureReleased(async () => {
         const items = await Shapes.itemListAsync();
         expect(getValues(items)).toEqual([1, 2, 3]);
+
         return items;
     });
 });
@@ -165,6 +177,7 @@ test("async-finish.return gptrarray<object> full: the caller owns the array, and
     await expectFixtureReleased(async () => {
         const items = await Shapes.itemsAsync();
         expect(getValues(items)).toEqual([1, 2, 3]);
+
         return items;
     });
 });
@@ -173,6 +186,7 @@ test("async-finish.return variant full: the caller owns the variant, and it is r
     await expectFixtureReleased(async () => {
         const variant = await Shapes.variantAsync(5);
         expect(variant.getUint32()).toBe(5);
+
         return [variant];
     });
 });
@@ -181,6 +195,7 @@ test("async-finish.return boxed-refcounted full: the caller owns the record, and
     await expectFixtureReleased(async () => {
         const counted = await Shapes.countedAsync(6);
         expect(counted.getValue()).toBe(6);
+
         return [counted];
     });
 });
@@ -193,6 +208,7 @@ test("async-finish.out object full: the caller owns the object the finish functi
     await expectFixtureReleased(async () => {
         const item = await Shapes.itemAsync(8);
         expect(item.getValue()).toBe(8);
+
         return [item];
     });
 });

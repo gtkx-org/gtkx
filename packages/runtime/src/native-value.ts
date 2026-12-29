@@ -1,15 +1,8 @@
 import type { AnyClass } from "@gtkx/utils";
-import {
-    bindFunctionPointer,
-    type DecodedCallback,
-    type ExternalObject,
-    getType,
-    type Handle,
-    type Ref,
-} from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
-import { compileCallPlan, createCall } from "./call.js";
 import { callLayout } from "./call-layout.js";
+import { compileCallPlan, createCall } from "./call.js";
+import { toHashTableEntries } from "./collections.js";
 import {
     type ArrayDescriptor,
     type BoxedDescriptor,
@@ -23,8 +16,15 @@ import {
     type StructDescriptor,
 } from "./descriptors.js";
 import { checkError } from "./error.js";
-import { toHashTableEntries } from "./collections.js";
 import { ERROR_T } from "./library.js";
+import {
+    bindFunctionPointer,
+    type DecodedCallback,
+    type ExternalObject,
+    getType,
+    type Handle,
+    type Ref,
+} from "./native.js";
 import {
     coerceGType,
     getHandle,
@@ -68,6 +68,7 @@ function mapCollection(
 
 function collectionFromNative(descriptor: ArrayDescriptor, value: unknown): unknown {
     const item = descriptor.itemDescriptor;
+
     if (value === null || (item.kind !== "callback" && !isMarshalledDescriptor(item))) {
         return value;
     }
@@ -155,15 +156,18 @@ function decodedCallbackCallable(
     target: DecodedCallback,
 ): (...inputs: unknown[]) => unknown {
     const canThrow = descriptor.canThrow === true;
+
     const callbackArgs = descriptor.argDescriptors.map((arg, index) =>
         index === descriptor.userDataIndex ? bufferT : arg,
     );
+
     const argDescriptors = canThrow ? [...callbackArgs, errorRefDescriptor()] : callbackArgs;
     let invoke: ReturnType<typeof createCall> | undefined;
 
     return (...inputs) => {
         if (invoke === undefined) {
             const plans = compileCallPlan(argDescriptors, descriptor.returnDescriptor);
+
             invoke = createCall(
                 bindFunctionPointer(
                     target.function,
@@ -175,6 +179,7 @@ function decodedCallbackCallable(
                 plans,
             );
         }
+
         const values = decodedCallbackValues(descriptor, target, inputs);
 
         if (!canThrow) {

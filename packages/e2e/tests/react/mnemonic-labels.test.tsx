@@ -16,6 +16,7 @@ describe("check button mnemonic labels", () => {
         const app = (useUnderline: boolean | undefined) => (
             <GtkCheckButton label="_Export __ Range" useUnderline={useUnderline} />
         );
+
         const { rerender } = await render(app(false));
         const button = screen.getByRole(Gtk.AccessibleRole.CHECKBOX);
         expect(button).toHaveAccessibleName("_Export __ Range");
@@ -32,6 +33,7 @@ describe("check button mnemonic labels", () => {
         const app = (useUnderline: boolean | undefined) => (
             <GtkCheckButton label="_Read Only" useUnderline={useUnderline} accessibleLabel="_Author label" />
         );
+
         const { rerender } = await render(app(true));
         const button = screen.getByRole(Gtk.AccessibleRole.CHECKBOX);
         expect(button).toHaveAccessibleName("_Author label");
@@ -46,11 +48,13 @@ describe("check button mnemonic labels", () => {
     it("preserves a custom child when mnemonic handling changes", async () => {
         const ref = createRef<Gtk.CheckButton>();
         const childRef = createRef<Gtk.Label>();
+
         const app = (useUnderline: boolean) => (
             <GtkCheckButton ref={ref} useUnderline={useUnderline}>
                 <GtkLabel ref={childRef}>Custom content</GtkLabel>
             </GtkCheckButton>
         );
+
         const { rerender } = await render(app(false));
         const child = childRef.current;
         await rerender(app(true));

@@ -81,6 +81,7 @@ function syncChildren<T>(
                     splice();
                 }
             });
+
             syncChildren(state, answered, (child) => findRow(index)?.getChildRow(child) ?? null, announce);
         } else if (answered !== null || items != null) {
             const row = findRow(index);
@@ -98,6 +99,7 @@ function syncChildren<T>(
 function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T>>): Tree<T> {
     const state: TreeState<T> = { root, children: new WeakMap(), options };
     const owner = new WeakRef(state);
+
     const model = Gtk.TreeListModel.new(state.root, false, options.current.autoexpand ?? false, (object) =>
         childModel(owner.deref(), object),
     );
@@ -134,11 +136,13 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  */
 function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<T>): Gtk.TreeListModel {
     const latest = useLatestRef(options);
+
     const [{ state, model, announcer }] = useState(() => {
         const tree = createTree(createLevel(items, options.key), latest);
 
         return { ...tree, announcer: createAnnouncer(tree.model) };
     });
+
     const { getChildren, autoexpand = false } = options;
 
     useLayoutEffect(() => {

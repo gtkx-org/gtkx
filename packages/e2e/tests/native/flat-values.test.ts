@@ -10,7 +10,11 @@ test.each([GIMarshallingTests.returnGvalueFlatArray, GIMarshallingTests.returnGv
         const values = create();
         expect(values).toHaveLength(3);
         const [integer, string, boolean] = values;
-        if (integer === undefined || string === undefined || boolean === undefined) throw new Error("Missing GValue");
+
+        if (integer === undefined || string === undefined || boolean === undefined) {
+            throw new Error("Missing GValue");
+        }
+
         expect(integer.getInt()).toBe(42);
         expect(string.getString()).toBe("42");
         expect(boolean.getBoolean()).toBe(true);
@@ -27,7 +31,11 @@ test("terminated inline boxed records have independent storage", async () => {
     const values = GIMarshallingTests.arrayZeroTerminatedReturnSequentialStruct();
     expect(values.map((value) => value.long)).toEqual([42n, 43n, 44n]);
     const first = values[0];
-    if (first === undefined) throw new Error("Missing inline boxed record");
+
+    if (first === undefined) {
+        throw new Error("Missing inline boxed record");
+    }
+
     first.long = 45n;
     await drainGC();
     expect(first.long).toBe(45n);
@@ -55,9 +63,11 @@ test("GValues passed by value preserve independent scalar payloads", () => {
     boolean.setBoolean(true);
     const values = GIMarshallingTests.gvalueFlatArrayRoundTrip(integer, number, boolean);
     const [copiedInteger, copiedNumber, copiedBoolean] = values;
+
     if (copiedInteger === undefined || copiedNumber === undefined || copiedBoolean === undefined) {
         throw new Error("Missing copied GValue");
     }
+
     integer.setInt(99);
     number.setDouble(9.5);
     boolean.setBoolean(false);

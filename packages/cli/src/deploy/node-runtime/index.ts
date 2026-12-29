@@ -17,6 +17,7 @@ type StagedRuntime = {
 };
 
 type NodeSource = "download" | "host" | "path";
+type DeployNodeConfig = NonNullable<DeployConfig["node"]>;
 
 const BYTES_PER_MIB = 1024 * 1024;
 const EXECUTABLE_MODE = 0o755;
@@ -168,8 +169,6 @@ const stageFromSource = async (
 
     return { path: stageNode(settings, sourcePath), licenseFile: licenseBesideNode(sourcePath) };
 };
-
-type DeployNodeConfig = NonNullable<DeployConfig["node"]>;
 
 const shouldStripRuntime = (settings: DeploySettings, node: DeployNodeConfig, elf: ElfInfo): boolean => {
     if (node.shouldStrip === false) {

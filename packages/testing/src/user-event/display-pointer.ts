@@ -4,13 +4,15 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { connectWayland, readWaylandString, type WaylandClient } from "@gtkx/utils";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join } from "node:path";
+import type { Point } from "./pointer-sequence.js";
 import { getConfig } from "../config.js";
 import { scheduleNextFrames } from "../frame-sync.js";
 import { now } from "../timers.js";
 import { usageError } from "../usage-error.js";
-import type { Point } from "./pointer-sequence.js";
 
 type DisplayPointer = { client: WaylandClient; seat: number; device: number; pressed: number | null };
+type SurfacePoint = { surface: Gdk.Surface; point: Point };
+type Aim = SurfacePoint & { estimate: Point };
 
 const POINTER_MANAGER_INTERFACE = "zwlr_virtual_pointer_manager_v1";
 const TOPLEVEL_MANAGER_INTERFACE = "zwlr_foreign_toplevel_manager_v1";
@@ -29,20 +31,27 @@ const VERTICAL_AXIS = 0;
 const HORIZONTAL_AXIS = 1;
 const WHEEL_SOURCE = 0;
 const NOTCH_LENGTH = 15;
+
 const BUTTON_CODES: Record<number, number> = {
     [Gdk.BUTTON_PRIMARY]: 0x110,
     [Gdk.BUTTON_SECONDARY]: 0x111,
     [Gdk.BUTTON_MIDDLE]: 0x112,
 };
+
 const FURTHER_BUTTONS = 0x10b;
+
 const NO_HEADLESS_DISPLAY =
     "userEvent.drop and userEvent.dragAndDrop move a real pointer, which needs the headless display that " +
     "@gtkx/vitest and `gtkx dev --headless` start";
+
 const UNREACHABLE =
     "Cannot move the pointer onto the widget: another window covers that point, or it is off the display";
+
 const NOT_POINTER_TARGET =
     "Cannot move the pointer onto the widget: a pointer at that point lands on another widget, as when the widget is " +
     "scrolled out of view or covered";
+
+const REACH_MOVES = 5;
 
 const noHeadlessDisplay = (cause?: unknown): Error => usageError(new Error(NO_HEADLESS_DISPLAY, { cause }));
 
@@ -130,6 +139,7 @@ const moveTo = async (pointer: DisplayPointer, display: Gdk.Display, at: Point):
     }
 
     const layout = getLayout(display);
+
     pointer.client.request(pointer.device, MOTION_ABSOLUTE, [
         timestamp(),
         Math.round((at.x - layout.x) * SUBPIXELS),
@@ -137,17 +147,20 @@ const moveTo = async (pointer: DisplayPointer, display: Gdk.Display, at: Point):
         layout.width * SUBPIXELS,
         layout.height * SUBPIXELS,
     ]);
+
     pointer.client.request(pointer.device, FRAME, []);
     await settle(pointer, display);
 };
 
 const sendButton = (pointer: DisplayPointer, button: number, isPressed: boolean): void => {
     pointer.pressed = isPressed ? button : null;
+
     pointer.client.request(pointer.device, BUTTON, [
         timestamp(),
         BUTTON_CODES[button] ?? FURTHER_BUTTONS + button,
         isPressed ? 1 : 0,
     ]);
+
     pointer.client.request(pointer.device, FRAME, []);
 };
 
@@ -223,8 +236,6 @@ const estimateOrigin = (toplevel: Gdk.Surface): Point => {
         y: monitor.y + Math.floor((monitor.height - height) / 2) - shadowY,
     };
 };
-
-type SurfacePoint = { surface: Gdk.Surface; point: Point };
 
 const toToplevelPoint = ({ surface, point }: SurfacePoint): SurfacePoint => {
     const parent = surface instanceof Gdk.Popup ? surface.getParent() : null;
@@ -323,8 +334,6 @@ const estimateDisplayPoint = (widget: Gtk.Widget, point: Point): Point => {
 const isReachable = (widget: Gtk.Widget, point: Point): boolean =>
     isPointerTarget(widget, point) && isOnDisplay(widget.getDisplay(), estimateDisplayPoint(widget, point));
 
-type Aim = SurfacePoint & { estimate: Point };
-
 const getAim = (widget: Gtk.Widget, point: Point): Aim => {
     if (!isPointerTarget(widget, point)) {
         throw usageError(new Error(NOT_POINTER_TARGET));
@@ -348,8 +357,6 @@ const locateAim = (display: Gdk.Display, at: Point, aim: Aim): Point | null => {
         ? { x: at.x + goal.point.x - landed.point.x, y: at.y + goal.point.y - landed.point.y }
         : null;
 };
-
-const REACH_MOVES = 5;
 
 const reach = async (pointer: DisplayPointer, aim: Aim): Promise<Point> => {
     const { surface: goalSurface, point: goal, estimate } = aim;

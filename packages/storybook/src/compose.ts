@@ -70,7 +70,6 @@ const composeStories = <TModule extends StoryModule>(
     preview: Preview = {},
 ): ComposedStories<TModule> => {
     requireObject(stories.default);
-
     const meta = stories.default as ComponentMeta<Args>;
     const composed: Partial<ComposedStories<TModule>> = {};
 
@@ -80,6 +79,7 @@ const composeStories = <TModule extends StoryModule>(
         }
 
         requireObject(story);
+
         Object.defineProperty(composed, exportName, {
             value: composeStory(story as StoryAnnotations<Args>, meta, preview, exportName),
             enumerable: true,

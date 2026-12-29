@@ -12,6 +12,8 @@ type Row = ListItem<string>;
 type Rows = { items: Row[] } | { sections: ListSection<string, string>[] };
 type ViewProps = { rows: Rows; toEnd?: boolean; toStart?: boolean };
 type View = (props: ViewProps) => ReactNode;
+type Show = (props: ViewProps) => void;
+type ShownProps = { View: View; initial: ViewProps; show: RefObject<Show | null> };
 
 const rowsFrom = (first: number, count: number): Row[] =>
     Array.from({ length: count }, (_, index) => {
@@ -23,6 +25,7 @@ const rowsFrom = (first: number, count: number): Row[] =>
 const heightOf = (name: string): number => 20 + ((Number(name.slice(4)) * 37) % 90);
 const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={heightOf(item)} />;
 const renderHeader = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} heightRequest={50} />;
+
 const columns = [{ id: "name", title: "Name", renderCell: renderRow }];
 
 const ListRows: View = ({ rows, toEnd, toStart = true }) => (
@@ -57,11 +60,8 @@ const sectionedViews: [string, View][] = [
     ["ListView", ListRows],
     ["ColumnView", ColumnRows],
 ];
+
 const views: [string, View][] = [...sectionedViews, ["GridView", GridRows]];
-
-type Show = (props: ViewProps) => void;
-
-type ShownProps = { View: View; initial: ViewProps; show: RefObject<Show | null> };
 
 const Shown = ({ View, initial, show }: ShownProps): ReactNode => {
     const [props, setProps] = useState(initial);
@@ -93,6 +93,7 @@ const renderRows = async (View: View, initial: ViewProps) => {
             await act(() => {
                 show.current?.(props);
             });
+
             await frames(window, 3);
         },
     };
@@ -108,6 +109,7 @@ const scrollTo = (view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView, position: 
 
 const OpenedAtRow = ({ View }: { View: View }): ReactNode => {
     const [window, setWindow] = useState<Gtk.ScrolledWindow | null>(null);
+
     useAfterLayout(window, (scrolled) => {
         const view = scrolled.getChild();
 
@@ -140,9 +142,11 @@ describe("shouldStickToStart", () => {
     it.each(views)("keeps a %s at its start as its rows re-sort and leave", async (_name, View) => {
         const rows = rowsFrom(0, 300);
         const { window, view, adjustment, show } = await renderRows(View, { rows: { items: rows } });
+
         await act(() => {
             scrollTo(view, 1, Gtk.ListScrollFlags.FOCUS);
         });
+
         await frames(window, 3);
         const paints = recordPaints(window, () => adjustment.getValue());
 
@@ -169,6 +173,7 @@ describe("shouldStickToStart", () => {
                 value: `section ${String(first + index)}`,
                 data: rowsFrom((first + index) * 10, 10),
             }));
+
         const { window, adjustment, show } = await renderRows(View, { rows: { sections: sectionsFrom(10) } });
         const paints = recordPaints(window, () => adjustment.getValue());
 
@@ -188,7 +193,6 @@ describe("shouldStickToStart", () => {
         expect(scrolledTo).toBeGreaterThan(200);
         await show({ rows: { items: rowsFrom(990, 110) } });
         expect(adjustment.getValue()).toBeGreaterThan(scrolledTo);
-
         await userEvent.scroll(window, { y: -100_000 });
         await show({ rows: { items: rowsFrom(980, 120) } });
         expect(adjustment.getValue()).toBe(0);
@@ -196,16 +200,19 @@ describe("shouldStickToStart", () => {
 
     it.each(views)("follows a %s again once Home moves the focus to its first row", async (_name, View) => {
         const { window, view, adjustment, show } = await renderRows(View, { rows: { items: rowsFrom(1000, 500) } });
+
         await act(() => {
             scrollTo(view, 400, Gtk.ListScrollFlags.FOCUS);
         });
+
         await frames(window, 3);
+
         await act(() => {
             view.grabFocus();
         });
+
         await show({ rows: { items: rowsFrom(990, 510) } });
         expect(adjustment.getValue()).toBeGreaterThan(1000);
-
         await userEvent.keyboard("{Home}");
         await show({ rows: { items: rowsFrom(980, 520) } });
         expect(adjustment.getValue()).toBe(0);
@@ -223,6 +230,7 @@ describe("shouldStickToStart", () => {
         const Opened = ({ toEnd = false }: { toEnd?: boolean }): ReactNode => {
             const [first, setFirst] = useState(1000);
             const [window, setWindow] = useState<Gtk.ScrolledWindow | null>(null);
+
             useLayoutEffect(() => {
                 window?.getFrameClock()?.once("before-paint", () => {
                     flushSync(() => {
@@ -237,12 +245,14 @@ describe("shouldStickToStart", () => {
                 </GtkScrolledWindow>
             );
         };
+
         await render(
             <GtkBox homogeneous>
                 <Opened />
                 <Opened toEnd />
             </GtkBox>,
         );
+
         const start = screen.getByName("start", { as: Gtk.ScrolledWindow }).getVadjustment();
         const end = screen.getByName("end", { as: Gtk.ScrolledWindow });
         await frames(end, 3);
@@ -254,9 +264,11 @@ describe("shouldStickToStart", () => {
 
     it.each(views)("shows the row that the app scrolls a %s to as items arrive above", async (_name, View) => {
         const { view, adjustment, show } = await renderRows(View, { rows: { items: rowsFrom(1000, 100) } });
+
         await act(() => {
             scrollTo(view, 60, Gtk.ListScrollFlags.NONE);
         });
+
         await show({ rows: { items: rowsFrom(990, 110) } });
         expect(screen.getByText("row 1060")).toBeVisible();
         expect(adjustment.getValue()).toBeGreaterThan(1000);
@@ -277,11 +289,12 @@ describe("shouldStickToStart", () => {
         await show({ rows: { items: rowsFrom(1000, 120) }, toEnd: true });
         expect(getEnd()).toBeGreaterThan(1000);
         expect(adjustment.getValue()).toBe(getEnd());
-
         await show({ rows: { items: rowsFrom(1000, 120) } });
+
         await act(() => {
             adjustment.setValue(0);
         });
+
         await show({ rows: { items: rowsFrom(980, 140) } });
         expect(adjustment.getValue()).toBe(0);
     });

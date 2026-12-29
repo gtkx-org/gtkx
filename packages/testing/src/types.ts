@@ -15,6 +15,7 @@ type MatcherFunction<T extends Gtk.Accessible = Gtk.Widget> = (content: string, 
 type Matcher<T extends Gtk.Accessible = Gtk.Widget> = string | number | RegExp | MatcherFunction<T>;
 /** Normalizes a widget's text before it is compared against a matcher. */
 type NormalizerFn = (text: string) => string;
+
 /**
  * A widget class usable as a query's `as` constraint, such as `Gtk.Button`. Abstract classes and
  * generated GInterface pseudo-classes such as `Gtk.Accessible` are accepted.
@@ -122,7 +123,6 @@ type ByRoleOptions<T extends Gtk.Accessible = Gtk.Accessible> = MatcherOptions<T
 
 /** A React component that wraps rendered content, receiving it as its children. */
 type WrapperComponent = ComponentType<Required<PropsWithChildren>>;
-
 /** A custom query, taking the scope to search as its first argument and its matcher arguments after it. */
 type Query = (container: Container, ...args: never[]) => unknown;
 /** Custom queries keyed by the name each is bound under. */

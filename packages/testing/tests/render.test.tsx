@@ -51,7 +51,6 @@ const IMPATIENT_SETTLE_MS = 20;
 const initialConfig = { ...getConfig() };
 const WrapperContext = createContext("default");
 const entryRef = createRef<Gtk.Entry>();
-
 const failure = new Error("boom");
 
 const Thrower = (): ReactNode => {
@@ -206,12 +205,13 @@ describe("render", () => {
         expect(container).toBe(box);
         expect(box).toContainElement(await findInBox(Gtk.AccessibleRole.BUTTON, { name: "Into Box" }));
         host.destroy();
-
         const page = new Adw.PreferencesPage();
+
         const pageRender = await render(<AdwPreferencesGroup title="Into Page" />, {
             container: page,
             baseElement: page,
         });
+
         expect(pageRender.container).toBe(page);
         expect(page.getFirstChild()).not.toBeNull();
     });
@@ -315,26 +315,27 @@ describe("render", () => {
         );
 
         load.reject(new Error("load failed"));
-
         expect(await screen.findByText("error")).toBeVisible();
         await cleanup();
     });
 
     it("fails with an uncaught error itself, during render or at cleanup", async () => {
         await expect(render(<Thrower />)).rejects.toBe(failure);
-
         const loadFailure = new Error("load failed");
         const load = Promise.withResolvers<string>();
+
         await render(
             <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
                 <Loaded load={load.promise} />
             </Suspense>,
         );
+
         load.reject(loadFailure);
 
         await waitFor(() => {
             expect(screen.queryByText("Loading")).toBeNull();
         });
+
         await expect(cleanup()).rejects.toBe(loadFailure);
     });
 });
@@ -374,6 +375,7 @@ describe("render window activation", () => {
 
     it("passes activation to the last of the windows the tree opens over the harness window", async () => {
         const titles = ["First", "Second", "Third"];
+
         await render(
             <>
                 {titles.map((title) => (
@@ -387,6 +389,7 @@ describe("render window activation", () => {
         const windows = await Promise.all(
             titles.map((name) => screen.findByRole(Gtk.AccessibleRole.WINDOW, { name, as: Gtk.Window })),
         );
+
         expect(windows.map((window) => window.isActive())).toEqual([false, false, true]);
     });
 
@@ -555,6 +558,7 @@ describe("configure", () => {
 
     it("routes query failures through the configured error factory", async () => {
         let factoryCalls = 0;
+
         configure({
             getElementError: (message) => {
                 factoryCalls += 1;

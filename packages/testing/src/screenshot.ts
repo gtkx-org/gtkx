@@ -25,7 +25,6 @@ type CaptureState = {
 };
 
 type CaptureResult = { status: "captured"; result: ScreenshotResult } | { status: "failed"; failure: CaptureFailure };
-
 type CaptureOutcome = { status: "captured"; result: ScreenshotResult } | { status: "stalled"; failure: CaptureFailure };
 
 type BackgroundSnapshot = {
@@ -54,7 +53,6 @@ const EMPTY_WIDGET_HINT =
     "The display is presenting frames to this window, so the widget itself is empty: it painted nothing.";
 
 const OTHER_FAILURE_HINT = "The display is presenting frames to this window, so the capture failed for another reason.";
-
 const NOTHING_ON_SCREEN_MESSAGE = "Nothing is on screen to capture: no toplevel window is mapped";
 
 const bytesToBase64 = (bytes: Uint8Array | number[]): string => Buffer.from(bytes).toString("base64");

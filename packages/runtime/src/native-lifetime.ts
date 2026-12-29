@@ -1,9 +1,9 @@
-import { type ExternalObject, type Handle, isHandleAlive } from "./native.js";
+import type { SignalHandlerId } from "./signal.js";
 import { bind } from "./bind.js";
 import { biguint64T, booleanT, bufferT, callbackT, objectT, stringT, uint32T, voidT } from "./descriptors.js";
 import { LIB } from "./library.js";
+import { type ExternalObject, type Handle, isHandleAlive } from "./native.js";
 import { getHandle } from "./registry.js";
-import type { SignalHandlerId } from "./signal.js";
 
 type NativeHandle = ExternalObject<Handle>;
 
@@ -13,8 +13,10 @@ const findHandler = bind(
     [bufferT, uint32T, uint32T, uint32T, bufferT, bufferT, bufferT],
     biguint64T,
 );
+
 const disconnectHandler = bind(LIB, "g_signal_handler_disconnect", [bufferT, biguint64T], voidT);
 const isConnected = bind(LIB, "g_signal_handler_is_connected", [bufferT, biguint64T], booleanT);
+
 const SIGNAL_CALLBACK = callbackT([{ ...objectT(), isCallScoped: true }, bufferT], voidT, {
     hasUserData: true,
     userDataIndex: 1,
@@ -22,6 +24,7 @@ const SIGNAL_CALLBACK = callbackT([{ ...objectT(), isCallScoped: true }, bufferT
     destroyKind: "closureNotify",
     scope: "notified",
 });
+
 const connectSignal = bind(
     LIB,
     "g_signal_connect_data",

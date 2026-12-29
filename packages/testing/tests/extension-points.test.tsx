@@ -47,9 +47,11 @@ const renderTooltipped = async (first: string, second?: string): Promise<Gtk.Wid
 describe("createEvent", () => {
     it("records an emission with its arguments without delivering it", async () => {
         let clickCount = 0;
+
         const clicked = (): void => {
             clickCount += 1;
         };
+
         await render(<GtkButton label="Recorded" onClicked={clicked} />);
         const button = await screen.findByRole(Gtk.AccessibleRole.BUTTON);
         const event = createEvent(button, "clicked");
@@ -89,7 +91,6 @@ describe("buildQueries", () => {
         const container = await renderTooltipped("shared", "shared");
         const expected = within(container).getAllByRole(Gtk.AccessibleRole.BUTTON, { as: Gtk.Button, suggest: true });
         expect(expected.map((button) => button.getLabel())).toEqual(["One", "Two"]);
-
         expect(getAllByTooltip(container, "shared", { suggest: true })).toEqual(expected);
         await expect(findAllByTooltip(container, "shared", { suggest: true })).resolves.toEqual(expected);
     });
@@ -101,9 +102,9 @@ describe("buildQueries", () => {
                 <GtkButton label="Shared" tooltipText="same" />
             </VBox>,
         );
+
         const expected = within(container).getAllByRole(Gtk.AccessibleRole.BUTTON, { name: "Shared" });
         expect(expected).toHaveLength(2);
-
         expect(() => getAllByTooltip(container, "same", { suggest: true })).toThrow();
         await expect(findAllByTooltip(container, "same", { suggest: true, timeout: 100 })).rejects.toThrow();
         expect(getAllByTooltip(container, "same", { suggest: false })).toEqual(expected);
@@ -112,7 +113,6 @@ describe("buildQueries", () => {
 
     it("keeps missing custom-query results as errors with suggestions enabled", async () => {
         const container = await renderTooltipped("present");
-
         expect(() => getAllByTooltip(container, "absent", { suggest: true })).toThrow();
         await expect(findAllByTooltip(container, "absent", { suggest: true, timeout: 100 })).rejects.toThrow();
     });

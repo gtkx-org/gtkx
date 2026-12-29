@@ -9,6 +9,7 @@ type Finish<T> = (result: Gio.AsyncResult) => T;
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-promise-results-"));
 const heldResults: Gio.AsyncResult[] = [];
+
 const notifyFinalized = t.bind(
     "libgobject-2.0.so.0",
     "g_object_weak_ref",
@@ -24,14 +25,12 @@ const notifyFinalized = t.bind(
     t.void,
 );
 
-afterAll(() => {
-    rmSync(directory, { recursive: true });
-});
-
 const endsResult = async (run: (watch: <T>(finish: Finish<T>) => Finish<T>) => Promise<unknown>): Promise<boolean> => {
     const ended = Promise.withResolvers<boolean>();
+
     await run((finish) => (result) => {
         heldResults.push(result);
+
         notifyFinalized(getHandle(result), () => {
             ended.resolve(true);
         });
@@ -49,34 +48,44 @@ const createFile = (name: string, contents: string): Gio.File => {
     return file;
 };
 
+afterAll(() => {
+    rmSync(directory, { recursive: true });
+});
+
 describe("the result of a promisified call", () => {
     test("ends once the promise settles", async () => {
         const file = createFile("loaded", "contents");
+
         const hasEnded = await endsResult((watch) => {
             file.loadContentsFinish = watch(file.loadContentsFinish.bind(file));
 
             return file.loadContentsAsync();
         });
+
         expect(hasEnded).toBe(true);
     });
 
     test("ends once the promise of a call that fails settles", async () => {
         const file = Gio.File.newForPath(join(directory, "missing"));
+
         const hasEnded = await endsResult(async (watch) => {
             file.loadContentsFinish = watch(file.loadContentsFinish.bind(file));
             await expect(file.loadContentsAsync()).rejects.toThrow();
         });
+
         expect(hasEnded).toBe(true);
     });
 
     test("ends for a function that also takes a ready callback, which keeps its result", async () => {
         const file = createFile("source", "contents");
         const target = Gio.File.newForPath(join(directory, "target"));
+
         const hasEnded = await endsResult((watch) => {
             file.copyFinish = watch(file.copyFinish.bind(file));
 
             return file.copyAsync(target, Gio.FileCopyFlags.NONE, 0);
         });
+
         expect(hasEnded).toBe(true);
 
         const result = await new Promise<Gio.AsyncResult>((resolve) => {
@@ -84,6 +93,7 @@ describe("the result of a promisified call", () => {
                 resolve(value);
             });
         });
+
         expect(file.copyFinish(result)).toBe(true);
     });
 });

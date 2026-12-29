@@ -19,6 +19,25 @@ import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { decodePng, decodePngSize } from "./png-helpers.js";
 
+type CapturedImage = ReturnType<typeof decodePng>;
+type Center = { x: number; y: number };
+
+type AnchoredPopoverProps = {
+    direction: Gtk.ArrowType;
+    padding?: number | undefined;
+    frameRef: RefObject<Gtk.Box | null>;
+    popoverRef: RefObject<Gtk.Popover | null>;
+    nestedPopoverRef?: RefObject<Gtk.Popover | null>;
+};
+
+type PopoverPlacement = {
+    side: string;
+    direction: Gtk.ArrowType;
+    axis: keyof Center;
+    swatch: number[];
+    padding?: number;
+};
+
 const SETTLE_MS = 300;
 const RGBA_CHANNELS = 4;
 const WINDOW_BACKGROUND = [18, 52, 86, 255];
@@ -29,9 +48,6 @@ const BESIDE_BUTTON = [20, 160, 90, 255];
 const IN_POPOVER = [230, 150, 20, 255];
 const IN_NESTED_POPOVER = [150, 60, 200, 255];
 const PLACEMENT_TOLERANCE = 1;
-
-type CapturedImage = ReturnType<typeof decodePng>;
-type Center = { x: number; y: number };
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -127,14 +143,6 @@ const Swatch = ({ color, width = 6, height = 6 }: { color: number[]; width?: num
     <GtkBox widthRequest={width} heightRequest={height} style={{ backgroundColor: cssColor(color) }} />
 );
 
-type AnchoredPopoverProps = {
-    direction: Gtk.ArrowType;
-    padding?: number | undefined;
-    frameRef: RefObject<Gtk.Box | null>;
-    popoverRef: RefObject<Gtk.Popover | null>;
-    nestedPopoverRef?: RefObject<Gtk.Popover | null>;
-};
-
 const AnchoredPopover = ({ direction, padding = 0, frameRef, popoverRef, nestedPopoverRef }: AnchoredPopoverProps) => (
     <GtkWindow title="Popover placement" titlebar={<GtkHeaderBar />} defaultWidth={420} defaultHeight={320}>
         <GtkBox ref={frameRef}>
@@ -166,16 +174,9 @@ const AnchoredPopover = ({ direction, padding = 0, frameRef, popoverRef, nestedP
     </GtkWindow>
 );
 
-type PopoverPlacement = {
-    side: string;
-    direction: Gtk.ArrowType;
-    axis: keyof Center;
-    swatch: number[];
-    padding?: number;
-};
-
 const open = async (popoverRef: RefObject<Gtk.Popover | null>): Promise<void> => {
     await settle(() => widgetFor(popoverRef).popup());
+
     await waitFor(() => {
         expect(widgetFor(popoverRef).getMapped()).toBe(true);
     });
@@ -223,19 +224,24 @@ describe("screenshot", () => {
         const labelScreenshot = await screenshot(label);
         const capturedWindow = decodePng(windowScreenshot.data);
         const capturedLabel = decodePng(labelScreenshot.data);
+
         const backgroundPixel = pixelAt(
             capturedWindow.pixels,
             capturedWindow.width,
             capturedWindow.width - 4,
             capturedWindow.height - 4,
         );
+
         const foregroundPixel = pixelAt(capturedWindow.pixels, capturedWindow.width, 4, 4);
+
         const opaqueWindowPixels = capturedWindow.pixels.filter(
             (channel, index) => index % RGBA_CHANNELS === RGBA_CHANNELS - 1 && channel === 255,
         ).length;
+
         expect(backgroundPixel).toEqual(WINDOW_BACKGROUND);
         expect(foregroundPixel).toEqual(FOREGROUND_BACKGROUND);
         expect(opaqueWindowPixels).toBeGreaterThan(capturedWindow.width * capturedWindow.height * 0.9);
+
         expect(
             capturedLabel.pixels.some((channel, index) => index % RGBA_CHANNELS === RGBA_CHANNELS - 1 && channel === 0),
         ).toBe(true);
@@ -294,9 +300,11 @@ describe("screenshot", () => {
         expect(openedButton.width).toBe(closedButton.width);
         expect(openedButton.height).toBe(closedButton.height);
         await settle(() => popoverRef.current?.popdown());
+
         await waitFor(() => {
             expect(popoverRef.current?.getMapped()).toBe(false);
         });
+
         await clearHover(button);
         const reclosed = await screenshot(window);
         expect(reclosed.data).toBe(closedWindow.data);
@@ -314,6 +322,7 @@ describe("screenshot", () => {
             <AnchoredPopover direction={direction} padding={padding} frameRef={frameRef} popoverRef={popoverRef} />,
             { container: rootElement },
         );
+
         await open(popoverRef);
 
         await waitFor(async () => {
@@ -337,6 +346,7 @@ describe("screenshot", () => {
             />,
             { container: rootElement },
         );
+
         await open(popoverRef);
         await open(nestedPopoverRef);
 
@@ -416,6 +426,7 @@ describe("screen.screenshot", () => {
                 )}
             </>
         );
+
         const { rerender } = await render(tree(false), { container: rootElement });
         await rerender(tree(true));
         const foreground = await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Foreground", as: Gtk.Window });

@@ -16,13 +16,15 @@ test.for(runloopBackends)(
             signal: testSignal,
             killSignal: "SIGKILL",
         });
+
         const read = collectOutput(child);
+
         const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
             child.once("error", reject);
             child.once("close", (code, signal) => resolve({ code, signal }));
         });
-        const output = read();
 
+        const output = read();
         expect(output).toContain("RAN 4\n");
         expect(output).toContain("THREW 4\n");
         expect(output).toContain("EOS\n");

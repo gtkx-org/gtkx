@@ -8,6 +8,7 @@ const rootSelector = selectorParser((root) => {
     root.walkNesting((node) => {
         node.remove();
     });
+
     root.each((selector) => {
         if (selector.toString().trim().length === 0) {
             selector.remove();
@@ -20,6 +21,7 @@ const processor = postcss([
         postcssPlugin: "gtkx-css",
         Once(root) {
             root.raws.semicolon = true;
+
             root.walk((node) => {
                 if (node.type === "decl" && node.prop === "label") {
                     node.remove();

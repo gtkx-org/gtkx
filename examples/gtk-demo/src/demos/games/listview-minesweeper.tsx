@@ -118,7 +118,6 @@ const createBoard = (): Cell[] => {
 const playGameSound = (didWin: boolean, soundStreamRef: React.RefObject<Gtk.MediaFile | null>) => {
     const dataDirs = (process.env.XDG_DATA_DIRS ?? "/usr/local/share:/usr/share").split(":");
     const sound = didWin ? "complete.oga" : "suspend-error.oga";
-
     const path = dataDirs.map((dir) => `${dir}/sounds/freedesktop/stereo/${sound}`).find(existsSync);
 
     if (!path) {
@@ -141,6 +140,7 @@ const resolveCellClick = (board: Cell[], gameState: GameState, index: number): C
     const nextBoard = board.map((current, position) =>
         position === index ? { ...current, isRevealed: true } : current,
     );
+
     let nextGameState: GameState = "playing";
 
     if (cell.isMine) {

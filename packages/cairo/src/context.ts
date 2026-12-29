@@ -255,6 +255,7 @@ const readRectangle = (rects: ExternalObject<Handle>, base: number): RectangleDa
 
 const readRectangleList = (listHandle: ExternalObject<Handle>): RectangleData[] => {
     checkStatus(INT.read(listHandle, 0) as Status, "clip rectangle list");
+
     const { length, data } = readCountedArray(
         listHandle,
         RECTANGLE_LIST_DATA_OFFSET,

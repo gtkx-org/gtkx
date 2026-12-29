@@ -21,6 +21,7 @@ Application.prototype.runAsync = function (argv: readonly string[] | null): Prom
     if (!observedApplications.has(this)) {
         observedApplications.add(this);
         const receiver = new WeakRef(this);
+
         const updateActivity = (): void => {
             const application = receiver.deref();
 
@@ -28,6 +29,7 @@ Application.prototype.runAsync = function (argv: readonly string[] | null): Prom
                 updateApplicationActivity(application);
             }
         };
+
         this.on("window-added", updateActivity);
         this.on("window-removed", updateActivity);
     }

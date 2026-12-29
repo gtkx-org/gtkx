@@ -35,7 +35,6 @@ type CardParams = { Board: undefined; Card: { id: string }; Settings: undefined 
 type AreaParams = { Notes: NavigatorScreenParams<NoteParams> | undefined; Trash: undefined };
 
 const MODAL = { presentation: "modal" } as const;
-
 const Notes = createStackNavigator<NoteParams>();
 const Cards = createStackNavigator<CardParams>();
 const Areas = createTabNavigator<AreaParams>();
@@ -169,16 +168,20 @@ describe("stack - modal screens", () => {
     it("keeps the dialog open while usePreventRemove guards it", async () => {
         const stateLog = createStateLog();
         const preventLog = createPreventLog();
+
         await renderModalStack({
             compose: MODAL,
             container: { onStateChange: stateLog.record },
             callbacks: { onPrevent: preventLog.record },
         });
+
         await clickButton("Go to compose");
         await pressKeys("Compose Content", "{Escape}");
+
         await waitFor(() => {
             expect(preventLog.actions.map(({ type }) => type)).toEqual(["POP"]);
         });
+
         expect((await findDialog("Compose Content")).getMapped()).toBe(true);
         expectRouteNames(stateLog, ["Home", "Compose"]);
         await clickButton("Discard");
@@ -197,11 +200,14 @@ describe("stack - modal screens", () => {
                 </NavigationContainer>,
             ),
         );
+
         const entry = await screen.findByPlaceholderText("Note text");
         await userEvent.keyboard(entry, "{Escape}");
+
         await waitFor(() => {
             expect(screen.getByPlaceholderText("Note text")).not.toBe(entry);
         });
+
         expect(screen.getByPlaceholderText("Note text")).toBeVisible();
     });
 
@@ -216,11 +222,13 @@ describe("stack - modal screens", () => {
 
     it("leaves Escape to the app with popOnEscape false", async () => {
         const stateLog = createStateLog();
+
         await renderModalStack({
             details: MODAL,
             navigator: { popOnEscape: false },
             container: { onStateChange: stateLog.record },
         });
+
         await clickButton("Go to details");
         await pressKeys("Details 1", "{Escape}");
         await findDialog("Details 1");
@@ -244,25 +252,32 @@ describe("stack - modal screens", () => {
     it("closes every dialog when the stack pops to the top", async () => {
         const ref = createNavigationContainerRef<RootParams>();
         await renderModalStack({ details: MODAL, container: { ref } });
+
         await act(() => {
             ref.navigate("Details", { id: "1" });
         });
+
         await act(() => {
             ref.navigate("Settings");
         });
+
         await findDialog("Settings Content");
+
         await act(() => {
             ref.dispatch(StackActions.popToTop());
         });
+
         await waitFor(() => {
             expectHidden("Settings Content");
             expectHidden("Details 1");
         });
+
         expectVisible("Home Content");
     });
 
     it("restores a page and the dialogs over it from the initial state", async () => {
         const ref = createNavigationContainerRef<RootParams>();
+
         await renderModalStack({
             compose: MODAL,
             container: {
@@ -273,6 +288,7 @@ describe("stack - modal screens", () => {
                 },
             },
         });
+
         await findDialog("Compose Content");
         expect(getRouteNames(ref.getRootState())).toEqual(["Home", "Details", "Compose"]);
         expect(screen.getByText("Details 3").getMapped()).toBe(true);
@@ -281,12 +297,15 @@ describe("stack - modal screens", () => {
     it("keeps a dialog when the pages beneath it change", async () => {
         const ref = createNavigationContainerRef<RootParams>();
         await renderModalStack({ settings: MODAL, container: { ref } });
+
         await act(() => {
             ref.navigate("Details", { id: "1" });
         });
+
         await act(() => {
             ref.reset({ index: 1, routes: [{ name: "Home" }, { name: "Settings" }] });
         });
+
         await findDialog("Settings Content");
         await expectClosed("Details 1");
         expect(getRouteNames(ref.getRootState())).toEqual(["Home", "Settings"]);
@@ -295,6 +314,7 @@ describe("stack - modal screens", () => {
     it("renders a preloaded modal screen ahead and presents it once it is opened", async () => {
         const ref = createNavigationContainerRef<NoteParams>();
         const prepared: string[] = [];
+
         await render(
             inWindow(
                 <NavigationContainer ref={ref}>
@@ -313,20 +333,25 @@ describe("stack - modal screens", () => {
                 </NavigationContainer>,
             ),
         );
+
         await act(() => {
             ref.preload("Note");
         });
+
         expect(prepared).toEqual(["Note"]);
         expectHidden("Prepared Content");
+
         await act(() => {
             ref.navigate("Note");
         });
+
         expect((await findDialog("Prepared Content")).getMapped()).toBe(true);
         expect(prepared).toEqual(["Note"]);
     });
 
     it("presents the dialog of a tab loaded in the background once the tab is focused", async () => {
         const ref = createNavigationContainerRef<AreaParams>();
+
         await render(
             inWindow(
                 <NavigationContainer ref={ref}>
@@ -337,13 +362,17 @@ describe("stack - modal screens", () => {
                 </NavigationContainer>,
             ),
         );
+
         await act(() => {
             ref.preload("Notes", { screen: "Note", initial: false });
         });
+
         expect(getVisibleDialog()).toBeNull();
+
         await act(() => {
             ref.navigate("Notes");
         });
+
         await screen.findByPlaceholderText("Note text");
         expect(getVisibleDialog()).not.toBeNull();
         expect(ref.getCurrentRoute()?.name).toBe("Note");
@@ -366,24 +395,30 @@ describe("stack - modal screens", () => {
     it("keeps the focused dialog on top when a modal screen is inserted beneath it", async () => {
         const ref = createNavigationContainerRef<CardParams>();
         await render(inWindow(buildCards(ref)));
+
         await act(() => {
             ref.navigate("Settings");
         });
+
         const settings = await findDialog("Settings Content");
+
         await act(() => {
             const routes = ref.getRootState()?.routes ?? [];
             const { key } = routes[1] ?? {};
+
             ref.reset({
                 index: 2,
                 routes: [{ name: "Board" }, { name: "Card", params: { id: "1" } }, { key, name: "Settings" }],
             });
         });
+
         await screen.findByText("Card 1");
         expect(getVisibleDialog()).toBe(settings);
     });
 
     it("leaves Escape to the app in a screen without anything to focus", async () => {
         const ref = createNavigationContainerRef<NoteParams>();
+
         await render(
             inWindow(
                 <NavigationContainer ref={ref}>
@@ -396,9 +431,11 @@ describe("stack - modal screens", () => {
                 </NavigationContainer>,
             ),
         );
+
         await act(() => {
             ref.navigate("Note");
         });
+
         await findDialog("Read only");
         await userEvent.keyboard("{Escape}");
         expect(ref.getCurrentRoute()?.name).toBe("Note");
@@ -411,6 +448,7 @@ describe("stack - modal screens", () => {
         await clickButton("Go to details");
         await pressKeys("Details 1", "{Escape}");
         await expectClosed("Details 1");
+
         expect(eventLog.events.filter(({ route }) => route === "Details")).toEqual([
             { type: "transitionStart", route: "Details", isClosing: false },
             { type: "transitionEnd", route: "Details", isClosing: false },

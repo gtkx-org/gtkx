@@ -27,188 +27,11 @@ type ClassConstructorSpec = {
     callables: Callables;
 };
 
-const constructablePropNames = (klass: GirClass): string[] =>
-    klass.properties.filter(isConstructableProperty).map((property) => toCamelIdentifier(property.name));
-
-const ancestorConstructablePropNames = (context: ModuleContext, klass: GirClass): Set<string> => {
-    const names: Set<string> = new Set();
-
-    for (const { klass: ancestor } of ancestorChain(context.library, klass, context.namespace.name)) {
-        if (ancestor === klass) {
-            continue;
-        }
-
-        for (const name of constructablePropNames(ancestor)) {
-            names.add(name);
-        }
-    }
-
-    return names;
-};
-
-const collectConstructableProps = (context: ModuleContext, klass: GirClass): GirProperty[] => {
-    const inherited = ancestorConstructablePropNames(context, klass);
-
-    return uniqBy(
-        [...klass.properties, ...collectInterfaceProperties(context, klass).map((entry) => entry.property)]
-            .filter(isConstructableProperty)
-            .filter((property) => !inherited.has(toCamelIdentifier(property.name))),
-        (property) => toCamelIdentifier(property.name),
-    );
-};
-
-const isNullableConstructorProp = (
-    context: ModuleContext,
-    klass: GirClass,
-    property: GirProperty,
-    required: ReadonlySet<string>,
-): boolean =>
-    !required.has(toCamelIdentifier(property.name)) &&
-    (CONSTRUCT_NULLABILITY_OVERRIDES.get(`${context.namespace.name}.${klass.name}:${property.name}`) ??
-        isNullablePropertyWrite(context, property));
-
-const alternativeProps = (context: ModuleContext, klass: GirClass): GirProperty[][] => {
-    const properties = [...ancestorChain(context.library, klass, context.namespace.name)].flatMap(
-        ({ klass: ancestor }) => ancestor.properties,
-    );
-
-    return constructPropAlternatives(context.library, klass, context.namespace.name).map((names) =>
-        properties.filter((property) => names.includes(toCamelIdentifier(property.name))),
-    );
-};
-
 const DISJUNCTION_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 const CONJUNCTION_FORMAT = new Intl.ListFormat("en", { type: "conjunction" });
-
-const codeName = (name: string): string => `\`${name}\``;
-
-const renderPropsConstructorDoc = (
-    context: ModuleContext,
-    className: string,
-    settings: "fields" | "properties",
-    required: ReadonlySet<string> = new Set(),
-    alternatives: GirProperty[][] = [],
-): string => {
-    const missing = [
-        ...[...required].map(codeName),
-        ...alternatives.map(
-            (group) =>
-                `every one of ${CONJUNCTION_FORMAT.format(group.map((property) => codeName(toCamelIdentifier(property.name))))}`,
-        ),
-    ];
-    const refusal =
-        missing.length === 0
-            ? ""
-            : ` It throws a \`TypeError\` when \`props\` lacks ${DISJUNCTION_FORMAT.format(missing)}.`;
-
-    return renderJsDoc(
-        undefined,
-        `\`new ${context.namespace.name}.${className}(props)\` creates an instance and sets the ${settings} that ` +
-            `\`props\` gives.${refusal}`,
-        { links: context.docLinks },
-    );
-};
-
-const renderRejectingConstructorDoc = (context: ModuleContext, className: string, message: string): string =>
-    renderJsDoc(undefined, `\`new ${context.namespace.name}.${className}()\` throws an \`Error\`: ${message}`, {
-        links: context.docLinks,
-    });
-
-const renderConstructorPropsDoc = (
-    context: ModuleContext,
-    className: string,
-    settings: "fields" | "properties",
-): string =>
-    renderJsDoc(
-        undefined,
-        `The ${settings} that \`props\` sets when a \`${context.namespace.name}.${className}\` is constructed.`,
-        { links: context.docLinks },
-    );
-
-const constructorPropsRef = (context: ModuleContext, className: string): string =>
-    context.qualify(context.namespace.name, `${className}ConstructorProps`);
-
-const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass, className: string): string => {
-    const parentRef = parentCompanionRef(context, klass, "ConstructorProps");
-    const extendsClause = parentRef === undefined ? "" : ` extends ${parentRef}`;
-
-    const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
-    const lines = collectConstructableProps(context, klass).map((property) => {
-        if (!isEmittableProperty(context.library, property)) {
-            return `${toCamelIdentifier(property.name)}?: never;`;
-        }
-
-        const isRequired = required.has(toCamelIdentifier(property.name));
-        const name = `${toCamelIdentifier(property.name)}${isRequired ? "" : "?"}`;
-        const type = renderParameterTsType(context, property.type, {
-            isNullable: isNullableConstructorProp(context, klass, property, required),
-            isValueWidened: false,
-            isClosureWidened: true,
-            canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
-            canAcceptTypedArrayViews: property.transferOwnership === "none",
-        });
-
-        return `${getDoc(context.docLinks, property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
-    });
-
-    const code = renderBracedOrEmpty(`export interface ${className}ConstructorProps${extendsClause}`, lines.join("\n"));
-
-    return `${renderConstructorPropsDoc(context, className, "properties")}${code}`;
-};
-
-const isFundamentalClass = (
-    context: ModuleContext,
-    klass: GirClass,
-    namespaceName: string = context.namespace.name,
-): boolean => {
-    for (const { klass: ancestor } of ancestorChain(context.library, klass, namespaceName)) {
-        if (ancestor.fundamental) {
-            return true;
-        }
-    }
-
-    return false;
-};
-
-const isSelfReturning = (context: ModuleContext, klass: GirClass, callable: GirFunction): boolean => {
-    const ref = callable.returnValue.type;
-    const name = ref === undefined ? undefined : context.library.nameFor(ref);
-
-    return name?.namespaceName === context.namespace.name && name.typeName === klass.name;
-};
-
-const constructionHint = (context: ModuleContext, klass: GirClass, callables: Callables): string | undefined => {
-    const siblings = [...callables.constructors, ...callables.functions];
-    const finishFunctionFor = new Map(
-        siblings.map((callable) => [callable, matchStaticFinishFunction(context, callable, siblings)]),
-    );
-    const finishFunctions = new Set(finishFunctionFor.values());
-    const candidates = staticMembers(context, callables).filter(
-        ({ callable }) =>
-            !finishFunctions.has(callable) &&
-            isSelfReturning(context, klass, finishFunctionFor.get(callable) ?? callable),
-    );
-
-    const candidate =
-        candidates.find(({ name }) => name === "newFull") ??
-        candidates.find(({ name }) => name === "new") ??
-        candidates.find(({ callable }) => finishFunctionFor.get(callable) !== undefined) ??
-        candidates[0];
-
-    if (candidate === undefined) {
-        return undefined;
-    }
-
-    const args = inputParameters(context.library, candidate.callable)
-        .filter(({ parameter }) => !isAsyncReadyCallback(context, parameter))
-        .map(({ parameter, index }) => parameterIdentifier(parameter, index));
-
-    return `${candidate.name}(${args.join(", ")})`;
-};
-
 const SINGLETON_ACTIONS: Set<string> = new Set(["Gtk.ActivateAction", "Gtk.MnemonicAction", "Gtk.NothingAction"]);
-
 const INITIALIZATION_INTERFACES: Set<string> = new Set(["AsyncInitable", "Initable"]);
+
 const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
     "Atspi.EventListener",
     "Atspi.Relation",
@@ -272,6 +95,7 @@ const FACTORY_INITIALIZED_CLASSES: Set<string> = new Set([
     "Wp.ImplNode",
     "Xdp.Session",
 ]);
+
 const SUBCLASS_ONLY_CLASSES: Set<string> = new Set([
     "GdkPixbuf.PixbufAnimation",
     "Gio.FileEnumerator",
@@ -280,6 +104,194 @@ const SUBCLASS_ONLY_CLASSES: Set<string> = new Set([
     "Gio.FileOutputStream",
     "WebKit.WebViewBase",
 ]);
+
+const FACTORY_REASON = "it must be initialized by a factory";
+const SUBCLASS_REASON = "only its subclasses can be constructed";
+
+const INITABLE_SUBCLASS_NOTE =
+    " An object of a subclass passed to `registerClass` needs a call to its `init` or `initAsync` method before you " +
+    "use it. Until it succeeds, the library's methods and most reads of its properties throw an `Error`.";
+
+const constructablePropNames = (klass: GirClass): string[] =>
+    klass.properties.filter(isConstructableProperty).map((property) => toCamelIdentifier(property.name));
+
+const ancestorConstructablePropNames = (context: ModuleContext, klass: GirClass): Set<string> => {
+    const names: Set<string> = new Set();
+
+    for (const { klass: ancestor } of ancestorChain(context.library, klass, context.namespace.name)) {
+        if (ancestor === klass) {
+            continue;
+        }
+
+        for (const name of constructablePropNames(ancestor)) {
+            names.add(name);
+        }
+    }
+
+    return names;
+};
+
+const collectConstructableProps = (context: ModuleContext, klass: GirClass): GirProperty[] => {
+    const inherited = ancestorConstructablePropNames(context, klass);
+
+    return uniqBy(
+        [...klass.properties, ...collectInterfaceProperties(context, klass).map((entry) => entry.property)]
+            .filter(isConstructableProperty)
+            .filter((property) => !inherited.has(toCamelIdentifier(property.name))),
+        (property) => toCamelIdentifier(property.name),
+    );
+};
+
+const isNullableConstructorProp = (
+    context: ModuleContext,
+    klass: GirClass,
+    property: GirProperty,
+    required: ReadonlySet<string>,
+): boolean =>
+    !required.has(toCamelIdentifier(property.name)) &&
+    (CONSTRUCT_NULLABILITY_OVERRIDES.get(`${context.namespace.name}.${klass.name}:${property.name}`) ??
+        isNullablePropertyWrite(context, property));
+
+const alternativeProps = (context: ModuleContext, klass: GirClass): GirProperty[][] => {
+    const properties = [...ancestorChain(context.library, klass, context.namespace.name)].flatMap(
+        ({ klass: ancestor }) => ancestor.properties,
+    );
+
+    return constructPropAlternatives(context.library, klass, context.namespace.name).map((names) =>
+        properties.filter((property) => names.includes(toCamelIdentifier(property.name))),
+    );
+};
+
+const codeName = (name: string): string => `\`${name}\``;
+
+const renderPropsConstructorDoc = (
+    context: ModuleContext,
+    className: string,
+    settings: "fields" | "properties",
+    required: ReadonlySet<string> = new Set(),
+    alternatives: GirProperty[][] = [],
+): string => {
+    const missing = [
+        ...[...required].map(codeName),
+        ...alternatives.map(
+            (group) =>
+                `every one of ${CONJUNCTION_FORMAT.format(group.map((property) => codeName(toCamelIdentifier(property.name))))}`,
+        ),
+    ];
+
+    const refusal =
+        missing.length === 0
+            ? ""
+            : ` It throws a \`TypeError\` when \`props\` lacks ${DISJUNCTION_FORMAT.format(missing)}.`;
+
+    return renderJsDoc(
+        undefined,
+        `\`new ${context.namespace.name}.${className}(props)\` creates an instance and sets the ${settings} that ` +
+            `\`props\` gives.${refusal}`,
+        { links: context.docLinks },
+    );
+};
+
+const renderRejectingConstructorDoc = (context: ModuleContext, className: string, message: string): string =>
+    renderJsDoc(undefined, `\`new ${context.namespace.name}.${className}()\` throws an \`Error\`: ${message}`, {
+        links: context.docLinks,
+    });
+
+const renderConstructorPropsDoc = (
+    context: ModuleContext,
+    className: string,
+    settings: "fields" | "properties",
+): string =>
+    renderJsDoc(
+        undefined,
+        `The ${settings} that \`props\` sets when a \`${context.namespace.name}.${className}\` is constructed.`,
+        { links: context.docLinks },
+    );
+
+const constructorPropsRef = (context: ModuleContext, className: string): string =>
+    context.qualify(context.namespace.name, `${className}ConstructorProps`);
+
+const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass, className: string): string => {
+    const parentRef = parentCompanionRef(context, klass, "ConstructorProps");
+    const extendsClause = parentRef === undefined ? "" : ` extends ${parentRef}`;
+    const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
+
+    const lines = collectConstructableProps(context, klass).map((property) => {
+        if (!isEmittableProperty(context.library, property)) {
+            return `${toCamelIdentifier(property.name)}?: never;`;
+        }
+
+        const isRequired = required.has(toCamelIdentifier(property.name));
+        const name = `${toCamelIdentifier(property.name)}${isRequired ? "" : "?"}`;
+
+        const type = renderParameterTsType(context, property.type, {
+            isNullable: isNullableConstructorProp(context, klass, property, required),
+            isValueWidened: false,
+            isClosureWidened: true,
+            canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
+            canAcceptTypedArrayViews: property.transferOwnership === "none",
+        });
+
+        return `${getDoc(context.docLinks, property)}${name}: ${type}${isRequired ? "" : " | undefined"};`;
+    });
+
+    const code = renderBracedOrEmpty(`export interface ${className}ConstructorProps${extendsClause}`, lines.join("\n"));
+
+    return `${renderConstructorPropsDoc(context, className, "properties")}${code}`;
+};
+
+const isFundamentalClass = (
+    context: ModuleContext,
+    klass: GirClass,
+    namespaceName: string = context.namespace.name,
+): boolean => {
+    for (const { klass: ancestor } of ancestorChain(context.library, klass, namespaceName)) {
+        if (ancestor.fundamental) {
+            return true;
+        }
+    }
+
+    return false;
+};
+
+const isSelfReturning = (context: ModuleContext, klass: GirClass, callable: GirFunction): boolean => {
+    const ref = callable.returnValue.type;
+    const name = ref === undefined ? undefined : context.library.nameFor(ref);
+
+    return name?.namespaceName === context.namespace.name && name.typeName === klass.name;
+};
+
+const constructionHint = (context: ModuleContext, klass: GirClass, callables: Callables): string | undefined => {
+    const siblings = [...callables.constructors, ...callables.functions];
+
+    const finishFunctionFor = new Map(
+        siblings.map((callable) => [callable, matchStaticFinishFunction(context, callable, siblings)]),
+    );
+
+    const finishFunctions = new Set(finishFunctionFor.values());
+
+    const candidates = staticMembers(context, callables).filter(
+        ({ callable }) =>
+            !finishFunctions.has(callable) &&
+            isSelfReturning(context, klass, finishFunctionFor.get(callable) ?? callable),
+    );
+
+    const candidate =
+        candidates.find(({ name }) => name === "newFull") ??
+        candidates.find(({ name }) => name === "new") ??
+        candidates.find(({ callable }) => finishFunctionFor.get(callable) !== undefined) ??
+        candidates[0];
+
+    if (candidate === undefined) {
+        return undefined;
+    }
+
+    const args = inputParameters(context.library, candidate.callable)
+        .filter(({ parameter }) => !isAsyncReadyCallback(context, parameter))
+        .map(({ parameter, index }) => parameterIdentifier(parameter, index));
+
+    return `${candidate.name}(${args.join(", ")})`;
+};
 
 const isSubclassOnly = (klass: GirClass, namespaceName: string): boolean =>
     SUBCLASS_ONLY_CLASSES.has(`${namespaceName}.${klass.name}`);
@@ -312,12 +324,6 @@ const isAbstractClass = (
     isFundamentalClass(context, klass, namespaceName) ||
     requiresFactoryInitialization(context, klass, namespaceName);
 
-const FACTORY_REASON = "it must be initialized by a factory";
-const SUBCLASS_REASON = "only its subclasses can be constructed";
-const INITABLE_SUBCLASS_NOTE =
-    " An object of a subclass passed to `registerClass` needs a call to its `init` or `initAsync` method before you " +
-    "use it. Until it succeeds, the library's methods and most reads of its properties throw an `Error`.";
-
 const constructionMessage = (context: ModuleContext, spec: ClassConstructorSpec, reason: string): string => {
     const qualified = `${context.namespace.name}.${spec.className}`;
     const hint = constructionHint(context, spec.klass, spec.callables);
@@ -346,6 +352,7 @@ const renderSubclassConstructor = (context: ModuleContext, spec: ClassConstructo
     const isConstructedByFactory = !klass.isAbstract && !isSubclassOnly(klass, context.namespace.name);
     const message = constructionMessage(context, spec, isConstructedByFactory ? FACTORY_REASON : SUBCLASS_REASON);
     const note = isInitable(context, klass, context.namespace.name) ? INITABLE_SUBCLASS_NOTE : "";
+
     const guard = renderBlock(
         `if (new.target === ${privateName(className)})`,
         `throw new globalThis.Error(${sourceStringLiteral(message)});`,
@@ -423,13 +430,16 @@ const renderBindingFlags = (
     alternatives: GirProperty[][],
 ): string => {
     const holdsNull = !isScalarRef(context.library, property.type);
+
     const refusals = [
         holdsNull && !isNullablePropertyWrite(context, property),
         holdsNull && !isNullableConstructorProp(context, klass, property, required),
     ];
+
     const group = required.has(toCamelIdentifier(property.name))
         ? [property]
         : alternatives.find((members) => members.some((member) => member.name === property.name));
+
     const flags =
         group === undefined
             ? refusals.slice(0, refusals.lastIndexOf(true) + 1).map(String)

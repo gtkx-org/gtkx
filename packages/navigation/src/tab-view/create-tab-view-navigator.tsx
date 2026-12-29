@@ -76,6 +76,7 @@ function TabViewNavigator({
     const [view] = useState(() => providedView ?? new Adw.TabView());
     const owner = useScreenOwner();
     const [store] = useState(() => createPageStore(owner));
+
     const [router] = useState(() =>
         createTabViewRouter({
             readExistingTabs: () => readExistingTabs(view),
@@ -83,6 +84,7 @@ function TabViewNavigator({
             forgetTab: store.delete,
         }),
     );
+
     const { state, descriptors, navigation, render } = useNavigationBuilder<
         TabViewNavigationState<ParamListBase>,
         TabViewRouterOptions,

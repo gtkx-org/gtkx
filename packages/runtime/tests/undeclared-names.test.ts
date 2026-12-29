@@ -9,26 +9,7 @@ import { afterAll, describe, expect, expectTypeOf, it } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-undeclared-names-"));
 const library = join(directory, "libgtkx-undeclared-names.so");
-execFileSync(resolveExecutable("gcc"), [
-    "-shared",
-    "-fPIC",
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    join(import.meta.dirname, "fixtures/undeclared-names.c"),
-    "-o",
-    library,
-    ...execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], { encoding: "utf8" })
-        .trim()
-        .split(/\s+/),
-]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-const newPlayer = t.fn(library, "gtkx_undeclared_player_new", { args: [], returns: t.object("full") });
-const playNative = t.fn(library, "gtkx_undeclared_player_play", {
-    args: [{ type: t.object("borrowed") }],
-    returns: t.void,
-});
 const play = (player: GObject.Object): void => {
     playNative(player);
 };
@@ -43,15 +24,36 @@ const createPlayer = (): GObject.Object => {
     return player;
 };
 
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/undeclared-names.c"),
+    "-o",
+    library,
+    ...execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], { encoding: "utf8" })
+        .trim()
+        .split(/\s+/),
+]);
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const newPlayer = t.fn(library, "gtkx_undeclared_player_new", { args: [], returns: t.object("full") });
+
+const playNative = t.fn(library, "gtkx_undeclared_player_play", {
+    args: [{ type: t.object("borrowed") }],
+    returns: t.void,
+});
+
 describe("signals no GIR declares", () => {
     it("connect by name and receive their arguments", () => {
         const player = createPlayer();
         const sources: unknown[] = [];
         GObject.signalConnect(player, GObject.undeclared("source-setup"), (source) => sources.push(source));
         player.on(GObject.undeclared("source-setup"), (source) => sources.push(source));
-
         play(player);
-
         expect(sources).toHaveLength(2);
         expect(sources[0]).toBeInstanceOf(GObject.Object);
         expect(sources[1]).toBe(sources[0]);
@@ -61,15 +63,16 @@ describe("signals no GIR declares", () => {
     it("disconnect a handler connected by name", () => {
         const player = createPlayer();
         let calls = 0;
+
         const count = (): void => {
             calls += 1;
         };
+
         player.once(GObject.undeclared("source-setup"), count);
         player.on(GObject.undeclared("source-setup"), count);
         play(player);
         player.off(GObject.undeclared("source-setup"), count);
         play(player);
-
         expect(calls).toBe(2);
     });
 
@@ -77,7 +80,6 @@ describe("signals no GIR declares", () => {
         const player = createPlayer();
         const countTags = GObject.undeclared("count-tags");
         player.setProperty("tags", ["live", "lossless"]);
-
         expect(player.emit(countTags, 1)).toBe(3);
         expect(GObject.signalEmit(player, countTags, 0)).toBe(2);
         expectTypeOf(player.emit(countTags, 1)).toBeUnknown();
@@ -87,7 +89,6 @@ describe("signals no GIR declares", () => {
     it("refuse a name the type does not register", () => {
         const player = createPlayer();
         const missing = GObject.undeclared("no-such-signal");
-
         expect(() => player.on(missing, () => undefined)).toThrow(TypeError);
         expect(() => player.emit(missing)).toThrow(TypeError);
     });
@@ -112,7 +113,6 @@ describe("properties no GIR declares", () => {
         const player = createPlayer();
         player.setProperty("volume", 0.25);
         player.setProperty("tags", ["live"]);
-
         expect(GObject.getProperty(player, GObject.undeclared("volume"))).toBe(0.25);
         expect(GObject.getProperty(player, GObject.undeclared("tags"))).toEqual(["live"]);
         expect(GObject.getProperty(player, GObject.undeclared("source"))).toBeNull();
@@ -132,7 +132,6 @@ describe("properties no GIR declares", () => {
         const player = createPlayer();
         const items = GObject.undeclared("items");
         const options = GObject.undeclared("options");
-
         expect(() => GObject.getProperty(player, items)).toThrow(TypeError);
         expect(() => GObject.getProperty(player, options)).toThrow(TypeError);
     });
@@ -141,7 +140,6 @@ describe("properties no GIR declares", () => {
         const player = createPlayer();
         const items = getProperty(player, "items", t.ptrArray(t.object("borrowed")));
         const options = getProperty(player, "options", t.hashTable(t.string("borrowed"), t.string("borrowed")));
-
         expect(items).toEqual([expect.any(GObject.Object), expect.any(GObject.Object)]);
         expect(options).toEqual(new Map([["mode", "gapless"]]));
     });
@@ -153,15 +151,16 @@ describe("properties no GIR declares", () => {
         expect(() => {
             Reflect.apply(GObject.getProperty, undefined, [player, "items", t.ptrArray(t.object("borrowed"))]);
         }).toThrow(TypeError);
+
         expect(() => {
             Reflect.apply(GObject.setProperty, undefined, [player, "volume", t.float64, 0.5]);
         }).toThrow(TypeError);
+
         expect(GObject.getProperty(player, GObject.undeclared("volume"))).toBe(0.25);
     });
 
     it("reject a name the object's type does not declare", () => {
         const player = createPlayer();
-
         expect(() => getProperty(player, "volumee", t.float64)).toThrow(TypeError);
         expect(() => setProperty(player, "volumee", t.float64, 1)).toThrow(TypeError);
     });

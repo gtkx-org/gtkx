@@ -22,7 +22,6 @@ import { isEmittableNamespaceFunction, namespaceFunctionExportName } from "./fun
 import { vfuncMemberKey } from "./vtable.js";
 
 type OwnerType = Extract<EntityType, { kind: "class" | "interface" | "record" | "enum" }>;
-
 type NameFinder = () => string | undefined;
 
 type LibraryScope = {
@@ -36,8 +35,9 @@ type LinkScope = LibraryScope & {
 };
 
 const REPLACEMENTS: Map<string, string> = new Map([["gdk_texture_download", "gdk_texture_downloader_download_bytes"]]);
-
 const scopeByLibrary: WeakMap<Library, Omit<LinkScope, "namespace">> = new WeakMap();
+const GET_TYPE_SUFFIX = /_get_type$/;
+const LOWERCASE_LETTER = /[a-z]/;
 
 const contextFor = (scope: LibraryScope, namespace: GirNamespace): ModuleContext => {
     const existing = scope.contexts.get(namespace);
@@ -51,9 +51,6 @@ const contextFor = (scope: LibraryScope, namespace: GirNamespace): ModuleContext
 
     return context;
 };
-
-const GET_TYPE_SUFFIX = /_get_type$/;
-const LOWERCASE_LETTER = /[a-z]/;
 
 const cSymbol = (prefix: string | undefined, member: string): string => {
     const symbol = prefix === undefined ? member : `${prefix}_${member}`;
@@ -162,6 +159,7 @@ const vfuncName = (
     vfunc: string,
 ): string => {
     const { library } = scope;
+
     const key = isEmittedOwner(library, owner)
         ? vfuncMemberKey(contextFor(scope, owner.namespace), owner.namespace.name, owner.value, vfunc)
         : undefined;
@@ -171,6 +169,7 @@ const vfuncName = (
     }
 
     const { glibTypeStruct } = owner.value;
+
     const typeStruct =
         glibTypeStruct === undefined ? undefined : library.resolveType(owner.namespace.name, glibTypeStruct);
 

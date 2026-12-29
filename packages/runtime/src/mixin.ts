@@ -21,6 +21,16 @@ type Mixin = (base: AnyClass<MixinReceiver>) => AnyClass;
 
 const syntheticSignalMembers: WeakMap<object, ReadonlySet<string>> = new WeakMap();
 
+const emptyReceiver: AnyClass<MixinReceiver> = class {
+    connect(): SignalHandlerId {
+        return 0n;
+    }
+
+    emit(): unknown {
+        return undefined;
+    }
+};
+
 function markSyntheticSignalMembers(klass: AnyClass, names: readonly string[]): void {
     syntheticSignalMembers.set(klass.prototype, new Set(names));
 }
@@ -85,16 +95,6 @@ function copyLayerMembers(
         copyLayerMember(target, layer, key, inheritedOverrides);
     }
 }
-
-const emptyReceiver: AnyClass<MixinReceiver> = class {
-    connect(): SignalHandlerId {
-        return 0n;
-    }
-
-    emit(): unknown {
-        return undefined;
-    }
-};
 
 function createMixinMembers(mixin: Mixin): object {
     return mixin(emptyReceiver).prototype;

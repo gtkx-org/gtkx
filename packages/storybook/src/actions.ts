@@ -13,6 +13,7 @@ type ActionEntry = {
 /** A named story callback whose arguments can be recorded by the native explorer. */
 type ActionCallback = (...args: unknown[]) => void;
 type EventCallback = (...args: unknown[]) => unknown;
+type CallbackOptions = { callback?: EventCallback; name: string };
 
 const actionNames: WeakMap<object, string> = new WeakMap();
 const actionScope: AsyncLocalStorage<ActionStore> = new AsyncLocalStorage();
@@ -72,50 +73,11 @@ const action = (name: string): ActionCallback => {
     const callback: ActionCallback = (...args) => {
         actionScope.getStore()?.record(name, args);
     };
+
     actionNames.set(callback, name);
 
     return callback;
 };
-
-class ActionStore {
-    private entries: ActionEntry[] = [];
-    private readonly listeners: Set<() => void> = new Set();
-    private nextId = 0;
-
-    getSnapshot = (): ActionEntry[] => this.entries;
-
-    subscribe = (listener: () => void): (() => void) => {
-        this.listeners.add(listener);
-
-        return () => {
-            this.listeners.delete(listener);
-        };
-    };
-
-    clear = (): void => {
-        this.publish([]);
-    };
-
-    private publish(entries: ActionEntry[]): void {
-        this.entries = entries;
-
-        for (const listener of this.listeners) {
-            listener();
-        }
-    }
-
-    record(name: string, args: unknown[], error?: Error): void {
-        const entry: ActionEntry = {
-            id: this.nextId++,
-            name,
-            args: args.slice(0, 8).map(formatArgument),
-            ...(error !== undefined && { error: error.message.slice(0, MAX_ARGUMENT_LENGTH) }),
-        };
-        this.publish([...this.entries, entry].slice(-DEFAULT_HISTORY_LIMIT));
-    }
-}
-
-type CallbackOptions = { callback?: EventCallback; name: string };
 
 const bindCallback =
     (store: ActionStore, options: CallbackOptions): EventCallback =>
@@ -125,9 +87,9 @@ const bindCallback =
 
             return value;
         };
+
         const fail = (cause: unknown): never => {
             store.record(options.name, values, normalizeError(cause));
-
             throw cause;
         };
 
@@ -180,6 +142,45 @@ const bindActions = (args: Args, argTypes: ArgTypes, store: ActionStore): Args =
 
     return bound;
 };
+
+class ActionStore {
+    private entries: ActionEntry[] = [];
+    private readonly listeners: Set<() => void> = new Set();
+    private nextId = 0;
+
+    getSnapshot = (): ActionEntry[] => this.entries;
+
+    subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+
+        return () => {
+            this.listeners.delete(listener);
+        };
+    };
+
+    clear = (): void => {
+        this.publish([]);
+    };
+
+    private publish(entries: ActionEntry[]): void {
+        this.entries = entries;
+
+        for (const listener of this.listeners) {
+            listener();
+        }
+    }
+
+    record(name: string, args: unknown[], error?: Error): void {
+        const entry: ActionEntry = {
+            id: this.nextId++,
+            name,
+            args: args.slice(0, 8).map(formatArgument),
+            ...(error !== undefined && { error: error.message.slice(0, MAX_ARGUMENT_LENGTH) }),
+        };
+
+        this.publish([...this.entries, entry].slice(-DEFAULT_HISTORY_LIMIT));
+    }
+}
 
 export { action, ActionStore, bindActions };
 export type { ActionCallback };

@@ -36,7 +36,9 @@ const declareFoldedClass = (options: FoldedClassOptions): void => {
         constructorDoc,
         constructorParameters,
     } = options;
+
     const localName = privateName(className);
+
     context.module.appendDeclaration({
         name: localName,
         code: `${localDeclaration}\n\nexport type { ${localName} };`,
@@ -55,10 +57,12 @@ const declareFoldedClass = (options: FoldedClassOptions): void => {
     }
 
     const wrapperType = context.addRuntimeTypeImport(hasInstanceInterface ? "WrapperClass" : "InterfaceClass");
+
     const signature =
         constructorDoc === undefined
             ? ""
             : `, ${renderConstructSignature(className, constructorDoc, constructorParameters)}`;
+
     const constType = `${wrapperType}<typeof ${localName}, ${className}${signature}>`;
 
     context.declare({

@@ -22,6 +22,7 @@ const STAR_EXPORT = "export *";
 const NAMESPACE_SCHEME = "gtkx-namespace:";
 const IMPORT_CALL_RE = /^import\s*\(/;
 const COMMONJS_EXPORTS_URL = new URL("./commonjs-exports.js", import.meta.url).href;
+
 const UNNAMED_IMPORTS: Map<string, string> = new Map([
     ["All", NAMESPACE],
     ["AllButDefault", STAR_EXPORT],
@@ -31,6 +32,42 @@ const UNNAMED_IMPORTS: Map<string, string> = new Map([
 const require = createRequire(import.meta.url);
 const importedNames: Map<string, Map<string, Set<string>>> = new Map();
 const importProxies: Map<string, ImportProxy> = new Map();
+
+const importProxyHooks: RegisterHooksOptions = {
+    resolve(specifier, context, nextResolve) {
+        const isNamespace = specifier.startsWith(NAMESPACE_SCHEME);
+        const source = isNamespace ? specifier.slice(NAMESPACE_SCHEME.length) : specifier;
+        const resolved = nextResolve(source, context);
+        const names = new Set(importedNames.get(context.parentURL ?? "")?.get(source));
+
+        if (isNamespace) {
+            names.add(NAMESPACE);
+        } else if (
+            !context.conditions.includes("import") ||
+            !(resolved.format == null || isCommonJs(resolved.format)) ||
+            names.isSubsetOf(new Set([DEFAULT]))
+        ) {
+            return resolved;
+        }
+
+        const { url, format } = importProxies.get(resolved.url) ?? resolved;
+        const proxyUrl = `${url}#gtkx-imports=${encodeURIComponent([...names].join(","))}`;
+        importProxies.set(proxyUrl, { url, format, names });
+
+        return { url: proxyUrl, format: "module" };
+    },
+    load(url, context, nextLoad) {
+        const proxy = importProxies.get(url);
+
+        if (proxy === undefined) {
+            return nextLoad(url, context);
+        }
+
+        const format = proxy.format ?? nextLoad(proxy.url, { ...context, format: null }).format;
+
+        return { format: "module", source: renderImportProxy(proxy, format), shortCircuit: true };
+    },
+};
 
 const isCommonJs = (format: string | null | undefined): boolean =>
     format === "commonjs" || format === "commonjs-typescript";
@@ -74,6 +111,7 @@ const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): 
             const bindings = entries.map(
                 ({ importName, localName }) => `${JSON.stringify(nameFor(importName))} as ${localName.value}`,
             );
+
             edited.overwrite(
                 start,
                 end,
@@ -116,7 +154,6 @@ const prepareModule = (url: string, loaded: LoadFnOutput): LoadFnOutput => {
     const code = typeof source === "string" ? source : new TextDecoder().decode(source);
     const { module } = parseSync(url, code, { lang: format === "module" ? "js" : "ts" });
     importedNames.set(url, namesBySource(module));
-
     const edited = new MagicString(code);
     importNamespacesByName(edited, module);
     defineEnv(edited, module);
@@ -169,42 +206,6 @@ const renderImportProxy = ({ url, names }: ImportProxy, format: string | null | 
         "};",
         ...[...exported].map((name, index) => commonJsExportStatement(name, index, source)),
     ].join("\n");
-};
-
-const importProxyHooks: RegisterHooksOptions = {
-    resolve(specifier, context, nextResolve) {
-        const isNamespace = specifier.startsWith(NAMESPACE_SCHEME);
-        const source = isNamespace ? specifier.slice(NAMESPACE_SCHEME.length) : specifier;
-        const resolved = nextResolve(source, context);
-        const names = new Set(importedNames.get(context.parentURL ?? "")?.get(source));
-
-        if (isNamespace) {
-            names.add(NAMESPACE);
-        } else if (
-            !context.conditions.includes("import") ||
-            !(resolved.format == null || isCommonJs(resolved.format)) ||
-            names.isSubsetOf(new Set([DEFAULT]))
-        ) {
-            return resolved;
-        }
-
-        const { url, format } = importProxies.get(resolved.url) ?? resolved;
-        const proxyUrl = `${url}#gtkx-imports=${encodeURIComponent([...names].join(","))}`;
-        importProxies.set(proxyUrl, { url, format, names });
-
-        return { url: proxyUrl, format: "module" };
-    },
-    load(url, context, nextLoad) {
-        const proxy = importProxies.get(url);
-
-        if (proxy === undefined) {
-            return nextLoad(url, context);
-        }
-
-        const format = proxy.format ?? nextLoad(proxy.url, { ...context, format: null }).format;
-
-        return { format: "module", source: renderImportProxy(proxy, format), shortCircuit: true };
-    },
 };
 
 export { importProxyHooks, prepareModule };

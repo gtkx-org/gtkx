@@ -38,6 +38,16 @@ type ExportContext = {
     comment: DocComment;
 };
 
+type UnionProp = DocComment & {
+    name: string;
+    keyType?: ts.TypeNode | undefined;
+};
+
+type UnionExport = {
+    entry: PropsExport;
+    props: UnionProp[];
+};
+
 const WHITESPACE_RUN = /\s+/g;
 const TYPE_FORMAT = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 const COMMENT_FREE_PRINTER = ts.createPrinter({ removeComments: true });
@@ -46,6 +56,7 @@ const exportContext = (program: ts.Program, entry: PropsExport): ExportContext =
     const source = program.getSourceFile(entry.fileName);
     const checker = program.getTypeChecker();
     const moduleSymbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+
     const exported =
         moduleSymbol === undefined
             ? undefined
@@ -169,9 +180,11 @@ const toPropTypeField = (context: ExportContext, field: ts.Symbol): PropTypeFiel
 const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] => {
     const { checker } = context;
     const shapes: Map<string, PropTypeShape> = new Map();
+
     const visit = (candidate: ts.Type): void => {
         if (candidate.isUnion()) {
             candidate.types.forEach(visit);
+
             return;
         }
 
@@ -181,6 +194,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
 
         if (element !== undefined) {
             visit(element);
+
             return;
         }
 
@@ -191,6 +205,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
         }
 
         const fields = checker.getPropertiesOfType(candidate).filter((field) => !isSymbolProperty(checker, field));
+
         shapes.set(alias.name.text, {
             name: alias.name.text,
             ...nodeDocComment([alias]),
@@ -201,6 +216,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
             visit(checker.getTypeOfSymbol(field));
         }
     };
+
     visit(type);
 
     return [...shapes.values()];
@@ -208,6 +224,7 @@ const propTypeShapes = (context: ExportContext, type: ts.Type): PropTypeShape[] 
 
 const declaredProps = (context: ExportContext): HandwrittenProp[] => {
     const { checker, type, declaration } = context;
+
     const properties = checker
         .getPropertiesOfType(type)
         .filter((property) => !isSymbolProperty(checker, property))
@@ -221,6 +238,7 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
                 shapes: propTypeShapes(context, propertyType),
             };
         });
+
     const indices = checker
         .getIndexInfosOfType(type)
         .filter((info) => (info.keyType.flags & ts.TypeFlags.ESSymbolLike) === 0)
@@ -234,24 +252,16 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
     return [...properties, ...indices];
 };
 
-type UnionProp = DocComment & {
-    name: string;
-    keyType?: ts.TypeNode | undefined;
-};
-
-type UnionExport = {
-    entry: PropsExport;
-    props: UnionProp[];
-};
-
 const unionProps = (context: ExportContext, variants: readonly ts.Type[]): UnionProp[] => {
     const { checker } = context;
+
     const properties = Map.groupBy(
         variants
             .flatMap((variant) => checker.getPropertiesOfType(variant))
             .filter((property) => !isSymbolProperty(checker, property)),
         (property) => property.name,
     );
+
     const indices = Map.groupBy(
         variants
             .flatMap((variant) => checker.getIndexInfosOfType(variant))
@@ -266,6 +276,7 @@ const unionProps = (context: ExportContext, variants: readonly ts.Type[]): Union
         })),
         ...[...indices].map(([name, members]) => {
             const [first] = members;
+
             const keyType =
                 first === undefined
                     ? undefined
@@ -293,9 +304,11 @@ const propsProbe = (entries: UnionExport[]): string => {
                     : ts.factory.createComputedPropertyName(
                           ts.factory.createAsExpression(ts.factory.createIdentifier("undefined"), prop.keyType),
                       );
+
             const object = ts.factory.createObjectLiteralExpression([
                 ts.factory.createPropertyAssignment(name, ts.factory.createIdentifier("undefined")),
             ]);
+
             const type = ts.factory.createImportTypeNode(
                 ts.factory.createLiteralTypeNode(ts.factory.createStringLiteral(entry.fileName)),
                 undefined,
@@ -305,6 +318,7 @@ const propsProbe = (entries: UnionExport[]): string => {
             return ts.factory.createExpressionStatement(ts.factory.createAsExpression(object, type));
         }),
     );
+
     const source = ts.factory.createSourceFile(
         statements,
         ts.factory.createToken(ts.SyntaxKind.EndOfFileToken),
@@ -326,6 +340,7 @@ const contextualProps = (
     }
 
     const values: ts.Expression[] = [];
+
     const visit = (node: ts.Node): void => {
         if (ts.isPropertyAssignment(node)) {
             values.push(node.initializer);
@@ -333,6 +348,7 @@ const contextualProps = (
 
         ts.forEachChild(node, visit);
     };
+
     visit(source);
     let index = 0;
 

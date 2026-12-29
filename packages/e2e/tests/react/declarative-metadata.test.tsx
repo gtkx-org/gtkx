@@ -22,6 +22,7 @@ describe("declarative native metadata", () => {
     it("keeps a custom layout while updating its measurement callbacks", async () => {
         const widget = createRef<Gtk.Box>();
         const layout = createRef<Gtk.CustomLayout>();
+
         const content = (size: number) => (
             <GtkBox
                 ref={widget}
@@ -30,6 +31,7 @@ describe("declarative native metadata", () => {
                 }
             />
         );
+
         const { rerender } = await render(content(31));
         const original = layout.current;
         expect(widget.current?.measure(Gtk.Orientation.HORIZONTAL, -1)).toEqual([31, 31, -1, -1]);
@@ -40,17 +42,21 @@ describe("declarative native metadata", () => {
 
     it("updates text direction and restores the toolkit default when omitted", async () => {
         const ref = createRef<Gtk.Label>();
+
         const { rerender } = await render(
             <GtkLabel ref={ref} textDirection={Gtk.TextDirection.RTL}>
                 Direction
             </GtkLabel>,
         );
+
         expect(ref.current?.getDirection()).toBe(Gtk.TextDirection.RTL);
+
         await rerender(
             <GtkLabel ref={ref} textDirection={Gtk.TextDirection.LTR}>
                 Direction
             </GtkLabel>,
         );
+
         expect(ref.current?.getDirection()).toBe(Gtk.TextDirection.LTR);
         await rerender(<GtkLabel ref={ref}>Direction</GtkLabel>);
         expect(ref.current?.getDirection()).toBe(Gtk.Widget.getDefaultDirection());
@@ -62,7 +68,11 @@ describe("declarative native metadata", () => {
         const { rerender } = await render(content(), { container: rootElement });
         await rerender(content());
         const dialog = ref.current;
-        if (!dialog) throw new Error("About dialog was not created");
+
+        if (!dialog) {
+            throw new Error("About dialog was not created");
+        }
+
         const queries = within(dialog);
         expect(queries.getAllByText("Related Application")).toHaveLength(1);
         await userEvent.click(queries.getByText("Details"));
@@ -85,9 +95,11 @@ describe("declarative native metadata", () => {
         "requires a new dialog when populated %s are removed",
         async (name) => {
             const props: AdwAboutDialogProps = metadata();
+
             const { rerender } = await render(<AdwAboutDialog applicationName="Example" {...props} />, {
                 container: rootElement,
             });
+
             await expect(
                 rerender(<AdwAboutDialog applicationName="Example" {...props} {...{ [name]: [] }} />),
             ).rejects.toThrow();
@@ -96,8 +108,10 @@ describe("declarative native metadata", () => {
 
     it.each([false, true])("configures, updates and clears extra drops with overview=%s", async (overview) => {
         const container = createRef<Gtk.Box>();
+
         const App = ({ target }: { target?: AdwTabBarProps["extraDropTarget"] }) => {
             const [view, setView] = useState<Adw.TabView | null>(null);
+
             const tabs = (
                 <AdwTabView ref={setView}>
                     <AdwTabPage title="Drop Destination">
@@ -105,10 +119,12 @@ describe("declarative native metadata", () => {
                     </AdwTabPage>
                 </AdwTabView>
             );
+
             const dropProps = {
                 view: view ?? undefined,
                 extraDropTarget: target,
             };
+
             return (
                 <GtkBox ref={container} orientation={Gtk.Orientation.VERTICAL}>
                     {overview ? (
@@ -124,18 +140,32 @@ describe("declarative native metadata", () => {
                 </GtkBox>
             );
         };
+
         const { rerender } = await render(
             <App target={{ actions: Gdk.DragAction.COPY, types: [GObject.TYPE_STRING] }} />,
         );
+
         const targets: Gtk.DropTarget[] = [];
+
         const visit = (widget: Gtk.Widget) => {
             targets.push(...queryAllControllers(widget, Gtk.DropTarget));
-            for (let child = widget.getFirstChild(); child; child = child.getNextSibling()) visit(child);
+
+            for (let child = widget.getFirstChild(); child; child = child.getNextSibling()) {
+                visit(child);
+            }
         };
-        if (!container.current) throw new Error("The tab container was not created");
+
+        if (!container.current) {
+            throw new Error("The tab container was not created");
+        }
+
         visit(container.current);
         const target = targets.find((controller) => controller.getGtypes()?.includes(GObject.TYPE_STRING));
-        if (!target) throw new Error("Extra drop target was not configured");
+
+        if (!target) {
+            throw new Error("Extra drop target was not configured");
+        }
+
         expect(target.getActions()).toBe(Gdk.DragAction.COPY);
         await rerender(<App target={{ actions: Gdk.DragAction.MOVE, types: [GObject.TYPE_INT] }} />);
         expect(target.getGtypes()).toEqual([GObject.TYPE_INT]);

@@ -13,49 +13,21 @@ type ViewRef = (view: ModelView | null) => void;
 type ViewDraw = (ref: ViewRef) => ReactNode;
 type ReleaseCase = [name: string, shown: ViewDraw, hidden?: ViewDraw];
 
-setFlagsFromString("--expose-gc");
-const gc = runInNewContext("gc") as () => void;
 const finalized = new Set<string>();
+
 const registry = new FinalizationRegistry<string>((name) => {
     finalized.add(name);
 });
+
 const serial = { value: 0 };
 
 const items = [
     { id: "alpha", value: "Alpha", children: [{ id: "alpha-child", value: "Alpha child" }] },
     { id: "beta", value: "Beta" },
 ];
-const flatItems = items.map(({ id, value }) => ({ id, value }));
+
 const renderText = ({ item }: { item: string }): ReactNode => <GtkLabel>{item}</GtkLabel>;
-
 const flatList: ViewDraw = (ref) => <ListView ref={ref} items={flatItems} renderItem={renderText} />;
-
-const RELEASE_CASES: ReleaseCase[] = [
-    ["a flat ListView", flatList],
-    ["a tree ListView", (ref) => <ListView ref={ref} items={items} expandedIds={["alpha"]} renderItem={renderText} />],
-    ["a GridView", (ref) => <GridView ref={ref} items={flatItems} renderItem={renderText} />],
-    [
-        "a ColumnView",
-        (ref) => (
-            <ColumnView ref={ref} items={flatItems} columns={[{ id: "name", title: "Name", renderCell: renderText }]} />
-        ),
-    ],
-    [
-        "a tree ColumnView with a column after the one that has the focus",
-        (ref) => (
-            <ColumnView
-                ref={ref}
-                items={items}
-                columns={["name", "size"].map((id) => ({ id, title: id, renderCell: renderText }))}
-            />
-        ),
-    ],
-    [
-        "a ListView an Activity hides before it unmounts",
-        (ref) => <Activity mode="visible">{flatList(ref)}</Activity>,
-        (ref) => <Activity mode="hidden">{flatList(ref)}</Activity>,
-    ],
-];
 
 function watch(name: string, object: object): string {
     serial.value += 1;
@@ -87,11 +59,13 @@ async function renderWatched(draw: ViewDraw): Promise<{
     rerender: (element: ReactNode) => Promise<void>;
 }> {
     const shown: { view: ModelView | null } = { view: null };
+
     const { rerender } = await render(
         draw((view) => {
             shown.view = view;
         }),
     );
+
     await screen.findAllByText("Alpha");
 
     return { names: watchModels(shown.view), rerender };
@@ -116,5 +90,37 @@ async function expectModelsReleased(shown: ViewDraw, hidden?: ViewDraw): Promise
     await rerender(<GtkLabel>Unmounted</GtkLabel>);
     expect(await unfinalized(names)).toEqual([]);
 }
+
+setFlagsFromString("--expose-gc");
+
+const gc = runInNewContext("gc") as () => void;
+const flatItems = items.map(({ id, value }) => ({ id, value }));
+
+const RELEASE_CASES: ReleaseCase[] = [
+    ["a flat ListView", flatList],
+    ["a tree ListView", (ref) => <ListView ref={ref} items={items} expandedIds={["alpha"]} renderItem={renderText} />],
+    ["a GridView", (ref) => <GridView ref={ref} items={flatItems} renderItem={renderText} />],
+    [
+        "a ColumnView",
+        (ref) => (
+            <ColumnView ref={ref} items={flatItems} columns={[{ id: "name", title: "Name", renderCell: renderText }]} />
+        ),
+    ],
+    [
+        "a tree ColumnView with a column after the one that has the focus",
+        (ref) => (
+            <ColumnView
+                ref={ref}
+                items={items}
+                columns={["name", "size"].map((id) => ({ id, title: id, renderCell: renderText }))}
+            />
+        ),
+    ],
+    [
+        "a ListView an Activity hides before it unmounts",
+        (ref) => <Activity mode="visible">{flatList(ref)}</Activity>,
+        (ref) => <Activity mode="hidden">{flatList(ref)}</Activity>,
+    ],
+];
 
 export { RELEASE_CASES, expectModelsReleased, unfinalized, watch };

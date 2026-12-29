@@ -18,9 +18,7 @@ type FramesContextValue = ReturnType<typeof useFramesState>;
 const COLOR_WIDGET_TYPE_NAME = "GtkxFramesColorWidget";
 const TIME_SPAN_US = 3_000_000;
 const RANDOM_UNIT_STEPS = 1_000_000;
-
 const GtkxFramesColorWidget: (props: ColorWidgetProps) => ReactNode = createElementComponent(COLOR_WIDGET_TYPE_NAME);
-
 const FramesContext = createContext<FramesContextValue | null>(null);
 
 const framesDemo: Demo = {
@@ -39,9 +37,7 @@ const framesDemo: Demo = {
 };
 
 const randomUnit = (): number => randomInt(RANDOM_UNIT_STEPS) / RANDOM_UNIT_STEPS;
-
 const randomColor = (): Gdk.RGBA => buildRgba(randomUnit(), randomUnit(), randomUnit(), 1);
-
 const blackColor = (): Gdk.RGBA => buildRgba(0, 0, 0, 1);
 
 function useFramesState() {

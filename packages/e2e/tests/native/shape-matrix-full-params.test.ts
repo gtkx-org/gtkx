@@ -10,6 +10,7 @@ const sources: { cell: string; values: number[]; produce: (floating: boolean) =>
         values: [3, 3],
         produce: (floating) => {
             const source = Shapes.Param.new(3, true);
+
             return [source, source.copy(floating)];
         },
     },
@@ -19,6 +20,7 @@ const sources: { cell: string; values: number[]; produce: (floating: boolean) =>
         values: [5, 6],
         produce: (floating) => {
             const original = Shapes.Param.new(5, true);
+
             return [original, Shapes.replaceParam(6, floating, original)];
         },
     },
@@ -38,11 +40,14 @@ test.each(
         await expectFixtureReleased(async () => {
             const params = await produce(floating);
             await drainGC();
+
             for (const param of params) {
                 Shapes.keepParam(param);
             }
+
             Shapes.release();
             expect(params.map((param) => Shapes.getParamValue(param))).toEqual(values);
+
             return params;
         });
     },

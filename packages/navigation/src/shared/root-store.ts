@@ -14,7 +14,6 @@ type RootEntry = {
 };
 
 const EMPTY_SNAPSHOT: RootSnapshot = { state: undefined, options: undefined };
-
 const entries: WeakMap<object, RootEntry> = new WeakMap();
 
 const entryFor = (containerRef: object): RootEntry =>

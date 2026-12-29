@@ -1,24 +1,25 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
-
 import { drainGC, expectReleased } from "./helpers/memory.js";
 
 const intValue = (contents: number): GObject.Value => {
     const value = new GObject.Value();
-
     value.init(GObject.typeFromName("gint"));
     value.setInt(contents);
 
     return value;
+};
+
+const variantFromView = (contents: number[]): GLib.Variant => {
+    const view = new Uint8Array(contents);
+    const variant = GLib.Variant.newFromBytes(new GLib.VariantType("u"), view);
+    view.fill(42);
+
+    return variant;
 };
 
 test("GArray of ints and 64-bit ints round trips", () => {
@@ -34,6 +35,7 @@ test("GArray marshals enum, boolean and unichar elements", () => {
         GIMarshallingTests.GEnum.VALUE2,
         GIMarshallingTests.GEnum.VALUE3,
     ]);
+
     GIMarshallingTests.garrayBoolNoneIn([true, false, true, true]);
     GIMarshallingTests.garrayUnicharNoneIn(["c", "o", "n", "s", "t", " ", "♥", " ", "u", "t", "f", "8"]);
 });
@@ -80,12 +82,13 @@ test("GPtrArray slots take boxed values", () => {
     expect(() => {
         Reflect.apply(Regress.annotationPtrArray, Regress, [[new Regress.TestObj({})]]);
     }).toThrow();
+
     expect(() => {
         Reflect.apply(Regress.annotationPtrArray, Regress, [[new GIMarshallingTests.BoxedStruct({ long: 42n })]]);
     }).toThrow();
+
     Regress.annotationPtrArray(values);
     Regress.annotationPtrArray([]);
-
     expect(values.map((value) => value.getInt())).toEqual([42, 43]);
 });
 
@@ -101,16 +104,13 @@ test("GArray of boxed structs copies its inline elements out of the container", 
     expect(structs).toHaveLength(3);
     expect(structs[0] instanceof GIMarshallingTests.BoxedStruct).toBeTruthy();
     expect(structs.map((value) => value.long)).toEqual([42n, 43n, 44n]);
-
     (structs[0] as GIMarshallingTests.BoxedStruct).long = 7n;
     expect(structs.map((value) => value.long)).toEqual([7n, 43n, 44n]);
 });
 
 test("GArray boxed struct copies outlive the transfer-full container", async () => {
     const structs = GIMarshallingTests.garrayBoxedStructFullReturn();
-
     await drainGC();
-
     expect(structs.map((value) => value.long)).toEqual([42n, 43n, 44n]);
 });
 
@@ -140,13 +140,6 @@ test("a Uint8Array passed for a GBytes argument is copied into new bytes", async
     expect(slice.getData()).toEqual(new Uint8Array([49, 0xff]));
 });
 
-const variantFromView = (contents: number[]): GLib.Variant => {
-    const view = new Uint8Array(contents);
-    const variant = GLib.Variant.newFromBytes(new GLib.VariantType("u"), view);
-    view.fill(42);
-    return variant;
-};
-
 test("a variant built from a Uint8Array keeps its own copy after the array changes and is collected", async () => {
     const variant = variantFromView([7, 0, 0, 0]);
     await drainGC();
@@ -161,6 +154,7 @@ test("long string and number array results keep every element", () => {
         ...Array.from({ length: 9 }, (_, index) => `item ${index}`),
         "x".repeat(70_000),
     ];
+
     const integers = Array.from({ length: 12 }, (_, index) => index * 1000 - 3);
     const doubles = Array.from({ length: 12 }, (_, index) => index / 4 - 1);
     const booleans = Array.from({ length: 12 }, (_, index) => index % 3 === 0);
@@ -169,7 +163,6 @@ test("long string and number array results keep every element", () => {
     keyFile.setIntegerList("group", "integers", integers);
     keyFile.setDoubleList("group", "doubles", doubles);
     keyFile.setBooleanList("group", "booleans", booleans);
-
     expect(keyFile.getStringList("group", "strings")).toEqual(strings);
     expect(keyFile.getIntegerList("group", "integers")).toEqual(integers);
     expect(keyFile.getDoubleList("group", "doubles")).toEqual(doubles);
@@ -203,6 +196,7 @@ test("call.return glist<object> full: the caller owns the addresses a resolver l
         const addresses = Gio.Resolver.getDefault().lookupByName("localhost", null);
         expect(addresses.length).toBeGreaterThan(0);
         expect(addresses.every((address) => address.getIsLoopback())).toBe(true);
+
         return addresses;
     });
 });
@@ -282,6 +276,7 @@ test("container arguments reject non-array values", () => {
         // @ts-expect-error a plain object is not a GBytes
         GIMarshallingTests.gbytesNoneIn({});
     }).toThrow(TypeError);
+
     expect(() => {
         // @ts-expect-error a string is not a GBytes
         GIMarshallingTests.gbytesNoneIn("bytes");
@@ -293,50 +288,63 @@ test("container elements of the wrong type throw before the call", () => {
         // @ts-expect-error a string is not an int element
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, "2"]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayUint64NoneIn([0n, -1n]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a utf8 element
         GIMarshallingTests.garrayUtf8NoneIn(["0", "1", 2]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a boolean element
         GIMarshallingTests.garrayBoolNoneIn([true, 0, true, true]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayUnicharNoneIn(["co", "n", "s", "t", " ", "♥", " ", "u", "t", "f", "8", "x"]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a utf8 element
         GIMarshallingTests.garrayUtf8FullIn(["0", "1", 2]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a boolean is not a utf8 element
         GIMarshallingTests.gptrarrayUtf8FullIn(["0", false, "2"]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a utf8 element
         GIMarshallingTests.gptrarrayUtf8NoneIn([1, 2, 3]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a utf8 element
         GIMarshallingTests.gptrarrayUtf8ContainerIn([{}, {}, {}]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a utf8 element
         GIMarshallingTests.glistUtf8FullIn(["0", {}, "2"]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not a utf8 element
         GIMarshallingTests.gslistUtf8FullIn(["0", Symbol("x"), "2"]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.glistIntNoneIn([-1, 0, 1, 2.5]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.gslistIntNoneIn([-1, 0, 2 ** 53, 2]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.glistUint32NoneIn([0.5, 0xff_ff_ff_ff]);
     }).toThrow();
@@ -346,18 +354,23 @@ test("GArray integer elements reject fractional and out-of-range values", () => 
     expect(() => {
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, 2.5]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, 2 ** 53]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, 2 ** 31]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, -(2 ** 31) - 1]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, NaN]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.garrayIntNoneIn([-1, 0, 1, Infinity]);
     }).toThrow();

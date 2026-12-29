@@ -16,6 +16,74 @@ const ALLOWED_PATTERNS = [
 
 const publicDeclarations = new WeakMap<ts.Program, Set<ts.Node>>();
 
+const noComments: Rule.RuleModule = {
+    meta: {
+        type: "suggestion",
+        docs: { description: "Allow only public API JSDoc, tool directives, TODO comments and FIXME comments" },
+        messages: {
+            prohibitedComment:
+                "Remove this comment. Only public API JSDoc, tool directives, TODOs and FIXMEs belong in the code; " +
+                "clarify anything else through naming and structure.",
+            privateJsDoc:
+                "Remove this JSDoc block. It documents a declaration that no public entrypoint exposes; " +
+                "clarify it through naming and structure.",
+        },
+        schema: [
+            {
+                type: "object",
+                properties: { entrypoints: { type: "array", items: { type: "string" } } },
+                required: ["entrypoints"],
+                additionalProperties: false,
+            },
+        ],
+    },
+    create(context) {
+        const [{ entrypoints }] = context.options as [Options];
+        const { program } = context.sourceCode.parserServices as { program?: ts.Program };
+        const file = program?.getSourceFile(context.filename);
+        const isEntrypoint = entrypoints.includes(context.filename);
+
+        const isPublicJsDoc = (text: string, position: number): boolean => {
+            if (program === undefined || file === undefined) {
+                return false;
+            }
+
+            if (isEntrypoint && /@packageDocumentation\b/.test(text)) {
+                return true;
+            }
+
+            const statement = file.statements.find((candidate) => hasPosition(candidate, position));
+
+            if (statement === undefined || (/@internal\b/.test(text) && position < statement.getStart())) {
+                return false;
+            }
+
+            return (
+                isPublicStatement(statement, isEntrypoint, getPublicDeclarations(program, entrypoints)) &&
+                !isInPrivateNode(statement, position)
+            );
+        };
+
+        return {
+            Program() {
+                const { text } = context.sourceCode;
+
+                for (const { type, value, loc, range } of context.sourceCode.getAllComments() as LocatedComment[]) {
+                    if (text.startsWith("#!", range[0]) || ALLOWED_PATTERNS.some((pattern) => pattern.test(value))) {
+                        continue;
+                    }
+
+                    if (type !== "Block" || !value.startsWith("*")) {
+                        context.report({ loc, messageId: "prohibitedComment" });
+                    } else if (!isPublicJsDoc(value, range[0])) {
+                        context.report({ loc, messageId: "privateJsDoc" });
+                    }
+                }
+            },
+        };
+    },
+};
+
 const resolveDeclarations = (checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Declaration[] => {
     const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 
@@ -96,73 +164,5 @@ const isPublicStatement = (statement: ts.Statement, isEntrypoint: boolean, decla
     (ts.isVariableStatement(statement) ? statement.declarationList.declarations : [statement]).some((declaration) =>
         declarations.has(declaration),
     );
-
-const noComments: Rule.RuleModule = {
-    meta: {
-        type: "suggestion",
-        docs: { description: "Allow only public API JSDoc, tool directives, TODO comments and FIXME comments" },
-        messages: {
-            prohibitedComment:
-                "Remove this comment. Only public API JSDoc, tool directives, TODOs and FIXMEs belong in the code; " +
-                "clarify anything else through naming and structure.",
-            privateJsDoc:
-                "Remove this JSDoc block. It documents a declaration that no public entrypoint exposes; " +
-                "clarify it through naming and structure.",
-        },
-        schema: [
-            {
-                type: "object",
-                properties: { entrypoints: { type: "array", items: { type: "string" } } },
-                required: ["entrypoints"],
-                additionalProperties: false,
-            },
-        ],
-    },
-    create(context) {
-        const [{ entrypoints }] = context.options as [Options];
-        const { program } = context.sourceCode.parserServices as { program?: ts.Program };
-        const file = program?.getSourceFile(context.filename);
-        const isEntrypoint = entrypoints.includes(context.filename);
-
-        const isPublicJsDoc = (text: string, position: number): boolean => {
-            if (program === undefined || file === undefined) {
-                return false;
-            }
-
-            if (isEntrypoint && /@packageDocumentation\b/.test(text)) {
-                return true;
-            }
-
-            const statement = file.statements.find((candidate) => hasPosition(candidate, position));
-
-            if (statement === undefined || (/@internal\b/.test(text) && position < statement.getStart())) {
-                return false;
-            }
-
-            return (
-                isPublicStatement(statement, isEntrypoint, getPublicDeclarations(program, entrypoints)) &&
-                !isInPrivateNode(statement, position)
-            );
-        };
-
-        return {
-            Program() {
-                const { text } = context.sourceCode;
-
-                for (const { type, value, loc, range } of context.sourceCode.getAllComments() as LocatedComment[]) {
-                    if (text.startsWith("#!", range[0]) || ALLOWED_PATTERNS.some((pattern) => pattern.test(value))) {
-                        continue;
-                    }
-
-                    if (type !== "Block" || !value.startsWith("*")) {
-                        context.report({ loc, messageId: "prohibitedComment" });
-                    } else if (!isPublicJsDoc(value, range[0])) {
-                        context.report({ loc, messageId: "privateJsDoc" });
-                    }
-                }
-            },
-        };
-    },
-};
 
 export { noComments };

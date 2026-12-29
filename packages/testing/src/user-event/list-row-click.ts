@@ -1,10 +1,10 @@
 import type * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
+import type { NativeGesture } from "./pointer-sequence.js";
 import { ancestors } from "../traversal.js";
 import { callBooleanGetter, hasWidgetMethod } from "../widget-getters.js";
 import { getSelectionModifiers } from "./box-selection.js";
-import type { NativeGesture } from "./pointer-sequence.js";
 
 const SELECT_ACTION = "listitem.select";
 const SINGLE_CLICK_ACTIVATE_GETTER = "getSingleClickActivate";

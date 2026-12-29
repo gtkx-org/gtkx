@@ -1,3 +1,4 @@
+import type { Environment } from "vite";
 import { errorMessage, isPathInside, isPathWithin, sortStrings, toPosixPath, uniqBy } from "@gtkx/utils";
 import {
     copyFileSync,
@@ -11,7 +12,6 @@ import {
     writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import type { Environment } from "vite";
 import type { SourceImport } from "../internal/source-imports.js";
 import { I18N_TYPES_FILENAME, i18nTypesPath } from "../i18n/types.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
@@ -309,7 +309,6 @@ const stageAndCompileProjectSchemas = (
 };
 
 const schemaEnvPath = (rootDir: string): string => join(rootDir, "node_modules", ".gtkx", "env.d.ts");
-
 const parseSchema = (path: string): RawSchemaFile => parseSchemaFile(path, basename(path));
 
 const parseSchemaOrNull = (path: string): RawSchemaFile | null => {
@@ -327,6 +326,7 @@ const readProjectSchema = (
     filePath: string,
 ): ParsedSchemaFile => {
     const file = parseSchema(filePath);
+
     const dependencies = stagedSchemaFiles(root, imports, entrySchemas)
         .filter((path) => basename(path) !== file.fileName)
         .map(parseSchemaOrNull)
@@ -376,6 +376,7 @@ const emitSchemaTypes = (root: string, imports: SourceImport[]): SchemaTypes => 
     const importers = importedSchemas(imports);
     const schemaFiles = projectSchemaFiles(root, imports);
     const errors: Error[] = [];
+
     const attempt = <T>(path: string, read: () => T): T[] => {
         try {
             return [read()];
@@ -385,8 +386,10 @@ const emitSchemaTypes = (root: string, imports: SourceImport[]): SchemaTypes => 
             return [];
         }
     };
+
     const parsed = schemaFiles.flatMap((path) => attempt(path, () => ({ path, file: parseSchema(path) })));
     const files = parsed.map(({ file }) => file).toReversed();
+
     const declarations = parsed.flatMap(({ path, file }) =>
         attempt(path, () => ({
             path: schemaTypesPath(path),
@@ -406,6 +409,7 @@ const emitEnvModule = (root: string, imports: SourceImport[], settingsSchemas: r
         specifier: installedSchemaSpecifier(id),
         file: readInstalledSchema(id),
     }));
+
     const references = existsSync(i18nTypesPath(root)) ? [`./${I18N_TYPES_FILENAME}`] : [];
 
     writeChanges(

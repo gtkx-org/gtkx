@@ -4,21 +4,22 @@ import { ColumnView, GridView, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { act, render, userEvent } from "@gtkx/testing";
-import { describe, expect, it } from "vitest";
 import { future } from "virtual:gtkx-config";
+import { describe, expect, it } from "vitest";
 import { frames } from "./helpers/frames.js";
 
 type View = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
-
 type ViewDraw = (ref: (view: View | null) => void, mode?: Gtk.SelectionMode) => ReactNode;
 
 const ids = Array.from({ length: 30 }, (_, index) => String(index));
 const items: ListItem<string>[] = ids.map((id) => ({ id, value: `note ${id}` }));
+
 const tree: ListItem<string>[] = ids.map((id) => ({
     id,
     value: `note ${id}`,
     children: [{ id: `${id}/child`, value: `child of ${id}` }],
 }));
+
 const sections: ListSection<string, string>[] = [0, 1, 2].map((section) => ({
     id: `section ${String(section)}`,
     value: `Section ${String(section)}`,
@@ -91,6 +92,7 @@ const getSelectedPositions = (view: View): number[] => {
 
 const focusLastNote = async (draw: ViewDraw, mode?: Gtk.SelectionMode): Promise<View> => {
     const shown: { view: View | null } = { view: null };
+
     await render(
         <GtkScrolledWindow minContentHeight={200} maxContentHeight={200}>
             {draw((view) => {
@@ -98,6 +100,7 @@ const focusLastNote = async (draw: ViewDraw, mode?: Gtk.SelectionMode): Promise<
             }, mode)}
         </GtkScrolledWindow>,
     );
+
     const { view } = shown;
 
     if (view === null) {
@@ -111,6 +114,7 @@ const focusLastNote = async (draw: ViewDraw, mode?: Gtk.SelectionMode): Promise<
             view.scrollTo(29, Gtk.ListScrollFlags.FOCUS, null);
         }
     });
+
     await frames(view, 3);
 
     return view;
@@ -127,9 +131,7 @@ const pressUp = async (times: number, modifiers: string[] = []): Promise<void> =
 describe.skipIf(future.v3ControlledRestore)("arrow keys in a view without selection props", () => {
     it.each(views)("move the focus one row per press in a %s", async (_name, draw) => {
         const view = await focusLastNote(draw);
-
         await pressUp(3);
-
         expect(getFocusedNote(view)).toBe("note 26");
         expect(getSelectedPositions(view)).toEqual([]);
     });
@@ -141,9 +143,7 @@ describe.skipIf(future.v3ControlledRestore)("arrow keys in a view without select
         ["NONE", Gtk.SelectionMode.NONE],
     ])("move the focus one row per press with selectionMode %s", async (_name, mode) => {
         const view = await focusLastNote(drawList, mode);
-
         await pressUp(3);
-
         expect(getFocusedNote(view)).toBe("note 26");
         expect(getSelectedPositions(view)).toEqual([]);
     });
@@ -154,9 +154,7 @@ describe.skipIf(future.v3ControlledRestore)("arrow keys in a view without select
         ["Control and Shift", ["Control", "Shift"]],
     ])("move the focus one row per press with %s held", async (_name, modifiers) => {
         const view = await focusLastNote(drawList, Gtk.SelectionMode.MULTIPLE);
-
         await pressUp(3, modifiers);
-
         expect(getFocusedNote(view)).toBe("note 26");
         expect(getSelectedPositions(view)).toEqual([]);
     });
@@ -165,9 +163,7 @@ describe.skipIf(future.v3ControlledRestore)("arrow keys in a view without select
 describe.runIf(future.v3ControlledRestore)("arrow keys in a view under future.v3ControlledRestore", () => {
     it.each(views)("select the focused row, then move the focus in a %s", async (_name, draw) => {
         const view = await focusLastNote(draw);
-
         await pressUp(3);
-
         expect(getFocusedNote(view)).toBe("note 27");
         expect(getSelectedPositions(view)).toEqual([27]);
     });

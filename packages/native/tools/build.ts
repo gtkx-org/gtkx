@@ -6,7 +6,6 @@ import { GLITTER_LIB_DIR } from "./glitter.ts";
 import { verifyNativeArtifacts } from "./verify-artifacts.ts";
 
 const PORTABLE_ARGS = ["--use-napi-cross", "--target-dir", "target/portable", "--output-dir", "build/portable"];
-
 const args = process.argv.slice(2);
 
 const linkVariables = (library: string, directory: string): NodeJS.ProcessEnv => {
@@ -35,6 +34,7 @@ const buildAddon = (buildArgs: string[], env: NodeJS.ProcessEnv): void => {
     const separator = buildArgs.indexOf("--");
     const napiArgs = separator === -1 ? buildArgs : buildArgs.slice(0, separator);
     const cargoArgs = separator === -1 ? [] : buildArgs.slice(separator + 1);
+
     execFileSync(
         process.execPath,
         [

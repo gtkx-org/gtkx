@@ -20,7 +20,6 @@ import {
 import { screen } from "@gtkx/testing";
 import { useEffect } from "react";
 import { expect } from "vitest";
-
 import { getAncestor } from "./widget-ancestors.js";
 
 type TabName = "First" | "Second" | "Third";
@@ -138,7 +137,6 @@ const TabsApp = ({ navigator, options, listeners, renderers, names, ...container
 );
 
 const findTab = (title: string): Promise<Gtk.Widget> => screen.findByRole(Gtk.AccessibleRole.TAB, { name: title });
-
 const getViewStack = (text: string): Adw.ViewStack => getAncestor(screen.getByText(text), Adw.ViewStack);
 
 const getStackPage = (text: string, title: string): Adw.ViewStackPage => {
@@ -197,5 +195,4 @@ export {
     type StateHistory,
     TabsApp,
 };
-
 export { getAncestor } from "./widget-ancestors.js";

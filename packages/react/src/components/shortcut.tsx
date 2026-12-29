@@ -13,6 +13,7 @@ const createCallbackActionComponent = (
 ): NamedComponent<GtkCallbackActionElementProps> => {
     const CallbackAction = ({ callback, ...props }: GtkCallbackActionElementProps): ReactNode => {
         const callbackRef = useLatestRef(callback);
+
         const handleShortcut = useCallback<Gtk.ShortcutFunc>(
             (widget, args) => dispatchEvent(() => callbackRef.current(widget, args)),
             [callbackRef],

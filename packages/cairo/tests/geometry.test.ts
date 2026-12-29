@@ -94,11 +94,13 @@ describe("Region.getRectangle", () => {
             "try { region.getRectangle(100_000_000); } catch { process.exit(0); }",
             "process.exit(1);",
         ].join("\n");
+
         const child = spawnSync(
             process.execPath,
             ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
             { encoding: "utf8", timeout: 60_000 },
         );
+
         expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
     });
 });
@@ -127,12 +129,14 @@ it("copies curved and flattened paths as native Paths and appends them", () => {
     expect(path).toBeInstanceOf(Path);
     const segments = path.toData();
     expect(segments).toContainEqual({ type: "curveTo", x1: 2, y1: 10, x2: 10, y2: 2, x3: 12, y3: 12 });
+
     expect(
         context
             .copyPathFlat()
             .toData()
             .some((segment) => segment.type === "curveTo"),
     ).toBe(false);
+
     context.newPath();
     expect(context.copyPath().toData()).toEqual([]);
     context.appendPath(path);

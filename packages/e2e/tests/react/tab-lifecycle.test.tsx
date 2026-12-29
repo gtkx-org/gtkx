@@ -13,6 +13,8 @@ import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
+type ThumbnailPick = (picture: Gtk.Picture, page: Adw.TabPage) => object | null;
+
 const uniqueAppId = createAppIdFactory("org.gtkx.tablifecycletest");
 
 const pageTitles = (view: Adw.TabView | null): string[] =>
@@ -23,12 +25,16 @@ const requestClose = async (view: Adw.TabView | null, title: string): Promise<vo
         const page = Array.from({ length: view?.getNPages() ?? 0 }, (_, index) => view?.getNthPage(index)).find(
             (candidate) => candidate?.getTitle() === title,
         );
-        if (view && page) view.closePage(page);
+
+        if (view && page) {
+            view.closePage(page);
+        }
     });
 };
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -52,10 +58,9 @@ const collectUntilReleased = async (reference: WeakRef<object>): Promise<void> =
     await settle();
 };
 
-type ThumbnailPick = (picture: Gtk.Picture, page: Adw.TabPage) => object | null;
-
 const holdFromThumbnails = (pick: ThumbnailPick): { held: (object | null)[]; pages: NativeHandle[] } => {
     const held: (object | null)[] = [];
+
     const pages = screen.getAllByRole(Gtk.AccessibleRole.IMG, { hidden: true }).flatMap((picture) => {
         const thumbnail = picture.getAncestor(GObject.typeFromName("AdwTabThumbnail"));
         const page = thumbnail === null ? null : getObjectProperty(thumbnail, "page");
@@ -85,6 +90,7 @@ describe("native tab lifecycle", () => {
     it("returns a native page created in the overview create-tab handler and renders into it", async () => {
         const view = createRef<Adw.TabView>();
         const returned = { page: null as Adw.TabPage | null };
+
         const App = () => {
             const [hosts, setHosts] = useState<Adw.Bin[]>([]);
             const [viewInstance, setViewInstance] = useState<Adw.TabView | null>(null);
@@ -96,12 +102,16 @@ describe("native tab lifecycle", () => {
                         open={viewInstance !== null}
                         enableNewTab
                         onCreateTab={() => {
-                            if (viewInstance === null) return undefined;
+                            if (viewInstance === null) {
+                                return undefined;
+                            }
+
                             const host = new Adw.Bin();
                             const page = viewInstance.append(host);
                             page.setTitle("Created");
                             setHosts((current) => [...current, host]);
                             returned.page = page;
+
                             return page;
                         }}
                     >
@@ -131,6 +141,7 @@ describe("native tab lifecycle", () => {
 
     it("closes the window of a tab overview without rendering its pages afterwards", async () => {
         const applicationId = uniqueAppId();
+
         const Documents = () => {
             const [view, setView] = useState<Adw.TabView | null>(null);
 
@@ -148,10 +159,10 @@ describe("native tab lifecycle", () => {
                 </GtkApplication>
             );
         };
+
         const criticals = await collectCriticals(async () => {
             const { unmount } = await render(<Documents />, { container: rootElement });
             await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Notes" });
-
             await unmount();
         });
 
@@ -162,6 +173,7 @@ describe("native tab lifecycle", () => {
         const source = createRef<Adw.TabView>();
         const target = createRef<Adw.TabView>();
         const page = createRef<Adw.TabPage>();
+
         const App = ({ visible }: { visible: boolean }) => (
             <GtkBox>
                 <AdwTabView ref={source}>
@@ -176,11 +188,13 @@ describe("native tab lifecycle", () => {
         );
 
         const { rerender } = await render(<App visible />);
+
         await act(() => {
             if (source.current && target.current && page.current) {
                 source.current.transferPage(page.current, target.current, 0);
             }
         });
+
         expect(target.current?.getNPages()).toBe(1);
         await userEvent.clear(screen.getByDisplayValue("Persisted text"));
         await userEvent.type(screen.getByDisplayValue(""), "Edited text");
@@ -193,20 +207,24 @@ describe("native tab lifecycle", () => {
         const source = createRef<Adw.TabView>();
         const target = createRef<Adw.TabView>();
         const page = createRef<Adw.TabPage>();
+
         const App = ({ showSource }: { showSource: boolean }) => (
             <GtkBox>
                 {showSource && <AdwTabView ref={source} />}
                 <AdwTabView ref={target} />
             </GtkBox>
         );
+
         const Tab = () => {
             const [text, setText] = useState("Original");
+
             return (
                 <AdwTabPage ref={page} title={text}>
                     <GtkEntry text={text} onChanged={(entry) => setText(entry.getText())} />
                 </AdwTabPage>
             );
         };
+
         const { rerender } = await render(<App showSource />);
         const view = source.current;
 
@@ -226,6 +244,7 @@ describe("native tab lifecycle", () => {
                 view.transferPage(page.current, target.current, 0);
             }
         });
+
         await rerender(<App showSource={false} />);
         expect(page.current).toBe(original);
         expect(target.current?.getNthPage(0)).toBe(original);
@@ -240,6 +259,7 @@ describe("native tab lifecycle", () => {
     it("removes a pinned tab when its JSX is removed", async () => {
         const view = createRef<Adw.TabView>();
         const page = createRef<Adw.TabPage>();
+
         const App = ({ visible }: { visible: boolean }) => (
             <AdwTabView ref={view}>
                 {visible && (
@@ -249,18 +269,22 @@ describe("native tab lifecycle", () => {
                 )}
             </AdwTabView>
         );
+
         const { rerender } = await render(<App visible />);
+
         await act(() => {
             if (view.current && page.current) {
                 view.current.setPagePinned(page.current, true);
             }
         });
+
         await rerender(<App visible={false} />);
         expect(view.current?.getNPages()).toBe(0);
     });
 
     it("keeps a page selected while its content element is replaced", async () => {
         const view = createRef<Adw.TabView>();
+
         const App = ({ isEmpty }: { isEmpty: boolean }) => (
             <AdwTabView ref={view}>
                 <AdwTabPage title="First">
@@ -272,11 +296,17 @@ describe("native tab lifecycle", () => {
                 </AdwTabPage>
             </AdwTabView>
         );
+
         const { rerender } = await render(<App isEmpty={false} />);
+
         await act(() => {
             const second = view.current?.getNthPage(1);
-            if (second) view.current?.setSelectedPage(second);
+
+            if (second) {
+                view.current?.setSelectedPage(second);
+            }
         });
+
         await rerender(<App isEmpty />);
         expect(view.current?.getSelectedPage()?.getTitle()).toBe("Second");
         expect(view.current?.getNthPage(1).getChild()).toBeInstanceOf(Gtk.Box);
@@ -288,6 +318,7 @@ describe("native tab lifecycle", () => {
         const view = createRef<Adw.TabView>();
         const parent = createRef<Adw.TabPage>();
         const duplicate = createRef<Adw.TabPage>();
+
         await render(
             <AdwTabView ref={view}>
                 <AdwTabPage ref={parent} title="Parent">
@@ -298,12 +329,16 @@ describe("native tab lifecycle", () => {
                 </AdwTabPage>
             </AdwTabView>,
         );
+
         const nativeView = view.current;
         const parentPage = parent.current;
+
         if (nativeView === null || parentPage === null) {
             throw new Error("Expected an existing tab view and parent page");
         }
+
         const root = createRoot(nativeView);
+
         await act(() =>
             root.render(
                 <AdwTabPage ref={duplicate} parent={parentPage} title="Duplicate">
@@ -311,10 +346,15 @@ describe("native tab lifecycle", () => {
                 </AdwTabPage>,
             ),
         );
+
         expect(nativeView.getNthPage(1)).toBe(duplicate.current);
+
         await act(() => {
-            if (duplicate.current) nativeView.setSelectedPage(duplicate.current);
+            if (duplicate.current) {
+                nativeView.setSelectedPage(duplicate.current);
+            }
         });
+
         await act(() => root.unmount());
         expect(nativeView.getSelectedPage()).toBe(parentPage);
         expect(nativeView.getNPages()).toBe(2);
@@ -322,8 +362,10 @@ describe("native tab lifecycle", () => {
 
     it("returns a view created in the create-window handler and renders a page into it", async () => {
         const source = createRef<Adw.TabView>();
+
         const App = () => {
             const [targets, setTargets] = useState<Adw.TabView[]>([]);
+
             return (
                 <GtkBox>
                     <AdwTabView
@@ -331,6 +373,7 @@ describe("native tab lifecycle", () => {
                         onCreateWindow={() => {
                             const target = new Adw.TabView();
                             setTargets((current) => [...current, target]);
+
                             return target;
                         }}
                     />
@@ -346,11 +389,14 @@ describe("native tab lifecycle", () => {
                 </GtkBox>
             );
         };
+
         await render(<App />);
         const returned = { view: null as Adw.TabView | null };
+
         await act(() => {
             returned.view = source.current?.emit("create-window") ?? null;
         });
+
         expect(returned.view).not.toBeNull();
         expect(returned.view?.getNPages()).toBe(1);
         expect(returned.view?.getNthPage(0).getTitle()).toBe("New window");
@@ -359,6 +405,7 @@ describe("native tab lifecycle", () => {
     it("selects a page after removing a tab bar whose tabs are still referenced", async () => {
         const view = createRef<Adw.TabView>();
         const bar = createRef<Adw.TabBar>();
+
         const App = ({ showBar }: { showBar: boolean }) => (
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 {showBar && <AdwTabBar ref={bar} view={view.current} />}
@@ -367,8 +414,10 @@ describe("native tab lifecycle", () => {
                 </AdwTabView>
             </GtkBox>
         );
+
         const { rerender } = await render(<App showBar={false} />);
         await rerender(<App showBar />);
+
         const retained = [
             ...screen.getAllByRole(Gtk.AccessibleRole.TAB_LIST, { hidden: true }),
             ...screen.getAllByRole(Gtk.AccessibleRole.TAB, { hidden: true }),
@@ -386,7 +435,9 @@ describe("native tab lifecycle", () => {
         await act(() => {
             view.current?.setSelectedPage(view.current.getNthPage(1));
         });
+
         expect(view.current?.getSelectedPage()?.getTitle()).toBe("Two");
+
         for (const widget of retained) {
             expect(widget).not.toBeRooted();
         }
@@ -408,16 +459,15 @@ describe("native tab lifecycle", () => {
                 </AdwTabOverview>
             );
         };
+
         const { rerender } = await render(<Documents />);
         const { held, pages } = holdFromThumbnails(pick);
         const countKept = (): number => pages.filter(isNativeHandleAlive).length;
         expect(countKept()).toBe(2);
-
         await rerender(<GtkBox />);
         await gcUntil(() => countKept() < 2);
         await gcUntil(() => countKept() === 0, 10);
         expect(countKept()).toBe(1);
-
         held.length = 0;
         await gcUntil(() => countKept() === 0);
         expect(countKept()).toBe(0);
@@ -428,6 +478,7 @@ describe("native tab lifecycle", () => {
         const other = createRef<Adw.TabView>();
         const foreign = createRef<Adw.TabPage>();
         const pages = new Map(["A", "B", "C"].map((id) => [id, createRef<Adw.TabPage>()]));
+
         const app = (order: string[]) => (
             <GtkBox>
                 <AdwTabView ref={view}>
@@ -444,31 +495,46 @@ describe("native tab lifecycle", () => {
                 </AdwTabView>
             </GtkBox>
         );
+
         const { rerender } = await render(app(["A", "B", "C"]));
         const nativeView = view.current;
         const nativeOther = other.current;
         const pinned = pages.get("B")?.current;
         const foreignPage = foreign.current;
-        if (!nativeView || !nativeOther || !pinned || !foreignPage) throw new Error("Expected tab views and pages");
+
+        if (!nativeView || !nativeOther || !pinned || !foreignPage) {
+            throw new Error("Expected tab views and pages");
+        }
+
         await act(() => {
             nativeView.setPagePinned(pinned, true);
             nativeOther.transferPage(foreignPage, nativeView, 2);
         });
+
         await rerender(app(["C", "A", "B"]));
+
         expect(
             Array.from({ length: nativeView.getNPages() }, (_, index) => nativeView.getNthPage(index).getTitle()),
         ).toEqual(["B", "C", "Foreign", "A"]);
+
         expect(nativeView.getNthPage(0)).toBe(pinned);
         expect(nativeView.getNthPage(2)).toBe(foreignPage);
         await rerender(app(["A", "B", "C"]));
+
         expect(
             Array.from({ length: nativeView.getNPages() }, (_, index) => nativeView.getNthPage(index).getTitle()),
         ).toEqual(["B", "A", "Foreign", "C"]);
+
         const transferred = pages.get("C")?.current;
-        if (!transferred) throw new Error("Expected the transferred tab");
+
+        if (!transferred) {
+            throw new Error("Expected the transferred tab");
+        }
+
         await act(() => nativeView.transferPage(transferred, nativeOther, 0));
         await rerender(app(["C", "B", "A"]));
         expect(nativeOther.getNthPage(0)).toBe(transferred);
+
         expect(
             Array.from({ length: nativeView.getNPages() }, (_, index) => nativeView.getNthPage(index).getTitle()),
         ).toEqual(["B", "A", "Foreign"]);
@@ -478,6 +544,7 @@ describe("native tab lifecycle", () => {
         const source = createRef<Adw.TabView>();
         const target = createRef<Adw.TabView>();
         const transferred = createRef<Adw.TabPage>();
+
         const app = (showNew: boolean) => (
             <GtkBox>
                 <AdwTabView ref={source}>
@@ -494,11 +561,15 @@ describe("native tab lifecycle", () => {
                 </AdwTabView>
             </GtkBox>
         );
+
         const { rerender } = await render(app(false));
+
         await act(() => {
-            if (source.current && target.current && transferred.current)
+            if (source.current && target.current && transferred.current) {
                 source.current.transferPage(transferred.current, target.current, 0);
+            }
         });
+
         await rerender(app(true));
         expect(target.current?.getNthPage(0)).toBe(transferred.current);
         expect(target.current?.getNthPage(1).getTitle()).toBe("New");
@@ -509,11 +580,13 @@ describe("closing JSX tabs", () => {
     it("keeps a page React still renders when nothing handles its close request, and warns", async () => {
         const view = createRef<Adw.TabView>();
         const stderr = observeStderr();
+
         await render(
             <AdwTabView ref={view}>
                 <TitledPages titles={["First", "Second"]} />
             </AdwTabView>,
         );
+
         await requestClose(view.current, "Second");
         expect(pageTitles(view.current)).toEqual(["First", "Second"]);
         expect(stderr).toHaveBeenCalled();
@@ -521,6 +594,7 @@ describe("closing JSX tabs", () => {
 
     it("closes a page once onClosePage removes it from state", async () => {
         const view = createRef<Adw.TabView>();
+
         const App = () => {
             const [titles, setTitles] = useState(["First", "Second"]);
 
@@ -530,6 +604,7 @@ describe("closing JSX tabs", () => {
                     onClosePage={(page, self) => {
                         setTitles((current) => current.filter((title) => title !== page.getTitle()));
                         self.closePageFinish(page, true);
+
                         return true;
                     }}
                 >
@@ -537,6 +612,7 @@ describe("closing JSX tabs", () => {
                 </AdwTabView>
             );
         };
+
         await render(<App />);
         await requestClose(view.current, "Second");
         expect(pageTitles(view.current)).toEqual(["First"]);
@@ -544,6 +620,7 @@ describe("closing JSX tabs", () => {
 
     it("closes a page that onClosePage removes from state without finishing the close", async () => {
         const view = createRef<Adw.TabView>();
+
         const App = () => {
             const [titles, setTitles] = useState(["First", "Second"]);
 
@@ -552,6 +629,7 @@ describe("closing JSX tabs", () => {
                     ref={view}
                     onClosePage={(page) => {
                         setTitles((current) => current.filter((title) => title !== page.getTitle()));
+
                         return true;
                     }}
                 >
@@ -559,6 +637,7 @@ describe("closing JSX tabs", () => {
                 </AdwTabView>
             );
         };
+
         await render(<App />);
         await requestClose(view.current, "Second");
         expect(pageTitles(view.current)).toEqual(["First"]);
@@ -566,12 +645,15 @@ describe("closing JSX tabs", () => {
 
     it("lets a close-page handler connected with useSignal answer the request", async () => {
         const view = createRef<Adw.TabView>();
+
         const App = () => {
             const [instance, setInstance] = useState<Adw.TabView | null>(null);
             const [titles, setTitles] = useState(["First", "Second"]);
+
             useSignal(instance, "close-page", (page) => {
                 setTitles((current) => current.filter((title) => title !== page.getTitle()));
                 instance?.closePageFinish(page, true);
+
                 return true;
             });
 
@@ -586,6 +668,7 @@ describe("closing JSX tabs", () => {
                 </AdwTabView>
             );
         };
+
         await render(<App />);
         await requestClose(view.current, "Second");
         expect(pageTitles(view.current)).toEqual(["First"]);
@@ -593,11 +676,13 @@ describe("closing JSX tabs", () => {
 
     it("lets libadwaita close the page when onClosePage returns false", async () => {
         const view = createRef<Adw.TabView>();
+
         await render(
             <AdwTabView ref={view} onClosePage={() => false}>
                 <TitledPages titles={["First", "Second"]} />
             </AdwTabView>,
         );
+
         await requestClose(view.current, "Second");
         expect(pageTitles(view.current)).toEqual(["First"]);
     });

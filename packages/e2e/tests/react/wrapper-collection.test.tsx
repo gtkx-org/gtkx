@@ -10,26 +10,8 @@ import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 type Tagged<T> = T & { tag?: string };
 
 const onDestroy = vi.fn<() => void>();
-
-class HandlingBox extends Gtk.Box {
-    onDestroy(): void {
-        onDestroy();
-    }
-}
-
-registerClass(HandlingBox, { typeName: "GtkxHandlingBox" });
-
 const destroyedLabels: Gtk.Label[] = [];
 const destroyedTexts: string[] = [];
-
-class HandlingLabel extends Gtk.Label {
-    onDestroy(): void {
-        destroyedLabels.push(this);
-        destroyedTexts.push(this.getLabel());
-    }
-}
-
-registerClass(HandlingLabel, { typeName: "GtkxHandlingLabel" });
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -53,15 +35,33 @@ const tagAdjustment = (window: Gtk.ScrolledWindow | null): void => {
     }
 };
 
+class HandlingBox extends Gtk.Box {
+    onDestroy(): void {
+        onDestroy();
+    }
+}
+
+registerClass(HandlingBox, { typeName: "GtkxHandlingBox" });
+
+class HandlingLabel extends Gtk.Label {
+    onDestroy(): void {
+        destroyedLabels.push(this);
+        destroyedTexts.push(this.getLabel());
+    }
+}
+
+registerClass(HandlingLabel, { typeName: "GtkxHandlingLabel" });
+
 it("keeps a property the app sets on an object GTK created and holds", async () => {
     const scrolled = createRef<Gtk.ScrolledWindow>();
+
     await render(
         <GtkScrolledWindow ref={scrolled}>
             <GtkLabel label="Content" />
         </GtkScrolledWindow>,
     );
-    tagAdjustment(scrolled.current);
 
+    tagAdjustment(scrolled.current);
     await collect();
     const adjustment: Tagged<Gtk.Adjustment> | undefined = scrolled.current?.getVadjustment();
     expect(adjustment?.tag).toBe("top");
@@ -70,6 +70,7 @@ it("keeps a property the app sets on an object GTK created and holds", async () 
 it("keeps the callbacks of a custom layout that a rendered widget owns", async () => {
     const box = createRef<Gtk.Box>();
     await render(<GtkBox ref={box} />);
+
     box.current?.setLayoutManager(
         Gtk.CustomLayout.new(
             null,
@@ -84,6 +85,7 @@ it("keeps the callbacks of a custom layout that a rendered widget owns", async (
 
 it("finalizes a removed widget without its destroy override once its wrapper is collected", async () => {
     onDestroy.mockClear();
+
     const witness = (() => {
         const parent = new Gtk.Box();
         const box = new HandlingBox();
@@ -101,6 +103,7 @@ it("finalizes a removed widget without its destroy override once its wrapper is 
 it("lends a widget that JavaScript never referenced to its destroy override", async () => {
     (() => {
         const builder = new Gtk.Builder();
+
         builder.addFromString(
             '<interface><object class="GtkxHandlingLabel"><property name="label">Built by GTK</property></object></interface>',
             -1,
@@ -116,6 +119,5 @@ it("runs the destroy override of a widget disposed while JavaScript references i
     onDestroy.mockClear();
     const box = new HandlingBox();
     box.runDispose();
-
     expect(onDestroy).toHaveBeenCalledOnce();
 });

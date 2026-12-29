@@ -123,6 +123,7 @@ const exportSigningKey = (settings: DeploySettings): string | null => {
     }
 
     const path = join(flatpakDir(settings), SIGNING_KEY_FILENAME);
+
     runCliTool({
         tool: GPG_COMMAND,
         args: [
@@ -165,6 +166,7 @@ const bundleFlatpak = async (settings: DeploySettings): Promise<DeployArtifact> 
     mkdirSync(output, { recursive: true });
     const version = settings.versions.packageVersion;
     const target = join(output, `${settings.applicationId}-${version}-${settings.arch.flatpak}.flatpak`);
+
     await runLongCliTool({
         tool: FLATPAK.command,
         args: bundleArgsFor(settings, target),

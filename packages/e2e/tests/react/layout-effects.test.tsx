@@ -37,6 +37,7 @@ describe("layout effects during commit", () => {
 
     it("keeps signals flowing after a layout effect spawns a synchronous re-render", async () => {
         let clickCount = 0;
+
         const onClicked = (): void => {
             clickCount += 1;
         };
@@ -63,6 +64,7 @@ describe("layout effects during commit", () => {
         const rootB = createRoot(containerB);
         const checkB = createRef<Gtk.CheckButton>();
         let toggledCount = 0;
+
         const onToggledB = (): void => {
             toggledCount += 1;
         };

@@ -14,11 +14,13 @@ const moduleWithLabel = (label: string) => ({
 describe("native story catalog updates", () => {
     it("keeps source diagnostics distinct and replaces session failures until a successful load", async () => {
         const catalog = new StoryCatalog();
+
         const healthy = {
             id: "healthy.stories.tsx",
             title: "Healthy",
             load: () => Promise.resolve(moduleWithLabel("Healthy preview")),
         };
+
         const failedLoad = catalog.load([
             healthy,
             {
@@ -27,6 +29,7 @@ describe("native story catalog updates", () => {
                 load: () => Promise.reject(new Error("Import failed")),
             },
         ]);
+
         await expect(failedLoad).rejects.toThrow();
         await render(<Storybook catalog={catalog} />, { container: rootElement });
         const errors = within(screen.getByName("storybook-load-errors"));
@@ -39,17 +42,21 @@ describe("native story catalog updates", () => {
                 catalog.reportError(error);
             }
         });
+
         expect(errors.getAllByRole(Gtk.AccessibleRole.LABEL)).toHaveLength(1);
+
         await act(() => {
             catalog.reportError(new AggregateError([new Error("Configuration failed")], "Configuration failed"));
         });
+
         expect(errors.getAllByRole(Gtk.AccessibleRole.LABEL)).toHaveLength(2);
+
         await act(() => {
             catalog.reportError(new Error("Preview configuration failed"));
         });
+
         expect(errors.getAllByRole(Gtk.AccessibleRole.LABEL)).toHaveLength(2);
         expect(screen.getByText("Healthy preview")).toBeVisible();
-
         await act(() => catalog.load([healthy]));
         expect(screen.queryByName("storybook-load-errors")).toBeNull();
         await userEvent.click(screen.getByName("storybook-story-healthy--default"));
@@ -60,6 +67,7 @@ describe("native story catalog updates", () => {
         const catalog = new StoryCatalog();
         const title = "Widgets <b>& things</b>";
         const name = "Example <i>& details</i>";
+
         await catalog.load([
             {
                 id: "literal.stories.tsx",
@@ -76,8 +84,8 @@ describe("native story catalog updates", () => {
                     }),
             },
         ]);
-        await render(<Storybook catalog={catalog} />, { container: rootElement });
 
+        await render(<Storybook catalog={catalog} />, { container: rootElement });
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name })).toBeVisible();
         expect(screen.getAllByText(title).length).toBeGreaterThan(0);
         expect(screen.getByName("storybook-control-label")).toHaveAccessibleName(/Label <i>& text<\/i>/);
@@ -89,9 +97,11 @@ describe("native story catalog updates", () => {
         const pending = Promise.withResolvers<unknown>();
         let previousLoad = Promise.resolve();
         await render(<Storybook catalog={catalog} />, { container: rootElement });
+
         await act(() => {
             previousLoad = catalog.load([{ id: "old.stories.tsx", title: "Old", load: () => pending.promise }]);
         });
+
         await act(() =>
             catalog.load([
                 {
@@ -101,6 +111,7 @@ describe("native story catalog updates", () => {
                 },
             ]),
         );
+
         expect(screen.getByText("Newest preview")).toBeVisible();
 
         await act(async () => {
@@ -120,16 +131,19 @@ describe("native story catalog updates", () => {
 
     it("rejects duplicate identifiers while keeping healthy stories usable and recovers after removal", async () => {
         const catalog = new StoryCatalog();
+
         const first = {
             id: "first.stories.tsx",
             title: "Shared",
             load: () => Promise.resolve(moduleWithLabel("First")),
         };
+
         const second = {
             id: "second.stories.tsx",
             title: "Shared",
             load: () => Promise.resolve(moduleWithLabel("Second")),
         };
+
         const healthy = {
             id: "healthy.stories.tsx",
             title: "Healthy",
@@ -140,7 +154,6 @@ describe("native story catalog updates", () => {
         await render(<Storybook catalog={catalog} />, { container: rootElement });
         expect(screen.getByText("Healthy preview")).toBeVisible();
         expect(screen.queryByName("storybook-story-shared--default")).toBeNull();
-
         await act(() => catalog.load([first, healthy]));
         await userEvent.click(screen.getByName("storybook-story-shared--default"));
         expect(screen.getByText("First")).toBeVisible();
@@ -149,6 +162,7 @@ describe("native story catalog updates", () => {
 
     it("lists only stories whose composed tags include dev", async () => {
         const catalog = new StoryCatalog();
+
         await catalog.load([
             {
                 id: "visible.stories.tsx",
@@ -173,8 +187,8 @@ describe("native story catalog updates", () => {
                     }),
             },
         ]);
-        await render(<Storybook catalog={catalog} />, { container: rootElement });
 
+        await render(<Storybook catalog={catalog} />, { container: rootElement });
         expect(screen.getByText("2 stories")).toBeVisible();
         expect(screen.getByName("storybook-story-visible--default")).toBeVisible();
         expect(screen.queryByName("storybook-story-visible--draft")).toBeNull();
@@ -202,12 +216,14 @@ describe("native story catalog updates", () => {
 
     it("uses explicit control precedence and leaves inferred arguments out of the inspector", async () => {
         const catalog = new StoryCatalog();
+
         const preview = {
             argTypes: {
                 inherited: { control: "text" },
                 hiddenByMeta: { control: "text" },
             },
         } satisfies Preview;
+
         await catalog.load(
             [
                 {
@@ -232,13 +248,12 @@ describe("native story catalog updates", () => {
             ],
             preview,
         );
-        await render(<Storybook catalog={catalog} />, { container: rootElement });
 
+        await render(<Storybook catalog={catalog} />, { container: rootElement });
         expect(screen.getByName("storybook-control-inherited")).toBeVisible();
         expect(screen.queryByName("storybook-control-hiddenByMeta")).toBeNull();
         expect(screen.queryByName("storybook-control-hiddenByStory")).toBeNull();
         expect(screen.queryByName("storybook-control-inferred")).toBeNull();
-
         await userEvent.click(screen.getByName("storybook-story-controls--editable"));
         expect(screen.getByName("storybook-control-hiddenByMeta")).toBeVisible();
         expect(screen.getByName("storybook-control-hiddenByStory")).toBeVisible();

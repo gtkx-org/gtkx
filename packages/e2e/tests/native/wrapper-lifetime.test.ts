@@ -21,8 +21,11 @@ import {
 
 const PARENT_PROBE = -1;
 const PARENT_MEASURE = -1;
-
 const overrideRuns: number[] = [];
+const endingInstances: LifetimeProbe[] = [];
+const finalizedTypes: (string | null)[] = [];
+
+const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
 
 class HandlingProbe extends LifetimeProbe {
     value = 7;
@@ -56,9 +59,8 @@ registerClass(ClosureProbe, { typeName: `GtkxClosureProbe${String(process.pid)}`
 GObject.signalOverrideClassClosure(GObject.signalLookup("disposing", ClosureProbe), ClosureProbe, (emitter) => {
     overrideRuns.push(getId(emitter as LifetimeProbe));
 });
-GObject.signalOverrideClassClosure(GObject.signalLookup("measuring", ClosureProbe), ClosureProbe, () => 7);
 
-const endingInstances: LifetimeProbe[] = [];
+GObject.signalOverrideClassClosure(GObject.signalLookup("measuring", ClosureProbe), ClosureProbe, () => 7);
 
 class EndingProbe extends LifetimeProbe {
     onEnding(): void {
@@ -71,6 +73,7 @@ class EndingClosureProbe extends LifetimeProbe {}
 
 registerClass(EndingProbe, { typeName: `GtkxEndingProbe${String(process.pid)}` });
 registerClass(EndingClosureProbe, { typeName: `GtkxEndingClosureProbe${String(process.pid)}` });
+
 GObject.signalOverrideClassClosure(
     GObject.signalLookup("ending", EndingClosureProbe),
     EndingClosureProbe,
@@ -79,8 +82,6 @@ GObject.signalOverrideClassClosure(
         overrideRuns.push(getId(emitter as LifetimeProbe));
     },
 );
-
-const finalizedTypes: (string | null)[] = [];
 
 class FinalizingProbe extends LifetimeProbe {
     vfuncFinalize(): void {
@@ -91,16 +92,18 @@ class FinalizingProbe extends LifetimeProbe {
 
 registerClass(FinalizingProbe, { typeName: `GtkxFinalizingProbe${String(process.pid)}` });
 
-const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
-
 test("a handler connected through a wrapper is disconnected once the wrapper is collected", async () => {
     let calls = 0;
+
     const id = (() => {
         const probe = newProbe();
+
         onSignal(probe, "disposing", () => {
             calls += 1;
         });
+
         emitDisposing(probe);
+
         return getId(probe);
     })();
 
@@ -114,6 +117,7 @@ test("an override does not run for an instance whose wrapper was collected", asy
     const id = (() => {
         const probe = new ProbeImpl();
         expect(callProbe(probe)).toBe(7);
+
         return getId(probe);
     })();
 
@@ -131,6 +135,7 @@ test.each([
         const probe = new Probe();
         emitDisposing(probe);
         expect(measure(probe)).toBe(7);
+
         return getId(probe);
     })();
 
@@ -147,6 +152,7 @@ test("the handler that a signal override overrides runs for a thread's emission 
     const id = (() => {
         const probe = new HandlingProbe();
         setEmitsOnThread(probe);
+
         return getId(probe);
     })();
 
@@ -160,7 +166,6 @@ test("a signal override runs for an instance disposed while JavaScript reference
     const probe = new HandlingProbe();
     const id = getId(probe);
     probe.runDispose();
-
     expect(countOverrideRuns(id)).toBe(1);
     expect(defaults(id)).toBe(0);
     expect(disposedMeasure(id)).toBe(7);
@@ -184,12 +189,16 @@ test.each([
     ],
 ])("a function connected with %s does not run once the wrapper is collected", async (_name, connect) => {
     let calls = 0;
+
     const id = (() => {
         const probe = newProbe();
+
         connect(probe, () => {
             calls += 1;
         });
+
         emitDisposing(probe);
+
         return getId(probe);
     })();
 
@@ -207,7 +216,6 @@ test.each([
     async (_name, Probe) => {
         endingInstances.length = 0;
         const id = createAndDropNatively(getClassType(Probe));
-
         expect(countOverrideRuns(id)).toBe(1);
         expect(await isFinalized(id)).toBe(true);
         expect(disposals(id)).toBe(1);
@@ -224,7 +232,6 @@ test.each([
     endingInstances.length = 0;
     const probe = new Probe();
     probe.runDispose();
-
     expect(endingInstances).toHaveLength(1);
     expect(endingInstances[0]).toBe(probe);
     expect(countOverrideRuns(getId(probe))).toBe(1);
@@ -233,8 +240,10 @@ test.each([
 test("an emission hook does not run for an instance whose wrapper was collected and stays installed", async () => {
     const emitters: number[] = [];
     const signalId = GObject.signalLookup("disposing", LifetimeProbe);
+
     const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
         emitters.push(getId(values[0]?.getObject() as LifetimeProbe));
+
         return true;
     });
 
@@ -243,7 +252,6 @@ test("an emission hook does not run for an instance whose wrapper was collected 
         expect(await isFinalized(id)).toBe(true);
         expect(disposals(id)).toBe(1);
         expect(emitters).not.toContain(id);
-
         const probe = newProbe();
         emitDisposing(probe);
         expect(emitters).toContain(getId(probe));
@@ -255,7 +263,6 @@ test("an emission hook does not run for an instance whose wrapper was collected 
 test("a finalize override runs with an instance that JavaScript never held", async () => {
     finalizedTypes.length = 0;
     const id = createAndDropNatively(getClassType(FinalizingProbe));
-
     expect(await isFinalized(id)).toBe(true);
     expect(finalizedTypes).toEqual([`GtkxFinalizingProbe${String(process.pid)}`]);
 });
@@ -263,14 +270,12 @@ test("a finalize override runs with an instance that JavaScript never held", asy
 test("a finalize override does not run for an instance whose wrapper was collected", async () => {
     finalizedTypes.length = 0;
     const id = getId(new FinalizingProbe());
-
     expect(await isFinalized(id)).toBe(true);
     expect(finalizedTypes).toEqual([]);
 });
 
 test("an instance whose dispose override defers its finalization is finalized while the application quits", async () => {
     const run = await runFixture("deferred-finalization.ts", []);
-
     expect(run.code).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(["dispose", "finalize GtkxDeferring"]);
 });

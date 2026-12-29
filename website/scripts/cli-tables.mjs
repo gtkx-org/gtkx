@@ -63,6 +63,7 @@ const write = (command) => {
     const text = help(command);
     const { ARGUMENTS = [], OPTIONS = [], COMMANDS = [] } = sections(text);
     const options = [...ARGUMENTS, ...OPTIONS];
+
     const blocks = [
         usage(text),
         ...(options.length > 0 ? [table("Option", optionRows(options))] : []),

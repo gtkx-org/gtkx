@@ -36,6 +36,7 @@ import {
     AdwViewStackPage,
     AdwWindow,
 } from "@gtkx/jsx/adw";
+import { GPropertyAction } from "@gtkx/jsx/gio";
 import {
     GtkAboutDialog,
     GtkAdjustment,
@@ -71,7 +72,6 @@ import {
     GtkTextView,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { GPropertyAction } from "@gtkx/jsx/gio";
 import { createPortal, GtkTextViewOverlayChild, rootElement } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { Activity, Component, createElement, createRef } from "react";
@@ -79,63 +79,13 @@ import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
-class Boundary extends Component<{ children: ReactNode; fallback?: string }, { hasFailed: boolean }> {
-    static getDerivedStateFromError(): { hasFailed: boolean } {
-        return { hasFailed: true };
-    }
+type BreakpointHost = Adw.ApplicationWindow | Adw.Dialog | Adw.Window;
 
-    override state = { hasFailed: false };
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? <GtkLabel label={this.props.fallback ?? "Recovered"} /> : this.props.children;
-    }
-}
-
-const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
-
-const observeStderr = () => {
-    const write = vi.spyOn(process.stderr, "write");
-    onTestFinished(() => {
-        write.mockRestore();
-    });
-
-    return write;
-};
-
-const focusEveryWidget = (): void => {
-    for (const window of Gtk.Window.listToplevels()) {
-        if (window instanceof Gtk.Window) {
-            window.childFocus(Gtk.DirectionType.TAB_FORWARD);
-        }
-    }
-};
-
-describe("a widget its library supports only in certain parents", () => {
-    it("refuses a flow box child outside a flow box", async () => {
-        await expect(
-            render(
-                <GtkBox>
-                    <GtkFlowBoxChild />
-                </GtkBox>,
-            ),
-        ).rejects.toThrow();
-    });
-
-    it("accepts a flow box child and a plain child without a critical", async () => {
-        const criticals = await collectCriticals(async () => {
-            await render(
-                <GtkFlowBox>
-                    <GtkLabel label="Plain child" />
-                    <GtkFlowBoxChild />
-                </GtkFlowBox>,
-            );
-            focusEveryWidget();
-        });
-
-        expect(criticals).toEqual([]);
-        expect(screen.getByText("Plain child")).toBeVisible();
-    });
-});
+type BreakpointHostTree = (
+    content: ReactNode,
+    breakpoints: ReactNode,
+    hostRef: (host: BreakpointHost | null) => void,
+) => ReactNode;
 
 const PRESENTED_TYPES: { type: string; props: Record<string, unknown> }[] = [
     { type: "AdwDialog", props: {} },
@@ -181,346 +131,6 @@ const NESTED_PLACES = [
         ),
     },
 ];
-
-describe("a widget its library shows only when it presents it, rendered by its type name", () => {
-    it.each(
-        PRESENTED_TYPES.flatMap(({ type, props }) =>
-            NESTED_PLACES.map(({ place, tree }) => ({
-                name: `${type} as ${place}`,
-                tree: () => tree(createElement(type, props)),
-            })),
-        ),
-    )("refuses $name without a critical", async ({ tree }) => {
-        const criticals = await collectCriticals(async () => {
-            await expect(render(tree())).rejects.toThrow();
-        });
-
-        expect(criticals).toEqual([]);
-    });
-
-    it("sets a window type name given to a prop that takes a window", async () => {
-        const ref = createRef<Gtk.Window>();
-
-        await render(
-            <GtkWindow ref={ref} {...untyped({ transientFor: createElement("GtkWindow", { title: "Parent" }) })} />,
-        );
-
-        expect(ref.current?.getTransientFor()?.getTitle()).toBe("Parent");
-    });
-
-    it("sets a window type name given to a prop that takes any object", async () => {
-        const ref = createRef<Gio.PropertyAction>();
-
-        await render(
-            <GtkBox>
-                {createPortal(
-                    <GPropertyAction
-                        ref={ref}
-                        name="title"
-                        propertyName="title"
-                        object={createElement("GtkWindow", { title: "Held" })}
-                    />,
-                    rootElement,
-                )}
-            </GtkBox>,
-        );
-
-        expect(ref.current?.getState()?.getString()[0]).toBe("Held");
-    });
-});
-
-describe("a widget that builds its own content", () => {
-    it.each([
-        {
-            name: "an emoji chooser given children",
-            tree: () => <GtkEmojiChooser {...untyped({ children: <GtkLabel /> })} />,
-        },
-        {
-            name: "an emoji chooser given a child prop",
-            tree: () => <GtkEmojiChooser {...untyped({ child: <GtkLabel /> })} />,
-        },
-        {
-            name: "a popover menu given children",
-            tree: () => <GtkPopoverMenu {...untyped({ children: <GtkLabel /> })} />,
-        },
-        {
-            name: "a popover menu given a child prop",
-            tree: () => <GtkPopoverMenu {...untyped({ child: <GtkLabel /> })} />,
-        },
-        {
-            name: "a combo box given a child prop",
-            tree: () => <GtkComboBox {...untyped({ child: <GtkLabel /> })} />,
-        },
-        {
-            name: "a combo box given a widget as its child prop",
-            tree: () => <GtkComboBox {...untyped({ child: new Gtk.Label() })} />,
-        },
-    ])("refuses $name", async ({ tree }) => {
-        await expect(render(<GtkBox>{tree()}</GtkBox>)).rejects.toThrow();
-    });
-
-    it.each([
-        { name: "a shortcuts window given a child other than a section", props: { children: <GtkLabel /> } },
-        { name: "a shortcuts window given a child prop", props: { child: <GtkLabel /> } },
-        { name: "a shortcuts window given a titlebar", props: { titlebar: <GtkLabel /> } },
-    ])("refuses $name", async ({ props }) => {
-        await expect(render(<GtkShortcutsWindow {...untyped(props)} />, { container: rootElement })).rejects.toThrow();
-    });
-
-    it("leaves children out of its props", () => {
-        expectTypeOf<GtkEmojiChooserProps>().not.toHaveProperty("children");
-        expectTypeOf<GtkPopoverMenuProps>().not.toHaveProperty("children");
-    });
-
-    it("leaves the child out of a combo box's props", () => {
-        expectTypeOf<GtkComboBoxProps>().not.toHaveProperty("child");
-    });
-
-    it("leaves the titlebar out of a shortcuts window's props", () => {
-        expectTypeOf<GtkShortcutsWindowProps>().not.toHaveProperty("titlebar");
-    });
-});
-
-describe("a refused element added to a mounted tree", () => {
-    it.each([
-        { name: "a flow box child outside a flow box", element: () => <GtkFlowBoxChild /> },
-        {
-            name: "a dialog by its type name",
-            element: () => createElement("AdwAboutDialog", { applicationName: "Notes" }),
-        },
-        { name: "a window by its type name", element: () => createElement("GtkWindow") },
-        {
-            name: "a child of an emoji chooser",
-            element: () => <GtkEmojiChooser {...untyped({ children: <GtkLabel /> })} />,
-        },
-    ])("reaches the nearest error boundary as $name and leaves the rest of the tree usable", async ({ element }) => {
-        const app = (isShown: boolean) => (
-            <GtkBox>
-                <GtkLabel label="Kept" />
-                <Boundary>{isShown ? element() : null}</Boundary>
-            </GtkBox>
-        );
-        const { rerender } = await render(app(false));
-
-        await rerender(app(true));
-        focusEveryWidget();
-        await rerender(app(false));
-
-        expect(screen.getByText("Recovered")).toBeVisible();
-        expect(screen.getByText("Kept")).toBeVisible();
-    });
-});
-
-describe("an error boundary inside a container", () => {
-    const refused = [
-        { name: "text in a box", tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>, broken: "text" },
-        {
-            name: "text in an element-valued prop",
-            tree: (content: ReactElement) => <GtkFrame labelWidget={content} />,
-            broken: "text",
-        },
-        {
-            name: "text in a stack page",
-            tree: (content: ReactElement) => (
-                <GtkStack>
-                    <GtkStackPage>{content}</GtkStackPage>
-                </GtkStack>
-            ),
-            broken: "text",
-        },
-        {
-            name: "an adjustment in a box",
-            tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>,
-            broken: <GtkAdjustment />,
-        },
-        {
-            name: "an adjustment in an element-valued prop",
-            tree: (content: ReactElement) => <GtkFrame labelWidget={content} />,
-            broken: <GtkAdjustment />,
-        },
-        {
-            name: "an adjustment in a stack page",
-            tree: (content: ReactElement) => (
-                <GtkStack>
-                    <GtkStackPage>{content}</GtkStackPage>
-                </GtkStack>
-            ),
-            broken: <GtkAdjustment />,
-        },
-        {
-            name: "a flow box child in a box",
-            tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>,
-            broken: <GtkFlowBoxChild />,
-        },
-        {
-            name: "a window by its type name in a text child anchor",
-            tree: (content: ReactElement) => (
-                <GtkTextView
-                    buffer={
-                        <GtkTextBuffer>
-                            <GtkTextChildAnchor>{content}</GtkTextChildAnchor>
-                        </GtkTextBuffer>
-                    }
-                />
-            ),
-            broken: createElement("GtkWindow"),
-        },
-    ];
-
-    const outside = (content: ReactNode): ReactNode => (
-        <Boundary fallback="Outside">
-            <GtkBox>
-                <GtkLabel label="Kept" />
-                {content}
-            </GtkBox>
-        </Boundary>
-    );
-
-    const inside = (broken: ReactNode): ReactElement => <Boundary>{broken}</Boundary>;
-
-    const expectRecoveredInside = (): void => {
-        expect(screen.getByText("Recovered")).toBeVisible();
-        expect(screen.getByText("Kept")).toBeVisible();
-    };
-
-    it.each(refused)("catches $name in the first render", async ({ tree, broken }) => {
-        const criticals = await collectCriticals(async () => {
-            await render(outside(tree(inside(broken))));
-        });
-
-        expectRecoveredInside();
-        expect(criticals).toEqual([]);
-    });
-
-    it.each(refused)("catches $name in a container an update adds", async ({ tree, broken }) => {
-        const { rerender } = await render(outside(null));
-
-        await rerender(outside(tree(inside(broken))));
-
-        expectRecoveredInside();
-    });
-
-    it.each(refused)("catches $name an update adds together with it", async ({ tree, broken }) => {
-        const { rerender } = await render(outside(tree(<>{null}</>)));
-
-        await rerender(outside(tree(<>{inside(broken)}</>)));
-
-        expectRecoveredInside();
-    });
-
-    it.each(refused)("catches $name in a hidden container once it is revealed", async ({ tree, broken }) => {
-        const activity = (mode: "hidden" | "visible") =>
-            outside(<Activity mode={mode}>{tree(<>{broken}</>)}</Activity>);
-        const { rerender } = await render(activity("hidden"));
-        expect(screen.getByText("Kept")).toBeVisible();
-
-        await rerender(activity("visible"));
-
-        expect(screen.getByText("Outside")).toBeVisible();
-    });
-
-    it("catches an adjustment an update adds to a hidden container once it is revealed", async () => {
-        const activity = (mode: "hidden" | "visible", child: ReactNode) =>
-            outside(
-                <Activity mode={mode}>
-                    <GtkBox>{child}</GtkBox>
-                </Activity>,
-            );
-        const { rerender } = await render(activity("hidden", null));
-
-        await rerender(activity("hidden", <GtkAdjustment />));
-        await rerender(activity("visible", <GtkAdjustment />));
-
-        expect(screen.getByText("Outside")).toBeVisible();
-    });
-
-    it("catches an adjustment an update passes in an element-valued prop", async () => {
-        const frame = (label: ReactElement | null) => outside(<GtkFrame labelWidget={label} />);
-        const { rerender } = await render(frame(null));
-
-        await rerender(frame(inside(<GtkAdjustment />)));
-
-        expectRecoveredInside();
-    });
-
-    it("catches an adjustment in a stack page an update adds", async () => {
-        const stack = (page: ReactNode) => outside(<GtkStack>{page}</GtkStack>);
-        const { rerender } = await render(stack(null));
-
-        await rerender(stack(<GtkStackPage>{inside(<GtkAdjustment />)}</GtkStackPage>));
-
-        expectRecoveredInside();
-    });
-
-    it("catches a flow box child an update adds before a row of a preferences group", async () => {
-        const group = (child: ReactNode) =>
-            outside(
-                <AdwPreferencesGroup>
-                    {child}
-                    <AdwActionRow title="Row" />
-                </AdwPreferencesGroup>,
-            );
-        const { rerender } = await render(group(null));
-
-        await rerender(group(inside(<GtkFlowBoxChild />)));
-
-        expectRecoveredInside();
-    });
-
-    it("catches a wrong prop of a page element in the first render", async () => {
-        const wrongTitle: object = { title: 1 };
-
-        await render(
-            outside(
-                <GtkStack>
-                    {inside(
-                        <GtkStackPage {...wrongTitle}>
-                            <GtkLabel label="Page" />
-                        </GtkStackPage>,
-                    )}
-                </GtkStack>,
-            ),
-        );
-
-        expectRecoveredInside();
-    });
-
-    it("places the siblings of a refused element in an element-valued prop", async () => {
-        const suffix = (
-            <>
-                <GtkLabel label="First" />
-                <Boundary>
-                    <GtkAdjustment />
-                </Boundary>
-                <GtkLabel label="Last" />
-            </>
-        );
-
-        await render(
-            <GtkListBox>
-                <AdwActionRow title="Row" suffix={suffix} />
-            </GtkListBox>,
-        );
-
-        expect(screen.getByText("First")).toBeVisible();
-        expect(screen.getByText("Recovered")).toBeVisible();
-        expect(screen.getByText("Last")).toBeVisible();
-    });
-
-    it("leaves a misplaced page element that holds it to an outer boundary", async () => {
-        await render(
-            outside(
-                <GtkBox>
-                    <GtkStackPage title="Title" name="name">
-                        {inside(<GtkLabel label="Shown" />)}
-                    </GtkStackPage>
-                </GtkBox>,
-            ),
-        );
-
-        expect(screen.getByText(future.v3ChildPlacementErrors ? "Outside" : "Shown")).toBeVisible();
-    });
-});
 
 const MISPLACED = [
     {
@@ -803,31 +413,6 @@ const SHORTCUTS_LEVELS = [
     },
 ];
 
-const UNSUPPORTED_SHORTCUTS_CHANGES = SHORTCUTS_LEVELS.flatMap(({ name, wrap, child }) => [
-    {
-        name: `removing a child of ${name}`,
-        before: () => wrap([child("Shown"), child("Removed")]),
-        after: () => wrap([child("Shown")]),
-    },
-    {
-        name: `moving a child of ${name}`,
-        before: () => wrap([child("Shown"), child("Moved")]),
-        after: () => wrap([child("Moved"), child("Shown")]),
-    },
-    {
-        name: `adding a child before another in ${name}`,
-        before: () => wrap([child("Shown")]),
-        after: () => wrap([child("Added"), child("Shown")]),
-    },
-]);
-
-type BreakpointHost = Adw.ApplicationWindow | Adw.Dialog | Adw.Window;
-type BreakpointHostTree = (
-    content: ReactNode,
-    breakpoints: ReactNode,
-    hostRef: (host: BreakpointHost | null) => void,
-) => ReactNode;
-
 const BREAKPOINT_HOSTS: { name: string; tree: BreakpointHostTree }[] = [
     {
         name: "a window",
@@ -860,6 +445,412 @@ const BREAKPOINT_HOSTS: { name: string; tree: BreakpointHostTree }[] = [
             ),
     },
 ];
+
+const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
+
+const observeStderr = () => {
+    const write = vi.spyOn(process.stderr, "write");
+
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+
+    return write;
+};
+
+const focusEveryWidget = (): void => {
+    for (const window of Gtk.Window.listToplevels()) {
+        if (window instanceof Gtk.Window) {
+            window.childFocus(Gtk.DirectionType.TAB_FORWARD);
+        }
+    }
+};
+
+class Boundary extends Component<{ children: ReactNode; fallback?: string }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label={this.props.fallback ?? "Recovered"} /> : this.props.children;
+    }
+}
+
+describe("a widget its library supports only in certain parents", () => {
+    it("refuses a flow box child outside a flow box", async () => {
+        await expect(
+            render(
+                <GtkBox>
+                    <GtkFlowBoxChild />
+                </GtkBox>,
+            ),
+        ).rejects.toThrow();
+    });
+
+    it("accepts a flow box child and a plain child without a critical", async () => {
+        const criticals = await collectCriticals(async () => {
+            await render(
+                <GtkFlowBox>
+                    <GtkLabel label="Plain child" />
+                    <GtkFlowBoxChild />
+                </GtkFlowBox>,
+            );
+
+            focusEveryWidget();
+        });
+
+        expect(criticals).toEqual([]);
+        expect(screen.getByText("Plain child")).toBeVisible();
+    });
+});
+
+describe("a widget its library shows only when it presents it, rendered by its type name", () => {
+    it.each(
+        PRESENTED_TYPES.flatMap(({ type, props }) =>
+            NESTED_PLACES.map(({ place, tree }) => ({
+                name: `${type} as ${place}`,
+                tree: () => tree(createElement(type, props)),
+            })),
+        ),
+    )("refuses $name without a critical", async ({ tree }) => {
+        const criticals = await collectCriticals(async () => {
+            await expect(render(tree())).rejects.toThrow();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("sets a window type name given to a prop that takes a window", async () => {
+        const ref = createRef<Gtk.Window>();
+
+        await render(
+            <GtkWindow ref={ref} {...untyped({ transientFor: createElement("GtkWindow", { title: "Parent" }) })} />,
+        );
+
+        expect(ref.current?.getTransientFor()?.getTitle()).toBe("Parent");
+    });
+
+    it("sets a window type name given to a prop that takes any object", async () => {
+        const ref = createRef<Gio.PropertyAction>();
+
+        await render(
+            <GtkBox>
+                {createPortal(
+                    <GPropertyAction
+                        ref={ref}
+                        name="title"
+                        propertyName="title"
+                        object={createElement("GtkWindow", { title: "Held" })}
+                    />,
+                    rootElement,
+                )}
+            </GtkBox>,
+        );
+
+        expect(ref.current?.getState()?.getString()[0]).toBe("Held");
+    });
+});
+
+describe("a widget that builds its own content", () => {
+    it.each([
+        {
+            name: "an emoji chooser given children",
+            tree: () => <GtkEmojiChooser {...untyped({ children: <GtkLabel /> })} />,
+        },
+        {
+            name: "an emoji chooser given a child prop",
+            tree: () => <GtkEmojiChooser {...untyped({ child: <GtkLabel /> })} />,
+        },
+        {
+            name: "a popover menu given children",
+            tree: () => <GtkPopoverMenu {...untyped({ children: <GtkLabel /> })} />,
+        },
+        {
+            name: "a popover menu given a child prop",
+            tree: () => <GtkPopoverMenu {...untyped({ child: <GtkLabel /> })} />,
+        },
+        {
+            name: "a combo box given a child prop",
+            tree: () => <GtkComboBox {...untyped({ child: <GtkLabel /> })} />,
+        },
+        {
+            name: "a combo box given a widget as its child prop",
+            tree: () => <GtkComboBox {...untyped({ child: new Gtk.Label() })} />,
+        },
+    ])("refuses $name", async ({ tree }) => {
+        await expect(render(<GtkBox>{tree()}</GtkBox>)).rejects.toThrow();
+    });
+
+    it.each([
+        { name: "a shortcuts window given a child other than a section", props: { children: <GtkLabel /> } },
+        { name: "a shortcuts window given a child prop", props: { child: <GtkLabel /> } },
+        { name: "a shortcuts window given a titlebar", props: { titlebar: <GtkLabel /> } },
+    ])("refuses $name", async ({ props }) => {
+        await expect(render(<GtkShortcutsWindow {...untyped(props)} />, { container: rootElement })).rejects.toThrow();
+    });
+
+    it("leaves children out of its props", () => {
+        expectTypeOf<GtkEmojiChooserProps>().not.toHaveProperty("children");
+        expectTypeOf<GtkPopoverMenuProps>().not.toHaveProperty("children");
+    });
+
+    it("leaves the child out of a combo box's props", () => {
+        expectTypeOf<GtkComboBoxProps>().not.toHaveProperty("child");
+    });
+
+    it("leaves the titlebar out of a shortcuts window's props", () => {
+        expectTypeOf<GtkShortcutsWindowProps>().not.toHaveProperty("titlebar");
+    });
+});
+
+describe("a refused element added to a mounted tree", () => {
+    it.each([
+        { name: "a flow box child outside a flow box", element: () => <GtkFlowBoxChild /> },
+        {
+            name: "a dialog by its type name",
+            element: () => createElement("AdwAboutDialog", { applicationName: "Notes" }),
+        },
+        { name: "a window by its type name", element: () => createElement("GtkWindow") },
+        {
+            name: "a child of an emoji chooser",
+            element: () => <GtkEmojiChooser {...untyped({ children: <GtkLabel /> })} />,
+        },
+    ])("reaches the nearest error boundary as $name and leaves the rest of the tree usable", async ({ element }) => {
+        const app = (isShown: boolean) => (
+            <GtkBox>
+                <GtkLabel label="Kept" />
+                <Boundary>{isShown ? element() : null}</Boundary>
+            </GtkBox>
+        );
+
+        const { rerender } = await render(app(false));
+        await rerender(app(true));
+        focusEveryWidget();
+        await rerender(app(false));
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(screen.getByText("Kept")).toBeVisible();
+    });
+});
+
+describe("an error boundary inside a container", () => {
+    const refused = [
+        { name: "text in a box", tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>, broken: "text" },
+        {
+            name: "text in an element-valued prop",
+            tree: (content: ReactElement) => <GtkFrame labelWidget={content} />,
+            broken: "text",
+        },
+        {
+            name: "text in a stack page",
+            tree: (content: ReactElement) => (
+                <GtkStack>
+                    <GtkStackPage>{content}</GtkStackPage>
+                </GtkStack>
+            ),
+            broken: "text",
+        },
+        {
+            name: "an adjustment in a box",
+            tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>,
+            broken: <GtkAdjustment />,
+        },
+        {
+            name: "an adjustment in an element-valued prop",
+            tree: (content: ReactElement) => <GtkFrame labelWidget={content} />,
+            broken: <GtkAdjustment />,
+        },
+        {
+            name: "an adjustment in a stack page",
+            tree: (content: ReactElement) => (
+                <GtkStack>
+                    <GtkStackPage>{content}</GtkStackPage>
+                </GtkStack>
+            ),
+            broken: <GtkAdjustment />,
+        },
+        {
+            name: "a flow box child in a box",
+            tree: (content: ReactElement) => <GtkBox>{content}</GtkBox>,
+            broken: <GtkFlowBoxChild />,
+        },
+        {
+            name: "a window by its type name in a text child anchor",
+            tree: (content: ReactElement) => (
+                <GtkTextView
+                    buffer={
+                        <GtkTextBuffer>
+                            <GtkTextChildAnchor>{content}</GtkTextChildAnchor>
+                        </GtkTextBuffer>
+                    }
+                />
+            ),
+            broken: createElement("GtkWindow"),
+        },
+    ];
+
+    const outside = (content: ReactNode): ReactNode => (
+        <Boundary fallback="Outside">
+            <GtkBox>
+                <GtkLabel label="Kept" />
+                {content}
+            </GtkBox>
+        </Boundary>
+    );
+
+    const inside = (broken: ReactNode): ReactElement => <Boundary>{broken}</Boundary>;
+
+    const expectRecoveredInside = (): void => {
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(screen.getByText("Kept")).toBeVisible();
+    };
+
+    it.each(refused)("catches $name in the first render", async ({ tree, broken }) => {
+        const criticals = await collectCriticals(async () => {
+            await render(outside(tree(inside(broken))));
+        });
+
+        expectRecoveredInside();
+        expect(criticals).toEqual([]);
+    });
+
+    it.each(refused)("catches $name in a container an update adds", async ({ tree, broken }) => {
+        const { rerender } = await render(outside(null));
+        await rerender(outside(tree(inside(broken))));
+        expectRecoveredInside();
+    });
+
+    it.each(refused)("catches $name an update adds together with it", async ({ tree, broken }) => {
+        const { rerender } = await render(outside(tree(<>{null}</>)));
+        await rerender(outside(tree(<>{inside(broken)}</>)));
+        expectRecoveredInside();
+    });
+
+    it.each(refused)("catches $name in a hidden container once it is revealed", async ({ tree, broken }) => {
+        const activity = (mode: "hidden" | "visible") =>
+            outside(<Activity mode={mode}>{tree(<>{broken}</>)}</Activity>);
+
+        const { rerender } = await render(activity("hidden"));
+        expect(screen.getByText("Kept")).toBeVisible();
+        await rerender(activity("visible"));
+        expect(screen.getByText("Outside")).toBeVisible();
+    });
+
+    it("catches an adjustment an update adds to a hidden container once it is revealed", async () => {
+        const activity = (mode: "hidden" | "visible", child: ReactNode) =>
+            outside(
+                <Activity mode={mode}>
+                    <GtkBox>{child}</GtkBox>
+                </Activity>,
+            );
+
+        const { rerender } = await render(activity("hidden", null));
+        await rerender(activity("hidden", <GtkAdjustment />));
+        await rerender(activity("visible", <GtkAdjustment />));
+        expect(screen.getByText("Outside")).toBeVisible();
+    });
+
+    it("catches an adjustment an update passes in an element-valued prop", async () => {
+        const frame = (label: ReactElement | null) => outside(<GtkFrame labelWidget={label} />);
+        const { rerender } = await render(frame(null));
+        await rerender(frame(inside(<GtkAdjustment />)));
+        expectRecoveredInside();
+    });
+
+    it("catches an adjustment in a stack page an update adds", async () => {
+        const stack = (page: ReactNode) => outside(<GtkStack>{page}</GtkStack>);
+        const { rerender } = await render(stack(null));
+        await rerender(stack(<GtkStackPage>{inside(<GtkAdjustment />)}</GtkStackPage>));
+        expectRecoveredInside();
+    });
+
+    it("catches a flow box child an update adds before a row of a preferences group", async () => {
+        const group = (child: ReactNode) =>
+            outside(
+                <AdwPreferencesGroup>
+                    {child}
+                    <AdwActionRow title="Row" />
+                </AdwPreferencesGroup>,
+            );
+
+        const { rerender } = await render(group(null));
+        await rerender(group(inside(<GtkFlowBoxChild />)));
+        expectRecoveredInside();
+    });
+
+    it("catches a wrong prop of a page element in the first render", async () => {
+        const wrongTitle: object = { title: 1 };
+
+        await render(
+            outside(
+                <GtkStack>
+                    {inside(
+                        <GtkStackPage {...wrongTitle}>
+                            <GtkLabel label="Page" />
+                        </GtkStackPage>,
+                    )}
+                </GtkStack>,
+            ),
+        );
+
+        expectRecoveredInside();
+    });
+
+    it("places the siblings of a refused element in an element-valued prop", async () => {
+        const suffix = (
+            <>
+                <GtkLabel label="First" />
+                <Boundary>
+                    <GtkAdjustment />
+                </Boundary>
+                <GtkLabel label="Last" />
+            </>
+        );
+
+        await render(
+            <GtkListBox>
+                <AdwActionRow title="Row" suffix={suffix} />
+            </GtkListBox>,
+        );
+
+        expect(screen.getByText("First")).toBeVisible();
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(screen.getByText("Last")).toBeVisible();
+    });
+
+    it("leaves a misplaced page element that holds it to an outer boundary", async () => {
+        await render(
+            outside(
+                <GtkBox>
+                    <GtkStackPage title="Title" name="name">
+                        {inside(<GtkLabel label="Shown" />)}
+                    </GtkStackPage>
+                </GtkBox>,
+            ),
+        );
+
+        expect(screen.getByText(future.v3ChildPlacementErrors ? "Outside" : "Shown")).toBeVisible();
+    });
+});
+
+const UNSUPPORTED_SHORTCUTS_CHANGES = SHORTCUTS_LEVELS.flatMap(({ name, wrap, child }) => [
+    {
+        name: `removing a child of ${name}`,
+        before: () => wrap([child("Shown"), child("Removed")]),
+        after: () => wrap([child("Shown")]),
+    },
+    {
+        name: `moving a child of ${name}`,
+        before: () => wrap([child("Shown"), child("Moved")]),
+        after: () => wrap([child("Moved"), child("Shown")]),
+    },
+    {
+        name: `adding a child before another in ${name}`,
+        before: () => wrap([child("Shown")]),
+        after: () => wrap([child("Added"), child("Shown")]),
+    },
+]);
 
 describe("an element whose library supports the place it is given", () => {
     it.each([
@@ -1025,6 +1016,7 @@ describe("an element whose library supports the place it is given", () => {
         },
     ])("renders $name without a critical or a warning", async ({ tree }) => {
         const stderr = observeStderr();
+
         const criticals = await collectCriticals(async () => {
             await render(tree());
             focusEveryWidget();
@@ -1038,6 +1030,7 @@ describe("an element whose library supports the place it is given", () => {
     it("follows a layout manager that changes together with its layout child elements", async () => {
         const gridCell = createRef<Gtk.GridLayoutChild>();
         const fixedCell = createRef<Gtk.FixedLayoutChild>();
+
         const app = (isGrid: boolean) => (
             <GtkBox layoutManager={isGrid ? <GtkGridLayout /> : <GtkFixedLayout />}>
                 {isGrid ? (
@@ -1051,8 +1044,8 @@ describe("an element whose library supports the place it is given", () => {
                 )}
             </GtkBox>
         );
-        const { rerender } = await render(app(true));
 
+        const { rerender } = await render(app(true));
         await rerender(app(false));
         expect(fixedCell.current).toBeInstanceOf(Gtk.FixedLayoutChild);
         await rerender(app(true));
@@ -1063,18 +1056,18 @@ describe("an element whose library supports the place it is given", () => {
         "adds a child after the others in $name and removes it with its parent",
         async ({ wrap, child }) => {
             const stderr = observeStderr();
+
             const app = (count: number) => (
                 <GtkBox>
                     <GtkLabel label="Kept" />
                     {count > 0 && wrap([child("First"), count > 1 && child("Shown")])}
                 </GtkBox>
             );
-            const { rerender } = await render(app(1));
 
+            const { rerender } = await render(app(1));
             await rerender(app(2));
             expect(await screen.findByText("Shown")).toBeVisible();
             await rerender(app(0));
-
             expect(stderr).not.toHaveBeenCalled();
         },
     );
@@ -1083,6 +1076,7 @@ describe("an element whose library supports the place it is given", () => {
         const host = createRef<BreakpointHost>();
         const label = createRef<Gtk.Label>();
         const breakpoint = createRef<Adw.Breakpoint>();
+
         const app = (condition: string | null) =>
             tree(
                 <GtkLabel ref={label} label="Wide" />,
@@ -1093,6 +1087,7 @@ describe("an element whose library supports the place it is given", () => {
                     host.current = instance;
                 },
             );
+
         const { rerender } = await render(app("max-width: 1px"));
 
         if (label.current === null) {
@@ -1101,14 +1096,17 @@ describe("an element whose library supports the place it is given", () => {
 
         breakpoint.current?.addSetter(label.current, "label", "Narrow");
         await rerender(app("max-width: 100000px"));
+
         await waitFor(() => {
             expect(label.current).toHaveObjectProperty("label", "Narrow");
         });
+
         await rerender(app(null));
 
         await waitFor(() => {
             expect(label.current).toHaveObjectProperty("label", "Wide");
         });
+
         expect(host.current?.getCurrentBreakpoint()).toBeNull();
     });
 });
@@ -1119,7 +1117,6 @@ describe.skipIf(future.v3ChildPlacementErrors)(
         it.each(MISPLACED)("renders $name with a warning", async ({ tree }) => {
             const stderr = observeStderr();
             await render(tree());
-
             expect(screen.getByText("Shown")).toBeVisible();
             expect(stderr).toHaveBeenCalled();
         });
@@ -1127,15 +1124,14 @@ describe.skipIf(future.v3ChildPlacementErrors)(
         it.each(UNSUPPORTED_SHORTCUTS_CHANGES)("renders after $name, with a warning", async ({ before, after }) => {
             const stderr = observeStderr();
             const { rerender } = await render(before());
-
             await rerender(after());
-
             expect(await screen.findByText("Shown")).toBeVisible();
             expect(stderr).toHaveBeenCalled();
         });
 
         it("renders the child of a stack page in a box and gives the page element no page", async () => {
             const page = createRef<Gtk.StackPage>();
+
             await render(
                 <GtkBox>
                     <GtkStackPage ref={page} title="Title" name="name">
@@ -1164,18 +1160,16 @@ describe.runIf(future.v3ChildPlacementErrors)(
                     <Boundary>{isShown ? tree() : null}</Boundary>
                 </GtkBox>
             );
-            const { rerender } = await render(app(false));
 
+            const { rerender } = await render(app(false));
             await rerender(app(true));
             await rerender(app(false));
-
             expect(screen.getByText("Recovered")).toBeVisible();
             expect(screen.getByText("Kept")).toBeVisible();
         });
 
         it.each(UNSUPPORTED_SHORTCUTS_CHANGES)("refuses $name", async ({ before, after }) => {
             const { rerender } = await render(before());
-
             await expect(rerender(after())).rejects.toThrow();
         });
     },

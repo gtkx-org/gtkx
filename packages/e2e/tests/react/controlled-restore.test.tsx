@@ -1,6 +1,6 @@
+import type * as Adw from "@gtkx/gi/adw";
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
-import type * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -42,6 +42,7 @@ import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.
 
 type Answer<V> = (proposed: V, current: V | undefined) => V | undefined;
 type FieldProps<V> = { value: V | undefined; onUserChange: (proposed: V) => void };
+
 type ControlledCase<V> = {
     name: string;
     initial: V;
@@ -51,36 +52,8 @@ type ControlledCase<V> = {
     read: () => V;
 };
 
-const accept = <V,>(proposed: V): V => proposed;
-const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
-const ignoreChange = (): void => undefined;
-const upperCase = (proposed: unknown): string => String(proposed).toUpperCase();
-const digitsOnly = (proposed: unknown): string => String(proposed).replaceAll(/\D/g, "");
-const phoneNumber = (proposed: unknown): string => {
-    const digits = digitsOnly(proposed);
+type TypedField = ControlledCase<boolean | number | string> & { widget: () => Gtk.Widget; cursor: () => number };
 
-    return digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits;
-};
-const shortcodes = (proposed: unknown): string => String(proposed).replaceAll(":x:", "✗");
-const cardNumber = (proposed: unknown): string => digitsOnly(proposed).replaceAll(/(\d{4})(?=\d)/g, "$1 ");
-const nationalNumber = (proposed: unknown): string => digitsOnly(proposed).replace(/^(\d{3})(\d{3})(?=\d)/, "($1) $2-");
-const licenseKey = (proposed: unknown): string =>
-    upperCase(proposed)
-        .replaceAll(/[^A-Z\d]/g, "")
-        .replaceAll(/(.{4})(?=.)/g, "$1-");
-const amount = (proposed: unknown): string => {
-    const [whole = "", ...decimals] = String(proposed).replaceAll(",", "").split(".");
-
-    return [whole.replaceAll(/\B(?=(\d{3})+$)/g, ","), ...decimals].join(".");
-};
-
-const REGROUPED_TEXTS = [
-    { from: "12|34 5678", typed: "3456", to: "1234 56|34 5678", format: cardNumber },
-    { from: "1234| 5678", typed: "5566", to: "1234 5566| 5678", format: cardNumber },
-    { from: "(555|) 123-45", typed: "98", to: "(555) 98|1-2345", format: nationalNumber },
-    { from: "AB12|-CD34", typed: "xy", to: "AB12-XY|CD-34", format: licenseKey },
-    { from: "1,2|34,567", typed: ".5", to: "12.5|34567", format: amount },
-];
 const LATE_UPDATES: { when: string; defer: (update: () => void) => void }[] = [
     { when: "inside startTransition", defer: startTransition },
     { when: "after an await", defer: (update) => void Promise.resolve().then(update) },
@@ -105,35 +78,15 @@ const textViewRef = createRef<Gtk.TextView>();
 const calendarRef = createRef<Gtk.Calendar>();
 const colorButtonRef = createRef<Gtk.ColorDialogButton>();
 const fontButtonRef = createRef<Gtk.FontDialogButton>();
-
-const mounted = <T,>(ref: { current: T | null }): T => {
-    if (ref.current === null) {
-        throw new Error("The element was not mounted");
-    }
-
-    return ref.current;
-};
-
 const DATES = new Map([20, 24].map((day) => [day, GLib.DateTime.newLocal(2026, 12, day, 0, 0, 0) ?? undefined]));
+
 const COLORS = new Map([
     ["rgb(255,0,0)", new Gdk.RGBA({ red: 1, green: 0, blue: 0, alpha: 1 })],
     ["rgb(51,209,122)", new Gdk.RGBA({ red: 51 / 255, green: 209 / 255, blue: 122 / 255, alpha: 1 })],
 ]);
+
 const FONTS = new Map(["Sans 12", "Serif 20"].map((name) => [name, Pango.FontDescription.fromString(name)]));
 const LANGUAGES = new Map(["en", "de"].map((name) => [name, Pango.Language.fromString(name) ?? undefined]));
-
-const pickGreen = async (): Promise<void> => {
-    await userEvent.click(within(mounted(colorButtonRef)).getByRole(Gtk.AccessibleRole.BUTTON));
-    const dialog = await screen.findByRole(Gtk.AccessibleRole.DIALOG, { name: "Pick a color" });
-    await userEvent.keyboard(within(dialog).getByRole(Gtk.AccessibleRole.RADIO, { name: "Green" }), "{Space}");
-    await userEvent.click(within(dialog).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Select" }));
-    await waitFor(() => {
-        expect(screen.queryByRole(Gtk.AccessibleRole.DIALOG, { name: "Pick a color" })).toBeNull();
-    });
-};
-
-const viewText = (): string => mounted(textViewRef).getBuffer().text;
-const viewCursor = (): number => mounted(textViewRef).getBuffer().cursorPosition;
 
 const EDITABLE_FIELDS: [string, (text: string) => ReactNode][] = [
     ["GtkEntry", (text) => <GtkEntry accessibleLabel="Name" text={text} />],
@@ -148,42 +101,6 @@ const EDITABLE_FIELDS: [string, (text: string) => ReactNode][] = [
         ),
     ],
 ];
-
-const fieldText = (): Gtk.Text => {
-    const field =
-        screen.queryByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" }) ??
-        screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "Name" });
-    const text = field instanceof Gtk.Editable ? (field.getDelegate() ?? field) : null;
-
-    if (!(text instanceof Gtk.Text)) {
-        throw new Error("The field holds no GtkText");
-    }
-
-    return text;
-};
-
-const watchTextReads = (): (() => number) => {
-    const spies = [
-        vi.spyOn(Gtk.TextBuffer.prototype, "text", "get"),
-        vi.spyOn(Gtk.TextBuffer.prototype, "getText"),
-        vi.spyOn(Gtk.TextBuffer.prototype, "getSlice"),
-    ];
-    onTestFinished(() => {
-        for (const spy of spies) {
-            spy.mockRestore();
-        }
-    });
-
-    return () => {
-        const count = spies.reduce((total, spy) => total + spy.mock.calls.length, 0);
-
-        for (const spy of spies) {
-            spy.mockClear();
-        }
-
-        return count;
-    };
-};
 
 const ENTRY_TEXT: ControlledCase<boolean | number | string> = {
     name: "GtkEntry text",
@@ -209,6 +126,101 @@ const ENTRY_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     ),
     change: () => userEvent.type(mounted(entryRef), "x"),
     read: () => mounted(entryRef).getText(),
+};
+
+const accept = <V,>(proposed: V): V => proposed;
+const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
+const ignoreChange = (): void => undefined;
+const upperCase = (proposed: unknown): string => String(proposed).toUpperCase();
+const digitsOnly = (proposed: unknown): string => String(proposed).replaceAll(/\D/g, "");
+
+const phoneNumber = (proposed: unknown): string => {
+    const digits = digitsOnly(proposed);
+
+    return digits.length > 3 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : digits;
+};
+
+const shortcodes = (proposed: unknown): string => String(proposed).replaceAll(":x:", "✗");
+const cardNumber = (proposed: unknown): string => digitsOnly(proposed).replaceAll(/(\d{4})(?=\d)/g, "$1 ");
+const nationalNumber = (proposed: unknown): string => digitsOnly(proposed).replace(/^(\d{3})(\d{3})(?=\d)/, "($1) $2-");
+
+const licenseKey = (proposed: unknown): string =>
+    upperCase(proposed)
+        .replaceAll(/[^A-Z\d]/g, "")
+        .replaceAll(/(.{4})(?=.)/g, "$1-");
+
+const amount = (proposed: unknown): string => {
+    const [whole = "", ...decimals] = String(proposed).replaceAll(",", "").split(".");
+
+    return [whole.replaceAll(/\B(?=(\d{3})+$)/g, ","), ...decimals].join(".");
+};
+
+const REGROUPED_TEXTS = [
+    { from: "12|34 5678", typed: "3456", to: "1234 56|34 5678", format: cardNumber },
+    { from: "1234| 5678", typed: "5566", to: "1234 5566| 5678", format: cardNumber },
+    { from: "(555|) 123-45", typed: "98", to: "(555) 98|1-2345", format: nationalNumber },
+    { from: "AB12|-CD34", typed: "xy", to: "AB12-XY|CD-34", format: licenseKey },
+    { from: "1,2|34,567", typed: ".5", to: "12.5|34567", format: amount },
+];
+
+const mounted = <T,>(ref: { current: T | null }): T => {
+    if (ref.current === null) {
+        throw new Error("The element was not mounted");
+    }
+
+    return ref.current;
+};
+
+const pickGreen = async (): Promise<void> => {
+    await userEvent.click(within(mounted(colorButtonRef)).getByRole(Gtk.AccessibleRole.BUTTON));
+    const dialog = await screen.findByRole(Gtk.AccessibleRole.DIALOG, { name: "Pick a color" });
+    await userEvent.keyboard(within(dialog).getByRole(Gtk.AccessibleRole.RADIO, { name: "Green" }), "{Space}");
+    await userEvent.click(within(dialog).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Select" }));
+
+    await waitFor(() => {
+        expect(screen.queryByRole(Gtk.AccessibleRole.DIALOG, { name: "Pick a color" })).toBeNull();
+    });
+};
+
+const viewText = (): string => mounted(textViewRef).getBuffer().text;
+const viewCursor = (): number => mounted(textViewRef).getBuffer().cursorPosition;
+
+const fieldText = (): Gtk.Text => {
+    const field =
+        screen.queryByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" }) ??
+        screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "Name" });
+
+    const text = field instanceof Gtk.Editable ? (field.getDelegate() ?? field) : null;
+
+    if (!(text instanceof Gtk.Text)) {
+        throw new Error("The field holds no GtkText");
+    }
+
+    return text;
+};
+
+const watchTextReads = (): (() => number) => {
+    const spies = [
+        vi.spyOn(Gtk.TextBuffer.prototype, "text", "get"),
+        vi.spyOn(Gtk.TextBuffer.prototype, "getText"),
+        vi.spyOn(Gtk.TextBuffer.prototype, "getSlice"),
+    ];
+
+    onTestFinished(() => {
+        for (const spy of spies) {
+            spy.mockRestore();
+        }
+    });
+
+    return () => {
+        const count = spies.reduce((total, spy) => total + spy.mock.calls.length, 0);
+
+        for (const spy of spies) {
+            spy.mockClear();
+        }
+
+        return count;
+    };
 };
 
 const BUFFER_TEXT: ControlledCase<boolean | number | string> = {
@@ -239,6 +251,7 @@ const BUFFER_CHILDREN: ControlledCase<boolean | number | string> = {
         />
     ),
 };
+
 const SOURCE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     ...BUFFER_TEXT,
     name: "GtkSourceBuffer text",
@@ -251,6 +264,7 @@ const SOURCE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
         />
     ),
 };
+
 const WHOLE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     ...BUFFER_TEXT,
     name: "GtkTextBuffer text with what its tags hide",
@@ -263,8 +277,6 @@ const WHOLE_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
         />
     ),
 };
-
-type TypedField = ControlledCase<boolean | number | string> & { widget: () => Gtk.Widget; cursor: () => number };
 
 const TYPED_FIELDS: TypedField[] = [
     { ...ENTRY_TEXT, widget: () => mounted(entryRef), cursor: () => mounted(entryRef).getPosition() },
@@ -499,6 +511,7 @@ const CASES: ControlledCase<boolean | number | string>[] = [
 const hideTextFrom = async (offset: number): Promise<Gtk.TextBuffer> => {
     const buffer = mounted(textViewRef).getBuffer();
     const tag = new Gtk.TextTag({ invisible: true });
+
     await act(() => {
         buffer.getTagTable().add(tag);
         buffer.applyTag(tag, buffer.getIterAtOffset(offset), buffer.getEndIter());
@@ -516,8 +529,10 @@ const renderField = async <V,>(
     },
 ) => {
     const Field = testCase.field;
+
     const Harness = (): ReactNode => {
         const [state, setState] = useState({ value: initial });
+
         const onUserChange = (proposed: V): void => {
             if (answer !== null) {
                 defer(() => {
@@ -571,6 +586,7 @@ const typeSlowly = async (
     for (const char of text) {
         const before = field.read();
         await userEvent.type(field.widget(), char, { shouldFocus: false });
+
         await waitFor(() => {
             expect(field.read()).not.toBe(before);
             expect(field.read()).toBe(format(field.read()));
@@ -585,6 +601,7 @@ const Toggle = ({ active }: { active?: boolean }): ReactNode => (
 const renderBufferedEntry = async (): Promise<{ changes: string[]; writeBuffer: (text: string) => Promise<void> }> => {
     const changes: string[] = [];
     const writes: ((text: string) => void)[] = [];
+
     const BufferSource = (): ReactNode => {
         const [text, setText] = useState("one");
         writes.push(setText);
@@ -619,11 +636,13 @@ const pressWhile = async (key: string, canPress: () => boolean): Promise<string[
 
     return texts;
 };
+
 const undoAll = () => pressWhile(UNDO, () => mounted(textViewRef).getBuffer().canUndo);
 const redoAll = () => pressWhile(REDO, () => mounted(textViewRef).getBuffer().canRedo);
 
 const renderEditor = async (): Promise<(text: string) => Promise<void>> => {
     const writes: ((text: string) => void)[] = [];
+
     const Editor = (): ReactNode => {
         const [text, setText] = useState("");
         writes.push(setText);
@@ -668,6 +687,7 @@ const ControlledTabOverview = ({ overviewRef }: { overviewRef: (overview: Adw.Ta
 describe("controlled props", () => {
     it("closes a tab overview once when its New Tab button adds a page", async () => {
         const changes: boolean[] = [];
+
         await render(
             <ControlledTabOverview
                 overviewRef={(overview) => {
@@ -675,6 +695,7 @@ describe("controlled props", () => {
                 }}
             />,
         );
+
         changes.length = 0;
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "New Tab" }));
         expect(changes).toEqual([false]);
@@ -682,6 +703,7 @@ describe("controlled props", () => {
 
     it("restores the rendered value after a slot receives a new object", async () => {
         const swaps: (() => void)[] = [];
+
         const AdjustmentSource = (): ReactNode => {
             const [generation, setGeneration] = useState(0);
             swaps.push(() => setGeneration(generation + 1));
@@ -786,6 +808,7 @@ describe("controlled props", () => {
     describe("cursor handlers across a write", () => {
         it("hear only where a write leaves an editable's cursor", async () => {
             const positions: number[] = [];
+
             const Field = ({ text }: { text: string }): ReactNode => (
                 <GtkEntry
                     ref={entryRef}
@@ -795,10 +818,13 @@ describe("controlled props", () => {
                     }}
                 />
             );
+
             const { rerender } = await render(<Field text="hello world" />);
+
             await act(() => {
                 mounted(entryRef).setPosition(5);
             });
+
             positions.length = 0;
             await rerender(<Field text="hello world!" />);
             await rerender(<Field text="hi" />);
@@ -807,6 +833,7 @@ describe("controlled props", () => {
 
         it("hear only where a write leaves a text buffer's cursor", async () => {
             const offsets: number[] = [];
+
             const Editor = ({ text }: { text: string }): ReactNode => (
                 <GtkTextView
                     ref={textViewRef}
@@ -820,11 +847,14 @@ describe("controlled props", () => {
                     }
                 />
             );
+
             const { rerender } = await render(<Editor text={"one\ntwo\nthree"} />);
+
             await act(() => {
                 const buffer = mounted(textViewRef).getBuffer();
                 buffer.placeCursor(buffer.getIterAtOffset(5));
             });
+
             offsets.length = 0;
             await rerender(<Editor text={"one\ntwo\nthree\nfour"} />);
             await rerender(<Editor text="one" />);
@@ -851,6 +881,7 @@ describe("controlled props", () => {
             const { rerender } = await render(
                 <GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text="hello world" />} />,
             );
+
             const buffer = mounted(textViewRef).getBuffer();
             buffer.selectRange(buffer.getIterAtOffset(0), buffer.getIterAtOffset(5));
             await rerender(<GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text="HELLO WORLD" />} />);
@@ -862,9 +893,11 @@ describe("controlled props", () => {
     it("keeps an image in a buffer with hidden text whose handler renders all of its text", async () => {
         await renderField(WHOLE_BUFFER_TEXT, "Title\nDetails", accept);
         const buffer = await hideTextFrom(5);
+
         await act(() => {
             buffer.insertPaintable(buffer.getStartIter(), lookupIconPaintable("folder-symbolic"));
         });
+
         await userEvent.type(mounted(textViewRef), "A", { initialSelectionStart: 1 });
         expect(getBufferText(buffer)).toBe("ATitle\nDetails");
         expect(countPaintables(buffer)).toBe(1);
@@ -881,6 +914,7 @@ describe("controlled props", () => {
 
     it("reads a text buffer's text once per edit and not when the app renders it again", async () => {
         const rerenders: (() => void)[] = [];
+
         const Editor = (): ReactNode => {
             const [text, setText] = useState("hello");
             const [renders, setRenders] = useState(0);
@@ -888,11 +922,14 @@ describe("controlled props", () => {
 
             return <GtkTextView ref={textViewRef} buffer={<GtkTextBuffer text={text} onNotifyText={setText} />} />;
         };
+
         await render(<Editor />);
+
         await act(() => {
             const buffer = mounted(textViewRef).getBuffer();
             buffer.placeCursor(buffer.getIterAtOffset(5));
         });
+
         const readsSince = watchTextReads();
         await userEvent.type(mounted(textViewRef), "a");
         const perEdit = readsSince();
@@ -959,6 +996,7 @@ describe("controlled props", () => {
 
         it("starts over when a handler renders an image, which GTK's history does not record", async () => {
             const icon = lookupIconPaintable("folder-symbolic");
+
             const Editor = (): ReactNode => {
                 const [text, setText] = useState("");
 
@@ -973,6 +1011,7 @@ describe("controlled props", () => {
                     />
                 );
             };
+
             await render(<Editor />);
             await userEvent.type(mounted(textViewRef), ":x:");
             const buffer = mounted(textViewRef).getBuffer();
@@ -983,11 +1022,13 @@ describe("controlled props", () => {
         it("takes edits after the app turns the history off and on as an edit ends", async () => {
             await renderField(BUFFER_TEXT, "", upperCase);
             const buffer = mounted(textViewRef).getBuffer();
+
             await act(() => {
                 buffer.insertInteractiveAtCursor("a", -1, true);
                 buffer.enableUndo = false;
                 buffer.enableUndo = true;
             });
+
             await userEvent.type(mounted(textViewRef), "b", { shouldFocus: false });
             expect(viewText()).toBe("AB");
             expect(await undoAll()).toEqual(["A"]);
@@ -1032,6 +1073,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
 
     it("reports only the cursor positions the user and the restore leave", async () => {
         const positions: number[] = [];
+
         await render(
             <GtkEntry
                 ref={entryRef}
@@ -1041,6 +1083,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
                 }}
             />,
         );
+
         await userEvent.type(mounted(entryRef), "x");
         positions.length = 0;
         await userEvent.type(mounted(entryRef), "y", { shouldFocus: false });
@@ -1067,6 +1110,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
     it("reports a restored text buffer edit to its handlers once", async () => {
         const changes: string[] = [];
         const userActions: string[] = [];
+
         await render(
             <GtkTextView
                 ref={textViewRef}
@@ -1079,6 +1123,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
                 }
             />,
         );
+
         await userEvent.type(mounted(textViewRef), "x");
         expect(changes).toEqual(["abx"]);
         expect(userActions).toEqual(["abx"]);
@@ -1135,6 +1180,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
                 {...props}
             />,
         );
+
         await userEvent.keyboard(mounted(spinRef), "{ArrowUp}");
         expect(mounted(spinRef).getValue()).toBe(5);
         expect(mounted(spinRef).getText()).toBe("05");
@@ -1150,6 +1196,7 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
                 ))}
             </GtkNotebook>,
         );
+
         expect(mounted(notebookRef).getCurrentPage()).toBe(1);
     });
 

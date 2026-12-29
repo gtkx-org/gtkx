@@ -5,6 +5,7 @@ import { privateName } from "../../writer/emit.js";
 const nativeIdentityMember = (context: ModuleContext, typeName: string): string => {
     const name = privateName(`${sanitizeTypeIdentifier(typeName)}$native`);
     const type = context.addRuntimeTypeImport("NativeIdentity");
+
     context.module.appendDeclaration({
         name,
         code: `declare const ${name}: unique symbol;`,

@@ -24,11 +24,11 @@ import {
     toggleButton,
 } from "./helpers/drawer-fixtures.js";
 
+const InnerStack = createStackNavigator();
+
 const clickButton = async (name: string): Promise<void> => {
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name }));
 };
-
-const InnerStack = createStackNavigator();
 
 const SidebarToggle = (): ReactNode => {
     const navigation = useNavigation();

@@ -1,9 +1,9 @@
+import type { ReactNode } from "react";
 import { SpinRow, type SpinRowProps, useForm, type UseFormReturn } from "@gtkx/forms";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkButton } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 type Values = { minutes: number };
@@ -133,6 +133,7 @@ describe("SpinRow - typing", () => {
                 return true;
             },
         });
+
         expect(spin).toHaveDisplayValue("0:30");
         await userEvent.clear(spin);
         await userEvent.type(spin, "1:5");
@@ -145,9 +146,11 @@ describe("SpinRow - typing", () => {
 
     it("does not read a number back from the rounded text GTK writes for it", async () => {
         const { spin, readMinutes } = await renderEditor();
+
         await act(() => {
             spin.getAdjustment().setValue(40.25);
         });
+
         expect(spin).toHaveDisplayValue("40");
         expect(readMinutes()).toBe(40.25);
     });
@@ -160,6 +163,7 @@ describe("SpinRow - typing", () => {
                 return true;
             },
         });
+
         expect(spin).toHaveDisplayValue("about 30");
         await userEvent.clear(spin);
         await userEvent.type(spin, "45{Enter}");
@@ -171,25 +175,31 @@ describe("SpinRow - typing", () => {
         const { spin, form } = await renderEditor({ digits: 1 });
         await userEvent.clear(spin);
         await userEvent.type(spin, "45.");
+
         await act(() => {
             form.reset();
         });
+
         expect(spin).toHaveDisplayValue("30.0");
         expect(form.formState.isDirty).toBe(false);
         await userEvent.clear(spin);
         await userEvent.type(spin, "7");
+
         await act(() => {
             form.setValue("minutes", 12);
         });
+
         expect(spin).toHaveDisplayValue("12.0");
         expect(form.getValues("minutes")).toBe(12);
     });
 
     it("runs the row's own handlers after the form receives the number", async () => {
         const calls: string[] = [];
+
         const record = (name: string): void => {
             calls.push(`${name}: ${String(readMinutes())}`);
         };
+
         const { spin, readMinutes } = await renderEditor({
             minutes: 4,
             onNotifyValue: (value) => {
@@ -199,6 +209,7 @@ describe("SpinRow - typing", () => {
                 record("changed");
             },
         });
+
         await userEvent.type(spin, "5");
         expect(calls).toEqual(["value 45: 45", "changed: 45"]);
     });

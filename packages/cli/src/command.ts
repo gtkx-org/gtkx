@@ -1,10 +1,10 @@
 import type { ServerOptions } from "@gtkx/mcp/server";
 import { type ArgsDef, type CommandDef, defineCommand, renderUsage } from "citty";
+import packageManifest from "../package.json" with { type: "json" };
 import { withoutApplicationArgs } from "./internal/application-args.js";
 import { withErrorBoundary } from "./internal/errors.js";
 import { withKnownArgs } from "./internal/known-args.js";
 import { resolveValue } from "./internal/resolvable.js";
-import packageManifest from "../package.json" with { type: "json" };
 
 type CommandOptions = Pick<ServerOptions, "signal" | "transport" | "socketPath"> & {
     applicationArgs?: string[];
@@ -29,7 +29,11 @@ const withSubCommands = <T extends ArgsDef>(
     path: string[] = [],
 ): CommandDef<T> => {
     const { subCommands, run } = command;
-    if (subCommands === undefined) return command;
+
+    if (subCommands === undefined) {
+        return command;
+    }
+
     return {
         ...command,
         /* TODO: citty runs a command's own `run` after the subcommand it dispatched, so `run` is skipped when the
@@ -82,7 +86,6 @@ const showCommandUsage = async <T extends ArgsDef>(command: CommandDef<T>, paren
     const usage = await renderUsage(command, parent && { meta });
     const names = command.run === undefined ? [] : await getSubCommandNames(command);
     const listedLast = new RegExp(` (${RegExp.escape(names.join("|"))})(?=\u001B\\[39m$|$)`, "m");
-
     console.log(`${names.length === 0 ? usage : usage.replace(listedLast, " [$1]")}\n`);
 };
 
@@ -95,6 +98,7 @@ const withVersionSkewWarning = async <T extends ArgsDef>(command: CommandDef<T>)
 const createCommand = (options: CommandOptions = {}) => {
     const forwarding = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
         withKnownArgs(name, command, true);
+
     const standalone = <T extends ArgsDef>(name: string, command: CommandDef<T>): CommandDef<T> =>
         withKnownArgs(name, withoutApplicationArgs(name, command, options.applicationArgs));
 

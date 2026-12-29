@@ -1,8 +1,8 @@
 import type { ParseContext } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
 import { CONSTRUCTOR_METHODS } from "./constructor-methods.js";
-import { collectFields, type GirField } from "./field.js";
 import { EXTERNAL_RECORD_FREE_FUNCTIONS } from "./external-namespaces.js";
+import { collectFields, type GirField } from "./field.js";
 import { functionFromNode, type GirFunction, methodAsConstructor, methodFromNode } from "./function.js";
 import { attr, getChildren, GIR_CONSTRUCTOR_TAG, isAttrTrue, type RawNode } from "./parse.js";
 
@@ -27,6 +27,8 @@ type GirRecord = {
     isUnion: boolean;
 };
 
+const INTERN_GTYPE = "intern";
+
 const isFreeMethod = (method: GirFunction): boolean =>
     method.name === "free" && method.introspectable && method.parameters.length === 0;
 
@@ -35,10 +37,12 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
     const name = attr(node, "name") ?? attr(node, "glib:name") ?? "";
     const glibGetType = attr(node, "glib:get-type");
     const declaredMethods = getChildren(node, "method").map((method) => methodFromNode(method, name, context));
+
     const freeFunc =
         attr(node, "free-function") ??
         EXTERNAL_RECORD_FREE_FUNCTIONS.get(cType ?? "") ??
         (glibGetType === undefined ? declaredMethods.find(isFreeMethod)?.cIdentifier : undefined);
+
     const methods = declaredMethods.filter((method) => freeFunc === undefined || method.cIdentifier !== freeFunc);
     const fields = collectFields(node, context, cType);
 
@@ -73,9 +77,6 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
 };
 
 const isVtableRecord = (node: RawNode): boolean => attr(node, "glib:is-gtype-struct-for") !== undefined;
-
-const INTERN_GTYPE = "intern";
-
 const isInternRecord = (record: GirRecord): boolean => record.glibGetType === INTERN_GTYPE;
 
 const isBoxedRecord = (record: GirRecord): record is GirRecord & { glibGetType: string } =>

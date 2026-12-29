@@ -3,10 +3,10 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkMultiSelection, GtkNoSelection, GtkSingleSelection } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 import type { Collection, MatchedRows } from "./collection.js";
+import type { ItemView } from "./item-view.js";
 import { idsAt, isIdle, rowsFor } from "./collection.js";
 import { hasSameIds, useControlledSync, useHeldIds } from "./controlled-sync.js";
 import { joinParts } from "./keys.js";
-import type { ItemView } from "./item-view.js";
 import { PlaceKeeper } from "./place-keeper.js";
 
 type SelectionOptions = {
@@ -272,12 +272,14 @@ function newApplyState(): ApplyState {
 
 function useSelection(options: SelectionOptions): ReactElement {
     const { collection, expansion, view, selectionMode } = options;
+
     const { value: selectedIds, onChange: onSelectionChanged } = useHeldIds({
         value: options.selectedIds,
         defaultValue: options.defaultSelectedIds,
         onChange: options.onSelectionChanged,
         names: ["selectedIds", "defaultSelectedIds", "onSelectionChanged"],
     });
+
     const [selection, setSelection] = useState<Gtk.SelectionModel | null>(null);
     const [last] = useState<LastSelection>(newLastSelection);
     const [state] = useState<ApplyState>(newApplyState);

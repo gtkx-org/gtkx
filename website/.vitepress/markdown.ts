@@ -22,25 +22,30 @@ const optionTables = (md: MarkdownRenderer): void => {
                     break;
                 case "thead_close":
                     inHead = false;
+
                     if (OPTION_HEADERS.has(labels[0] ?? "")) {
                         table?.attrJoin("class", "option-table");
                     } else {
                         labels = [];
                     }
+
                     break;
                 case "inline":
                     if (inHead) {
                         labels.push(token.content.trim());
                     }
+
                     break;
                 case "tr_open":
                     column = 0;
                     break;
                 case "td_open": {
                     const label = labels[column];
+
                     if (label) {
                         token.attrSet("data-label", label);
                     }
+
                     column += 1;
                     break;
                 }

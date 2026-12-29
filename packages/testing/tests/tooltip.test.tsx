@@ -55,6 +55,7 @@ const CardChart = ({ onUnmount }: { onUnmount: () => void }) => {
                     flushSync(() => {
                         setMonth(x < MONTH_WIDTH ? "November" : "December");
                     });
+
                     tooltip.setCustom(card.current);
 
                     return true;
@@ -82,14 +83,10 @@ describe("the tooltip userEvent.hover shows", () => {
     it("is the one the widget gives for the point", async () => {
         const onQueryTooltip = vi.fn(nameMonth);
         await render(<Chart onQueryTooltip={onQueryTooltip} />);
-
         await userEvent.hover(getChart(), { x: 150, y: 50 });
-
         expect(await screen.findByText("December")).toBeVisible();
         expect(onQueryTooltip).toHaveBeenCalledWith(150, 50, false, expect.any(Gtk.Tooltip), expect.anything());
-
         await userEvent.hover(getChart(), { x: 50, y: 50 });
-
         expect(await screen.findByText("November")).toBeVisible();
         expect(screen.queryByText("December")).toBeNull();
     });
@@ -97,15 +94,14 @@ describe("the tooltip userEvent.hover shows", () => {
     it("is none on a widget without hasTooltip", async () => {
         const onQueryTooltip = vi.fn(nameMonth);
         await render(<Chart hasTooltip={false} onQueryTooltip={onQueryTooltip} />);
-
         await userEvent.hover(getChart());
-
         expect(onQueryTooltip).not.toHaveBeenCalled();
         expect(screen.queryByText("December")).toBeNull();
     });
 
     it("is that of the nearest ancestor that gives one, at the same point", async () => {
         const onQueryTooltip = vi.fn<QueryTooltip>(() => false);
+
         await render(
             <GtkBox tooltipText="The year's usage">
                 <Chart onQueryTooltip={onQueryTooltip} />
@@ -113,7 +109,6 @@ describe("the tooltip userEvent.hover shows", () => {
         );
 
         await userEvent.hover(getChart());
-
         expect(onQueryTooltip).toHaveBeenCalledTimes(1);
         expect(await screen.findByText("The year's usage")).toBeVisible();
     });
@@ -126,7 +121,6 @@ describe("the tooltip userEvent.hover shows", () => {
         );
 
         await userEvent.hover(screen.getByName("toolbar"));
-
         expect(await screen.findByText("Nothing to save")).toBeVisible();
     });
 
@@ -149,10 +143,9 @@ describe("the tooltip userEvent.hover shows", () => {
                 />
             );
         };
+
         await render(<Tracker />);
-
         await userEvent.hover(screen.getByText("Track"), { x: 3, y: 4 });
-
         expect(await screen.findByText("Pointer at 3,4")).toBeVisible();
     });
 
@@ -165,14 +158,12 @@ describe("the tooltip userEvent.hover shows", () => {
             [50, "November"],
         ] as const) {
             await userEvent.hover(getChart(), { x, y: 50 });
-
             expect(await screen.findByText(month)).toBeVisible();
             expect(screen.getByText("12 GB used")).toBeVisible();
         }
 
         onUnmount.mockClear();
         await userEvent.unhover(getChart());
-
         expect(onUnmount).toHaveBeenCalledTimes(1);
         expect(screen.queryByText("12 GB used")).toBeNull();
     });
@@ -180,10 +171,8 @@ describe("the tooltip userEvent.hover shows", () => {
     it("is none while a button is held", async () => {
         const onQueryTooltip = vi.fn(nameMonth);
         await render(<Chart onQueryTooltip={onQueryTooltip} />);
-
         await userEvent.pointer(getChart(), "[MouseLeft>]");
         await userEvent.hover(getChart());
-
         expect(onQueryTooltip).not.toHaveBeenCalled();
         await userEvent.pointer(getChart(), "[/MouseLeft]");
     });
@@ -209,9 +198,7 @@ describe("the tooltip hides when", () => {
         await render(<Page />);
         await userEvent.hover(getChart());
         expect(await screen.findByText("December")).toBeVisible();
-
         await act();
-
         expect(screen.queryByText("December")).toBeNull();
     });
 
@@ -219,9 +206,7 @@ describe("the tooltip hides when", () => {
         const { rerender } = await render(<Page />);
         await userEvent.hover(getChart());
         expect(await screen.findByText("December")).toBeVisible();
-
         await rerender(<Page isChartShown={false} />);
-
         expect(screen.queryByText("December")).toBeNull();
     });
 });

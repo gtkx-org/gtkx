@@ -121,7 +121,6 @@ const useStackPages = (
     }, []);
 
     const sources = { state, descriptors, closing: tracking.closing };
-
     const pages = tracking.order.map((key) => resolvePage(key, sources, describe)).filter((page) => page !== undefined);
 
     return { pages, release };

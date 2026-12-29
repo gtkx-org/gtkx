@@ -3,10 +3,10 @@ import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwAboutDialog } from "@gtkx/jsx/adw";
 import * as os from "node:os";
-import notice from "../../NOTICE.txt?raw";
-import lgpl from "../../data/licenses/LGPL-2.1.txt?raw";
-import cc0 from "../../data/licenses/CC0-1.0.txt?raw";
 import ccBySa from "../../data/licenses/CC-BY-SA-4.0.txt?raw";
+import cc0 from "../../data/licenses/CC0-1.0.txt?raw";
+import lgpl from "../../data/licenses/LGPL-2.1.txt?raw";
+import notice from "../../NOTICE.txt?raw";
 
 const AppAboutDialog = ({ onClose }: { onClose: () => void }) => {
     return (

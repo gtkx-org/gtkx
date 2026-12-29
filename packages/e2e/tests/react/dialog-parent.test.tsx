@@ -16,6 +16,7 @@ const windowTitle = (widget: Gtk.Widget | null): string | null => {
 
 const renderTabViews = async (titles: string[]): Promise<Adw.TabView[]> => {
     const views = titles.map(createRef<Adw.TabView>);
+
     await render(
         titles.map((title, index) => (
             <AdwWindow key={title} title={title} defaultWidth={600} defaultHeight={500}>
@@ -50,9 +51,7 @@ describe("the parent of a dialog", () => {
         const host = new Adw.Bin();
         const dialog = createRef<Adw.Dialog>();
         view?.append(host);
-
         await renderInOwnRoot(host, <Asking host={host} dialog={dialog} />);
-
         expect(windowTitle(dialog.current)).toBe("Main");
     });
 
@@ -60,6 +59,7 @@ describe("the parent of a dialog", () => {
         const [view] = await renderTabViews(["Other"]);
         const dialog = createRef<Adw.PreferencesDialog>();
         const found: (string | null)[] = [];
+
         const Content = (): ReactNode => {
             found.push(useParentWindow()?.getTitle() ?? null);
 
@@ -97,6 +97,7 @@ describe("the parent of a dialog", () => {
         const host = new Adw.Bin();
         const dialog = createRef<Adw.Dialog>();
         view?.append(host);
+
         const Beside = (): ReactNode => {
             const [box, setBox] = useState<Gtk.Box | null>(null);
 
@@ -109,7 +110,6 @@ describe("the parent of a dialog", () => {
         };
 
         await renderInOwnRoot(host, <Beside />);
-
         expect(windowTitle(dialog.current)).toBe("Main");
     });
 

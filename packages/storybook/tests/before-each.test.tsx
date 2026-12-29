@@ -15,16 +15,18 @@ const showStories = async (stories: object, preview?: Preview) => {
 };
 
 const selectStory = (name: string) => userEvent.click(screen.getByName(`storybook-story-stories--${name}`));
-
 const resetStory = () => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Reset story" }));
 
 describe("beforeEach", () => {
     it("prepares the state a story renders and restores it when another story is selected", async () => {
         const session = { user: "nobody" };
+
         const Greeting = ({ greeting }: { greeting: string }): ReactNode => (
             <GtkLabel name="greeting">{`${greeting} ${session.user}`}</GtkLabel>
         );
+
         const meta = { component: Greeting, args: { greeting: "Hello" } } satisfies Meta<typeof Greeting>;
+
         const SignedIn = {
             beforeEach: () => {
                 session.user = "Ada";
@@ -34,9 +36,9 @@ describe("beforeEach", () => {
                 };
             },
         } satisfies Meta<typeof Greeting>;
+
         const result = await showStories({ default: meta, SignedIn, SignedOut: {} });
         expect(screen.getByName("greeting")).toHaveTextContent("Hello Ada");
-
         await selectStory("signed-out");
         expect(screen.getByName("greeting")).toHaveTextContent("Hello nobody");
         await selectStory("signed-in");
@@ -47,6 +49,7 @@ describe("beforeEach", () => {
 
     it("runs every scope in order with the story's context and undoes them in reverse", async () => {
         const calls: string[] = [];
+
         const record =
             (scope: string): NonNullable<Meta["beforeEach"]> =>
             ({ id, args, globals }) => {
@@ -54,14 +57,17 @@ describe("beforeEach", () => {
 
                 return () => calls.push(`undo ${scope}`);
             };
+
         const Shown = {
             args: { label: "Save" },
             beforeEach: record("story"),
         };
+
         await showStories(
             { default: { beforeEach: [record("first"), record("second")], render: () => null }, Shown, Other: {} },
             { beforeEach: record("preview"), initialGlobals: { theme: "dark" } },
         );
+
         await selectStory("other");
 
         expect(calls).toEqual([
@@ -81,6 +87,7 @@ describe("beforeEach", () => {
 
     it("waits for asynchronous functions and their cleanup before it renders a story again", async () => {
         const connections = { open: 0, most: 0 };
+
         const Connected = {
             beforeEach: async () => {
                 await Promise.resolve();
@@ -94,17 +101,17 @@ describe("beforeEach", () => {
             },
             render: () => <GtkLabel name="connections">{String(connections.open)}</GtkLabel>,
         };
+
         await showStories({ default: {}, Connected });
         expect(await screen.findByName("connections")).toHaveTextContent(/^1$/);
-
         await resetStory();
-
         expect(await screen.findByName("connections")).toHaveTextContent(/^1$/);
         expect(connections.most).toBe(1);
     });
 
     it("keeps the state while the story's args change", async () => {
         let runs = 0;
+
         const Labeled = {
             args: { label: "Save" },
             argTypes: { label: { control: "text" } },
@@ -113,18 +120,18 @@ describe("beforeEach", () => {
             },
             render: ({ label }: { label: string }) => <GtkLabel name="label">{label}</GtkLabel>,
         };
+
         await showStories({ default: {}, Labeled });
         const control = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "label" });
-
         await userEvent.clear(control);
         await userEvent.type(control, "Open");
-
         expect(screen.getByName("label")).toHaveTextContent("Open");
         expect(runs).toBe(1);
     });
 
     it("shows a function that fails and runs it again when the story is reset", async () => {
         const attempts: string[] = [];
+
         const Flaky = {
             beforeEach: [
                 () => () => attempts.push("undone"),
@@ -138,12 +145,11 @@ describe("beforeEach", () => {
             ],
             render: () => <GtkLabel name="recovered">Recovered</GtkLabel>,
         };
+
         await showStories({ default: {}, Flaky });
         expect(await screen.findByName("storybook-preview-error")).toBeVisible();
         expect(screen.queryByName("recovered")).toBeNull();
-
         await resetStory();
-
         expect(await screen.findByName("recovered")).toBeVisible();
         expect(attempts).toEqual(["run", "undone", "run"]);
     });

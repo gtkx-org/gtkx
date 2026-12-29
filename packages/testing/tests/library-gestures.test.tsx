@@ -1,8 +1,8 @@
+import type * as WebKit from "@gtkx/gi/webkit";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import type * as WebKit from "@gtkx/gi/webkit";
 import {
     AdwCarousel,
     type AdwCarouselProps,
@@ -39,16 +39,16 @@ import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+type TabbedPagesProps = {
+    onClosePage?: (page: Adw.TabPage) => boolean;
+    onSetupMenu?: (page: Adw.TabPage | null) => void;
+};
+
 const createMenu = (label: string): Gio.Menu => {
     const menu = new Gio.Menu();
     menu.append(label, "app.act");
 
     return menu;
-};
-
-type TabbedPagesProps = {
-    onClosePage?: (page: Adw.TabPage) => boolean;
-    onSetupMenu?: (page: Adw.TabPage | null) => void;
 };
 
 const TabbedPages = ({ onClosePage, onSetupMenu }: TabbedPagesProps) => {
@@ -84,6 +84,31 @@ const getIcon = (entry: Gtk.Widget): Gtk.Widget => {
     return icon;
 };
 
+const recordCrossings = (log: string[], name: string) => (
+    <GtkEventControllerMotion
+        onNotifyContainsPointer={(isContaining) => log.push(`${name} contains ${isContaining}`)}
+        onEnter={() => log.push(`${name} enter`)}
+        onMotion={() => log.push(`${name} motion`)}
+        onLeave={() => log.push(`${name} leave`)}
+    />
+);
+
+const CarouselInWindow = (props: AdwCarouselProps) => (
+    <GtkScrolledWindow name="around" widthRequest={200} heightRequest={100}>
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <AdwCarousel {...props}>
+                {["One", "Two", "Three"].map((page) => (
+                    <GtkLabel key={page} label={page} hexpand widthRequest={150} heightRequest={50} />
+                ))}
+            </AdwCarousel>
+            <GtkLabel label="Below" heightRequest={300} />
+        </GtkBox>
+    </GtkScrolledWindow>
+);
+
+const getScrolledDistance = (): number =>
+    screen.getByName("around", { as: Gtk.ScrolledWindow }).getVadjustment().getValue();
+
 describe("presses on the gestures a widget library adds", () => {
     it("opens the menu of the tab it right-clicks", async () => {
         const opened: (string | null | undefined)[] = [];
@@ -95,6 +120,7 @@ describe("presses on the gestures a widget library adds", () => {
 
     it("closes the tab it middle-clicks", async () => {
         const closed: string[] = [];
+
         await render(
             <TabbedPages
                 onClosePage={(page) => {
@@ -104,12 +130,14 @@ describe("presses on the gestures a widget library adds", () => {
                 }}
             />,
         );
+
         await userEvent.pointer(await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Second" }), "[MouseMiddle]");
         expect(closed).toEqual(["Second"]);
     });
 
     it("opens the menu of the sidebar item it right-clicks", async () => {
         const opened: (string | null | undefined)[] = [];
+
         await render(
             <AdwSidebar menuModel={createMenu("Rename")} onSetupMenu={(item) => opened.push(item?.title)}>
                 <AdwSidebarSection title="Places">
@@ -118,6 +146,7 @@ describe("presses on the gestures a widget library adds", () => {
                 </AdwSidebarSection>
             </AdwSidebar>,
         );
+
         await userEvent.pointer(await screen.findByText("Music"), "[MouseRight]");
         expect(opened[0]).toBe("Music");
         expect(await screen.findByText("Rename")).toBeVisible();
@@ -129,6 +158,7 @@ describe("presses on the gestures a widget library adds", () => {
                 <GtkColumnViewColumn title="Name" headerMenu={createMenu("Hide")} />
             </GtkColumnView>,
         );
+
         await userEvent.pointer(await screen.findByText("Name"), "[MouseRight]");
         expect(await screen.findByText("Hide")).toBeVisible();
     });
@@ -158,6 +188,7 @@ describe("presses on the gestures a widget library adds", () => {
         const presses: number[] = [];
         const released = vi.fn();
         const stopped = vi.fn();
+
         await render(
             <GtkBox
                 controllers={
@@ -172,6 +203,7 @@ describe("presses on the gestures a widget library adds", () => {
                 <GtkColorChooserWidget useAlpha={false} />
             </GtkBox>,
         );
+
         const swatch = screen.getByRole(Gtk.AccessibleRole.RADIO, { name: "Red" });
         await userEvent.click(swatch);
         expect(stopped).toHaveBeenCalledTimes(1);
@@ -202,6 +234,7 @@ describe("presses on the gestures a widget library adds", () => {
 
     it("presses an entry's icon at the point it clicks", async () => {
         const onIconPress = vi.fn();
+
         await render(
             <GtkEntry
                 name="entry"
@@ -210,6 +243,7 @@ describe("presses on the gestures a widget library adds", () => {
                 widthRequest={200}
             />,
         );
+
         const entry = screen.getByName("entry", { as: Gtk.Entry });
         const area = entry.getIconArea(Gtk.EntryIconPosition.SECONDARY);
         await userEvent.click(entry, { x: area.x + area.width / 2, y: area.y + area.height / 2 });
@@ -217,18 +251,10 @@ describe("presses on the gestures a widget library adds", () => {
     });
 });
 
-const recordCrossings = (log: string[], name: string) => (
-    <GtkEventControllerMotion
-        onNotifyContainsPointer={(isContaining) => log.push(`${name} contains ${isContaining}`)}
-        onEnter={() => log.push(`${name} enter`)}
-        onMotion={() => log.push(`${name} motion`)}
-        onLeave={() => log.push(`${name} leave`)}
-    />
-);
-
 describe("presses beside the gestures a widget library adds", () => {
     it("reaches the gestures an app adds around the library's, in GTK's order", async () => {
         const presses: [string, number, number, number][] = [];
+
         const listen = (name: string, phase: Gtk.PropagationPhase) => (
             <GtkGestureClick
                 key={name}
@@ -237,6 +263,7 @@ describe("presses beside the gestures a widget library adds", () => {
                 onPressed={(_nPress, x, y, self) => presses.push([name, x, y, self.getCurrentButton()])}
             />
         );
+
         await render(
             <GtkEntry
                 name="entry"
@@ -247,6 +274,7 @@ describe("presses beside the gestures a widget library adds", () => {
                 ]}
             />,
         );
+
         const entry = screen.getByName("entry");
         await userEvent.pointer(entry, "[MouseRight]", { x: 20, y: 10 });
         expect(presses).toEqual([["capture", expect.closeTo(20, 3), expect.closeTo(10, 3), Gdk.BUTTON_SECONDARY]]);
@@ -255,6 +283,7 @@ describe("presses beside the gestures a widget library adds", () => {
 
     it("only closes a popover that is open elsewhere", async () => {
         const onSetupMenu = vi.fn();
+
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkMenuButton
@@ -268,6 +297,7 @@ describe("presses beside the gestures a widget library adds", () => {
                 <TabbedPages onSetupMenu={onSetupMenu} />
             </GtkBox>,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
         const popover = await screen.findByName("popover");
         const tab = screen.getByRole(Gtk.AccessibleRole.TAB, { name: "Second" });
@@ -280,6 +310,7 @@ describe("presses beside the gestures a widget library adds", () => {
 
     it("gives the app's gestures the modifiers held with the keyboard", async () => {
         const states: number[] = [];
+
         await render(
             <GtkBox
                 controllers={
@@ -293,6 +324,7 @@ describe("presses beside the gestures a widget library adds", () => {
                 <GtkEntry name="entry" />
             </GtkBox>,
         );
+
         const user = userEvent.setup();
         const entry = screen.getByName("entry");
         await user.keyboard(entry, "{Control>}");
@@ -303,6 +335,7 @@ describe("presses beside the gestures a widget library adds", () => {
 
     it("gives the app's gestures a press on a library's widget that is scrolled out of view", async () => {
         const onPressed = vi.fn();
+
         await render(
             <GtkScrolledWindow widthRequest={200} heightRequest={100}>
                 <GtkBox orientation={Gtk.Orientation.VERTICAL}>
@@ -320,22 +353,26 @@ describe("presses beside the gestures a widget library adds", () => {
                 </GtkBox>
             </GtkScrolledWindow>,
         );
+
         await userEvent.pointer(screen.getByName("entry"), "[MouseRight]");
         expect(onPressed).toHaveBeenCalledOnce();
     });
 
     it("leaves the pointer over the widgets it was hovered onto", async () => {
         const log: string[] = [];
+
         await render(
             <GtkBox controllers={recordCrossings(log, "box")}>
                 <GtkSearchEntry name="search" text="needle" />
             </GtkBox>,
         );
+
         const icon = getIcon(screen.getByName("search"));
         await userEvent.hover(icon);
         await userEvent.click(icon);
         expect(log.filter((event) => event !== "box motion")).toEqual(["box contains true", "box enter"]);
         await userEvent.unhover(screen.getByName("search"));
+
         expect(log.filter((event) => event !== "box motion")).toEqual([
             "box contains true",
             "box enter",
@@ -346,6 +383,7 @@ describe("presses beside the gestures a widget library adds", () => {
 
     it("sends no display event to the content of a notebook and a navigation view", async () => {
         const events: (Gdk.Event | null)[] = [];
+
         await render(
             <GtkNotebook>
                 <GtkNotebookPage tabLabel="Tab">
@@ -365,28 +403,13 @@ describe("presses beside the gestures a widget library adds", () => {
                 </GtkNotebookPage>
             </GtkNotebook>,
         );
+
         const content = await screen.findByText("Content");
         await userEvent.pointer(content, "[MouseRight]");
         await userEvent.click(content);
         expect(events).toEqual([null, null]);
     });
 });
-
-const CarouselInWindow = (props: AdwCarouselProps) => (
-    <GtkScrolledWindow name="around" widthRequest={200} heightRequest={100}>
-        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-            <AdwCarousel {...props}>
-                {["One", "Two", "Three"].map((page) => (
-                    <GtkLabel key={page} label={page} hexpand widthRequest={150} heightRequest={50} />
-                ))}
-            </AdwCarousel>
-            <GtkLabel label="Below" heightRequest={300} />
-        </GtkBox>
-    </GtkScrolledWindow>
-);
-
-const getScrolledDistance = (): number =>
-    screen.getByName("around", { as: Gtk.ScrolledWindow }).getVadjustment().getValue();
 
 describe("scrolls on the handlers a widget library adds", () => {
     it.each([1, 0.6])("turns the page of a carousel by %s notches", async (notches) => {

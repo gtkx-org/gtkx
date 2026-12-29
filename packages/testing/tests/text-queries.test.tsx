@@ -63,7 +63,6 @@ class TerminalBase extends Gtk.Widget implements Gtk.AccessibleTextImpl {
 }
 
 const Terminal = registerClass(TerminalBase, { typeName: "TestingTerminal", implements: [Gtk.AccessibleText] });
-
 const TerminalElement = createElementComponent<GtkWidgetProps>("TestingTerminal", Terminal);
 
 describe("rendered label text", () => {
@@ -75,6 +74,7 @@ describe("rendered label text", () => {
                 <GtkTextView name="empty" />
             </GtkBox>,
         );
+
         const drawn = screen.getByName("drawn");
         expect(screen.getByText("Drawn reading")).toBe(drawn);
         expect(getWidgetText(drawn)).toBe("Drawn reading");
@@ -87,7 +87,6 @@ describe("rendered label text", () => {
     it("reads text properties and leaves alone a getText method that needs arguments, as a VTE terminal has", async () => {
         await render(<TerminalElement name="terminal" />);
         const terminal = screen.getByName("terminal");
-
         expect(getWidgetText(terminal)).toBe("Terminal output");
         expect(terminal).toHaveTextContent("Terminal output");
         expect(() => screen.getByText("missing")).toThrow();
@@ -138,6 +137,7 @@ describe("text an entry or an inscription shows", () => {
                 <GtkLabel name="heading" label="Title" />
             </GtkBox>,
         );
+
         expect(screen.getAllByPlaceholderText("Title")).toHaveLength(3);
         expect(screen.getByText("Title")).toBe(screen.getByName("heading"));
     });
@@ -150,6 +150,7 @@ describe("text an entry or an inscription shows", () => {
                 <GtkInscription name="markup" markup="<b>7</b>" accessibleLabel="7 overdue cards" />
             </GtkBox>,
         );
+
         const shown = [screen.getByName("label"), screen.getByName("text"), screen.getByName("markup")];
         expect(screen.getAllByText("7")).toEqual(shown);
         expect(screen.queryAllByLabelText("7 overdue cards")).toEqual(shown);
@@ -165,6 +166,7 @@ describe("text an entry or an inscription shows", () => {
                 <GtkInscription name="markup" accessibleRole={Gtk.AccessibleRole.HEADING} markup="<b>Chapter</b>" />
             </GtkBox>,
         );
+
         const shown = [screen.getByName("label"), screen.getByName("text"), screen.getByName("markup")];
         expect(screen.getAllByText("Chapter")).toEqual(shown);
         expect(screen.queryAllByLabelText("Chapter")).toEqual([]);
@@ -177,6 +179,7 @@ describe("text an entry or an inscription shows", () => {
                 <GtkInscription text="7" accessibleLabel="7 overdue cards" />
             </GtkButton>,
         );
+
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName("7 overdue cards");
     });
 });

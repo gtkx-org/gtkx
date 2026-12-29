@@ -2,7 +2,6 @@ import { connect, type Socket } from "node:net";
 
 type WireGlobal = { name: number; version: number };
 type PendingCallback = { resolve: () => void; reject: (error: Error) => void };
-
 type WaylandListener = (opcode: number, args: Buffer) => void;
 
 type WireState = {
@@ -67,6 +66,7 @@ const sendRequest = (state: WireState, objectId: number, opcode: number, args: W
     header.writeUInt32LE(((body.length + HEADER_SIZE) << 16) | opcode, WORD_SIZE);
     state.socket.cork();
     state.socket.write(Buffer.concat([header, body]));
+
     process.nextTick(() => {
         state.socket.uncork();
     });

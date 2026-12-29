@@ -107,6 +107,8 @@ type IntrinsicElementMemberWalk = IntrinsicElementScope & {
     acceptSignal: (signal: GirCallable) => void;
 };
 
+const controlledPropNames: Map<string, Set<string>> = new Map();
+
 const notifyDoc = (property: GirProperty, jsName: string, links: DocLinks): string => {
     const note = `Called with the new value when \`${jsName}\` changes.`;
     const doc = property.doc;
@@ -114,8 +116,6 @@ const notifyDoc = (property: GirProperty, jsName: string, links: DocLinks): stri
 
     return renderJsDoc(text, undefined, notifySpec(links, property));
 };
-
-const controlledPropNames: Map<string, Set<string>> = new Map();
 
 const setControlledProps = (table: Record<string, Record<string, ControlledProp>>): void => {
     controlledPropNames.clear();
@@ -194,6 +194,7 @@ const validateControlledProps = (library: Library, table: Record<string, Record<
                 positionIn,
                 refusedUnless,
             } = controlled;
+
             const path = `elements.config.${glibName}.controlledProps.${jsName}`;
             const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
 
@@ -286,11 +287,14 @@ const appendPropertyLines = (
     const readType = renderReactPropType(state.types, property.type, {
         isNullable: isNullablePropertyRead(state.types, property),
     });
+
     const writeType = renderReactPropType(state.types, property.type, {
         isInput: true,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
+
     const spec = annotationSpec(elementDocLinksFor(state.owner.library, state.owner.namespace), property.annotations);
+
     const doc = isDocumentedProp(getGlibName(state.owner.klass), jsName)
         ? renderJsDoc(undefined, undefined, spec)
         : renderJsDoc(
@@ -302,6 +306,7 @@ const appendPropertyLines = (
               ),
               spec,
           );
+
     const isRequired = state.requiredProps.has(jsName);
     const name = `${jsName}${isRequired ? "" : "?"}`;
     const nullable = isRequired ? "" : optionalValueTypes(state.owner.library, property);
@@ -321,7 +326,6 @@ const appendPropertyLines = (
     }
 
     const handlerType = `((value: ${readType}, self: Self) => void) | null | undefined`;
-
     state.propLines.push(`${notifyDoc(property, jsName, spec.links)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
 };
 
@@ -330,6 +334,7 @@ function appendDefaultPropLine(state: PropCollectorState, property: GirProperty,
         isInput: true,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
     });
+
     const links = elementDocLinksFor(state.owner.library, state.owner.namespace);
     const defaultDoc = renderJsDoc(defaultPropDoc(jsName), undefined, annotationSpec(links, property.annotations));
     state.propLines.push(`${defaultDoc}${defaultPropName(jsName)}?: ${writeType} | undefined;`);
@@ -617,6 +622,7 @@ const reactTarget = (
     canAcceptTypedArrayViews: boolean,
 ): TsTypeTarget => {
     const isWidened = isInput && context.library.future.v3WiderPropTypes;
+
     const target = recordTypeTarget(
         context.library,
         (name) => {
@@ -659,6 +665,7 @@ const renderReactPropType = (
     const { isNullable = false, isReadonly = false, isInput = false, canAcceptTypedArrayViews = true } = options;
     const target = reactTarget(context, isInput, canAcceptTypedArrayViews);
     const renderType = (type: TypeId | undefined): string => renderBaseType(context.library, target, type);
+
     const base = isReadonly
         ? renderReadonlyView(context.library, ref, 'import("@gtkx/runtime").ReadonlyView', renderType)
         : renderType(ref);

@@ -74,12 +74,14 @@ const generatedDeclarations = (namespace: GirNamespace, options: PropsProgramOpt
 const declarationModules = (options: PropsProgramOptions): DeclarationModules => {
     const sources: Map<string, string> = new Map();
     const loaded: Set<string> = new Set();
+
     const namespaces = new Map(
         options.library.namespaces
             .values()
             .filter((namespace) => externalPackageFor(namespace.name) === undefined)
             .map((namespace) => [namespaceDirectory(namespace), namespace]),
     );
+
     const load = (directory: string): void => {
         if (loaded.has(directory)) {
             return;
@@ -192,13 +194,16 @@ const compilerHost = (
     const defaultHost = ts.createCompilerHost(PROPS_COMPILER_OPTIONS);
     const sourceFiles: Map<string, ts.SourceFile> = new Map();
     const moduleHost = moduleHostFor(options, modules, packageFiles);
+
     const context: ResolutionContext = {
         modules,
         host: moduleHost,
         resolutions,
         cache: ts.createModuleResolutionCache(options.resolveFrom, (name) => name, PROPS_COMPILER_OPTIONS),
     };
+
     const resolve: PropsResolver = (specifier, containingFile) => resolveModule(context, specifier, containingFile);
+
     const host: ts.CompilerHost = {
         ...defaultHost,
         ...moduleHost,
@@ -210,6 +215,7 @@ const compilerHost = (
             }
 
             const text = modules.sources.get(fileName);
+
             const source =
                 text === undefined
                     ? defaultHost.getSourceFile(fileName, version, onError, shouldCreateNewSourceFile)
@@ -243,6 +249,7 @@ const checkSources = (program: ts.Program, modules: DeclarationModules): [string
     const sources = program
         .getSourceFiles()
         .filter((source) => !modules.sources.has(source.fileName) && !program.isSourceFileDefaultLibrary(source));
+
     const diagnostics = [
         ...program.getOptionsDiagnostics(),
         ...program.getGlobalDiagnostics(),
@@ -285,11 +292,13 @@ const createPropsProgram = (options: PropsProgramOptions): PropsProgram => {
     const packageFiles: Map<string, string> = new Map();
     const { host, resolve } = compilerHost(options, modules, packageFiles, resolutions);
     const exports = resolveExports(options, resolve);
+
     const program = ts.createProgram({
         rootNames: [...new Set(exports.map((entry) => entry.fileName))],
         options: PROPS_COMPILER_OPTIONS,
         host,
     });
+
     const files = new Map([...checkSources(program, modules), ...packageFiles]);
 
     const withSource = (fileName: string, source: string): ts.Program => {

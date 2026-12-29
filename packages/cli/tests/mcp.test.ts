@@ -3,8 +3,8 @@ import { spawn } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject, linkWorkspaceBindings } from "./project.js";
 import { withSession, withMcpClient, callTool, writeWidgetApp, queryWidgets, stopWhenTestEnds } from "./invoke.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -14,6 +14,7 @@ describe("gtkx mcp", () => {
     it("summarizes widgets by their accessible name and effective sensitivity and reads boxed properties as text", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -31,23 +32,29 @@ describe("gtkx mcp", () => {
                 </GtkBox>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 expect(await queryWidgets(client, { by: "name", value: "New Note" })).toEqual([
                     expect.objectContaining({ type: "Button", name: "New Note", isSensitive: true }),
                 ]);
+
                 expect(
                     await queryWidgets(client, { by: "role", value: "button", options: { name: "Locked" } }),
                 ).toEqual([expect.objectContaining({ name: "Locked", isSensitive: false })]);
+
                 expect(await queryWidgets(client, { by: "name", value: "Result value" })).toEqual([
                     expect.objectContaining({ type: "Label", text: "0.3048" }),
                 ]);
+
                 const [swatch] = await queryWidgets(client, { by: "name", value: "Accent" });
+
                 const props = await callTool(client, "gtkx_get_widget_props", {
                     widgetId: swatch?.id,
                     properties: ["rgba"],
                     maxDepth: 0,
                 });
+
                 expect(JSON.parse(props.text)).toMatchObject({
                     properties: { rgba: { type: "GdkRGBA", value: "rgb(255,128,0)" } },
                 });
@@ -58,6 +65,7 @@ describe("gtkx mcp", () => {
     it("compares accessible names in a walk of the window that does not repeat for each role in it", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -95,29 +103,33 @@ describe("gtkx mcp", () => {
                 </GtkBox>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [counter] = await queryWidgets(client, { by: "name", value: "visits" });
+
                 const readVisits = async (): Promise<number> => {
                     const { text } = await callTool(client, "gtkx_get_widget_props", {
                         widgetId: counter?.id,
                         properties: ["label"],
                         maxDepth: 0,
                     });
+
                     return Number(
                         (JSON.parse(text) as { properties: { label: { value: string } } }).properties.label.value,
                     );
                 };
-                const query = { by: "role", value: "button", options: { name: "Delete 3" } };
 
+                const query = { by: "role", value: "button", options: { name: "Delete 3" } };
                 const beforeRoleQuery = await readVisits();
                 expect(await queryWidgets(client, query)).toHaveLength(1);
                 const beforeNameQuery = await readVisits();
+
                 expect(await queryWidgets(client, { by: "name", value: "Delete 3" })).toContainEqual(
                     expect.objectContaining({ type: "Button" }),
                 );
-                const afterNameQuery = await readVisits();
 
+                const afterNameQuery = await readVisits();
                 expect((afterNameQuery - beforeNameQuery) / (beforeNameQuery - beforeRoleQuery)).toBeLessThan(4);
             });
         });
@@ -126,6 +138,7 @@ describe("gtkx mcp", () => {
     it("reports the accessible states of widgets to MCP and finds widgets of a role by them", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -155,21 +168,27 @@ describe("gtkx mcp", () => {
                 </GtkBox>
             );`,
         );
+
         const states = ({ checked, pressed, selected, expanded, busy }: Record<string, unknown>) =>
             JSON.parse(JSON.stringify({ checked, pressed, selected, expanded, busy })) as Record<string, boolean>;
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const byRole = (value: string, options: Record<string, unknown>) =>
                     queryWidgets(client, { by: "role", value, options });
+
                 const summaries = async (value: string, options: Record<string, unknown>) =>
                     (await byRole(value, options)).map((widget) => ({ name: widget.name, ...states(widget) }));
 
                 expect(await summaries("checkbox", { checked: true })).toEqual([{ name: "Follow", checked: true }]);
                 expect(await summaries("checkbox", { name: "Partly" })).toEqual([{ name: "Partly" }]);
+
                 expect(await summaries("toggle_button", { pressed: false })).toEqual([
                     { name: "Pause", pressed: false },
                 ]);
+
                 expect(await summaries("button", { name: "Kill" })).toEqual([{ name: "Kill" }]);
+
                 expect(await summaries("button", { expanded: false })).toEqual([
                     { name: "init", expanded: false },
                     { name: "kthreadd", expanded: false },
@@ -180,7 +199,6 @@ describe("gtkx mcp", () => {
                 expect(await summaries("button", { expanded: true })).toEqual([{ name: "kthreadd", expanded: true }]);
                 const props = await callTool(client, "gtkx_get_widget_props", { widgetId: expander?.id, maxDepth: 0 });
                 expect(JSON.parse(props.text)).toMatchObject({ name: "kthreadd", expanded: true });
-
                 const [worker] = await byRole("row", { name: "worker", exact: false });
                 await callTool(client, "gtkx_click", { widgetId: worker?.id });
                 expect(await summaries("row", { selected: true })).toEqual([{ name: "worker", selected: true }]);
@@ -191,6 +209,7 @@ describe("gtkx mcp", () => {
     it("keeps retrying an MCP query for as long as its timeout option asks", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -206,10 +225,12 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [load] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Load" } });
                 await callTool(client, "gtkx_click", { widgetId: load?.id });
+
                 expect(
                     await queryWidgets(client, { by: "text", value: "Loaded", options: { timeout: 20_000 } }),
                 ).toHaveLength(1);
@@ -220,6 +241,7 @@ describe("gtkx mcp", () => {
     it("keeps the dev session up when an MCP click makes the application throw", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         const content = (shouldThrow: boolean) =>
             `import { GtkBox, GtkButton } from "@gtkx/jsx/gtk";
             import { useLayoutEffect, useState } from "react";
@@ -238,7 +260,9 @@ describe("gtkx mcp", () => {
                     </GtkBox>
                 );
             };`;
+
         writeWidgetApp(project, readyPath, content(true));
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [button] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Open" } });
@@ -255,6 +279,7 @@ describe("gtkx mcp", () => {
     it("reports a signal handler's error from an MCP click like one from a real click, but not a misused tool", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -263,6 +288,7 @@ describe("gtkx mcp", () => {
                 <GtkButton label="Save" onClicked={() => { throw new Error("Saving the card failed"); }} />
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             const session = spawn(
                 process.execPath,
@@ -276,10 +302,12 @@ describe("gtkx mcp", () => {
                     ),
                 },
             );
+
             let output = "";
             session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
             const stop = stopWhenTestEnds(session);
+
             try {
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
                 const [button] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Save" } });
@@ -297,6 +325,7 @@ describe("gtkx mcp", () => {
     it("reports the widget ID a pointer reaches when an MCP click targets a widget it cannot", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -313,6 +342,7 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [label] = await queryWidgets(client, { by: "text", value: "Archive" });
@@ -329,6 +359,7 @@ describe("gtkx mcp", () => {
     it("finds and clicks accessible objects that are not widgets when an MCP query asks for them", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -353,21 +384,26 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const queryRole = (value: string, options: Record<string, unknown>) =>
                     queryWidgets(client, { by: "role", value, options: { timeout: 0, ...options } });
+
                 expect(await queryRole("tab_panel", {})).toEqual([]);
                 const [page] = await queryRole("tab_panel", { nonWidgets: true });
                 expect(page).toMatchObject({ type: "StackPage", role: "tab_panel", name: "Source" });
+
                 expect(await queryRole("link", { nonWidgets: true })).toEqual([
                     expect.objectContaining({ name: "the guide" }),
                     expect.objectContaining({ name: "the reference", text: "the reference" }),
                 ]);
+
                 const props = await callTool(client, "gtkx_get_widget_props", {
                     widgetId: page?.id,
                     properties: ["title"],
                 });
+
                 expect(JSON.parse(props.text)).toMatchObject({
                     id: page?.id,
                     properties: { title: { value: "Source" } },
@@ -377,6 +413,7 @@ describe("gtkx mcp", () => {
                 const refused = await callTool(client, "gtkx_press_keys", { widgetId: link?.id, keys: "{Enter}" });
                 const [, labelId] = /Use widget ID "(\d+)"/.exec(refused.text) ?? [];
                 expect(refused.isError).toBe(true);
+
                 expect((await callTool(client, "gtkx_get_widget_props", { widgetId: labelId })).text).toContain(
                     "Read the guide or the reference",
                 );
@@ -391,6 +428,7 @@ describe("gtkx mcp", () => {
     it("presses keys through MCP on a widget or the focused widget", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -427,6 +465,7 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const openDialog = async () => {
@@ -435,21 +474,26 @@ describe("gtkx mcp", () => {
                         value: "button",
                         options: { name: "New Folder" },
                     });
+
                     await callTool(client, "gtkx_click", { widgetId: button?.id });
+
                     const [entry] = await queryWidgets(client, {
                         by: "role",
                         value: "text_box",
                         options: { name: "Folder name" },
                     });
+
                     return entry?.id;
                 };
+
                 const entryId = await openDialog();
                 await callTool(client, "gtkx_type", { widgetId: entryId, text: "Invoices {2026}" });
+
                 expect(
                     (await callTool(client, "gtkx_press_keys", { widgetId: entryId, keys: "{Enter}" })).isError,
                 ).toBe(false);
-                expect(await queryWidgets(client, { by: "text", value: "Created Invoices {2026}" })).toHaveLength(1);
 
+                expect(await queryWidgets(client, { by: "text", value: "Created Invoices {2026}" })).toHaveLength(1);
                 await openDialog();
                 await callTool(client, "gtkx_press_keys", { keys: "{Escape}" });
                 expect(await queryWidgets(client, { by: "text", value: "Cancelled" })).toHaveLength(1);
@@ -460,6 +504,7 @@ describe("gtkx mcp", () => {
     it("reports the focusable ancestor when MCP keys target a widget that cannot take focus", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -476,6 +521,7 @@ describe("gtkx mcp", () => {
                 </AdwPreferencesGroup>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [entry] = await queryWidgets(client, {
@@ -483,42 +529,53 @@ describe("gtkx mcp", () => {
                     value: "text_box",
                     options: { name: "Greeting" },
                 });
+
                 await callTool(client, "gtkx_type", { widgetId: entry?.id, text: "Hello" });
+
                 const switches = await queryWidgets(client, {
                     by: "role",
                     value: "switch",
                     options: { name: "Show counter" },
                 });
+
                 const row = switches.find((widget) => widget.type !== "Switch");
                 const inner = switches.find((widget) => widget.type === "Switch");
-
                 const redirected = await callTool(client, "gtkx_press_keys", { widgetId: inner?.id, keys: "{Space}" });
                 expect(redirected.text).toContain("The widget cannot take focus");
                 expect(redirected.text).toContain(`press the keys on widget ID "${row?.id}"`);
+
                 expect((await callTool(client, "gtkx_press_keys", { widgetId: row?.id, keys: "{Space}" })).text).toBe(
                     "Pressed keys",
                 );
+
                 expect((await callTool(client, "gtkx_press_keys", { widgetId: inner?.id, keys: "{Space}" })).text).toBe(
                     "Pressed keys",
                 );
+
                 const [search] = await queryWidgets(client, { by: "role", value: "search_box" });
+
                 expect(
                     (await callTool(client, "gtkx_press_keys", { widgetId: search?.id, keys: "{Enter}" })).text,
                 ).toBe("Pressed keys");
+
                 const menus = await queryWidgets(client, {
                     by: "role",
                     value: "button",
                     options: { name: "Set date" },
                 });
+
                 const menu = menus.find((widget) => widget.type === "MenuButton");
+
                 expect((await callTool(client, "gtkx_press_keys", { widgetId: menu?.id, keys: "{Enter}" })).text).toBe(
                     "Pressed keys",
                 );
+
                 const { text } = await callTool(client, "gtkx_get_widget_props", {
                     widgetId: menu?.id,
                     properties: ["active"],
                     maxDepth: 0,
                 });
+
                 expect(
                     (JSON.parse(text) as { properties: { active: { value: boolean } } }).properties.active.value,
                 ).toBe(true);
@@ -529,6 +586,7 @@ describe("gtkx mcp", () => {
     it("reports the open popover that took the MCP keys sent to a widget that cannot take focus", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -546,6 +604,7 @@ describe("gtkx mcp", () => {
                 </GtkBox>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [entry] = await queryWidgets(client, {
@@ -553,12 +612,12 @@ describe("gtkx mcp", () => {
                     value: "text_box",
                     options: { name: "Name" },
                 });
+
                 const [status] = await queryWidgets(client, { by: "text", value: "Status" });
                 const [menu] = await queryWidgets(client, { by: "name", value: "menu" });
                 await callTool(client, "gtkx_press_keys", { widgetId: entry?.id, keys: "a" });
                 await callTool(client, "gtkx_click", { widgetId: menu?.id });
                 const [popover] = await queryWidgets(client, { by: "name", value: "popover" });
-
                 const { text } = await callTool(client, "gtkx_press_keys", { widgetId: status?.id, keys: "{Escape}" });
                 expect(text).toContain(`the keys went to widget ID "${popover?.id}"`);
             });
@@ -568,21 +627,25 @@ describe("gtkx mcp", () => {
     it("names modifiers MCP keys leave held and refuses to type while they are", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
             `import { GtkEntry } from "@gtkx/jsx/gtk";
             export const Content = () => <GtkEntry name="notes" text="Draft" />;`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [entry] = await queryWidgets(client, { by: "name", value: "notes" });
+
                 const text = async () => {
                     const { text: props } = await callTool(client, "gtkx_get_widget_props", {
                         widgetId: entry?.id,
                         properties: ["text"],
                         maxDepth: 0,
                     });
+
                     return (JSON.parse(props) as { properties: { text: { value: string } } }).properties.text.value;
                 };
 
@@ -593,9 +656,11 @@ describe("gtkx mcp", () => {
                 expect(refused.isError).toBe(true);
                 expect(refused.text).toContain("{/Control}");
                 expect(await text()).toBe("Draft");
+
                 expect(
                     (await callTool(client, "gtkx_press_keys", { widgetId: entry?.id, keys: "{/Control}" })).text,
                 ).toBe("Pressed keys");
+
                 await callTool(client, "gtkx_type", { widgetId: entry?.id, text: "Final", clear: true });
                 expect(await text()).toBe("Final");
             });
@@ -605,6 +670,7 @@ describe("gtkx mcp", () => {
     it("picks a color chooser swatch with a click and with keys through MCP and says when either did nothing", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -616,20 +682,24 @@ describe("gtkx mcp", () => {
                 </GtkBox>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [chooser] = await queryWidgets(client, { by: "name", value: "chooser" });
                 const [idle] = await queryWidgets(client, { by: "text", value: "Idle" });
                 const [red] = await queryWidgets(client, { by: "role", value: "radio", options: { name: "Red" } });
                 const [green] = await queryWidgets(client, { by: "role", value: "radio", options: { name: "Green" } });
+
                 const color = async () => {
                     const { text } = await callTool(client, "gtkx_get_widget_props", {
                         widgetId: chooser?.id,
                         properties: ["rgba"],
                         maxDepth: 0,
                     });
+
                     return (JSON.parse(text) as { properties: { rgba: { value: string } } }).properties.rgba.value;
                 };
+
                 const click = await callTool(client, "gtkx_click", { widgetId: idle?.id });
                 expect(click.isError).toBe(false);
                 expect(click.text).not.toBe("Clicked");
@@ -637,9 +707,11 @@ describe("gtkx mcp", () => {
                 expect(await color()).toBe("rgb(224,27,36)");
                 const ignored = await callTool(client, "gtkx_press_keys", { widgetId: green?.id, keys: "x" });
                 expect(ignored.text).not.toBe("Pressed keys");
+
                 expect((await callTool(client, "gtkx_press_keys", { widgetId: green?.id, keys: "{Space}" })).text).toBe(
                     "Pressed keys",
                 );
+
                 expect(await color()).toBe("rgb(51,209,122)");
             });
         });
@@ -648,6 +720,7 @@ describe("gtkx mcp", () => {
     it("says MCP keys GTK handled were pressed under future.v3RealKeyEvents", async () => {
         using project = createProject({ future: { v3RealKeyEvents: true } });
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -669,6 +742,7 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [other] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Other" } });
@@ -676,6 +750,7 @@ describe("gtkx mcp", () => {
                 expect((await callTool(client, "gtkx_press_keys", { widgetId: other?.id, keys: "x" })).text).toBe(
                     "Pressed keys",
                 );
+
                 expect(await queryWidgets(client, { by: "text", value: "Query: x" })).toHaveLength(1);
             });
         });
@@ -684,6 +759,7 @@ describe("gtkx mcp", () => {
     it("names widgets as screen readers speak them under future.v3SpokenNames", async () => {
         using project = createProject({ future: { v3SpokenNames: true } });
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -694,6 +770,7 @@ describe("gtkx mcp", () => {
                 </GtkExpander>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 expect(
@@ -710,6 +787,7 @@ describe("gtkx mcp", () => {
     it("says an MCP click on the label of a check button or menu item was handled", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -734,28 +812,33 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [grid] = await queryWidgets(client, { by: "name", value: "grid" });
                 const [gridLabel] = await queryWidgets(client, { by: "text", value: "Grid" });
+
                 expect(await callTool(client, "gtkx_click", { widgetId: gridLabel?.id })).toEqual({
                     isError: false,
                     text: "Clicked",
                 });
+
                 const { text } = await callTool(client, "gtkx_get_widget_props", {
                     widgetId: grid?.id,
                     properties: ["active"],
                     maxDepth: 0,
                 });
-                expect(JSON.parse(text)).toMatchObject({ properties: { active: { value: true } } });
 
+                expect(JSON.parse(text)).toMatchObject({ properties: { active: { value: true } } });
                 const [more] = await queryWidgets(client, { by: "name", value: "more" });
                 await callTool(client, "gtkx_click", { widgetId: more?.id });
                 const [pickLabel] = await queryWidgets(client, { by: "text", value: "Pick" });
+
                 expect(await callTool(client, "gtkx_click", { widgetId: pickLabel?.id })).toEqual({
                     isError: false,
                     text: "Clicked",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "Picked 1" })).toHaveLength(1);
             });
         });
@@ -764,6 +847,7 @@ describe("gtkx mcp", () => {
     it("presses right and middle pointer buttons through MCP on the gestures listening for them", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -792,17 +876,19 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [habit] = await queryWidgets(client, { by: "text", value: "Habit" });
+
                 expect(await callTool(client, "gtkx_pointer", { widgetId: habit?.id, input: "[MouseRight>]" })).toEqual(
                     { isError: false, text: "Applied [MouseRight>]" },
                 );
+
                 expect(await queryWidgets(client, { by: "text", value: "menu" })).toHaveLength(1);
                 await callTool(client, "gtkx_pointer", { widgetId: habit?.id, input: "[/MouseRight]" });
                 await callTool(client, "gtkx_pointer", { widgetId: habit?.id, input: "[MouseMiddle]" });
                 expect(await queryWidgets(client, { by: "text", value: "menu, menu released, paste" })).toHaveLength(1);
-
                 const unknown = await callTool(client, "gtkx_pointer", { widgetId: habit?.id, input: "[MouseBack]" });
                 expect(unknown.isError).toBe(true);
                 expect(unknown.text).toContain('Unknown pointer input "[MouseBack]"');
@@ -813,6 +899,7 @@ describe("gtkx mcp", () => {
     it("reaches a canvas's drag gesture with an MCP click and a left pointer click", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -833,13 +920,16 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+
                 expect(await callTool(client, "gtkx_click", { widgetId: canvas?.id })).toEqual({
                     isError: false,
                     text: "Clicked",
                 });
+
                 await callTool(client, "gtkx_pointer", { widgetId: canvas?.id, input: "[MouseLeft]" });
                 expect(await queryWidgets(client, { by: "text", value: "Strokes 2" })).toHaveLength(1);
             });
@@ -849,6 +939,7 @@ describe("gtkx mcp", () => {
     it("hovers, clicks and presses a canvas at a point with MCP", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -882,13 +973,16 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+
                 expect(await callTool(client, "gtkx_hover", { widgetId: canvas?.id, x: 10.5, y: 5 })).toEqual({
                     isError: false,
                     text: "Hovered",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "motion 10.5,5" })).toHaveLength(1);
                 expect(await queryWidgets(client, { by: "text", value: "left half" })).toHaveLength(1);
                 await callTool(client, "gtkx_click", { widgetId: canvas?.id, x: 30, y: 20 });
@@ -902,6 +996,7 @@ describe("gtkx mcp", () => {
     it("drags across a canvas, zooms it, turns its wheel with Control and scrolls a list with MCP", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -978,42 +1073,54 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [canvas] = await queryWidgets(client, { by: "name", value: "canvas" });
+
                 expect(
                     await callTool(client, "gtkx_drag", { widgetId: canvas?.id, dx: 40, dy: 10, startX: 5, startY: 6 }),
                 ).toEqual({ isError: false, text: "Dragged" });
+
                 expect(await queryWidgets(client, { by: "text", value: "dragged from 5,6 by 40,10" })).toHaveLength(1);
+
                 expect(
                     await callTool(client, "gtkx_zoom", { widgetId: canvas?.id, scale: 1.5, x: 100, y: 20 }),
                 ).toEqual({
                     isError: false,
                     text: "Zoomed",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "scale 1.5 at 100,20" })).toHaveLength(1);
                 const [halves] = await queryWidgets(client, { by: "name", value: "halves" });
                 await callTool(client, "gtkx_scroll", { widgetId: halves?.id, y: 1, atX: 10, atY: 10 });
                 expect(await queryWidgets(client, { by: "text", value: "wheel on the left" })).toHaveLength(1);
                 const [row] = await queryWidgets(client, { by: "text", value: "Row 3" });
+
                 expect(await callTool(client, "gtkx_scroll", { widgetId: row?.id, y: 120 })).toEqual({
                     isError: false,
                     text: "Scrolled",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "Scrolled 120" })).toHaveLength(1);
                 await callTool(client, "gtkx_press_keys", { widgetId: canvas?.id, keys: "{Control>}" });
+
                 expect(await callTool(client, "gtkx_scroll", { widgetId: canvas?.id, y: -1 })).toEqual({
                     isError: false,
                     text: "Scrolled",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "wheel -1 zooms" })).toHaveLength(1);
                 await callTool(client, "gtkx_press_keys", { widgetId: canvas?.id, keys: "{/Control}" });
+
                 expect((await callTool(client, "gtkx_scroll", { widgetId: canvas?.id, y: 1 })).text).not.toBe(
                     "Scrolled",
                 );
+
                 expect(await queryWidgets(client, { by: "text", value: "wheel 1" })).toHaveLength(1);
                 const [list] = await queryWidgets(client, { by: "name", value: "list" });
                 await callTool(client, "gtkx_scroll", { widgetId: list?.id, y: -120 });
+
                 expect((await callTool(client, "gtkx_scroll", { widgetId: list?.id, y: -1 })).text).not.toBe(
                     "Scrolled",
                 );
@@ -1024,6 +1131,7 @@ describe("gtkx mcp", () => {
     it("slides a scale with MCP and refuses a widget that is not a range, a value outside it and a disabled scale", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -1046,20 +1154,24 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [volume] = await queryWidgets(client, { by: "name", value: "volume" });
                 const [locked] = await queryWidgets(client, { by: "name", value: "locked" });
                 const [button] = await queryWidgets(client, { by: "name", value: "button" });
+
                 expect(await callTool(client, "gtkx_slide", { widgetId: volume?.id, value: 42 })).toEqual({
                     isError: false,
                     text: "Slid to 42",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "Volume 42" })).toHaveLength(1);
                 const rounded = await callTool(client, "gtkx_slide", { widgetId: volume?.id, value: 57.4 });
                 expect(rounded.isError).toBe(false);
                 expect(rounded.text).toContain("is now 57:");
                 expect(await queryWidgets(client, { by: "text", value: "Volume 57" })).toHaveLength(1);
+
                 for (const [widgetId, value] of [
                     [button?.id, 10],
                     [volume?.id, 150],
@@ -1068,6 +1180,7 @@ describe("gtkx mcp", () => {
                 ]) {
                     expect(await callTool(client, "gtkx_slide", { widgetId, value })).toMatchObject({ isError: true });
                 }
+
                 expect(await queryWidgets(client, { by: "text", value: "Volume 57" })).toHaveLength(1);
             });
         });
@@ -1076,6 +1189,7 @@ describe("gtkx mcp", () => {
     it("drags one widget onto another with MCP and says when no drop target took the drop", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -1126,10 +1240,12 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [clip] = await queryWidgets(client, { by: "text", value: "clip-a.webm" });
                 const [track] = await queryWidgets(client, { by: "text", value: "Track: nothing" });
+
                 expect(
                     await callTool(client, "gtkx_drag_and_drop", {
                         sourceWidgetId: clip?.id,
@@ -1138,14 +1254,18 @@ describe("gtkx mcp", () => {
                         y: 3,
                     }),
                 ).toEqual({ isError: false, text: "Dragged and dropped" });
+
                 expect(
                     await queryWidgets(client, { by: "text", value: "Track: clip-a.webm at 4.00,3.00" }),
                 ).toHaveLength(1);
+
                 const [locked] = await queryWidgets(client, { by: "text", value: "Locked" });
+
                 const refused = await callTool(client, "gtkx_drag_and_drop", {
                     sourceWidgetId: clip?.id,
                     targetWidgetId: locked?.id,
                 });
+
                 expect(refused.isError).toBe(false);
                 expect(refused.text).not.toBe("Dragged and dropped");
             });
@@ -1155,6 +1275,7 @@ describe("gtkx mcp", () => {
     it("holds a drag over a widget until a later call drops it on one that has appeared", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -1197,6 +1318,7 @@ describe("gtkx mcp", () => {
                 );
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const [clip] = await queryWidgets(client, { by: "text", value: "clip-a.webm" });
@@ -1206,10 +1328,12 @@ describe("gtkx mcp", () => {
                 expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(false);
                 expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(true);
                 const [shelf] = await queryWidgets(client, { by: "text", value: "Shelf: nothing" });
+
                 expect(await callTool(client, "gtkx_drag_and_drop", { targetWidgetId: shelf?.id })).toEqual({
                     isError: false,
                     text: "Dragged and dropped",
                 });
+
                 expect(await queryWidgets(client, { by: "text", value: "Shelf: clip-a.webm" })).toHaveLength(1);
                 expect((await callTool(client, "gtkx_drag_and_drop", hold)).isError).toBe(false);
                 expect((await callTool(client, "gtkx_drag_and_drop", { targetWidgetId: bin?.id })).isError).toBe(true);
@@ -1222,6 +1346,7 @@ describe("gtkx mcp", () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         linkWorkspaceBindings(project.root);
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -1245,11 +1370,13 @@ describe("gtkx mcp", () => {
                 </AdwApplication>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const result = CallToolResultSchema.parse(
                     await client.callTool({ name: "gtkx_take_screenshot", arguments: {} }),
                 );
+
                 expect(result.isError).not.toBe(true);
                 expect(result.content).toEqual([expect.objectContaining({ type: "image", mimeType: "image/png" })]);
             });
@@ -1259,20 +1386,27 @@ describe("gtkx mcp", () => {
     it("captures the whole headless display with MCP, beyond the bounds of any window", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             export const Content = () => <GtkLabel label="Small window" />;`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const capture = async (args: Record<string, unknown>) => {
                     const [image] = CallToolResultSchema.parse(
                         await client.callTool({ name: "gtkx_take_screenshot", arguments: args }),
                     ).content;
-                    if (image?.type !== "image") throw new Error("The screenshot returned no image");
+
+                    if (image?.type !== "image") {
+                        throw new Error("The screenshot returned no image");
+                    }
+
                     const png = Buffer.from(image.data, "base64");
+
                     return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
                 };
 
@@ -1291,6 +1425,7 @@ describe("gtkx mcp", () => {
             using project = createProject();
             const readyPath = join(project.root, "ready.txt");
             linkWorkspaceBindings(project.root);
+
             project.write(
                 "src/greeter.tsx",
                 `import { GtkApplication, GtkApplicationWindow, GtkLabel } from "@gtkx/jsx/gtk";
@@ -1310,6 +1445,7 @@ describe("gtkx mcp", () => {
                     </GtkApplication>
                 );`,
             );
+
             await withMcpClient(project.root, async (client) => {
                 await withSession(
                     "dev",
@@ -1320,6 +1456,7 @@ describe("gtkx mcp", () => {
                             applicationId: registeredId,
                             maxDepth: 0,
                         });
+
                         expect(tree.isError).toBe(false);
                         expect(tree.text).toContain("Greeter");
                     },

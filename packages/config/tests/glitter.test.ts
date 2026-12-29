@@ -15,7 +15,6 @@ import { resolveGlitterArgs, resolveGlitterDirs, resolveGlitterGirPath } from ".
 
 const PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
 const FOLDERS = ["base", "gir", "gtksourceview", "libshumate", "vte"];
-
 const state = { root: "", store: "" };
 const warnings = vi.spyOn(process.stderr, "write");
 
@@ -66,14 +65,17 @@ describe("a project's Glitter", () => {
             await expect(resolveGlitterDirs(config, state.root, process.arch)).resolves.toEqual([
                 join(platform, "base"),
             ]);
+
             await expect(resolveGlitterArgs(config, state.root)).resolves.toEqual([
                 "--require",
                 join(platform, "base/glitter.node"),
             ]);
+
             await expect(resolveGlitterGirPath(config, state.root, ["Vte-3.91"], [])).resolves.toEqual([
                 join(platform, "vte/share/gir-1.0"),
                 join(platform, "gir"),
             ]);
+
             expect(fetch).not.toHaveBeenCalled();
             expect(warnings).not.toHaveBeenCalled();
         },
@@ -81,6 +83,7 @@ describe("a project's Glitter", () => {
 
     it("has the other libraries that the project uses in one folder with GTK", async () => {
         installGlitter();
+
         const filesFor = async (libraries: string[]) => {
             const [directory = ""] = await resolveGlitterDirs({ glitter: true, libraries }, state.root, process.arch);
 
@@ -95,7 +98,6 @@ describe("a project's Glitter", () => {
     it("is the system's with glitter: false, whatever future.v3UseGlitter says", async () => {
         installGlitter();
         const config = { glitter: false, future: { v3UseGlitter: true } };
-
         await expect(resolveGlitterDirs(config, state.root, process.arch)).resolves.toEqual([]);
         await expect(resolveGlitterGirPath(config, state.root, [], [])).resolves.toEqual([]);
     });
@@ -110,6 +112,7 @@ describe("a project's Glitter", () => {
         await expect(
             resolveGlitterDirs({ future: { v3UseGlitter: true } }, state.root, process.arch),
         ).rejects.toThrow();
+
         expect(fetch).toHaveBeenCalled();
         expect(warnings).toHaveBeenCalled();
     });
@@ -119,9 +122,9 @@ describe("a project's Glitter", () => {
         const other = join(state.root, "other");
         const requests: string[] = [];
         rmSync(platform, { recursive: true });
-
         await expect(resolveGlitterDirs({ glitter: true }, state.root, process.arch)).rejects.toThrow();
         await expect(resolveGlitterGirPath({ glitter: true }, state.root, [], [])).rejects.toThrow();
+
         await expect(
             resolveGlitterDirs({ glitter: true }, state.root, process.arch, (name, version) => {
                 requests.push(`${name}@${version}`);
@@ -129,16 +132,18 @@ describe("a project's Glitter", () => {
                 return Promise.resolve(other);
             }),
         ).resolves.toEqual([join(other, "base")]);
+
         expect(requests).toEqual([`${PLATFORM}@50.99.1`]);
     });
 
     it("is not looked up where a source Flatpak has built it", async () => {
         vi.stubEnv("GTKX_GLITTER_PREFIX", "/app");
-
         await expect(resolveGlitterDirs({ glitter: true }, state.root, process.arch)).resolves.toEqual([]);
+
         await expect(resolveGlitterGirPath({ glitter: true }, state.root, [], [])).resolves.toEqual([
             "/app/share/gir-1.0",
         ]);
+
         expect(existsSync(join(state.root, "node_modules"))).toBe(false);
     });
 });

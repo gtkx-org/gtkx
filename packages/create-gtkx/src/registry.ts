@@ -70,6 +70,7 @@ const readPublishedPackage = async (
     signal?: AbortSignal,
 ): Promise<unknown> => {
     const [command, ...args] = client.command;
+
     const { exitCode, stdout, stderr } = await x(command, [...args, ...registryQuery(client, spec, fields)], {
         nodeOptions: { cwd: client.root },
         nodePath: false,

@@ -81,7 +81,6 @@ const getColor = (widget: Gtk.Widget | null): number[] => {
 };
 
 const getAlpha = (widget: Gtk.Widget | null): number => mounted(widget).getColor().alpha;
-
 const getMinWidth = (widget: Gtk.Widget | null): number => mounted(widget).measure(Gtk.Orientation.HORIZONTAL, -1)[0];
 
 const renderPair = async (style: LabelStyle, classes?: string[] | null): Promise<Pair> => {
@@ -126,6 +125,7 @@ describe("style prop", () => {
             borderTopLeftRadius: 4,
             fontVariantNumeric: "tabular-nums",
         });
+
         expect(getMinWidth(styled)).toBeGreaterThanOrEqual(getMinWidth(plain) + WIDE);
     });
 
@@ -149,6 +149,7 @@ describe("style prop", () => {
     it("sets a custom property that descendants read through var()", async () => {
         const ref = createRef<Gtk.Label>();
         const laneRef = createRef<Gtk.Box>();
+
         const Lane = ({ color }: { color: string }): ReactNode => (
             <GtkBox ref={laneRef} style={{ "--lane-color": color, "&:hover": { "--lane-color": BLUE_CSS } }}>
                 <GtkLabel ref={ref} style={{ color: "var(--lane-color)" }}>
@@ -176,6 +177,7 @@ describe("style prop", () => {
         injectGlobal(styles);
         const className = css(styles);
         const ref = createRef<Gtk.Label>();
+
         await render(
             <GtkBox cssClasses={["gtkx-global-before-class"]}>
                 <GtkLabel ref={ref} cssClasses={[className]}>
@@ -183,6 +185,7 @@ describe("style prop", () => {
                 </GtkLabel>
             </GtkBox>,
         );
+
         expect(getMinWidth(ref.current)).toBeGreaterThanOrEqual(211);
     });
 });
@@ -192,6 +195,7 @@ describe("style prop reloads", () => {
         const first = createRef<Gtk.Label>();
         const LAST_WIDTH = 377;
         const CHANGED_WIDTH = 455;
+
         const Labels = ({ firstWidth }: { firstWidth: number }): ReactNode => (
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkLabel ref={first} style={{ minWidth: firstWidth }}>
@@ -207,12 +211,13 @@ describe("style prop reloads", () => {
 
         const { rerender } = await render(<Labels firstWidth={1} />);
         const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+
         onTestFinished(() => {
             load.mockRestore();
         });
+
         await rerender(<Labels firstWidth={CHANGED_WIDTH} />);
         const parsed = load.mock.calls.map(([css]) => css).join("\n");
-
         expect(getMinWidth(first.current)).toBeGreaterThanOrEqual(CHANGED_WIDTH);
         expect(parsed).toContain(String(CHANGED_WIDTH));
         expect(parsed).not.toContain(String(LAST_WIDTH));
@@ -220,6 +225,7 @@ describe("style prop reloads", () => {
 
     it("report a declaration GTK rejects once while the styles of other widgets change", async () => {
         const ref = createRef<Gtk.Label>();
+
         const Labels = ({ width }: { width: number }): ReactNode => (
             <GtkBox>
                 <GtkLabel style={{ color: "gtkx-unknown" }}>rejected</GtkLabel>
@@ -228,7 +234,9 @@ describe("style prop reloads", () => {
                 </GtkLabel>
             </GtkBox>
         );
+
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
@@ -236,7 +244,6 @@ describe("style prop reloads", () => {
         const { rerender } = await render(<Labels width={1} />);
         await rerender(<Labels width={WIDE} />);
         await rerender(<Labels width={WIDE + 1} />);
-
         expect(getMinWidth(ref.current)).toBe(WIDE + 1);
         expect(stderr).toHaveBeenCalledOnce();
     });
@@ -246,18 +253,20 @@ describe("style prop of elements React has not committed", () => {
     it("loads the rules of elements a transition creates once React commits them", async () => {
         await render(<LongList />);
         const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+
         onTestFinished(() => {
             load.mockRestore();
         });
+
         const loadsAtFirstRow = vi.fn<(loads: number) => void>();
         const rows = screen.getByName("list").observeChildren();
+
         rows.once("items-changed", () => {
             loadsAtFirstRow(load.mock.calls.length);
         });
 
         screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Show", as: Gtk.Button }).emit("clicked");
         const last = await screen.findByText(`row ${ROWS - 1}`, {}, SETTLE);
-
         expect(getMinWidth(last)).toBeGreaterThanOrEqual(WIDE);
         expect(loadsAtFirstRow).toHaveBeenCalledExactlyOnceWith(0);
     });
@@ -268,6 +277,7 @@ describe("style prop of elements React has not committed", () => {
         const pending = new Promise<string>(() => {});
         const Pending = (): ReactNode => <GtkLabel>{use(pending)}</GtkLabel>;
         const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+
         onTestFinished(() => {
             load.mockRestore();
         });
@@ -282,7 +292,6 @@ describe("style prop of elements React has not committed", () => {
         expect(screen.getByText("loading")).toBeVisible();
         await rerender(<GtkLabel style={{ minWidth: COMMITTED_WIDTH }}>committed</GtkLabel>);
         const loaded = load.mock.calls.map(([css]) => css).join("\n");
-
         expect(loaded).toContain(String(COMMITTED_WIDTH));
         expect(loaded).not.toContain(String(DISCARDED_WIDTH));
     });
@@ -297,12 +306,10 @@ describe("style prop alongside cssClasses", () => {
 
     it("updates and removes only the classes declared through React", async () => {
         const { styled, restyle } = await renderPair(undefined, ["heading", "dim-label"]);
-
         await restyle(undefined, ["title-1"]);
         expect(styled).not.toHaveClass("heading");
         expect(styled).not.toHaveClass("dim-label");
         expect(styled).toHaveClass("title-1");
-
         await restyle(undefined, []);
         expect(styled).not.toHaveClass("title-1");
     });
@@ -310,11 +317,9 @@ describe("style prop alongside cssClasses", () => {
     it("preserves a preexisting class that also appears in cssClasses", async () => {
         const { styled, restyle } = await renderPair(undefined);
         styled.addCssClass("toolkit-owned");
-
         await restyle(undefined, ["toolkit-owned", "react-owned"]);
         expect(styled).toHaveClass("toolkit-owned");
         expect(styled).toHaveClass("react-owned");
-
         await restyle(undefined, []);
         expect(styled).toHaveClass("toolkit-owned");
         expect(styled).not.toHaveClass("react-owned");
@@ -323,40 +328,34 @@ describe("style prop alongside cssClasses", () => {
     it("checks no class for a re-render that declares the same classes", async () => {
         const { styled, restyle } = await renderPair(undefined, ["heading", "dim-label"]);
         const check = vi.spyOn(Gtk.Widget.prototype, "hasCssClass");
+
         onTestFinished(() => {
             check.mockRestore();
         });
 
         await restyle(undefined, ["heading", "dim-label"]);
-
         expect(check).not.toHaveBeenCalled();
         expect(styled.getCssClasses()).toEqual(expect.arrayContaining(["heading", "dim-label"]));
     });
 
     it("puts back a declared class that app code removes", async () => {
         const { styled } = await renderPair(undefined, ["heading"]);
-
         styled.removeCssClass("heading");
-
         expect(styled).toHaveClass("heading");
     });
 
     it("puts back a declared class that GTK removes when another prop changes", async () => {
         const ref = createRef<Gtk.Button>();
         const { rerender } = await render(<GtkButton ref={ref} hasFrame={false} cssClasses={["flat"]} />);
-
         await rerender(<GtkButton ref={ref} hasFrame cssClasses={["flat"]} />);
-
         expect(ref.current).toHaveClass("flat");
     });
 
     it("leaves a class alone once cssClasses stops declaring it", async () => {
         const { styled, restyle } = await renderPair(undefined, ["heading"]);
         await restyle(undefined, []);
-
         styled.addCssClass("heading");
         styled.removeCssClass("heading");
-
         expect(styled).not.toHaveClass("heading");
     });
 
@@ -365,12 +364,10 @@ describe("style prop alongside cssClasses", () => {
         expect(styled).toHaveClass("heading");
         expect(styled.getCssClasses().filter((name) => name === "heading")).toHaveLength(1);
         expect(styled.getCssClasses()).not.toContain("");
-
         await restyle(undefined, ["", "dim-label", "dim-label", ""]);
         expect(styled).not.toHaveClass("heading");
         expect(styled).toHaveClass("dim-label");
         expect(styled.getCssClasses()).not.toContain("");
-
         await restyle(undefined, [""]);
         expect(styled).not.toHaveClass("dim-label");
         expect(styled.getCssClasses()).not.toContain("");

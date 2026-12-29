@@ -11,6 +11,14 @@ import {
 import { expect, test } from "vitest";
 import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
+const path = (ownership: "borrowed" | "full") =>
+    t.struct(ownership, {
+        sharedLibrary: "libcairo.so.2",
+        freeFnName: "cairo_path_destroy",
+        copyStrategy: "cairo-path",
+        size: 24,
+    });
+
 test("caller-allocated Cairo matrices own independent writable storage", () => {
     const matrix = Regress.testCairoMatrixOutCallerAllocates();
     expect(matrix.transformPoint(2, 3)).toEqual({ x: 2, y: 3 });
@@ -25,6 +33,7 @@ test("caller-allocated Cairo matrices own independent writable storage", () => {
 test("owned Cairo paths preserve copied segments and remain usable after collection", async () => {
     const context = Regress.testCairoContextNoneReturn();
     context.newPath();
+
     try {
         context.moveTo(1, 2);
         context.lineTo(3, 4);
@@ -33,10 +42,12 @@ test("owned Cairo paths preserve copied segments and remain usable after collect
         const transferred = Regress.testCairoPathFullInFullReturn(path);
         expect(transferred).not.toBe(path);
         await drainGC();
+
         expect(path.toData()).toEqual([
             { type: "moveTo", x: 1, y: 2 },
             { type: "lineTo", x: 3, y: 4 },
         ]);
+
         expect(transferred.toData()).toEqual(path.toData());
         Regress.testCairoPathNoneIn(path);
         Regress.testCairoPathNoneIn(transferred);
@@ -45,32 +56,27 @@ test("owned Cairo paths preserve copied segments and remain usable after collect
     }
 });
 
-const path = (ownership: "borrowed" | "full") =>
-    t.struct(ownership, {
-        sharedLibrary: "libcairo.so.2",
-        freeFnName: "cairo_path_destroy",
-        copyStrategy: "cairo-path",
-        size: 24,
-    });
-
 const copyBorrowedPath = t.bind("libc.so.6", "memmove", [t.buffer, t.buffer, t.biguint64], path("borrowed"));
 
 test("borrowed Cairo results survive collection of the source owner", async () => {
     const context = Regress.testCairoContextNoneReturn();
     context.newPath();
+
     try {
         context.moveTo(7, 8);
         context.lineTo(9, 10);
+
         const { source, count, copied } = (() => {
             const original = getHandle(Regress.testCairoPathFullReturn());
+
             return {
                 source: new WeakRef(original),
                 count: readPointerField(original, t.int32, 16),
                 copied: copyBorrowedPath(original, original, 0n) as ExternalObject<Handle>,
             };
         })();
-        expect(await didSettle(() => source.deref() === undefined)).toBe(true);
 
+        expect(await didSettle(() => source.deref() === undefined)).toBe(true);
         expect(readPointerField(copied, t.int32, 0)).toBe(0);
         expect(readPointerField(copied, t.int32, 16)).toBe(count);
     } finally {
@@ -102,37 +108,46 @@ test("full Cairo callback returns survive source collection and expire the callb
         ],
         t.list(path("full"), "full"),
     );
+
     let callbackSource: ExternalObject<Handle> | undefined;
+
     const { source, count, copied } = (() => {
         const original = getHandle(Regress.testCairoPathFullReturn());
+
         return {
             source: new WeakRef(original),
             count: readPointerField(original, t.int32, 16),
             copied: copyList([original], (source: ExternalObject<Handle>) => {
                 callbackSource = source;
+
                 return source;
             }) as ExternalObject<Handle>[],
         };
     })();
-    expect(await didSettle(() => source.deref() === undefined)).toBe(true);
 
+    expect(await didSettle(() => source.deref() === undefined)).toBe(true);
     expect(copied).toHaveLength(1);
+
     for (const result of copied) {
         expect(readPointerField(result, t.int32, 0)).toBe(0);
         expect(readPointerField(result, t.int32, 16)).toBe(count);
     }
+
     if (callbackSource === undefined) {
         throw new Error("The native copy callback did not run");
     }
+
     const expired = callbackSource;
     expect(() => readPointerField(expired, t.int32, 0)).toThrow();
 });
 
 test("a Cairo surface collected without being finished writes the rest of its stream", async () => {
     const chunks: Uint8Array[] = [];
+
     (() => {
         PdfSurface.createForStream((chunk) => chunks.push(chunk), 10, 10);
     })();
+
     expect(await didSettle(() => chunks.length > 0)).toBe(true);
     expect(Buffer.concat(chunks).toString("latin1")).toMatch(/^%PDF-[^]*%%EOF\n$/);
 });

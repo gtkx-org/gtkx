@@ -30,9 +30,7 @@ import { type ResolvedRowProps, resolveRowProps, RowProps } from "./row-props.js
 import { useSizedCells } from "./sized-cells.js";
 
 type RowHost = Gtk.ListItem | Gtk.ColumnViewRow;
-
 type ToggleRow = (row: Gtk.TreeListRow) => void;
-
 type RowResolver<H extends RowHost> = (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps;
 
 type CellContext<H extends RowHost> = {
@@ -85,6 +83,7 @@ function renderArgs<H extends RowHost>(
     row: Gtk.TreeListRow | null,
 ): ListItemRenderArgs<unknown> {
     const item = object.value.value;
+
     const readIndex = (): number => {
         trackPosition(store, record);
         record.index = indexOf(state, object, getPosition(record));
@@ -171,6 +170,7 @@ function useRowResolver<H extends RowHost>(
         (record: CellRecord<H>, bound: BoundItem) => {
             const object = getItemObject(bound);
             const resolve = rowProps as ListRowPropsResolver<unknown> | null | undefined;
+
             const props =
                 resolve == null || object === null
                     ? NO_ROW_PROPS

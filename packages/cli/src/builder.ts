@@ -50,8 +50,8 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
     const shouldEmitSourceMaps = loadedConfig.config.sourceMaps === true;
     const glitterDirs = await resolveGlitterDirs(loadedConfig.config, root, process.arch);
     const isGlitterUndecided = loadedConfig.config.glitter === undefined && !isGlitterEnabled(loadedConfig.config);
-
     const projectOptions = projectViteOptions(loadedConfig.config);
+
     const buildConfigIdentity = {
         configFile: projectRelative(root, loadedConfig.configFile),
         configDigest: configDigest(loadedConfig.config),

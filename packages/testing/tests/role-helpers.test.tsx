@@ -54,6 +54,7 @@ describe("prettyRoles", () => {
 
     it("runs the public screen logger for a rendered tree", async () => {
         await render(<GtkButton label="Test" />);
+
         expect(() => {
             screen.logRoles();
         }).not.toThrow();
@@ -93,6 +94,7 @@ describe("accessible name computation", () => {
     it("prefers a label, falls back to the tooltip, and drops the mnemonic marker", async () => {
         await render(<GtkButton tooltipText="Search" iconName="edit-find-symbolic" />);
         expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Search" })).toHaveAccessibleName("Search");
+
         await render(
             <GtkMenuButton
                 iconName="x-office-calendar-symbolic"
@@ -104,9 +106,11 @@ describe("accessible name computation", () => {
                 }
             />,
         );
+
         expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Pick Date" })).toHaveAccessibleName(
             "Pick Date",
         );
+
         await render(<GtkButton label="Save" tooltipText="Save the file" />);
         expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).toHaveAccessibleName("Save");
         await render(<GtkButton label="_Add Connection" useUnderline />);

@@ -28,6 +28,7 @@ const PROMISE_WORDINGS: [RegExp, string][] = [
 ];
 
 const CALLBACK_ADVICE = new RegExp(String.raw`\bcallback(?:_ready)?\b|${FINISH_CALL}|AsyncResult`, "i");
+
 const SETTLES_WHEN_DONE = new RegExp(
     String.raw`^\s*when\s+th(?:e|is)\s+(?:\w+\s+)?(?:operation|request|result|initialization|transition)\s+(?:is|has)\b[^,]*,?${SPACES}the\s+promise\s+settles`,
     "i",

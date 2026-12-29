@@ -33,6 +33,7 @@ const build = defineCommand({
     },
     async run({ args }) {
         const cwd = resolveCwd(args);
+
         const context = await resolveCodegenContext(cwd, {
             mode: BUILD_MODE,
             configFile: args.config,
@@ -46,12 +47,14 @@ const build = defineCommand({
         const entry = context.isApplication ? resolveEntry(cwd, args.entry, BUILD_COMMAND) : null;
         await ensureGeneratedIn(context, { shouldAnnounce: true, shouldExitOnSignal: true, mode: BUILD_MODE });
         using _signals = exitOnSignal();
+
         const outDir = resolveBuildOutDir(
             cwd,
             args.out,
             deployOutDirFor(cwd, context.config.deploy?.outDir),
             entry === null ? isLibraryBuildDirectory : isGtkxBuildDirectory,
         );
+
         using preparedOutput = prepareBuildOutDir(cwd, outDir);
 
         if (entry === null) {

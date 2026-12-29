@@ -60,11 +60,13 @@ const SettingsRef = ({ settings, ref }: SettingsRefProps): ReactNode => {
 function SettingsProvider({ schema, backend, ref, children }: SettingsProviderProps): ReactNode {
     const { id, path, source } = schema;
     const parent = use(SettingsContext);
+
     const instance = useMemo(() => {
         const settings = createSettings({ id, path, source }, backend);
 
         return { settings, store: createSettingsStore(settings) };
     }, [id, path, source, backend]);
+
     const scope = useMemo((): SettingsScope => ({ id, path, ...instance, parent }), [id, path, instance, parent]);
 
     return (

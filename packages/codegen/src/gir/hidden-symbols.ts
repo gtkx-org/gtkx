@@ -262,6 +262,7 @@ const HIDDEN_FIELDS: Set<string> = new Set([
 ]);
 
 const DEFINE_CLASS_IN_SCRIPT = "No instance of a registered class can exist. Define the class in a script instead.";
+
 const KEEP_CALLBACK_INSTALLED =
     "It never finds a callback that JavaScript added, so the callback stays installed. Have the callback ignore the " +
     "calls you no longer need instead.";

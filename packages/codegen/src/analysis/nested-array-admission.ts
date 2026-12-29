@@ -46,6 +46,7 @@ const hasUnsupportedNestedArrayOutput = (library: Library, ref: TypeId | undefin
     }
 
     const item = arrayTypeFor(library, type.element);
+
     if (item?.kind === "carray" && !isUnboundedArray(item) && item.fixedSize === undefined) {
         return true;
     }

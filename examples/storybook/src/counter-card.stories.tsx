@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@gtkx/storybook";
 import { CounterCard } from "./counter-card.js";
 
+type Story = StoryObj<typeof meta>;
+
 const meta = {
     title: "Components/Counter card",
     component: CounterCard,
@@ -13,8 +15,6 @@ const meta = {
         onIncrement: { action: "incremented", control: false },
     },
 } satisfies Meta<typeof CounterCard>;
-
-type Story = StoryObj<typeof meta>;
 
 const Default = {} satisfies Story;
 

@@ -1,5 +1,5 @@
-import type { ExternalObject, Handle } from "./native.js";
 import type { AnyClass } from "@gtkx/utils";
+import type { ExternalObject, Handle } from "./native.js";
 
 type ClassInitializer = (handle: ExternalObject<Handle>) => void;
 type ClassOptionHandler = (klass: AnyClass, value: unknown) => ClassInitializer;

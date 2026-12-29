@@ -1,10 +1,10 @@
+import type { ReactNode } from "react";
 import { EntryRow, PasswordEntryRow, SpinRow, useForm } from "@gtkx/forms";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { GtkAdjustment, GtkBox, GtkButton } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 type SignUp = { name: string; password: string; guests: number };

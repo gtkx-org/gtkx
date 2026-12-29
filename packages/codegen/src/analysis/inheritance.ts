@@ -38,7 +38,6 @@ type DeclaredAccessorType = { type: string; owner: string };
 type DeclaredReadType = DeclaredAccessorType & { holdsNull: boolean };
 type DeclaredAccessorTypes = { read: DeclaredReadType | undefined; write: DeclaredAccessorType | undefined };
 type MethodSignature = { returnType: string; arity: number };
-
 type InheritedMethod = { method: GirFunction; returnType: string };
 type InheritedMethods = Map<string, InheritedMethod>;
 

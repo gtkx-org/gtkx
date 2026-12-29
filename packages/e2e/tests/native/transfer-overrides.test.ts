@@ -6,7 +6,6 @@ test("gives a string value its own copy of each string it takes ownership of", (
     value.init(GObject.TYPE_STRING);
     value.setStringTakeOwnership("first");
     value.setStringTakeOwnership("second");
-
     expect(value.getString()).toBe("second");
     value.unset();
 });

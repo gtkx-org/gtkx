@@ -161,6 +161,7 @@ type VariantInput<S extends string, Flags = keyof FutureTypes> = InputValue<
     ParsedValue<S, VariantByteArray, Variant, true>,
     Flags
 >;
+
 /** What a call packs into a variant of type string `S`: a {@link VariantInput}, whose arrays may be `readonly`. */
 type PackedInput<S extends string> = VariantInput<S> | VariantInput<S, "v3WiderPropTypes">;
 /**
@@ -219,62 +220,52 @@ type VariantFormat = { format: string; types: Descriptor[] };
 type NodeFormats = { packed: VariantFormat; unpacked: VariantFormat };
 type BasicNode = NodeFormats & { kind: "basic"; code: BasicCode };
 type MaybeNode = NodeFormats & { kind: "maybe"; elementType: VariantType; element: VariantTypeNode };
+
 type TupleNode = NodeFormats & {
     kind: "tuple";
     items: VariantTypeNode[];
     create: (values: unknown[]) => unknown;
     read: (variant: Variant) => unknown[];
 };
+
 type ElementCalls = {
     type: VariantType;
     add: (values: unknown[], builder: VariantBuilder) => unknown;
     readElement: (variant: Variant, index: number) => unknown[];
 };
+
 type ArrayNode = NodeFormats & ElementCalls & { kind: "array"; element: VariantTypeNode };
 type DictNode = NodeFormats & ElementCalls & { kind: "dict"; key: BasicNode; element: TupleNode };
 type VariantTypeNode = BasicNode | MaybeNode | TupleNode | ArrayNode | DictNode;
 type CallArg = { type: Descriptor; isRequired?: boolean };
 
+declare module "../glib.js" {
+    interface Variant<S extends string = string> {
+        /**
+         * Unpacks the outer container, retaining child variants; dictionary keys are unpacked. Byte arrays unpack to
+         * `Uint8Array`. An optional type argument describes the expected signature without validating it.
+         */
+        unpack<Type extends string = S>(): ShallowVariantValue<Type>;
+        /**
+         * Unpacks containers recursively, retaining variants inside `v` values. Dictionaries become objects keyed by
+         * each key's string form, so numeric keys work too. An optional type argument describes the expected signature
+         * without validating it.
+         */
+        deepUnpack<Type extends string = S>(): VariantValue<Type>;
+        /** GJS compatibility alias for {@link deepUnpack}. */
+        deep_unpack<Type extends string = S>(): VariantValue<Type>;
+        /**
+         * Unpacks containers and nested variants recursively. Dictionaries become objects keyed by each key's string
+         * form, so numeric keys work too. An optional type argument describes the expected signature without validating
+         * it.
+         */
+        recursiveUnpack<Type extends string = S>(): RecursiveVariantValue<Type>;
+    }
+}
+
 const LIBRARY = "libgobject-2.0.so.0,libglib-2.0.so.0";
 const STRING_CODES = "sog";
 const NARROW_CODES = "ynq";
-
-const variantDescriptor = (ownership: "borrowed" | "full"): Descriptor =>
-    t.fundamental(LIBRARY, "g_variant_ref_sink", "g_variant_unref", {
-        ownership,
-        typeName: "GVariant",
-        fallbackClass: () => GeneratedVariant,
-    });
-
-const BORROWED_VARIANT = variantDescriptor("borrowed");
-const OWNED_VARIANT = variantDescriptor("full");
-const FORMAT_ARG: CallArg = { type: t.string("borrowed") };
-const VARIANT_ARG: CallArg = { type: BORROWED_VARIANT, isRequired: true };
-const BUILDER_ARG: CallArg = {
-    type: t.boxed("GVariantBuilder", {
-        sharedLibrary: LIBRARY,
-        getTypeFnName: "g_variant_builder_get_type",
-        isRefCounted: true,
-    }),
-    isRequired: true,
-};
-
-const BASIC_TYPES: Record<BasicCode, Descriptor> = {
-    b: t.boolean,
-    y: t.uint8,
-    n: t.int16,
-    q: t.uint16,
-    i: t.int32,
-    u: t.uint32,
-    h: t.int32,
-    d: t.float64,
-    x: t.bigint64,
-    t: t.biguint64,
-    s: t.string("borrowed"),
-    o: t.string("borrowed"),
-    g: t.string("borrowed"),
-    v: OWNED_VARIANT,
-};
 
 const CONTAINER_PARSERS: Record<string, (source: string, start: number) => [VariantTypeNode, number]> = {
     a: parseArrayNode,
@@ -317,6 +308,44 @@ const packBasic: Record<BasicCode, (value: unknown) => Variant> = {
     o: (value) => Variant.newObjectPath(value as string),
     g: (value) => Variant.newSignature(value as string),
     v: (value) => Variant.newVariant(value as Variant),
+};
+
+const variantDescriptor = (ownership: "borrowed" | "full"): Descriptor =>
+    t.fundamental(LIBRARY, "g_variant_ref_sink", "g_variant_unref", {
+        ownership,
+        typeName: "GVariant",
+        fallbackClass: () => GeneratedVariant,
+    });
+
+const BORROWED_VARIANT = variantDescriptor("borrowed");
+const OWNED_VARIANT = variantDescriptor("full");
+const FORMAT_ARG: CallArg = { type: t.string("borrowed") };
+const VARIANT_ARG: CallArg = { type: BORROWED_VARIANT, isRequired: true };
+
+const BUILDER_ARG: CallArg = {
+    type: t.boxed("GVariantBuilder", {
+        sharedLibrary: LIBRARY,
+        getTypeFnName: "g_variant_builder_get_type",
+        isRefCounted: true,
+    }),
+    isRequired: true,
+};
+
+const BASIC_TYPES: Record<BasicCode, Descriptor> = {
+    b: t.boolean,
+    y: t.uint8,
+    n: t.int16,
+    q: t.uint16,
+    i: t.int32,
+    u: t.uint32,
+    h: t.int32,
+    d: t.float64,
+    x: t.bigint64,
+    t: t.biguint64,
+    s: t.string("borrowed"),
+    o: t.string("borrowed"),
+    g: t.string("borrowed"),
+    v: OWNED_VARIANT,
 };
 
 const isBasicCode = (code: string): code is BasicCode => code in BASIC_TYPES;
@@ -380,6 +409,7 @@ const tupleNode = (items: VariantTypeNode[], open: string, close: string): Tuple
         format: `${open}${formats.map(({ format }) => format).join("")}${close}`,
         types: formats.flatMap(({ types }) => types),
     });
+
     const packed = join(items.map((item) => item.packed));
     const unpacked = join(items.map((item) => item.unpacked));
 
@@ -755,36 +785,12 @@ const Variant: VariantConstructor = /* @__PURE__ */ (() =>
         },
     }) as typeof GeneratedVariant & VariantConstructor)();
 
-declare module "../glib.js" {
-    interface Variant<S extends string = string> {
-        /**
-         * Unpacks the outer container, retaining child variants; dictionary keys are unpacked. Byte arrays unpack to
-         * `Uint8Array`. An optional type argument describes the expected signature without validating it.
-         */
-        unpack<Type extends string = S>(): ShallowVariantValue<Type>;
-        /**
-         * Unpacks containers recursively, retaining variants inside `v` values. Dictionaries become objects keyed by
-         * each key's string form, so numeric keys work too. An optional type argument describes the expected signature
-         * without validating it.
-         */
-        deepUnpack<Type extends string = S>(): VariantValue<Type>;
-        /** GJS compatibility alias for {@link deepUnpack}. */
-        deep_unpack<Type extends string = S>(): VariantValue<Type>;
-        /**
-         * Unpacks containers and nested variants recursively. Dictionaries become objects keyed by each key's string
-         * form, so numeric keys work too. An optional type argument describes the expected signature without validating
-         * it.
-         */
-        recursiveUnpack<Type extends string = S>(): RecursiveVariantValue<Type>;
-    }
-}
+const deepUnpack = function <S extends string = string>(this: GeneratedVariant): VariantValue<S> {
+    return unpackNode(parseVariantType(this.getTypeString()), this, false) as VariantValue<S>;
+};
 
 GeneratedVariant.prototype.unpack = function <S extends string = string>(): ShallowVariantValue<S> {
     return unpackShallow(parseVariantType(this.getTypeString()), this) as ShallowVariantValue<S>;
-};
-
-const deepUnpack = function <S extends string = string>(this: GeneratedVariant): VariantValue<S> {
-    return unpackNode(parseVariantType(this.getTypeString()), this, false) as VariantValue<S>;
 };
 
 GeneratedVariant.prototype.deepUnpack = deepUnpack;

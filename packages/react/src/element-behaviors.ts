@@ -1,9 +1,19 @@
+import {
+    BUILTIN_ELEMENTS,
+    CONTENT_SETTER_TYPES,
+    MENU_ITEM_ATTRIBUTES,
+    SINGLE_CHILD_TYPES,
+} from "@gtkx/config/elements";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import { getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIsA } from "@gtkx/runtime";
+import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
+import { createLogger, type Logger } from "@gtkx/utils";
+import { future } from "virtual:gtkx-config";
 import type {
     ActionAccel,
     AlertDialogResponse,
@@ -20,16 +30,6 @@ import type {
     ScaleMark,
     TabExtraDropTarget,
 } from "./prop-types.js";
-import {
-    BUILTIN_ELEMENTS,
-    CONTENT_SETTER_TYPES,
-    MENU_ITEM_ATTRIBUTES,
-    SINGLE_CHILD_TYPES,
-} from "@gtkx/config/elements";
-import { getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIsA } from "@gtkx/runtime";
-import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
-import { createLogger, type Logger } from "@gtkx/utils";
-import { future } from "virtual:gtkx-config";
 import { customChildId } from "./components/menu.js";
 import { placeLayoutManager } from "./reconciler/apply-props.js";
 import {
@@ -57,14 +57,6 @@ import {
     unorderedSlot,
     value,
 } from "./reconciler/behaviors.js";
-import {
-    type ElementBehavior,
-    type ElementConfig,
-    type PlaceInfo,
-    type Props,
-    forTypes,
-    registerElements,
-} from "./reconciler/registry.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
 import {
     didQueueRefill,
@@ -87,6 +79,14 @@ import {
     takeActivityHidden,
 } from "./reconciler/on-screen.js";
 import { reportUnsupportedPlacement } from "./reconciler/placement.js";
+import {
+    type ElementBehavior,
+    type ElementConfig,
+    type PlaceInfo,
+    type Props,
+    forTypes,
+    registerElements,
+} from "./reconciler/registry.js";
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
@@ -114,13 +114,296 @@ type BreakpointHost = Adw.ApplicationWindow | Adw.Window | Adw.Dialog;
 type PrefixSuffixRow = Adw.ActionRow | Adw.EntryRow | Adw.ExpanderRow;
 type PackingBar = Gtk.HeaderBar | Gtk.ActionBar | Adw.HeaderBar;
 
-const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
+type ShortcutsLibrary = {
+    name: string;
+    keyAdvice: string;
+    refuse: (error: Error) => void;
+};
+
+type ShowContent<P extends Gtk.Widget> = (parent: P, child: Gtk.Widget | null) => void;
+type PagedContainer = Gtk.Notebook | Gtk.Assistant;
+type CustomChildHost = Gtk.PopoverMenu | Gtk.PopoverMenuBar | Gtk.MenuButton;
+
+type CustomChildren = {
+    ids: Map<Gtk.Widget, string>;
+    connections: [GObject.Object, SignalHandlerId][];
+    models: Set<Gio.MenuModel>;
+    isSyncing: boolean;
+};
+
+type OverlayChildPositioner = (area: OverlaySize, natural: OverlaySize) => OverlayChildPosition;
 
 const SLOT_SUFFIX = "Slot";
 const log: Logger = createLogger("react");
 const bufferChildDeprecation = { hasWarned: false };
 const childSetter = childSetterSlot<AdwChildSetter>();
 const contentSetter = contentSetterSlot<AdwContentSetter>(Gtk.Widget);
+const menuButtonChildren: WeakMap<Gtk.MenuButton, Gtk.Widget> = new WeakMap();
+
+const GTK_SHORTCUTS: ShortcutsLibrary = {
+    name: "GTK",
+    keyAdvice: "the shortcuts window, or the outermost shortcuts element, a key that changes with its content",
+    refuse: (error) => {
+        throw error;
+    },
+};
+
+const ADW_SHORTCUTS: ShortcutsLibrary = {
+    name: "libadwaita",
+    keyAdvice: "the shortcuts dialog a key that changes with its sections and items",
+    refuse: reportUnsupportedPlacement,
+};
+
+const CONTENT_BUILDING_TYPES = [
+    "AdwAboutDialog",
+    "AdwAboutWindow",
+    "AdwActionRow",
+    "AdwAlertDialog",
+    "AdwButtonRow",
+    "AdwEntryRow",
+    "AdwExpanderRow",
+    "AdwPreferencesDialog",
+    "AdwPreferencesWindow",
+    "AdwShortcutsDialog",
+    "GtkAboutDialog",
+    "GtkAppChooserDialog",
+    "GtkAssistant",
+    "GtkColorChooserDialog",
+    "GtkFileChooserDialog",
+    "GtkFontChooserDialog",
+    "GtkMessageDialog",
+    "GtkPageSetupUnixDialog",
+    "GtkPrintUnixDialog",
+];
+
+const inactiveToggles: WeakSet<Adw.Toggle> = new WeakSet();
+const TEXT_CHILD_ANCHOR_PROP = "textChildAnchor";
+const ACTION_GROUP_PREFIX_PROP = "prefix";
+
+const switchState: ElementBehavior<Gtk.Switch> = {
+    update: (self, { state: previous }, { state }) => {
+        if (state === previous) {
+            return ["state"];
+        }
+
+        if (previous === undefined) {
+            self.on("state-set", isApplyingWrite);
+        } else if (state === undefined) {
+            self.off("state-set", isApplyingWrite);
+        }
+
+        applyMutation(() => {
+            const active = self.getActive();
+            self.setState(state === undefined ? active : (state as boolean));
+            self.setActive(active);
+        });
+
+        return ["state"];
+    },
+};
+
+const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
+const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
+const selectedReplacedPages: WeakSet<Props> = new WeakSet();
+const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
+const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
+const watchedSwitchers: WeakSet<Adw.InlineViewSwitcher> = new WeakSet();
+
+const switcherTabs: ElementBehavior<Adw.InlineViewSwitcher> = {
+    update: (switcher) => {
+        watchDroppedTabs(switcher);
+
+        return undefined;
+    },
+};
+
+const textViewAnchorChildren: ElementBehavior<Gtk.TextView> = {
+    attach: (view, child, info) => {
+        const anchor = info.props[TEXT_CHILD_ANCHOR_PROP];
+
+        if (!isWidget(child) || !(anchor instanceof Gtk.TextChildAnchor)) {
+            return;
+        }
+
+        view.addChildAtAnchor(child, anchor);
+
+        return true;
+    },
+    detach: (view, child) => {
+        if (isWidget(child) && child.getParent() === view) {
+            view.remove(child);
+        }
+    },
+};
+
+const scrollableWidget = {
+    [Symbol.hasInstance]: (value: unknown): value is Gtk.Scrollable & Gtk.Widget =>
+        value instanceof Gtk.Scrollable && value instanceof Gtk.Widget,
+};
+
+const scrollableChildProp: ElementBehavior = {
+    attach: (clamp, child, info) => {
+        if (info.slot === "child") {
+            refuseUnscrollableChild(clamp, child);
+        }
+    },
+    update: (clamp, _prev, next) => {
+        refuseUnscrollableChild(clamp, next.child);
+
+        return undefined;
+    },
+};
+
+const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
+    attach: (view, child, info) => {
+        const id = getSlotId(info.slot);
+
+        if (id === null || !isWidget(child)) {
+            return;
+        }
+
+        view.setChild(id, child);
+
+        return true;
+    },
+    detach: (view, child, info) => {
+        const id = getSlotId(info.slot);
+
+        if (id === null || !isWidget(child)) {
+            return;
+        }
+
+        if (view.getChild(id) === child) {
+            view.setChild(id, new Adw.Bin());
+        }
+    },
+};
+
+const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
+const shownReplacedLayouts: WeakSet<Props> = new WeakSet();
+const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
+
+const customChildSlots: ElementBehavior<CustomChildHost> = {
+    attach: (host, child, info) => {
+        const id = customChildId(info.slot);
+
+        if (id === null || !isWidget(child)) {
+            return;
+        }
+
+        const state = customChildren.getOrInsertComputed(host, () => ({
+            ids: new Map(),
+            connections: [],
+            models: new Set(),
+            isSyncing: false,
+        }));
+
+        state.ids.set(child, id);
+        syncCustomChildren(host, state);
+
+        return true;
+    },
+    detach: (host, child) => {
+        const state = customChildren.get(host);
+
+        if (state === undefined || !isWidget(child)) {
+            return;
+        }
+
+        state.ids.delete(child);
+        child.unparent();
+
+        if (state.ids.size === 0) {
+            disconnectAll(state);
+        }
+    },
+};
+
+const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+const openPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+const waitingPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
+
+const popoverVisibility: ElementBehavior<Gtk.Popover> = {
+    update: (popover, prev, next) => {
+        const revealed = revealedVisibility(popover);
+
+        if (revealed !== undefined) {
+            if (revealed) {
+                openPopover(popover);
+            }
+        } else if (opensByDefault(popover, next) || (next.visible === true && prev.visible !== true)) {
+            openPopover(popover);
+        } else if (next.visible === false) {
+            closePopover(popover, true);
+        } else if (next.visible === undefined && prev.visible !== undefined) {
+            closePopover(popover, !future.v3ControlledRestore);
+        }
+
+        return ["visible", "defaultVisible"];
+    },
+};
+
+const glAreaRender: ElementBehavior<Gtk.GLArea> = {
+    update: (area, prev, next) => {
+        if (!Object.is(prev.onRender, next.onRender)) {
+            area.queueRender();
+        }
+
+        return undefined;
+    },
+};
+
+const overlayChildPositioners: WeakMap<Gtk.Widget, OverlayChildPositioner | null> = new WeakMap();
+const positioningOverlays: WeakSet<Gtk.Overlay> = new WeakSet();
+
+const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
+    update: (overlay, prev, next) => {
+        if (!Object.is(prev.onGetChildPosition, next.onGetChildPosition)) {
+            if (positioningOverlays.has(overlay)) {
+                placePositionedChildren(overlay);
+            }
+
+            overlay.queueAllocate();
+        }
+
+        return undefined;
+    },
+};
+
+const scalesPlacingMarks: WeakSet<Gtk.Scale> = new WeakSet();
+const viewsRealizedUnwrapped: WeakSet<Gtk.TextView> = new WeakSet();
+
+const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
+    update: (spin, prev, next) => {
+        if (!Object.is(prev.onOutput, next.onOutput) && spin.getRealized() && focusWithin(spin) === null) {
+            applyWrite("value", () => {
+                spin.getAdjustment().emit("value-changed");
+            });
+        }
+
+        return undefined;
+    },
+};
+
+const actionGroupWidgets: WeakMap<Gio.ActionGroup, Gtk.Widget> = new WeakMap();
+const heldActionGroups: WeakMap<Gtk.Widget, Map<Gio.ActionGroup, string>> = new WeakMap();
+
+const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
+    update: (group, prev, next) => {
+        const widget = actionGroupWidgets.get(group);
+
+        if (widget !== undefined && actionGroupPrefix(prev) !== actionGroupPrefix(next)) {
+            actionGroupsFor(widget).set(group, actionGroupPrefix(next));
+            insertHeldActionGroup(widget, actionGroupPrefix(prev));
+            insertHeldActionGroup(widget, actionGroupPrefix(next));
+        }
+
+        return [ACTION_GROUP_PREFIX_PROP];
+    },
+};
+
+const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
 const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, info: PlaceInfo): void => {
     for (const breakpoint of info.children.slice(info.index)) {
@@ -189,8 +472,6 @@ const notebookActionWidget = (slotName: string, packType: Gtk.PackType): Element
         }),
     );
 
-const menuButtonChildren: WeakMap<Gtk.MenuButton, Gtk.Widget> = new WeakMap();
-
 /**
  * TODO: GTK 4.22 leaves a menu button's child inside the container it built for that child when another child, a
  * label or an icon name replaces it, until the container is finalized, which a JavaScript wrapper of the container
@@ -223,26 +504,6 @@ const menuButtonChild = holdingOneChild(
         },
     }),
 );
-
-type ShortcutsLibrary = {
-    name: string;
-    keyAdvice: string;
-    refuse: (error: Error) => void;
-};
-
-const GTK_SHORTCUTS: ShortcutsLibrary = {
-    name: "GTK",
-    keyAdvice: "the shortcuts window, or the outermost shortcuts element, a key that changes with its content",
-    refuse: (error) => {
-        throw error;
-    },
-};
-
-const ADW_SHORTCUTS: ShortcutsLibrary = {
-    name: "libadwaita",
-    keyAdvice: "the shortcuts dialog a key that changes with its sections and items",
-    refuse: reportUnsupportedPlacement,
-};
 
 const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
     library: ShortcutsLibrary,
@@ -277,32 +538,8 @@ const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
     );
 };
 
-const CONTENT_BUILDING_TYPES = [
-    "AdwAboutDialog",
-    "AdwAboutWindow",
-    "AdwActionRow",
-    "AdwAlertDialog",
-    "AdwButtonRow",
-    "AdwEntryRow",
-    "AdwExpanderRow",
-    "AdwPreferencesDialog",
-    "AdwPreferencesWindow",
-    "AdwShortcutsDialog",
-    "GtkAboutDialog",
-    "GtkAppChooserDialog",
-    "GtkAssistant",
-    "GtkColorChooserDialog",
-    "GtkFileChooserDialog",
-    "GtkFontChooserDialog",
-    "GtkMessageDialog",
-    "GtkPageSetupUnixDialog",
-    "GtkPrintUnixDialog",
-];
-
 const buildsOwnContent = (object: GObject.Object): boolean =>
     CONTENT_BUILDING_TYPES.some((name) => typeIsA(getInstanceType(object), typeFromName(name)));
-
-type ShowContent<P extends Gtk.Widget> = (parent: P, child: Gtk.Widget | null) => void;
 
 const reportReplacedContent = (parent: GObject.Object, child: Gtk.Widget, placement: string): void => {
     reportUnsupportedPlacement(
@@ -427,6 +664,7 @@ const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.Navig
 });
 
 const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
+
 const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogResponse): void => {
     dialog.setResponseAppearance(response.id, response.appearance ?? Adw.ResponseAppearance.DEFAULT);
     dialog.setResponseEnabled(response.id, response.isEnabled ?? true);
@@ -456,8 +694,6 @@ const sidebarItems = indexedSlot<Adw.SidebarSection, Adw.SidebarItem>(
         keepingSelectedItem(section.getSidebar(), move);
     },
 );
-
-const inactiveToggles: WeakSet<Adw.Toggle> = new WeakSet();
 
 const toggles = appending(
     slot<Adw.ToggleGroup, Adw.Toggle>("children", Adw.Toggle, {
@@ -509,8 +745,7 @@ const keepingSelectedChild = (flow: Gtk.FlowBox, child: Gtk.FlowBoxChild, move: 
 };
 
 const isWidget = childMatcher(Gtk.Widget);
-const TEXT_CHILD_ANCHOR_PROP = "textChildAnchor";
-const ACTION_GROUP_PREFIX_PROP = "prefix";
+
 const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, TabExtraDropTarget | null>(
     "extraDropTarget",
     (tabs, target) => tabs.setupExtraDropTarget(target?.actions ?? 0, target?.types ?? null),
@@ -522,37 +757,13 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     (button, useUnderline) => {
         button.setUseUnderline(useUnderline);
         const label = button.getLabel();
+
         if (label !== null) {
             applyWrite("label", () => button.setLabel(label));
         }
     },
     false,
 );
-
-const switchState: ElementBehavior<Gtk.Switch> = {
-    update: (self, { state: previous }, { state }) => {
-        if (state === previous) {
-            return ["state"];
-        }
-
-        if (previous === undefined) {
-            self.on("state-set", isApplyingWrite);
-        } else if (state === undefined) {
-            self.off("state-set", isApplyingWrite);
-        }
-
-        applyMutation(() => {
-            const active = self.getActive();
-            self.setState(state === undefined ? active : (state as boolean));
-            self.setActive(active);
-        });
-
-        return ["state"];
-    },
-};
-
-const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
-const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
 
 const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
     controller.setImContext(null);
@@ -571,6 +782,7 @@ const followClientWidget = (controller: Gtk.EventControllerKey): void => {
         im.setClientWidget(widget);
         controller.setImContext(im);
     };
+
     const handlers = [
         widget.connect("realize", setInputMethod),
         widget.connect("unrealize", () => {
@@ -626,10 +838,6 @@ const tabInsertionPosition = (view: Adw.TabView, info: PlaceInfo): number => {
     return successor instanceof Gtk.Widget ? view.getPagePosition(view.getPage(successor)) : view.getNPages();
 };
 
-const selectedReplacedPages: WeakSet<Props> = new WeakSet();
-
-type PagedContainer = Gtk.Notebook | Gtk.Assistant;
-
 const insertShownPage = (container: PagedContainer, info: PlaceInfo, insert: () => number): number => {
     const position = insert();
 
@@ -645,9 +853,6 @@ const recordShownPage = (container: PagedContainer, child: Gtk.Widget, props: Pr
         selectedReplacedPages.add(props);
     }
 };
-
-const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
-const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
 
 const warnRefusedTabClose = (view: Adw.TabView, page: Adw.TabPage): void => {
     warnDismissal(
@@ -685,6 +890,7 @@ const watchTabView = (view: Adw.TabView): void => {
 
     watchedTabViews.add(view);
     watchTabPageOrigins(view, (page) => renderedTabPages.has(page));
+
     const ownHandler = view.connect("close-page", (page) => {
         if (isApplyingWrite() || !renderedTabPages.has(page) || page.getPinned()) {
             return false;
@@ -744,14 +950,17 @@ const reorderTabPages = (view: Adw.TabView, children: readonly GObject.Object[])
     const pages = children
         .filter((child): child is Gtk.Widget => child instanceof Gtk.Widget && tabViewParent(child) === view)
         .map((child) => view.getPage(child));
+
     const ordered = [...pages.filter((page) => page.getPinned()), ...pages.filter((page) => !page.getPinned())];
     const known = new Set(pages);
+
     const positions = Array.from({ length: view.getNPages() }, (_, index) => index).filter((index) =>
         known.has(view.getNthPage(index)),
     );
 
     for (const [index, position] of positions.entries()) {
         const page = ordered[index];
+
         if (page !== undefined && view.getPagePosition(page) !== position) {
             view.reorderPage(page, position);
         }
@@ -782,8 +991,6 @@ const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
     stack.remove(child);
 };
 
-const watchedSwitchers: WeakSet<Adw.InlineViewSwitcher> = new WeakSet();
-
 const emptyDroppedTab = (tab: Adw.Toggle): void => {
     const controller = tab.getChild()?.observeControllers().getItem(0);
 
@@ -803,6 +1010,7 @@ const watchDroppedTabs = (switcher: Adw.InlineViewSwitcher): void => {
 
     watchedSwitchers.add(switcher);
     const tabs: Adw.Toggle[] = [];
+
     group.on("notify::n-toggles", () => {
         const added = group.getToggle(tabs.length);
 
@@ -816,14 +1024,6 @@ const watchDroppedTabs = (switcher: Adw.InlineViewSwitcher): void => {
             emptyDroppedTab(tab);
         }
     });
-};
-
-const switcherTabs: ElementBehavior<Adw.InlineViewSwitcher> = {
-    update: (switcher) => {
-        watchDroppedTabs(switcher);
-
-        return undefined;
-    },
 };
 
 const distanceFromCenter = (carousel: Adw.Carousel, page: Gtk.Widget): number => {
@@ -845,6 +1045,7 @@ const findShownPage = (carousel: Adw.Carousel): Gtk.Widget | undefined => {
 
 const watchScroll = (carousel: Adw.Carousel, clock: Gdk.FrameClock, onScroll: () => void): void => {
     carousel.on("notify::position", onScroll);
+
     clock.once(
         "update",
         () => {
@@ -852,6 +1053,7 @@ const watchScroll = (carousel: Adw.Carousel, clock: Gdk.FrameClock, onScroll: ()
         },
         true,
     );
+
     clock.requestPhase(Gdk.FrameClockPhase.UPDATE);
 };
 
@@ -870,13 +1072,16 @@ const keepShownPage = (carousel: Adw.Carousel): void => {
 
     const shown = findShownPage(carousel);
     let isScrolling = !Number.isInteger(carousel.getPosition());
+
     formerIndices.set(
         carousel,
         getCarouselPages(carousel).findIndex((page) => page === shown),
     );
+
     watchScroll(carousel, clock, () => {
         isScrolling = true;
     });
+
     afterLayout(carousel, () => {
         formerIndices.delete(carousel);
 
@@ -894,6 +1099,7 @@ const warnBufferChild = (): void => {
     }
 
     bufferChildDeprecation.hasWarned = true;
+
     log.warn(
         "A <GtkTextBuffer> child of a <GtkTextView> is deprecated and will be removed in GTKX 3. Pass it as the " +
             "view's buffer instead: buffer={<GtkTextBuffer />}.",
@@ -912,25 +1118,6 @@ const textViewBufferChild: ElementBehavior = holdingOneChild(
     }),
 );
 
-const textViewAnchorChildren: ElementBehavior<Gtk.TextView> = {
-    attach: (view, child, info) => {
-        const anchor = info.props[TEXT_CHILD_ANCHOR_PROP];
-
-        if (!isWidget(child) || !(anchor instanceof Gtk.TextChildAnchor)) {
-            return;
-        }
-
-        view.addChildAtAnchor(child, anchor);
-
-        return true;
-    },
-    detach: (view, child) => {
-        if (isWidget(child) && child.getParent() === view) {
-            view.remove(child);
-        }
-    },
-};
-
 const textViewOverlay = slot<Gtk.TextView, Gtk.Widget>("overlay", Gtk.Widget, {
     attach: (view, child, info) => {
         overlayLayer(view).insertChildAfter(child, info.sibling as Gtk.Widget | null);
@@ -943,11 +1130,6 @@ const textViewOverlay = slot<Gtk.TextView, Gtk.Widget>("overlay", Gtk.Widget, {
     },
 });
 
-const scrollableWidget = {
-    [Symbol.hasInstance]: (value: unknown): value is Gtk.Scrollable & Gtk.Widget =>
-        value instanceof Gtk.Scrollable && value instanceof Gtk.Widget,
-};
-
 const refuseUnscrollableChild = (clamp: GObject.Object, child: unknown): void => {
     if (child instanceof Gtk.Widget && !(child instanceof scrollableWidget)) {
         throw new Error(
@@ -956,46 +1138,6 @@ const refuseUnscrollableChild = (clamp: GObject.Object, child: unknown): void =>
         );
     }
 };
-
-const scrollableChildProp: ElementBehavior = {
-    attach: (clamp, child, info) => {
-        if (info.slot === "child") {
-            refuseUnscrollableChild(clamp, child);
-        }
-    },
-    update: (clamp, _prev, next) => {
-        refuseUnscrollableChild(clamp, next.child);
-
-        return undefined;
-    },
-};
-
-const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
-    attach: (view, child, info) => {
-        const id = getSlotId(info.slot);
-
-        if (id === null || !isWidget(child)) {
-            return;
-        }
-
-        view.setChild(id, child);
-
-        return true;
-    },
-    detach: (view, child, info) => {
-        const id = getSlotId(info.slot);
-
-        if (id === null || !isWidget(child)) {
-            return;
-        }
-
-        if (view.getChild(id) === child) {
-            view.setChild(id, new Adw.Bin());
-        }
-    },
-};
-
-const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
 
 const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
     overlayAllocators.getOrInsertComputed(overlay, () => () => {
@@ -1017,8 +1159,6 @@ const overlaySlot = (name: string) =>
         },
         reorder: insertInOrder,
     });
-
-const shownReplacedLayouts: WeakSet<Props> = new WeakSet();
 
 const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.Widget, {
     attach: (view, content, info) => {
@@ -1063,17 +1203,6 @@ const menuItemLink = (
         }
     }),
 ];
-
-type CustomChildHost = Gtk.PopoverMenu | Gtk.PopoverMenuBar | Gtk.MenuButton;
-
-type CustomChildren = {
-    ids: Map<Gtk.Widget, string>;
-    connections: [GObject.Object, SignalHandlerId][];
-    models: Set<Gio.MenuModel>;
-    isSyncing: boolean;
-};
-
-const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
 
 const customChildMenu = (host: CustomChildHost): Gtk.PopoverMenu | Gtk.PopoverMenuBar | null => {
     if (!(host instanceof Gtk.MenuButton)) {
@@ -1123,6 +1252,7 @@ const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio
     }
 
     state.models.add(model);
+
     const handlerId = model.connect(
         "items-changed",
         (position, _removed, added) => {
@@ -1134,6 +1264,7 @@ const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio
         },
         isBar,
     );
+
     state.connections.push([model, handlerId]);
     watchLinkedModels(host, state, model, { position: 0, count: model.getNItems(), isBar });
 };
@@ -1177,6 +1308,7 @@ const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void 
 const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): void => {
     const menu = customChildMenu(host);
     const model = menu?.getMenuModel() ?? null;
+
     const onReplaced = () => {
         if (customChildMenu(host) !== menu || menu?.getMenuModel() !== model) {
             syncCustomChildren(host, state);
@@ -1221,41 +1353,6 @@ const rebuildCustomChildMenu = (host: CustomChildHost, state: CustomChildren): v
     });
 };
 
-const customChildSlots: ElementBehavior<CustomChildHost> = {
-    attach: (host, child, info) => {
-        const id = customChildId(info.slot);
-
-        if (id === null || !isWidget(child)) {
-            return;
-        }
-
-        const state = customChildren.getOrInsertComputed(host, () => ({
-            ids: new Map(),
-            connections: [],
-            models: new Set(),
-            isSyncing: false,
-        }));
-        state.ids.set(child, id);
-        syncCustomChildren(host, state);
-
-        return true;
-    },
-    detach: (host, child) => {
-        const state = customChildren.get(host);
-
-        if (state === undefined || !isWidget(child)) {
-            return;
-        }
-
-        state.ids.delete(child);
-        child.unparent();
-
-        if (state.ids.size === 0) {
-            disconnectAll(state);
-        }
-    },
-};
-
 const isCustomChildHost = (object: GObject.Object | null): object is CustomChildHost =>
     object instanceof Gtk.PopoverMenu || object instanceof Gtk.PopoverMenuBar || object instanceof Gtk.MenuButton;
 
@@ -1285,8 +1382,6 @@ const layoutManagerSlot = holdingOneChild(
     }),
 );
 
-const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
-
 const presentWithLayout = (popover: Gtk.Popover): void => {
     if (presentedPopovers.has(popover)) {
         return;
@@ -1294,9 +1389,11 @@ const presentWithLayout = (popover: Gtk.Popover): void => {
 
     presentedPopovers.add(popover);
     let surface: Gdk.Surface | null = null;
+
     const present = (): void => {
         popover.present();
     };
+
     popover.on("map", () => {
         const parent = popover.getParent();
 
@@ -1305,15 +1402,12 @@ const presentWithLayout = (popover: Gtk.Popover): void => {
             surface?.on("layout", present);
         }
     });
+
     popover.on("unmap", () => {
         surface?.off("layout", present);
         surface = null;
     });
 };
-
-const openPopovers: WeakSet<Gtk.Popover> = new WeakSet();
-const waitingPopovers: WeakSet<Gtk.Popover> = new WeakSet();
-const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 
 const showOnceOnScreen = (popover: Gtk.Popover): void => {
     if (!openPopovers.has(popover) || waitingPopovers.has(popover)) {
@@ -1346,6 +1440,7 @@ const showAfterCommit = (popover: Gtk.Popover): void => {
 
 function showAfter(popover: Gtk.Popover, instance: GObject.Object, signal: string): void {
     waitingPopovers.add(popover);
+
     onceSignal(instance, signal, () => {
         waitingPopovers.delete(popover);
         showAfterCommit(popover);
@@ -1369,46 +1464,12 @@ const closePopover = (popover: Gtk.Popover, isWritten: boolean): void => {
 
     if (isWritten && !recordWhileHidden(popover, "visible", false)) {
         watchHiddenFocus(popover);
+
         applyWrite("visible", () => {
             popover.setVisible(false);
         });
     }
 };
-
-const popoverVisibility: ElementBehavior<Gtk.Popover> = {
-    update: (popover, prev, next) => {
-        const revealed = revealedVisibility(popover);
-
-        if (revealed !== undefined) {
-            if (revealed) {
-                openPopover(popover);
-            }
-        } else if (opensByDefault(popover, next) || (next.visible === true && prev.visible !== true)) {
-            openPopover(popover);
-        } else if (next.visible === false) {
-            closePopover(popover, true);
-        } else if (next.visible === undefined && prev.visible !== undefined) {
-            closePopover(popover, !future.v3ControlledRestore);
-        }
-
-        return ["visible", "defaultVisible"];
-    },
-};
-
-const glAreaRender: ElementBehavior<Gtk.GLArea> = {
-    update: (area, prev, next) => {
-        if (!Object.is(prev.onRender, next.onRender)) {
-            area.queueRender();
-        }
-
-        return undefined;
-    },
-};
-
-type OverlayChildPositioner = (area: OverlaySize, natural: OverlaySize) => OverlayChildPosition;
-
-const overlayChildPositioners: WeakMap<Gtk.Widget, OverlayChildPositioner | null> = new WeakMap();
-const positioningOverlays: WeakSet<Gtk.Overlay> = new WeakSet();
 
 const placeOverlayChild = (child: Gtk.Widget, allocation: Gdk.Rectangle): boolean => {
     const position = overlayChildPositioners.get(child) ?? null;
@@ -1435,22 +1496,6 @@ const placePositionedChildren = (overlay: Gtk.Overlay): void => {
     overlay.off("get-child-position", placeOverlayChild).on("get-child-position", placeOverlayChild);
 };
 
-const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
-    update: (overlay, prev, next) => {
-        if (!Object.is(prev.onGetChildPosition, next.onGetChildPosition)) {
-            if (positioningOverlays.has(overlay)) {
-                placePositionedChildren(overlay);
-            }
-
-            overlay.queueAllocate();
-        }
-
-        return undefined;
-    },
-};
-
-const scalesPlacingMarks: WeakSet<Gtk.Scale> = new WeakSet();
-
 const placeMarksInRange = (scale: Gtk.Scale): void => {
     if (scalesPlacingMarks.has(scale)) {
         return;
@@ -1473,11 +1518,10 @@ const placeMarksInRange = (scale: Gtk.Scale): void => {
         adjustment?.on("changed", allocateMarks);
         allocateMarks();
     };
+
     scale.on("map", followAdjustment).on("unmap", followAdjustment).on("notify::adjustment", followAdjustment);
     followAdjustment();
 };
-
-const viewsRealizedUnwrapped: WeakSet<Gtk.TextView> = new WeakSet();
 
 const realizeUnwrapped = (view: Gtk.TextView): void => {
     if (viewsRealizedUnwrapped.has(view)) {
@@ -1496,6 +1540,7 @@ const realizeUnwrapped = (view: Gtk.TextView): void => {
     const unwrapUntilMapped = (): void => {
         const wrapMode = view.getWrapMode();
         setWrapMode(Gtk.WrapMode.NONE);
+
         parent?.once("map", () => {
             setWrapMode(wrapMode);
         });
@@ -1508,21 +1553,6 @@ const realizeUnwrapped = (view: Gtk.TextView): void => {
     });
 };
 
-const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
-    update: (spin, prev, next) => {
-        if (!Object.is(prev.onOutput, next.onOutput) && spin.getRealized() && focusWithin(spin) === null) {
-            applyWrite("value", () => {
-                spin.getAdjustment().emit("value-changed");
-            });
-        }
-
-        return undefined;
-    },
-};
-
-const actionGroupWidgets: WeakMap<Gio.ActionGroup, Gtk.Widget> = new WeakMap();
-const heldActionGroups: WeakMap<Gtk.Widget, Map<Gio.ActionGroup, string>> = new WeakMap();
-
 const actionGroupPrefix = (props: Props): string => (props[ACTION_GROUP_PREFIX_PROP] as string | null) ?? "";
 
 const actionGroupsFor = (widget: Gtk.Widget): Map<Gio.ActionGroup, string> =>
@@ -1531,20 +1561,6 @@ const actionGroupsFor = (widget: Gtk.Widget): Map<Gio.ActionGroup, string> =>
 const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
     const holding = [...actionGroupsFor(widget)].findLast(([, held]) => held === prefix);
     widget.insertActionGroup(prefix, holding?.[0] ?? null);
-};
-
-const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
-    update: (group, prev, next) => {
-        const widget = actionGroupWidgets.get(group);
-
-        if (widget !== undefined && actionGroupPrefix(prev) !== actionGroupPrefix(next)) {
-            actionGroupsFor(widget).set(group, actionGroupPrefix(next));
-            insertHeldActionGroup(widget, actionGroupPrefix(prev));
-            insertHeldActionGroup(widget, actionGroupPrefix(next));
-        }
-
-        return [ACTION_GROUP_PREFIX_PROP];
-    },
 };
 
 const findPosition = (model: Gio.ListModel, item: GObject.Object): number =>
@@ -2477,6 +2493,7 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
     advice: string,
 ): ElementBehavior<P> => {
     const rendered: WeakMap<P, Props> = new WeakMap();
+
     const check = (object: P): string | null =>
         rendered.get(object)?.[prop] === true && !isOpen(object) && object.getParent() !== null
             ? `${describeElement(object, {})} was dismissed by the user while the app still passes ${prop}={true}. ${advice}`

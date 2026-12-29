@@ -30,6 +30,7 @@ const implementationFile = (target: string): string | undefined => {
 
 const hasExportedFiles = (storeDir: string): boolean => {
     const manifest = readJsonFile(join(storeDir, "package.json")) as StoreManifest | undefined;
+
     const files = Object.values(manifest?.exports ?? {})
         .flatMap(targetFiles)
         .flatMap((target) => [target, implementationFile(target) ?? target]);

@@ -27,6 +27,7 @@ function warnEstimatedSize(size: CellSize): void {
     }
 
     deprecation.hasWarned = true;
+
     log.warn(
         "estimatedItemHeight and estimatedItemWidth are deprecated and will be removed in GTKX 3. Remove them; a " +
             "cell that needs a minimum size can render a widget with heightRequest or widthRequest.",
@@ -62,6 +63,7 @@ function useSizedCells<C extends { store: { records: ReadonlyMap<SizedHost, unkn
     { width, height, isFocusable }: SizedCellsOptions,
 ): C {
     const latest = useLatestRef<SizedCellsOptions>({ width, height, isFocusable });
+
     const [cells] = useState(() =>
         create({
             setup: (host) => {

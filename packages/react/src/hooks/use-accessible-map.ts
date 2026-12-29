@@ -24,6 +24,7 @@ const applyMappedAccessible = (): void => {
 const useAccessibleMap = (props: Props): Ref<GObject.Object> | undefined => {
     const latestProps = useLatestRef(props);
     const isActive = hasAccessibleProps(props);
+
     const attach = useCallback(
         (object: GObject.Object | null) => {
             if (!(object instanceof Gtk.Widget)) {
@@ -31,6 +32,7 @@ const useAccessibleMap = (props: Props): Ref<GObject.Object> | undefined => {
             }
 
             const target: AccessibleMapTarget = { object, props: latestProps };
+
             const onMapped = (): undefined => {
                 pendingMap.add(target);
                 setTimeout(applyMappedAccessible, 0);

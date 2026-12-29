@@ -28,6 +28,7 @@ const ownNotificationsName = (): Promise<{ outcome: "acquired" | "lost"; release
 
 const readServerName = async (): Promise<string> => {
     const connection = await Gio.busGet(Gio.BusType.SESSION);
+
     const reply = await connection.call(
         NOTIFICATIONS_NAME,
         "/org/freedesktop/Notifications",
@@ -38,6 +39,7 @@ const readServerName = async (): Promise<string> => {
         Gio.DBusCallFlags.NONE,
         -1,
     );
+
     const [name] = reply.deepUnpack<"(ssss)">();
 
     return name;
@@ -101,7 +103,6 @@ describe("notifications", () => {
     it("lets a notification daemon replace the test service and takes the name back when the daemon leaves", async () => {
         const daemon = await ownNotificationsName();
         daemon.release();
-
         expect(daemon.outcome).toBe("acquired");
         expect(await readServerName()).toBe("GTKX Test Notifications");
     });
@@ -109,7 +110,6 @@ describe("notifications", () => {
     it("finds the notification an app sends", async () => {
         await notifyMention();
         const notification = await findNotification({ title: "Mention in #random" });
-
         expect(notification.title).toBe("Mention in #random");
         expect(notification.body).toBe("@you can you look at this?");
         expect(notification.buttons).toEqual(["Mark as read"]);
@@ -119,7 +119,6 @@ describe("notifications", () => {
         await notifyMention();
         const notification = await findNotification({ title: /Mention/ });
         await notification.activate();
-
         expect(screen.getByText("Opened #random")).toBeVisible();
         expect(await queryNotification()).toBeNull();
     });
@@ -127,14 +126,12 @@ describe("notifications", () => {
     it("runs a button's action when that button is activated", async () => {
         await notifyMention();
         await (await findNotification()).activate("Mark as read");
-
         expect(screen.getByText("Read")).toBeVisible();
     });
 
     it("closes a dismissed notification without running an action", async () => {
         await notifyMention();
         await (await findNotification()).dismiss();
-
         expect(screen.getByText("Unread")).toBeVisible();
         expect(await queryNotification()).toBeNull();
     });
@@ -142,13 +139,11 @@ describe("notifications", () => {
     it("rejects activating a button the notification does not have", async () => {
         await notifyMention();
         const notification = await findNotification();
-
         await expect(notification.activate("Archive")).rejects.toThrow();
     });
 
     it("rejects when no notification matches", async () => {
         await notifyMention();
-
         await expect(findNotification({ title: "Mention in #general" })).rejects.toThrow();
     });
 
@@ -156,14 +151,12 @@ describe("notifications", () => {
         await notifyMention();
         await findNotification();
         await cleanup();
-
         expect(await queryNotification()).toBeNull();
     });
 
     it("queries the notification an app has just sent", async () => {
         await notifyMention();
         const notification = await queryNotification({ title: "Mention in #random" });
-
         expect(notification?.body).toBe("@you can you look at this?");
         await notification?.activate("Mark as read");
         expect(screen.getByText("Read")).toBeVisible();
@@ -171,7 +164,6 @@ describe("notifications", () => {
 
     it("queries no notification when the app never sent a matching one", async () => {
         await notifyMention();
-
         expect(await queryNotification({ title: "Mention in #general" })).toBeNull();
     });
 
@@ -179,14 +171,12 @@ describe("notifications", () => {
         await notifyMention();
         await findNotification({ title: "Mention in #random" });
         await clickButton("Withdraw");
-
         expect(await queryNotification({ title: "Mention in #random" })).toBeNull();
     });
 
     it("rejects a query that several notifications match", async () => {
         await notifyMention();
         await clickButton("Remind");
-
         await expect(queryNotification({ title: "Mention in #random" })).rejects.toThrow();
     });
 });

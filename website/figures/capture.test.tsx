@@ -1,3 +1,4 @@
+import type { ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
@@ -22,71 +23,80 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ReactElement, ReactNode } from "react";
 import { afterAll, describe, expect, it } from "vitest";
 import { NoteButton } from "./guide/actions-context-menu.js";
 import { MainMenu } from "./guide/actions-main-menu.js";
 import { Shortcuts } from "./guide/actions-shortcuts.js";
 import { Toolbar } from "./guide/actions-toolbar.js";
+import { Circle } from "./guide/cairo-circle.js";
 import { EmployeeTable } from "./guide/components-column-view.js";
+import { SourceTypePicker } from "./guide/components-drop-down.js";
 import { Tasks as EmptyTasks } from "./guide/components-empty-list.js";
+import { NameGrid } from "./guide/components-grid.js";
 import { ReadingList } from "./guide/components-large-list.js";
+import { Sidebar } from "./guide/components-list-box.js";
 import { Playlist } from "./guide/components-list-hooks.js";
+import { TaskList } from "./guide/components-list-view.js";
+import { AppMenu } from "./guide/components-menu-widget.js";
 import { FolderList } from "./guide/components-native-items.js";
 import { DocumentList } from "./guide/components-row-menu-button.js";
 import { CityTable } from "./guide/components-sort-model.js";
-import { SourceTypePicker } from "./guide/components-drop-down.js";
-import { AppMenu } from "./guide/components-menu-widget.js";
-import { Circle } from "./guide/cairo-circle.js";
-import { NameGrid } from "./guide/components-grid.js";
-import { InvitePanel } from "./guide/jsx-elements-layout.js";
-import { ShoppingList } from "./guide/jsx-elements-text-tags.js";
-import { ColorArea } from "./guide/opengl-color-area.js";
+import { Editor } from "./guide/components-stack.js";
+import { Documents as TabDocuments } from "./guide/components-tabs.js";
+import { Notifications } from "./guide/components-toasts.js";
 import { AccentOverride } from "./guide/css-accent.js";
 import { DueLabel } from "./guide/css-overdue.js";
 import { VolumeSlider } from "./guide/css-slider.js";
 import { PreferencesForm } from "./guide/forms-preferences.js";
-import { Greeting } from "./guide/internationalization-greeting.js";
 import { App as StarterApp } from "./guide/getting-started-app.js";
-import { Sidebar } from "./guide/components-list-box.js";
-import { TaskList } from "./guide/components-list-view.js";
-import { Editor } from "./guide/components-stack.js";
-import { Documents as TabDocuments } from "./guide/components-tabs.js";
-import { Notifications } from "./guide/components-toasts.js";
-import { MainWindow } from "./guide/native-state-breakpoint.js";
-import { SystemAppearance } from "./guide/native-state-system-appearance.js";
+import { Greeting } from "./guide/internationalization-greeting.js";
+import { InvitePanel } from "./guide/jsx-elements-layout.js";
+import { ShoppingList } from "./guide/jsx-elements-text-tags.js";
 import { RenameDialog } from "./guide/modals-rename-dialog.js";
 import { MemberAvatar } from "./guide/modals-tooltip.js";
 import { EditorWindow } from "./guide/modals-unsaved-changes.js";
+import { MainWindow } from "./guide/native-state-breakpoint.js";
+import { SystemAppearance } from "./guide/native-state-system-appearance.js";
 import { App as DrawerApp } from "./guide/navigation-drawer.js";
 import { Cards } from "./guide/navigation-modal.js";
 import { Mail as SplitMail } from "./guide/navigation-split-view.js";
 import { Notes } from "./guide/navigation-stack.js";
-import * as buttonStories from "./guide/storybook/button.stories.js";
 import { Documents as TabViewDocuments } from "./guide/navigation-tab-view.js";
+import { Mail as TabMail } from "./guide/navigation-tabs.js";
+import { ColorArea } from "./guide/opengl-color-area.js";
+import * as buttonStories from "./guide/storybook/button.stories.js";
+import { App as ActionsMenusShortcuts } from "./tutorial/actions-menus-shortcuts/src/app.js";
+import { App as AdaptiveLayout } from "./tutorial/an-adaptive-layout/src/app.js";
+import { App as Internationalization } from "./tutorial/internationalization/src/app.js";
+import { restoreMessages, translateMessages } from "./tutorial/locale.js";
+import { App as NoteLinks } from "./tutorial/note-links/src/app.js";
 import { seedNotes, taggedNotes } from "./tutorial/notes.js";
+import { App as Packaging } from "./tutorial/packaging/src/app.js";
+import { App as PreferencesAndTheming } from "./tutorial/preferences-and-theming/src/app.js";
+import { App as SavingAndWatching } from "./tutorial/saving-and-watching/src/app.js";
+import { App as SearchInAWorker } from "./tutorial/search-in-a-worker/src/app.js";
+import * as previewStories from "./tutorial/storybook/src/preview/markdown-preview.stories.js";
+import { App as TagsAndFrontMatter } from "./tutorial/tags-and-front-matter/src/app.js";
+import { App as MarkdownPreview } from "./tutorial/the-markdown-preview/src/app.js";
 import { App as NoteEditor } from "./tutorial/the-note-editor/src/app.js";
 import { App as NotesFolder } from "./tutorial/the-notes-folder/src/app.js";
-import { App as SavingAndWatching } from "./tutorial/saving-and-watching/src/app.js";
-import { App as MarkdownPreview } from "./tutorial/the-markdown-preview/src/app.js";
-import { App as AdaptiveLayout } from "./tutorial/an-adaptive-layout/src/app.js";
-import { App as ActionsMenusShortcuts } from "./tutorial/actions-menus-shortcuts/src/app.js";
-import { App as SearchInAWorker } from "./tutorial/search-in-a-worker/src/app.js";
-import { App as TagsAndFrontMatter } from "./tutorial/tags-and-front-matter/src/app.js";
-import { App as TrashAndToasts } from "./tutorial/trash-and-toasts/src/app.js";
-import { App as PreferencesAndTheming } from "./tutorial/preferences-and-theming/src/app.js";
-import { App as NoteLinks } from "./tutorial/note-links/src/app.js";
-import { App as Internationalization } from "./tutorial/internationalization/src/app.js";
-import { App as Packaging } from "./tutorial/packaging/src/app.js";
-import { restoreMessages, translateMessages } from "./tutorial/locale.js";
-import * as previewStories from "./tutorial/storybook/src/preview/markdown-preview.stories.js";
 import { defaultFolder } from "./tutorial/the-notes-folder/src/notes/files.js";
+import { App as TrashAndToasts } from "./tutorial/trash-and-toasts/src/app.js";
 import { App as FirstWindow } from "./tutorial/your-first-window/src/app.js";
-import { Mail as TabMail } from "./guide/navigation-tabs.js";
+
+type Box = { x: number; y: number; width: number; height: number };
+type Regions = Record<string, Box>;
+type Measurement = { width: number; height: number; regions: Regions };
+
+type FigureOptions = {
+    before?: () => void | Promise<void>;
+    prepare?: () => Promise<void>;
+    regions?: () => Regions;
+    after?: () => void;
+};
 
 const storyCatalog = new StoryCatalog();
 const guideStoryCatalog = new StoryCatalog();
-
 const outputDir = fileURLToPath(new URL("../public/figures/", import.meta.url));
 const regionsFile = fileURLToPath(new URL("../.vitepress/theme/landing/hero-regions.json", import.meta.url));
 
@@ -94,6 +104,10 @@ const schemes = [
     ["light", Adw.ColorScheme.FORCE_LIGHT],
     ["dark", Adw.ColorScheme.FORCE_DARK],
 ] as const;
+
+const WAIT_TIMEOUT_MS = 10_000;
+const LINE_PADDING = 6;
+const measurements = new Map<string, Measurement>();
 
 function SampleWindow({
     title,
@@ -199,17 +213,6 @@ function ActionsWindow({
     );
 }
 
-type Box = { x: number; y: number; width: number; height: number };
-type Regions = Record<string, Box>;
-type Measurement = { width: number; height: number; regions: Regions };
-
-type FigureOptions = {
-    before?: () => void | Promise<void>;
-    prepare?: () => Promise<void>;
-    regions?: () => Regions;
-    after?: () => void;
-};
-
 const appWindow = (): Adw.ApplicationWindow => {
     const window = Gtk.Window.listToplevels().find((widget) => widget instanceof Adw.ApplicationWindow);
 
@@ -220,23 +223,23 @@ const appWindow = (): Adw.ApplicationWindow => {
     return window;
 };
 
-const WAIT_TIMEOUT_MS = 10_000;
-
-configure({ asyncUtilTimeout: WAIT_TIMEOUT_MS });
-
 const settled = (widget: Gtk.Widget, isReady: () => boolean): Promise<void> =>
     new Promise((resolve, reject) => {
         let readyFrames = 0;
         let tickId = 0;
+
         const timeout = setTimeout(() => {
             widget.removeTickCallback(tickId);
             reject(new Error(`The window did not settle within ${String(WAIT_TIMEOUT_MS)} ms`));
         }, WAIT_TIMEOUT_MS);
+
         tickId = widget.addTickCallback(() => {
             readyFrames = isReady() ? readyFrames + 1 : 0;
+
             if (readyFrames < 2) {
                 return GLib.SOURCE_CONTINUE;
             }
+
             clearTimeout(timeout);
             resolve();
 
@@ -255,6 +258,7 @@ const settledScreen = async (): Promise<void> => {
     const windows = Gtk.Window.listToplevels()
         .filter((widget) => widget instanceof Gtk.Window)
         .filter((window) => window.getMapped());
+
     const isActive = (): boolean => windows.some((window) => window.isActive());
     await Promise.all(windows.map((window) => settled(window, isActive)));
 };
@@ -298,8 +302,6 @@ const closest = <T extends Gtk.Widget>(widget: Gtk.Widget, type: abstract new (.
     throw new TypeError(`The widget has no ${type.name} ancestor`);
 };
 
-const LINE_PADDING = 6;
-
 const linesBox = (view: Gtk.TextView, lineCount: number): Box => {
     const buffer = view.getBuffer();
     const origin = getBounds(view);
@@ -328,10 +330,9 @@ const linesBox = (view: Gtk.TextView, lineCount: number): Box => {
     };
 };
 
-const projectFolder = join(homedir(), "Project");
-
 function seedProject() {
     mkdirSync(projectFolder, { recursive: true });
+
     for (const name of ["todo.md", "notes.md", "budget.ods", "photo.png"]) {
         writeFileSync(join(projectFolder, name), "");
     }
@@ -355,6 +356,32 @@ function resetSystemScheme() {
     Gio.Settings.new("org.gnome.desktop.interface").reset("color-scheme");
 }
 
+const recordMeasurement = (name: string, regions: Regions): void => {
+    const window = appWindow();
+    const measured = { width: window.getWidth(), height: window.getHeight(), regions };
+    const previous = measurements.get(name);
+
+    if (previous !== undefined && JSON.stringify(previous) !== JSON.stringify(measured)) {
+        throw new Error(`${name} measures differently in the light and dark styles`);
+    }
+
+    measurements.set(name, measured);
+};
+
+const storedMeasurements = (): object => {
+    if (!existsSync(regionsFile)) {
+        return {};
+    }
+
+    const stored: unknown = JSON.parse(readFileSync(regionsFile, "utf8"));
+
+    return typeof stored === "object" && stored !== null ? stored : {};
+};
+
+configure({ asyncUtilTimeout: WAIT_TIMEOUT_MS });
+
+const projectFolder = join(homedir(), "Project");
+
 const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
     ["tutorial-your-first-window", <FirstWindow />],
     [
@@ -376,6 +403,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
+
                 await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" });
             },
         },
@@ -389,6 +417,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
+
                 await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" });
                 writeFileSync(join(defaultFolder(), "Groceries.md"), "# Groceries\n\nOat milk, lemons, basil.\n");
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Groceries" });
@@ -404,6 +433,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
+
                 await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Preview" }));
                 const preview = within(await screen.findByRole(Gtk.AccessibleRole.DOCUMENT, { name: "Preview" }));
                 await preview.findByRole(Gtk.AccessibleRole.HEADING, { name: "Milestones" });
@@ -417,9 +447,11 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
             before: () => seedNotes(defaultFolder()),
             prepare: async () => {
                 await resizeAppWindow(360, 480);
+
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
+
                 await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Back" });
                 await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" });
             },
@@ -449,9 +481,11 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                     await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "Search Notes" }),
                     "kickoff",
                 );
+
                 await waitFor(() => {
                     expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Recipes" })).toBeNull();
                 });
+
                 expect(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM)).toHaveLength(2);
             },
         },
@@ -466,14 +500,18 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                     await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "All Notes" }),
                     1,
                 );
+
                 await waitFor(() => {
                     expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Trip to Lisbon" })).toBeNull();
                 });
+
                 expect(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM)).toHaveLength(2);
                 await userEvent.click(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Book club" }));
+
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Preview (Ctrl+Shift+P)" }),
                 );
+
                 const preview = within(await screen.findByRole(Gtk.AccessibleRole.DOCUMENT, { name: "Preview" }));
                 await preview.findByText("#reading");
             },
@@ -489,6 +527,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Note Menu" }));
                 await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Move to Trash" }));
                 await screen.findByText("“Recipes” moved to Trash");
+
                 await waitFor(() => {
                     expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Recipes" })).toBeNull();
                 });
@@ -533,6 +572,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 const editor = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" });
                 await userEvent.type(editor, "[[");
                 await within(editor).findByText("Trip to Lisbon");
+
                 await waitFor(() => {
                     expect(readFileSync(join(defaultFolder(), "Book club.md"), "utf8")).toContain("[[");
                 });
@@ -558,6 +598,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                         },
                     ]),
                 );
+
                 await resizeAppWindow(880, 540);
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Formatting" });
             },
@@ -573,6 +614,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                     "fr",
                     "fr_FR.UTF-8",
                 );
+
                 seedNotesWithSettings();
             },
             prepare: async () => {
@@ -608,6 +650,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
+
                 const preview = within(await screen.findByRole(Gtk.AccessibleRole.DOCUMENT, { name: "Preview" }));
                 await preview.findByRole(Gtk.AccessibleRole.HEADING, { name: "Milestones" });
             },
@@ -635,11 +678,13 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Website relaunch" }),
                 );
+
                 await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text" });
             },
             regions: () => {
                 const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Note text", as: Gtk.TextView });
                 const [start, end] = view.getBuffer().getBounds();
+
                 const heading = view
                     .getBuffer()
                     .getText(start, end, false)
@@ -665,6 +710,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
         {
             prepare: async () => {
                 await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
+
                 await waitFor(() => {
                     expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Display name" })).toBeInvalid();
                 });
@@ -739,6 +785,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                         },
                     ]),
                 );
+
                 await resizeAppWindow(880, 540);
                 await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Disabled" });
                 await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
@@ -856,6 +903,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                 await userEvent.click(
                     await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Actions for Itinerary" }),
                 );
+
                 await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Delete" });
             },
         },
@@ -1011,6 +1059,7 @@ const figures: [name: string, element: ReactNode, options?: FigureOptions][] = [
                     screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Shopping" }),
                     "[MouseRight]",
                 );
+
                 await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Delete" });
             },
         },
@@ -1094,30 +1143,6 @@ const captures = figures.flatMap(([name, element, options]) =>
     schemes.map(([scheme, colorScheme]) => ({ name, file: `${name}-${scheme}.png`, element, options, colorScheme })),
 );
 
-const measurements = new Map<string, Measurement>();
-
-const recordMeasurement = (name: string, regions: Regions): void => {
-    const window = appWindow();
-    const measured = { width: window.getWidth(), height: window.getHeight(), regions };
-    const previous = measurements.get(name);
-
-    if (previous !== undefined && JSON.stringify(previous) !== JSON.stringify(measured)) {
-        throw new Error(`${name} measures differently in the light and dark styles`);
-    }
-
-    measurements.set(name, measured);
-};
-
-const storedMeasurements = (): object => {
-    if (!existsSync(regionsFile)) {
-        return {};
-    }
-
-    const stored: unknown = JSON.parse(readFileSync(regionsFile, "utf8"));
-
-    return typeof stored === "object" && stored !== null ? stored : {};
-};
-
 describe("documentation figures", () => {
     afterAll(() => {
         if (measurements.size > 0) {
@@ -1128,6 +1153,7 @@ describe("documentation figures", () => {
 
     it.each(captures)("captures $file", async ({ name, file, element, options, colorScheme }) => {
         Adw.StyleManager.getDefault().setColorScheme(colorScheme);
+
         try {
             await options?.before?.();
             await render(element, { container: rootElement });

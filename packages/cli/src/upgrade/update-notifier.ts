@@ -3,10 +3,10 @@ import { closeSync, constants, fstatSync, mkdirSync, openSync, writeSync } from 
 import { join } from "node:path";
 import { gt } from "semver";
 import { hasTTY, isCI } from "std-env";
+import packageManifest from "../../package.json" with { type: "json" };
 import { stateRoot } from "../internal/state-root.js";
 import { detectInstaller, readGtkxReleases, resolveTargetVersion } from "./package-manager.js";
 import { findWorkspace } from "./workspace.js";
-import packageManifest from "../../package.json" with { type: "json" };
 
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CHECK_STAMP = "update-check";

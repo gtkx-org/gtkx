@@ -117,19 +117,19 @@ type MixinRegistrationOptions = {
 
 type InterfaceMerge = { typeRef: string; members: string[] };
 
-const SIGNAL_MEMBER_NAMES = ["connect", "disconnect", "emit", "off", "on", "once"];
-
-const overrideNames = (ref: ImplementedRef): string[] => [
-    ...ref.signalMembers,
-    ...ref.precedentMethods.map(methodExportName),
-];
-
 type ExtendsClauseOptions = {
     context: ModuleContext;
     parentExpression: string | undefined;
     klass: GirClass;
     callables: Callables;
 };
+
+const SIGNAL_MEMBER_NAMES = ["connect", "disconnect", "emit", "off", "on", "once"];
+
+const overrideNames = (ref: ImplementedRef): string[] => [
+    ...ref.signalMembers,
+    ...ref.precedentMethods.map(methodExportName),
+];
 
 const generateClass = (context: ModuleContext, klass: GirClass): void => {
     if (!isEmittableEntity(klass)) {
@@ -172,11 +172,13 @@ const declareClass = (context: ModuleContext, options: ClassDeclarationOptions):
     const localName = privateName(className);
     const heritageBase = klass.isInstanceless ? "" : ` extends ${context.qualify("GObject", "TypeInstance")}`;
     const identity = nativeIdentityMember(context, klass.name);
+
     context.module.appendDeclaration({
         name: localName,
         code: `interface ${localName}${heritageBase} {\n    ${identity}\n}`,
         isLocal: true,
     });
+
     appendInstallMixins(context, localName, implemented);
     appendClassRegistrations(context, klass, localName);
     const signalRegistration = renderSignalRegistration(context, klass, localName);
@@ -266,11 +268,11 @@ const renderClassMembers = (
     const scope = instanceScope(className, callables);
     const shadowedNames = instanceMethodCollisions(context, klass, callables.methods);
     appendInstanceMethods({ context, methods: callables.methods, scope, members, claimedNames, shadowedNames });
-
     members.push(...renderVfuncMembers({ context, klass, mode: "implementation" }));
     const inheritedPropertyTypes = collectInheritedPropertyTypes(context, klass);
     const inheritedNames = ancestorClassMethodNames(context, klass);
     const owner = { name: privateName(className), methodByName: scope.methodByName, claimedNames, shadowedNames };
+
     for (const property of klass.properties) {
         const inheritedTypes = inheritedPropertyTypes.get(toCamelIdentifier(property.name));
 
@@ -323,6 +325,7 @@ const appendInstanceMethods = (options: AppendInstanceMethodsOptions): void => {
         const render = shadowedNames.has(methodExportName(callable))
             ? renderShadowingClassInstanceMember
             : renderClassInstanceMember;
+
         const block = render(context, callable, scope);
 
         if (block === undefined) {
@@ -343,7 +346,6 @@ const appendMixinRegistration = (options: MixinRegistrationOptions): void => {
     }
 
     context.addRuntimeInternalImport(runtimeName);
-
     const overrideArg = overrides.length === 0 ? "" : `, [${overrides.map((name) => JSON.stringify(name)).join(", ")}]`;
     context.collectRegistration(`${runtimeName}(${targetName}, [${refs.join(", ")}]${overrideArg});`);
 };
@@ -359,6 +361,7 @@ const appendInstallMixins = (context: ModuleContext, targetName: string, impleme
         refs: registered.map((ref) => ref.typeRef),
         overrides: [...new Set(registered.flatMap(overrideNames))],
     });
+
     appendMixinRegistration({
         context,
         targetName,
@@ -423,10 +426,13 @@ const appendClassStructDeclaration = (
 ): void => {
     const record = registeredClassStruct(context.library, ownAncestor(context, klass));
     const parent = getParentRef(klass);
+
     const hasInheritedStruct = ancestorChain(context.library, klass, context.namespace.name)
         .drop(1)
         .some((ancestor) => registeredClassStruct(context.library, ancestor) !== undefined);
+
     const own = record === undefined ? [] : [sanitizeTypeIdentifier(record.name)];
+
     const inherited =
         parent === undefined || !hasInheritedStruct
             ? []
@@ -455,6 +461,7 @@ const appendUnfillableSlotDeclaration = (context: ModuleContext, klass: GirClass
     }
 
     context.addRuntimeInternalImport("unfillableSlots");
+
     context.declare({
         name: className,
         code: `export interface ${className} {\n    [unfillableSlots]?: ${own.map(sourceStringLiteral).join(" | ") || "never"};\n}`,
@@ -510,6 +517,7 @@ const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: Implemente
     }
 
     const scope = instanceScope(ref.interfaceKlass.name, ref.interfaceKlass);
+
     const members = ref.precedentMethods
         .filter((method) => mergeOmissions.includes(methodExportName(method)))
         .map((method) => renderShadowingInstanceMethodSignature(context, method, scope))
@@ -542,6 +550,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
     const classSignalMembers = SIGNAL_MEMBER_NAMES.filter((member) =>
         hasNaturalClassChainMember(context, klass, member),
     );
+
     const conflicts = [...new Set([...interfaceConflicts(conflictOptions, options.claimed), ...classSignalMembers])];
     const precedentMethods = precedentInterfaceMethods(conflictOptions, options.claimed);
     claimInterfaceMembers(conflictOptions, options.claimed);
@@ -655,6 +664,7 @@ const renderExtendsClause = (options: ExtendsClauseOptions): string => {
 
     const className = sanitizeTypeIdentifier(klass.name);
     const baseName = privateName(`${className}$Base`);
+
     const staticBaseType =
         `${context.addRuntimeTypeImport("StaticBase")}<` + `typeof ${parentExpression}, ${omittedKeys(staticNames)}>`;
 

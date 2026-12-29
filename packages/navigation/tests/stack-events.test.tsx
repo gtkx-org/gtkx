@@ -120,6 +120,7 @@ describe("stack - events", () => {
 
     it.each(["Back", "Escape"])("opens the screen a usePreventRemove callback navigates to on %s", async (way) => {
         const ref = createNavigationContainerRef<RootParams>();
+
         await renderStack({
             container: { ref },
             callbacks: {
@@ -128,12 +129,15 @@ describe("stack - events", () => {
                 },
             },
         });
+
         await clickButton("Go to compose");
         await screen.findByText("Compose Content");
+
         const criticals = await collectCriticals(async () => {
             await (way === "Back" ? clickButton("Back") : pressKeys("Compose Content", "{Escape}"));
             await screen.findByText("Settings Content");
         });
+
         expect(criticals).toEqual([]);
         await clickButton("Back");
         await screen.findByText("Compose Content");

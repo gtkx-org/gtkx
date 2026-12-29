@@ -1,10 +1,5 @@
 import type { ElementConfigOptions, ModuleExport } from "./config.ts";
 
-const forTypes = (types: string[], config: ElementConfigOptions): Record<string, ElementConfigOptions> =>
-    Object.fromEntries(types.map((type) => [type, config]));
-
-const internal = (name: string): ModuleExport => ({ module: "@gtkx/react/internal", export: name });
-
 const SINGLE_CHILD_TYPES: string[] = [
     "AdwBin",
     "AdwClamp",
@@ -37,9 +32,6 @@ const SINGLE_CHILD_TYPES: string[] = [
 ];
 
 const CONTENT_SETTER_TYPES: string[] = ["AdwBottomSheet", "AdwOverlaySplitView"];
-
-const SINGLE_CHILD_CONFIG: ElementConfigOptions = { props: internal("ChildrenProps"), omittedProps: ["child"] };
-const CONTENT_SETTER_CONFIG: ElementConfigOptions = { props: internal("ChildrenProps"), omittedProps: ["content"] };
 
 /** `GMenuItem` props written as the GtkBuilder menu attribute of the same name, keyed by prop. */
 const MENU_ITEM_ATTRIBUTES = {
@@ -466,6 +458,13 @@ const FLAGGED_PROVIDED_OBJECTS: Record<string, string> = {
     WebKitXRPermissionRequest: PERMISSION_REQUEST,
 };
 
+const forTypes = (types: string[], config: ElementConfigOptions): Record<string, ElementConfigOptions> =>
+    Object.fromEntries(types.map((type) => [type, config]));
+
+const internal = (name: string): ModuleExport => ({ module: "@gtkx/react/internal", export: name });
+
+const SINGLE_CHILD_CONFIG: ElementConfigOptions = { props: internal("ChildrenProps"), omittedProps: ["child"] };
+const CONTENT_SETTER_CONFIG: ElementConfigOptions = { props: internal("ChildrenProps"), omittedProps: ["content"] };
 /** The built-in props types that take the element's own type as their type argument, for callbacks that receive it. */
 const SELF_TYPED_PROPS: ModuleExport[] = [internal("GtkDrawingAreaProps"), internal("GtkScaleProps")];
 
@@ -875,7 +874,5 @@ export {
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 };
-
 export { CONTROLLED_PROPS, defaultPropName, mergeControlledProps, type ControlledProp } from "./controlled-props.ts";
-
 export type { ElementConfigOptions, ElementPropsExport, ModuleExport } from "./config.ts";

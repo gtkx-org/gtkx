@@ -40,6 +40,7 @@ function computeFixedTransform(duration: number, label: Gtk.Label, fixed: Gtk.Fi
     centerPoint.init(containerWidth / 2, containerHeight / 2);
     const offsetPoint = new Graphene.Point();
     offsetPoint.init(-labelWidth / 2, -labelHeight / 2);
+
     return Gsk.Transform.new().translate(centerPoint).rotate(angle).scale(scale, scale).translate(offsetPoint);
 }
 

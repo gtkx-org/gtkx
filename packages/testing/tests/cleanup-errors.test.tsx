@@ -20,6 +20,7 @@ const CleanupProbe = ({ label, onCleanup }: CleanupProbeProps): ReactNode => {
 describe("render cleanup errors", () => {
     it("destroys its harness when effect cleanup throws and keeps unmount idempotent", async () => {
         let cleanupCalls = 0;
+
         const rendered = await render(
             <CleanupProbe
                 label="Owned"
@@ -41,6 +42,7 @@ describe("render cleanup errors", () => {
 
     it("cleans later roots after an effect throws and supports a fresh render", async () => {
         const cleaned: string[] = [];
+
         const first = await render(
             <CleanupProbe
                 label="First"
@@ -50,6 +52,7 @@ describe("render cleanup errors", () => {
                 }}
             />,
         );
+
         const second = await render(
             <CleanupProbe
                 label="Second"
@@ -76,6 +79,7 @@ describe("render cleanup errors", () => {
         await withHostWindow(async (host, content) => {
             host.present();
             let cleanupCalls = 0;
+
             const rendered = await render(
                 <CleanupProbe
                     label="Supplied"

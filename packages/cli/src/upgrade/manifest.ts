@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
+type Manifest = z.infer<typeof ManifestSchema>;
+type DependencyField = "dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies";
+
 const DependencyMapSchema = z.record(z.string(), z.string());
 
 const ManifestSchema = z.looseObject({
@@ -13,13 +16,9 @@ const ManifestSchema = z.looseObject({
     peerDependencies: DependencyMapSchema.optional(),
 });
 
-type Manifest = z.infer<typeof ManifestSchema>;
-type DependencyField = "dependencies" | "devDependencies" | "optionalDependencies" | "peerDependencies";
-
 const MANIFEST_FILE = "package.json";
 
 const manifestPath = (directory: string): string => join(directory, MANIFEST_FILE);
-
 const parseManifest = (value: unknown): Manifest => ManifestSchema.parse(value);
 
 const readManifest = (directory: string): Manifest =>

@@ -16,41 +16,11 @@ import {
 const seen: number[] = [];
 const received: object[] = [];
 
-const see = (...values: number[]): void => {
-    seen.push(...values);
-};
-const receive = <T extends object>(value: T): T => {
-    received.push(value);
-    return value;
-};
-const readValues = (values: Value[]) => values.map((value) => receive(value).getValue());
-const readFields = (fields: Field[]) => fields.map((field) => receive(field).value);
-const sumEntries = (entries: Iterable<[string, string]>) =>
-    [...entries].reduce((sum, [key, value]) => sum + Number(key) + Number(value), 0);
 const labels = new Map([
     ["1", "1"],
     ["2", "2"],
     ["3", "3"],
 ]);
-const collectCriticals = async (run: () => Promise<void>): Promise<string[]> => {
-    const criticals: string[] = [];
-    const handler = GLib.logSetHandler("GLib", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
-        criticals.push(message);
-    });
-
-    try {
-        await run();
-    } finally {
-        GLib.logRemoveHandler("GLib", handler);
-    }
-
-    return criticals;
-};
-const sendTo = <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => {
-    const sender = receive(Shapes.Sender.new());
-    sender.connect(signal, handler);
-    return sender;
-};
 
 const Receiver = registerClass(
     class extends GObject.Object {
@@ -152,11 +122,13 @@ const Receiver = registerClass(
 
         vfuncReplaceCounted(counted: Value) {
             see(receive(counted).getValue());
+
             return receive(Shapes.Counted.new(counted.getValue() + 1));
         }
 
         vfuncReplaceStrv(strv: string[]) {
             see(...strv.map(Number));
+
             return strv.map((label) => String(Number(label) * 10));
         }
 
@@ -168,11 +140,51 @@ const Receiver = registerClass(
 
         vfuncFillPlainFull(plain: Field) {
             receive(plain);
+
             return receive(new Shapes.Plain({ value: 84 }));
         }
     },
     { typeName: "GtkxShapesJsReceiver", implements: [Shapes.Receiver] },
 );
+
+const see = (...values: number[]): void => {
+    seen.push(...values);
+};
+
+const receive = <T extends object>(value: T): T => {
+    received.push(value);
+
+    return value;
+};
+
+const readValues = (values: Value[]) => values.map((value) => receive(value).getValue());
+const readFields = (fields: Field[]) => fields.map((field) => receive(field).value);
+
+const sumEntries = (entries: Iterable<[string, string]>) =>
+    [...entries].reduce((sum, [key, value]) => sum + Number(key) + Number(value), 0);
+
+const collectCriticals = async (run: () => Promise<void>): Promise<string[]> => {
+    const criticals: string[] = [];
+
+    const handler = GLib.logSetHandler("GLib", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
+        criticals.push(message);
+    });
+
+    try {
+        await run();
+    } finally {
+        GLib.logRemoveHandler("GLib", handler);
+    }
+
+    return criticals;
+};
+
+const sendTo = <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => {
+    const sender = receive(Shapes.Sender.new());
+    sender.connect(signal, handler);
+
+    return sender;
+};
 
 test.each([
     { cell: "boxed-refcounted none", hand: Shapes.handCountedNone, read: [51], result: 51 },
@@ -203,6 +215,7 @@ test.each([
         await expectFixtureReleased(() => {
             expect(hand(receive(new Receiver()))).toBe(result);
             expect(seen.splice(0)).toEqual(read);
+
             return received.splice(0);
         });
     },
@@ -278,6 +291,7 @@ test.each([
         await expectFixtureReleased(() => {
             expect(hand()).toBe(result);
             expect(seen.splice(0)).toEqual(read);
+
             return received.splice(0);
         });
     },
@@ -330,6 +344,7 @@ test.each([
         await expectFixtureReleased(() => {
             expect(hand()).toBe(result);
             expect(seen.splice(0)).toEqual(read);
+
             return received.splice(0);
         });
     },
@@ -383,6 +398,7 @@ test.each([
         await expectFixtureReleased(() => {
             expect(hand()).toBe(result);
             expect(seen.splice(0)).toEqual(read);
+
             return received.splice(0);
         });
     },
@@ -409,6 +425,7 @@ test.each([
         await expectFixtureReleased(() => {
             expect(hand()).toEqual([value, true]);
             expect(seen.splice(0)).toEqual([value]);
+
             return received.splice(0);
         });
     },
@@ -435,6 +452,7 @@ test.each([
         await expectFixtureReleased(() => {
             expect(hand()).toEqual([value, false]);
             expect(seen.splice(0)).toEqual([value]);
+
             return received.splice(0);
         });
     },
@@ -442,10 +460,12 @@ test.each([
 
 test("property.get ghashtable<string,string> full: every read returns the table and no read logs a critical", async () => {
     const holder = Shapes.Holder.new();
+
     const criticals = await collectCriticals(async () => {
         for (let read = 0; read < 5; read++) {
             expect(holder.labels).toEqual(labels);
         }
+
         await drainGC();
     });
 
@@ -454,10 +474,12 @@ test("property.get ghashtable<string,string> full: every read returns the table 
 
 test("property.get ghashtable<string,string> full by name: GObject.getProperty returns the table and logs no critical", async () => {
     const holder = Shapes.Holder.new();
+
     const criticals = await collectCriticals(async () => {
         for (let read = 0; read < 5; read++) {
             expect(GObject.getProperty(holder, "labels")).toEqual(labels);
         }
+
         await drainGC();
     });
 
@@ -483,6 +505,7 @@ test.each([
             const holder = receive(Shapes.Holder.new());
             const read = () => holder[property]?.map((value) => receive(value).getValue());
             const readByName = () => GObject.getProperty(holder, property)?.map((value) => receive(value).getValue());
+
             expect([read(), readByName()]).toEqual([
                 [1, 2, 3],
                 [1, 2, 3],
@@ -492,9 +515,9 @@ test.each([
             expect(read()).toEqual([4, 5]);
             GObject.setProperty(holder, property, [create(6)]);
             expect(readByName()).toEqual([6]);
-
             holder[property] = null;
             expect([holder[property], GObject.getProperty(holder, property)]).toEqual([null, null]);
+
             return received.splice(0);
         });
     },
@@ -502,10 +525,12 @@ test.each([
 
 test("property.get and property.set gptrarray<string> none: reads copy the strings and C keeps the strings written", () => {
     const holder = Shapes.Holder.new();
+
     expect([holder.names, GObject.getProperty(holder, "names")]).toEqual([
         ["1", "2", "3"],
         ["1", "2", "3"],
     ]);
+
     holder.names = ["4", "5"];
     expect(holder.names).toEqual(["4", "5"]);
     GObject.setProperty(holder, "names", ["6"]);
@@ -516,10 +541,9 @@ test("an object its library never initialized is kept, since its finalizer may r
     const Subclass = registerClass(class extends Shapes.Holder {}, {
         typeName: `GtkxUninitializedHolder${String(process.pid)}`,
     });
+
     const abandoned = new WeakRef(new Subclass());
-
     await drainGC();
-
     expect(abandoned.deref()?.init(null)).toBe(true);
     await expectReleased(() => [abandoned.deref()].filter((holder) => holder !== undefined));
 });

@@ -3,6 +3,8 @@ import { AdwHeaderBar, AdwToolbarView, AdwWindow } from "@gtkx/jsx/adw";
 import { GtkBox } from "@gtkx/jsx/gtk";
 import { CounterCard } from "./counter-card.js";
 
+type Story = StoryObj<typeof meta>;
+
 const meta = {
     title: "Windows/Progress",
     parameters: { gtkx: { preview: "window" } },
@@ -16,8 +18,6 @@ const meta = {
         </AdwWindow>
     ),
 } satisfies Meta;
-
-type Story = StoryObj<typeof meta>;
 
 const Default = {} satisfies Story;
 

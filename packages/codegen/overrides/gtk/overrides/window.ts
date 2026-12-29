@@ -9,7 +9,6 @@ import { Window } from "../gtk.js";
 
 const methods: { setDefaultWidget: Window["setDefaultWidget"] } = Window.prototype;
 const { setDefaultWidget } = methods;
-
 const clearNativeDefault = resolveFunction("libgtk-4.so.1", "gtk_window_set_default_widget");
 
 function retainCurrentDefault(window: Window): void {
@@ -32,6 +31,7 @@ function completeDefaultWidgetProperty(this: Window, propertyName: string): void
 function initializeWindow(this: Window): void {
     retainCurrentDefault(this);
     const receiver = new WeakRef(this);
+
     this.on("notify::default-widget", () => {
         const window = receiver.deref();
 
@@ -48,6 +48,7 @@ Window.prototype.setDefaultWidget = function (widget): void {
     setDefaultWidget.call(this, widget);
     retainCurrentDefault(this);
 };
+
 Object.defineProperties(Window.prototype, {
     [propertyWriteComplete]: { value: completeDefaultWidgetProperty },
     [initializeWrapper]: { value: initializeWindow },

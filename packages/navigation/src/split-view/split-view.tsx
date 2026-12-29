@@ -76,6 +76,7 @@ const useCollapseBreakpoint = (
     collapseCondition: string | undefined,
 ): ReactElement | null => {
     const [breakpoint, setBreakpoint] = useState<Adw.Breakpoint | null>(null);
+
     const condition = useMemo(
         () => (collapseCondition === undefined ? null : Adw.BreakpointCondition.parse(collapseCondition)),
         [collapseCondition],
@@ -159,6 +160,7 @@ const SidebarPage = ({ descriptor }: { descriptor: SplitViewDescriptor }): React
 const SplitView = (props: SplitViewProps): ReactNode => {
     const { view, isCollapsed, state, navigation, descriptors, describe, contentPlaceholder, collapseCondition } =
         props;
+
     const { sidebarPosition = "start", minSidebarWidth, maxSidebarWidth } = props;
     const onShowContentChanged = useContentSync(view, navigation);
     const collapseBreakpoint = useCollapseBreakpoint(view, collapseCondition);

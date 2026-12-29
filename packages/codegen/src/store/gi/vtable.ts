@@ -3,7 +3,6 @@ import type { GirClass, GirVirtualMethod } from "../../gir/class.js";
 import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
-import { type GirParameter, isCallerAllocatedOut } from "../../gir/parameter.js";
 import type { GirRecord } from "../../gir/record.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
@@ -55,6 +54,7 @@ import {
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../../gir/ancestry.js";
 import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
 import { HIDDEN_VTABLE_SLOTS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
+import { type GirParameter, isCallerAllocatedOut } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBraced } from "../../writer/emit.js";
 import { promiseDoc } from "../../writer/promise-doc.js";
@@ -330,6 +330,7 @@ const collectVtableSlots = (
 
         if (entry !== undefined) {
             claimedNames.add(entry.key);
+
             entries.push({
                 ...entry,
                 field,
@@ -654,6 +655,7 @@ const vfuncCallables = (context: ModuleContext, namespaceName: string, klass: Gi
 
     for (const slot of callableVfuncSlots(context, namespaceName, klass)) {
         const parameters = slot.callback.parameters.slice(slot.hasInstanceArg ? 1 : 0);
+
         members.set(slot.key, {
             callable: { ...callbackAsFunction(slot.callback), parameters },
             returnType: vfuncSlotSignature(context, slot).returnType,
@@ -888,7 +890,6 @@ const renderVfuncMember = (options: VfuncMemberOptions): string => {
     }
 
     const inputs = vfuncInputParameters(context, slot).map(parameterIdentifier);
-
     const call = `callVfunc(${ownerRef}, ${sourceStringLiteral(slot.key)}, this, [${inputs.join(", ")}])`;
     const body = returnType === "void" ? `${call};` : `return ${call} as ${returnType};`;
 
@@ -952,6 +953,7 @@ const requiredArgIndices = (context: ModuleContext, slot: VtableSlot, parameters
 
 const renderAsyncPair = (context: ModuleContext, vtable: Vtable, slot: VtableSlot, pair: AsyncPair): string => {
     const inputs = slotInputParameters(context, slot);
+
     const positions = [
         ["callbackIndex", pair.readyCallback],
         ["cancellableIndex", pair.cancellable],
@@ -997,7 +999,6 @@ const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: Vtabl
     }
 
     lines.push(`argDescriptors: [${argDescriptors}],`, `returnDescriptor: ${returnDescriptor},`);
-
     const requiredArgs = requiredArgIndices(context, slot, plan.parameters);
 
     if (requiredArgs.length > 0) {

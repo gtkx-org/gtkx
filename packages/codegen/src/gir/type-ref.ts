@@ -92,6 +92,7 @@ function arrayTypeRefFromNode(arrayNode: RawNode, context: ParseContext): TypeId
 
     const elementNode = getChild(arrayNode, "type");
     const arrayCType = attr(arrayNode, "c:type");
+
     const isCharacterArray =
         attr(elementNode, "name") === "utf8" && /^(?:const\s+)?(?:gchar|char)\s*\*$/u.test(arrayCType ?? "");
 

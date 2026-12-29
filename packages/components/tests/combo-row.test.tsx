@@ -1,8 +1,8 @@
 import type { ComboRowProps } from "@gtkx/components";
 import type * as Adw from "@gtkx/gi/adw";
+import { ComboRow } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
-import { ComboRow } from "@gtkx/components";
 import { GtkLabel, GtkListBox } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type Ref } from "react";
@@ -83,6 +83,7 @@ describe("render - ComboRow", () => {
             expect(screen.getAllByText("By date")).toHaveLength(2);
             expect(screen.getAllByText("By size")).toHaveLength(1);
         });
+
         for (const label of screen.getAllByText(/^By /)) {
             expect(label).toHaveObjectProperty("ellipsize", Pango.EllipsizeMode.END);
             expect(label).toHaveObjectProperty("maxWidthChars", 20);
@@ -130,6 +131,7 @@ describe("render - ComboRow", () => {
 
     it("shows the itemText of a structured value as its subtitle with useSubtitle", async () => {
         const ref = createRef<Adw.ComboRow>();
+
         const draw = (label: string): ReactNode => (
             <GtkListBox>
                 <ComboRow
@@ -141,6 +143,7 @@ describe("render - ComboRow", () => {
                 />
             </GtkListBox>
         );
+
         const { rerender } = await render(draw("By date"));
         expect(ref.current).toHaveObjectProperty("subtitle", "By date");
         await rerender(draw("By creation date"));
@@ -180,9 +183,11 @@ describe("ComboRow controlled selection", () => {
     it("restores selectedId after the user selects another item", async () => {
         const ref = createRef<Adw.ComboRow>();
         const selectionChanges: (string | null)[] = [];
+
         const onSelectionChanged = (id: string | null): void => {
             selectionChanges.push(id);
         };
+
         await render(
             <ComboShell comboRef={ref} items={items} selectedId="title" onSelectionChanged={onSelectionChanged} />,
         );

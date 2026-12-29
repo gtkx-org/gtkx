@@ -21,18 +21,22 @@ test("native objects", async ({ bench }) => {
         "create a widget",
         repeat(() => void new Gtk.Label()),
     ).run();
+
     await bench(
         "create a boxed value",
         repeat(() => void new Graphene.Point()),
     ).run();
+
     await bench(
         "create a boxed value with fields",
         repeat(() => void new Gdk.RGBA({ red: 1, green: 0.5, blue: 0, alpha: 1 })),
     ).run();
+
     await bench(
         "create a render node",
         repeat(() => void Gsk.ColorNode.new(color, bounds)),
     ).run();
+
     await bench(
         "return a render node",
         repeat((index) => void container.getChild(index % 10)),

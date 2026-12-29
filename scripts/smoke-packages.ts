@@ -76,6 +76,7 @@ check hello-world
 ];
 
 using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-packages-"));
+
 const packages = execFileSync(
     resolveExecutable("tar"),
     ["-c", "-C", deployHelloWorld(directory.path, "deb,rpm,appimage"), "."],
@@ -85,9 +86,11 @@ const packages = execFileSync(
 const startsOn = ({ name, image, script }: Distribution): Promise<boolean> => {
     const container = `${basename(directory.path)}-${name}`;
     const run = ["run", "--rm", "--interactive", "--name", container, image];
+
     const child = spawn(resolveExecutable("docker"), [...run, "bash", "-euo", "pipefail", "-c", FUNCTIONS + script], {
         stdio: ["pipe", "inherit", "inherit"],
     });
+
     child.stdin.end(packages);
 
     return new Promise((resolve) => {

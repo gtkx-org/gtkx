@@ -64,6 +64,7 @@ describe("custom filter and sorter functions", () => {
     it("lets every item through in model order once the functions are removed", async () => {
         const model = createRef<Gtk.SortListModel>();
         const { rerender } = await render(sortedWords(model, false, true));
+
         await rerender(
             atRoot(
                 <GtkSortListModel
@@ -73,11 +74,13 @@ describe("custom filter and sorter functions", () => {
                 />,
             ),
         );
+
         expect(getStrings(model.current)).toEqual(["delta", "alpha", ".hidden", "charlie", "bravo"]);
     });
 
     it("never lists an item that neither the removed filter nor the one in its place lets through", async () => {
         const model = createRef<Gtk.FilterListModel>();
+
         const filtered = (key: string) =>
             atRoot(
                 <GtkFilterListModel
@@ -86,13 +89,15 @@ describe("custom filter and sorter functions", () => {
                     filter={<GtkCustomFilter key={key} filterFunc={(item) => !text(item).startsWith(".")} />}
                 />,
             );
+
         const { rerender } = await render(filtered("first"));
         const listed: string[][] = [];
+
         model.current?.on("items-changed", () => {
             listed.push(getStrings(model.current));
         });
-        await rerender(filtered("second"));
 
+        await rerender(filtered("second"));
         expect(listed.flat()).not.toContain(".hidden");
         expect(getStrings(model.current)).toEqual(["delta", "alpha", "charlie", "bravo"]);
     });
@@ -103,6 +108,7 @@ describe("filters and sorters composed from children", () => {
 
     it("filters by any of several string filters", async () => {
         const model = { current: null as Gtk.FilterListModel | null };
+
         await render(
             atRoot(
                 <GtkFilterListModel
@@ -119,11 +125,13 @@ describe("filters and sorters composed from children", () => {
                 />,
             ),
         );
+
         expect(model.current?.getNItems()).toBe(2);
     });
 
     it("filters by every child filter as their props and the children change", async () => {
         const model = createRef<Gtk.FilterListModel>();
+
         const filtered = (searches: string[]) =>
             atRoot(
                 <GtkFilterListModel
@@ -138,6 +146,7 @@ describe("filters and sorters composed from children", () => {
                     }
                 />,
             );
+
         const { rerender } = await render(filtered(["a", "t"]));
         expect(getStrings(model.current)).toEqual(["basalt", "cobalt"]);
         await rerender(filtered(["a", "m"]));
@@ -152,6 +161,7 @@ describe("filters and sorters composed from children", () => {
         const multi = createRef<Gtk.MultiSorter>();
         const byLength = createRef<Gtk.CustomSorter>();
         const byTextDescending = createRef<Gtk.CustomSorter>();
+
         const sorters = {
             length: (
                 <GtkCustomSorter key="length" ref={byLength} sortFunc={(a, b) => text(a).length - text(b).length} />
@@ -164,9 +174,12 @@ describe("filters and sorters composed from children", () => {
                 />
             ),
         };
+
         const refs = { length: byLength, descending: byTextDescending };
+
         const sorterOrder = () =>
             getItems(multi.current).map((item) => Object.entries(refs).find(([, ref]) => ref.current === item)?.[0]);
+
         const sorted = (order: (keyof typeof sorters)[]) =>
             atRoot(
                 <GtkSortListModel
@@ -175,6 +188,7 @@ describe("filters and sorters composed from children", () => {
                     sorter={<GtkMultiSorter ref={multi}>{order.map((name) => sorters[name])}</GtkMultiSorter>}
                 />,
             );
+
         const { rerender } = await render(sorted(["descending"]));
         expect(getStrings(model.current)).toEqual(["e", "dd", "ccc", "bb", "a"]);
         await rerender(sorted(["length", "descending"]));
@@ -212,6 +226,7 @@ describe("a list store composed from children", () => {
 
     it("gives a file dialog filters built from file filter elements", async () => {
         const dialog = createRef<Gtk.FileDialog>();
+
         await render(
             atRoot(
                 <GtkFileDialog
@@ -225,6 +240,7 @@ describe("a list store composed from children", () => {
                 />,
             ),
         );
+
         expect(fileFilterNames(dialog.current?.getFilters() ?? null)).toEqual(["Images", "All Files"]);
     });
 });

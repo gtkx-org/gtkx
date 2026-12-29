@@ -127,9 +127,11 @@ describe("a handler that keeps setting state", () => {
         await render(<Exporter />);
         await clickExport();
         await render(<Breaker />);
+
         await expect(userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Break" }))).rejects.toBe(
             failure,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Stop" }));
         await expect(screen.findByText("Idle")).resolves.toBeDefined();
     });
@@ -167,6 +169,7 @@ describe("state set between two input events", () => {
                 <GtkEntry
                     onChanged={(entry) => {
                         const text = entry.getText();
+
                         schedule(() => {
                             setName(text);
                         });
@@ -193,6 +196,7 @@ describe("state set between two input events", () => {
 
             const increment = (): true => {
                 seen.push(count);
+
                 schedule(() => {
                     setCount(count + 1);
                 });
@@ -260,6 +264,7 @@ describe("overlapping calls", () => {
                     <GtkEntry />
                 </GtkBox>,
             );
+
             const keys = userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX), "{Shift}".repeat(5));
             await delay(1);
             const query = waitFor(() => screen.getByText("Absent"), { timeout: 500 }).catch(() => null);
@@ -274,19 +279,23 @@ describe("overlapping calls", () => {
 
     it("keep committing the updates of the app after two of them ran at once", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
         await render(
             <GtkBox>
                 <Clock />
                 <GtkEntry />
             </GtkBox>,
         );
+
         const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { as: Gtk.Entry });
         await Promise.all([userEvent.keyboard(entry, "aaa"), userEvent.keyboard(entry, "bbb")]);
         expect(entry.getText()).toHaveLength(6);
         const ticks = readClock();
+
         await waitFor(() => {
             expect(readClock()).toBeGreaterThan(ticks);
         });
+
         expect(consoleError).not.toHaveBeenCalled();
     });
 });
@@ -294,9 +303,11 @@ describe("overlapping calls", () => {
 describe("an act call that is not awaited", () => {
     it("shows React's warning", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
         const pending = act(async () => {
             await setImmediate();
         });
+
         await setImmediate();
         expect(consoleError).toHaveBeenCalled();
         await pending;

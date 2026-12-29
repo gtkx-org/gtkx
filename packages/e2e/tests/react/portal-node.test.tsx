@@ -64,13 +64,11 @@ describe("OutPortal", () => {
         const { rerender } = await render(<Split isSplit={false} onStart={onStart} onEnd={onEnd} />);
         const first = await screen.findByName("first");
         await userEvent.click(first);
-
         await rerender(<Split isSplit onStart={onStart} onEnd={onEnd} />);
         expect(await screen.findByName("first")).toBe(first);
         expect(paneOf(first)).toBe("start");
         expect(paneOf(await screen.findByName("second"))).toBe("end");
         await userEvent.click(first);
-
         await rerender(<Split isSplit={false} onStart={onStart} onEnd={onEnd} />);
         expect(first.getAncestor(Gtk.Box)).toHaveObjectProperty("name", "single");
         expect(first).toHaveObjectProperty("label", "first 2");
@@ -85,6 +83,7 @@ describe("OutPortal", () => {
                     <Split isSplit={isSplit} />
                 </StrictMode>
             );
+
             const { rerender, unmount } = await render(ui(false));
 
             for (const isSplit of [true, false, true]) {
@@ -117,10 +116,10 @@ describe("OutPortal", () => {
                 </>
             );
         };
+
         const { rerender } = await render(<Panes isSwapped={false} />);
         const [a, b] = [await screen.findByName("a"), await screen.findByName("b")];
         expect([paneOf(a), paneOf(b)]).toEqual(["start", "end"]);
-
         await rerender(<Panes isSwapped />);
         expect([paneOf(a), paneOf(b)]).toEqual(["end", "start"]);
     });
@@ -143,14 +142,13 @@ describe("OutPortal", () => {
                 </>
             );
         };
+
         const { rerender } = await render(<Windows isDetached={false} />);
         const notes = await screen.findByName("notes");
         expect(notes.getRoot()).toHaveObjectProperty("title", "Main");
         await userEvent.type(notes, "kept");
-
         await rerender(<Windows isDetached />);
         expect(notes.getRoot()).toHaveObjectProperty("title", "Detached");
-
         await rerender(<Windows isDetached={false} />);
         expect(notes.getRoot()).toHaveObjectProperty("title", "Main");
         expect(notes).toHaveObjectProperty("text", "kept");
@@ -175,6 +173,7 @@ describe("OutPortal", () => {
                 </>
             );
         };
+
         const { rerender } = await render(<Pages page="library" />);
         const player = await screen.findByName("player");
 
@@ -201,11 +200,11 @@ describe("OutPortal", () => {
                 </>
             );
         };
+
         const criticals = await collectCriticals(async () => {
             const { rerender } = await render(<Places hasSecond={false} />);
             const shared = await screen.findByName("shared");
             expect(paneOf(shared)).toBe("start");
-
             await rerender(<Places hasSecond />);
             expect(paneOf(shared)).toBe("end");
         });
@@ -219,6 +218,7 @@ describe("OutPortal", () => {
 
             return <GtkGLArea ref={area} onRealize={() => onRealize(area.current !== null)} />;
         };
+
         const Stage = ({ isShown, onRealize }: { isShown: boolean; onRealize: (isReferenced: boolean) => void }) => {
             const node = usePortalNode();
 
@@ -233,10 +233,10 @@ describe("OutPortal", () => {
                 </GtkBox>
             );
         };
+
         const onRealize = vi.fn<(isReferenced: boolean) => void>();
         const { rerender } = await render(<Stage isShown={false} onRealize={onRealize} />);
         await rerender(<Stage isShown onRealize={onRealize} />);
-
         expect(onRealize.mock.calls).toEqual([[true]]);
     });
 });
@@ -244,6 +244,7 @@ describe("OutPortal", () => {
 describe("InPortal", () => {
     it("keeps its children mounted while no OutPortal shows them", async () => {
         const onEnd = vi.fn<(name: string) => void>();
+
         const Hideable = ({ isShown }: { isShown: boolean }) => {
             const node = usePortalNode();
 
@@ -256,14 +257,13 @@ describe("InPortal", () => {
                 </>
             );
         };
+
         const { rerender } = await render(<Hideable isShown />);
         const session = await screen.findByName("session");
         await userEvent.click(session);
-
         await rerender(<Hideable isShown={false} />);
         expect(session.getRoot()).toBeNull();
         expect(onEnd).not.toHaveBeenCalled();
-
         await rerender(<Hideable isShown />);
         expect(await screen.findByName("session")).toBe(session);
         expect(session).toHaveObjectProperty("label", "session 1");
@@ -272,6 +272,7 @@ describe("InPortal", () => {
     it("gives its children the contexts around it", async () => {
         const Theme = createContext("none");
         const Themed = () => <GtkLabel name="themed" label={use(Theme)} />;
+
         const App = () => {
             const node = usePortalNode();
 
@@ -288,8 +289,8 @@ describe("InPortal", () => {
                 </>
             );
         };
-        await render(<App />);
 
+        await render(<App />);
         expect(await screen.findByName("themed")).toHaveObjectProperty("label", "inner");
     });
 });

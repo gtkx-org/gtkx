@@ -1,6 +1,6 @@
 import type { MagicString } from "magic-string";
-import { readFileSync, writeFileSync } from "node:fs";
 import type { EcmaScriptModule } from "oxc-parser";
+import { readFileSync, writeFileSync } from "node:fs";
 import { workerEnvPath } from "./worker-files.js";
 
 type WorkerEnv = Record<string, unknown>;

@@ -44,7 +44,6 @@ describe("flow box selection", () => {
         async (selectionMode) => {
             const { boxRef, update } = await renderProbe({ selectedIndex: 1, selectionMode });
             expect(getSelectedIndices(boxRef.current)).toEqual([1]);
-
             await update({ selectedIndex: 2, selectionMode });
             expect(getSelectedIndices(boxRef.current)).toEqual([2]);
         },
@@ -64,7 +63,6 @@ describe("flow box selection", () => {
         const { boxRef, update } = await renderProbe({ selectedIndex: 1 });
         await update({ selectedIndex: 3 });
         expect(getSelectedIndices(boxRef.current)).toEqual([1]);
-
         await update({ selectedIndex: 3, names: [...NAMES, "Four"] });
         expect(getSelectedIndices(boxRef.current)).toEqual([3]);
     });
@@ -89,6 +87,7 @@ describe("flow box selection", () => {
 
     it("keeps the child the user clicks when the handler renders it", async () => {
         const boxRef = createRef<Gtk.FlowBox>();
+
         const Picker = () => {
             const [index, setIndex] = useState(0);
 
@@ -102,6 +101,7 @@ describe("flow box selection", () => {
                 />
             );
         };
+
         await render(<Picker />);
         await userEvent.click(screen.getByText("Three"));
         expect(getSelectedIndices(boxRef.current)).toEqual([2]);
@@ -126,9 +126,11 @@ describe("flow box selection", () => {
 
     it("puts the selection back when the app changes it through the widget", async () => {
         const { boxRef } = await renderProbe({ selectedIndex: 1 });
+
         await act(() => {
             boxRef.current?.unselectAll();
         });
+
         expect(getSelectedIndices(boxRef.current)).toEqual([1]);
     });
 });

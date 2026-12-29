@@ -14,7 +14,6 @@ function renderHook<Result>(
     callback: () => Result,
     options?: RenderHookOptions<undefined>,
 ): Promise<RenderHookResult<Result, undefined>>;
-
 /**
  * Renders a test component that calls the given hook with props, exposing its
  * latest return value along with rerender and unmount controls.
@@ -27,7 +26,6 @@ function renderHook<Result, Props>(
     callback: (props: Props) => Result,
     options: RenderHookOptions<Props>,
 ): Promise<RenderHookResult<Result, Props>>;
-
 async function renderHook<Result, Props>(
     callback: (props: Props) => Result,
     options?: RenderHookOptions<Props>,

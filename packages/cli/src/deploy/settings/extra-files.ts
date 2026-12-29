@@ -66,6 +66,7 @@ const resolveExtraFiles = (root: string, glitter: GlitterRelease[], extraFiles: 
     const files = Object.entries(extraFiles).flatMap(([destination, entry]) =>
         expandExtraFile(root, resolveExtraFile(destination, entry)),
     );
+
     const copies = glitterCopies(
         glitter,
         files.map((file) => file.destination),

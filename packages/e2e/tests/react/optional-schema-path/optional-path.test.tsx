@@ -41,6 +41,7 @@ const BoundSwitchSetting = <P extends string>({ schema: switchSchema, settingKey
 describe("TypedSettingsSchema under future.v3OptionalSchemaPath", () => {
     it("matches a relocatable schema's import, which uses the nearest provider", async () => {
         const settingsRef = createRef<Gio.Settings>();
+
         await render(
             <SettingsProvider schema={profile.at(PATH)} ref={settingsRef}>
                 <GtkBox>
@@ -51,7 +52,6 @@ describe("TypedSettingsSchema under future.v3OptionalSchemaPath", () => {
         );
 
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Read" }));
-
         expect(settingsRef.current?.getBoolean("muted")).toBe(true);
         expect(screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Bound" })).toBeChecked();
     });
@@ -59,7 +59,6 @@ describe("TypedSettingsSchema under future.v3OptionalSchemaPath", () => {
     it("rejects a relocatable schema's key of another type", () => {
         // @ts-expect-error "title" holds a string
         const usage = () => <SwitchSetting schema={profile} settingKey="title" />;
-
         expectTypeOf(usage).toBeFunction();
     });
 
@@ -80,9 +79,11 @@ describe("TypedSettingsSchema under future.v3OptionalSchemaPath", () => {
     it("serves a component and a function that ask for the path", async () => {
         type LocatedSchema<P extends string> = BooleanSchema<P> & Pick<SettingsSchema, "path">;
         const backend = Gio.memorySettingsBackendNew();
+
         const toggle = <P extends string>(located: LocatedSchema<P>, key: P): void => {
             writeSetting(located, key, !readSetting(located, key, backend), backend);
         };
+
         const ProvidedSwitch = <P extends string>({
             located,
             settingKey,
@@ -97,7 +98,6 @@ describe("TypedSettingsSchema under future.v3OptionalSchemaPath", () => {
 
         toggle(profile.at(PATH), "muted");
         await render(<ProvidedSwitch located={profile.at(PATH)} settingKey="muted" />);
-
         expect(screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Read" })).toBeChecked();
     });
 });

@@ -1,8 +1,8 @@
 import type { Library } from "./library.js";
-import { getCallables, type GirNamespace } from "./namespace.js";
 import type { GirParameter } from "./parameter.js";
 import type { TypeId } from "./type-id.js";
 import type { GirType } from "./type.js";
+import { getCallables, type GirNamespace } from "./namespace.js";
 
 const UNTYPED_POINTER_CTYPE = /^(?:const\s+)?(?:g(?:const)?pointer|void\s*\*)$/u;
 

@@ -1,14 +1,14 @@
 import type { SignalHandler } from "@gtkx/runtime";
 import * as Adw from "@gtkx/gi/adw";
+import type { Props } from "../reconciler/registry.js";
+import type { NamedComponent } from "./named-component.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import { useProperty } from "../hooks/use-property.js";
 import { useSignal } from "../hooks/use-signal.js";
-import type { Props } from "../reconciler/registry.js";
 import { isApplyingWrite } from "../reconciler/signals.js";
 import { closeSubpage, isClosedSubpage, openSubpage } from "../reconciler/subpages.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
-import type { NamedComponent } from "./named-component.js";
 
 const useOpenSubpage = (): ((page: Adw.NavigationPage) => void) => openSubpage;
 

@@ -144,6 +144,7 @@ const resolveProject = (
 
 const startReferenceWorker = (): ReferenceWorker => {
     const thread = new Worker(new URL("./reference-worker.js", import.meta.url));
+
     const rpc = createBirpc<ReferenceFunctions>(
         {},
         {

@@ -1,7 +1,3 @@
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
@@ -100,6 +96,10 @@ import {
 import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass, typeFromName } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRef, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
@@ -257,10 +257,12 @@ const pageContainers: { name: string; wrap: (child: ReactNode) => ReactNode }[] 
 ];
 
 const builtinContainers = containers.filter(({ name }) => name !== "GtkAspectFrame");
+
 const untyped = (props: Record<string, unknown>): Record<string, unknown> => props;
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -287,6 +289,7 @@ describe("default child adapters", () => {
         const content = createRef<Gtk.Label>();
         const fallback = createRef<Gtk.Label>();
         const { promise, resolve } = Promise.withResolvers<void>();
+
         const Content = ({ isLoading }: { isLoading: boolean }) => {
             if (isLoading) {
                 use(promise);
@@ -294,12 +297,14 @@ describe("default child adapters", () => {
 
             return <GtkLabel ref={content}>Content</GtkLabel>;
         };
+
         const view = (isLoading: boolean) =>
             wrap(
                 <Suspense fallback={<GtkLabel ref={fallback}>Loading</GtkLabel>}>
                     <Content isLoading={isLoading} />
                 </Suspense>,
             );
+
         const { rerender } = await render(view(false));
         const label = content.current;
         const stderr = observeStderr();
@@ -315,8 +320,10 @@ describe("default child adapters", () => {
 
     it.each(containers)("unparents replaced $name content while JavaScript holds its parent", async ({ wrap }) => {
         const first = createRef<Gtk.Label>();
+
         const view = (isFirst: boolean) =>
             wrap(isFirst ? <GtkLabel key="first" ref={first} /> : <GtkLabel key="second" />);
+
         const { rerender } = await render(view(true));
         const label = first.current;
         const parent = label?.getParent();
@@ -327,9 +334,11 @@ describe("default child adapters", () => {
 
     it("unparents removed menu button content that its label replaced while JavaScript holds its parent", async () => {
         const content = createRef<Gtk.Label>();
+
         const view = (label: string | undefined, hasContent: boolean) => (
             <GtkMenuButton label={label}>{hasContent && <GtkLabel ref={content} />}</GtkMenuButton>
         );
+
         const { rerender } = await render(view(undefined, true));
         const label = content.current;
         const parent = label?.getParent();
@@ -345,6 +354,7 @@ describe("default child adapters", () => {
             const content = createRef<Gtk.Label>();
             const fallback = createRef<Gtk.Label>();
             const { promise, resolve } = Promise.withResolvers<void>();
+
             const Content = ({ isLoading }: { isLoading: boolean }) => {
                 if (isLoading) {
                     use(promise);
@@ -352,20 +362,24 @@ describe("default child adapters", () => {
 
                 return <GtkLabel ref={content}>Content</GtkLabel>;
             };
+
             const view = (isLoading: boolean) =>
                 wrap(
                     <Suspense fallback={<GtkLabel ref={fallback}>Loading</GtkLabel>}>
                         <Content isLoading={isLoading} />
                     </Suspense>,
                 );
+
             const { rerender } = await render(view(false));
             const label = content.current;
             const parent = label?.getParent();
+
             const criticals = await collectCriticals(async () => {
                 await rerender(view(true));
                 resolve();
                 await waitFor(() => expect(fallback.current).toBeNull());
             });
+
             expect(parent).toBeInstanceOf(Gtk.Widget);
             expect(criticals).toEqual([]);
         },
@@ -373,6 +387,7 @@ describe("default child adapters", () => {
 
     it.each(builtinContainers)("warns when $name holds two visible children", async ({ wrap }) => {
         const stderr = observeStderr();
+
         await render(
             wrap(
                 <>
@@ -381,25 +396,31 @@ describe("default child adapters", () => {
                 </>,
             ),
         );
+
         expect(stderr).toHaveBeenCalled();
     });
 
     it("warns about two visible children in a content or property slot, but not about hidden ones", async () => {
         const stderr = observeStderr();
+
         await render(
             <AdwToolbarView>
                 <GtkSearchEntry visible={false} />
                 <GtkLabel>Content</GtkLabel>
             </AdwToolbarView>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
+
         await render(
             <AdwToolbarView>
                 <GtkSearchEntry />
                 <GtkLabel>Content</GtkLabel>
             </AdwToolbarView>,
         );
+
         expect(stderr).toHaveBeenCalledTimes(1);
+
         await render(
             <AdwHeaderBar
                 titleWidget={
@@ -410,18 +431,22 @@ describe("default child adapters", () => {
                 }
             />,
         );
+
         expect(stderr).toHaveBeenCalledTimes(2);
     });
 
     it("warns about a visible child before a hidden one in a child or property slot", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkScrolledWindow>
                 <GtkLabel>Answer</GtkLabel>
                 <GtkListBox visible={false} />
             </GtkScrolledWindow>,
         );
+
         expect(stderr).toHaveBeenCalledTimes(1);
+
         await render(
             <AdwHeaderBar
                 titleWidget={
@@ -432,6 +457,7 @@ describe("default child adapters", () => {
                 }
             />,
         );
+
         expect(stderr).toHaveBeenCalledTimes(2);
     });
 
@@ -453,6 +479,7 @@ describe("default child adapters", () => {
                     <GtkLabel visible={!isLoading}>Content</GtkLabel>
                 </>,
             );
+
         const { rerender } = await render(view(false));
         const stderr = observeStderr();
         await rerender(view(true));
@@ -479,6 +506,7 @@ describe("default child adapters", () => {
         const first = createRef<Gtk.Label>();
         const second = createRef<Gtk.Label>();
         const stderr = observeStderr();
+
         await render(
             wrap(
                 <>
@@ -487,6 +515,7 @@ describe("default child adapters", () => {
                 </>,
             ),
         );
+
         expect(first.current?.getParent()).toBeNull();
         expect(second.current?.getParent()).not.toBeNull();
         expect(stderr).toHaveBeenCalledTimes(1);
@@ -494,6 +523,7 @@ describe("default child adapters", () => {
 
     it.each(pageContainers)("warns when an update gives $name a child it drops", async ({ wrap }) => {
         const last = createRef<Gtk.Label>();
+
         const view = (hasFirst: boolean, isFirstVisible: boolean) =>
             wrap(
                 <>
@@ -501,6 +531,7 @@ describe("default child adapters", () => {
                     <GtkLabel ref={last}>Last</GtkLabel>
                 </>,
             );
+
         const { rerender } = await render(view(false, true));
         const stderr = observeStderr();
         await rerender(view(true, false));
@@ -515,6 +546,7 @@ describe("default child adapters", () => {
         const content = createRef<Gtk.Label>();
         const fallback = createRef<Gtk.Label>();
         const { promise, resolve } = Promise.withResolvers<void>();
+
         const Content = ({ isLoading }: { isLoading: boolean }) => {
             if (isLoading) {
                 use(promise);
@@ -522,12 +554,14 @@ describe("default child adapters", () => {
 
             return <GtkLabel ref={content}>Content</GtkLabel>;
         };
+
         const view = (isLoading: boolean) =>
             wrap(
                 <Suspense fallback={<GtkLabel ref={fallback}>Loading</GtkLabel>}>
                     <Content isLoading={isLoading} />
                 </Suspense>,
             );
+
         const { rerender } = await render(view(false));
         const label = content.current;
         const stderr = observeStderr();
@@ -543,6 +577,7 @@ describe("default child adapters", () => {
 
     it("reports the slots that show a hidden child when warning about a single-child slot", async () => {
         const stderr = observeStderr();
+
         await render(
             <AdwNavigationSplitView>
                 <AdwNavigationPage title="Feeds">
@@ -553,15 +588,18 @@ describe("default child adapters", () => {
                 </AdwNavigationPage>
             </AdwNavigationSplitView>,
         );
+
         expect(stderr).toHaveBeenCalledTimes(1);
         const warning = String(stderr.mock.calls[0]?.[0]);
         expect(warning).not.toContain("<GtkBox>");
+
         await render(
             <AdwToolbarView>
                 <GtkSearchEntry />
                 <GtkLabel>Content</GtkLabel>
             </AdwToolbarView>,
         );
+
         const toolbarWarning = String(stderr.mock.calls[1]?.[0]);
         expect(toolbarWarning).toContain("<GtkBox>");
         expect(toolbarWarning).toContain("top={<GtkSearchEntry />}");
@@ -569,12 +607,14 @@ describe("default child adapters", () => {
 
     it("leaves out props that only refer to a widget when warning about a window's hidden child", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkWindow title="Advice">
                 <GtkLabel>First</GtkLabel>
                 <GtkLabel>Second</GtkLabel>
             </GtkWindow>,
         );
+
         expect(stderr).toHaveBeenCalledTimes(1);
         const warning = String(stderr.mock.calls[0]?.[0]);
         expect(warning).toContain("titlebar={<GtkLabel />}");
@@ -584,12 +624,14 @@ describe("default child adapters", () => {
 
     it("leaves out props libadwaita does not support when warning about an Adwaita window's hidden child", async () => {
         const stderr = observeStderr();
+
         await render(
             <AdwWindow title="Advice">
                 <GtkLabel>First</GtkLabel>
                 <GtkLabel>Second</GtkLabel>
             </AdwWindow>,
         );
+
         expect(stderr).toHaveBeenCalledTimes(1);
         const warning = String(stderr.mock.calls[0]?.[0]);
         expect(warning).not.toContain("titlebar");
@@ -598,11 +640,13 @@ describe("default child adapters", () => {
 
     it("accepts a scrollable widget and replaces it without retaining the old child", async () => {
         const ref = createRef<Adw.ClampScrollable>();
+
         const view = (key: string) => (
             <AdwClampScrollable ref={ref}>
                 <GtkTextView key={key} />
             </AdwClampScrollable>
         );
+
         const { rerender } = await render(view("first"));
         const first = ref.current?.getChild();
         expect(first).toBeInstanceOf(Gtk.TextView);
@@ -616,6 +660,7 @@ describe("default child adapters", () => {
         { name: "an element", child: () => <GtkTextView /> },
     ])("accepts a scrollable widget given as $name in its child prop", async ({ child }) => {
         const ref = createRef<Adw.ClampScrollable>();
+
         const criticals = await collectCriticals(async () => {
             await render(<AdwClampScrollable ref={ref} {...untyped({ child: child() })} />);
         });
@@ -668,6 +713,7 @@ describe("default child adapters", () => {
     ])("keeps the typed text of a moved $name child unselected", async ({ wrap: container }) => {
         const wrap = (names: string[]) =>
             container(names.map((name) => <GtkSearchEntry key={name} accessibleLabel={name} />));
+
         const { rerender } = await render(wrap(["A", "B"]));
         const moved = screen.getByRole(Gtk.AccessibleRole.SEARCH_BOX, { name: "A" });
         await userEvent.type(moved, "Ada");
@@ -680,6 +726,7 @@ describe("default child adapters", () => {
 describe("default slots and non-widget children", () => {
     it("renders and updates children in native list items and section headers", async () => {
         const strings = ["one", "two"];
+
         const list = (prefix: string) => (
             <GtkListView
                 model={<GtkNoSelection model={<GtkStringList strings={strings} />} />}
@@ -695,6 +742,7 @@ describe("default slots and non-widget children", () => {
                 headerFactory={<ItemFactory renderItem={() => <GtkLabel>{prefix} header</GtkLabel>} />}
             />
         );
+
         const { rerender, unmount } = await render(list("Initial"));
         expect(await screen.findByText("Initial one")).toBeVisible();
         expect(await screen.findByText("Initial header")).toBeVisible();
@@ -717,6 +765,7 @@ describe("default slots and non-widget children", () => {
                 />
             </GtkBox>
         );
+
         const { rerender } = await render(contents(true));
         expect(screen.getByText("Start")).toBeVisible();
         expect(screen.getByText("Prefix")).toBeVisible();
@@ -729,9 +778,11 @@ describe("default slots and non-widget children", () => {
 
     it("updates the accepted native types of a drop controller", async () => {
         const ref = createRef<Gtk.DropTarget>();
+
         const target = (types: GtkDropTargetProps["types"]) => (
             <GtkLabel controllers={<GtkDropTarget ref={ref} types={types} />}>Drop here</GtkLabel>
         );
+
         const { rerender, unmount } = await render(target([GObject.TYPE_STRING]));
         const controller = ref.current;
         expect(controller?.getGtypes()).toEqual([GObject.TYPE_STRING]);
@@ -746,6 +797,7 @@ describe("default slots and non-widget children", () => {
 
     it("moves an action group to its new prefix and removes it from the prefix it holds", async () => {
         const box = createRef<Gtk.Box>();
+
         const toolbar = (prefix: string | null) => (
             <GtkBox
                 ref={box}
@@ -756,10 +808,12 @@ describe("default slots and non-widget children", () => {
                 }
             />
         );
+
         const reachable = () => ({
             tab: box.current?.activateAction("tab.go", null),
             editor: box.current?.activateAction("editor.go", null),
         });
+
         const { rerender } = await render(toolbar("tab"));
         expect(reachable()).toEqual({ tab: true, editor: false });
         await rerender(toolbar("editor"));
@@ -770,6 +824,7 @@ describe("default slots and non-widget children", () => {
 
     it("keeps column objects ordered and sorted through insertion, moves and removal", async () => {
         const ref = createRef<Gtk.ColumnView>();
+
         const columns = (titles: string[]) => (
             <GtkColumnView ref={ref}>
                 {titles.map((title) => (
@@ -777,6 +832,7 @@ describe("default slots and non-widget children", () => {
                 ))}
             </GtkColumnView>
         );
+
         const { rerender } = await render(columns(["A", "B"]));
         const model = ref.current?.getColumns();
         const first = model?.getItem(0);
@@ -794,6 +850,7 @@ describe("default slots and non-widget children", () => {
 
     it("adds preferences pages and detaches removed pages", async () => {
         const ref = createRef<Adw.PreferencesDialog>();
+
         const dialog = (title: string) => (
             <AdwPreferencesDialog ref={ref}>
                 <AdwPreferencesPage key={title} title={title}>
@@ -803,6 +860,7 @@ describe("default slots and non-widget children", () => {
                 </AdwPreferencesPage>
             </AdwPreferencesDialog>
         );
+
         const { rerender } = await render(dialog("First"));
         expect(await screen.findByText("First settings")).toBeVisible();
         await rerender(dialog("Second"));
@@ -815,12 +873,14 @@ describe("default slots and non-widget children", () => {
         const generalRef = createRef<Adw.PreferencesPage>();
         const privacyRef = createRef<Adw.PreferencesPage>();
         const stderr = observeStderr();
+
         const preferences = (hasGeneral: boolean) => (
             <AdwPreferencesWindow ref={windowRef} title="Preferences">
                 {hasGeneral && <AdwPreferencesPage ref={generalRef} title="General" />}
                 <AdwPreferencesPage ref={privacyRef} title="Privacy" />
             </AdwPreferencesWindow>
         );
+
         const { rerender } = await render(preferences(true));
         const window = windowRef.current;
         const general = generalRef.current;
@@ -840,12 +900,14 @@ describe("default slots and non-widget children", () => {
                 </AdwShortcutsSection>
             </AdwShortcutsDialog>,
         );
+
         expect(await screen.findByText("Copy selection")).toBeVisible();
         expect(screen.getByText("Editing")).toBeVisible();
     });
 
     it("adds the sections given to a shortcuts window", async () => {
         const window = createRef<Gtk.ShortcutsWindow>();
+
         await render(
             <GtkShortcutsWindow ref={window}>
                 <GtkShortcutsSection sectionName="editing" title="Editing">
@@ -855,23 +917,27 @@ describe("default slots and non-widget children", () => {
                 </GtkShortcutsSection>
             </GtkShortcutsWindow>,
         );
+
         expect(window.current?.sectionName).toBe("editing");
     });
 
     it("shows the section a shortcuts window names", async () => {
         const window = createRef<Gtk.ShortcutsWindow>();
+
         await render(
             <GtkShortcutsWindow ref={window} sectionName="editing">
                 <GtkShortcutsSection sectionName="editing" title="Editing" />
                 <GtkShortcutsSection sectionName="help" title="Help" />
             </GtkShortcutsWindow>,
         );
+
         expect(window.current?.sectionName).toBe("editing");
     });
 
     it("places the groups of a shortcuts section in its pages", async () => {
         const section = createRef<Gtk.ShortcutsSection>();
         const group = createRef<Gtk.ShortcutsGroup>();
+
         await render(
             <GtkShortcutsWindow>
                 <GtkShortcutsSection ref={section} sectionName="editing" title="Editing">
@@ -879,11 +945,13 @@ describe("default slots and non-widget children", () => {
                 </GtkShortcutsSection>
             </GtkShortcutsWindow>,
         );
+
         expect(group.current?.getAncestor(Gtk.Stack)?.getAncestor(Gtk.ShortcutsSection)).toBe(section.current);
     });
 
     it("shows the title of a shortcuts group before its shortcuts", async () => {
         const group = createRef<Gtk.ShortcutsGroup>();
+
         await render(
             <GtkShortcutsWindow>
                 <GtkShortcutsSection sectionName="editing" title="Editing">
@@ -893,6 +961,7 @@ describe("default slots and non-widget children", () => {
                 </GtkShortcutsSection>
             </GtkShortcutsWindow>,
         );
+
         const first = group.current?.getFirstChild();
         expect(first instanceof Gtk.Label ? first.getLabel() : null).toBe("Clipboard");
     });
@@ -922,9 +991,13 @@ describe("relations GTK sets through a method", () => {
         const preeditChanges = vi.fn();
         const settings = Gtk.Settings.getDefault();
         const imModule = settings?.gtkImModule ?? null;
+
         onTestFinished(() => {
-            if (settings) settings.gtkImModule = imModule;
+            if (settings) {
+                settings.gtkImModule = imModule;
+            }
         });
+
         const field = (input: "none" | "keys" | "input method") => (
             <GtkDrawingArea
                 focusable
@@ -941,12 +1014,17 @@ describe("relations GTK sets through a method", () => {
                 }
             />
         );
+
         const { rerender } = await render(field("none"));
         await rerender(field("input method"));
         expect(controller.current?.getImContext()).toBe(inputMethod.current);
+
         await act(() => {
-            if (settings) settings.gtkImModule = "gtk-im-context-simple";
+            if (settings) {
+                settings.gtkImModule = "gtk-im-context-simple";
+            }
         });
+
         expect(preeditChanges).toHaveBeenCalled();
         await rerender(field("keys"));
         expect(controller.current?.getImContext()).toBeNull();
@@ -965,6 +1043,7 @@ describe("relations GTK sets through a method", () => {
             "GtkxRecordedInputMethod",
             registerClass(RecordedInputMethodBase, { typeName: "GtkxRecordedInputMethod" }),
         );
+
         const { unmount } = await render(
             <GtkWindow>
                 <GtkDrawingArea
@@ -979,6 +1058,7 @@ describe("relations GTK sets through a method", () => {
             </GtkWindow>,
             { container: rootElement },
         );
+
         expect(events).toEqual(["client widget", "map"]);
         await unmount();
         expect(events.at(-1)).toBe("no client widget");
@@ -987,6 +1067,7 @@ describe("relations GTK sets through a method", () => {
     it("drives the entry a search bar names, and stops once the prop is removed", async () => {
         const bar = createRef<Gtk.SearchBar>();
         const entry = createRef<Gtk.SearchEntry>();
+
         const Search = ({ isConnected }: { isConnected: boolean }) => {
             const [shown, setShown] = useState<Gtk.SearchEntry | null>(null);
 
@@ -1003,6 +1084,7 @@ describe("relations GTK sets through a method", () => {
                 </GtkSearchBar>
             );
         };
+
         const stopSearch = async (): Promise<boolean | undefined> => {
             await act(() => {
                 bar.current?.setSearchMode(true);
@@ -1011,6 +1093,7 @@ describe("relations GTK sets through a method", () => {
 
             return bar.current?.getSearchMode();
         };
+
         const { rerender } = await render(<Search isConnected />);
         expect(await stopSearch()).toBe(false);
         await rerender(<Search isConnected={false} />);
@@ -1021,6 +1104,7 @@ describe("relations GTK sets through a method", () => {
         const view = createRef<Adw.TabView>();
         const selectedTitle = () => view.current?.getSelectedPage()?.getTitle();
         let select: (path: string | undefined) => void = () => undefined;
+
         const Documents = ({ paths }: { paths: string[] }) => {
             const [active, setActive] = useState<string | undefined>(paths.at(-1));
             select = setActive;
@@ -1035,7 +1119,9 @@ describe("relations GTK sets through a method", () => {
                                 title={path}
                                 selected={active === undefined ? undefined : path === active}
                                 onNotifySelected={(selected) => {
-                                    if (selected) setActive(path);
+                                    if (selected) {
+                                        setActive(path);
+                                    }
                                 }}
                             >
                                 <GtkLabel label={path} />
@@ -1045,22 +1131,32 @@ describe("relations GTK sets through a method", () => {
                 </GtkBox>
             );
         };
+
         const { rerender } = await render(<Documents paths={["a.ts", "b.ts"]} />);
         expect(selectedTitle()).toBe("b.ts");
+
         await act(() => {
             select("a.ts");
         });
+
         expect(selectedTitle()).toBe("a.ts");
         await rerender(<Documents paths={["a.ts", "b.ts", "c.ts"]} />);
         expect(selectedTitle()).toBe("a.ts");
+
         await act(() => {
             const page = view.current?.getNthPage(2);
-            if (page) view.current?.setSelectedPage(page);
+
+            if (page) {
+                view.current?.setSelectedPage(page);
+            }
         });
+
         expect(screen.getByText("Active: c.ts")).toBeVisible();
+
         await act(() => {
             select(undefined);
         });
+
         expect(selectedTitle()).toBe("c.ts");
     });
 
@@ -1068,11 +1164,14 @@ describe("relations GTK sets through a method", () => {
         const video = createRef<Gtk.Video>();
         const fixture = fileURLToPath(new URL("../fixtures/silent.webm", import.meta.url));
         const directory = mkdtempSync(join(tmpdir(), "gtkx-media-file-"));
+
         onTestFinished(() => {
             rmSync(directory, { recursive: true });
         });
+
         const copy = join(directory, "copy.webm");
         copyFileSync(fixture, copy);
+
         const preview = (path: string, playing: boolean) => (
             <GtkVideo
                 ref={video}
@@ -1080,6 +1179,7 @@ describe("relations GTK sets through a method", () => {
                 mediaStream={<GtkMediaFile muted playing={playing} file={Gio.File.newForPath(path)} />}
             />
         );
+
         const { rerender } = await render(preview(fixture, true));
         const first = video.current?.getMediaStream();
         expect(first).toBeInstanceOf(Gtk.MediaFile);
@@ -1101,6 +1201,7 @@ describe("relations GTK sets through a method", () => {
         const video = createRef<Gtk.Video>();
         const fixture = fileURLToPath(new URL("../fixtures/silent.webm", import.meta.url));
         const onNotifyPlaying = vi.fn();
+
         const Player = ({ clip }: { clip: string | null }) => (
             <GtkBox>
                 {clip !== null && (
@@ -1120,6 +1221,7 @@ describe("relations GTK sets through a method", () => {
                 )}
             </GtkBox>
         );
+
         const { rerender } = await render(<Player clip="first" />);
         const first = video.current?.getMediaStream();
         expect(first?.getPlaying()).toBe(true);

@@ -14,9 +14,7 @@ type ComposeStory = <TArgs extends object>(
 ) => ComposedStory<TArgs>;
 
 const composeStoryAnnotations = composeStory as ComposeStory;
-
 const isConditionalArgIncluded: (argType: InputType, args: Args, globals: Args) => boolean = includeConditionalArg;
 
 export { composeStoryAnnotations, isConditionalArgIncluded };
-
 export { isExportStory, storyNameFromExport } from "storybook/internal/csf";

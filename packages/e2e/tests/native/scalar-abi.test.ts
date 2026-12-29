@@ -8,9 +8,11 @@ test("off_t preserves signed file offsets through each argument direction", () =
     expect(GIMarshallingTests.offTOut()).toBe(1234567890n);
     expect(GIMarshallingTests.offTInout(1234567890n)).toBe(0n);
     expect(GIMarshallingTests.offTOutUninitialized()).toEqual([false, 0n]);
+
     for (const offset of [-(2n ** 63n), -1n, 0n, 2n ** 63n - 1n]) {
         expect(Regress.testOfft(offset)).toBe(offset);
     }
+
     expect(() => Regress.testOfft(2n ** 63n)).toThrow();
     expect(() => Regress.testOfft(-(2n ** 63n) - 1n)).toThrow();
 });

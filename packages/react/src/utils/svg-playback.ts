@@ -46,6 +46,7 @@ const pauseSvg = (svg: Gtk.Svg): void => {
     applyMutation(() => {
         svg.pause();
     });
+
     pausedStates.set(svg, svg.getState());
 };
 

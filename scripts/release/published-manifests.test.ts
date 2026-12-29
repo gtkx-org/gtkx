@@ -12,8 +12,15 @@ type Manifest = {
 };
 
 const ROOT = join(import.meta.dirname, "../..");
-
 let published = new Map<string, Manifest>();
+
+const isOptionalPeer = (manifest: Manifest, peer: string): boolean =>
+    manifest.peerDependenciesMeta?.[peer]?.optional === true;
+
+const siblingRanges = (manifest: Manifest): [string, string][] =>
+    [...Object.entries(manifest.dependencies ?? {}), ...Object.entries(manifest.peerDependencies ?? {})].filter(
+        ([name]) => published.has(name),
+    );
 
 beforeAll(() => {
     const packed = JSON.parse(
@@ -30,14 +37,6 @@ beforeAll(() => {
             .map((manifest) => [manifest.name, manifest]),
     );
 });
-
-const isOptionalPeer = (manifest: Manifest, peer: string): boolean =>
-    manifest.peerDependenciesMeta?.[peer]?.optional === true;
-
-const siblingRanges = (manifest: Manifest): [string, string][] =>
-    [...Object.entries(manifest.dependencies ?? {}), ...Object.entries(manifest.peerDependencies ?? {})].filter(
-        ([name]) => published.has(name),
-    );
 
 test("published packages require their own release of every other GTKX package", () => {
     const mismatched = [...published.values()].flatMap((manifest) =>

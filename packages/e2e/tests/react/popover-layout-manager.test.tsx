@@ -22,6 +22,7 @@ const ui = (layoutManager?: GtkPopoverProps["layoutManager"]) => (
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -35,6 +36,7 @@ describe.skipIf(future.v3ExactPropTypes)("a popover given a layout manager", () 
         await render(ui(createLayoutManager()));
         expect(stderr).toHaveBeenCalledTimes(1);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open" }));
+
         await waitFor(() => {
             expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Content" })).toBeVisible();
         });
@@ -55,6 +57,7 @@ describe.runIf(future.v3ExactPropTypes)("a popover given a layout manager (futur
 describe("a popover given no layout manager", () => {
     it("shows a box with a layout manager of its own, without a warning", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkMenuButton
                 label="Open"
@@ -67,10 +70,13 @@ describe("a popover given no layout manager", () => {
                 }
             />,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open" }));
+
         await waitFor(() => {
             expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Content" })).toBeVisible();
         });
+
         expect(stderr).not.toHaveBeenCalled();
     });
 });

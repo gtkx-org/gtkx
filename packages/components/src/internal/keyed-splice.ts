@@ -78,6 +78,7 @@ function spanningAnchors(
                 previousNeed,
                 Math.min(positionFor(previousPositions, next[cursor]) + 1, previousEnd),
             );
+
             cursor += 1;
         }
     }
@@ -147,9 +148,11 @@ function keyedSplices(
 
     const end = next.length - shared;
     const previousEnd = previous.length - shared;
+
     const anchors = shouldSplitMoves
         ? orderedAnchors(next, previousPositions, start, end)
         : spanningAnchors(previous, next, previousPositions, positions, start, end, previousEnd);
+
     const splices: KeyedSplice[] = [];
     let spliceStart = start;
     let splicePreviousStart = start;

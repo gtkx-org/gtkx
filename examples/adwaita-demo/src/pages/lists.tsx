@@ -33,7 +33,7 @@ const NestedRows = () => (
     </>
 );
 
-export const ListsPage = () => {
+const ListsPage = () => {
     const { notify } = useDemo();
     const [firstButton, setFirstButton] = useState<Gtk.CheckButton | null>(null);
     const [secondButton, setSecondButton] = useState<Gtk.CheckButton | null>(null);
@@ -151,3 +151,5 @@ export const ListsPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { ListsPage };

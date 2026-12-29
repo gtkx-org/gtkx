@@ -5,6 +5,7 @@ type RelaunchHandler = (args: string[]) => void;
 
 const SERVICE_FLAG = "--gapplication-service";
 const BUN_EXECUTABLE_ROOT = "/$bunfs/";
+let isRequested = false;
 
 const findApplicationFile = (): string | undefined => {
     const { APPDIR, APPIMAGE } = process.env;
@@ -33,7 +34,6 @@ let handler: RelaunchHandler = (args) => {
         startAgain(args);
     });
 };
-let isRequested = false;
 
 const requestRelaunch = (showsWindow: boolean): void => {
     if (isRequested) {

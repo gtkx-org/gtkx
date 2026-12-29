@@ -1,7 +1,7 @@
 import { isPathWithin } from "@gtkx/utils";
 import { basename } from "node:path";
-import type { DeploySettings, StagedFile } from "./types.js";
 import type { NfpmPackager } from "./nfpm/config.js";
+import type { DeploySettings, StagedFile } from "./types.js";
 import { glitterCopies } from "./glitter.js";
 import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
@@ -98,7 +98,6 @@ const rpmRelation = (name: string, minimum: string | undefined): string =>
     minimum === undefined ? name : `${name} >= ${minimum}`;
 
 const isSoname = (sharedLibrary: string): boolean => !sharedLibrary.includes("/");
-
 const rpmSoname = (soname: string): string => `${soname}${SONAME_SUFFIX}`;
 
 const libraryDepends = (settings: DeploySettings): Relations => {
@@ -129,6 +128,7 @@ const resolveSystemLibraries = (settings: DeploySettings, staged: StagedFile[]):
         settings.glitter,
         staged.map((file) => file.rel),
     );
+
     const contained = new Set(staged.map((file) => basename(file.rel)));
     const appFiles = staged.filter((file) => !copies.some((copy) => isPathWithin(copy, file.rel)));
 

@@ -9,10 +9,6 @@ import { type ReactNode, useState } from "react";
 import { expect, it } from "vitest";
 import { RELEASE_CASES, expectModelsReleased } from "./helpers/model-release.js";
 
-collectWrappers();
-setFlagsFromString("--expose-gc");
-const gc = runInNewContext("gc") as () => void;
-
 const collect = async (): Promise<void> => {
     for (let round = 0; round < 6; round++) {
         gc();
@@ -44,11 +40,15 @@ function Strings(_props: { revision: number }): ReactNode {
     );
 }
 
+collectWrappers();
+setFlagsFromString("--expose-gc");
+
+const gc = runInNewContext("gc") as () => void;
+
 it("keeps a row's state across collections once its native item's object was dropped", async () => {
     const { rerender } = await render(<Strings revision={0} />);
     await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Clicked 0" }));
     expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Clicked 1" })).toBeTruthy();
-
     await collect();
     await rerender(<Strings revision={1} />);
     expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Clicked 1" })).toBeTruthy();

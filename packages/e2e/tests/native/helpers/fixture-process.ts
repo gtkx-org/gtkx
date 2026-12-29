@@ -29,11 +29,14 @@ const runFixture = async (name: string, args: string[]): Promise<FixtureRun> => 
             killSignal: "SIGKILL",
         },
     );
+
     let stdout = "";
     let stderr = "";
+
     child.stdout.on("data", (chunk: Buffer) => {
         stdout += chunk.toString();
     });
+
     child.stderr.on("data", (chunk: Buffer) => {
         stderr += chunk.toString();
     });

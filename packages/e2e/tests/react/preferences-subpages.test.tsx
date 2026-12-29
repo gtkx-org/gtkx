@@ -103,14 +103,15 @@ describe("the subpages of a preferences dialog", () => {
     it("shows a page rendered as a child while it is mounted", async () => {
         const criticals = await collectCriticals(async () => {
             const { rerender } = await renderSettings(<Settings />);
+
             await rerender(
                 <Settings>
                     <Subpage title="Ada" />
                 </Settings>,
             );
+
             expect(screen.getByText("About Ada")).toBeVisible();
             expect(screen.queryByText("Members")).toBeNull();
-
             await rerender(<Settings />);
             expect(screen.getByText("Members")).toBeVisible();
             expect(screen.queryByText("About Ada")).toBeNull();
@@ -122,11 +123,9 @@ describe("the subpages of a preferences dialog", () => {
     it("stacks pages in render order and tells each one when the user goes back", async () => {
         await renderSettings(<Members initial={["Ada", "Grace"]} />);
         expect(subpageTitles("Grace")).toEqual(["Ada", "Grace"]);
-
         await userEvent.keyboard("{Escape}");
         expect(subpageTitles("Ada")).toEqual(["Ada"]);
         expect(shownPage()).toBe("Ada");
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Back" }));
         expect(screen.getByText("Members")).toBeVisible();
         expect(dialog.current?.getMapped()).toBe(true);
@@ -134,24 +133,27 @@ describe("the subpages of a preferences dialog", () => {
 
     it("does not report a page that another one covers or that the app takes away", async () => {
         const onPopped = vi.fn();
+
         const { rerender } = await renderSettings(
             <Settings>
                 <Subpage key="ada" title="Ada" onPopped={onPopped} />
             </Settings>,
         );
+
         await rerender(
             <Settings>
                 <Subpage key="ada" title="Ada" onPopped={onPopped} />
                 <Subpage key="grace" title="Grace" onPopped={onPopped} />
             </Settings>,
         );
+
         await rerender(
             <Settings>
                 <Subpage key="ada" title="Ada" onPopped={onPopped} />
             </Settings>,
         );
-        await rerender(<Settings />);
 
+        await rerender(<Settings />);
         expect(onPopped).not.toHaveBeenCalled();
     });
 
@@ -178,16 +180,15 @@ describe("the subpages of a preferences dialog", () => {
                 ))}
             </Settings>
         );
+
         const criticals = await collectCriticals(async () => {
             const { rerender } = await renderSettings(pages("A", "C"));
             await rerender(pages("A", "B", "C"));
             expect(subpageTitles("C")).toEqual(["A", "B", "C"]);
             expect(shownPage()).toBe("C");
-
             await rerender(pages("C", "A", "B"));
             expect(subpageTitles("B")).toEqual(["C", "A", "B"]);
             expect(shownPage()).toBe("B");
-
             await rerender(pages("C", "B"));
             expect(subpageTitles("B")).toEqual(["C", "B"]);
             expect(shownPage()).toBe("B");
@@ -202,11 +203,14 @@ describe("the subpages of a preferences dialog", () => {
                 <Subpage key={title} title={title} tag="member" />
             </Settings>
         );
+
         const criticals = await collectCriticals(async () => {
             const { rerender } = await renderSettings(page("Ada"), true);
+
             await waitFor(() => {
                 expect(screen.getByText("About Ada")).toBeVisible();
             });
+
             await rerender(page("Grace"));
             expect(subpageTitles("Grace")).toEqual(["Grace"]);
         });
@@ -233,7 +237,9 @@ describe("the subpages of a preferences dialog", () => {
                 flushSync(pop);
                 expect(content.getMapped()).toBe(true);
             });
+
             expect(await isKept).toBe(true);
+
             await waitFor(() => {
                 expect(page).not.toBeRooted();
             });
@@ -245,6 +251,7 @@ describe("the subpages of a preferences dialog", () => {
 
     it("keeps an open page while the dialog fades out", async () => {
         const setOpen = createRef<(isOpen: boolean) => void>();
+
         const App = (): ReactNode => {
             const [isOpen, set] = useState(true);
             useImperativeHandle(setOpen, () => set);
@@ -255,10 +262,12 @@ describe("the subpages of a preferences dialog", () => {
                 </Settings>
             );
         };
+
         await renderSettings(<App />, true);
         const content = await screen.findByText("About Ada");
         const closing = await findShownDialog(content);
         const view = findView("Ada");
+
         const isKept = checkAtUnmap(
             closing,
             () => view.getVisiblePage()?.getTitle() === "Ada" && content.isAncestor(closing),
@@ -274,6 +283,7 @@ describe("the subpages of a preferences dialog", () => {
 
     it("takes a page away while an Activity hides it", async () => {
         const onPopped = vi.fn();
+
         const pages = (mode: "visible" | "hidden"): ReactNode => (
             <Settings>
                 <Activity mode={mode}>
@@ -282,10 +292,10 @@ describe("the subpages of a preferences dialog", () => {
                 <Subpage title="Grace" />
             </Settings>
         );
+
         const { rerender } = await renderSettings(pages("visible"));
         await rerender(pages("hidden"));
         expect(subpageTitles("Grace")).toEqual(["Grace"]);
-
         await rerender(pages("visible"));
         expect(subpageTitles("Grace")).toEqual(["Ada", "Grace"]);
         expect(onPopped).not.toHaveBeenCalled();
@@ -299,12 +309,14 @@ describe("the subpages of a preferences dialog", () => {
                 </Activity>
             </Settings>
         );
+
         const { rerender } = await renderSettings(page("visible"), true);
         const content = await screen.findByText("About Ada");
 
         const criticals = await collectCriticals(async () => {
             await rerender(page("hidden"));
             await rerender(page("visible"));
+
             await waitFor(() => {
                 expect(content).toBeVisible();
             });
@@ -316,14 +328,17 @@ describe("the subpages of a preferences dialog", () => {
 
     it("warns when the user closes a page that the app still renders", async () => {
         const write = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+
         onTestFinished(() => {
             write.mockRestore();
         });
+
         await renderSettings(
             <Settings>
                 <Subpage title="Ada" />
             </Settings>,
         );
+
         await userEvent.keyboard("{Escape}");
 
         await waitFor(() => {
@@ -346,11 +361,10 @@ describe("the subpages of a preferences dialog", () => {
                 </AdwPreferencesWindow>
             );
         };
+
         await renderSettings(<PreferencesWindow />);
         expect(screen.getByText("About Ada")).toBeVisible();
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Back" }));
-
         expect(screen.getByText("Members")).toBeVisible();
     });
 });
@@ -359,6 +373,7 @@ describe("onPopped of a page in a navigation view", () => {
     it("runs when the view pops the page", async () => {
         const popped: string[] = [];
         const view = createRef<Adw.NavigationView>();
+
         await render(
             <AdwNavigationView ref={view}>
                 <Subpage title="Inbox" tag="inbox" onPopped={() => popped.push("Inbox")} />
@@ -369,7 +384,6 @@ describe("onPopped of a page in a navigation view", () => {
         await act(() => view.current?.pushByTag("message"));
         expect(popped).toEqual([]);
         await act(() => void view.current?.pop());
-
         expect(popped).toEqual(["Message"]);
     });
 });

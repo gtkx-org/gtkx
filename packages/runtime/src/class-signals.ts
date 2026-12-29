@@ -1,8 +1,8 @@
-import { type ExternalObject, type Handle, getTypeClass, resolveFunction } from "./native.js";
 import type { SignalSpec } from "./register-class.js";
 import { bind } from "./bind.js";
 import { booleanT, bufferT, gtypeT, sizedArrayT, stringT, structT, uint32T } from "./descriptors.js";
 import { LIB } from "./library.js";
+import { type ExternalObject, type Handle, getTypeClass, resolveFunction } from "./native.js";
 import { canonicalSignalName } from "./signal.js";
 import { TYPE_BOOLEAN, TYPE_INTERFACE, TYPE_NONE, typeIsA } from "./type.js";
 
@@ -23,12 +23,14 @@ type PreparedSignal = {
 const signalIsValidName = bind(LIB, "g_signal_is_valid_name", [stringT("borrowed")], booleanT);
 const typeIsValue = bind(LIB, "g_type_check_is_value_type", [gtypeT], booleanT);
 const signalLookup = bind(LIB, "g_signal_lookup", [stringT("borrowed"), gtypeT], uint32T);
+
 const interfaceRef = bind(
     LIB,
     "g_type_default_interface_ref",
     [gtypeT],
     structT("full", { sharedLibrary: LIB, freeFnName: "g_type_default_interface_unref" }),
 );
+
 const signalNew = bind(
     LIB,
     "g_signal_newv",
@@ -60,6 +62,7 @@ function prepareSignal(signal: ClassSignal): PreparedSignal {
     const name = canonicalSignalName(signal.name);
     const returnType = signal.returnType ?? TYPE_NONE;
     const valueTypes = returnType === TYPE_NONE ? signal.paramTypes : [...signal.paramTypes, returnType];
+
     if (valueTypes.some((type) => !typeIsValue(type))) {
         throw new TypeError(`Signal '${name}' uses a type that cannot hold a value`);
     }
@@ -92,6 +95,7 @@ function checkExistingSignals(signals: PreparedSignal[], type: bigint): void {
     }
 
     const existing = signals.find((signal) => signalLookup(signal.name, type) !== 0);
+
     if (existing !== undefined) {
         throw new TypeError(`Signal '${existing.name}' already exists`);
     }
@@ -99,6 +103,7 @@ function checkExistingSignals(signals: PreparedSignal[], type: bigint): void {
 
 function prepareClassSignals(signals: ClassSignal[], parent: bigint, interfaces: bigint[]): (type: bigint) => void {
     const prepared = signals.map(prepareSignal);
+
     if (new Set(prepared.map((signal) => signal.name)).size !== prepared.length) {
         throw new TypeError("Signal names must be unique");
     }

@@ -35,6 +35,7 @@ const reorderSubpages = (host: PreferencesHost, pages: readonly Adw.NavigationPa
 
     const isAnimated = view.getAnimateTransitions();
     view.setAnimateTransitions(false);
+
     keepingFocus(open, () => {
         view.replace(getPageStack(view).filter((page) => !open.includes(page)));
 
@@ -42,6 +43,7 @@ const reorderSubpages = (host: PreferencesHost, pages: readonly Adw.NavigationPa
             view.push(page);
         }
     });
+
     view.setAnimateTransitions(isAnimated);
 };
 

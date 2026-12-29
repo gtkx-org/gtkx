@@ -32,11 +32,13 @@ type PluginOptions = Partial<HeadlessOptions> &
 
 const GTKX_INLINE_DEPS: RegExp[] = [/@gtkx\/(?!native)/, /[/\\]\.gtkx[/\\]/];
 const DEFAULT_TIMEOUT = 30_000;
+
 const SHARED_WORKER_MESSAGE = [
     "GTKX tests need Vitest's per-file isolation, but this run sets `isolate: false` (or `--no-isolate`).",
     "Each test file runs in its own worker process with its own GTK runtime and headless display, which GTKX shuts down when the file finishes.",
     "Remove `isolate: false` from the Vitest configuration and `--no-isolate` from the command line.",
 ].join("\n");
+
 const SHARED_SERVER_MESSAGE = [
     "GTKX's test settings cannot reach a Vitest project that shares the Vite server of the configuration declaring it.",
     "Vitest reads `sharedViteServer` only from the root configuration, so set `sharedViteServer: false` there.",

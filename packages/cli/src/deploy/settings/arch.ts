@@ -27,13 +27,9 @@ const assertKnownArch = (name: string): DeployArchName => {
 };
 
 const resolveArch = (name: DeployArchName): DeployArch => ARCH_TABLE[name];
-
 const supportedArches = (): DeployArch[] => Object.values(ARCH_TABLE);
-
 const hostArchName = (): DeployArchName => assertKnownArch(process.arch);
-
 const isHostArch = (name: DeployArchName): boolean => name === hostArchName();
-
 const elfMachineFor = (name: DeployArchName): number => ELF_MACHINE_TABLE[name];
 
 const archesFor = (names: string[]): [DeployArchName, ...DeployArchName[]] => {

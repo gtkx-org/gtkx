@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const FIXTURE = fileURLToPath(new URL("fixtures/quit-cleanup.ts", import.meta.url));
+
 const CASES = [
     {
         title: "quits an otherwise held runtime without registered cleanup",

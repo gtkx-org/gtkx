@@ -11,10 +11,8 @@ const { Default } = composeStories(stories, preview);
 it("presents the progress story in its own window and closes it on unmount", async () => {
     const result = await render(<Default />, { container: rootElement });
     expect(screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Daily Progress" })).toBeVisible();
-
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Complete task" }));
     expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "1 task" })).toBeVisible();
-
     await result.unmount();
     expect(screen.queryByRole(Gtk.AccessibleRole.WINDOW, { name: "Daily Progress" })).toBeNull();
 });

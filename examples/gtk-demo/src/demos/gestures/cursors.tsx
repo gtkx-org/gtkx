@@ -162,6 +162,7 @@ const buildCursorVariants = (info: CursorInfo) => {
     if (info.name === "gtk-logo") {
         const defaultFallback = Gdk.Cursor.newFromName("default", null);
         const callback = Gdk.Cursor.newFromCallback(gtkLogoTextureCallback, defaultFallback);
+
         const imageWithFallback = Gdk.Cursor.newFromTexture(
             texture,
             info.hotX,

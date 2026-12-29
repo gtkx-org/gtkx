@@ -86,9 +86,11 @@ const notebookElement = (
 const renderFixture = async (wrap: (book: ReactNode) => ReactNode = (book) => book): Promise<NotebookFixture> => {
     const ref = createRef<Gtk.Notebook>();
     const switchPageCalls: unknown[][] = [];
+
     const onSwitchPage = (...args: unknown[]): void => {
         switchPageCalls.push(args);
     };
+
     await render(wrap(notebookElement(ref, onSwitchPage)));
 
     return { notebook: ref.current as Gtk.Notebook, switchPageCalls };
@@ -322,6 +324,7 @@ describe("render - NotebookPage tab name", () => {
                 </GtkNotebookPage>
             </GtkNotebook>
         );
+
         await rerender(<App label="Draft" />);
         expect(getTab("Draft")).toBeVisible();
         await rerender(<App label="Report" />);
@@ -339,6 +342,7 @@ describe("render - NotebookPage tab name", () => {
                 </GtkNotebookPage>
             </GtkNotebook>
         );
+
         const { rerender } = await render(<App tab="Notes (1)" />);
         expect(getTab("Notes (1)")).toBeVisible();
         await rerender(<App tab="Notes (2)" />);
@@ -495,6 +499,7 @@ describe("removing a notebook whose page has no child yet", () => {
     it("disconnects the handlers of the element its tab holds", async () => {
         const buffer = new Gtk.EntryBuffer();
         const onNotifyText = vi.fn();
+
         const app = (isShown: boolean) => (
             <GtkBox>
                 {isShown && (
@@ -504,11 +509,14 @@ describe("removing a notebook whose page has no child yet", () => {
                 )}
             </GtkBox>
         );
+
         const { rerender } = await render(app(true));
         await rerender(app(false));
+
         await act(() => {
             buffer.setText("Removed", -1);
         });
+
         expect(onNotifyText).not.toHaveBeenCalled();
     });
 });
@@ -624,6 +632,7 @@ describe("clicking a notebook tab", () => {
 describe("clicking a notebook tab nested in another widget", () => {
     it("switches the page of a notebook nested in a row and activates the row", async () => {
         let rowActivationCount = 0;
+
         const onRowActivated = (): void => {
             rowActivationCount += 1;
         };

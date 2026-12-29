@@ -59,6 +59,7 @@ const reportMissingOverlay = (): void => {
  */
 function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode {
     const hasUnmounted = useRef(false);
+
     const target = useToastHost(
         () => overlayRef?.current ?? null,
         () => hasUnmounted.current,
@@ -83,7 +84,6 @@ function ToastProvider({ overlayRef, children }: ToastProviderProps): ReactNode 
 function ToastOverlay({ ref, ...props }: AdwToastOverlayProps): ReactNode {
     const { mount } = useToastTarget("ToastOverlay");
     const overlayRef = useRef<Adw.ToastOverlay | null>(null);
-
     useLayoutEffect(() => mount(overlayRef), [mount]);
 
     return <AdwToastOverlay ref={useMergedRef(ref, overlayRef)} {...props} />;

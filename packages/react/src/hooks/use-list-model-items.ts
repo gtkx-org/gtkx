@@ -53,6 +53,7 @@ function useListModelItems(
     itemClass: abstract new (...args: never[]) => GObject.Object = GObject.Object,
 ): GObject.Object[] | undefined {
     const items = useObjectValue(model, "items-changed", readItems, isSameItems);
+
     const isOfItemClass = useMemo(() => {
         if (itemClass === GObject.Object) {
             items?.forEach(reportDroppedInstanceClass);

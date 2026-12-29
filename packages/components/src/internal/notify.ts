@@ -2,7 +2,6 @@ import * as GObject from "@gtkx/gi/gobject";
 import { toClosure, wrapHandle } from "@gtkx/runtime/internal";
 
 const MAX_CONNECTIONS = 255;
-
 const handlers: WeakMap<GObject.Object, () => void> = new WeakMap();
 const shared = { closure: createClosure(), connections: 0 };
 

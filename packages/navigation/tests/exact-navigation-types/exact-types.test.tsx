@@ -29,6 +29,7 @@ const Tabs = createTabNavigator();
 const Document = ({ route }: TabViewScreenProps<Params, "Document">): ReactNode => (
     <GtkLabel label={`${route.params.title} content`} />
 );
+
 const Settings = (): ReactNode => <GtkLabel label="Settings content" />;
 const Inbox = (): ReactNode => <GtkLabel label="Inbox content" />;
 
@@ -58,6 +59,7 @@ describe("navigator types under future.v3ExactNavigationTypes", () => {
                 </Views.Navigator>
             </NavigationContainer>,
         );
+
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "New Tab" }));
         expect(await screen.findByText("Created content")).toBeVisible();
     });
@@ -73,6 +75,7 @@ describe("navigator types under future.v3ExactNavigationTypes", () => {
                 </Tabs.Navigator>
             </NavigationContainer>,
         );
+
         expect(await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Inbox" })).toBeVisible();
     });
 });
@@ -91,6 +94,7 @@ describe("header options under future.v3ExactPropTypes", () => {
                 </Tabs.Navigator>
             </NavigationContainer>,
         );
+
         expect(await screen.findByText("Beside the title")).toBeVisible();
     });
 });

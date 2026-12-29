@@ -171,6 +171,7 @@ const LoadingProgress = ({ isLoading, progress }: { isLoading: boolean; progress
 
 const useWebView = () => {
     const [webView, setWebView] = useState<WebKit.WebView | null>(null);
+
     const assignWebView = useCallback((instance: WebKit.WebView | null) => {
         setWebView(instance);
 
@@ -186,6 +187,7 @@ const useWebView = () => {
 
 const BrowserWindow = ({ initialUrl }: { initialUrl: string }) => {
     const { webView, assignWebView } = useWebView();
+
     const { state, setUrl, navigate, handleUri, handleIsLoading, handleEstimatedLoadProgress } = useBrowserController(
         webView,
         initialUrl,

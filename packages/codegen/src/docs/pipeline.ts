@@ -97,6 +97,7 @@ const namespaceIndexPage = (
 
             return `| [${entry.glibName}](${link}) | ${description} |`;
         });
+
     const elements = entries.filter((entry) => isMountableElement(library, entry));
     const bases = entries.filter((entry) => !isMountableElement(library, entry));
     const description = `Reference pages for JSX elements and inherited base props in the ${namespace.name} namespace.`;
@@ -310,6 +311,7 @@ const generatePages = (input: {
     const intrinsicElements = collectIntrinsicElementClasses(library);
     const byNamespace = groupElementsByNamespace(intrinsicElements);
     const linkByGlibName = buildElementLinks(intrinsicElements, basePath, linkStyle);
+
     const pageContext: ElementPageContext = {
         library,
         linkFor: (glibName) => linkByGlibName.get(glibName),
@@ -317,6 +319,7 @@ const generatePages = (input: {
         lazyOmittedProps: lazyOmittedProps(buildGirIndex(library), lazyElements),
         overrideMembers: overrideMembers([...library.namespaces.values()]),
     };
+
     const pages: Page[] = [];
     const namespaces: DocsNamespace[] = [];
     const orderedNames = sortStringsBy(byNamespace.keys(), namespaceOrder);
@@ -462,6 +465,7 @@ const writeDocs = (options: DocsOptions): DocsResult => {
 
     assertOwnedOutDir(options, previous);
     const library = Library.load(options.libraries, options.girPath, options.future);
+
     const props = createPropsCatalog({
         library,
         props: input.props,
@@ -470,6 +474,7 @@ const writeDocs = (options: DocsOptions): DocsResult => {
             options.declarationDir ??
             freshDeclarationDir(input.resolveFrom, giInputs(options, library.girFiles, library.typelibFiles)),
     });
+
     const { pages, namespaces } = generatePages({
         options,
         basePath: input.basePath,
@@ -478,16 +483,19 @@ const writeDocs = (options: DocsOptions): DocsResult => {
         props,
         lazyElements: input.lazyElements,
     });
+
     clearOutDir(options.outDir, previous);
     mkdirSync(options.outDir, { recursive: true });
     const manifest: DocsManifest = { generator: MANIFEST_GENERATOR, namespaces };
     writeFileSync(manifestPath, JSON.stringify(manifest));
     writePages(options.outDir, pages);
+
     const fingerprint = computeDocsFingerprint(
         giInputs(options, library.girFiles, library.typelibFiles),
         input,
         props.dependencies,
     );
+
     writeFileSync(join(options.outDir, FINGERPRINT_FILENAME), JSON.stringify(fingerprint));
 
     return { isRegenerated: true, namespaces };

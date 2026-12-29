@@ -1,3 +1,4 @@
+import { GLITTER_RANGE } from "@gtkx/utils";
 import { runCommand } from "citty";
 import {
     existsSync,
@@ -14,10 +15,9 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { inc, prerelease } from "semver";
 import { stdout, stderr } from "test-console";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { inc, prerelease } from "semver";
-import { GLITTER_RANGE } from "@gtkx/utils";
 import { parse } from "yaml";
 import { createCommand } from "../dist/command.js";
 import { startDevSession, writeWidgetApp } from "./invoke.js";
@@ -38,7 +38,6 @@ type RegistryOptions = {
 };
 
 const SETTINGS_FILES = [".npmrc", ".yarnrc.yml", "pnpm-workspace.yaml"];
-
 const LOCKFILES: Record<string, string> = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" };
 
 const { version: CLI_VERSION } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -46,13 +45,9 @@ const { version: CLI_VERSION } = JSON.parse(readFileSync(new URL("../package.jso
 };
 
 const CLI_DIST_TAG = prerelease(CLI_VERSION)?.[0] ?? "latest";
-
 const STABLE_VERSION = CLI_DIST_TAG === "latest" ? CLI_VERSION : "1.6.0";
-
 const NEWER_VERSION = inc(CLI_VERSION, "minor") ?? CLI_VERSION;
-
 const PRERELEASES: [string, ...string[]] = ["2.0.0-beta.11", "2.0.0-beta.12", "2.0.0-beta.13"];
-
 const SEMVER = createRequire(import.meta.url).resolve("semver");
 
 const publishedReleases = (latest: string, versions?: string[]) =>
@@ -66,13 +61,16 @@ const publishedReleases = (latest: string, versions?: string[]) =>
 const invoke = async (args: string[]) => {
     let output = "";
     let errors = "";
+
     await stderr.inspectAsync(async (chunks) => {
         await stdout.inspectAsync(async (messages) => {
             await runCommand(createCommand(), { rawArgs: args });
             output = messages.join("");
         });
+
         errors = chunks.join("");
     });
+
     return output + errors;
 };
 
@@ -94,6 +92,7 @@ const createPackageManagers = (
     const log = join(directory, "commands.log");
     const answer = join(directory, "registry-answer");
     mkdirSync(bin, { recursive: true });
+
     for (const name of ["npm", "pnpm", "yarn"]) {
         writeFileSync(
             join(bin, name),
@@ -153,7 +152,9 @@ if (args[0] === "install" && existsSync("package.json")) {
             { mode: 0o755 },
         );
     }
+
     vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+
     return {
         commands: (): LoggedCommand[] =>
             existsSync(log)
@@ -169,12 +170,18 @@ if (args[0] === "install" && existsSync("package.json")) {
 const createTemporaryProject = (files: Record<string, string>, options: RegistryOptions = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-upgrade-"));
     const root = join(directory.path, "project");
+
     const write = (path: string, content: string) => {
         mkdirSync(dirname(join(root, path)), { recursive: true });
         writeFileSync(join(root, path), content);
     };
-    for (const [path, content] of Object.entries(files)) write(path, content);
+
+    for (const [path, content] of Object.entries(files)) {
+        write(path, content);
+    }
+
     const { commands } = createPackageManagers(directory.path, options);
+
     return {
         root,
         write,
@@ -235,8 +242,10 @@ describe("gtkx upgrade", () => {
                 { "@gtkx/cli": "~2.0.0-beta.13", "create-gtkx": "2.0.0-beta.13" },
             ),
         );
+
         const lockfile = JSON.parse(project.read("package-lock.json")) as { packages: Record<string, unknown> };
         expect(Object.keys(lockfile.packages)).toEqual(["", "node_modules/react"]);
+
         expect(installs(project.commands())).toEqual([
             { name: "npm", cwd: project.root, args: ["install"] },
             { name: "npm", cwd: project.root, args: ["dedupe"] },
@@ -262,19 +271,23 @@ describe("gtkx upgrade", () => {
         });
 
         await invoke(["upgrade", "--cwd", join(project.root, "apps/two")]);
-
         const workspace = project.read("pnpm-workspace.yaml");
+
         expect(parse(workspace)).toEqual({
             packages: ["apps/*"],
             catalog: { "@gtkx/react": `^${CLI_VERSION}`, react: "^19.3.0" },
             catalogs: { gtkx: { "@gtkx/cli": `~${CLI_VERSION}` } },
             minimumReleaseAgeExclude: ["@gtkx/*", "create-gtkx"],
         });
+
         expect(workspace).toContain("# GTKX packages move together");
+
         expect(project.read("apps/one/package.json")).toBe(
             manifest({ "@gtkx/react": "catalog:" }, { "@gtkx/cli": "catalog:gtkx" }),
         );
+
         expect(project.read("apps/two/package.json")).toBe(manifest({ "@gtkx/css": `^${CLI_VERSION}` }));
+
         expect(installs(project.commands())).toEqual([
             { name: "pnpm", cwd: project.root, args: ["install"] },
             { name: "pnpm", cwd: project.root, args: ["dedupe"] },
@@ -302,8 +315,8 @@ describe("gtkx upgrade", () => {
             );
 
             await invoke(["upgrade", "2.0.0-beta.13", "--cwd", join(project.root, "packages/app")]);
-
             expect(project.read("packages/app/package.json")).toBe(manifest({ "@gtkx/react": "^2.0.0-beta.13" }));
+
             expect(installs(project.commands())).toEqual(
                 commands.map((args) => ({ name: "yarn", cwd: project.root, args })),
             );
@@ -331,6 +344,7 @@ describe("gtkx upgrade", () => {
             "@gtkx/css": "^1.6.0 || ^2.0.0-beta.11",
             "@gtkx/runtime": ">=1.6.0",
         });
+
         expect(output).toContain("GTKX packages are on 2.0.0-beta.13");
     });
 
@@ -339,10 +353,9 @@ describe("gtkx upgrade", () => {
             "package.json": JSON.stringify({ name: "ui", peerDependencies: { "@gtkx/react": "1.5.x || 1.6.x" } }),
             "pnpm-lock.yaml": "",
         });
+
         const files = project.files();
-
         await expect(invoke(["upgrade", "2.0.0-beta.13", "--cwd", project.root])).rejects.toThrow();
-
         expect(project.files()).toEqual(files);
         expect(installs(project.commands())).toEqual([]);
     });
@@ -354,10 +367,9 @@ describe("gtkx upgrade", () => {
             "node_modules/@gtkx/react/package.json": JSON.stringify({ name: "@gtkx/react", version: CLI_VERSION }),
             "node_modules/@gtkx/cli/package.json": JSON.stringify({ name: "@gtkx/cli", version: CLI_VERSION }),
         });
+
         const files = project.files();
-
         await expect(invoke(["upgrade", "1.6.0", "--cwd", project.root])).rejects.toThrow();
-
         expect(project.files()).toEqual(files);
         expect(installs(project.commands())).toEqual([]);
     });
@@ -378,7 +390,6 @@ describe("gtkx upgrade", () => {
         );
 
         await invoke(["upgrade", "2.4.0", "--cwd", project.root]);
-
         expect(JSON.parse(project.read("node_modules/@gtkx/react/package.json"))).toHaveProperty("version", "2.4.0");
     });
 
@@ -403,6 +414,7 @@ describe("gtkx upgrade", () => {
                 { "@gtkx/cli": "catalog:" },
             ),
         );
+
         expect(parse(project.read("pnpm-workspace.yaml"))).toHaveProperty("catalog", { "@gtkx/cli": "2.4.0" });
         expect(JSON.parse(project.read("node_modules/@gtkx/react/package.json"))).toHaveProperty("version", "2.4.0");
     });
@@ -423,10 +435,9 @@ describe("gtkx upgrade", () => {
                 },
                 { versions: ["2.2.0", "2.4.0"], yarnVersion: packageManager.replace("yarn@", "") },
             );
+
             const files = project.files();
-
             await expect(invoke(["upgrade", "2.4.0", "--cwd", project.root])).rejects.toThrow();
-
             expect(project.files()).toEqual(files);
         },
     );
@@ -443,6 +454,7 @@ describe("gtkx upgrade", () => {
                 dependencies: { react: "^19.3.1", "@gtkx/animated": "^2.1.0" },
                 devDependencies: { "@gtkx/testing": "^2.1.0" },
             };
+
             using project = createTemporaryProject(
                 {
                     "package.json": JSON.stringify({
@@ -479,6 +491,7 @@ describe("gtkx upgrade", () => {
                       devDependencies: { "@testing/peer": "^3" },
                   }
                 : {};
+
             expect(JSON.parse(project.read("app/package.json"))).toEqual({
                 name: "app",
                 dependencies: { react: "^19.3.1", "@gtkx/animated": "^2.2.0", ...added.dependencies },
@@ -492,6 +505,7 @@ describe("gtkx upgrade", () => {
             manifest: manifest({ "@gtkx/react": `^${CLI_VERSION}` }, devDependencies),
             config: JSON.stringify({ applicationId: "org.gtkx.example", codegen: false, ...options }),
         });
+
         const apps = {
             flag: app({ future: { v3UseGlitter: true } }),
             option: app({ glitter: true }),
@@ -499,6 +513,7 @@ describe("gtkx upgrade", () => {
             listed: app({ glitter: true }, { "@gtkx/glitter": "~50.30.0" }),
             broken: app({ glitter: "50.38" }),
         };
+
         using project = createTemporaryProject({
             "package.json": JSON.stringify({ name: "studio", private: true }),
             "pnpm-workspace.yaml": "packages:\n  - apps/*\n",
@@ -519,6 +534,7 @@ describe("gtkx upgrade", () => {
 
             return [name, devDependencies["@gtkx/glitter"]];
         });
+
         expect(Object.fromEntries(glitterRanges)).toEqual({
             flag: GLITTER_RANGE,
             option: GLITTER_RANGE,
@@ -526,6 +542,7 @@ describe("gtkx upgrade", () => {
             listed: "~50.30.0",
             broken: undefined,
         });
+
         expect(output).toContain(join(project.root, "apps/broken"));
         expect(installs(project.commands())[0]).toEqual({ name: "pnpm", cwd: project.root, args: ["install"] });
     });
@@ -562,7 +579,9 @@ describe("gtkx upgrade", () => {
             catalogs: { gtkx: { "@gtkx/cli": "^2.7.0" } },
             npmPreapprovedPackages: ["@gtkx/*", "create-gtkx"],
         });
+
         expect(project.read(".yarnrc.yml")).toContain("# GTKX packages move together");
+
         expect(project.read("app/package.json")).toBe(
             manifest({ "@gtkx/react": "catalog:" }, { "@gtkx/cli": "catalog:gtkx" }),
         );
@@ -581,10 +600,9 @@ describe("gtkx upgrade", () => {
                 },
                 { versions: [CLI_VERSION, NEWER_VERSION], unpublished: [unpublished] },
             );
+
             const files = project.files();
-
             await expect(invoke(["upgrade", "--cwd", project.root])).rejects.toThrow();
-
             expect(project.files()).toEqual(files);
             expect(installs(project.commands())).toEqual([]);
         },
@@ -600,7 +618,6 @@ describe("gtkx upgrade", () => {
         );
 
         await invoke(["upgrade", "2.5.1", "--cwd", project.root]);
-
         expect(project.read("package.json")).toBe(manifest({ "@gtkx/runtime": "2.5.1" }, { "@gtkx/cli": "2.5.1" }));
     });
 
@@ -679,20 +696,22 @@ describe("gtkx upgrade", () => {
             });
 
             const output = await invoke(["upgrade", "2.0.0-beta.13", "--cwd", join(project.root, "packages/app")]);
-
             expect(project.read(settingsFile)).toBe(exempted);
             expect(existsSync(join(project.root, "packages/app", settingsFile))).toBe(false);
             const [install] = project.commands().filter(({ args }) => args[0] === "install");
             expect(install?.settings[settingsFile]).toBe(exempted);
+
             expect(output).toContain(
                 `upgrade: ${settingsFile} exempts @gtkx/* and create-gtkx from the release-age gate`,
             );
+
             expect(output).toContain("GTKX packages are on 2.0.0-beta.13");
         },
     );
 
     it("leaves .yarnrc.yml alone when the project's Yarn predates npmPreapprovedPackages", async () => {
         const settings = "nodeLinker: node-modules\n";
+
         using project = createTemporaryProject(
             {
                 "package.json": JSON.stringify({
@@ -706,7 +725,6 @@ describe("gtkx upgrade", () => {
         );
 
         await invoke(["upgrade", "2.0.0-beta.13", "--cwd", project.root]);
-
         expect(project.read(".yarnrc.yml")).toBe(settings);
     });
 
@@ -746,12 +764,12 @@ describe("gtkx upgrade", () => {
         },
     ])("puts back the $packageManager project's files as they were when the install fails", async ({ files }) => {
         using project = createTemporaryProject(files, { isInstallFailing: true });
-
         await expect(invoke(["upgrade", "2.0.0-beta.13", "--cwd", project.root])).rejects.toThrow();
 
         for (const [path, content] of Object.entries(files)) {
             expect(project.read(path)).toBe(content);
         }
+
         for (const path of SETTINGS_FILES.filter((file) => !Object.hasOwn(files, file))) {
             expect(existsSync(join(project.root, path))).toBe(false);
         }
@@ -759,13 +777,13 @@ describe("gtkx upgrade", () => {
 
     it("moves to the stable release once it supersedes the project's own release", async () => {
         const stable = inc(CLI_VERSION, "patch") ?? CLI_VERSION;
+
         using project = createTemporaryProject(
             { "package.json": manifest({ "@gtkx/react": `^${CLI_VERSION}` }), "package-lock.json": "{}" },
             { latest: stable },
         );
 
         await invoke(["upgrade", "--cwd", project.root]);
-
         expect(stable).not.toBe(CLI_VERSION);
         expect(project.read("package.json")).toBe(manifest({ "@gtkx/react": `^${stable}` }));
     });
@@ -773,9 +791,7 @@ describe("gtkx upgrade", () => {
     it("leaves the project untouched when the registry has no such release", async () => {
         const original = manifest({ "@gtkx/react": "^2.0.0-beta.11" });
         using project = createTemporaryProject({ "package.json": original, "package-lock.json": "{}" });
-
         await expect(invoke(["upgrade", "2.0.0-beta.99", "--cwd", project.root])).rejects.toThrow();
-
         expect(project.read("package.json")).toBe(original);
         expect(installs(project.commands())).toEqual([]);
     });
@@ -784,6 +800,7 @@ describe("gtkx upgrade", () => {
 describe("GTKX version skew", () => {
     it("warns when the project's GTKX packages are installed at different versions", async () => {
         using project = createProject();
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -795,20 +812,21 @@ describe("GTKX version skew", () => {
         );
 
         expect(await invoke(["build", "--cwd", project.root])).not.toContain("gtkx upgrade");
-
         rmSync(join(project.root, "node_modules/@gtkx/i18n"));
+
         project.write(
             "node_modules/@gtkx/i18n/package.json",
             JSON.stringify({ name: "@gtkx/i18n", version: "2.0.0-beta.11" }),
         );
-        const output = await invoke(["build", "--cwd", project.root]);
 
+        const output = await invoke(["build", "--cwd", project.root]);
         expect(output).toContain("@gtkx/i18n");
         expect(output).toContain("gtkx upgrade");
     });
 
     it("warns when a workspace package the project depends on resolves other GTKX versions", async () => {
         using project = createProject();
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -818,6 +836,7 @@ describe("GTKX version skew", () => {
                 dependencies: { "@example/charts": "*", "@gtkx/cli": "^2.0.0", "@gtkx/react": "^2.0.0" },
             }),
         );
+
         project.write(
             "packages/charts/package.json",
             JSON.stringify({
@@ -826,23 +845,24 @@ describe("GTKX version skew", () => {
                 peerDependencies: { "@gtkx/cairo": "^2.0.0" },
             }),
         );
+
         mkdirSync(join(project.root, "node_modules/@example"));
         symlinkSync("../../packages/charts", join(project.root, "node_modules/@example/charts"), "dir");
-
         expect(await invoke(["build", "--cwd", project.root])).not.toContain("gtkx upgrade");
 
         project.write(
             "packages/charts/node_modules/@gtkx/cairo/package.json",
             JSON.stringify({ name: "@gtkx/cairo", version: "2.0.0-beta.11" }),
         );
-        const output = await invoke(["build", "--cwd", project.root]);
 
+        const output = await invoke(["build", "--cwd", project.root]);
         expect(output).toContain("@gtkx/cairo 2.0.0-beta.11");
         expect(output).toContain("gtkx upgrade");
     });
 
     it("warns when an installed library brings in other GTKX versions", async () => {
         using project = createProject();
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -852,6 +872,7 @@ describe("GTKX version skew", () => {
                 dependencies: { "@example/dashboard": "^1.0.0", "@gtkx/cli": "^2.0.0", "@gtkx/react": "^2.0.0" },
             }),
         );
+
         project.write(
             "node_modules/@example/dashboard/package.json",
             JSON.stringify({
@@ -861,6 +882,7 @@ describe("GTKX version skew", () => {
                 peerDependencies: { "@gtkx/react": "^2.0.0" },
             }),
         );
+
         project.write(
             "node_modules/@example/charts/package.json",
             JSON.stringify({
@@ -876,8 +898,8 @@ describe("GTKX version skew", () => {
             "node_modules/@example/charts/node_modules/@gtkx/cairo/package.json",
             JSON.stringify({ name: "@gtkx/cairo", version: "2.0.0-beta.11" }),
         );
-        const output = await invoke(["build", "--cwd", project.root]);
 
+        const output = await invoke(["build", "--cwd", project.root]);
         expect(output).toContain("@gtkx/cairo 2.0.0-beta.11");
         expect(output).toContain("gtkx upgrade");
     });
@@ -898,17 +920,20 @@ describe("gtkx dev release notice", () => {
         vi.stubEnv("CI", undefined);
         vi.stubEnv("GITHUB_ACTIONS", undefined);
         const packageManagers = createPackageManagers(home.path, registry);
+
         return {
             start: async (hasTerminal = true) => {
                 rmSync(readyPath, { force: true });
                 const session = startDevSession(project.root, { hasTerminal });
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
+
                 return session;
             },
             queries: () => packageManagers.commands().filter(({ args }) => args.includes("view")).length,
             answer: packageManagers.answer,
             age: (milliseconds: number) => {
                 const time = new Date(Date.now() - milliseconds);
+
                 for (const entry of readdirSync(state, { recursive: true, encoding: "utf8" })) {
                     utimesSync(join(state, entry), time, time);
                 }
@@ -922,7 +947,6 @@ describe("gtkx dev release notice", () => {
 
     it("announces a newer release once a day, after the app has started", async () => {
         using project = createDevProject({}, { latest: NEWER_VERSION, isAnswerHeld: true });
-
         const first = await project.start();
         await expect.poll(project.queries).toBe(1);
         expect(first.output()).not.toContain(NEWER_VERSION);
@@ -930,13 +954,11 @@ describe("gtkx dev release notice", () => {
         await expect.poll(first.output).toContain(NEWER_VERSION);
         expect(first.output()).toContain("gtkx upgrade");
         await first.stop();
-
         const second = await project.start();
         await setTimeout(QUIET_PERIOD_MS);
         await second.stop();
         expect(project.queries()).toBe(1);
         expect(second.output()).not.toContain("gtkx upgrade");
-
         project.age(DAY_MS);
         const third = await project.start();
         await expect.poll(third.output).toContain(NEWER_VERSION);
@@ -963,13 +985,15 @@ describe("gtkx dev release notice", () => {
         "stays silent when $scenario",
         async ({ registry = { latest: NEWER_VERSION }, config = {}, env = {}, hasTerminal = true, queries }) => {
             using project = createDevProject(config, registry);
-            for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+
+            for (const [name, value] of Object.entries(env)) {
+                vi.stubEnv(name, value);
+            }
 
             const session = await project.start(hasTerminal);
             await expect.poll(project.queries).toBe(queries);
             await setTimeout(QUIET_PERIOD_MS);
             await session.stop();
-
             expect(project.queries()).toBe(queries);
             expect(session.output()).not.toContain("gtkx upgrade");
             expect(session.output()).not.toContain("ENOTFOUND");

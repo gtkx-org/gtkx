@@ -19,7 +19,6 @@ function SwitchRow<
 >(props: SwitchRowProps<TFieldValues, TName, TTransformedValues>): ReactNode {
     const { field, fieldState } = useController<TFieldValues, TName, TTransformedValues>(props);
     const rowProps = widgetProps(props);
-
     const binding = useFieldWidget<Adw.SwitchRow>(field, fieldState, rowProps);
 
     return (

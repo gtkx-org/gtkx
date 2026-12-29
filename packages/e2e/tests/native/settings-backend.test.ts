@@ -1,16 +1,15 @@
+import type * as GLib from "@gtkx/gi/glib";
+import * as Gio from "@gtkx/gi/gio";
+import { registerClass } from "@gtkx/runtime";
 import { execFileSync } from "node:child_process";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as Gio from "@gtkx/gi/gio";
-import type * as GLib from "@gtkx/gi/glib";
-import { registerClass } from "@gtkx/runtime";
 import { assert, expect, test } from "vitest";
 import { expectReleased } from "./helpers/memory.js";
 
 const SCHEMA_ID = "com.gtkx.test.backend";
 const PATH = "/com/gtkx/test/backend/";
-
 const applied: [key: string, value: string | null][] = [];
 
 const RecordingBackend = registerClass(
@@ -26,9 +25,11 @@ const RecordingBackend = registerClass(
 
         protected override vfuncWriteTree(tree: GLib.Tree, originTag: Gio.SettingsOriginTag | null): boolean {
             const [path, keys, values] = Gio.SettingsBackend.flattenTree(tree);
+
             applied.push(
                 ...keys.map((key, index): [string, string | null] => [path + key, values[index]?.print(false) ?? null]),
             );
+
             this.changedTree(tree, originTag);
 
             return true;
@@ -39,6 +40,7 @@ const RecordingBackend = registerClass(
 
 test("a settings backend receives applied changes, and GIO releases it with its settings", async () => {
     using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-settings-backend-"));
+
     writeFileSync(
         join(dir.path, `${SCHEMA_ID}.gschema.xml`),
         `<schemalist>
@@ -49,6 +51,7 @@ test("a settings backend receives applied changes, and GIO releases it with its 
             </schema>
         </schemalist>`,
     );
+
     execFileSync("glib-compile-schemas", [dir.path]);
     const schema = Gio.SettingsSchemaSource.newFromDirectory(dir.path, null).lookup(SCHEMA_ID, false);
     assert(schema !== null);
@@ -64,6 +67,7 @@ test("a settings backend receives applied changes, and GIO releases it with its 
 
         return [backend, settings];
     });
+
     expect(applied).toEqual([
         [`${PATH}count`, "3"],
         [`${PATH}enabled`, null],

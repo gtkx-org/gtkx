@@ -32,7 +32,6 @@ const VITEST_DEFAULT_INCLUDE = "**/*.{test,spec}.?(c|m)[jt]s?(x)";
 const RELATIVE_SPECIFIER_RE = /^\.\.?\//;
 const CSS_RE = /\.css$/i;
 const MODULE_RE = /\.(m?)js$/;
-
 const SCRIPT_NAME_ADVICE = "A component library names its scripts by the .js names that tsc gives them.";
 
 const MISSING_TYPESCRIPT_MESSAGE =
@@ -72,6 +71,7 @@ const compileModules = async (root: string, modules: string[], outDir: string): 
     using staging = createStagingDirectory(root, "library-");
     const project = join(staging.path, "tsconfig.json");
     const sourceDir = join(root, SOURCE_DIR);
+
     writeFileSync(
         project,
         JSON.stringify({
@@ -80,6 +80,7 @@ const compileModules = async (root: string, modules: string[], outDir: string): 
             include: [...modules, join(sourceDir, "**/*.d.ts")],
         }),
     );
+
     await runLongCliTool({ tool: typescriptCompiler(root), args: ["--project", project], options: { cwd: root } });
 };
 
@@ -150,6 +151,7 @@ const copyImportedAssets = (root: string, outDir: string): void => {
     const imports = listFilesRecursive(outDir, (name) => sourceLanguage(name) !== undefined).flatMap(({ absPath }) =>
         importsIn(absPath),
     );
+
     const misnamed = imports.find(isMisnamedWorker);
 
     if (misnamed !== undefined) {
@@ -206,10 +208,12 @@ const buildLibrary = async (root: string, outDir: string): Promise<void> => {
 
 const isLibraryBuildDirectory = (path: string): boolean => {
     const files = new Set(listFilesRecursive(path).map(({ absPath }) => absPath));
+
     const queried = [...files]
         .filter((file) => MODULE_RE.test(file))
         .flatMap(importsIn)
         .filter(({ source }) => stripQuery(source) !== source);
+
     const compiled = files.difference(new Set(relativeImports(queried).map(({ target }) => target)));
     const modules = [...compiled].filter((file) => MODULE_RE.test(file));
 

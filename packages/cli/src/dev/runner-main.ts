@@ -34,15 +34,19 @@ const startRunner = async (
 ): Promise<void> => {
     const startedAt = Date.now();
     const cwd = process.cwd();
+
     const loadConfig = createConfigLoader({
         mode: "development",
         configFile,
         shouldWarnGraduatedFuture: false,
         defaultApplicationId: storybookConfig === undefined ? undefined : LIBRARY_APPLICATION_ID,
     });
+
     const { config, root, translationDomain } = await loadConfig.load(cwd);
+
     const applicationId =
         storybookConfig === undefined ? config.applicationId : storybookApplicationId(config.applicationId);
+
     const staging = createProjectStaging();
     const loadedCatalogs = createLoadedCatalogs();
     const localeDir = await prepareDevLocaleDir(root, translationDomain, loadedCatalogs);
@@ -66,6 +70,7 @@ const startRunner = async (
     }
 
     const { defaultDevRunnerDeps } = await import("./runner-deps.js");
+
     const runner = createDevRunner(
         defaultDevRunnerDeps(configFile, config.deploy?.outDir, {
             translationDomain,
@@ -84,6 +89,7 @@ const startRunner = async (
         }),
         { storybookConfig },
     );
+
     await runner.run(entryPath);
 };
 

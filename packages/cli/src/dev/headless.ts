@@ -10,6 +10,7 @@ const SHELL_VARIABLES = ["GDK_DEBUG", "GDK_DISABLE", "GSK_DEBUG", "GSK_RENDERER"
 
 const startHeadlessDevDisplay = async (size?: string): Promise<HeadlessDevDisplay> => {
     const mcpSocketPath = resolveMcpSocketPath();
+
     const fromShell = Object.fromEntries(
         SHELL_VARIABLES.flatMap((name) => {
             const value = process.env[name];
@@ -17,6 +18,7 @@ const startHeadlessDevDisplay = async (size?: string): Promise<HeadlessDevDispla
             return value === undefined ? [] : [[name, value]];
         }),
     );
+
     const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ ...(size !== undefined && { size }) }));
     Object.assign(process.env, fromShell);
     let isStopped = false;

@@ -1,25 +1,15 @@
-import * as GObject from "@gtkx/gi/gobject";
-
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
+import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
-
 import { registerClass } from "@gtkx/runtime";
-
 import { alloc, t, wrapHandle } from "@gtkx/runtime/internal";
-
 import { expect, test } from "vitest";
-
 import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type Counter = { calls: number };
-
 type Holder<T> = { value: T | null };
-
 type NotifiedCallback = WeakRef<Regress.TestCallbackUserData>;
 
 const held = <T>(holder: Holder<T>): T => {
@@ -49,6 +39,7 @@ const registerAsync = (counter: Counter, value: number): NotifiedCallback => {
 
         return value;
     };
+
     Regress.testCallbackAsync(callback);
 
     return new WeakRef(callback);
@@ -66,6 +57,7 @@ const registerGeneratedCompletion = (
 ): { completion: Promise<undefined>; weak: NotifiedCallback } => {
     const { promise, resolve } = Promise.withResolvers<undefined>();
     const callback = countInvocation(counter);
+
     obj.function2(0, null, callback, () => {
         resolve(undefined);
     });
@@ -73,53 +65,76 @@ const registerGeneratedCompletion = (
     return { completion: promise, weak: new WeakRef(callback) };
 };
 
+const messagesCall = (symbol: string, size: number) =>
+    t.fn("libgio-2.0.so.0", symbol, {
+        args: [
+            { type: t.object("borrowed", undefined, "GDatagramBased") },
+            { type: t.struct("borrowed", { size }) },
+            { type: t.uint32 },
+            { type: t.int32 },
+            { type: t.bigint64 },
+            { type: t.object("borrowed", undefined, "GCancellable") },
+        ],
+        returns: t.int32,
+        canThrow: true,
+    });
+
 test("a call scoped callback runs once and passes its return value back to C", () => {
     let calls = 0;
+
     const returned = Regress.testCallback(() => {
         calls += 1;
 
         return 42;
     });
+
     expect(returned).toBe(42);
     expect(calls).toBe(1);
-
     let userDataCalls = 0;
+
     const withUserData = Regress.testCallbackUserData(() => {
         userDataCalls += 1;
 
         return 7;
     });
+
     expect(withUserData).toBe(7);
     expect(userDataCalls).toBe(1);
 });
 
 test("a multi callback invokes the same function twice and sums the returns", () => {
     let calls = 0;
+
     const sum = Regress.testMultiCallback(() => {
         calls += 1;
 
         return 21;
     });
+
     expect(sum).toBe(42);
     expect(calls).toBe(2);
 });
 
 test("void callbacks run and report no value to C", () => {
     let simple = 0;
+
     Regress.testSimpleCallback(() => {
         simple += 1;
     });
-    expect(simple).toBe(1);
 
+    expect(simple).toBe(1);
     let noptr = 0;
+
     Regress.testNoptrCallback(() => {
         noptr += 1;
     });
+
     expect(noptr).toBe(1);
 });
 
 test("scalar callbacks reject missing return values", () => {
     let isToggled = false;
+
     const missingScalarReturn = (): void => {
         isToggled = !isToggled;
     };
@@ -127,6 +142,7 @@ test("scalar callbacks reject missing return values", () => {
     expect(() => {
         Reflect.apply(Regress.testCallback, null, [missingScalarReturn]);
     }).toThrow();
+
     expect(() => {
         Reflect.apply(GIMarshallingTests.callbackReturnValueOnly, null, [missingScalarReturn]);
     }).toThrow();
@@ -148,24 +164,28 @@ test("nullable callback arguments accept null and leave C untouched", () => {
 test("instance and static methods invoke their callback argument", () => {
     const obj = new Regress.TestObj({});
     let instanceCalls = 0;
+
     obj.instanceMethodCallback(() => {
         instanceCalls += 1;
 
         return 1;
     });
-    expect(instanceCalls).toBe(1);
 
+    expect(instanceCalls).toBe(1);
     let staticCalls = 0;
+
     Regress.TestObj.staticMethodCallback(() => {
         staticCalls += 1;
 
         return 2;
     });
+
     expect(staticCalls).toBe(1);
 });
 
 test("torture signature 2 runs its callback and returns every out value", () => {
     let calls = 0;
+
     const out = Regress.testTortureSignature2(
         42,
         () => {
@@ -176,6 +196,7 @@ test("torture signature 2 runs its callback and returns every out value", () => 
         "foo",
         7,
     );
+
     expect(out).toEqual([42, 84, 10]);
     expect(calls).toBe(1);
 });
@@ -184,6 +205,7 @@ test("callback.return object full: C takes over the objects callbacks return, an
     await expectReleased(() =>
         [() => new Regress.TestObj({ int: 5 }), () => Regress.TestObj.newFromFile("/anything")].map((create) => {
             const holder: Holder<Regress.TestObj> = { value: null };
+
             Regress.testCallbackReturnFull(() => {
                 holder.value = create();
 
@@ -197,11 +219,13 @@ test("callback.return object full: C takes over the objects callbacks return, an
 
 test("notified scope callbacks persist until the notifications are thawed", () => {
     let calls = 0;
+
     const first = Regress.testCallbackDestroyNotify(() => {
         calls += 1;
 
         return 3;
     });
+
     expect(first).toBe(3);
     expect(calls).toBe(1);
 
@@ -210,9 +234,9 @@ test("notified scope callbacks persist until the notifications are thawed", () =
 
         return 4;
     });
+
     expect(second).toBe(4);
     expect(calls).toBe(2);
-
     expect(Regress.testCallbackThawNotifications()).toBe(7);
     expect(calls).toBe(4);
     expect(Regress.testCallbackThawNotifications()).toBe(0);
@@ -221,11 +245,13 @@ test("notified scope callbacks persist until the notifications are thawed", () =
 
 test("a notified scope callback with no user data is still thawed", () => {
     let calls = 0;
+
     const returned = Regress.testCallbackDestroyNotifyNoUserData(() => {
         calls += 1;
 
         return 5;
     });
+
     expect(returned).toBe(5);
     expect(calls).toBe(1);
     expect(Regress.testCallbackThawNotifications()).toBe(5);
@@ -234,10 +260,8 @@ test("a notified scope callback with no user data is still thawed", () => {
 
 test("the destroy notify of a notified callback releases the JS function", async () => {
     const weak = registerNotified(6);
-
     await drainGC();
     expect(weak.deref()).toBeDefined();
-
     expect(Regress.testCallbackThawNotifications()).toBe(6);
     await drainGC(5);
     expect(weak.deref()).toBeUndefined();
@@ -246,10 +270,8 @@ test("the destroy notify of a notified callback releases the JS function", async
 test("a constructor taking a notified callback returns an object and defers the notify", async () => {
     const { weak, obj } = constructWithNotified(8);
     expect(obj instanceof Regress.TestObj).toBeTruthy();
-
     await drainGC();
     expect(weak.deref()).toBeDefined();
-
     expect(Regress.testCallbackThawNotifications()).toBe(8);
     await drainGC(5);
     expect(weak.deref()).toBeUndefined();
@@ -259,10 +281,8 @@ test("async scope callbacks are deferred until the async queue is thawed", async
     const counter: Counter = { calls: 0 };
     const weak = registerAsync(counter, 44);
     expect(counter.calls).toBe(0);
-
     await drainGC();
     expect(weak.deref()).toBeDefined();
-
     expect(Regress.testCallbackThawAsync()).toBe(44);
     expect(counter.calls).toBe(1);
     expect(Regress.testCallbackThawAsync()).toBe(0);
@@ -286,11 +306,12 @@ test("a generated async method releases its notified callback after completion",
 
 test("an async ready callback passed to C is invoked from the main loop", async () => {
     const seen: [GObject.Object | null, string][] = [];
+
     Regress.testAsyncReadyCallback((source, result) => {
         seen.push([source, result instanceof Gio.AsyncResult ? "result" : typeof result]);
     });
-    expect(seen).toEqual([]);
 
+    expect(seen).toEqual([]);
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(seen).toHaveLength(1);
     expect(seen[0]?.[0]).toBeNull();
@@ -301,25 +322,31 @@ test("an async ready callback passed to C is invoked from the main loop", async 
 
 test("a gerror callback receives the error C created", () => {
     const seen: [number, number, boolean][] = [];
+
     Regress.testGerrorCallback((error) => {
         seen.push([error.code, error.domain, error.matches(Gio.ioErrorQuark(), Gio.IOErrorEnum.NOT_SUPPORTED)]);
     });
+
     expect(seen).toEqual([[Gio.IOErrorEnum.NOT_SUPPORTED, Gio.ioErrorQuark(), true]]);
 });
 
 test("a null gerror callback receives null", () => {
     const seen: (GLib.Error | null)[] = [];
+
     Regress.testNullGerrorCallback((error) => {
         seen.push(error);
     });
+
     expect(seen).toEqual([null]);
 });
 
 test("an owned gerror stays readable after the callback returns", async () => {
     const seen: GLib.Error[] = [];
+
     Regress.testOwnedGerrorCallback((error) => {
         seen.push(error);
     });
+
     expect(seen[0]?.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
     expect(seen[0]?.matches(Gio.ioErrorQuark(), Gio.IOErrorEnum.PERMISSION_DENIED)).toBe(true);
     seen.length = 0;
@@ -328,6 +355,7 @@ test("an owned gerror stays readable after the callback returns", async () => {
 
 test("a gerror lent to a callback stays readable after the callback returns", async () => {
     const holder: Holder<GLib.Error> = { value: null };
+
     Regress.testGerrorCallback((error) => {
         holder.value = error;
     });
@@ -350,13 +378,15 @@ test("callback return values and out parameters come back from the call", () => 
 
 test("a boxed lent to a callback reads where C keeps it and refuses field writes", () => {
     const observed: bigint[] = [];
+
     const base = GIMarshallingTests.callbackOwnedBoxed((box) => {
         observed.push(box.long);
     });
+
     expect(typeof base).toBe("bigint");
     expect(observed).toEqual([base]);
-
     const seen: (bigint | boolean)[] = [];
+
     expect(() =>
         GIMarshallingTests.callbackOwnedBoxed((box) => {
             seen.push(box instanceof GIMarshallingTests.BoxedStruct, box.long);
@@ -364,33 +394,23 @@ test("a boxed lent to a callback reads where C keeps it and refuses field writes
             writable.long = 100n;
         }),
     ).toThrow();
+
     expect(seen).toEqual([true, base + 1n]);
 
     const restored = GIMarshallingTests.callbackOwnedBoxed((box) => {
         observed.push(box.long);
     });
+
     expect(restored).toBe(base + 2n);
     expect(observed).toEqual([base, base + 2n]);
 });
 
-const messagesCall = (symbol: string, size: number) =>
-    t.fn("libgio-2.0.so.0", symbol, {
-        args: [
-            { type: t.object("borrowed", undefined, "GDatagramBased") },
-            { type: t.struct("borrowed", { size }) },
-            { type: t.uint32 },
-            { type: t.int32 },
-            { type: t.bigint64 },
-            { type: t.object("borrowed", undefined, "GCancellable") },
-        ],
-        returns: t.int32,
-        canThrow: true,
-    });
 const receiveMessages = messagesCall("g_datagram_based_receive_messages", 56);
 const sendMessages = messagesCall("g_datagram_based_send_messages", 40);
 
 test("a virtual method fills the records of an array its caller passes in, until it returns", () => {
     const kept: Gio.InputMessage[] = [];
+
     class Datagrams extends GObject.Object implements Gio.DatagramBasedImpl {
         vfuncReceiveMessages(messages: Gio.InputMessage[]): number {
             for (const message of messages) {
@@ -410,33 +430,38 @@ test("a virtual method fills the records of an array its caller passes in, until
             return messages.length;
         }
     }
+
     const datagrams = new (registerClass(Datagrams, {
         typeName: "GtkxFilledDatagrams",
         implements: [Gio.DatagramBased],
     }))();
+
     const input = wrapHandle(alloc(56), Gio.InputMessage);
     const output = wrapHandle(alloc(40), Gio.OutputMessage);
-
     expect(receiveMessages(datagrams, input, 1, 0, 0n, null)).toBe(1);
     expect(sendMessages(datagrams, output, 1, 0, 0n, null)).toBe(1);
     expect([input.bytesReceived, input.flags, output.bytesSent]).toEqual([5, 2, 3]);
     expect(kept).toHaveLength(1);
+
     for (const message of kept) {
         expect(() => {
             message.flags = 0;
         }).toThrow();
     }
+
     expect(input.flags).toBe(2);
 });
 
 test("a boxed only lent to a callback is revoked when the callback returns", () => {
     const holder: Holder<GIMarshallingTests.BoxedStruct> = { value: null };
+
     GIMarshallingTests.callbackOwnedBoxed((box) => {
         holder.value = box;
     });
 
     const escaped = held(holder);
     expect(() => escaped.long).toThrow();
+
     expect(() => {
         escaped.long = 1n;
     }).toThrow();
@@ -444,19 +469,22 @@ test("a boxed only lent to a callback is revoked when the callback returns", () 
 
 test("closure user data is elided from the arguments a JS callback receives", () => {
     const seen: number[][] = [];
+
     GIMarshallingTests.callbackUserDataAfterCallback(1, 2, (...args) => {
         seen.push(args);
     });
+
     expect(seen).toEqual([[1, 2]]);
 });
 
 test("a callback re-enters the binding stack", () => {
     expect(Regress.testCallback(() => Regress.testCallback(() => 21) + 21)).toBe(42);
     expect(Regress.testMultiCallback(() => Regress.testCallbackUserData(() => Regress.testCallback(() => 5)))).toBe(10);
-
     let inner = 0;
+
     const nested = Regress.testCallback(() => {
         const obj = new Regress.TestObj({ int: 3 });
+
         obj.instanceMethodCallback(() => {
             inner += 1;
 
@@ -465,6 +493,7 @@ test("a callback re-enters the binding stack", () => {
 
         return obj.int;
     });
+
     expect(nested).toBe(3);
     expect(inner).toBe(1);
 });
@@ -475,11 +504,13 @@ test("an exception thrown inside a callback propagates out of the C call", () =>
             throw new Error("boom");
         }),
     ).toThrow();
+
     expect(() =>
         Regress.testMultiCallback(() => {
             throw new TypeError("boom");
         }),
     ).toThrow();
+
     expect(() =>
         GIMarshallingTests.callbackMultipleOutParameters(() => {
             throw new Error("boom");
@@ -492,6 +523,7 @@ test("an exception thrown inside a callback propagates out of the C call", () =>
 
 test("array callback arguments arrive without the lengths that size them", () => {
     const seen: [number[], string[]][] = [];
+
     const sum = Regress.testArrayCallback((...args) => {
         seen.push(args);
 
@@ -500,6 +532,7 @@ test("array callback arguments arrive without the lengths that size them", () =>
 
     expect(sum).toBe(2);
     expect(seen).toHaveLength(2);
+
     for (const args of seen) {
         expect(args).toHaveLength(2);
         expect(args[0]).toEqual([-1, 0, 1, 2]);
@@ -509,6 +542,7 @@ test("array callback arguments arrive without the lengths that size them", () =>
 
 test("a hash table callback receives the table it was passed", () => {
     const seen: [Map<string, number>][] = [];
+
     Regress.testHashTableCallback(
         new Map([
             ["foo", 1],
@@ -522,6 +556,7 @@ test("a hash table callback receives the table it was passed", () => {
 
     expect(seen).toHaveLength(1);
     expect(seen[0]).toHaveLength(1);
+
     expect(new Map(seen[0]?.[0])).toEqual(
         new Map([
             ["foo", 1],
@@ -533,6 +568,7 @@ test("a hash table callback receives the table it was passed", () => {
 
 test("a user data slot GIR leaves unannotated is still elided", () => {
     const counts: number[] = [];
+
     const returned = Regress.testCallbackUserData((...args) => {
         counts.push(args.length);
 
@@ -545,6 +581,7 @@ test("a user data slot GIR leaves unannotated is still elided", () => {
 
 test("an inout array callback parameter round-trips through the handler", () => {
     const seen: [number[]][] = [];
+
     const remaining = Regress.testArrayInoutCallback((...args) => {
         seen.push(args);
 
@@ -561,6 +598,7 @@ test("an inout array callback parameter round-trips through the handler", () => 
 
 test("an inout array callback accepts a freshly built array as well as a slice", () => {
     const seen: number[][] = [];
+
     const remaining = Regress.testArrayInoutCallback((ints) => {
         seen.push(ints);
 
@@ -568,6 +606,7 @@ test("an inout array callback accepts a freshly built array as well as a slice",
     });
 
     expect(remaining).toBe(3);
+
     expect(seen).toEqual([
         [-2, -1, 0, 1, 2],
         [-1, 0, 1, 2],

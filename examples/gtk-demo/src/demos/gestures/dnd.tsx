@@ -242,6 +242,7 @@ function createRotationTransform(item: CanvasItem): Gsk.Transform | undefined {
     center.init(item.width / 2, item.height / 2);
     const offset = new Graphene.Point();
     offset.init(-item.width / 2, -item.height / 2);
+
     return Gsk.Transform.new().translate(center).rotate(angle).translate(offset);
 }
 
@@ -330,6 +331,7 @@ const createInitialItems = (): CanvasItem[] => {
             width: ITEM_SIZE,
             height: ITEM_SIZE,
         });
+
         x += 150;
         y += 100;
     }
@@ -696,6 +698,7 @@ const DndItemControllers = ({ item, dnd }: { item: CanvasItem; dnd: DndState }) 
 
 const DndItem = ({ item, dnd }: { item: CanvasItem; dnd: DndState }) => {
     const { refs } = dnd;
+
     const measureItem = (label: Gtk.Label) => {
         const [, size] = label.getPreferredSize();
         dnd.setItems((previous) => updateItem(previous, item.id, { width: size.width, height: size.height }));
@@ -898,6 +901,7 @@ const DndCanvasControllers = ({ dnd, onContextMenu }: DndCanvasControllersProps)
     const handleClick = (_nPress: number, x: number, y: number) => {
         onContextMenu(x, y);
     };
+
     const handleLongPress = (x: number, y: number, self: Gtk.GestureLongPress) => {
         self.setState(Gtk.EventSequenceState.CLAIMED);
         onContextMenu(x, y);

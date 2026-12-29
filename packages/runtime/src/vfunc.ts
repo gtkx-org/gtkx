@@ -16,7 +16,6 @@ type UnfillableSlot = {
 };
 
 const VFUNC_METHOD_PATTERN: RegExp = /^vfunc[A-Z0-9]/;
-
 const unfillableSlots: unique symbol = Symbol("gtkx.unfillableSlots");
 const unfillableSlotRegistry: WeakMap<AnyClass, UnfillableSlot[]> = new WeakMap();
 

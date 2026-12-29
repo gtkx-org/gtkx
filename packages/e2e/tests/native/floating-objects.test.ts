@@ -10,11 +10,18 @@ import { didSettle, drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-floating-objects-"));
 const library = join(directory, "libgtkx-floating-objects.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const isReleased = (references: { object: WeakRef<FloatingObject>; id: number }): Promise<boolean> =>
+    didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true);
+
+class FloatingObject extends GObject.InitiallyUnowned {}
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -27,9 +34,8 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-class FloatingObject extends GObject.InitiallyUnowned {}
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 registerWrapperClass(
     FloatingObject,
@@ -41,13 +47,11 @@ const newFloating = {
     borrowed: t.fn(library, "gtkx_floating_object_new", { args: [], returns: t.object("borrowed") }),
     full: t.fn(library, "gtkx_floating_object_new", { args: [], returns: t.object("full") }),
 };
+
 const getId = t.bind(library, "gtkx_floating_object_id", [t.object()], t.uint32);
 const wasFinalized = t.bind(library, "gtkx_floating_object_was_finalized", [t.uint32], t.boolean);
 const addToParent = t.bind(library, "gtkx_floating_parent_add", [t.object()], t.void);
 const removeFromParent = t.bind(library, "gtkx_floating_parent_remove", [], t.void);
-
-const isReleased = (references: { object: WeakRef<FloatingObject>; id: number }): Promise<boolean> =>
-    didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true);
 
 test.each(["borrowed", "full"] as const)(
     "a floating object returned with %s ownership is finalized once JavaScript drops it",
@@ -55,6 +59,7 @@ test.each(["borrowed", "full"] as const)(
         const references = (() => {
             const object = newFloating[ownership]() as FloatingObject;
             expect(object.isFloating()).toBe(false);
+
             return { object: new WeakRef(object), id: getId(getHandle(object)) as number };
         })();
 
@@ -66,6 +71,7 @@ test("a returned floating object that a parent sinks lives until the parent rele
     const references = (() => {
         const object = newFloating.borrowed() as FloatingObject;
         addToParent(getHandle(object));
+
         return { object: new WeakRef(object), id: getId(getHandle(object)) as number };
     })();
 
@@ -84,6 +90,7 @@ test("a returned floating object removed from its parent is finalized once JavaS
         const object = newFloating.borrowed() as FloatingObject;
         addToParent(getHandle(object));
         removeFromParent();
+
         return { object: new WeakRef(object), id: getId(getHandle(object)) as number };
     })();
 

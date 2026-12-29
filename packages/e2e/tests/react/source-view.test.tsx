@@ -89,9 +89,11 @@ describe("render - SourceView", () => {
         it("calls onNotifyCanUndo when undo state changes", async () => {
             const ref = createRef<GtkSource.View>();
             let notificationCount = 0;
+
             const onNotifyCanUndo = (): void => {
                 notificationCount += 1;
             };
+
             await renderUndoableSourceViewAfterUserAction(ref, { onNotifyCanUndo });
 
             await waitFor(() => {
@@ -102,9 +104,11 @@ describe("render - SourceView", () => {
         it("calls onNotifyCanRedo when redo state changes", async () => {
             const ref = createRef<GtkSource.View>();
             let notificationCount = 0;
+
             const onNotifyCanRedo = (): void => {
                 notificationCount += 1;
             };
+
             const buffer = await renderUndoableSourceViewAfterUserAction(ref, { onNotifyCanRedo });
             buffer.undo();
 
@@ -181,9 +185,11 @@ describe("render - SourceView", () => {
     describe("callbacks", () => {
         it("calls onChanged when text changes programmatically", async () => {
             const changedBuffers: GtkSource.Buffer[] = [];
+
             const onChanged = (buffer: GtkSource.Buffer): void => {
                 changedBuffers.push(buffer);
             };
+
             const buffer = await renderSourceBuffer(<GtkSourceBuffer onChanged={onChanged} />);
             buffer.setText("New text", -1);
 
@@ -200,6 +206,7 @@ describe("render - SourceView", () => {
 
         it("calls onCursorMoved when cursor position changes", async () => {
             let cursorMoveCount = 0;
+
             const onCursorMoved = (): void => {
                 cursorMoveCount += 1;
             };
@@ -218,6 +225,7 @@ describe("render - SourceView", () => {
 
         it("calls onHighlightUpdated when highlighting updates", async () => {
             let highlightUpdateCount = 0;
+
             const onHighlightUpdated = (): void => {
                 highlightUpdateCount += 1;
             };
@@ -238,6 +246,7 @@ describe("render - SourceView", () => {
         it("removes callback when the prop is removed", async () => {
             const ref = createRef<GtkSource.View>();
             let changeCount = 0;
+
             const onChanged = (): void => {
                 changeCount += 1;
             };
@@ -301,6 +310,7 @@ describe("render - SourceView", () => {
     describe("search", () => {
         it("resolves forward and backward searches with whether they found a match", async () => {
             const buffer = await renderSourceBuffer(<GtkSourceBuffer>alpha beta gamma</GtkSourceBuffer>);
+
             const search = async (pattern: string): Promise<(string | false)[]> => {
                 const settings = GtkSource.SearchSettings.new();
                 settings.setSearchText(pattern);
@@ -331,13 +341,11 @@ describe("render - SourceView", () => {
 
         it("releases a completion context before the buffer it completes when the app quits", async () => {
             const { stderr } = await quitAfterCompletion();
-
             expect(stderr).not.toContain("CRITICAL");
         });
 
         it("releases a completion context before a source view the app still holds when it quits", async () => {
             const { stderr } = await quitAfterCompletion("--hold-view");
-
             expect(stderr).not.toContain("CRITICAL");
         });
     });
@@ -348,9 +356,7 @@ describe("mark attributes", () => {
         const view = new GtkSource.View();
         const attributes = new GtkSource.MarkAttributes();
         view.setMarkAttributes("note", attributes, 7);
-
         const [found, priority] = view.getMarkAttributes("note");
-
         expect(found).toBe(attributes);
         expect(priority).toBe(7);
     });
@@ -363,9 +369,9 @@ describe("regions", () => {
         const region = GtkSource.Region.new(buffer);
         region.addSubregion(buffer.getIterAtOffset(0), buffer.getIterAtOffset(3));
         region.addSubregion(buffer.getIterAtOffset(8), buffer.getIterAtOffset(13));
-
         const parts: string[] = [];
         const iter = region.getStartRegionIter();
+
         while (!iter.isEnd()) {
             const [, start, end] = iter.getSubregion();
             parts.push(buffer.getText(start, end, false));

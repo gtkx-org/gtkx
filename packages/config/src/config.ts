@@ -1,10 +1,10 @@
+import type { PluginOption } from "vite";
 import { createDefineConfig, type InputConfig } from "c12";
 import { defu } from "defu";
 import { resolve } from "node:path";
-import type { PluginOption } from "vite";
 import { z } from "zod";
-import { configError, isRecord } from "./config-error.ts";
 import type { ControlledProp } from "./controlled-props.ts";
+import { configError, isRecord } from "./config-error.ts";
 import { type DeployOptions, deploySchema } from "./deploy.ts";
 import { girLibrary, text, textList } from "./schema-text.ts";
 import { resolveUserEventSignals } from "./user-event-signals.ts";
@@ -221,9 +221,9 @@ type Config = {
      */
     future?: FutureOptions | undefined;
 };
+
 /** A {@link Config} whose `applicationId` is known, as loaded for an application. */
 type ApplicationConfig = Config & { applicationId: string };
-
 /** A {@link Config} with optional blocks, such as `$development` and `$production`, that override it in one mode. */
 type ConfigInput = InputConfig<Config>;
 
@@ -1201,6 +1201,7 @@ const configSchema = z.strictObject({
  * autocompletion and type checking.
  */
 const defineConfig: (input: ConfigInput) => ConfigInput = createDefineConfig<Config>();
+
 const validationSchema = configSchema.extend({
     applicationId: applicationIdSchema,
     future: graduatedFutureSchema.optional(),
@@ -1310,6 +1311,7 @@ const resolveControlledProps = (elements: Config["elements"]): Record<string, Re
     elementEntryValues(elements, (entry) => entry.controlledProps);
 
 const isAgentRulesEnabled = (config: Config, isApplication: boolean): boolean => config.agents?.rules ?? isApplication;
+
 const isAgentReferenceEnabled = (config: Config, isApplication: boolean): boolean =>
     config.agents?.reference ?? isApplication;
 

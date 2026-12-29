@@ -1,7 +1,7 @@
+import type * as GObject from "@gtkx/gi/gobject";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import type * as GObject from "@gtkx/gi/gobject";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { getTypeName } from "../utils/dismissal.js";
 import { focusWithin, regrabFocus } from "./focus.js";
@@ -9,11 +9,8 @@ import { ELEMENT_KIND, elementNodes, type ParentNode } from "./node.js";
 import { applyWrite } from "./signals.js";
 
 type MenuEntry = { label: unknown; submenu: Gio.MenuModel | null };
-
 type OpenSubmenu = MenuEntry & { others: (Gio.MenuModel | null)[] };
-
 type NestedEntry = MenuEntry & { entry: Gtk.Widget; menu: Gtk.PopoverMenu };
-
 type OpenEntry = NestedEntry & OpenSubmenu;
 
 type MenuPlace = {
@@ -25,7 +22,6 @@ type MenuPlace = {
 };
 
 type OpenMenu = { menu: Gtk.PopoverMenu; opened: OpenEntry | null };
-
 type PageEntry = { entry: Gtk.Widget; page: Gtk.Widget };
 
 type ShownMenu = {
@@ -85,6 +81,7 @@ const opensSubmenus = (model: Gio.MenuModel): boolean =>
 const getPageNames = (model: Gio.MenuModel, index: number): unknown[] => {
     const submenu = model.getItemLink(index, Gio.MENU_LINK_SUBMENU);
     const linked = submenu ?? model.getItemLink(index, Gio.MENU_LINK_SECTION);
+
     const names =
         linked === null ? [] : itemRange(0, linked.getNItems()).flatMap((position) => getPageNames(linked, position));
 
@@ -223,6 +220,7 @@ const closeChangedSubmenus = (
     emptied: readonly Gtk.PopoverMenu[],
 ): void => {
     const open = openMenus.getOrInsertComputed(menu, getOpenMenus);
+
     const position = open.findIndex(
         ({ opened }) =>
             opened === null ||
@@ -230,6 +228,7 @@ const closeChangedSubmenus = (
             models.includes(opened.submenu) ||
             emptied.includes(opened.menu),
     );
+
     const [around] = position === -1 ? [] : open.splice(position);
 
     if (around !== undefined) {
@@ -313,9 +312,11 @@ const getPageEntries = (menu: Gtk.PopoverMenu, pages: Gtk.Stack, path: readonly 
 
         const title = page.getFirstChild();
         const position = entries.filter(({ label }) => label === returned.label).indexOf(returned);
+
         const entry = getEntries(page).filter(
             (candidate) => candidate !== title && getEntryProperty(candidate, "text") === returned.label,
         )[position];
+
         const named = getSubmenuPages(pages, returned.label);
         page = named.find((candidate) => named.length === 1 || isPageOf(candidate, returned.submenu)) ?? null;
         model = returned.submenu;
@@ -389,6 +390,7 @@ const goBack = (menu: Gtk.PopoverMenu, place: MenuPlace): void => {
     for (const noted of place.open) {
         const returned: NestedEntry | undefined =
             parent === null ? undefined : findReturnedEntry(getNestedEntries(parent), noted);
+
         parent = returned?.menu ?? null;
 
         if (parent?.getMapped() === false) {
@@ -423,7 +425,6 @@ const keepingPlaces = (menus: readonly Gtk.PopoverMenu[], rebuild: () => void): 
     }
 
     rebuild();
-
     openMenus.clear();
     nestedEntries.clear();
 
@@ -444,6 +445,7 @@ const keepingMenuPlace = (object: GObject.Object, name: string, write: () => voi
     }
 
     flushMenus();
+
     const menus = getMenus(object)
         .flatMap((menu) => [menu, ...getNestedMenus(menu)])
         .map((menu) => ({ menu, topmost: getTopmost(menu) }));
@@ -540,6 +542,7 @@ const addShownModel = (shown: ShownMenu, model: Gio.MenuModel): void => {
 
 const getShownMenu = (menu: Gtk.PopoverMenu): ShownMenu => {
     const model = menu.getMenuModel();
+
     const shown: ShownMenu = {
         menu,
         model,
@@ -590,6 +593,7 @@ const emptyShownMenu = (shown: ShownMenu): void => {
     if (!emptiedMenus.has(shown.menu)) {
         closeSubmenus(shown.menu);
         emptiedMenus.set(shown.menu, shown);
+
         applyWrite("menuModel", () => {
             emptyMenus([shown.menu]);
         });
@@ -616,14 +620,17 @@ const removeMenuEntry = (model: Gio.Menu, index: number, menuHost: MenuHost, has
     const names = getPageNames(model, index);
     const isPlain = names.length === 0 && !hasCustomItem;
     const shown = isPlain ? [] : findShownMenus(menuHost, removed);
+
     const emptied = shown.filter(
         (menu) =>
             (menu.model !== null && removed.includes(menu.model)) ||
             ([model, ...removed].some((changed) => menu.models.has(changed)) &&
                 (hasCustomItem || names.some((name) => isSharedName(menu, name)))),
     );
+
     const menus = emptied.map(({ menu }) => menu);
     const focused = getWindows().map((window) => window.getFocus());
+
     const open = [...focused, ...getMenus(menuHost.host)]
         .map(findOutermostMenu)
         .filter((menu) => menu?.getMapped() === true);

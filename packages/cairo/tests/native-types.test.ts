@@ -33,7 +33,6 @@ describe("native Cairo enum values", () => {
     it.each(Object.entries(enums))("exports the native values of %s", (name, symbol) => {
         const nativeType = resolveType("libcairo-gobject.so.2", `cairo_gobject_${symbol}_get_type`);
         const nativeClass = wrapHandle(getEnumClass(nativeType) as ExternalObject<Handle>, GObject.EnumClass);
-
         const values: Record<string, number> = {};
 
         for (let value = nativeClass.minimum; value <= nativeClass.maximum; value++) {
@@ -63,6 +62,7 @@ describe("Cairo structs", () => {
             width: 3,
             height: 4,
         });
+
         expect(new cairo.Glyph({ index: 1n, x: 2.5, y: 3.5 })).toMatchObject({ index: 1n, x: 2.5, y: 3.5 });
         expect(new cairo.TextCluster({ numBytes: 2, numGlyphs: 1 })).toMatchObject({ numBytes: 2, numGlyphs: 1 });
     });
@@ -87,6 +87,7 @@ describe("Cairo structs", () => {
             rect.height = 4;
             expect([rect.x, rect.y, rect.width, rect.height]).toEqual([1, 2, 3, 4]);
         }
+
         const glyph = new cairo.Glyph();
         glyph.index = 1n;
         glyph.x = 2.5;

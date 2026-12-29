@@ -8,6 +8,13 @@ const APIS = [
     ["OpenGL ES", Gdk.GLAPI.GLES],
 ] as const;
 
+const SAMPLE_VERTEX = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
+
+const RED = [255, 0, 0, 255];
+const GREEN = [0, 255, 0, 255];
+const BLUE = [0, 0, 255, 255];
+
 const withBuffer = (target: number, size: number): number => {
     const buffer = gl.genBuffer();
     gl.bindBuffer(target, buffer);
@@ -42,12 +49,10 @@ const readTexel = (texture: number): number[] => {
     return [...texel];
 };
 
-const SAMPLE_VERTEX = `#version 300 es
-void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }`;
-
 const sampleTexel = (sampler: "sampler2D" | "sampler2DArray", texture: number, layer = 0): number[] => {
     const target = sampler === "sampler2D" ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY;
     const texel = sampler === "sampler2D" ? "ivec2(0)" : `ivec3(0, 0, ${String(layer)})`;
+
     const program = link(
         compile(gl.VERTEX_SHADER, SAMPLE_VERTEX),
         compile(
@@ -60,6 +65,7 @@ out vec4 color;
 void main() { color = texelFetch(uTexture, ${texel}, 0); }`,
         ),
     );
+
     const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     const framebuffer = gl.genFramebuffer();
     const renderbuffer = gl.genRenderbuffer();
@@ -87,10 +93,6 @@ void main() { color = texelFetch(uTexture, ${texel}, 0); }`,
     return [...pixel];
 };
 
-const RED = [255, 0, 0, 255];
-const GREEN = [0, 255, 0, 255];
-const BLUE = [0, 0, 255, 255];
-
 describe.each(APIS)("typed arrays and bound transfer buffers on %s", (_, allowedApis) => {
     it("reads pixels into a typed array only while no buffer is bound to PIXEL_PACK_BUFFER", async () => {
         const result = await inGlContext(() => {
@@ -98,6 +100,7 @@ describe.each(APIS)("typed arrays and bound transfer buffers on %s", (_, allowed
             gl.clear(gl.COLOR_BUFFER_BIT);
             const pixel = new Uint8Array(4);
             const packBuffer = withBuffer(gl.PIXEL_PACK_BUFFER, 64);
+
             const bound = [
                 errorFrom(() => {
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -109,6 +112,7 @@ describe.each(APIS)("typed arrays and bound transfer buffers on %s", (_, allowed
                     gl.readPixels(0, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
                 }),
             ];
+
             const boundError = gl.getError();
             unbind(gl.PIXEL_PACK_BUFFER, packBuffer);
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -129,6 +133,7 @@ describe.each(APIS)("typed arrays and bound transfer buffers on %s", (_, allowed
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
             const texel = new Uint8Array([0, 255, 0, 255]);
             const unpackBuffer = withBuffer(gl.PIXEL_UNPACK_BUFFER, 64);
+
             const bound = [
                 errorFrom(() => {
                     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
@@ -150,6 +155,7 @@ describe.each(APIS)("typed arrays and bound transfer buffers on %s", (_, allowed
                     );
                 }),
             ];
+
             const boundError = gl.getError();
             unbind(gl.PIXEL_UNPACK_BUFFER, unpackBuffer);
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
@@ -169,6 +175,7 @@ describe.each(APIS)("typed arrays and bound transfer buffers on %s", (_, allowed
 describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedApis) => {
     it("reads frames into one pack buffer at successive offsets", async () => {
         const frameBytes = 2 * 2 * 4;
+
         const result = await inGlContext(() => {
             const staging = withBuffer(gl.PIXEL_PACK_BUFFER, 3 * frameBytes);
             gl.clearColor(1, 0, 0, 1);
@@ -220,6 +227,7 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
 
     it("uploads a compressed image from an offset as from the same bytes in client memory", async () => {
         const blocks = new Uint8Array(32).fill(0x5a, 16);
+
         const result = await inGlContext(() => {
             const upload = (data: ArrayBufferView | number): number[] => {
                 const texture = gl.genTexture();
@@ -230,6 +238,7 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
 
                 return texel;
             };
+
             const fromClient = [upload(blocks.subarray(0, 16)), upload(blocks.subarray(16))];
             const source = withData(gl.PIXEL_UNPACK_BUFFER, blocks);
             const fromBuffer = upload(16);
@@ -249,6 +258,7 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
             gl.bindTexture(gl.TEXTURE_2D, texture);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
             const etc = gl.COMPRESSED_RGBA8_ETC2_EAC;
+
             const unbound = [
                 errorFrom(() => {
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0);
@@ -260,13 +270,16 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
                     gl.compressedTexImage2D(gl.TEXTURE_2D, 0, etc, 4, 4, 0, 16, 0);
                 }),
             ];
+
             const pack = withBuffer(gl.PIXEL_PACK_BUFFER, 16);
             const unpack = withBuffer(gl.PIXEL_UNPACK_BUFFER, 16);
+
             const invalid = [-4, 0.5, 2 ** 53, Number.NaN].map((offset) =>
                 errorFrom(() => {
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, offset);
                 }),
             );
+
             const fits = [
                 errorFrom(() => {
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 12);
@@ -275,6 +288,7 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
                     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 12);
                 }),
             ];
+
             const past = [
                 errorFrom(() => {
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 13);
@@ -295,6 +309,7 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
                     gl.compressedTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, 4, etc, 16, 4);
                 }),
             ];
+
             const views = [
                 errorFrom(() => {
                     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -303,6 +318,7 @@ describe.each(APIS)("byte offsets into bound pixel buffers on %s", (_, allowedAp
                     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
                 }),
             ];
+
             unbind(gl.PIXEL_PACK_BUFFER, pack);
             unbind(gl.PIXEL_UNPACK_BUFFER, unpack);
             gl.deleteTexture(texture);
@@ -326,9 +342,11 @@ it("reads a texture image into a pack buffer at an offset", async () => {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(GREEN));
         const staging = withData(gl.PIXEL_PACK_BUFFER, new Uint8Array(8));
         gl.getTextureImage(texture, 0, gl.RGBA, gl.UNSIGNED_BYTE, 4, 4);
+
         const past = errorFrom(() => {
             gl.getTextureImage(texture, 0, gl.RGBA, gl.UNSIGNED_BYTE, 4, 5);
         });
+
         const bytes = new Uint8Array(8);
         gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes.byteLength, bytes);
         unbind(gl.PIXEL_PACK_BUFFER, staging);
@@ -348,9 +366,11 @@ it("refuses a compressed upload at an offset while the compressed block store is
         gl.bindTexture(gl.TEXTURE_2D, texture);
         const source = withBuffer(gl.PIXEL_UNPACK_BUFFER, 32);
         gl.pixelStorei(gl.UNPACK_COMPRESSED_BLOCK_SIZE, 16);
+
         const thrown = errorFrom(() => {
             gl.compressedTexImage2D(gl.TEXTURE_2D, 0, gl.COMPRESSED_RGBA8_ETC2_EAC, 4, 4, 0, 16, 16);
         });
+
         gl.pixelStorei(gl.UNPACK_COMPRESSED_BLOCK_SIZE, 0);
         unbind(gl.PIXEL_UNPACK_BUFFER, source);
         gl.deleteTexture(texture);
@@ -368,12 +388,14 @@ it("reads query results only while no buffer is bound to QUERY_BUFFER", async ()
         gl.beginQuery(gl.SAMPLES_PASSED, query);
         gl.endQuery(gl.SAMPLES_PASSED);
         const queryBuffer = withBuffer(gl.QUERY_BUFFER, 16);
+
         const bound = [
             errorFrom(() => gl.getQueryObjectiv(query, gl.QUERY_RESULT)),
             errorFrom(() => gl.getQueryObjectuiv(query, gl.QUERY_RESULT)),
             errorFrom(() => gl.getQueryObjecti64v(query, gl.QUERY_RESULT)),
             errorFrom(() => gl.getQueryObjectui64v(query, gl.QUERY_RESULT)),
         ];
+
         const boundError = gl.getError();
         unbind(gl.QUERY_BUFFER, queryBuffer);
         const samples = gl.getQueryObjectuiv(query, gl.QUERY_RESULT);
@@ -388,6 +410,7 @@ it("reads query results only while no buffer is bound to QUERY_BUFFER", async ()
         expect.any(RangeError),
         expect.any(RangeError),
     ]);
+
     expect(result.boundError).toBe(gl.NO_ERROR);
     expect(result.samples).toBe(0);
     expect(result.error).toBe(gl.NO_ERROR);

@@ -1,3 +1,4 @@
+import type { AddressInfo } from "node:net";
 import { cacheDir, downloadGlitter, GLITTER_VERSION, readElfInfo, readOptionalElfInfo } from "@gtkx/utils";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -20,7 +21,6 @@ import {
     writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,10 +28,22 @@ import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
 import { compileShared } from "./compile-shared.js";
-import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
+import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 
 const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
+const ELF_MACHINES = { arm64: 183, x64: 62 };
+const FOREIGN_ARCH = process.arch === "arm64" ? "x64" : "arm64";
+
+const VENDORED_FILES = {
+    "docs/notes.txt": null,
+    "lib/libstudio.so": "libstudio.so.1.2",
+    "lib/libstudio.so.1": "libstudio.so.1.2",
+    "lib/libstudio.so.1.2": null,
+    "lib64/libstudio.so": "../lib/libstudio.so.1.2",
+    "lib64/libstudio.so.1": "../lib/libstudio.so.1.2",
+    "lib64/libstudio.so.1.2": "../lib/libstudio.so.1.2",
+};
 
 const installedLibrary = (soname: string): string => {
     const path = LIBRARY_DIRECTORIES.map((directory) => join(directory, soname)).find(existsSync);
@@ -73,9 +85,11 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
     mkdirSync(libraries, { recursive: true });
     mkdirSync(join(build, "files"));
     writeFileSync(join(build, "metadata"), `[Runtime]\nname=${name}\nruntime=${ref}\nsdk=${ref}\n`);
+
     for (const sharedLibrary of sharedLibraries) {
         writeFileSync(join(libraries, sharedLibrary), "");
     }
+
     const flatpak = (...args: string[]) => promisify(execFile)("flatpak", args);
     await flatpak("build-export", "--runtime", "--disable-sandbox", repository, build, "1");
     await flatpak("install", "--user", "--noninteractive", "--no-related", repository, `runtime/${ref}`);
@@ -84,17 +98,16 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
 const compileLinked = (directory: string, name: string, needed: string[], args: string[] = []): string => {
     using stubs = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-stubs-"));
     const output = join(directory, name);
+
     needed.forEach((soname) => {
         compileShared(join(stubs.path, soname), "", [`-Wl,-soname,${soname}`]);
     });
+
     const links = needed.map((soname) => `-l:${soname}`);
     compileShared(output, "", [`-L${stubs.path}`, "-Wl,--no-as-needed", ...links, ...args]);
 
     return output;
 };
-
-const ELF_MACHINES = { arm64: 183, x64: 62 };
-const FOREIGN_ARCH = process.arch === "arm64" ? "x64" : "arm64";
 
 const retarget = (path: string): void => {
     const library = readFileSync(path);
@@ -106,9 +119,11 @@ const installAddons = (root: string, addons: Record<string, string>): void => {
     const native = join(root, "node_modules/.pnpm/@gtkx+native@0.0.0/node_modules/@gtkx/native");
     rmSync(native);
     mkdirSync(native);
+
     for (const file of ["index.js", "main.js", "package.json"]) {
         copyFileSync(new URL(`../../native/${file}`, import.meta.url), join(native, file));
     }
+
     for (const [arch, addon] of Object.entries(addons)) {
         copyFileSync(addon, join(native, `native.linux-${arch}-gnu.node`));
     }
@@ -116,6 +131,7 @@ const installAddons = (root: string, addons: Record<string, string>): void => {
 
 const serveRegistry = async (name: string, version: string, tarball: Buffer): Promise<string[]> => {
     const requests: string[] = [];
+
     const server = createServer((request, response) => {
         const path = decodeURIComponent(request.url ?? "");
         requests.push(path);
@@ -127,9 +143,11 @@ const serveRegistry = async (name: string, version: string, tarball: Buffer): Pr
             response.writeHead(path === "/package.tgz" ? 200 : 404).end(tarball);
         }
     }).listen(0, "127.0.0.1");
+
     await once(server, "listening");
     const registry = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
     vi.stubEnv("npm_config_registry", registry);
+
     onTestFinished(() => {
         vi.unstubAllEnvs();
         server.closeAllConnections();
@@ -142,14 +160,17 @@ const serveRegistry = async (name: string, version: string, tarball: Buffer): Pr
 const packForeignGlitter = (installed: string, directory: string): Buffer => {
     const base = join(directory, "package/base");
     mkdirSync(base, { recursive: true });
+
     for (const file of ["glitter.node", "lib", "NOTICE", "VERSION"]) {
         cpSync(join(installed, file), join(base, file), { recursive: true });
     }
+
     for (const path of globSync("**/*", { cwd: base }).map((file) => join(base, file))) {
         if (statSync(path).isFile() && readOptionalElfInfo(path) !== null) {
             retarget(path);
         }
     }
+
     const relations = { depends: ["libforeign1"], recommends: [] };
     writeFileSync(join(base, "depends.json"), JSON.stringify({ deb: relations, rpm: relations }));
 
@@ -169,9 +190,11 @@ const createCompileCacheProject = (node: Record<string, unknown> = {}) => {
             node: { source: "host", shouldStrip: false, ...node },
         },
     });
+
     linkWorkspaceBindings(project.root);
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
     project.write(
         "src/index.ts",
         'import { getCompileCacheDir } from "node:module";\nprocess.stdout.write(String(getCompileCacheDir()));',
@@ -224,16 +247,21 @@ const packageDepends = async (
             extraFiles,
         },
     });
+
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
     for (const [namespace, sharedLibrary] of Object.entries(sharedLibraries)) {
         writeGir(project, namespace, sharedLibrary);
     }
+
     if (addon !== undefined) {
         project.write("src/addon.node", readFileSync(addon));
         project.write("src/index.ts", 'import addon from "./addon.node?url"; process.stdout.write(addon);');
     }
+
     const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+
     const depends = (packager: string) =>
         (
             parse(
@@ -260,11 +288,14 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
             ...deploy,
         },
     });
+
     onTestFinished(() => {
         project[Symbol.dispose]();
     });
+
     project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
     project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
     for (const entry of ["src/index.ts", "src/report.ts"]) {
         project.write(
             entry,
@@ -286,7 +317,9 @@ const deployHelperCommand = async (
             rpm: { extraFiles: { "/opt/cli-example-audit": "dist-report" } },
         },
     );
+
     linkWorkspaceBindings(project.root);
+
     project.write(
         "src/report.ts",
         `import { readFileSync } from "node:fs";
@@ -294,11 +327,14 @@ const deployHelperCommand = async (
         GLib.getMonotonicTime();
         process.stdout.write(readFileSync("/proc/self/maps", "utf8"));`,
     );
+
     await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
     compileLinked(join(project.root, "dist-report"), "libstudio-report.so.1", ["libstudio-usb.so.1"]);
+
     for (const library of glitterLibraries) {
         compileLinked(join(project.root, "dist-report/glitter/lib"), library, []);
     }
+
     const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
 
     return { root: project.root, build: join(project.root, "build", process.arch), output };
@@ -315,6 +351,7 @@ const deployHelpers = async (
             deb: { extraFiles: { "/opt/cli-example-report": "helpers/report" } },
         },
     );
+
     const own = compileLinked(project.root, "own.node", []);
     const foreign = compileLinked(project.root, "foreign.node", []);
     retarget(foreign);
@@ -337,16 +374,6 @@ const deployHelpers = async (
     };
 };
 
-const VENDORED_FILES = {
-    "docs/notes.txt": null,
-    "lib/libstudio.so": "libstudio.so.1.2",
-    "lib/libstudio.so.1": "libstudio.so.1.2",
-    "lib/libstudio.so.1.2": null,
-    "lib64/libstudio.so": "../lib/libstudio.so.1.2",
-    "lib64/libstudio.so.1": "../lib/libstudio.so.1.2",
-    "lib64/libstudio.so.1.2": "../lib/libstudio.so.1.2",
-};
-
 const writeVendor = (project: ReturnType<typeof createProject>): void => {
     const vendor = join(project.root, "vendor");
     project.write("vendor/lib/libstudio.so.1.2", "library\n");
@@ -363,6 +390,7 @@ const filesBelow = (directory: string): Record<string, string | null> =>
             .filter((entry) => !entry.isDirectory())
             .map((entry) => {
                 const path = join(entry.parentPath, entry.name);
+
                 return [relative(directory, path), entry.isSymbolicLink() ? readlinkSync(path) : null];
             }),
     );
@@ -387,6 +415,7 @@ describe("gtkx deploy", () => {
                 },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("packaging/cli-example.1", ".TH CLI-EXAMPLE 1\n");
@@ -402,15 +431,19 @@ describe("gtkx deploy", () => {
         copyFileSync(process.execPath, join(project.root, "vendor/node/bin/node"));
         mkdirSync(join(project.root, "tools"));
         symlinkSync("../vendor/node/bin/node", join(project.root, "tools/node"));
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+
         project.write(
             "gtkx.config.ts",
             config.replace('"codegen":false', '"codegen":false,"applicationIcon":"icon.svg"'),
         );
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             `<?xml version="1.0" encoding="UTF-8"?>
@@ -420,6 +453,7 @@ describe("gtkx deploy", () => {
                 </schema>
             </schemalist>`,
         );
+
         project.write(
             "src/index.ts",
             `import { Settings } from "@gtkx/gi/gio";
@@ -427,73 +461,95 @@ describe("gtkx deploy", () => {
             const font = new Settings({ schemaId: schema.id }).getString("font");
             process.stdout.write(JSON.stringify([schema.source ?? null, font]));`,
         );
+
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage,deb,flatpak,rpm"]);
         const build = join(project.root, "build", process.arch);
+
         const contents = (packager: string) =>
             (
                 parse(readFileSync(join(build, "targets", packager, "nfpm.yaml"), "utf8")) as {
                     contents: { dst: string; type?: string; file_info?: { mode: number } }[];
                 }
             ).contents;
+
         const packaged = (packager: string) => contents(packager).map((content) => content.dst);
+
         for (const packager of ["deb", "rpm"]) {
             expect(packaged(packager)).toContain("/usr/share/glib-2.0/schemas/org.gtkx.example.gschema.xml");
             expect(packaged(packager).filter((path) => path.endsWith("gschemas.compiled"))).toEqual([]);
         }
+
         expect(
             contents("rpm")
                 .filter((content) => content.type === "dir" && content.dst.startsWith("/usr/share"))
                 .map((content) => content.dst),
         ).toEqual(["/usr/share/cli-example", "/usr/share/cli-example/presets", "/usr/share/licenses/cli-example"]);
+
         const helper = (packager: string) =>
             Object.fromEntries(
                 contents(packager)
                     .filter((content) => content.dst.startsWith("/usr/lib/cli-example-report"))
                     .map((content) => [content.dst, content.type ?? content.file_info?.mode]),
             );
+
         const helperFiles = {
             "/usr/lib/cli-example-report/assets/glib-CzVA7iGT.mjs": 0o644,
             "/usr/lib/cli-example-report/bundle.mjs": 0o644,
             "/usr/lib/cli-example-report/gtkx.node": 0o755,
         };
+
         expect(helper("deb")).toEqual(helperFiles);
+
         expect(helper("rpm")).toEqual({
             ...helperFiles,
             "/usr/lib/cli-example-report": "dir",
             "/usr/lib/cli-example-report/assets": "dir",
         });
+
         expect(contents("rpm").map((content) => content.dst)).not.toContain("/usr/lib");
+
         expect(readFileSync(join(build, "stage/lib/cli-example-report/assets/glib-CzVA7iGT.mjs"), "utf8")).toBe(
             "export {};\n",
         );
+
         const flatpak = parse(readFileSync(join(build, "targets/flatpak/org.gtkx.example.yml"), "utf8")) as {
             modules: { "post-install": string[] }[];
         };
+
         expect(flatpak.modules.at(-1)?.["post-install"]).toEqual([
             "glib-compile-schemas ${FLATPAK_DEST}/share/glib-2.0/schemas",
         ]);
+
         expect(
             readFileSync(join(build, "stage/share/applications/org.gtkx.example.desktop"), "utf8").split("\n"),
         ).toContain("StartupWMClass=example");
+
         expect(readFileSync(join(build, "stage/share/metainfo/org.gtkx.example.metainfo.xml"), "utf8")).not.toContain(
             "<translation",
         );
+
         for (const schemaFile of ["gschemas.compiled", "org.gtkx.example.gschema.xml"]) {
             expect(existsSync(join(build, "stage/lib/cli-example", schemaFile))).toBe(false);
             expect(existsSync(join(build, "overlay/appimage/lib/cli-example", schemaFile))).toBe(true);
         }
+
         using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-schemas-"));
+
         copyFileSync(
             join(project.root, "data/org.gtkx.example.gschema.xml"),
             join(installed.path, "org.gtkx.example.gschema.xml"),
         );
+
         await promisify(execFile)("glib-compile-schemas", [installed.path]);
+
         const staged = await promisify(execFile)(process.execPath, [join(build, "stage/lib/cli-example/bundle.mjs")], {
             env: { ...process.env, GSETTINGS_SCHEMA_DIR: installed.path, GSETTINGS_BACKEND: "memory" },
             timeout: 30_000,
         });
+
         expect(JSON.parse(staged.stdout)).toEqual([null, "Monospace 12"]);
         const files = readdirSync(join(project.root, "build"), { recursive: true }).map(String);
+
         expect(files).toEqual(
             expect.arrayContaining([
                 expect.stringContaining("targets/deb/nfpm.yaml"),
@@ -501,14 +557,18 @@ describe("gtkx deploy", () => {
                 expect.stringContaining("targets/flatpak/org.gtkx.example.yml"),
             ]),
         );
+
         expect(files.some((file) => file.endsWith("bundle.mjs"))).toBe(true);
+
         expect(
             readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
         ).toContain("separate-locales: false");
+
         const notices = readFileSync(
             join(project.root, "build", process.arch, "overlay/rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES"),
             "utf8",
         );
+
         expect(notices).toContain(nodeLicense);
     });
 
@@ -524,7 +584,9 @@ describe("gtkx deploy", () => {
                 license: "MIT",
             },
         });
+
         linkWorkspaceBindings(project.root);
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -534,8 +596,10 @@ describe("gtkx deploy", () => {
                 gtkx: { translationDomain: "example-studio" },
             }),
         );
+
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
         project.write(
             "src/index.ts",
             'import { getPrgname } from "@gtkx/gi/glib";\nprocess.stdout.write(String(getPrgname()));',
@@ -543,6 +607,7 @@ describe("gtkx deploy", () => {
 
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
         const stage = join(project.root, "build", process.arch, "stage");
+
         const { stdout } = await promisify(execFile)(process.execPath, [join(stage, "lib/cli-example/bundle.mjs")], {
             timeout: 30_000,
         });
@@ -554,6 +619,7 @@ describe("gtkx deploy", () => {
 
     it("installs the files that deploy.deb and deploy.rpm list outside the prefix", async () => {
         const manifest = "/etc/chromium/native-messaging-hosts/org.gtkx.example.json";
+
         using project = createProject({
             applicationIcon: "icon.svg",
             deploy: {
@@ -576,25 +642,29 @@ describe("gtkx deploy", () => {
                 },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         project.write("packaging/chromium.json", '{ "name": "org.gtkx.example" }\n');
         project.write("packaging/sudoers", "%wheel ALL = NOPASSWD: /usr/bin/cli-example\n");
         project.write("packaging/pages/[id].html", "<p>Example</p>\n");
-
         await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
+
         const [deb, rpm] = ["deb", "rpm"].map((packager) =>
             globSync(join(project.root, `build/out/*.${packager}`)).join(""),
         );
+
         const run = async (tool: string, ...args: string[]) =>
             (await promisify(execFile)(tool, args)).stdout.split("\n");
-        const outsidePrefix = (line: string) => line.length > 0 && !line.startsWith("/usr/");
 
+        const outsidePrefix = (line: string) => line.length > 0 && !line.startsWith("/usr/");
         expect(await run("dpkg-deb", "--info", String(deb), "conffiles")).toEqual([manifest, ""]);
+
         expect(await run("dpkg-deb", "--contents", String(deb))).toContainEqual(
             expect.stringMatching(new RegExp(String.raw`^-rw-r--r-- .* \.${manifest}$`)),
         );
+
         expect(
             (
                 await run(
@@ -617,6 +687,7 @@ describe("gtkx deploy", () => {
 
     it("installs the links of an extraFiles directory in every package", async () => {
         const vendor = "lib/cli-example/vendor";
+
         using project = createProject({
             applicationIcon: "icons",
             deploy: {
@@ -633,30 +704,36 @@ describe("gtkx deploy", () => {
                 rpm: { compression: "zstd", extraFiles: { "/opt/cli-example": "vendor" } },
             },
         });
+
         using extracted = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-links-"));
         linkWorkspaceBindings(project.root);
         writeVendor(project);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+
         project.write(
             "icons/hicolor/scalable/apps/org.gtkx.example.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>',
         );
+
         const linkedIcon = "hicolor/scalable/apps/studio.svg";
         symlinkSync("org.gtkx.example.svg", join(project.root, "icons", linkedIcon));
-
         await invoke(["deploy", "--cwd", project.root, "--target", "appimage,deb,rpm"]);
+
         const [appimage, deb, rpm] = ["AppImage", "deb", "rpm"].map((extension) =>
             join(project.root, globSync(`build/out/*.${extension}`, { cwd: project.root }).join("")),
         );
+
         const run = promisify(execFile);
         await run(String(appimage), ["--appimage-extract"], { cwd: extracted.path });
         await run("dpkg-deb", ["--extract", String(deb), join(extracted.path, "deb")]);
+
         const { stdout } = await run("rpm", [
             "-qp",
             "--qf",
             String.raw`[%{FILEMODES:perms} %{FILENAMES} %{FILELINKTOS}\n]`,
             String(rpm),
         ]);
+
         const rpmFiles = (directory: string) =>
             Object.fromEntries(
                 stdout
@@ -671,6 +748,7 @@ describe("gtkx deploy", () => {
             expect(readFileSync(join(usr, vendor, "docs/notes.txt"), "utf8")).toBe("notes\n");
             expect(existsSync(join(usr, "share/icons", linkedIcon))).toBe(true);
         }
+
         expect(filesBelow(join(extracted.path, "deb/opt/cli-example"))).toEqual(VENDORED_FILES);
         expect(rpmFiles(join("/usr", vendor))).toEqual(VENDORED_FILES);
         expect(rpmFiles("/opt/cli-example")).toEqual(VENDORED_FILES);
@@ -697,18 +775,21 @@ describe("gtkx deploy", () => {
                 },
             },
         });
+
         using prefix = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-prefix-"));
         linkWorkspaceBindings(project.root);
         writeVendor(project);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+
         const { modules } = parse(
             readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
         ) as { modules: { "build-commands": string[] }[] };
+
         const commands = modules.at(-1)?.["build-commands"].filter((command) => command.includes("vendored files"));
+
         await promisify(execFile)("sh", ["-ec", String(commands?.join("\n"))], {
             cwd: project.root,
             env: { ...process.env, FLATPAK_DEST: prefix.path },
@@ -719,6 +800,7 @@ describe("gtkx deploy", () => {
 
     it("replaces a link of an extraFiles directory with the file that a later entry installs there", async () => {
         const destination = "lib/cli-example/vendor";
+
         using project = createProject({
             applicationIcon: "icon.svg",
             deploy: {
@@ -732,14 +814,13 @@ describe("gtkx deploy", () => {
                 extraFiles: { [destination]: "vendor", [`${destination}/lib/libstudio.so`]: "shared/notes.txt" },
             },
         });
+
         linkWorkspaceBindings(project.root);
         writeVendor(project);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
         const vendor = join(project.root, "build", process.arch, "stage", destination);
-
         expect(filesBelow(vendor)).toEqual({ ...VENDORED_FILES, "lib/libstudio.so": null });
         expect(readFileSync(join(vendor, "lib/libstudio.so"), "utf8")).toBe("notes\n");
         expect(readFileSync(join(vendor, "lib/libstudio.so.1"), "utf8")).toBe("library\n");
@@ -763,6 +844,7 @@ describe("gtkx deploy", () => {
                 extraFiles: { "lib/cli-example/vendor": "vendor" },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
@@ -787,6 +869,7 @@ describe("gtkx deploy", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
@@ -809,6 +892,7 @@ describe("gtkx deploy", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
@@ -823,7 +907,6 @@ describe("gtkx deploy", () => {
     it("starts the installed app without a compile cache when deploy.node.shouldUseCompileCache is false", async () => {
         using project = createCompileCacheProject({ shouldUseCompileCache: false });
         const { launcher } = await stageApp(project.root);
-
         expect(await startInstalled(launcher, project.root)).toBe("undefined");
     });
 
@@ -837,9 +920,9 @@ describe("gtkx deploy", () => {
             "package.json",
             JSON.stringify({ name: "cli-example", version: "1.1.0", type: "module", license: "MIT", dependencies: {} }),
         );
+
         await stageApp(project.root);
         const updated = await startInstalled(launcher, project.root);
-
         expect(existsSync(earlier)).toBe(false);
         expect(readdirSync(updated)).not.toHaveLength(0);
         expect(await startInstalled(launcher, project.root)).toBe(updated);
@@ -848,7 +931,6 @@ describe("gtkx deploy", () => {
     it("starts an AppImage without a compile cache, since its files have a new path on every start", async () => {
         using project = createCompileCacheProject();
         const { appRun } = await stageApp(project.root);
-
         expect(await startInstalled(appRun, project.root)).toBe("undefined");
     });
 
@@ -862,14 +944,17 @@ describe("gtkx deploy", () => {
             license: "MIT",
             node: { source: "host", shouldStrip: false },
         };
+
         using project = createProject({ applicationIcon: "icon.svg", deploy });
         using configured = createProject({ applicationIcon: "icon.svg", deploy: { ...deploy, outDir: ".gtkx" } });
+
         for (const created of [project, configured]) {
             linkWorkspaceBindings(created.root);
             created.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
             created.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
             await invoke(["build", "--cwd", created.root]);
         }
+
         const preview = (root: string, ...args: string[]) =>
             invoke(["deploy", "--cwd", root, "--skip-build", "--print-manifests", "--target", "deb", ...args]);
 
@@ -897,15 +982,19 @@ describe("gtkx deploy", () => {
                     tools: { nfpm: "tools/nfpm.mjs" },
                 },
             });
+
             linkWorkspaceBindings(project.root);
             const locked = join(project.root, "build", "locked");
+
             const writeTool = (source: string): void => {
                 project.write("tools/nfpm.mjs", `#!${process.execPath}\nimport * as fs from "node:fs";\n${source}`);
                 chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
             };
+
             const deploy = (): Promise<string> => invoke(["deploy", "--cwd", project.root, "--target", "deb"]);
             project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
             project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
             writeTool(
                 `fs.mkdirSync(${JSON.stringify(locked)});
                 fs.writeFileSync(${JSON.stringify(join(locked, "file"))}, "");
@@ -916,11 +1005,9 @@ describe("gtkx deploy", () => {
             await expect(deploy()).rejects.toThrow();
             expect(existsSync(locked)).toBe(true);
             expect(globSync(".gtkx/output-*", { cwd: project.root })).toEqual([]);
-
             chmodSync(locked, 0o755);
             writeTool('fs.writeFileSync(process.argv[process.argv.indexOf("--target") + 1], "package");');
             await deploy();
-
             expect(existsSync(locked)).toBe(false);
             expect(readdirSync(join(project.root, "build/out"))).toHaveLength(1);
         },
@@ -944,10 +1031,12 @@ describe("gtkx deploy", () => {
                 launcherEnv,
             },
         });
+
         linkWorkspaceBindings(project.root);
         using extracted = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-appimage-"));
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
         project.write(
             "src/index.ts",
             `import { readFileSync } from "node:fs";
@@ -960,12 +1049,14 @@ describe("gtkx deploy", () => {
         const run = promisify(execFile);
         await run(join(project.root, String(image)), ["--appimage-extract"], { cwd: extracted.path });
         const appDir = join(extracted.path, "squashfs-root");
+
         const { stdout } = await run(join(appDir, "AppRun"), [], {
             env: { ...process.env, XDG_CACHE_HOME: extracted.path },
             timeout: 30_000,
         });
 
         expect(stdout).toBe(join(appDir, "usr/lib/cli-example/libatomic.so.1"));
+
         expect(readFileSync(join(appDir, "usr/share/licenses/cli-example/THIRD-PARTY-NOTICES"), "utf8")).toContain(
             "Files: lib/cli-example/libatomic.so.1\n",
         );
@@ -986,22 +1077,23 @@ describe("gtkx deploy", () => {
                 tools: { nfpm: "tools/nfpm.mjs" },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
         project.write(
             "tools/nfpm.mjs",
             `#!${process.execPath}
             import { writeFileSync } from "node:fs";
             writeFileSync(process.argv[process.argv.indexOf("--target") + 1], "package");`,
         );
+
         chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
         const manifest = () => readFileSync(join(project.root, "build", process.arch, "targets/deb/nfpm.yaml"), "utf8");
-
         await invoke(["deploy", "--cwd", project.root, "--target", "deb", "--print-manifests"]);
         const preview = manifest();
         await invoke(["deploy", "--cwd", project.root, "--target", "deb", "--skip-build"]);
-
         expect(preview).toBe(manifest());
     });
 
@@ -1018,14 +1110,13 @@ describe("gtkx deploy", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-
         const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
         const path = join(project.root, "build", process.arch, "targets/rpm/nfpm.yaml");
         const { depends } = parse(readFileSync(path, "utf8")) as { depends: string[] };
-
         expect(depends).toContain("libgtksourceview-5.so.0()(64bit)");
         expect(output).toContain("GtkSource-5 (libgtksourceview-5.so.0)");
     });
@@ -1048,15 +1139,14 @@ describe("gtkx deploy", () => {
                 },
             },
         });
+
         const app = join(workspace.root, "apps/editor");
         workspace.write("apps/editor/LICENSE", "MIT License\nCopyright GTKX\n");
         workspace.write("apps/editor/icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         workspace.write("apps/editor/src/index.ts", 'process.stdout.write("hello from the editor");');
-
         await invoke(["deploy", "--cwd", app, "--print-manifests", "--target", "rpm"]);
         const manifest = readFileSync(join(app, "build", process.arch, "targets/rpm/nfpm.yaml"), "utf8");
         const { depends } = parse(manifest) as { depends: string[] };
-
         expect(depends).toContain("libgtksourceview-5.so.0()(64bit)");
     });
 
@@ -1073,10 +1163,10 @@ describe("gtkx deploy", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         const deploy = () => invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
-
         await expect(deploy()).rejects.toThrow();
         project.write("node_modules/@gtkx/gi/package.json", JSON.stringify({ name: "@gtkx/gi", version: "1.0.0" }));
         await expect(deploy()).rejects.toThrow();
@@ -1093,13 +1183,16 @@ describe("gtkx deploy", () => {
             license: "MIT",
             node: { source: "host", shouldStrip: false },
         };
+
         const config = { codegen: true, applicationIcon: "icon.svg", libraries: ["GtkSource-5"] };
         using project = createProject({ ...config, deploy });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         const depends = (packager: string) =>
             (
                 parse(
@@ -1108,7 +1201,9 @@ describe("gtkx deploy", () => {
                     depends: string[];
                 }
             ).depends;
+
         const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+
         expect(depends("rpm")).toEqual(
             expect.arrayContaining([
                 "libgtk-4.so.1()(64bit)",
@@ -1116,8 +1211,10 @@ describe("gtkx deploy", () => {
                 "libgtksourceview-5.so.0()(64bit)",
             ]),
         );
+
         expect(output).toContain("GtkSource-5 (libgtksourceview-5.so.0)");
         expect(output).toContain("`deploy.depends.deb`");
+
         project.write(
             "gtkx.config.ts",
             `export default ${JSON.stringify({
@@ -1127,6 +1224,7 @@ describe("gtkx deploy", () => {
                 deploy: { ...deploy, depends: { deb: ["libgtksourceview-5-0"] } },
             })};`,
         );
+
         const covered = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
         expect(depends("deb")).toContain("libgtksourceview-5-0");
         expect(covered).not.toContain("`deploy.depends.deb`");
@@ -1143,13 +1241,16 @@ describe("gtkx deploy", () => {
             node: { source: "host", shouldStrip: false },
             minimumLibraryVersions: { "Gtk-4.0": "4.20", "GtkSource-5": "5.14" },
         };
+
         const config = { codegen: true, applicationIcon: "icon.svg", libraries: ["GtkSource-5"] };
         using project = createProject({ ...config, deploy });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         const depends = (packager: string) =>
             (
                 parse(
@@ -1158,11 +1259,13 @@ describe("gtkx deploy", () => {
                     depends: string[];
                 }
             ).depends;
+
         const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
         expect(depends("rpm")).toContain("gtk4 >= 4.20");
         expect(depends("deb")).toContain("libgtk-4-1 (>= 4.20)");
         expect(output).toContain("GtkSource-5 >= 5.14");
         expect(output).not.toContain("Gtk-4.0 >= 4.20");
+
         project.write(
             "gtkx.config.ts",
             `export default ${JSON.stringify({
@@ -1175,6 +1278,7 @@ describe("gtkx deploy", () => {
                 },
             })};`,
         );
+
         const covered = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
         expect(depends("deb")).toContain("libgtksourceview-5-0 (>= 5.14)");
         expect(depends("rpm")).toContain("gtksourceview5 >= 5.14");
@@ -1183,6 +1287,7 @@ describe("gtkx deploy", () => {
 
     it("packages the downloaded Glitter of each architecture and depends on what its release lists", async () => {
         const libraries = ["GtkSource-5", "Shumate-1.0", "Vte-3.91"];
+
         using project = createProject({
             codegen: true,
             applicationIcon: "icon.svg",
@@ -1201,17 +1306,21 @@ describe("gtkx deploy", () => {
                 relations: { recommends: { deb: ["cli-example-data"], rpm: ["cli-example-data"] } },
             },
         });
+
         writeGir(project, "Speller", "libglib-2.0.so.0", { name: "GtkSource", version: "5" });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
         const releases = {
             arm64: await downloadGlitter("arm64", libraries),
             x64: await downloadGlitter("x64", libraries),
         };
+
         installAddons(project.root, {
             arm64: join(releases.arm64, "glitter.node"),
             x64: join(releases.x64, "glitter.node"),
         });
+
         compileLinked(project.root, "libstudio-window.so.1", ["libX11.so.6"]);
         const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"];
         expect(await invoke([...deploy, "--arch", "x64,arm64"])).not.toContain("libX11.so.6");
@@ -1219,13 +1328,16 @@ describe("gtkx deploy", () => {
         for (const [arch, release] of Object.entries(releases)) {
             const build = join(project.root, "build", arch);
             const staged = join(build, "stage/lib/cli-example/glitter");
+
             const executables = (dir: string) =>
                 readdirSync(dir, { recursive: true, encoding: "utf8" })
                     .toSorted()
                     .map((path) => [path, (statSync(join(dir, path)).mode & 0o111) !== 0]);
+
             expect(executables(staged)).toEqual(
                 executables(release).filter(([path]) => !/^(?:share\/gir|lib\/girepository)-1\.0/.test(String(path))),
             );
+
             for (const library of [
                 "glitter.node",
                 "lib/libgtk-4.so.1",
@@ -1241,41 +1353,50 @@ describe("gtkx deploy", () => {
                     string,
                     { depends: string[]; recommends: string[] }
                 >;
+
             const listed = [
                 "depends.json",
                 "depends-gtksourceview.json",
                 "depends-libshumate.json",
                 "depends-vte.json",
             ].map(readRelations);
+
             const glibc = readElfInfo(join(build, "stage/lib/cli-example/node")).glibcMinimum;
             const glibcRelations = { deb: `libc6 (>= ${glibc})`, rpm: `glibc >= ${glibc}` };
+
             for (const packager of ["deb", "rpm"] as const) {
                 const manifest = parse(readFileSync(join(build, "targets", packager, "nfpm.yaml"), "utf8")) as {
                     depends: string[];
                     recommends: string[];
                     contents: { dst: string; file_info: { mode: number } }[];
                 };
+
                 expect(manifest.depends).toEqual(
                     expect.arrayContaining(listed.flatMap((relations) => relations[packager]?.depends ?? [])),
                 );
+
                 expect(manifest.depends).toContain(glibcRelations[packager]);
+
                 expect(manifest.recommends.toSorted()).toEqual(
                     [
                         ...listed.flatMap((relations) => relations[packager]?.recommends ?? []),
                         "cli-example-data",
                     ].toSorted(),
                 );
+
                 expect(
                     manifest.depends.filter((entry) =>
                         /gtk-?4|adwaita-1|^libadwaita|gst|gtksource|shumate|vte/.test(entry),
                     ),
                 ).toEqual([]);
+
                 expect(
                     manifest.contents.find((content) => content.dst.endsWith("/gio-launch-desktop"))?.file_info.mode,
                 ).toBe(0o755);
             }
 
             const notices = "overlay/rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES";
+
             for (const notice of ["NOTICE", "NOTICE-gtksourceview", "NOTICE-libshumate", "NOTICE-vte"]) {
                 expect(readFileSync(join(build, notices), "utf8")).toContain(
                     readFileSync(join(release, notice), "utf8").trimEnd(),
@@ -1294,15 +1415,18 @@ describe("gtkx deploy", () => {
         installAddons(project.root, { [process.arch]: own, [FOREIGN_ARCH]: foreign });
         const glitter = realpathSync(join(project.root, "node_modules/@gtkx/glitter"));
         const { version } = JSON.parse(readFileSync(join(glitter, "package.json"), "utf8")) as { version: string };
+
         const requests = await serveRegistry(
             `@gtkx/glitter-linux-${FOREIGN_ARCH}-gnu`,
             version,
             packForeignGlitter(join(glitter, `../glitter-linux-${process.arch}-gnu/base`), packed.path),
         );
+
         await invoke(["codegen", "--cwd", project.root]);
         mkdirSync(join(cache.path, "gtkx"));
         symlinkSync(cacheDir(["node"]), join(cache.path, "gtkx/node"), "dir");
         vi.stubEnv("XDG_CACHE_HOME", cache.path);
+
         const deploy = () =>
             invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb", "--arch", FOREIGN_ARCH]);
 
@@ -1310,26 +1434,30 @@ describe("gtkx deploy", () => {
         const build = join(project.root, "build", FOREIGN_ARCH);
         const { depends } = parse(readFileSync(join(build, "targets/deb/nfpm.yaml"), "utf8")) as { depends: string[] };
         expect(depends).toContain("libforeign1");
+
         expect(readElfInfo(join(build, "stage/lib/cli-example/glitter/lib/libgtk-4.so.1")).machine).toBe(
             ELF_MACHINES[FOREIGN_ARCH],
         );
-        expect(requests).toHaveLength(2);
 
+        expect(requests).toHaveLength(2);
         await deploy();
         expect(requests).toHaveLength(2);
     });
 
     it("holds Glitter once for an app and its helper command, which loads the app's copy", async () => {
         const { build } = await deployHelperCommand();
+
         const { contents } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as {
             contents: { src?: string; dst: string; type?: string }[];
         };
+
         const { stdout } = await promisify(execFile)(join(build, "stage/lib/cli-example/node"), [
             join(build, "stage/lib/cli-example-report/bundle.mjs"),
         ]);
-        const loaded = stdout.match(/\/.*\/libgtk-4\.so\.1$/m)?.[0];
 
+        const loaded = stdout.match(/\/.*\/libgtk-4\.so\.1$/m)?.[0];
         expect(loaded).toBe(realpathSync(join(build, "stage/lib/cli-example/glitter/lib/libgtk-4.so.1")));
+
         expect(
             contents.filter(({ dst, type }) => type !== "dir" && /\/cli-example-(?:audit|report)\/glitter\//.test(dst)),
         ).toEqual([
@@ -1354,18 +1482,17 @@ describe("gtkx deploy", () => {
                 extraFiles: { "lib/cli-example/glitter": "dist-report/glitter" },
             },
         );
+
         linkWorkspaceBindings(project.root);
         await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
         const loader = join(project.root, "build", process.arch, "stage/lib/cli-example/glitter/glitter.node");
-
         expect(statSync(loader).isFile()).toBe(true);
     });
 
     it("requires nothing more for a helper command's own copy of Glitter", async () => {
         const { build, output } = await deployHelperCommand(["libshumate-1.0.so.1"]);
         const { depends } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as { depends: string[] };
-
         expect(existsSync(join(build, "stage/lib/cli-example-report/glitter/lib/libgtk-4.so.1"))).toBe(true);
         expect(depends.filter((entry) => /gst|studio/.test(entry))).toEqual(["libstudio-usb.so.1()(64bit)"]);
         expect(output).toContain("lib/cli-example-report/libstudio-report.so.1 (libstudio-usb.so.1)");
@@ -1382,12 +1509,13 @@ describe("gtkx deploy", () => {
         },
     ])("names the Glitter of $holder in each package's notices", async ({ glitterLibraries, reports, audits }) => {
         const { build } = await deployHelperCommand(glitterLibraries);
+
         const copies = (notices: string) =>
             (readFileSync(join(build, "overlay", notices), "utf8").match(/^Files: .*\/glitter\/\*$/gm) ?? [])
                 .flatMap((line) => line.slice("Files: ".length).split(", "))
                 .toSorted();
-        const everywhere = [...reports, "lib/cli-example/glitter/*"];
 
+        const everywhere = [...reports, "lib/cli-example/glitter/*"];
         expect(copies("deb/share/doc/cli-example/copyright")).toEqual(everywhere);
         expect(copies("rpm/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual([...audits, ...everywhere]);
         expect(copies("appimage/share/licenses/cli-example/THIRD-PARTY-NOTICES")).toEqual(everywhere);
@@ -1398,21 +1526,23 @@ describe("gtkx deploy", () => {
         const { root, build } = await deployHelperCommand(["libshumate-1.0.so.1"]);
         const filesIn = (directory: string) => readdirSync(directory, { recursive: true, encoding: "utf8" });
         const introspection = (paths: string[]) => paths.filter((path) => /\.(?:gir|typelib)$/.test(path));
+
         const { contents } = parse(readFileSync(join(build, "targets/rpm/nfpm.yaml"), "utf8")) as {
             contents: { dst: string }[];
         };
 
         expect(introspection(filesIn(join(root, "dist-report")))).not.toEqual([]);
+
         expect(filesIn(join(build, "stage/lib/cli-example-report/glitter")).toSorted()).toEqual(
             [...filesIn(join(build, "stage/lib/cli-example/glitter")), "lib/libshumate-1.0.so.1"].toSorted(),
         );
+
         expect(introspection(contents.map((content) => content.dst))).toEqual([]);
     });
 
     it("packages a helper command's addon for the architecture of the package", async () => {
         const binariesIn = await deployHelpers({});
         const addon = [["gtkx.node", ELF_MACHINES[FOREIGN_ARCH]]];
-
         expect(binariesIn("stage/lib/cli-example-helpers/report")).toEqual(addon);
         expect(binariesIn("overlay/deb/opt/cli-example-report")).toEqual(addon);
     });
@@ -1433,6 +1563,7 @@ describe("gtkx deploy", () => {
         expect(app.map(([path]) => path)).toEqual(
             expect.arrayContaining(["glitter/glitter.node", "glitter/lib/libgtk-4.so.1", "gtkx.node"]),
         );
+
         expect(app.filter(([, machine]) => machine !== ELF_MACHINES[FOREIGN_ARCH])).toEqual([]);
         expect(binariesIn("stage/lib/cli-example-helpers/audit")).toEqual([loader, addon]);
         expect(binariesIn("stage/lib/cli-example-helpers/report")).toEqual([loader, addon, library]);
@@ -1452,7 +1583,6 @@ describe("gtkx deploy", () => {
         const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"];
         await invoke(deploy);
         retarget(binary);
-
         await expect(invoke(deploy)).rejects.toThrow();
     });
 
@@ -1465,6 +1595,7 @@ describe("gtkx deploy", () => {
         expect(depends.rpm).toEqual(
             expect.arrayContaining(["libgio-2.0.so.0()(64bit)", "libgmodule-2.0.so.0()(64bit)"]),
         );
+
         expect(depends.rpm.filter((entry) => entry.includes("/"))).toEqual([]);
         expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
     });
@@ -1473,6 +1604,7 @@ describe("gtkx deploy", () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-library-"));
         const local = join(directory.path, "libgtkx-local.so.1");
         copyFileSync(installedLibrary("libgio-2.0.so.0"), local);
+
         const depends = await packageDepends({
             Absent: join(dirname(installedLibrary("libglib-2.0.so.0")), "libgtkx-absent.so.0"),
             Local: local,
@@ -1497,6 +1629,7 @@ describe("gtkx deploy", () => {
                 "libstudio-document.so.8()(64bit)",
             ]),
         );
+
         expect(rpm).not.toContain("libstudio-internal.so.156()(64bit)");
         expect(output).toContain("Document-1.0 (libstudio-document.so.8)");
         expect(["libgio-2.0", "libgtk-4", "libstudio-internal"].filter((name) => output.includes(name))).toEqual([]);
@@ -1505,16 +1638,19 @@ describe("gtkx deploy", () => {
     it("requires the shared libraries that packaged binaries link, but none that the package contains", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-linked-"));
         const own = compileLinked(directory.path, "libstudio-own.so.0", ["libstudio-usb.so.1", "libresolv.so.2"]);
+
         const addon = compileLinked(directory.path, "addon.node", [
             "libstudio-own.so.0",
             "libstudio-hid.so.2",
             "libglib-2.0.so.0",
             "libX11.so.6",
         ]);
+
         const prebuilds = join(directory.path, "prebuilds");
         mkdirSync(prebuilds);
         compileLinked(prebuilds, "musl.node", ["libstudio-foreign.so.3", "libc.musl-x86_64.so.1"]);
         retarget(compileLinked(prebuilds, "foreign.node", ["libstudio-foreign.so.3"]));
+
         const { deb, rpm, output } = await packageDepends(
             { Own: "libstudio-own.so.0" },
             {
@@ -1527,11 +1663,13 @@ describe("gtkx deploy", () => {
             "libstudio-hid.so.2()(64bit)",
             "libstudio-usb.so.1()(64bit)",
         ]);
+
         expect(rpm).toContain("libX11.so.6()(64bit)");
         expect(rpm.filter((entry) => /resolv|musl/.test(entry))).toEqual([]);
         expect(deb.filter((entry) => entry.includes(".so"))).toEqual([]);
         expect(output).toContain("lib/cli-example/libstudio-own.so.0 (libstudio-usb.so.1)");
         expect(output).toContain("(libstudio-hid.so.2)");
+
         expect(
             ["Own-1.0", "libglib-2.0", "libX11", "libresolv", "libstudio-foreign", "libc.musl"].filter((name) =>
                 output.includes(name),
@@ -1544,6 +1682,7 @@ describe("gtkx deploy", () => {
         compileLinked(directory.path, "libstudio-own.so.0.1", ["libstudio-usb.so.1"]);
         symlinkSync("libstudio-own.so.0.1", join(directory.path, "libstudio-own.so.0"));
         compileLinked(directory.path, "libstudio-window.so.1", ["libstudio-own.so.0"]);
+
         const { rpm, output } = await packageDepends(
             { Own: "libstudio-own.so.0" },
             { extraFiles: { "lib/cli-example/vendor": directory.path } },
@@ -1560,6 +1699,7 @@ describe("gtkx deploy", () => {
         writeFileSync(versions, "GLIBC_99.0 { *; };");
         const foreign = compileLinked(directory.path, "foreign.node", [], [`-Wl,--version-script,${versions}`]);
         retarget(foreign);
+
         const { deb, rpm } = await packageDepends(
             { Studio: "libstudio.so.1" },
             {
@@ -1585,9 +1725,11 @@ describe("gtkx deploy", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" />');
         project.write("po/LINGUAS", "");
+
         project.write(
             "src/index.ts",
             `import { t } from "@gtkx/i18n";
@@ -1625,29 +1767,37 @@ export const cards = (count: number) =>
                 },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
         project.write("po/LINGUAS", "fr\n");
         project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+
         expect(readdirSync(join(project.root, "po")).toSorted()).toEqual([
             "LINGUAS",
             "POTFILES.in",
             "fr.po",
             "org.gtkx.example.pot",
         ]);
+
         expect(readFileSync(join(project.root, "po/org.gtkx.example.pot"), "utf8")).toMatch(
             /^#\. Translators: .* Do NOT translate or localize the semicolons! .*\n#: .*\nmsgid "example;manifest;"$/m,
         );
+
         const manifest = parse(
             readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
         ) as { modules: { sources: Record<string, unknown>[]; "build-commands": string[] }[] };
+
         const module = manifest.modules.at(-1);
+
         const nativeBinaries = module?.sources
             .filter((source) => String(source.url).includes("/@pnpm/exe."))
             .map((source) => ({
@@ -1656,6 +1806,7 @@ export const cards = (count: number) =>
                 hasDigest: /^[\da-f]{128}$/.test(String(source.sha512)),
                 onlyArches: source["only-arches"],
             }));
+
         expect(nativeBinaries).toEqual([
             {
                 type: "archive",
@@ -1670,15 +1821,18 @@ export const cards = (count: number) =>
                 onlyArches: ["x86_64"],
             },
         ]);
+
         expect(module?.["build-commands"].some((command) => command.startsWith("test ! -d dist/workers ||"))).toBe(
             true,
         );
+
         expect(JSON.stringify(module)).not.toContain("pnpm.cjs");
         expect(JSON.stringify(module)).not.toContain("gschemas.compiled");
         const metainfo = module?.sources.find((source) => source["dest-filename"] === "org.gtkx.example.metainfo.xml");
         expect(String(metainfo?.contents)).toContain('<translation type="gettext">org.gtkx.example</translation>');
         const localeConfig = module?.sources.find((source) => source["dest-filename"] === "gtkx-i18n.json");
         expect(JSON.parse(String(localeConfig?.contents))).toEqual({ localeDir: "../../share/locale" });
+
         expect(
             module?.["build-commands"].some((command) =>
                 command.endsWith("gtkx-i18n.json ${FLATPAK_DEST}/lib/cli-example/gtkx-i18n.json"),
@@ -1700,6 +1854,7 @@ export const cards = (count: number) =>
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
@@ -1718,9 +1873,11 @@ export const cards = (count: number) =>
     ])("renders a source Flatpak that builds %s from the patches beside it", async (_, options) => {
         using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
+
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
+
         const configFor = (flatpak: Record<string, unknown>) => ({
             applicationId: "org.gtkx.example",
             codegen: false,
@@ -1747,32 +1904,38 @@ export const cards = (count: number) =>
                 },
             },
         });
+
         using project = createProject(configFor({ runtime: "org.gtkx.Platform", runtimeVersion: "1" }));
         linkWorkspaceBindings(project.root);
         writeGir(project, "Speller", "libglib-2.0.so.0", { name: "GtkSource", version: "5" });
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
         const deploy = (...args: string[]) =>
             invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak", ...args]);
+
         for (const file of ["glitter.node", "lib/libgtk-4.so.1", "share/gir-1.0/GtkSource-5.gir"]) {
             project.write(`dist-report/glitter/${file}`, "");
         }
+
         await installRuntime(installation.path, "org.gtkx.Platform", []);
         expect(await deploy()).not.toContain("GtkSource-5");
-
         const config = configFor({ modules: [{ name: "libspelling" }] });
         project.write("gtkx.config.ts", `export default ${JSON.stringify(config)};`);
         await deploy("--skip-build");
         const output = join(project.root, "build", process.arch, "targets/flatpak");
+
         const manifest = parse(readFileSync(join(output, "org.gtkx.example.yml"), "utf8")) as {
             "runtime-version": string;
             cleanup: string[];
             modules: unknown[];
         };
+
         const env: unknown = expect.objectContaining({ GTKX_GLITTER_PREFIX: "/app" });
         const buildOptions: unknown = expect.objectContaining({ env });
         expect(manifest["runtime-version"]).toBe(String(Number.parseInt(GLITTER_VERSION, 10)));
+
         expect(manifest.modules).toEqual([
             "glitter/glitter.json",
             "glitter/gtksourceview.json",
@@ -1780,16 +1943,20 @@ export const cards = (count: number) =>
             { name: "libspelling" },
             expect.objectContaining({ name: "cli-example", "build-options": buildOptions }),
         ]);
+
         expect(JSON.stringify(manifest.modules)).toContain("lib/libgtksourceview-5.so.0*");
         expect(JSON.stringify(manifest.modules)).toContain("Files: lib/cli-example-report/glitter/*");
         expect(JSON.stringify(manifest.modules)).toContain("dist-report/glitter/lib/libgtk-4.so.1");
         expect(JSON.stringify(manifest.modules)).not.toContain("dist-report/glitter/share/gir-1.0");
+
         expect(manifest.cleanup).toEqual(
             expect.arrayContaining(["Gtk-4.0", "GtkSource-5"].map((name) => `/lib/girepository-1.0/${name}.typelib`)),
         );
+
         const patches = manifest.modules
             .filter((module) => typeof module === "string")
             .flatMap((module) => readFileSync(join(output, module), "utf8").match(/[^"]+\.patch/g) ?? []);
+
         expect(patches).not.toEqual([]);
         expect(patches.filter((patch) => !existsSync(join(output, "glitter", patch)))).toEqual([]);
     });
@@ -1797,9 +1964,11 @@ export const cards = (count: number) =>
     it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {
         using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
+
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
+
         const configFor = (modules: unknown[]) => ({
             applicationId: "org.gtkx.example",
             codegen: true,
@@ -1818,6 +1987,7 @@ export const cards = (count: number) =>
                 flatpak: { runtime: "org.gtkx.Platform", runtimeVersion: "1", modules },
             },
         });
+
         using project = createProject(configFor([]));
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
@@ -1829,22 +1999,23 @@ export const cards = (count: number) =>
         expect(missingFromAddon).toHaveLength(1);
         project.write("src/addon.node", readFileSync(addon));
         project.write("src/index.ts", 'import addon from "./addon.node?url"; process.stdout.write(addon);');
+
         const deploy = (...args: string[]) =>
             invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak", ...args]);
+
         const lacking = ["libmissing-1.so.0", ...missingFromAddon];
         const lackingIn = (output: string) => lacking.filter((name) => output.includes(name));
-
         expect(lackingIn(await deploy())).toEqual([]);
 
         await installRuntime(installation.path, "org.gtkx.Platform", [
             "libshipped-1.so.0",
             ...addonLibraries.filter((name) => !missingFromAddon.includes(name)),
         ]);
+
         const output = await deploy("--skip-build");
         expect(lackingIn(output)).toEqual(lacking);
         expect(output).not.toContain("libshipped-1.so.0");
         expect(output).not.toContain("libstudio-internal");
-
         project.write("gtkx.config.ts", `export default ${JSON.stringify(configFor([{ name: "missing" }]))};`);
         expect(lackingIn(await deploy("--skip-build"))).toEqual([]);
     });
@@ -1865,20 +2036,24 @@ export const cards = (count: number) =>
                 flatpak: { mode: "source", source: { url: "https://example.org/cli-example.git" } },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
         project.write(".gitignore", "node_modules/\nbuild/\ndist/\npnpm-lock.yaml\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         const git = (...args: string[]) =>
             promisify(execFile)(
                 "git",
                 ["-c", "user.name=GTKX", "-c", "user.email=hello@gtkx.dev", "-c", "commit.gpgSign=false", ...args],
                 { cwd: project.root },
             );
+
         await git("init", "--quiet");
         await git("add", "--all");
         await git("commit", "--quiet", "--message", "Release without the lockfile");
@@ -1887,6 +2062,7 @@ export const cards = (count: number) =>
         await git("add", "--force", "pnpm-lock.yaml");
         await git("commit", "--quiet", "--message", "Commit the lockfile");
         await preview();
+
         expect(existsSync(join(project.root, "build", process.arch, "targets/flatpak/generated-sources.json"))).toBe(
             true,
         );
@@ -1896,6 +2072,7 @@ export const cards = (count: number) =>
         const digest =
             "b2e1e7524f654f2749d32b4ebcb4622473cb5bcbc485df2007e12a154e50162a4d795526768bc5f5b8f81717bfd79deb" +
             "2472813d86fb5ae2eb551fa9c872b08f";
+
         using project = createProject({
             applicationIcon: "icon.svg",
             deploy: {
@@ -1914,7 +2091,9 @@ export const cards = (count: number) =>
                 },
             },
         });
+
         linkWorkspaceBindings(project.root);
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -1926,16 +2105,20 @@ export const cards = (count: number) =>
                 dependencies: {},
             }),
         );
+
         project.write(
             "yarn.lock",
             '__metadata:\n  version: 10\n  cacheKey: 10c0\n\n"cli-example@workspace:.":\n  version: 0.0.0-use.local\n' +
                 '  resolution: "cli-example@workspace:."\n  languageName: unknown\n  linkType: soft\n',
         );
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+
         const manifest = parse(
             readFileSync(join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml"), "utf8"),
         ) as {
@@ -1945,7 +2128,9 @@ export const cards = (count: number) =>
                 "build-commands": string[];
             }[];
         };
+
         const module = manifest.modules.at(-1);
+
         expect(module?.sources).toContainEqual({
             type: "file",
             url: "https://repo.yarnpkg.com/4.18.1/packages/yarnpkg-cli/bin/yarn.js",
@@ -1953,21 +2138,25 @@ export const cards = (count: number) =>
             dest: "flatpak-yarn",
             "dest-filename": "yarn.cjs",
         });
+
         expect(module?.sources).toContainEqual({
             type: "script",
             dest: "flatpak-yarn",
             "dest-filename": "yarn",
             commands: ['exec node /run/build/cli-example/flatpak-yarn/yarn.cjs "$@"'],
         });
+
         expect(module?.["build-options"]["append-path"]).toBe(
             "/run/build/cli-example/flatpak-yarn:/usr/lib/sdk/node26/bin",
         );
+
         expect(module?.["build-options"].env).toEqual({
             npm_config_nodedir: "/usr/lib/sdk/node26",
             YARN_ENABLE_NETWORK: "0",
             YARN_ENABLE_GLOBAL_CACHE: "0",
             YARN_GLOBAL_FOLDER: "/run/build/cli-example/flatpak-node/yarn-berry",
         });
+
         expect(module?.["build-commands"].slice(0, 3)).toEqual([
             "yarn plugin import /run/build/cli-example/flatpak-node/flatpak-yarn.js",
             "yarn convertToZip /usr/lib/sdk/node26/bin/yarn",
@@ -1994,7 +2183,9 @@ export const cards = (count: number) =>
                 },
             },
         });
+
         linkWorkspaceBindings(project.root);
+
         project.write(
             "yarn.lock",
             '__metadata:\n  version: 10\n  cacheKey: 10c0\n\n"cli-example@workspace:.":\n  version: 0.0.0-use.local\n' +
@@ -2003,25 +2194,31 @@ export const cards = (count: number) =>
                 '  version: 1.0.0\n  resolution: "gtkx-unpublished-package@npm:1.0.0"\n' +
                 `  checksum: 10c0/${"0".repeat(128)}\n  languageName: node\n  linkType: hard\n`,
         );
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         const deploy = invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
         await expect(deploy).rejects.toThrow();
     });
 
     it("stops a source Flatpak of a workspace member", async () => {
         using project = createProject();
+
         project.write(
             "package.json",
             JSON.stringify({ name: "studio", private: true, type: "module", workspaces: ["apps/*"] }),
         );
+
         project.write("yarn.lock", "__metadata:\n  version: 10\n  cacheKey: 10c0\n");
+
         project.write(
             "apps/swatches/package.json",
             JSON.stringify({ name: "swatches", version: "1.0.0", type: "module", license: "MIT", dependencies: {} }),
         );
+
         project.write(
             "apps/swatches/gtkx.config.ts",
             `export default ${JSON.stringify({
@@ -2043,6 +2240,7 @@ export const cards = (count: number) =>
                 },
             })};`,
         );
+
         project.write("apps/swatches/src/index.ts", 'export const greeting = "hello from a member";');
         const app = join(project.root, "apps/swatches");
         const deploy = invoke(["deploy", "--cwd", app, "--print-manifests", "--target", "flatpak"]);
@@ -2052,6 +2250,7 @@ export const cards = (count: number) =>
 
     it("encodes the path of a screenshot file in its URL", async () => {
         const app = "apps/notes & tasks";
+
         const configFor = (deploy: Record<string, unknown>) =>
             `export default ${JSON.stringify({
                 applicationId: "org.gtkx.example",
@@ -2070,6 +2269,7 @@ export const cards = (count: number) =>
                     ...deploy,
                 },
             })};`;
+
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const root = join(project.root, app);
@@ -2080,6 +2280,7 @@ export const cards = (count: number) =>
         const git = (...args: string[]) => promisify(execFile)("git", args, { cwd: project.root });
         await git("init", "--quiet");
         await git("remote", "add", "origin", "https://github.com/gtkx-org/studio.git");
+
         const deployedUrls = async (deploy: Record<string, unknown>, ...args: string[]) => {
             project.write(`${app}/gtkx.config.ts`, configFor(deploy));
             await invoke(["deploy", "--cwd", root, "--print-manifests", "--target", "deb", ...args]);
@@ -2089,11 +2290,14 @@ export const cards = (count: number) =>
         };
 
         const repository = "https://raw.githubusercontent.com/gtkx-org/studio/main/apps/notes%20%26%20tasks";
+
         expect(await deployedUrls({})).toEqual([
             `${repository}/shots/main%20window.png`,
             `${repository}/shots/50%25%20%231%3F.png`,
         ]);
+
         const screenshotBaseUrl = "https://example.com/raw%20files/";
+
         expect(await deployedUrls({ screenshotBaseUrl }, "--skip-build")).toEqual([
             "https://example.com/raw%20files/shots/main%20window.png",
             "https://example.com/raw%20files/shots/50%25%20%231%3F.png",

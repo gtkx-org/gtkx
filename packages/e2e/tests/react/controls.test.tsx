@@ -31,10 +31,13 @@ const MIN_MID_MAX_MARKS = [
 ];
 
 const drawCounts = { first: 0, second: 0 };
+
 const noopDraw: Gtk.DrawingAreaDrawFunc = () => null;
+
 const drawFunc1: Gtk.DrawingAreaDrawFunc = () => {
     drawCounts.first += 1;
 };
+
 const drawFunc2: Gtk.DrawingAreaDrawFunc = () => {
     drawCounts.second += 1;
 };
@@ -144,13 +147,12 @@ describe("render - Scale marks", () => {
         const { rerender } = await render(
             <ScaleWithMarks marks={[{ value: 50, position: Gtk.PositionType.TOP, markup: "Middle" }]} />,
         );
+
         const scale = screen.getByRole(Gtk.AccessibleRole.SLIDER);
         expect(screen.getByText("Middle")).toBeVisible();
         expect(scale).toHaveClass("marks-before");
         expect(scale).not.toHaveClass("marks-after");
-
         await rerender(<ScaleWithMarks marks={[{ value: 50, position: Gtk.PositionType.BOTTOM, markup: "Middle" }]} />);
-
         expect(screen.getByRole(Gtk.AccessibleRole.SLIDER)).toBe(scale);
         expect(screen.getByText("Middle")).toBeVisible();
         expect(scale).toHaveClass("marks-after");
@@ -184,6 +186,7 @@ describe("render - Scale marks", () => {
                 ]}
             />,
         );
+
         const scale = screen.getByRole(Gtk.AccessibleRole.SLIDER);
         expect(screen.getByText("Start")).toBeVisible();
         expect(screen.getByText("End")).toBeVisible();
@@ -207,16 +210,12 @@ describe("render - Scale marks", () => {
         const { rerender } = await render(<ScaleWithMarks marks={MIN_MID_MAX_MARKS} />);
         const scale = screen.getByRole(Gtk.AccessibleRole.SLIDER);
         expect(screen.getByText("Mid")).toBeVisible();
-
         await rerender(<ScaleWithMarks marks={MIN_MAX_MARKS} />);
-
         expect(screen.getByRole(Gtk.AccessibleRole.SLIDER)).toBe(scale);
         expect(screen.getByText("Min")).toBeVisible();
         expect(screen.getByText("Max")).toBeVisible();
         expect(screen.queryByText("Mid")).toBeNull();
-
         await rerender(<ScaleWithMarks marks={[]} />);
-
         expect(screen.queryByText("Min")).toBeNull();
         expect(screen.queryByText("Max")).toBeNull();
         expect(scale).not.toHaveClass("marks-after");
@@ -226,9 +225,7 @@ describe("render - Scale marks", () => {
         const { rerender } = await render(<ScaleWithMarks marks={MIN_MAX_MARKS} />);
         const scale = screen.getByRole(Gtk.AccessibleRole.SLIDER);
         expect(screen.queryByText("Mid")).toBeNull();
-
         await rerender(<ScaleWithMarks marks={MIN_MID_MAX_MARKS} />);
-
         expect(screen.getByRole(Gtk.AccessibleRole.SLIDER)).toBe(scale);
         expect(screen.getByText("Min")).toBeVisible();
         expect(screen.getByText("Mid")).toBeVisible();
@@ -319,6 +316,7 @@ describe("render - adjustment element", () => {
     it("fires onValueChanged when the value changes", async () => {
         const ref = createRef<Gtk.Scale>();
         const values: number[] = [];
+
         const onValueChanged = (value: number): void => {
             values.push(value);
         };
@@ -341,6 +339,7 @@ describe("render - adjustment element", () => {
     it("stops firing onValueChanged when cleared", async () => {
         const ref = createRef<Gtk.Scale>();
         const values: number[] = [];
+
         const onValueChanged = (value: number): void => {
             values.push(value);
         };
@@ -454,7 +453,6 @@ describe("render - LevelBar", () => {
     it("updates an offset value while retaining its name", async () => {
         const ref = createRef<Gtk.LevelBar>();
         const offset = { name: "threshold", value: 0.5 };
-
         const { rerender } = await render(<GtkLevelBar ref={ref} offsets={[offset]} />);
         expect(ref.current?.getOffsetValue("threshold")[1]).toBe(0.5);
         await rerender(<GtkLevelBar ref={ref} offsets={[{ ...offset, value: 0.9 }]} />);
@@ -565,6 +563,7 @@ describe("render - ScrolledWindow", () => {
         const { rerender } = await render(
             <App hPolicyProp={Gtk.PolicyType.AUTOMATIC} vPolicyProp={Gtk.PolicyType.AUTOMATIC} />,
         );
+
         const widget = ref.current;
         let [hPolicy, vPolicy] = ref.current?.getPolicy() ?? [];
         expect(hPolicy).toBe(Gtk.PolicyType.AUTOMATIC);

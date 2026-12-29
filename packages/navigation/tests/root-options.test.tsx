@@ -17,6 +17,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { Home, RootStack, type RootParams, Stack } from "./helpers/container-fixtures.js";
 
 type TabParams = { Notes: undefined; Trash: undefined };
+
 type TitledWindowProps<ParamList extends object> = {
     navigationRef: NavigationContainerRefWithCurrent<ParamList>;
     containerKey?: string | null;
@@ -96,14 +97,17 @@ describe("container - options of the focused screen", () => {
         const ref = createNavigationContainerRef<RootParams>();
         await render(<TitledWindow navigationRef={ref}>{() => <RootStack />}</TitledWindow>);
         await expectTitle("Untitled");
+
         await act(() => {
             ref.navigate("Details", { id: "1" });
         });
+
         await expectTitle("Details Page");
     });
 
     it("come from the innermost navigator", async () => {
         const ref = createNavigationContainerRef<TabParams>();
+
         await render(
             <TitledWindow navigationRef={ref}>
                 {() => (
@@ -114,34 +118,45 @@ describe("container - options of the focused screen", () => {
                 )}
             </TitledWindow>,
         );
+
         await expectTitle("All Notes");
+
         await act(() => {
             ref.navigate("Trash");
         });
+
         await expectTitle("Trash Tab");
+
         await act(() => {
             ref.navigate("Notes");
         });
+
         await expectTitle("All Notes");
     });
 
     it("follow a container that replaces the one holding the ref", async () => {
         const ref = createNavigationContainerRef<RootParams>();
+
         const draw = (containerKey: string | null): ReactNode => (
             <TitledWindow navigationRef={ref} containerKey={containerKey}>
                 {() => <EditorStack />}
             </TitledWindow>
         );
+
         const { rerender } = await render(draw("first"));
+
         await act(() => {
             ref.navigate("Details", { id: "1" });
         });
+
         await expectTitle("Note 1");
         await rerender(draw("second"));
         await expectTitle("All Notes");
+
         await act(() => {
             ref.navigate("Details", { id: "2" });
         });
+
         await expectTitle("Note 2");
         await rerender(draw(null));
         await expectTitle("Untitled");

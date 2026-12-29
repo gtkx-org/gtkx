@@ -133,6 +133,7 @@ describe("clipboard editing", () => {
 
     it("runs a text view's paste handlers before pasting, as Ctrl+V does", async () => {
         const textsAtPaste: string[] = [];
+
         await render(
             <GtkTextView
                 name="body"

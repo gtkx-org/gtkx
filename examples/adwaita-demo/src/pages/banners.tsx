@@ -14,7 +14,7 @@ import { GtkCenterBox, GtkSwitch } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 import { useDemo } from "../context.js";
 
-export const BannersPage = () => {
+const BannersPage = () => {
     const { notify } = useDemo();
     const [revealed, setRevealed] = useState(true);
     const [title, setTitle] = useState("Metered connection — updates paused");
@@ -95,3 +95,5 @@ export const BannersPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { BannersPage };

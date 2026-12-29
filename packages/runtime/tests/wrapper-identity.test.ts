@@ -7,11 +7,19 @@ type LabeledObject = GObject.Object & { label?: string };
 
 const OBJECT_COUNT = 256;
 const ROUND_COUNT = 30;
-
 const getItem = t.bind("libgio-2.0.so.0", "g_list_model_get_item", [t.object(), t.uint32], t.object("full"));
 const directHash = t.bind("libglib-2.0.so.0", "g_direct_hash", [t.object()], t.uint32);
-const getAddress = (object: object): number => directHash(getHandle(object)) as number;
 
+const sortStore = t.bind(
+    "libgio-2.0.so.0",
+    "g_list_store_sort",
+    [t.object(), t.callback([t.object(), t.object(), t.buffer], t.int32, { hasUserData: true, userDataIndex: 2 })],
+    t.void,
+);
+
+const appendItem = t.bind("libgio-2.0.so.0", "g_list_store_append", [t.object(), t.object()], t.void);
+
+const getAddress = (object: object): number => directHash(getHandle(object)) as number;
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 async function collect(): Promise<void> {
@@ -35,15 +43,6 @@ function createLabeledObjects(): Set<number> {
 
     return addresses;
 }
-
-const sortStore = t.bind(
-    "libgio-2.0.so.0",
-    "g_list_store_sort",
-    [t.object(), t.callback([t.object(), t.object(), t.buffer], t.int32, { hasUserData: true, userDataIndex: 2 })],
-    t.void,
-);
-
-const appendItem = t.bind("libgio-2.0.so.0", "g_list_store_append", [t.object(), t.object()], t.void);
 
 function createListHandle() {
     const list: LabeledObject & Gio.ListStore = Gio.ListStore.new(Gio.SimpleAction);
@@ -69,9 +68,11 @@ async function createObjectAt(addresses: Set<number>): Promise<LabeledObject | u
 
     for (let round = 0; round < ROUND_COUNT; round++) {
         await collect();
+
         for (let attempt = 0; attempt < OBJECT_COUNT; attempt++) {
             const candidate: LabeledObject = new GObject.Object();
             created.push(candidate);
+
             if (addresses.has(getAddress(candidate))) {
                 return candidate;
             }
@@ -85,14 +86,12 @@ test("an object that reaches JavaScript again arrives as the handle its wrapper 
     const store = Gio.ListStore.new(Gio.SimpleAction);
     const action = Gio.SimpleAction.new("held", null);
     store.append(action);
-
     expect(getItem(getHandle(store), 0)).toBe(getHandle(action));
     expect(store.getItem(0)).toBe(action);
 });
 
 test("an object created where a finalized one lived gets a new wrapper", async () => {
     const reused = await createObjectAt(createLabeledObjects());
-
     expect(reused).toBeDefined();
     expect(reused?.label).toBeUndefined();
 });
@@ -135,6 +134,5 @@ test("a wrapper created during a call on its object keeps its state until the ca
 
 test("the class of an object whose type no GIR describes is named after its GType", () => {
     const file = Gio.File.newForPath("/tmp");
-
     expect(file.constructor.name).toBe(GObject.typeNameFromInstance(file));
 });

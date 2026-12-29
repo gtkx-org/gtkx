@@ -19,7 +19,6 @@ const LIB_CONSTANT =
     `export const LIB = ${sourceStringLiteral(GL_LIBRARY)};`;
 
 const CHECKS_MODULE = "../checks.js";
-
 const SYNC_SUMMARY = "An opaque `GLsync` fence handle";
 const TS_PRIMITIVES: Set<string> = new Set(["boolean", "string", "void", "number"]);
 
@@ -217,9 +216,11 @@ const renderCommandsModule = (
 ): string => {
     const builder = new ModuleBuilder();
     builder.imports.addNamed("@gtkx/runtime/internal", "t");
+
     if (usedTypes.has("GLsync")) {
         builder.imports.addNamed("@gtkx/runtime/internal", "opaquePointerT");
     }
+
     builder.imports.addNamed("./lib.js", "LIB");
     appendTypeImports(builder, usedTypes);
     appendHelperImports(builder, rendered);

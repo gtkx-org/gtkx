@@ -4,9 +4,9 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, TYPE_INVALID, typeIsA, typeName, typeParent } from "@gtkx/runtime";
 import { constructFitted } from "@gtkx/runtime/internal";
 import { isDeepEqual, pickBy } from "@gtkx/utils";
+import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { keepingFocus } from "./focus.js";
 import { typeInfoFor } from "./metadata.js";
-import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.js";
 import { applyWrite } from "./signals.js";
 import { hasSameText, TEXT_PROP, writeEditableText } from "./text.js";
 
@@ -59,13 +59,27 @@ type IndexedChildHost<C extends GObject.Object> = GObject.Object & {
 };
 
 type KeepingState<P, C> = (parent: P, child: C, move: () => void) => void;
-
 type RowHost = Gtk.Widget & { remove: (row: Gtk.Widget) => void };
 type RowClass = typeof Gtk.ListBoxRow | typeof Gtk.FlowBoxChild;
 
 type ChildClass<C extends GObject.Object> =
     | (abstract new (...args: never[]) => C)
     | { [Symbol.hasInstance]: (value: unknown) => value is C };
+
+type SlotMatcher = {
+    slotName: string;
+    childClass: ChildClass<GObject.Object> | undefined;
+    matches: (parent: GObject.Object, child: GObject.Object) => boolean;
+};
+
+const slotMatchers: WeakMap<ElementBehavior, SlotMatcher> = new WeakMap();
+const valueProps: WeakMap<object, string> = new WeakMap();
+const childTypeDepths: WeakMap<SlotMatcher, number> = new WeakMap();
+const singleChildBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+const commitAttachingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+const keepingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+const replacedProps: WeakMap<object, readonly string[]> = new WeakMap();
 
 const childClassType = (cls: ChildClass<GObject.Object>): bigint =>
     typeof cls === "function" ? getClassType(cls) : TYPE_INVALID;
@@ -79,16 +93,6 @@ const isChildInstance = <C extends GObject.Object>(child: GObject.Object, cls: C
 
     return type !== TYPE_INVALID && typeIsA(getInstanceType(child), type);
 };
-
-type SlotMatcher = {
-    slotName: string;
-    childClass: ChildClass<GObject.Object> | undefined;
-    matches: (parent: GObject.Object, child: GObject.Object) => boolean;
-};
-
-const slotMatchers: WeakMap<ElementBehavior, SlotMatcher> = new WeakMap();
-const valueProps: WeakMap<object, string> = new WeakMap();
-const childTypeDepths: WeakMap<SlotMatcher, number> = new WeakMap();
 
 const typeDepth = (type: bigint): number => {
     let depth = 0;
@@ -164,8 +168,6 @@ const claimingSlot = (
     return claiming;
 };
 
-const singleChildBehaviors: WeakSet<ElementBehavior> = new WeakSet();
-
 const holdingOneChild = (behavior: ElementBehavior): ElementBehavior => {
     singleChildBehaviors.add(behavior);
 
@@ -173,8 +175,6 @@ const holdingOneChild = (behavior: ElementBehavior): ElementBehavior => {
 };
 
 const holdsOneChild = (behavior: ElementBehavior): boolean => singleChildBehaviors.has(behavior);
-
-const commitAttachingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 
 const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
     commitAttachingBehaviors.add(behavior);
@@ -184,8 +184,6 @@ const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
 
 const attachesOnCommit = (behavior: ElementBehavior): boolean => commitAttachingBehaviors.has(behavior);
 
-const keepingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
-
 const keepingChildren = (behavior: ElementBehavior): ElementBehavior => {
     keepingBehaviors.add(behavior);
 
@@ -194,8 +192,6 @@ const keepingChildren = (behavior: ElementBehavior): ElementBehavior => {
 
 const keepsChildren = (behavior: ElementBehavior): boolean => keepingBehaviors.has(behavior);
 
-const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
-
 const appending = (behavior: ElementBehavior): ElementBehavior => {
     appendingBehaviors.add(behavior);
 
@@ -203,8 +199,6 @@ const appending = (behavior: ElementBehavior): ElementBehavior => {
 };
 
 const appendsChildren = (behavior: ElementBehavior): boolean => appendingBehaviors.has(behavior);
-
-const replacedProps: WeakMap<object, readonly string[]> = new WeakMap();
 
 const replacing = <P extends GObject.Object>(
     props: readonly string[],
@@ -216,7 +210,6 @@ const replacing = <P extends GObject.Object>(
 };
 
 const replacedPropsFor = (behavior: ElementBehavior): readonly string[] => replacedProps.get(behavior) ?? [];
-
 const slotNameFor = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
 
 const childMatcher =
@@ -245,8 +238,10 @@ const slot = <P extends GObject.Object, C extends GObject.Object>(
 ): ElementBehavior => {
     const isChild = childMatcher(childClass);
     const { accepts, attach, detach, reorder, resolve } = hooks;
+
     const matches = (parent: GObject.Object, child: GObject.Object): child is C =>
         isChild(child) && accepts?.(parent as P) !== false;
+
     const behavior: ElementBehavior = { attach: slotAttach(slotName, matches, attach) };
     slotMatchers.set(behavior, { slotName, childClass, matches });
 
@@ -283,6 +278,7 @@ const value = <P extends GObject.Object, V>(
             return [prop];
         },
     };
+
     valueProps.set(behavior, prop);
 
     return behavior;
@@ -523,6 +519,7 @@ const rowSlot = <P extends RowHost & IndexedChildHost<Gtk.Widget>, R extends Gtk
         ...rowHooks<P>(rowClass, (parent, row, index) => parent.insert(row, index)),
         reorder: (parent, _child, info) => {
             const row = info.adopted as R;
+
             keepingFocus([row], () => {
                 keepingState(parent, row, () => {
                     parent.remove(row);

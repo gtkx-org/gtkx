@@ -16,7 +16,7 @@ import { useState } from "react";
 
 const UNITS = [Adw.LengthUnit.PX, Adw.LengthUnit.PT, Adw.LengthUnit.SP];
 
-export const ClampPage = () => {
+const ClampPage = () => {
     const [maximumSize, setMaximumSize] = useState(400);
     const [threshold, setThreshold] = useState(300);
     const [unit, setUnit] = useState(Adw.LengthUnit.SP);
@@ -66,7 +66,10 @@ export const ClampPage = () => {
                             model={<AdwEnumListModel enumType={Adw.LengthUnit.__type__} />}
                             onNotifySelected={(value) => {
                                 const next = UNITS[value];
-                                if (next !== undefined) setUnit(next);
+
+                                if (next !== undefined) {
+                                    setUnit(next);
+                                }
                             }}
                         />
                     </AdwPreferencesGroup>
@@ -75,3 +78,5 @@ export const ClampPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { ClampPage };

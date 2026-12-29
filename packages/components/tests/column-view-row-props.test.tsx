@@ -164,20 +164,24 @@ describe("ColumnView rowProps", () => {
 describe("ColumnView rowProps arguments", () => {
     it("receives the arguments the cell renderer receives, depth and expansion included", async () => {
         const flatCalls: ListItemRenderArgs<Person>[] = [];
+
         const flatRowProps: ListRowPropsResolver<Person> = (args) => {
             flatCalls.push(args);
 
             return {};
         };
+
         await renderRowView(flatItems, flatRowProps);
         expect(flatCalls).toContainEqual({ item: { name: "First" }, index: 0 });
         expect(flatCalls).toContainEqual({ item: { name: "Second" }, index: 1 });
         const treeCalls: ListItemRenderArgs<Person>[] = [];
+
         const treeRowProps: ListRowPropsResolver<Person> = (args) => {
             treeCalls.push(args);
 
             return {};
         };
+
         await renderRowView(treeItems, treeRowProps, ["1"]);
         expect(treeCalls).toContainEqual({ item: { name: "Parent" }, index: 0, depth: 0, isExpanded: true });
         expect(treeCalls).toContainEqual({ item: { name: "Child" }, index: 1, depth: 1 });

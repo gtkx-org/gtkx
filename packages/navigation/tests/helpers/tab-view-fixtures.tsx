@@ -3,13 +3,13 @@ import type { ComponentProps, ComponentType, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
-import { screen, userEvent } from "@gtkx/testing";
 import {
     createTabViewNavigator,
     NavigationContainer,
     type TabViewNavigationOptions,
     type TabViewScreenProps,
 } from "@gtkx/navigation";
+import { screen, userEvent } from "@gtkx/testing";
 import { getAncestor } from "./widget-ancestors.js";
 
 type DocumentParams = { Document: { title: string; kind?: string } };

@@ -30,6 +30,7 @@ function warnDroppedIds(): void {
     }
 
     hasWarned = true;
+
     log.warn(
         "onExpandedChange left out ids of expandedIds whose rows do not show expanded, such as those inside a " +
             "collapsed row or not loaded yet. GTKX 3 will keep them; set future.v3KeptExpandedIds to keep them now.",
@@ -81,12 +82,14 @@ function applyControlledExpansion(context: ExpansionContext, requested: readonly
 
 function useExpansion(options: ExpansionOptions): object {
     const { collection } = options;
+
     const { value: requested, onChange: onExpandedChange } = useHeldIds({
         value: options.expandedIds,
         defaultValue: options.defaultExpandedIds,
         onChange: options.onExpandedChange,
         names: ["expandedIds", "defaultExpandedIds", "onExpandedChange"],
     });
+
     const [last] = useState<LastExpansion>(() => ({ key: "" }));
     const context: ExpansionContext = { collection, last, onExpandedChange };
     const { state } = collection;

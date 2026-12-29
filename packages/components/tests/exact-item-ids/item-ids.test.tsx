@@ -19,11 +19,15 @@ const schemes: ListItem<string, Scheme>[] = [
     { id: "light", value: "Light" },
     { id: "dark", value: "Dark" },
 ];
+
 const groups = [{ id: "schemes", value: "Schemes", data: schemes }];
+
 const folders: ListItem<string, Folder>[] = [
     { id: "mail", value: "Mail", children: [{ id: "inbox", value: "Inbox" }] },
 ];
+
 const columns = [{ id: "name", title: "Name", renderCell: ({ item }: { item: string }) => <GtkLabel label={item} /> }];
+
 const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 const SchemePicker = (): ReactNode => {
@@ -35,7 +39,10 @@ const SchemePicker = (): ReactNode => {
             selectedId={scheme}
             onSelectionChanged={(id) => {
                 expectTypeOf(id).toEqualTypeOf<Scheme | null>();
-                if (id !== null) setScheme(id);
+
+                if (id !== null) {
+                    setScheme(id);
+                }
             }}
         />
     );

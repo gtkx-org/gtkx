@@ -6,7 +6,6 @@ import { MagicString } from "magic-string";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, posix, relative, resolve } from "node:path";
-import { I18N_RUNTIME_CONFIG_FILENAME, renderI18nRuntimeConfig } from "../i18n/runtime-config.js";
 import {
     type CatalogProject,
     compileCatalogs,
@@ -15,6 +14,7 @@ import {
     synchronizeCatalogs,
     type WrittenCatalog,
 } from "../i18n/catalogs.js";
+import { I18N_RUNTIME_CONFIG_FILENAME, renderI18nRuntimeConfig } from "../i18n/runtime-config.js";
 import {
     didUpdateSourceMessages,
     extractSourceCatalog,
@@ -141,6 +141,7 @@ const importBootstrap = (state: I18nState, code: MagicString, chunk: Rollup.Rend
 const hasPackage = (projectRequire: NodeJS.Require, name: string): boolean => {
     try {
         projectRequire.resolve(`${name}/package.json`);
+
         return true;
     } catch {
         return false;
@@ -170,6 +171,7 @@ const applyResolvedConfig = async (
     ]
         .map(importStatement)
         .join("");
+
     state.elementsImport =
         application.elements === null && Object.keys(application.elementComponents).length === 0
             ? ""
@@ -221,6 +223,7 @@ const settleExtraction = async (pending: Promise<void>): Promise<void> => {
 
 const queueExtraction = (state: I18nState, extract: () => Promise<void>): Promise<void> => {
     const prior = state.extraction;
+
     const pending = (async (): Promise<void> => {
         await settleExtraction(prior);
         await extract();
@@ -308,6 +311,7 @@ const gtkxI18n = ({
             const entryId = [...this.getModuleIds()].find(
                 (id) => id !== ENTRY_BOOTSTRAP_ID && isEntryModule(state, id),
             );
+
             state.entryLoadsRuntime =
                 state.isBuild &&
                 state.entryBootstrap.length > 0 &&
@@ -353,6 +357,7 @@ const gtkxI18n = ({
             }
 
             buildCatalogs(state);
+
             if (state.project !== null) {
                 this.emitFile({
                     type: "asset",

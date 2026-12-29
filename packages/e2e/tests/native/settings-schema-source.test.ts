@@ -1,8 +1,8 @@
+import * as Gio from "@gtkx/gi/gio";
 import { execFileSync } from "node:child_process";
 import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as Gio from "@gtkx/gi/gio";
 import { assert, expect, test } from "vitest";
 
 const SCHEMA_ID = "com.gtkx.test.checked";
@@ -17,6 +17,7 @@ const compileSchema = (dir: string): void => {
             </schema>
         </schemalist>`,
     );
+
     execFileSync("glib-compile-schemas", [dir]);
 };
 
@@ -37,7 +38,6 @@ const defaultLabel = (source: Gio.SettingsSchemaSource): [string, number] => {
 test("a schema source reads defaults in normal form", () => {
     using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
     compileSchema(dir.path);
-
     expect(defaultLabel(Gio.SettingsSchemaSource.newFromDirectory(dir.path, null))).toEqual([LABEL, LABEL.length]);
 });
 
@@ -45,7 +45,6 @@ test("a schema source reads a default that is not in normal form as its type's d
     using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
     compileSchema(dir.path);
     unterminateLabel(dir.path);
-
     expect(defaultLabel(Gio.SettingsSchemaSource.newFromDirectory(dir.path, null))).toEqual(["", 0]);
     expect(defaultLabel(Gio.SettingsSchemaSource.newFromDirectory(dir.path, null, true))).toEqual(["", 0]);
 });

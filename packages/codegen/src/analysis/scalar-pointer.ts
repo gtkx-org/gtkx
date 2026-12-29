@@ -71,19 +71,33 @@ const hasUnsupportedScalarParameter = (library: Library, parameter: GirParameter
     if (isOpaquePointer(library, parameter.type)) {
         return parameter.direction !== "in" || isOpaquePointerBehindPointers(library, parameter.type, parameter.cType);
     }
-    if (isPointerValueParameter(library, parameter)) return false;
+
+    if (isPointerValueParameter(library, parameter)) {
+        return false;
+    }
+
     const hasOutIndirection =
         isOutParameter(parameter) || (isInoutParameter(parameter) && carrayFor(library, parameter.type) !== undefined);
 
-    if (hasScalarPointer(library, parameter.type, undefined, hasOutIndirection)) return true;
-    if (!isScalarRef(library, parameter.type) || parameter.cType === undefined) return false;
+    if (hasScalarPointer(library, parameter.type, undefined, hasOutIndirection)) {
+        return true;
+    }
+
+    if (!isScalarRef(library, parameter.type) || parameter.cType === undefined) {
+        return false;
+    }
+
     const pointers = cTypePointerDepth(parameter.cType);
     const expected = isOutParameter(parameter) || isInoutParameter(parameter) ? 1 : 0;
+
     return pointers !== expected;
 };
 
 const isHandleBehindPointers = (library: Library, type: TypeId | undefined, cType: string | undefined): boolean => {
-    if (cTypePointerDepth(cType) < 2) return false;
+    if (cTypePointerDepth(cType) < 2) {
+        return false;
+    }
+
     const resolved = underlyingType(library, type);
 
     return (

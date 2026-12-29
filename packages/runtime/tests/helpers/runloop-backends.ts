@@ -12,6 +12,7 @@ type RunloopBackend = {
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-runloop-"));
 const hideLibuv = join(directory, "hide-libuv.so");
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -22,6 +23,7 @@ execFileSync(resolveExecutable("gcc"), [
     "-o",
     hideLibuv,
 ]);
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const runloopBackends: RunloopBackend[] = [

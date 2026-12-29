@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 
 type PackageFamily = "arch" | "debian" | "fedora" | "suse" | "unknown";
-
 type FamilyPackages = Partial<Record<PackageFamily, string>>;
 
 type ExternalTool = {

@@ -4,6 +4,9 @@ import ts from "typescript";
 import { z } from "zod";
 import { PROPS_COMPILER_OPTIONS, PROPS_ORIGIN } from "./props-modules.js";
 
+type PropsResolution = z.infer<typeof propsResolutionSchema>;
+type PropsDependencies = z.infer<typeof propsDependenciesSchema>;
+
 const propsResolutionSchema = z.object({
     specifier: z.string(),
     containingFile: z.string(),
@@ -15,9 +18,6 @@ const propsDependenciesSchema = z.object({
     resolutions: z.array(propsResolutionSchema),
     value: z.string(),
 });
-
-type PropsResolution = z.infer<typeof propsResolutionSchema>;
-type PropsDependencies = z.infer<typeof propsDependenciesSchema>;
 
 const dependencyHash = (sources: Iterable<[string, string]>): string => {
     const hash = createHash("sha256");

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { packageManagers } from "nypm";
-import { manifestPath } from "./manifest.js";
 import type { Workspace } from "./workspace.js";
+import { manifestPath } from "./manifest.js";
 
 type FileSnapshot = {
     restore: () => string[];
@@ -24,6 +24,7 @@ const snapshotUpgradeFiles = (workspace: Workspace): FileSnapshot => {
         ...workspace.members.map(manifestPath),
         ...[...SETTINGS_FILES, ...LOCKFILES].map((name) => join(workspace.root, name)),
     ];
+
     const recorded = new Map(paths.map((path) => [path, readContents(path)]));
 
     return {

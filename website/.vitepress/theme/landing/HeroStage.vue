@@ -116,7 +116,7 @@ const onTabKeydown = (event: KeyboardEvent): void => {
         End: EXAMPLES.length - 1,
     };
     const next = moves[event.key];
-    if (next === undefined) return;
+    if (next === undefined) {return;}
     event.preventDefault();
     select(next);
     tabs.value[selected.value]?.focus();
@@ -129,16 +129,16 @@ const findSpot = (event: Event): string | null =>
 
 const onEnter = (event: Event): void => {
     const spot = findSpot(event);
-    if (spot !== null) hovered.value = spot;
+    if (spot !== null) {hovered.value = spot;}
 };
 
 const onLeave = (event: Event): void => {
-    if (findSpot(event) !== null) hovered.value = null;
+    if (findSpot(event) !== null) {hovered.value = null;}
 };
 
 const onClick = (event: Event): void => {
     const spot = findSpot(event);
-    if (spot !== null) pinned.value = spot;
+    if (spot !== null) {pinned.value = spot;}
 };
 
 const syncCodeSpots = (): void => {

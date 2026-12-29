@@ -1,7 +1,7 @@
-import { applyCallableOverrides, type GirFunction } from "./function.js";
 import type { ParseContext } from "./type-id.js";
 import { BORROWED_PARAMETERS } from "./borrowed-parameters.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
+import { applyCallableOverrides, type GirFunction } from "./function.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import { attr, type RawNode } from "./parse.js";
 

@@ -1,14 +1,14 @@
+import type { Descriptor } from "@gtkx/runtime/internal";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
-import type { Descriptor } from "@gtkx/runtime/internal";
 import ts from "typescript";
-import * as builders from "../../../codegen/src/analysis/descriptor.js";
 import type { ListDescriptorName, Ownership } from "../../../codegen/src/analysis/descriptor.js";
+import * as builders from "../../../codegen/src/analysis/descriptor.js";
+import { boxedKinds, fundamentalKinds, kindFor, transferFor } from "../../../native/tools/asan-shapes.js";
 import { opaquePointerT } from "../../../runtime/src/descriptors.js";
 import { toAbi } from "../../../runtime/src/scalar-plan.js";
 import { t } from "../../../runtime/src/t.js";
-import { boxedKinds, fundamentalKinds, kindFor, transferFor } from "../../../native/tools/asan-shapes.js";
 
 type Direction = "to C" | "to JavaScript";
 
@@ -41,23 +41,25 @@ const shapeExclusions: { reason: string; cells: string[] }[] = [
 
 const releaseExclusions: { reason: string; cells: string[] }[] = [];
 
-const needsReleaseCheck = (cell: string): boolean =>
-    cell
-        .split(/[ <>,]/)
-        .slice(1, -1)
-        .some((kind) => kind === "object" || kind === "fundamental" || Object.values(fundamentalKinds).includes(kind));
-
 const listNames: { [Name in ListDescriptorName]: Name } = {
     list: "list",
     slist: "slist",
     ptrArray: "ptrArray",
     gArray: "gArray",
 };
+
 const layout = { isBytes: false };
+
+const needsReleaseCheck = (cell: string): boolean =>
+    cell
+        .split(/[ <>,]/)
+        .slice(1, -1)
+        .some((kind) => kind === "object" || kind === "fundamental" || Object.values(fundamentalKinds).includes(kind));
 
 const getOwnerships = (): Ownership[] => {
     const file = join(import.meta.dirname, "../../../native/index.d.ts");
     const declarations = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+
     const ownerships = declarations.statements.flatMap((statement) =>
         ts.isTypeAliasDeclaration(statement) &&
         statement.name.text === "Ownership" &&
@@ -67,7 +69,11 @@ const getOwnerships = (): Ownership[] => {
               )
             : [],
     );
-    if (ownerships.length === 0) throw new Error(`${file} declares no Ownership union`);
+
+    if (ownerships.length === 0) {
+        throw new Error(`${file} declares no Ownership union`);
+    }
+
     return ownerships as Ownership[];
 };
 
@@ -81,8 +87,10 @@ const isDescriptor = (value: unknown): value is Descriptor => typeof value === "
 
 const getShapeVocabulary = (): Set<string> => {
     const ownerships = getOwnerships();
+
     const elements = (container: (element: string) => string) =>
         ownerships.map((ownership) => container(builders.tString(ownership)));
+
     const samples: Record<Exclude<keyof typeof builders, "tBind" | "tFn">, (ownership: Ownership) => string[]> = {
         tVoid: () => [builders.tVoid],
         tBoolean: () => [builders.tBoolean],
@@ -129,16 +137,25 @@ const getShapeVocabulary = (): Set<string> => {
         tFixedArray: (ownership) => elements((element) => builders.tFixedArray(element, 2, ownership, layout)),
         tCallback: () => [builders.tCallback({ argTypes: [], returns: builders.tVoid, options: [] })],
     };
+
     const unsampled = Object.keys(builders).filter((name) => !(name in samples) && name !== "tBind" && name !== "tFn");
-    if (unsampled.length > 0) throw new Error(`Sample the new descriptor builders: ${unsampled.join(", ")}`);
+
+    if (unsampled.length > 0) {
+        throw new Error(`Sample the new descriptor builders: ${unsampled.join(", ")}`);
+    }
 
     return new Set(
         Object.values(samples)
             .flatMap((sample) => ownerships.flatMap(sample))
             .flatMap((source) => {
                 const descriptor: unknown = runInNewContext(source, { t, opaquePointerT });
-                if (!isDescriptor(descriptor)) throw new Error(`${source} is not a descriptor`);
+
+                if (!isDescriptor(descriptor)) {
+                    throw new Error(`${source} is not a descriptor`);
+                }
+
                 const abi = toAbi(descriptor);
+
                 return abi.kind === "void" ? [] : [withoutElements(`${kindFor(abi)} ${transferFor(abi)}`)];
             }),
     );

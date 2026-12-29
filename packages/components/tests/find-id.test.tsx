@@ -13,7 +13,6 @@ type Opened = (id: string | null) => void;
 type ShowsProps = { onOpen: Opened };
 
 const shows = [treeBranch("first", [treeLeaf("first/1"), treeLeaf("first/2")]), treeBranch("second", [])];
-const renderName = ({ item }: { item: TreeName }): ReactNode => <GtkLabel>{item.name}</GtkLabel>;
 
 const views: [string, string, (props: ShowsProps) => ReactNode][] = [
     [
@@ -56,9 +55,12 @@ const views: [string, string, (props: ShowsProps) => ReactNode][] = [
     ],
 ];
 
+const renderName = ({ item }: { item: TreeName }): ReactNode => <GtkLabel>{item.name}</GtkLabel>;
+
 describe("findId", () => {
     it.each(views)("names the item of the row that the user activates in a %s", async (_name, id, Shows) => {
         const onOpen = vi.fn<Opened>();
+
         await render(
             <ScrollWrapper>
                 <Shows onOpen={onOpen} />
@@ -66,16 +68,17 @@ describe("findId", () => {
         );
 
         await userEvent.dblClick(await screen.findByText(id));
-
         expect(onOpen.mock.calls).toEqual([[id]]);
     });
 
     it("counts the rows of the sections before, and finds nothing past the last row", async () => {
         const ref = createRef<Gtk.ListView>();
+
         const sections: ListSection<string, TreeName>[] = [
             { id: "one", value: "One", data: [treeLeaf("x"), treeLeaf("y")] },
             { id: "two", value: "Two", data: [treeLeaf("z")] },
         ];
+
         await render(
             <ListView
                 ref={ref}
@@ -84,6 +87,7 @@ describe("findId", () => {
                 renderHeader={({ section }) => <GtkLabel>{section}</GtkLabel>}
             />,
         );
+
         const view = ref.current;
 
         if (view === null) {

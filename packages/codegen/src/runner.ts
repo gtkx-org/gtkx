@@ -13,8 +13,8 @@ import { Library, resolveBindingFlags } from "./gir/library.js";
 import { generateGlModules, type GlGenerationReport } from "./khronos/pipeline.js";
 import { acquireStoreLocks, sweepStagingDirs } from "./staging.js";
 import { checkConsumers, resolvesStoreIn } from "./store/resolve-store.js";
-import { hasExportedFiles } from "./store/store-exports.js";
 import { registerSharedProjects, shareStore, type SharedProject, writeProjectLibraries } from "./store/shared-store.js";
+import { hasExportedFiles } from "./store/store-exports.js";
 import {
     discardPreparedStore,
     ensureStoreLink,
@@ -170,6 +170,7 @@ const moduleExportNames = (path: string): Set<string> => {
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
     });
+
     const source = program.getSourceFile(path);
 
     if (source === undefined) {
@@ -223,6 +224,7 @@ const jsxUserOptions = (options: CodegenRunnerOptions) => ({
 
 const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibrary: () => Library): GiStoreResult => {
     const { gi, libraries, girPath } = options;
+
     const giInputs = {
         girFiles: [],
         typelibFiles: [],
@@ -231,6 +233,7 @@ const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibr
         storeVersion: gi.version,
         future: resolveBindingFlags(options.future),
     };
+
     const isRegenerated = options.isForced === true || !isGiStoreFresh(gi.storeDir, giInputs);
 
     if (!isRegenerated) {
@@ -262,14 +265,15 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
 
 const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => {
     const { gi, jsx } = input;
-
     const { owner } = gi;
     const project = sharedProject(input);
     const resolvesStore = (root: string): boolean => resolvesStoreIn(root, dirname(dirname(gi.storeDir)));
+
     const shared =
         owner === undefined
             ? null
             : shareStore(gi.storeDir, owner, resolvesStore, project, input.isSharingForced === true);
+
     const libraries = shared?.libraries ?? input.libraries;
     const glitterGirPath = await resolveGlitterGirPath(input, owner ?? process.cwd(), libraries, input.girPath);
     const girPath = [...glitterGirPath, ...input.girPath];
@@ -304,6 +308,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
     try {
         if (jsx !== undefined) {
             const { runJsxCodegen } = await import("./jsx.js");
+
             const result = await runJsxCodegen({
                 getLibrary: loadLibrary,
                 jsx,
@@ -311,6 +316,7 @@ const emitStores = async (input: CodegenRunnerOptions): Promise<StoreResult> => 
                 isGiRegenerated: giResult.isRegenerated,
                 isForced,
             });
+
             jsxStore = result.store;
             intrinsicElements = result.intrinsicElementCount;
         }

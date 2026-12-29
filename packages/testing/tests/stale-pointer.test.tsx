@@ -26,6 +26,7 @@ describe("windows the pointer never moved onto", () => {
                     }
                 />,
             );
+
             await userEvent.drop(screen.getByText("Drop here"), "payload");
         }
 

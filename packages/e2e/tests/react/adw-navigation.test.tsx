@@ -134,9 +134,7 @@ describe("render - NavigationPage", () => {
         const { rerender } = await render(<App shouldShowPage={true} />);
         const view = viewRef.current;
         expect(view?.findPage("removable")).toBeInstanceOf(Adw.NavigationPage);
-
         await rerender(<App shouldShowPage={false} />);
-
         expect(viewRef.current).toBe(view);
         expect(view?.findPage("removable")).toBeNull();
     });
@@ -158,9 +156,7 @@ describe("render - NavigationPage", () => {
         const view = viewRef.current;
         const page = view?.findPage("dynamic");
         expect(page).toHaveObjectProperty("title", "Initial Title");
-
         await rerender(<App title="Updated Title" />);
-
         expect(viewRef.current).toBe(view);
         expect(view?.findPage("dynamic")).toBe(page);
         expect(page).toHaveObjectProperty("title", "Updated Title");
@@ -183,9 +179,7 @@ describe("render - NavigationPage", () => {
         const view = viewRef.current;
         const page = view?.findPage("page");
         expect(page).toHaveObjectProperty("canPop", true);
-
         await rerender(<App canPop={false} />);
-
         expect(viewRef.current).toBe(view);
         expect(view?.findPage("page")).toBe(page);
         expect(page).toHaveObjectProperty("canPop", false);
@@ -226,9 +220,7 @@ describe("render - NavigationSplitView", () => {
         const { rerender } = await render(<App shouldShowContent={true} />);
         const view = viewRef.current;
         expect(view?.getContent()).toBeInstanceOf(Adw.NavigationPage);
-
         await rerender(<App shouldShowContent={false} />);
-
         expect(viewRef.current).toBe(view);
         expect(view?.getContent()).toBeNull();
     });
@@ -385,10 +377,8 @@ describe("render - AdwSidebar", () => {
         });
 
         await rerender(<App isLoading />);
-
         expect(itemRef.current?.getSuffix()).toBe(spinnerRef.current);
         expect(spinnerRef.current).toBeRooted();
-
         const spinner = spinnerRef.current;
 
         if (spinner === null) {
@@ -402,7 +392,6 @@ describe("render - AdwSidebar", () => {
         await rerender(<App isLoading />);
         expect(itemRef.current?.getSuffix()).toBe(spinner);
         expect(spinner).toBeRooted();
-
         await rerender(<App isLoading={false} />);
         expect(itemRef.current?.getSuffix()).toBeNull();
         expect(spinner.getParent()).toBeNull();
@@ -430,6 +419,7 @@ describe("render - AdwSidebar", () => {
         }
 
         const { rerender } = await render(<App mode={Adw.SidebarMode.SIDEBAR} suffix={null} />);
+
         for (const mode of [Adw.SidebarMode.PAGE, Adw.SidebarMode.SIDEBAR, Adw.SidebarMode.PAGE]) {
             await rerender(<App mode={mode} suffix={null} />);
         }
@@ -477,15 +467,12 @@ describe("render - AdwSidebar", () => {
 
         await rerender(<App mode={Adw.SidebarMode.PAGE} titles={["Files", "Trash"]} suffix="Scanning" />);
         expect(itemRef.current?.getSuffix()).toHaveTextContent("Scanning");
-
         await rerender(<App mode={Adw.SidebarMode.PAGE} titles={["Files"]} suffix="Done" />);
         expect(getItemTitles(sidebarRef.current)).toEqual(["Files"]);
         expect(itemRef.current?.getSuffix()).toHaveTextContent("Done");
-
         await rerender(<App mode={Adw.SidebarMode.SIDEBAR} titles={["Files", "Archive"]} suffix="Done" />);
         expect(getItemTitles(sidebarRef.current)).toEqual(["Files", "Archive"]);
         expect(itemRef.current?.getSuffix()).toHaveTextContent("Done");
-
         const suffix = itemRef.current?.getSuffix();
 
         if (suffix === null || suffix === undefined) {

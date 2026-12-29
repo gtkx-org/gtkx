@@ -25,8 +25,6 @@ type TypedClass = {
     __type__: bigint;
 };
 
-const enumTypeTag: unique symbol = Symbol("gtkx.enumType");
-
 /**
  * Generated enumeration, flags or error domain object tagged with its GLib type through a `__type__`
  * GType field, like the generated classes.
@@ -54,6 +52,7 @@ type TypedGType<TValue> = "v3ExactHandlerTypes" extends keyof FutureTypes
 type ResolvableKind = "enum" | "flags" | "boxed" | "matchInfo" | "fundamental" | "array";
 type ResolvableDescriptor = Extract<Descriptor, { kind: ResolvableKind }>;
 
+const enumTypeTag: unique symbol = Symbol("gtkx.enumType");
 const gTypeFromName = bind(LIB, "g_type_from_name", [stringT("borrowed")], gtypeT);
 const gTypeIsA = bind(LIB, "g_type_is_a", [gtypeT, gtypeT], booleanT);
 const gTypeParent = bind(LIB, "g_type_parent", [gtypeT], gtypeT);
@@ -120,7 +119,6 @@ const TYPE_VARIANT: bigint = typeFromName("GVariant");
 const TYPE_UNICHAR: TypedGType<number> = typeFromName("guint");
 const getErrorType: () => bigint = lazyType("GError");
 const getMatchInfoType = lazyType("GtkxMatchInfo");
-const getStrvType = (): bigint => resolveType(LIB, "g_strv_get_type");
 
 const PLAIN_DESCRIPTOR_TYPES: Partial<Record<Descriptor["kind"], bigint>> = {
     buffer: TYPE_POINTER,
@@ -152,6 +150,8 @@ const RESOLVABLE_DESCRIPTOR_KINDS: Set<Descriptor["kind"]> = new Set<ResolvableK
     "fundamental",
     "array",
 ]);
+
+const getStrvType = (): bigint => resolveType(LIB, "g_strv_get_type");
 
 function lazyType(name: string): () => bigint {
     let cached: bigint | undefined;

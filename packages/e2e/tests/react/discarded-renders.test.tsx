@@ -11,18 +11,6 @@ type BoundaryProps = { fallback: ReactNode; children: ReactNode };
 
 const CYCLES = 5;
 
-class Boundary extends Component<BoundaryProps, { hasFailed: boolean }> {
-    static getDerivedStateFromError(): { hasFailed: boolean } {
-        return { hasFailed: true };
-    }
-
-    override state = { hasFailed: false };
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? this.props.fallback : this.props.children;
-    }
-}
-
 const Broken = (): never => {
     throw new Error("The content is unavailable");
 };
@@ -30,9 +18,12 @@ const Broken = (): never => {
 const Loaded = ({ data }: { data: Promise<string> }): ReactNode => <GtkLabel label={use(data)} />;
 
 const block = (ms: number): void => {
-    const end = performance.now() + ms;
+    let now = performance.now();
+    const end = now + ms;
 
-    while (performance.now() < end);
+    while (now < end) {
+        now = performance.now();
+    }
 };
 
 const SlowRow = (): ReactNode => {
@@ -113,6 +104,18 @@ const TransitionedWindow = ({ content }: { content: ReactNode }): ReactNode => {
     );
 };
 
+class Boundary extends Component<BoundaryProps, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? this.props.fallback : this.props.children;
+    }
+}
+
 describe("the windows of a render React discards", () => {
     it("are destroyed when their content throws into an error boundary", async () => {
         const tree = (cycle: number): ReactNode => (
@@ -122,6 +125,7 @@ describe("the windows of a render React discards", () => {
                 </Boundary>
             </GtkWindow>
         );
+
         const { rerender } = await render(tree(0));
 
         for (let cycle = 1; cycle < CYCLES; cycle++) {
@@ -156,32 +160,36 @@ describe("the windows of a render React discards", () => {
                 </Boundary>
             </GtkBox>
         );
+
         const { rerender } = await render(tree(false));
         await rerender(tree(true));
-
         expect(getVisibilities(windowsTitled("Optional"))).toEqual([]);
     });
 
     it("are destroyed once a transition that waited for data commits", async () => {
         const { promise, resolve } = Promise.withResolvers<string>();
         await render(<TransitionedWindow content={<Loaded data={promise} />} />);
+
         await act(() => {
             click("Open");
         });
+
         await act(() => {
             resolve("Ready");
         });
-        await screen.findByText("Ready");
 
+        await screen.findByText("Ready");
         expect(getVisibilities(windowsTitled("Transition"))).toEqual([true]);
     });
 
     it("are destroyed when the app gives up the transition", async () => {
         const { promise } = Promise.withResolvers<string>();
         await render(<TransitionedWindow content={<Loaded data={promise} />} />);
+
         await act(() => {
             click("Open");
         });
+
         await act(() => {
             click("Cancel");
         });
@@ -197,6 +205,7 @@ describe("the windows of a render React discards", () => {
                 ))}
             />,
         );
+
         click("Open");
 
         for (let clicks = 0; clicks < 3; clicks++) {
@@ -210,6 +219,7 @@ describe("the windows of a render React discards", () => {
             },
             { timeout: 5000 },
         );
+
         expect(screen.getByName("count 3")).toBeDefined();
         expect(getVisibilities(windowsTitled("Transition"))).toEqual([true]);
     });
@@ -217,6 +227,7 @@ describe("the windows of a render React discards", () => {
     it("do not join the application while their transition waits for data", async () => {
         const application = createRef<Gtk.Application>();
         const { promise } = Promise.withResolvers<string>();
+
         await render(
             <GtkApplication ref={application} applicationId="org.gtkx.discarded-windows">
                 <GtkWindow title="Main">
@@ -225,7 +236,9 @@ describe("the windows of a render React discards", () => {
             </GtkApplication>,
             { container: rootElement },
         );
+
         await screen.findByText("Open");
+
         await act(() => {
             click("Open");
         });
@@ -253,20 +266,26 @@ describe("the windows of a render React discards", () => {
                     </Suspense>
                 </>,
             );
+
             await waitFor(() => {
                 expect(getVisibilities(windowsTitled("Second loading"))).toEqual([true]);
             });
+
             first.resolve("Ready");
+
             await waitFor(
                 () => {
                     expect(getVisibilities(windowsTitled("First"))).toEqual([false]);
                 },
                 { interval: 5 },
             );
+
             flushSync(() => {
                 other.render(<GtkWindow title="Other" />);
             });
+
             expect(getVisibilities(windowsTitled("Other"))).toEqual([true]);
+
             await waitFor(() => {
                 expect(getVisibilities(windowsTitled("First"))).toEqual([true]);
             });
@@ -280,6 +299,7 @@ describe("the windows of a render React discards", () => {
 
     it("stay when their render goes on to a portal into the root's own container", async () => {
         const container = new Gtk.Box();
+
         await render(
             <>
                 <GtkWindow title="Beside" />
@@ -326,12 +346,12 @@ describe("the widgets of a render React discards", () => {
                     <Page key={cycle} />
                 </GtkBox>,
             );
+
             await act(() => wait(10));
         }
 
         await rerender(<GtkBox />);
         await gcUntil(() => countObjects(Gtk.Button) - before < CYCLES, 10);
-
         expect(countObjects(Gtk.Button) - before).toBeLessThan(CYCLES);
     });
 });
@@ -344,10 +364,8 @@ describe("the implicit rows of a removed container", () => {
         const before = countObjects(row);
         const { rerender } = await render(<GtkBox>{renderContainer(<GtkBox />)}</GtkBox>);
         expect(countObjects(row)).toBeGreaterThan(before);
-
         await rerender(<GtkBox />);
         await gcUntil(() => countObjects(row) === before, 10);
-
         expect(countObjects(row)).toBe(before);
     });
 });

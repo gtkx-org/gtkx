@@ -48,11 +48,13 @@ const IMAGE_DIMENSIONS = ["width", "height", "depth"];
 const UNSIZED_PIXELS = ", or when the bindings cannot size its format and type";
 const COMPRESSED_BLOCK_STORE = ", or while the `UNPACK_COMPRESSED_BLOCK_*` state is not 0";
 const NO_CHECKS: ParamChecks = { statements: [], throws: [] };
+
 const TRANSFER_BINDINGS: Record<GlPixelTransfer, string> = {
     pack: "PIXEL_PACK_BUFFER",
     unpack: "PIXEL_UNPACK_BUFFER",
     "compressed-unpack": "PIXEL_UNPACK_BUFFER",
 };
+
 const ARRAY_KINDS: Set<ParamPlan["kind"]> = new Set(["array-in", "byte-offset-array", "string-array-in"]);
 
 const paramKey = (command: GlCommand, param: GlParam): string => `${command.name}:${param.name}`;
@@ -348,6 +350,7 @@ const planChecks = (command: GlCommand, params: ParamPlan[], policy: GlCheckPoli
     }
 
     const tracked = trackedChecks(policy.trackedCommands.get(command.name));
+
     const before = [
         ...ownedElements(command, params),
         ...planned.flatMap((checks) => checks.statements),

@@ -2,6 +2,11 @@ import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
 import { peekTypeClass } from "@gtkx/runtime/internal";
 import { ObjectClass as GeneratedObjectClass } from "../gobject.js";
 
+/**
+ * The class structure for the GObject type.
+ */
+interface ObjectClass extends GeneratedObjectClass {}
+
 const peek = (type: bigint | AnyClass): ObjectClass => peekTypeClass(type) as ObjectClass;
 
 /**
@@ -9,7 +14,7 @@ const peek = (type: bigint | AnyClass): ObjectClass => peekTypeClass(type) as Ob
  * of any GObject type so class-level introspection such as `findProperty` and `listProperties`
  * works outside a `classInit` hook.
  */
-export const ObjectClass: WrapperClass<typeof GeneratedObjectClass, ObjectClass> & {
+const ObjectClass: WrapperClass<typeof GeneratedObjectClass, ObjectClass> & {
     /**
      * Returns the class struct of a GObject type, referencing the class so it exists even before
      * the type's first instance. The reference is deliberately never released: once created, a
@@ -22,7 +27,4 @@ export const ObjectClass: WrapperClass<typeof GeneratedObjectClass, ObjectClass>
     peek: typeof peek;
 } = Object.assign(GeneratedObjectClass, { peek });
 
-/**
- * The class structure for the GObject type.
- */
-export interface ObjectClass extends GeneratedObjectClass {}
+export { ObjectClass };

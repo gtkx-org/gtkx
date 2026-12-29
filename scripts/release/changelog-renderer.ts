@@ -18,6 +18,7 @@ export default class ChangelogRenderer extends DefaultChangelogRenderer {
         }
 
         const changesByType = this.renderChangesByType();
+
         const sections = [
             [this.renderVersionTitle()],
             this.hasBreakingChanges() ? this.renderBreakingChanges() : [],

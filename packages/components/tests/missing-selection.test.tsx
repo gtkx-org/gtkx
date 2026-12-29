@@ -19,8 +19,9 @@ type ChoiceProps = {
     onSelectionChanged: (id: string | null) => void;
 };
 
-const renderLabel = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 const items: ListItem<string>[] = ["mail", "notes"].map((id) => ({ id, value: id }));
+
+const renderLabel = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 describe.each<[string, (props: ViewProps) => ReactNode]>([
     ["ListView", (props) => <ListView<string> renderItem={renderLabel} {...props} />],

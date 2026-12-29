@@ -5,6 +5,22 @@ import { callParent, registerClass } from "@gtkx/runtime";
 import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
+const propertySnapshot = (value: unknown): unknown => {
+    if (value instanceof GIMarshallingTests.BoxedStruct) {
+        return value.long;
+    }
+
+    if (value instanceof GObject.Value) {
+        return value.getInt();
+    }
+
+    if (value instanceof GLib.Variant) {
+        return value.getString()[0];
+    }
+
+    return value;
+};
+
 test("static constructor slots preserve their first out argument", () => {
     const anchor = new GIMarshallingTests.Object({});
     expect(anchor.int).toBe(0);
@@ -21,22 +37,26 @@ test("static constructor slots preserve their first out argument", () => {
     const instance = new Registered({});
     expect(instance.int).toBe(0);
     expect(GIMarshallingTests.Object.vfuncStaticCreateNewOut(Registered, 23).int).toBe(46);
+
     class StaticInvoker extends StaticFactory {
         createThroughParent(value: number): unknown {
             return callParent(StaticInvoker, "vfuncVfuncStaticCreateNewOut", this, value);
         }
     }
+
     const Invoker = registerClass(StaticInvoker, { typeName: `GtkxStaticInvoker${String(process.pid)}` });
     expect(new Invoker({}).createThroughParent(31)).toHaveProperty("int", 62);
 });
 
 test("the default callback invoker accepts a call-scoped callback without invoking it", () => {
     const seen: number[] = [];
+
     class CallbackReceiver extends GIMarshallingTests.Object {
         override vfuncVfuncWithCallback(callback: GIMarshallingTests.CallbackIntInt): void {
             seen.push(callback(12));
         }
     }
+
     const Registered = registerClass(CallbackReceiver, { typeName: `GtkxCallbackReceiver${String(process.pid)}` });
     new Registered({}).vfuncWithCallback((value) => value + 4);
     expect(seen).toEqual([]);
@@ -52,14 +72,18 @@ test("boxed pointer array constructors expose their live reference count", () =>
 
 test("single-type unions alias their inline struct members", () => {
     const value = new GIMarshallingTests.StructuredUnionSingleType({});
+
     value.simpleStruct1 = new GIMarshallingTests.StructuredUnionSimpleStruct({
         parent: new GIMarshallingTests.SimpleStruct({ long: 42n, int8: 7 }),
     });
+
     expect(value.simpleStruct2.parent.long).toBe(42n);
     expect(value.simpleStruct1.parent.int8).toBe(7);
+
     value.simpleStruct2 = new GIMarshallingTests.StructuredUnionSimpleStruct({
         parent: new GIMarshallingTests.SimpleStruct({ long: -9n, int8: -3 }),
     });
+
     expect(value.simpleStruct1.parent.long).toBe(-9n);
     expect(value.simpleStruct2.parent.int8).toBe(-3);
 });
@@ -91,6 +115,7 @@ test("override fixture records and objects preserve their native constructors an
         value.long = 9n;
         expect(value.long).toBe(9n);
     }
+
     expect(GIMarshallingTests.OverridesObject.new().method()).toBe(42n);
     expect(GIMarshallingTests.OverridesObject.returnv().method()).toBe(42n);
     expect(GIMarshallingTests.PropertiesObject.new().someReadonly).toBe(42);
@@ -98,11 +123,14 @@ test("override fixture records and objects preserve their native constructors an
 
 test("each structured union record preserves its tagged inline and pointer fields", () => {
     const type = GIMarshallingTests.StructuredUnionType;
+
     const simple: { type: GIMarshallingTests.StructuredUnionType; parent: GIMarshallingTests.SimpleStruct } =
         new GIMarshallingTests.StructuredUnionSimpleStruct({});
+
     expect(() => {
         simple.type = type.SIMPLE_STRUCT;
     }).toThrow();
+
     simple.parent = new GIMarshallingTests.SimpleStruct({ long: 6n, int8: 7 });
     expect(simple.type).toBe(type.NONE);
     expect(simple.parent.long).toBe(6n);
@@ -116,25 +144,31 @@ test("each structured union record preserves its tagged inline and pointer field
     pointer.parent = new GIMarshallingTests.PointerStruct({ long: 12n });
     expect(pointer.type).toBe(type.POINTER_STRUCT);
     expect(pointer.parent.long).toBe(12n);
+
     const boxed = wrapHandle(
         getHandle(GIMarshallingTests.StructuredUnion.new(type.BOXED_STRUCT)),
         GIMarshallingTests.StructuredUnionBoxedStruct,
     );
+
     boxed.type = type.BOXED_STRUCT;
     expect(boxed.type).toBe(type.BOXED_STRUCT);
     expect([boxed.parent.long, boxed.parent.string]).toEqual([42n, "hello"]);
     boxed.parent.inv();
+
     const boxedPointer = wrapHandle(
         getHandle(GIMarshallingTests.StructuredUnion.new(type.BOXED_STRUCT_PTR)),
         GIMarshallingTests.StructuredUnionBoxedStructPtr,
     );
+
     boxedPointer.type = type.BOXED_STRUCT_PTR;
     expect(boxedPointer.type).toBe(type.BOXED_STRUCT_PTR);
     expect(boxedPointer.parent?.long).toBe(42n);
     const pointerField: { parent: GIMarshallingTests.BoxedStruct | null } = boxedPointer;
+
     expect(() => {
         pointerField.parent = new GIMarshallingTests.BoxedStruct({ long: 18n });
     }).toThrow();
+
     const union = new GIMarshallingTests.StructuredUnionUnionStruct({});
     union.type = type.SINGLE_UNION;
     union.union = new GIMarshallingTests.Union({ long: -5n });
@@ -143,12 +177,16 @@ test("each structured union record preserves its tagged inline and pointer field
     const single = new GIMarshallingTests.StructuredUnionSingleUnion({});
     single.parent = union;
     expect(single.parent.union.long).toBe(-5n);
+
     const singleType: { type: GIMarshallingTests.StructuredUnionType } =
         new GIMarshallingTests.StructuredUnionSingleType({});
+
     expect(() => {
         singleType.type = type.SIMPLE_STRUCT;
     }).toThrow();
+
     expect(singleType.type).toBe(type.NONE);
+
     for (const tag of [type.BOXED_STRUCT, type.BOXED_STRUCT_PTR, type.SINGLE_UNION]) {
         expect(GIMarshallingTests.StructuredUnion.new(tag).type()).toBe(tag);
     }
@@ -160,6 +198,7 @@ test("chaining into unimplemented native slots reports errors without invoking n
             const value = new GObject.Value();
             value.init(GObject.typeFromName("gint"));
             const object = new GObject.Object({});
+
             return [
                 () => super.vfuncMethodInt8In(1),
                 () => super.vfuncMethodInt8Out(),
@@ -193,18 +232,13 @@ test("chaining into unimplemented native slots reports errors without invoking n
             ];
         }
     }
+
     const Registered = registerClass(EmptyParent, { typeName: `GtkxEmptyParent${String(process.pid)}` });
+
     for (const call of new Registered({}).checks()) {
         expect(call).toThrow();
     }
 });
-
-const propertySnapshot = (value: unknown): unknown => {
-    if (value instanceof GIMarshallingTests.BoxedStruct) return value.long;
-    if (value instanceof GObject.Value) return value.getInt();
-    if (value instanceof GLib.Variant) return value.getString()[0];
-    return value;
-};
 
 test.each([
     ["PropertiesObject", () => new GIMarshallingTests.PropertiesObject({})],
@@ -214,6 +248,7 @@ test.each([
     const value = new GObject.Value();
     value.init(GObject.typeFromName("gint"));
     value.setInt(37);
+
     const properties = {
         someBoolean: true,
         someChar: -7,
@@ -237,16 +272,21 @@ test.each([
         someByteArray: new Uint8Array([1, 2, 255]),
         someDeprecatedInt: 18,
     };
+
     const seen: string[] = [];
+
     for (const [name, input] of Object.entries(properties)) {
         const nativeName = name.replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
         instance.connect(`notify::${nativeName}` as keyof GIMarshallingTests.PropertiesObjectSignals, (spec) =>
             seen.push(spec.getName()),
         );
+
         Reflect.set(instance, name, input);
         expect(propertySnapshot(Reflect.get(instance, name))).toEqual(propertySnapshot(input));
         expect(seen.at(-1)).toBe(nativeName);
     }
+
     instance.connect("notify::some-readonly", (spec) => seen.push(spec.getName()));
     instance.notify("some-readonly");
     expect(seen.at(-1)).toBe("some-readonly");
@@ -267,14 +307,18 @@ test("interface vfunc proxies call native implementations and reject empty inter
     native.vfuncTestInt8In(42);
     expect(native).toBeInstanceOf(GIMarshallingTests.Interface);
     class EmptyInterfaces extends GObject.Object {}
+
     const Registered = registerClass(EmptyInterfaces, {
         typeName: `GtkxEmptyInterfaces${String(process.pid)}`,
         implements: [GIMarshallingTests.Interface2, GIMarshallingTests.Interface3],
     });
+
     const instance = new Registered({});
+
     if (!(instance instanceof GIMarshallingTests.Interface2) || !(instance instanceof GIMarshallingTests.Interface3)) {
         throw new Error("The registered object must implement both interfaces");
     }
+
     expect(() => instance.vfuncTestInt8In(7)).toThrow();
     expect(() => instance.vfuncTestVariantArrayIn([GLib.Variant.newInt32(5)])).toThrow();
 });

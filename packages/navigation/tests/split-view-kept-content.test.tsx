@@ -27,6 +27,7 @@ type Params = {
     Board: { title: string };
     Archive: undefined;
 };
+
 type OuterParams = { Start: undefined; Workspace: undefined };
 type TabParams = { Cards: undefined; Notes: undefined };
 type NavigatorProps = Partial<Omit<ComponentProps<typeof Split.Navigator>, "children">>;
@@ -139,11 +140,13 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
         ["goBack", () => clickButton("Close board")],
     ])("keeps the content screen when %s returns to the sidebar", async (_, goBack) => {
         const ref = createNavigationContainerRef<Params>();
+
         await render(
             <NavigationContainer ref={ref}>
                 <Boardspace />
             </NavigationContainer>,
         );
+
         await clickButton("Cards 0");
         await goBack();
         await screen.findByText("Boards all focused");
@@ -165,6 +168,7 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 <Boardspace board={TabbedBoard} screenOptions={{ headerShown: false }} />
             </NavigationContainer>,
         );
+
         await clickButton("Show notes");
         await screen.findByText("Board notes");
         await clickButton("Back");
@@ -178,14 +182,17 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 <Boardspace />
             </NavigationContainer>,
         );
+
         await clickButton("Cards 0");
         await clickButton("Back");
         await screen.findByText("Boards all focused");
+
         await rerender(
             <NavigationContainer>
                 <Boardspace collapsed={false} />
             </NavigationContainer>,
         );
+
         await screen.findByText("Board home focused");
         expectVisible("Boards all blurred");
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Cards 1" })).toBeVisible();
@@ -200,6 +207,7 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 <Boardspace board={() => <GtkButton label="Pop" actionName="navigation.pop" />} collapsed={false} />
             </NavigationContainer>,
         );
+
         await clickButton("Pop");
         await screen.findByText("No board");
         expectVisible("Boards all focused");
@@ -211,14 +219,17 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 <Boardspace />
             </NavigationContainer>,
         );
+
         await clickButton("Cards 0");
         await clickButton("Back");
+
         const criticals = await collectCriticals(async () => {
             await clickButton("Open archive");
             await screen.findByText("Archived boards");
             await clickButton("Back");
             await screen.findByText("Board home focused");
         });
+
         expect(criticals).toEqual([]);
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Cards 1" })).toBeVisible();
         await clickButton("Back");
@@ -230,16 +241,20 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
         ["replace", StackActions.replace("Archive"), "Archived boards"],
     ])("applies %s from the sidebar to the kept content", async (_, action, text) => {
         const ref = createNavigationContainerRef<Params>();
+
         await render(
             <NavigationContainer ref={ref}>
                 <Boardspace />
             </NavigationContainer>,
         );
+
         await clickButton("Back");
         await screen.findByText("Boards all focused");
+
         await act(() => {
             ref.dispatch(action);
         });
+
         expect(await screen.findByText(text)).toBeVisible();
         expect(ref.getRootState()?.routes).toHaveLength(2);
         await clickButton("Back");
@@ -248,16 +263,20 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
 
     it("removes the kept content with popToTop", async () => {
         const ref = createNavigationContainerRef<Params>();
+
         await render(
             <NavigationContainer ref={ref}>
                 <Boardspace />
             </NavigationContainer>,
         );
+
         await clickButton("Back");
         await screen.findByText("Boards all focused");
+
         await act(() => {
             ref.dispatch(StackActions.popToTop());
         });
+
         expect(ref.getRootState()).toMatchObject({ index: 0, routes: [{ name: "Boards" }] });
         expect(ref.getRootState()?.routes).toHaveLength(1);
         expectVisible("Boards all focused");
@@ -269,6 +288,7 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 <Boardspace />
             </NavigationContainer>,
         );
+
         await clickButton("Back");
         await clickButton("Filter");
         await screen.findByText("Boards mine focused");
@@ -277,9 +297,11 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
 
     it("runs a usePreventRemove callback only once the kept content would be removed", async () => {
         const ref = createNavigationContainerRef<Params>();
+
         const onPrevent = vi.fn(() => {
             ref.navigate("Archive");
         });
+
         await render(
             <NavigationContainer ref={ref}>
                 <PreventContext value={onPrevent}>
@@ -287,12 +309,15 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 </PreventContext>
             </NavigationContainer>,
         );
+
         await clickButton("Back");
         await screen.findByText("Boards all focused");
         expect(onPrevent).not.toHaveBeenCalled();
+
         await act(() => {
             ref.dispatch(StackActions.popToTop());
         });
+
         await screen.findByText("Archived boards");
         expect(onPrevent).toHaveBeenCalledTimes(1);
         await clickButton("Back");
@@ -310,6 +335,7 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 </Outer.Navigator>
             </NavigationContainer>,
         );
+
         await clickButton("Start");
         await clickButton("Close board");
         await clickButton("Leave");
@@ -322,6 +348,7 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
                 <Boardspace sidebarPosition="end" />
             </NavigationContainer>,
         );
+
         await clickButton("Close board");
         await pressKeys("Boards all focused", "{Escape}");
         await screen.findByText("Board home focused");

@@ -30,10 +30,13 @@ const argumentRejection =
         if (!(error instanceof TypeError || error instanceof RangeError)) {
             return error;
         }
+
         const Rejection = error.constructor as RejectionClass;
+
         const rejection = new Rejection(`${label}: argument ${argLabel(args[index], index)}: ${error.message}`, {
             cause: error,
         });
+
         Error.captureStackTrace(rejection, entry);
 
         return rejection;

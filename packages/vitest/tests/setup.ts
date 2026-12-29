@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll } from "vitest";
 
 const runtimeRoot = mkdtempSync(join(tmpdir(), "gtkx-vitest-tests-"));
+
 process.env.TMPDIR = runtimeRoot;
 
 afterAll(() => {

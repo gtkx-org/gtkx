@@ -24,6 +24,10 @@ import {
 } from "./helpers/tab-view-fixtures.js";
 import { getAncestor } from "./helpers/widget-ancestors.js";
 
+type MixedParams = DocumentParams & { Settings: undefined };
+
+const Mixed = createTabViewNavigator<MixedParams>();
+
 const GuardedDocument = ({ route }: TabViewScreenProps<DocumentParams, "Document">): ReactNode => {
     usePreventRemove(true, () => undefined);
 
@@ -42,10 +46,6 @@ const ReopeningDocument = ({ route, navigation }: TabViewScreenProps<DocumentPar
     </GtkBox>
 );
 
-type MixedParams = DocumentParams & { Settings: undefined };
-
-const Mixed = createTabViewNavigator<MixedParams>();
-
 const Settings = (): ReactNode => <GtkLabel label="Settings content" />;
 
 describe("tab view navigator behavior", () => {
@@ -58,7 +58,6 @@ describe("tab view navigator behavior", () => {
         expect(pageTitles(view)).toEqual(["Notes", "First"]);
         expect(view.getNthPage(0).getPinned()).toBe(true);
         expect(states.at(-1)?.routes[0]?.key).toBe("notes");
-
         await clickButton("Reopen from Notes");
         expect(pageTitles(view)).toEqual(["Notes", "First"]);
     });
@@ -67,6 +66,7 @@ describe("tab view navigator behavior", () => {
         const opened: (string | undefined)[] = [];
         const menu = new Gio.Menu();
         menu.append("Close", "win.close");
+
         await render(
             <NavigationContainer>
                 <Mixed.Navigator
@@ -81,6 +81,7 @@ describe("tab view navigator behavior", () => {
                 </Mixed.Navigator>
             </NavigationContainer>,
         );
+
         const tab = await screen.findByRole(Gtk.AccessibleRole.TAB);
         await act(() => tab.grabFocus());
         await userEvent.keyboard("{Shift>}{F10}{/Shift}");
@@ -95,6 +96,7 @@ describe("tab view navigator behavior", () => {
         await act(() => {
             view.closePage(view.getNthPage(0));
         });
+
         expect(pageTitles(view)).toEqual(["First"]);
         expect(screen.getByText("First content")).toBeRooted();
     });
@@ -103,6 +105,7 @@ describe("tab view navigator behavior", () => {
         const app = (navigator?: ComponentProps<typeof DocumentsApp>["navigator"]): ReactElement => (
             <DocumentsApp options={{ headerShown: true }} navigator={navigator} />
         );
+
         const bar = { topBarStyle: Adw.ToolbarStyle.RAISED, extendContentToTopEdge: true };
         const { rerender } = await render(app({ ...bar, revealTopBars: false }));
         await screen.findByText("First content");
@@ -110,15 +113,16 @@ describe("tab view navigator behavior", () => {
         const bars = getAncestor(view, Adw.ToolbarView);
         expect(bars.getTopBarStyle()).toBe(Adw.ToolbarStyle.RAISED);
         expect(bars.getTopBarHeight()).toBe(0);
-
         await rerender(app({ ...bar, revealTopBars: true }));
+
         await waitFor(() => {
             expect(bars.getTopBarHeight()).toBeGreaterThan(0);
         });
-        expect(view.getHeight()).toBe(bars.getHeight());
 
+        expect(view.getHeight()).toBe(bars.getHeight());
         await rerender(app());
         expect(bars.getTopBarStyle()).toBe(Adw.ToolbarStyle.FLAT);
+
         await waitFor(() => {
             expect(view.getHeight()).toBe(bars.getHeight() - bars.getTopBarHeight());
         });
@@ -130,11 +134,12 @@ describe("tab view navigator behavior", () => {
         const view = getTabView("First content");
         await clickButton("Open background sibling of First");
         const host = view.getNthPage(1).getChild();
-
         expect(host instanceof Adw.Bin ? host.getChild() : undefined).toBeNull();
+
         await act(() => {
             view.setSelectedPage(view.getNthPage(1));
         });
+
         await screen.findByText("First background content");
     });
 
@@ -143,7 +148,6 @@ describe("tab view navigator behavior", () => {
         await screen.findByText("Eager content");
         await clickButton("Open background sibling of Eager");
         const host = getTabView("Eager content").getNthPage(1).getChild();
-
         expect(host instanceof Adw.Bin ? host.getChild() : undefined).not.toBeNull();
     });
 
@@ -161,10 +165,10 @@ describe("tab view navigator behavior", () => {
                 }}
             />,
         );
+
         await screen.findByText("First content");
         const page = getTabView("First content").getNthPage(0);
         const icon = page.getIcon();
-
         expect(icon instanceof Gio.ThemedIcon ? icon.getNames() : []).toContain("folder-symbolic");
         expect(page.getLoading()).toBe(true);
         expect(page.getNeedsAttention()).toBe(true);
@@ -181,19 +185,20 @@ describe("tab view navigator behavior", () => {
         const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
-
         await clickButton("Move First sibling first");
         expect(pageTitles(view)).toEqual(["First sibling", "First"]);
 
         await act(() => {
             view.reorderPage(view.getNthPage(1), 0);
         });
+
         expect(pageTitles(view)).toEqual(["First", "First sibling"]);
         expect(states.at(-1)?.routes.map(routeTitle)).toEqual(["First", "First sibling"]);
     });
 
     it("reverts a native selection that a tabPress listener prevents", async () => {
         const states: (NavigationState | undefined)[] = [];
+
         await render(
             <DocumentsApp
                 navigator={{
@@ -202,6 +207,7 @@ describe("tab view navigator behavior", () => {
                 onStateChange={(state) => states.push(state)}
             />,
         );
+
         await screen.findByText("First content");
         const view = getTabView("First content");
         await clickButton("Open sibling of First");
@@ -210,6 +216,7 @@ describe("tab view navigator behavior", () => {
         await act(() => {
             view.setSelectedPage(view.getNthPage(0));
         });
+
         expect(view.getSelectedPage()?.getTitle()).toBe("First sibling");
         expect(focusedTitle(states.at(-1))).toBe("First sibling");
     });
@@ -221,6 +228,7 @@ describe("tab view navigator behavior", () => {
         const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
+
         await act(() => {
             view.setSelectedPage(view.getNthPage(0));
         });
@@ -235,9 +243,11 @@ describe("tab view navigator behavior", () => {
 
     it("identifies tabs by their id when navigating and opening", async () => {
         const states: (NavigationState | undefined)[] = [];
+
         await render(
             <DocumentsApp getId={({ params }) => params.title} onStateChange={(state) => states.push(state)} />,
         );
+
         await screen.findByText("First content");
         const view = getTabView("First content");
         await clickButton("Open sibling of First");
@@ -246,6 +256,7 @@ describe("tab view navigator behavior", () => {
         await act(() => {
             view.setSelectedPage(view.getNthPage(0));
         });
+
         await clickButton("Open sibling of First");
         expect(pageTitles(view)).toEqual(["First", "First sibling"]);
         expect(focusedTitle(states.at(-1))).toBe("First sibling");
@@ -253,6 +264,7 @@ describe("tab view navigator behavior", () => {
         await act(() => {
             view.setSelectedPage(view.getNthPage(0));
         });
+
         await clickButton("Navigate from First");
         await screen.findByText("Navigated content");
         expect(pageTitles(view)).toEqual(["First", "First sibling", "Navigated"]);
@@ -260,6 +272,7 @@ describe("tab view navigator behavior", () => {
         await act(() => {
             view.setSelectedPage(view.getNthPage(0));
         });
+
         await clickButton("Navigate from First");
         expect(pageTitles(view)).toEqual(["First", "First sibling", "Navigated"]);
         expect(focusedTitle(states.at(-1))).toBe("Navigated");
@@ -275,7 +288,6 @@ describe("tab view navigator behavior", () => {
         await clickButton("Open sibling of First sibling");
         await screen.findByText("First sibling sibling content");
         await clickButton("Close others of First sibling sibling");
-
         expect(pageTitles(view)).toEqual(["First sibling", "First sibling sibling"]);
     });
 
@@ -302,6 +314,7 @@ describe("tab view navigator behavior", () => {
                 </GtkBox>
             );
         };
+
         await render(<Windows />);
         await screen.findByText("Main content");
         const main = getTabView("Main content");
@@ -316,6 +329,7 @@ describe("tab view navigator behavior", () => {
                 main.transferPage(main.getNthPage(1), target, 0);
             }
         });
+
         await screen.findByText("Main sibling content");
         expect(target).not.toBeNull();
         expect(pageTitles(main)).toEqual(["Main"]);

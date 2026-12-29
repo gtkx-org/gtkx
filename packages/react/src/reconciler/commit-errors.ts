@@ -1,5 +1,5 @@
-import type { ErrorInfo, FunctionComponent } from "react";
 import type * as GObject from "@gtkx/gi/gobject";
+import type { ErrorInfo, FunctionComponent } from "react";
 import type { Fiber } from "react-reconciler";
 import { propertyWriteError } from "@gtkx/runtime/internal";
 import type { AnyNode } from "./node.js";
@@ -7,9 +7,7 @@ import { getPropertyName } from "./metadata.js";
 import { isRendering } from "./signals.js";
 
 type UncaughtErrorHandler = (error: unknown, errorInfo: ErrorInfo) => void;
-
 type FailedWrite = { error: unknown; object: GObject.Object; name: string; value: unknown };
-
 type KeptError = { error: unknown; reported: unknown; errorInfo: ErrorInfo; handler: UncaughtErrorHandler };
 
 const uncaughtErrorHandlers: WeakMap<object, UncaughtErrorHandler> = new WeakMap();
@@ -17,6 +15,7 @@ const keptErrors: Map<AnyNode, KeptError> = new Map();
 const placementErrors: WeakMap<AnyNode, unknown> = new WeakMap();
 const fibers: WeakMap<AnyNode, Fiber | null> = new WeakMap();
 const mounting = { isInserting: false };
+
 const settling: { handler: UncaughtErrorHandler | null; failedWrite: FailedWrite | null } = {
     handler: null,
     failedWrite: null,

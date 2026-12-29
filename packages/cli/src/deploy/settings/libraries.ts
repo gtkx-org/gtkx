@@ -33,9 +33,11 @@ const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
 const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[]): ResolvedLibraries => {
     const generated = readImportedLibraries(root);
     const sharedLibraries = openedSharedLibraries(generated);
+
     const libraries = resolveBoundLibraries(
         (config.codegen === false ? generated?.libraries : undefined) ?? expandLibraries(config.libraries),
     );
+
     const deploy = config.deploy ?? {};
     const carried = carriedFilenames(glitter);
 

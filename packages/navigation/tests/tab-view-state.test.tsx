@@ -25,6 +25,8 @@ import {
     getTabView,
 } from "./helpers/tab-view-fixtures.js";
 
+type WindowParams = { Files: undefined };
+
 const restoredState: PartialState<TabViewNavigationState<DocumentParams>> = {
     routes: [
         { key: "parent", name: "Document", params: { title: "Parent" } },
@@ -35,8 +37,6 @@ const restoredState: PartialState<TabViewNavigationState<DocumentParams>> = {
     pinnedKeys: ["pinned"],
     parents: { child: "parent" },
 };
-
-type WindowParams = { Files: undefined };
 
 const Window = createStackNavigator<WindowParams>();
 
@@ -81,6 +81,7 @@ describe("tab view navigator state", () => {
     it("starts with pinned tabs and reads them inside the state of the container", async () => {
         const ref = createNavigationContainerRef<WindowParams>();
         const saved: (string[] | undefined)[] = [];
+
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <PinnedKeys navigationRef={ref} />
@@ -95,10 +96,10 @@ describe("tab view navigator state", () => {
                 </NavigationContainer>
             </GtkBox>,
         );
+
         await screen.findByText("Pinned: Kept");
         expect(pageTitles(getTabView("Loose content"))).toEqual(["Kept", "Loose", "Child"]);
         expect(ref.getRootState()?.routes[0]?.state?.parents).toEqual({ child: "Kept" });
-
         await act(() => ref.resetRoot(filesState("Reset")));
         await screen.findByText("Pinned: Reset");
         expect(pageTitles(getTabView("Loose content"))).toEqual(["Reset", "Loose", "Child"]);
@@ -110,7 +111,6 @@ describe("tab view navigator state", () => {
         await render(<DocumentsApp initialState={restoredState} onStateChange={(state) => states.push(state)} />);
         await screen.findByText("Pinned content");
         const view = getTabView("Pinned content");
-
         expect(pageTitles(view)).toEqual(["Pinned", "Parent", "Child"]);
         expect(view.getNthPage(0).getPinned()).toBe(true);
         expect(view.getSelectedPage()?.getTitle()).toBe("Pinned");
@@ -118,6 +118,7 @@ describe("tab view navigator state", () => {
         await act(() => {
             view.setSelectedPage(view.getNthPage(2));
         });
+
         await clickButton("Close Child");
         expect(pageTitles(view)).toEqual(["Pinned", "Parent"]);
         expect(view.getSelectedPage()?.getTitle()).toBe("Parent");
@@ -135,12 +136,12 @@ describe("tab view navigator state", () => {
                 </GtkBox>
             );
         };
+
         await render(<Keyed />);
         await screen.findByText("First content");
         const view = getTabView("First content");
         await clickButton("Open sibling of First");
         await screen.findByText("First sibling content");
-
         await clickButton("Change key");
         await screen.findByText("First content");
         expect(pageTitles(view)).toEqual(["First"]);

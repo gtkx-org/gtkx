@@ -4,6 +4,7 @@ import { usageError } from "../usage-error.js";
 import { requireWidget } from "../widget-target.js";
 import { slide } from "./adjustment.js";
 import { click, dblClick, tripleClick } from "./click.js";
+import { waitForKeys } from "./event-wrapper.js";
 import {
     type DragOptions,
     type DropContent,
@@ -21,7 +22,6 @@ import {
     unhover,
     zoom,
 } from "./gesture.js";
-import { waitForKeys } from "./event-wrapper.js";
 import {
     focusedKeyWidget,
     heldModifiers,
@@ -31,10 +31,10 @@ import {
     tab,
     type TabOptions,
 } from "./keyboard.js";
-import { pointer, type PointerInput } from "./pointer.js";
 import { forgetPointer, type PointerOptions, unwatchResets } from "./pointer-sequence.js";
-import { deselectOptions, selectOptions } from "./selection.js";
+import { pointer, type PointerInput } from "./pointer.js";
 import { type ScrollDelta, scroll } from "./scroll.js";
+import { deselectOptions, selectOptions } from "./selection.js";
 import { createInitialState, defaultState, type UserEventState } from "./state.js";
 import { clear, copy, cut, paste, type, type TypeOptions } from "./text.js";
 
@@ -393,6 +393,28 @@ type UserEvent = {
 };
 
 type KeyboardArgs = [input: string] | [widget: Gtk.Accessible, input: string];
+type ClickReport = { isHandled: boolean };
+type DragAndDropReport = { isDropped: boolean };
+type ScrollReport = { isHandled: boolean };
+
+const userEventReports = {
+    click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
+        isHandled: await click(defaultState, target, options),
+    }),
+    dragAndDrop: async (
+        source: Gtk.Accessible,
+        target: Gtk.Accessible,
+        options?: DropOptions,
+    ): Promise<DragAndDropReport> => ({
+        isDropped: await dragAndDrop(defaultState, source, target, undefined, options),
+    }),
+    keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> =>
+        reportKeyboard(defaultState, ...(await resolveKeyboardArgs(args))),
+    scroll: async (target: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions): Promise<ScrollReport> => ({
+        isHandled: await scroll(defaultState, target, delta, options),
+    }),
+    heldModifiers: (): string[] => heldModifiers(defaultState),
+};
 
 const resolveKeyboardArgs = async (args: KeyboardArgs): Promise<[Gtk.Widget, string]> => {
     const [first, input] = args;
@@ -418,12 +440,6 @@ const silently =
     async (...args: Args): Promise<void> => {
         await helper(...args);
     };
-
-type ClickReport = { isHandled: boolean };
-
-type DragAndDropReport = { isDropped: boolean };
-
-type ScrollReport = { isHandled: boolean };
 
 /**
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
@@ -461,25 +477,6 @@ type ScrollReport = { isHandled: boolean };
 const userEvent: UserEvent = {
     ...createInstance(defaultState, {}),
     setup: (options?: UserEventOptions): UserEvent => createInstance(createInitialState(), options ?? {}),
-};
-
-const userEventReports = {
-    click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
-        isHandled: await click(defaultState, target, options),
-    }),
-    dragAndDrop: async (
-        source: Gtk.Accessible,
-        target: Gtk.Accessible,
-        options?: DropOptions,
-    ): Promise<DragAndDropReport> => ({
-        isDropped: await dragAndDrop(defaultState, source, target, undefined, options),
-    }),
-    keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> =>
-        reportKeyboard(defaultState, ...(await resolveKeyboardArgs(args))),
-    scroll: async (target: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions): Promise<ScrollReport> => ({
-        isHandled: await scroll(defaultState, target, delta, options),
-    }),
-    heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 
 const resetUserEventState = (): void => {

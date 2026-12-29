@@ -42,78 +42,20 @@ import { WebKitWebView } from "@gtkx/jsx/webkit";
 import { flushSync, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { future } from "virtual:gtkx-config";
 import { Activity, createRef, type ReactNode, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "./criticals.js";
 
-class WordProposalBase extends GObject.Object implements GtkSource.CompletionProposalImpl {
-    word = "";
-
-    vfuncGetTypedText(): string {
-        return this.word;
-    }
-}
-
-const WordProposal = registerClass(WordProposalBase, {
-    typeName: "TestingWordProposal",
-    implements: [GtkSource.CompletionProposal],
-});
-
-class WordProviderBase extends GObject.Object implements GtkSource.CompletionProviderImpl {
-    vfuncPopulateAsync(
-        _context: GtkSource.CompletionContext,
-        cancellable: Gio.Cancellable | null,
-        callback: Gio.AsyncReadyCallback | null,
-    ): void {
-        const model = Gio.ListStore.new(WordProposal);
-        model.splice(
-            0,
-            0,
-            ["first", "second"].map((word) => {
-                const proposal = new WordProposal();
-                proposal.word = word;
-
-                return proposal;
-            }),
-        );
-        const value = new GObject.Value();
-        value.init(Gio.ListStore);
-        value.setObject(model);
-        Gio.Task.new(this, cancellable, callback).returnValue(value);
-    }
-
-    vfuncPopulateFinish(result: Gio.AsyncResult): Gio.ListModel {
-        const [, model] = result instanceof Gio.Task ? result.propagateValue() : [false, null];
-
-        if (!(model instanceof Gio.ListStore)) {
-            throw new Error("Completion task returned no model");
-        }
-
-        return model;
-    }
-
-    vfuncDisplay(
-        _context: GtkSource.CompletionContext,
-        proposal: GtkSource.CompletionProposal,
-        cell: GtkSource.CompletionCell,
-    ): void {
-        if (proposal instanceof WordProposal && cell.getColumn() === GtkSource.CompletionColumn.TYPED_TEXT) {
-            cell.setText(proposal.word);
-        }
-    }
-
-    vfuncActivate(context: GtkSource.CompletionContext, proposal: GtkSource.CompletionProposal): void {
-        if (proposal instanceof WordProposal) {
-            context.getBuffer()?.insertAtCursor(proposal.word, -1);
-        }
-    }
-}
-
-const WordProvider = registerClass(WordProviderBase, {
-    typeName: "TestingWordProvider",
-    implements: [GtkSource.CompletionProvider],
-});
+const editableFields = [
+    ["GtkEntry", <GtkEntry key="entry" accessibleLabel="To" />],
+    [
+        "AdwEntryRow",
+        <GtkListBox key="list">
+            <AdwEntryRow title="To" />
+        </GtkListBox>,
+    ],
+] as const;
 
 const TypeToEdit = () => {
     const [text, setText] = useState<string | null>(null);
@@ -177,16 +119,6 @@ const Block = () => {
     );
 };
 
-const editableFields = [
-    ["GtkEntry", <GtkEntry key="entry" accessibleLabel="To" />],
-    [
-        "AdwEntryRow",
-        <GtkListBox key="list">
-            <AdwEntryRow title="To" />
-        </GtkListBox>,
-    ],
-] as const;
-
 const editableField = (): Gtk.Accessible => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "To" });
 
 const describeKeyEvent = (controller: Gtk.EventControllerKey): string => {
@@ -207,6 +139,76 @@ const describeKeyEvent = (controller: Gtk.EventControllerKey): string => {
         `group ${controller.getGroup()}`,
     ].join(" ");
 };
+
+class WordProposalBase extends GObject.Object implements GtkSource.CompletionProposalImpl {
+    word = "";
+
+    vfuncGetTypedText(): string {
+        return this.word;
+    }
+}
+
+const WordProposal = registerClass(WordProposalBase, {
+    typeName: "TestingWordProposal",
+    implements: [GtkSource.CompletionProposal],
+});
+
+class WordProviderBase extends GObject.Object implements GtkSource.CompletionProviderImpl {
+    vfuncPopulateAsync(
+        _context: GtkSource.CompletionContext,
+        cancellable: Gio.Cancellable | null,
+        callback: Gio.AsyncReadyCallback | null,
+    ): void {
+        const model = Gio.ListStore.new(WordProposal);
+
+        model.splice(
+            0,
+            0,
+            ["first", "second"].map((word) => {
+                const proposal = new WordProposal();
+                proposal.word = word;
+
+                return proposal;
+            }),
+        );
+
+        const value = new GObject.Value();
+        value.init(Gio.ListStore);
+        value.setObject(model);
+        Gio.Task.new(this, cancellable, callback).returnValue(value);
+    }
+
+    vfuncPopulateFinish(result: Gio.AsyncResult): Gio.ListModel {
+        const [, model] = result instanceof Gio.Task ? result.propagateValue() : [false, null];
+
+        if (!(model instanceof Gio.ListStore)) {
+            throw new Error("Completion task returned no model");
+        }
+
+        return model;
+    }
+
+    vfuncDisplay(
+        _context: GtkSource.CompletionContext,
+        proposal: GtkSource.CompletionProposal,
+        cell: GtkSource.CompletionCell,
+    ): void {
+        if (proposal instanceof WordProposal && cell.getColumn() === GtkSource.CompletionColumn.TYPED_TEXT) {
+            cell.setText(proposal.word);
+        }
+    }
+
+    vfuncActivate(context: GtkSource.CompletionContext, proposal: GtkSource.CompletionProposal): void {
+        if (proposal instanceof WordProposal) {
+            context.getBuffer()?.insertAtCursor(proposal.word, -1);
+        }
+    }
+}
+
+const WordProvider = registerClass(WordProviderBase, {
+    typeName: "TestingWordProvider",
+    implements: [GtkSource.CompletionProvider],
+});
 
 describe("Unicode keyboard input", () => {
     describe.skipIf(future.v3RealKeyEvents)("without future.v3RealKeyEvents", () => {
@@ -270,7 +272,6 @@ describe("Unicode keyboard input", () => {
 describe("keyboard text input", () => {
     it("types printable keys into a focused entry through its input method", async () => {
         await render(<GtkEntry name="name" />);
-
         const name = screen.getByName("name");
         await userEvent.keyboard(name, "Ada Lovelace");
         expect(name).toHaveDisplayValue("Ada Lovelace");
@@ -278,7 +279,6 @@ describe("keyboard text input", () => {
 
     it("types printable keys and Enter into a focused text view through its input method", async () => {
         await render(<GtkTextView name="notes" />);
-
         const notes = screen.getByName("notes");
         await userEvent.keyboard(notes, "Ada{Enter}é");
         expect(notes).toHaveDisplayValue("Ada\né");
@@ -286,7 +286,6 @@ describe("keyboard text input", () => {
 
     it("types a character the keyboard layout lacks into a focused entry", async () => {
         await render(<GtkEntry name="name" />);
-
         const name = screen.getByName("name");
         await userEvent.keyboard(name, "Zoë λ");
         expect(name).toHaveDisplayValue("Zoë λ");
@@ -294,7 +293,6 @@ describe("keyboard text input", () => {
 
     it("types a doubled opening brace as a literal one", async () => {
         await render(<GtkEntry name="name" />);
-
         const name = screen.getByName("name");
         await userEvent.keyboard(name, "a{{b{{Enter}");
         expect(name).toHaveDisplayValue("a{b{Enter}");
@@ -302,7 +300,6 @@ describe("keyboard text input", () => {
 
     it.each(["a{b", "a{Enter", "a{"])("rejects %s, with an unclosed brace, without typing", async (input) => {
         await render(<GtkEntry name="name" />);
-
         const name = screen.getByName("name");
         await expect(userEvent.keyboard(name, input)).rejects.toThrow();
         expect(name).toHaveDisplayValue("");
@@ -310,7 +307,6 @@ describe("keyboard text input", () => {
 
     it("types the rest of a sequence into the editor its first key opened", async () => {
         await render(<TypeToEdit />);
-
         await userEvent.keyboard(screen.getByName("grid"), "abc");
         expect(await screen.findByName("editor")).toHaveDisplayValue("abc");
     });
@@ -319,7 +315,6 @@ describe("keyboard text input", () => {
         "enters the rest of a text with %s into the field that replaced the focused one",
         async (method) => {
             await render(<Block />);
-
             await userEvent[method](screen.getByName("block"), "# Plan");
             expect(screen.getByName("block")).toHaveDisplayValue("# Plan");
         },
@@ -329,6 +324,7 @@ describe("keyboard text input", () => {
         const committed: string[] = [];
         const pressed: number[] = [];
         const inputMethod = new Gtk.IMMulticontext();
+
         inputMethod.on("commit", (text) => {
             committed.push(text);
         });
@@ -362,7 +358,6 @@ describe("keyboard text input", () => {
     it.each(editableFields)("deletes one character with Backspace in a focused %s", async (_name, element) => {
         await render(element);
         await userEvent.type(editableField(), "grace");
-
         await userEvent.keyboard("{Backspace}");
         expect(editableField()).toHaveDisplayValue("grac");
     });
@@ -370,7 +365,6 @@ describe("keyboard text input", () => {
     it.each(editableFields)("leaves the text of a focused %s unselected after a key", async (_name, element) => {
         await render(element);
         await userEvent.type(editableField(), "grace");
-
         await userEvent.keyboard("{Enter}");
         await userEvent.type(editableField(), "@example.com");
         expect(editableField()).toHaveDisplayValue("grace@example.com");
@@ -479,6 +473,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("canvas"), "{Control>}a{/Control}b");
+
         expect(events).toEqual([
             "pressed Control_L 0",
             "modifiers 4",
@@ -495,6 +490,7 @@ describe("keyboard event delivery", () => {
         const events: string[] = [];
         const keys = createRef<Gtk.EventControllerKey>();
         const shortcuts = createRef<Gtk.ShortcutController>();
+
         const record = (name: string, state: number, self: Gtk.EventController | null): void => {
             events.push(`${name} ${state} ${self?.getCurrentEventState() ?? "none"}`);
         };
@@ -546,6 +542,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("canvas"), "{Control>}ab{/Control}");
+
         expect(events).toEqual([
             "pressed Control_L 0 0",
             "modifiers 4 4",
@@ -555,11 +552,13 @@ describe("keyboard event delivery", () => {
             "released b 4 4",
             "released Control_L 4 4",
         ]);
+
         expect([keys.current?.getCurrentEventState(), shortcuts.current?.getCurrentEventState()]).toEqual([0, 0]);
     });
 
     it("stops a key's release at the controller that handled its press", async () => {
         const events: string[] = [];
+
         const recorder = (name: string, isHandled: boolean) => (
             <GtkEventControllerKey
                 onKeyPressed={(keyval) => {
@@ -580,6 +579,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("area"), "ab");
+
         expect(events).toEqual([
             "area pressed a",
             "area released a",
@@ -601,6 +601,7 @@ describe("keyboard event delivery", () => {
                     <GtkEventControllerKey
                         onKeyPressed={(keyval, keycode, _state, self) => {
                             const event = self.getCurrentEvent();
+
                             events.push(
                                 `${Gdk.keyvalName(keyval) ?? ""} ${String(keycode)} ${event instanceof Gdk.KeyEvent ? String(event.getKeycode()) : "no event"}`,
                             );
@@ -618,6 +619,7 @@ describe("keyboard event delivery", () => {
 
     it("gives capture-phase and ancestor key controllers the key event GDK builds for each key", async () => {
         const events: string[] = [];
+
         const recorder = (name: string, propagationPhase = Gtk.PropagationPhase.BUBBLE) => (
             <GtkEventControllerKey
                 key={name}
@@ -639,6 +641,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+
         expect(events).toEqual([
             "box capture Control_L 37 0 press Control_L 37 0 modifier keyboard state 0 group 0",
             "box Control_L 37 0 press Control_L 37 0 modifier keyboard state 0 group 0",
@@ -672,6 +675,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}b");
+
         expect(events).toEqual([
             "modifiers 4 press a 38 4 key keyboard state 4 group 0",
             "released a 38 4 release a 38 4 key keyboard state 4 group 0",
@@ -710,6 +714,7 @@ describe("keyboard event delivery", () => {
         const area = screen.getByName("area");
         await userEvent.keyboard(area, "{Control>}");
         await userEvent.keyboard(area, "a{/Control}");
+
         expect(events).toEqual([
             "pressed Control_L 37 0 press Control_L 37 0 modifier keyboard state 0 group 0",
             "pressed a 38 4 press a 38 4 key keyboard state 4 group 0",
@@ -768,6 +773,7 @@ describe("keyboard event delivery", () => {
             );
 
             await userEvent.keyboard(screen.getByName("area"), "{Shift>}A{/Shift}A{Shift>}a{/Shift}λ");
+
             expect(events).toEqual([
                 "Shift_L 50 0 press Shift_L 50 0 modifier keyboard state 0 group 0",
                 "A 38 1 press A 38 1 key keyboard state 1 group 0",
@@ -781,6 +787,7 @@ describe("keyboard event delivery", () => {
 
     it("sends the release of a key that closed a dialog to the window that keeps the focus", async () => {
         const released: string[] = [];
+
         const onReleased = (name: string) => (keyval: number) => {
             released.push(`${name} ${Gdk.keyvalName(keyval) ?? ""}`);
         };
@@ -797,18 +804,16 @@ describe("keyboard event delivery", () => {
                 </AdwDialog>
             </GtkBox>,
         );
+
         const inside = await screen.findByName("inside");
         await waitFor(() => expect(inside.getMapped()).toBe(true));
         inside.grabFocus();
-
         await userEvent.keyboard("{Escape}");
-
         expect(released).toEqual(["closed", "host Escape"]);
     });
 
     it("presses and releases a key whose press removed the focused entry", async () => {
         await render(<Location />);
-
         await userEvent.type(screen.getByName("location"), "/tmp");
         await userEvent.keyboard("{Enter}");
         expect(screen.getByText("Opened /tmp")).toBeVisible();
@@ -829,8 +834,8 @@ describe("keyboard event delivery", () => {
                 }
             />,
         );
-        box.current?.append(entry);
 
+        box.current?.append(entry);
         await userEvent.keyboard(entry, "{Escape}");
         expect(entry).not.toBeRooted();
     });
@@ -884,6 +889,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+
         expect(events).toEqual([
             "pressed Control_L 37 press Control_L 37 0 modifier keyboard state 0 group 0",
             "shortcut",
@@ -895,6 +901,7 @@ describe("keyboard event delivery", () => {
     it("delivers each key's press and release to legacy controllers as GDK's key event, in GTK's order", async () => {
         const events: string[] = [];
         const areaLegacy = createRef<Gtk.EventControllerLegacy>();
+
         const legacy = (name: string, propagationPhase = Gtk.PropagationPhase.BUBBLE) => (
             <GtkEventControllerLegacy
                 key={name}
@@ -942,6 +949,7 @@ describe("keyboard event delivery", () => {
         );
 
         await userEvent.keyboard(screen.getByName("area"), "{Control>}a{/Control}");
+
         expect(events).toEqual([
             "box capture press Control_L 37 0 modifier current 0",
             "area key Control_L",
@@ -958,11 +966,13 @@ describe("keyboard event delivery", () => {
             "area release Control_L 37 4 modifier current 4",
             "box release Control_L 37 4 modifier current 4",
         ]);
+
         expect(areaLegacy.current?.getCurrentEvent()).toBeNull();
     });
 
     it("stops a key's press or release at the legacy controller that handles it", async () => {
         const events: string[] = [];
+
         const legacy = (name: string, handledType: Gdk.EventType | null) => (
             <GtkEventControllerLegacy
                 onEvent={(event) => {
@@ -990,9 +1000,11 @@ describe("keyboard event delivery", () => {
 
     it("delivers keys to legacy controllers through a second copy of the keyboard module in one process", async () => {
         const keys: string[] = [];
+
         const copy = await vi.importActual<typeof import("../src/user-event/keyboard.js")>(
             "../src/user-event/keyboard.ts?copy",
         );
+
         const { createInitialState } = await import("../src/user-event/state.js");
 
         await render(
@@ -1086,6 +1098,7 @@ describe("keyboard key names", () => {
         );
 
         await userEvent.type(screen.getByName("field"), "{Super>}t{/Super}");
+
         expect(pressed).toEqual([
             [Gdk.KEY_Super_L, 0],
             [Gdk.KEY_t, Gdk.ModifierType.SUPER_MASK],
@@ -1160,7 +1173,6 @@ describe("keyboard mnemonics", () => {
         const focused = first.hasFocus() ? first : second;
         const next = focused === first ? second : first;
         expect(focused).toHaveFocus();
-
         await userEvent.keyboard(source, "{Alt>}r{/Alt}");
         expect(next).toHaveFocus();
         await userEvent.keyboard(source, "{Alt>}r{/Alt}");
@@ -1197,7 +1209,6 @@ describe("keyboard mnemonics", () => {
 
     it("rejects an unknown key without leaving the mnemonic modifier held", async () => {
         await render(<GtkCheckButton name="remember" label="_Remember" useUnderline />);
-
         const user = userEvent.setup();
         const target = screen.getByName("remember");
         await expect(user.keyboard(target, "{Alt>}{Unknown}{/Alt}")).rejects.toThrow();
@@ -1316,7 +1327,11 @@ describe("keyboard focus movement", () => {
             const closed = closedRef.current;
             const window = closed?.getRoot();
             expect(window).toBeInstanceOf(Gtk.Window);
-            if (window instanceof Gtk.Window) window.setFocus(closed ?? null);
+
+            if (window instanceof Gtk.Window) {
+                window.setFocus(closed ?? null);
+            }
+
             await userEvent.keyboard("{Control>}n{/Control}");
             expect(created).toBe(1);
             expect(hiddenPresses).toBe(0);
@@ -1471,7 +1486,6 @@ describe("keyboard focus movement", () => {
 describe("keyboard on GTK's own widgets", () => {
     it.each(["{Space}", "{Enter}"])("selects a color chooser swatch with %s", async (input) => {
         await render(<GtkColorChooserWidget name="chooser" useAlpha={false} />);
-
         const chooser = screen.getByName("chooser", { as: Gtk.ColorChooserWidget });
         await userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.RADIO, { name: "Red" }), input);
         expect(chooser.getRgba().toString()).toBe("rgb(224,27,36)");
@@ -1485,9 +1499,11 @@ describe("keyboard on GTK's own widgets", () => {
                     <GtkButton name="other" label="Other" />
                 </GtkBox>,
             );
+
             screen
                 .getByName("search", { as: Gtk.SearchEntry })
                 .setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
+
             await userEvent.keyboard(screen.getByName("other"), "a");
         });
 
@@ -1504,9 +1520,11 @@ describe("keyboard on GTK's own widgets", () => {
                     </GtkBox>
                 </GtkBox>,
             );
+
             screen
                 .getByName("search", { as: Gtk.SearchEntry })
                 .setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
+
             await userEvent.keyboard(screen.getByName("other"), "a");
         });
 
@@ -1515,6 +1533,7 @@ describe("keyboard on GTK's own widgets", () => {
 
     it("keeps keys from a search bar's capture widget without a real event", async () => {
         const search = createRef<Gtk.SearchEntry>();
+
         const criticals = await collectCriticals(async () => {
             await render(
                 <GtkBox name="page" orientation={Gtk.Orientation.VERTICAL}>
@@ -1524,9 +1543,14 @@ describe("keyboard on GTK's own widgets", () => {
                     <GtkButton name="other" label="Other" />
                 </GtkBox>,
             );
+
             const bar = screen.getByName("bar", { as: Gtk.SearchBar });
             expect(search.current).toBeInstanceOf(Gtk.SearchEntry);
-            if (search.current) bar.connectEntry(search.current);
+
+            if (search.current) {
+                bar.connectEntry(search.current);
+            }
+
             bar.setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
             await userEvent.keyboard(screen.getByName("other"), "a");
         });
@@ -1562,7 +1586,10 @@ describe("keyboard on GTK's own widgets", () => {
             size.popup();
             const popup = size.getLastChild();
             expect(popup).toBeInstanceOf(Gtk.Popover);
-            if (popup) await userEvent.keyboard(popup, "{ArrowUp}");
+
+            if (popup) {
+                await userEvent.keyboard(popup, "{ArrowUp}");
+            }
         });
 
         expect(criticals).toEqual([]);
@@ -1592,6 +1619,7 @@ describe("keyboard on GTK's own widgets", () => {
         "starts a search in the GtkEntry of a search bar from its capture widget",
         async () => {
             const field = createRef<Gtk.Entry>();
+
             await render(
                 <GtkBox name="page" orientation={Gtk.Orientation.VERTICAL}>
                     <GtkSearchBar name="bar">
@@ -1600,13 +1628,16 @@ describe("keyboard on GTK's own widgets", () => {
                     <GtkButton name="other" label="Other" />
                 </GtkBox>,
             );
+
             const bar = screen.getByName("bar", { as: Gtk.SearchBar });
             expect(field.current).toBeInstanceOf(Gtk.Entry);
-            if (field.current) bar.connectEntry(field.current);
+
+            if (field.current) {
+                bar.connectEntry(field.current);
+            }
+
             bar.setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
-
             const criticals = await collectCriticals(() => userEvent.keyboard(screen.getByName("other"), "a"));
-
             expect(criticals).toEqual([]);
             expect(bar.getSearchMode()).toBe(true);
             expect(screen.getByName("field", { as: Gtk.Entry })).toHaveDisplayValue("a");
@@ -1644,9 +1675,7 @@ describe("keyboard in a tree view's interactive search", () => {
             column.packStart(cell, true);
             column.addAttribute(cell, "text", 0);
             tree.appendColumn(column);
-
             const criticals = await collectCriticals(() => userEvent.keyboard(tree, "{Control>}f{/Control}"));
-
             expect(criticals).toEqual([]);
         },
     );
@@ -1654,9 +1683,7 @@ describe("keyboard in a tree view's interactive search", () => {
     it("moves between the matches in the search popover without its key forwarding", async () => {
         const tree = await renderTree();
         await userEvent.keyboard(tree, "{Control>}f{/Control}");
-
         const criticals = await collectCriticals(() => userEvent.keyboard("al{Control}{ArrowDown}"));
-
         expect(tree.getCursor()[0]?.toString()).toBe("1");
         expect(criticals).toEqual([]);
     });
@@ -1665,9 +1692,7 @@ describe("keyboard in a tree view's interactive search", () => {
         const tree = await renderTree();
         const search = screen.getByName("search", { as: Gtk.Entry });
         tree.setSearchEntry(search);
-
         const criticals = await collectCriticals(() => userEvent.keyboard(search, "al{Control}{ArrowDown}{Escape}"));
-
         expect(tree.getCursor()[0]?.toString()).toBe("1");
         expect(search).toHaveDisplayValue("al");
         expect(criticals).toEqual([]);
@@ -1699,6 +1724,7 @@ describe("keyboard in dialogs and windows that are opening", () => {
         ["a bottom sheet", Adw.DialogPresentationMode.BOTTOM_SHEET],
     ])("closes %s with Escape", async (_name, presentationMode) => {
         const onClosed = vi.fn();
+
         await render(
             <Opener>
                 {(isOpen, close) =>
@@ -1720,13 +1746,13 @@ describe("keyboard in dialogs and windows that are opening", () => {
 
         open();
         await userEvent.keyboard("{Escape}");
-
         expect(onClosed).toHaveBeenCalledOnce();
     });
 
     it("closes a dialog that an Activity boundary shows again with Escape", async () => {
         const onClosed = vi.fn();
         const dialog = createRef<Adw.Dialog>();
+
         const App = ({ isShown }: { isShown: boolean }) => (
             <Opener>
                 {(isOpen, close) => (
@@ -1744,20 +1770,20 @@ describe("keyboard in dialogs and windows that are opening", () => {
                 )}
             </Opener>
         );
+
         const { rerender } = await render(<App isShown />, { container: rootElement });
         const shown = dialog.current;
         await waitFor(() => expect(shown?.getChild()?.getMapped()).toBe(true));
         await rerender(<App isShown={false} />);
         await waitFor(() => expect(shown?.getMapped()).toBe(false));
-
         open();
         await userEvent.keyboard("{Escape}");
-
         expect(onClosed).toHaveBeenCalledOnce();
     });
 
     it("closes the upper of two dialogs with Escape", async () => {
         const closed: string[] = [];
+
         await render(
             <Opener>
                 {(isOpen, close) => (
@@ -1781,11 +1807,10 @@ describe("keyboard in dialogs and windows that are opening", () => {
             </Opener>,
             { container: rootElement },
         );
-        await waitFor(() => expect(screen.getByName("lower")).toHaveFocus());
 
+        await waitFor(() => expect(screen.getByName("lower")).toHaveFocus());
         open();
         await userEvent.keyboard("{Escape}");
-
         expect(closed).toEqual(["upper"]);
     });
 
@@ -1805,7 +1830,6 @@ describe("keyboard in dialogs and windows that are opening", () => {
 
         open();
         await userEvent.keyboard("ab");
-
         expect(screen.getByName("inside")).toHaveDisplayValue("ab");
         expect(screen.getByName("opener")).toHaveDisplayValue("");
     });
@@ -1825,13 +1849,13 @@ describe("keyboard in dialogs and windows that are opening", () => {
         );
 
         await userEvent.type(screen.getByName("opener"), "a{Enter}bc");
-
         expect(screen.getByName("opener")).toHaveDisplayValue("a");
         expect(screen.getByName("inside")).toHaveDisplayValue("bc");
     });
 
     it("sends keys to the window of an open dialog that lost its focus", async () => {
         const pressed: string[] = [];
+
         await render(
             <AdwWindow
                 name="main"
@@ -1853,12 +1877,11 @@ describe("keyboard in dialogs and windows that are opening", () => {
             </AdwWindow>,
             { container: rootElement },
         );
+
         const inside = screen.getByName("inside", { as: Gtk.Entry });
         await waitFor(() => expect(inside.getFirstChild()).toHaveFocus());
         screen.getByName("main", { as: Gtk.Window }).setFocus(null);
-
         await userEvent.keyboard("{F5}");
-
         expect(pressed).toEqual(["F5"]);
     });
 });
@@ -1903,7 +1926,6 @@ describe("keyboard in popovers", () => {
         await userEvent.keyboard(focused, "{ArrowDown}".repeat(5));
         const count = visits.mock.contexts.filter((widget) => widget === beside).length;
         visits.mockRestore();
-
         expect(count).toBeLessThanOrEqual(future.v3RealKeyEvents ? 0 : 10);
     });
 
@@ -1943,7 +1965,6 @@ describe("keyboard in popovers", () => {
         completion.selectOnShow = true;
         completion.addProvider(new WordProvider());
         await userEvent.click(code);
-
         completion.show();
         const second = await screen.findByText("second");
         await userEvent.keyboard(code, "{Escape}");

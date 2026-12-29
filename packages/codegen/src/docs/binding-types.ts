@@ -2,18 +2,17 @@ import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import ts from "typescript";
 import type { GirClass } from "../gir/class.js";
 import type { GirRecord } from "../gir/record.js";
+import type { ModuleContext } from "../writer/context.js";
+import type { Declaration } from "../writer/module.js";
 import { renderConstructorPropsInterface } from "../store/gi/constructor-props.js";
 import { renderInterfaceImplDeclaration } from "../store/gi/interface.js";
 import { renderInterfacePropertyDeclarations, renderPropertyDeclarations } from "../store/gi/properties.js";
 import { renderRecordConstructorPropsInterface } from "../store/gi/record-constructor.js";
 import { renderSignalDeclarations } from "../store/gi/signal.js";
 import { isConstructibleRecord } from "../store/gi/value-marshalable.js";
-import type { ModuleContext } from "../writer/context.js";
-import type { Declaration } from "../writer/module.js";
 import { type DocComment, nodeDocComment } from "./doc-comment.js";
 
 type BindingTypeOwner = { kind: "class" | "interface"; klass: GirClass } | { kind: "record"; record: GirRecord };
-
 type BindingType = DocComment & { name: string; declaration: string };
 
 const PRINTER = ts.createPrinter({ removeComments: true });

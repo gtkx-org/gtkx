@@ -1,10 +1,15 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { ancestors } from "../traversal.js";
-import { requireWidget } from "../widget-target.js";
 import { usageError } from "../usage-error.js";
+import { requireWidget } from "../widget-target.js";
 
 /** An event controller class that can be constructed without arguments, such as `Gtk.GestureClick`. */
 type ControllerConstructor<T extends Gtk.EventController> = new () => T;
+
+type ControllerOwner<T extends Gtk.EventController> = {
+    widget: Gtk.Widget;
+    controllers: T[];
+};
 
 /**
  * Returns every controller of the given type attached to a widget, in the order GTK4 reports them.
@@ -98,11 +103,6 @@ const controllersOn = function* (widget: Gtk.Widget): Generator<Gtk.EventControl
     }
 };
 
-type ControllerOwner<T extends Gtk.EventController> = {
-    widget: Gtk.Widget;
-    controllers: T[];
-};
-
 const isEventLimit = (widget: Gtk.Widget): boolean => widget instanceof Gtk.Native || widget.getLimitEvents();
 
 const findEventLimit = (widget: Gtk.Widget): Gtk.Widget | undefined =>
@@ -124,6 +124,7 @@ const queryControllerOwner = <T extends Gtk.EventController>(
 
     while (widget !== null) {
         const owner: Gtk.Widget = widget;
+
         const controllers = queryAllControllers(owner, controllerType).filter((controller) =>
             runsFor(controller, owner, origin),
         );

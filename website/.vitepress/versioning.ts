@@ -12,7 +12,6 @@ type DocumentationGroup = {
 };
 
 type VersionStatus = "current" | "prerelease" | "old";
-
 type ReferenceSource = { source: "worktree" } | { source: "tag"; tag: string; commit: string };
 
 type DocumentationVersion = {
@@ -190,14 +189,6 @@ const guidePointerPaths: string[] = [
     "guide/subclassing-advanced",
 ];
 
-const versionGuideGroups = (version: DocumentationVersion): DocumentationGroup[] =>
-    guideGroupsByVersion.get(version.id) ?? guideGroups;
-
-const versionGuideItems = (version: DocumentationVersion): DocumentationItem[] =>
-    versionGuideGroups(version)
-        .flatMap((group) => group.items)
-        .filter((item) => item.path.startsWith("guide/"));
-
 const tutorialGroups: DocumentationGroup[] = [
     {
         text: "Build Notes",
@@ -274,6 +265,18 @@ const tutorialPointerPaths: string[] = [
     "tutorial/mcp",
 ];
 
+const STATUSES: ReadonlySet<string> = new Set<VersionStatus>(["current", "prerelease", "old"]);
+const packageVersion = packageManifest.version;
+const retentionPolicy: string = manifest.retention;
+
+const versionGuideGroups = (version: DocumentationVersion): DocumentationGroup[] =>
+    guideGroupsByVersion.get(version.id) ?? guideGroups;
+
+const versionGuideItems = (version: DocumentationVersion): DocumentationItem[] =>
+    versionGuideGroups(version)
+        .flatMap((group) => group.items)
+        .filter((item) => item.path.startsWith("guide/"));
+
 const versionTutorialGroups = (version: DocumentationVersion): DocumentationGroup[] =>
     tutorialGroupsByVersion.get(version.id) ?? tutorialGroups;
 
@@ -284,8 +287,6 @@ const versionDocumentationItems = (version: DocumentationVersion): Documentation
     ...versionGuideItems(version),
     ...versionTutorialItems(version),
 ];
-
-const STATUSES: ReadonlySet<string> = new Set<VersionStatus>(["current", "prerelease", "old"]);
 
 const isVersionStatus = (value: string): value is VersionStatus => STATUSES.has(value);
 
@@ -309,6 +310,7 @@ const toAliases = (value: unknown): string[] => {
     if (value === undefined) {
         return [];
     }
+
     if (!Array.isArray(value)) {
         throw new TypeError("Documentation aliases must be an array of prefixes.");
     }
@@ -367,12 +369,11 @@ const assertAtMostOne = (matches: readonly DocumentationVersion[], description: 
 const assertAvailablePrefixes = (entries: readonly DocumentationVersion[]): void => {
     const reserved = new Set(["guide", "tutorial", "reference", "contributing", "blog", "assets", "fonts"]);
     const prefixes = entries.flatMap((version) => [version.prefix, ...version.aliases]);
+
     if (prefixes.some((prefix) => reserved.has(prefix.slice(1)))) {
         throw new Error("A documentation prefix or alias collides with a site directory.");
     }
 };
-
-const packageVersion = packageManifest.version;
 
 const readVersions = (): readonly DocumentationVersion[] => {
     if (packageVersion === "") {
@@ -404,31 +405,39 @@ const readVersions = (): readonly DocumentationVersion[] => {
         parsed.map((version) => version.id),
         "version id",
     );
+
     assertUnique(
         parsed.flatMap((version) => [version.prefix, ...version.aliases]),
         "version prefix or alias",
     );
+
     assertAvailablePrefixes(parsed);
+
     assertExactlyOne(
         parsed.filter((version) => version.status === "current"),
         "current version",
     );
+
     assertExactlyOne(
         parsed.filter((version) => version.status === "current" && version.prefix === ""),
         "current version served without a prefix",
     );
+
     assertExactlyOne(
         parsed.filter((version) => version.prefix === ""),
         "version served without a prefix",
     );
+
     assertExactlyOne(
         parsed.filter((version) => version.reference.source === "worktree"),
         "version whose reference is built from the working tree",
     );
+
     assertAtMostOne(
         parsed.filter((version) => version.status === "prerelease"),
         "pre-release version",
     );
+
     assertAtMostOne(
         parsed.filter((version) => version.status === "old"),
         "superseded version",
@@ -438,8 +447,6 @@ const readVersions = (): readonly DocumentationVersion[] => {
 };
 
 const versions = readVersions();
-
-const retentionPolicy: string = manifest.retention;
 
 const findVersion = (isMatch: (version: DocumentationVersion) => boolean): DocumentationVersion => {
     const found = versions.find(isMatch);
@@ -452,13 +459,10 @@ const findVersion = (isMatch: (version: DocumentationVersion) => boolean): Docum
 };
 
 const currentVersion = findVersion((version) => version.status === "current" && version.prefix === "");
-
 const rootVersion = currentVersion;
-
 const featuredVersion = versions.find((version) => version.status === "prerelease") ?? currentVersion;
 
 const versionById = (id: string): DocumentationVersion => findVersion((version) => version.id === id);
-
 const documentationLink = (version: DocumentationVersion, path: string): string => `${version.prefix}/${path}`;
 
 const isVersionPath = (pathname: string, version: DocumentationVersion): boolean =>

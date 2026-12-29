@@ -56,6 +56,7 @@ type TextViewAnchorSetters = {
 const SCALE_XX_SMALL = 0.5787037037037;
 const SCALE_X_LARGE = 1.44;
 const headingProps = { weight: Pango.Weight.BOLD, size: 15 * Pango.SCALE } as const;
+
 const widgetOptions = [
     { id: "opt1", value: "Option 1" },
     { id: "opt2", value: "Option 2" },

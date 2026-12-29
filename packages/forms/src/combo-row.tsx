@@ -24,7 +24,6 @@ function ComboRow<
 >(props: ComboRowProps<TFieldValues, TName, TTransformedValues, TItem, TSection>): ReactNode {
     const { field, fieldState } = useController<TFieldValues, TName, TTransformedValues>(props);
     const rowProps = widgetProps(props);
-
     const binding = useFieldWidget<Adw.ComboRow>(field, fieldState, rowProps);
 
     return (

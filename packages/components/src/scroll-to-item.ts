@@ -13,6 +13,7 @@ const MIRRORED: Record<ScrollAlignment, ScrollAlignment> = {
     end: "start",
     nearest: "nearest",
 };
+
 const alignments: WeakMap<ItemView, () => void> = new WeakMap();
 
 function findRow(list: Gtk.ListBase, position: number): Gtk.Widget | null {
@@ -54,6 +55,7 @@ function scrollToAligned(view: ItemView, position: number, align: ScrollAlignmen
 
     const isMirrored = !isVertical && list.getDirection() === Gtk.TextDirection.RTL;
     const sign = isMirrored && isCountedFromRight() ? -1 : 1;
+
     const onLayout = (): void => {
         const place = findRowPlace(findRow(list, position), list, orientation);
 
@@ -69,6 +71,7 @@ function scrollToAligned(view: ItemView, position: number, align: ScrollAlignmen
             scrollToPosition(view, position, orientation);
         }
     };
+
     const stop = (): void => {
         surface.off("layout", onLayout);
         clock.off("after-paint", stop);
@@ -102,6 +105,7 @@ function scrollToItem(
     { align = "nearest" }: ScrollToItemOptions = {},
 ): void {
     const state = getViewState(view, "scrollToItem");
+
     const scroll = (): void => {
         const position = positionFor(state, id);
 

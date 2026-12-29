@@ -1,4 +1,3 @@
-import { createFunction, type ExternalObject, type Handle } from "./native.js";
 import { bind } from "./bind.js";
 import { wrapCallbackValue } from "./callback.js";
 import {
@@ -12,10 +11,11 @@ import {
     voidT,
 } from "./descriptors.js";
 import { LIB, VALUE_SIZE, VALUE_T } from "./library.js";
+import { createFunction, type ExternalObject, type Handle } from "./native.js";
 import { getHandle, getRecordDescriptor } from "./registry.js";
+import { compileCallbackDescriptor, resultRejection } from "./scalar-plan.js";
 import { resolveBoxedType } from "./type.js";
 import { fromValue, getLentBoxedValue, getValueType, intoValue } from "./value.js";
-import { compileCallbackDescriptor, resultRejection } from "./scalar-plan.js";
 
 /**
  * Handler backing a `GClosure`. It receives the closure's parameters already converted from their
@@ -86,11 +86,13 @@ function marshalFor(
 ): (...args: unknown[]) => void {
     return (_closure: unknown, returnValue: unknown, _count: unknown, paramValues: unknown): void => {
         const values = paramValues as ExternalObject<Handle>[];
+
         const args = values.map((param, index) =>
             isLentInPlace(getValueType(param), staticScopes[index - 1] === true)
                 ? getLentBoxedValue(param)
                 : fromValue(param),
         );
+
         const result = (callback as (...values: unknown[]) => unknown)(...(args as never[]));
 
         if (returnValue === null) {

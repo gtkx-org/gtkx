@@ -2,12 +2,12 @@ import type { EnvironmentModuleGraph, EnvironmentModuleNode, InlineConfig, Plugi
 import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, formatCauses, warn } from "@gtkx/utils";
 import { statSync } from "node:fs";
 import { join } from "node:path";
+import type { ProjectViteOptions } from "../internal/project-vite-options.js";
+import type { WorkerSource } from "../internal/worker-files.js";
 import { isCatalogSource } from "../i18n/catalogs.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { loadModuleExclusively, withExclusiveLoad } from "../internal/module-loads.js";
-import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { type RuntimeImports, sourceLanguage } from "../internal/source-imports.js";
-import type { WorkerSource } from "../internal/worker-files.js";
 import {
     entrySchemaFiles,
     importedSchemas,
@@ -26,8 +26,8 @@ import { stripQuery } from "../vite-plugins/strip-query.js";
 import { WAITING_FOR_CHANGE } from "./bootstrap.js";
 import { createChangeQueue, type WatchedChange } from "./change-queue.js";
 import { createFailureTracker, type FailureTracker } from "./failure-tracker.js";
-import { checkDevCatalogs } from "./locale-dir.js";
 import { needsRestartForImports, readRuntimeImports } from "./import-changes.js";
+import { checkDevCatalogs } from "./locale-dir.js";
 import { isMissingImport, missingImportName } from "./missing-import.js";
 import { createModuleLoader, type DevModuleLoader } from "./module-loader.js";
 import { createRefreshTracker, type RefreshTracker } from "./refresh-tracker.js";
@@ -153,19 +153,20 @@ const LOAD_ATTEMPT_LIMIT = 5;
 const WATCH_EVENTS: DevServerWatchEvent[] = ["add", "change", "unlink"];
 const SKIP_REASON = `did not settle in ${String(LOAD_ATTEMPT_LIMIT)} attempts; save it again to patch the window.`;
 const DROPPED_REFRESH = "Fast Refresh dropped";
+
 const REFRESH_DROP_REASONS: ReadonlyMap<string, string> = new Map([
     [CONSTRUCT_ONLY_PROP_CHANGE, "the edit changed a construct-only prop, which only a newly built element accepts"],
     [APPLICATION_ID_IN_USE, "the edit remounted the application element, whose ID only a new process can register"],
 ]);
+
 const NONE_REJECTED: ReadonlySet<EnvironmentModuleNode> = new Set();
+const STOPPED_FAILURE = "Application error; stopped the application. Fix the error and save again to restart it.";
+const KEPT_FAILURE = "Application error; keeping the dev server up. Fix the error and save again.";
 
 const unreportedDetail = (server: ViteDevServer, cause: unknown): unknown =>
     cause instanceof Error && server.config.logger.hasErrorLogged(cause)
         ? `${cause.message.replace(/\n.*/s, "")}${formatCauses(cause)}`
         : cause;
-
-const STOPPED_FAILURE = "Application error; stopped the application. Fix the error and save again to restart it.";
-const KEPT_FAILURE = "Application error; keeping the dev server up. Fix the error and save again.";
 
 const announceFailure = (server: ViteDevServer, cause: unknown, keepsApplicationOnError: boolean): void => {
     error(keepsApplicationOnError ? KEPT_FAILURE : STOPPED_FAILURE, unreportedDetail(server, cause));
@@ -300,6 +301,7 @@ const planPropagation = (
         visited: new Set(sources),
         plan: { invalidated: new Set(), boundaries: new Set() },
     };
+
     const isReached = sources.every((source) => reachesBoundaries(walk, source));
 
     return isReached && (walk.plan.boundaries.size > 0 || sources.every((source) => isUnused(session, source)))
@@ -353,7 +355,6 @@ const loadPlan = (session: DevSession, changedPath: string, plan: RefreshPlan): 
     withExclusiveLoad(session.loader, async () => {
         const revision = await session.deps.readFileRevision(changedPath);
         const imported = [...plan.invalidated].flatMap((module) => [...module.importedModules]);
-
         invalidatePlan(session, plan);
 
         const loaded = await loadBoundaries(session, plan).finally(() => {
@@ -962,6 +963,7 @@ const stopForSignal = async (session: DevSession): Promise<void> => {
     const isClosed = await closeSession(session, () => {
         session.deps.quitDefaultApplication();
     });
+
     session.deps.exit(isClosed ? 0 : 1);
 };
 
@@ -977,6 +979,7 @@ const onShutdownSignal =
         }
 
         deps.announceSignalHandled();
+
         deps.watchApplicationShutdown(() => {
             void stopWithApplicationStatus(session);
         });
@@ -1042,6 +1045,7 @@ const onApplicationShutdown =
 
 const startMcpClient = async (session: DevSession, applicationId: string): Promise<void> => {
     const { deps, loader } = session;
+
     await deps.startMcpClient(
         applicationId,
         (id) => loadModuleExclusively(loader, id),
@@ -1133,12 +1137,14 @@ const loadEntry = async (
 
     try {
         const entry = await loadModuleExclusively(session.loader, entryPath);
+
         if (storybookConfig !== undefined) {
             session.storybook = createStorybookSession(session.server, session.loader, entry, storybookConfig, {
                 log: (message) => session.deps.log(message),
                 isRefreshBoundary: (module) => session.deps.isRefreshBoundary(module),
                 restartForRegistration: (module, cause) => restartForRegistration(session, module, cause),
             });
+
             await session.storybook.initialize();
         }
     } catch (error_) {
@@ -1262,8 +1268,10 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
             stylesheets: new Set(),
             importScan: scanProjectImports(process.cwd()),
         };
+
         const logger = createDevLogger();
         const watching = Promise.withResolvers<void>();
+
         const server = await deps.createServer(
             createDevServerConfig(
                 process.cwd(),
@@ -1278,6 +1286,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
                 createProjectWatch(process.cwd(), deps.deployOutDir, watching.resolve),
             ),
         );
+
         keepServer(server);
         keepLoadedModules(server, tracked.requested);
         const session = createSession(server, entryPath, logger, deps, tracked, options.storybookConfig !== undefined);
@@ -1289,13 +1298,17 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
 
         deps.watchApplicationRuns();
         deps.watchApplicationShutdown(onApplicationShutdown(session));
+
         deps.watchApplicationRelaunch((args) => {
             void restartForRelaunch(session, args);
         });
+
         watchProjectFiles(session);
+
         void watching.promise.then(() => {
             reportMissedSaves(session);
         });
+
         await loadEntry(session, entryPath, options.storybookConfig);
 
         if (deps.hasStoreChanged()) {

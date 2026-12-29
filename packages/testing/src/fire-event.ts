@@ -107,7 +107,6 @@ function fireEvent(event: WidgetEvent): Promise<void>;
  * @param args Arguments passed to the signal handlers.
  */
 function fireEvent(target: Pick<GObject.Object, "__type__">, signalName: string, ...args: unknown[]): Promise<void>;
-
 function fireEvent(
     eventOrTarget: WidgetEvent | Pick<GObject.Object, "__type__">,
     signalName?: string,

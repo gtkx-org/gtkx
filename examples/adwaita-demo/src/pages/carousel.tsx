@@ -17,7 +17,7 @@ import { type ReactNode, useState } from "react";
 
 const ORIENTATIONS = [Gtk.Orientation.HORIZONTAL, Gtk.Orientation.VERTICAL];
 
-export const CarouselPage = (): ReactNode => {
+const CarouselPage = (): ReactNode => {
     const [carousel, setCarousel] = useState<Adw.Carousel | null>(null);
     const [emptyBox, setEmptyBox] = useState<Gtk.Box | null>(null);
     const [indicatorsStack, setIndicatorsStack] = useState<Gtk.Stack | null>(null);
@@ -66,7 +66,10 @@ export const CarouselPage = (): ReactNode => {
                                     selected={orientation}
                                     onNotifySelected={(selected) => {
                                         const next = ORIENTATIONS[selected];
-                                        if (next !== undefined) setOrientation(next);
+
+                                        if (next !== undefined) {
+                                            setOrientation(next);
+                                        }
                                     }}
                                 />
                                 <AdwComboRow
@@ -127,3 +130,5 @@ export const CarouselPage = (): ReactNode => {
         </>
     );
 };
+
+export { CarouselPage };

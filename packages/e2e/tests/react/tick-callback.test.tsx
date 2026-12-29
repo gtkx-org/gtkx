@@ -32,7 +32,6 @@ const countTicks = (): [() => number, TickHandler] => {
 
 const WindowTicker = ({ isTicking = true, onTick }: { isTicking?: boolean; onTick: TickHandler }) => {
     const window = useParentWindow();
-
     useTickCallback(isTicking ? window : null, onTick);
 
     return <GtkLabel label="ticking" />;
@@ -67,31 +66,29 @@ describe("useTickCallback", () => {
         const [countSecond, second] = countTicks();
         const { rerender } = await render(<WindowTicker onTick={first} />);
         await waitForFrames(countFirst, 1);
-
         await rerender(<WindowTicker onTick={second} />);
         const stopped = countFirst();
         await waitForFrames(countSecond, 5);
-
         expect(countFirst()).toBe(stopped);
     });
 
     it("stops while the widget is null and starts again when it returns", async () => {
         const [countPaused, paused] = countTicks();
         const [countClock, clock] = countTicks();
+
         const Paused = ({ isTicking }: { isTicking: boolean }) => (
             <GtkBox>
                 <WindowTicker isTicking={isTicking} onTick={paused} />
                 <WindowTicker onTick={clock} />
             </GtkBox>
         );
+
         const { rerender } = await render(<Paused isTicking />);
         await waitForFrames(countPaused, 1);
-
         await rerender(<Paused isTicking={false} />);
         const stopped = countPaused();
         await waitForFrames(countClock, 5);
         expect(countPaused()).toBe(stopped);
-
         await rerender(<Paused isTicking />);
         await waitForFrames(countPaused, 1);
     });
@@ -99,19 +96,19 @@ describe("useTickCallback", () => {
     it("removes the callback when the component unmounts", async () => {
         const [countRemoved, removed] = countTicks();
         const [countClock, clock] = countTicks();
+
         const Stage = ({ isShown }: { isShown: boolean }) => (
             <GtkBox>
                 {isShown && <WindowTicker onTick={removed} />}
                 <WindowTicker onTick={clock} />
             </GtkBox>
         );
+
         const { rerender } = await render(<Stage isShown />);
         await waitForFrames(countRemoved, 1);
-
         await rerender(<Stage isShown={false} />);
         const stopped = countRemoved();
         await waitForFrames(countClock, 5);
-
         expect(countRemoved()).toBe(stopped);
     });
 });

@@ -34,6 +34,7 @@ const checkBindingSettings = async (root: string, loaded: LoadedConfig, options:
 
         return config;
     };
+
     const file = relative(root, loaded.configFile);
     const mode = options.mode ?? process.env.NODE_ENV ?? "";
     const base = mode === "" ? loaded.config : await loadBase(options.configFile);

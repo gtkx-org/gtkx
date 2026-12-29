@@ -37,6 +37,7 @@ const limitHeight = (content: Gtk.Widget): Gtk.LayoutManager =>
 
 const createHarnessWindow = (): HarnessWindow => {
     const content = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL });
+
     const window = new Gtk.Window({
         defaultWidth: HARNESS_WINDOW_WIDTH,
         defaultHeight: HARNESS_WINDOW_HEIGHT,

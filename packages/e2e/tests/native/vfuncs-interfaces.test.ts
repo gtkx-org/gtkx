@@ -1,22 +1,16 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { callParent, getClassType, getInstanceType, registerClass, typeIsA } from "@gtkx/runtime";
-
 import { alloc, wrapHandle } from "@gtkx/runtime/internal";
-
 import { assert, expect, test, vi } from "vitest";
-
 import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type Holder<T> = { value: T | null };
+
+const OUTPUT_VECTOR_SIZE = 16;
 
 const createTypeNameFactory = (): ((prefix: string) => string) => {
     let index = 0;
@@ -37,6 +31,26 @@ const held = <T>(holder: Holder<T>): T => {
 
     return holder.value;
 };
+
+const outputVector = (): Gio.OutputVector => wrapHandle(alloc(OUTPUT_VECTOR_SIZE), Gio.OutputVector);
+
+class Forwarding extends Gio.MemoryOutputStream {
+    writeVectorsSync(vectors: Gio.OutputVector[]): [boolean, number] {
+        return super.vfuncWritevFn(vectors, null);
+    }
+
+    startWritingVectors(vectors: Gio.OutputVector[], callback: Gio.AsyncReadyCallback | null): void {
+        super.vfuncWritevAsync(vectors, GLib.PRIORITY_DEFAULT, null, callback);
+    }
+
+    finishWritingVectors(result: Gio.AsyncResult): [boolean, number] {
+        return super.vfuncWritevFinish(result);
+    }
+
+    startWritingBytes(bytes: Uint8Array<ArrayBuffer>, callback: Gio.AsyncReadyCallback | null): void {
+        super.vfuncWriteAsync(bytes, GLib.PRIORITY_DEFAULT, null, callback);
+    }
+}
 
 test("a registered subclass fills the int8 vtable slots the C callers dispatch to", () => {
     const seen: number[] = [];
@@ -64,11 +78,9 @@ test("a registered subclass fills the int8 vtable slots the C callers dispatch t
     expect(instance instanceof Int8Slots).toBeTruthy();
     expect(instance instanceof GIMarshallingTests.Object).toBeTruthy();
     expect(instance instanceof GObject.Object).toBeTruthy();
-
     instance.methodInt8In(42);
     instance.int8In(-7);
     expect(seen).toEqual([42, -7]);
-
     expect(instance.methodInt8Out()).toBe(-5);
     expect(instance.int8Out()).toBe(-5);
     expect(instance.methodInt8ArgAndOutCaller(3)).toBe(6);
@@ -88,7 +100,6 @@ test("a vfunc result the C caller cannot take throws a RangeError", () => {
 
     const Registered = registerClass(FractionalInt8, { typeName: uniqueName("GtkxFractionalInt8") });
     const instance = new Registered({});
-
     expect(() => instance.methodInt8Out()).toThrow(RangeError);
     expect(() => instance.methodInt8ArgAndOutCaller(3)).toThrow(RangeError);
 });
@@ -152,6 +163,7 @@ test("a dispose override runs on explicit disposal and is skipped once its JavaS
 
         return [instance, bare];
     });
+
     expect(disposed).toEqual(["explicit"]);
 });
 
@@ -171,7 +183,6 @@ test("a slot filled several types up the hierarchy is reached from a JavaScript 
     instance.vfuncMethodDeepHierarchy(10);
     expect(seen).toEqual([10]);
     expect(instance.int).toBe(11);
-
     instance.methodWithDefaultImplementation(3);
     expect(instance.int).toBe(3);
 });
@@ -205,7 +216,6 @@ test("vfunc slots with a return value and out parameters marshal them back to C"
 
     const Registered = registerClass(Returning, { typeName: uniqueName("GtkxReturning") });
     const instance = new Registered({});
-
     expect(instance.vfuncReturnValueOnly()).toBe(42n);
     expect(instance.vfuncOneOutParameter()).toBe(0.5);
     expect(instance.vfuncMultipleOutParameters()).toEqual([1.5, 2.5]);
@@ -245,7 +255,6 @@ test("inout vfunc parameters arrive seeded and travel back to the C caller", () 
 
     const Registered = registerClass(Inout, { typeName: uniqueName("GtkxInout") });
     const instance = new Registered({});
-
     expect(instance.vfuncOneInoutParameter(2.5)).toBe(5);
     expect(instance.vfuncMultipleInoutParameters(1.5, 2.5)).toEqual([3, 5]);
     expect(instance.vfuncReturnValueAndOneInoutParameter(3n)).toEqual([42n, 6n]);
@@ -274,7 +283,6 @@ test("enum and flags vfunc slots marshal their members in both directions", () =
 
     const Registered = registerClass(Enums, { typeName: uniqueName("GtkxEnums") });
     const instance = new Registered({});
-
     expect(instance.vfuncReturnEnum()).toBe(GIMarshallingTests.Enum.VALUE3);
     expect(instance.vfuncOutEnum()).toBe(GIMarshallingTests.Enum.VALUE2);
     expect(instance.vfuncReturnFlags()).toBe(GIMarshallingTests.Flags.VALUE2);
@@ -297,7 +305,6 @@ test("a caller-allocated GValue out parameter is filled from the override", () =
 
     const Registered = registerClass(CallerAllocated, { typeName: uniqueName("GtkxCallerAllocated") });
     const instance = new Registered({});
-
     expect(instance.vfuncCallerAllocatedOutParameter()).toBe(42);
     expect(seen).toEqual([true]);
 });
@@ -315,7 +322,6 @@ test("caller-allocated GValue outputs copy owned strings independently of their 
 
     const Registered = registerClass(CallerAllocatedString, { typeName: uniqueName("GtkxCallerAllocatedString") });
     const instance = new Registered({});
-
     expect(instance.vfuncCallerAllocatedOutParameter()).toBe("retained string");
     expect(source.getString()).toBe("retained string");
     source.setString("replacement string");
@@ -438,6 +444,7 @@ test("a vfunc that returns a count and throws reports failure to a C caller that
     }
 
     const Registered = registerClass(Refusing, { typeName: uniqueName("GtkxRefusingStream") });
+
     const error: unknown = await new Registered()
         .writeAsync(new Uint8Array([1, 2, 3]), GLib.PRIORITY_DEFAULT)
         .catch((thrown: unknown) => thrown);
@@ -446,27 +453,7 @@ test("a vfunc that returns a count and throws reports failure to a C caller that
     expect(error.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
 });
 
-class Forwarding extends Gio.MemoryOutputStream {
-    writeVectorsSync(vectors: Gio.OutputVector[]): [boolean, number] {
-        return super.vfuncWritevFn(vectors, null);
-    }
-
-    startWritingVectors(vectors: Gio.OutputVector[], callback: Gio.AsyncReadyCallback | null): void {
-        super.vfuncWritevAsync(vectors, GLib.PRIORITY_DEFAULT, null, callback);
-    }
-
-    finishWritingVectors(result: Gio.AsyncResult): [boolean, number] {
-        return super.vfuncWritevFinish(result);
-    }
-
-    startWritingBytes(bytes: Uint8Array<ArrayBuffer>, callback: Gio.AsyncReadyCallback | null): void {
-        super.vfuncWriteAsync(bytes, GLib.PRIORITY_DEFAULT, null, callback);
-    }
-}
-
 const ForwardingStream = registerClass(Forwarding, { typeName: uniqueName("GtkxForwardingStream") });
-const OUTPUT_VECTOR_SIZE = 16;
-const outputVector = (): Gio.OutputVector => wrapHandle(alloc(OUTPUT_VECTOR_SIZE), Gio.OutputVector);
 
 test("a parent's asynchronous vfunc completes for an empty array of records", async () => {
     const stream = new ForwardingStream();
@@ -483,11 +470,12 @@ test("a parent's asynchronous vfunc refuses records it would read after they are
     const stream = new ForwardingStream();
     const callback = vi.fn<Gio.AsyncReadyCallback>();
     const vector = outputVector();
-
     expect(stream.writeVectorsSync([vector])).toEqual([true, 0]);
+
     expect(() => {
         stream.startWritingVectors([vector], callback);
     }).toThrow();
+
     expect(callback).not.toHaveBeenCalled();
 });
 
@@ -498,9 +486,11 @@ test("a parent's asynchronous vfunc takes an empty array without a callback, and
         stream.startWritingVectors([], null);
         stream.startWritingBytes(new Uint8Array(), null);
     }).not.toThrow();
+
     expect(() => {
         stream.startWritingVectors([outputVector()], null);
     }).toThrow();
+
     expect(() => {
         stream.startWritingBytes(new Uint8Array([1]), null);
     }).toThrow();
@@ -522,28 +512,31 @@ test("object returning vfuncs report the ref counts their transfer annotations i
         override vfuncVfuncReturnObjectTransferFull(): GObject.Object {
             const object = new GIMarshallingTests.Object({ int: 4 });
             created.push(object);
+
             return object;
         }
 
         override vfuncVfuncOutObjectTransferFull(): GObject.Object {
             const object = new GIMarshallingTests.Object({ int: 5 });
             created.push(object);
+
             return object;
         }
     }
 
     const Registered = registerClass(Returning, { typeName: uniqueName("GtkxObjectReturning") });
+
     await expectReleased(() => {
         const instance = new Registered({});
         const lent = new GIMarshallingTests.Object({ int: 3 });
         holder.value = lent;
-
         expect(instance.getRefInfoForVfuncReturnObjectTransferNone()).toEqual([1, false]);
         expect(instance.getRefInfoForVfuncOutObjectTransferNone()).toEqual([1, false]);
         expect(instance.getRefInfoForVfuncReturnObjectTransferFull()).toEqual([2, false]);
         expect(instance.getRefInfoForVfuncOutObjectTransferFull()).toEqual([2, false]);
         expect(lent.int).toBe(3);
         holder.value = null;
+
         return [instance, lent, ...created.splice(0)];
     });
 });
@@ -565,11 +558,12 @@ test("objects passed into a vfunc arrive as wrappers of their registered class, 
     }
 
     const Registered = registerClass(Claiming, { typeName: uniqueName("GtkxClaiming") });
+
     await expectReleased(() => {
         const instance = new Registered({});
-
         expect(instance.getRefInfoForVfuncInObjectTransferNone(Registered)).toEqual([2, false]);
         expect(instance.getRefInfoForVfuncInObjectTransferFull(Registered)).toEqual([1, false]);
+
         expect(seen).toEqual([
             ["none", true, false, 0],
             ["full", true, false, 0],
@@ -578,6 +572,7 @@ test("objects passed into a vfunc arrive as wrappers of their registered class, 
         expect(instance.getRefInfoForVfuncInObjectTransferNone(GIMarshallingTests.Object)).toEqual([2, false]);
         expect(seen).toHaveLength(3);
         expect(seen[2]).toEqual(["none", false, false, 0]);
+
         return [instance, ...received.splice(0)];
     });
 });
@@ -593,7 +588,6 @@ test("a floating object lent to a vfunc keeps its floating reference for the cal
 
     const Registered = registerClass(Receiving, { typeName: uniqueName("GtkxFloatingReceiver") });
     const instance = new Registered({});
-
     expect(instance.getRefInfoForVfuncInObjectTransferNone(GObject.InitiallyUnowned)).toEqual([2, true]);
     await drainGC();
     expect(received[0]?.isFloating()).toBe(true);
@@ -638,13 +632,14 @@ test("an interface filled by a registered class is dispatched from C", async () 
     holder.value = instance;
     expect(instance instanceof GIMarshallingTests.Interface).toBeTruthy();
     expect(typeIsA(getInstanceType(instance), getClassType(GIMarshallingTests.Interface))).toBeTruthy();
-
     GIMarshallingTests.testInterfaceTestInt8In(instance, 42);
     instance.testInt8In(-7);
+
     expect(seen).toEqual([
         [42, true],
         [-7, true],
     ]);
+
     holder.value = null;
     await drainGC();
 });
@@ -669,7 +664,6 @@ test("a second interface with the same slot name is adopted alongside the first"
     expect(instance instanceof GIMarshallingTests.Interface).toBeTruthy();
     expect(instance instanceof GIMarshallingTests.Interface2).toBeTruthy();
     expect(typeIsA(getInstanceType(instance), getClassType(GIMarshallingTests.Interface2))).toBeTruthy();
-
     GIMarshallingTests.testInterfaceTestInt8In(instance, 11);
     expect(seen).toEqual([11]);
 });
@@ -697,9 +691,9 @@ test("an interface slot taking a variant array is dispatched from C, and the var
         const values = [GLib.Variant.newInt32(1), GLib.Variant.newInt32(2)];
         instance.testVariantArrayIn(values);
         expect(seen).toEqual([[1, 2]]);
-
         instance.testVariantArrayIn([]);
         expect(seen[1]).toEqual([]);
+
         return [instance, ...values, ...received.splice(0)];
     });
 });
@@ -741,9 +735,7 @@ test("an abstract registered class cannot be constructed but still serves as a p
     });
 
     expect(() => new Abstract({})).toThrow();
-
     class Concrete extends AbstractBase {}
-
     const Registered = registerClass(Concrete, { typeName: uniqueName("GtkxConcrete") });
     const instance = new Registered({});
     instance.methodInt8In(21);
@@ -756,7 +748,6 @@ test("interfaces still narrow implementers and dispatch their methods", () => {
     expect(store.getNItems()).toBe(0);
     store.append(new GObject.Object({}));
     expect(store.getNItems()).toBe(1);
-
     const sub = Regress.TestSubObj.new();
     expect(sub instanceof Regress.TestInterface).toBeTruthy();
     expect(sub.instanceMethod()).toBe(0);
@@ -766,14 +757,14 @@ test("an interface method called through the interface's prototype runs on a nat
     const group = new Gio.SimpleActionGroup();
     const action = new Gio.SimpleAction({ name: "save" });
     const activated: string[] = [];
+
     action.connect("activate", () => {
         activated.push("save");
     });
-    group.addAction(action);
 
+    group.addAction(action);
     Gio.ActionGroup.prototype.activateAction.call(group, "save", null);
     group.activateAction("save", null);
-
     expect(activated).toEqual(["save", "save"]);
     expect(Gio.ActionGroup.prototype.hasAction.call(group, "save")).toBe(true);
     expect(group instanceof Gio.ActionGroup).toBe(true);
@@ -799,7 +790,6 @@ test("an interface method called through the interface's prototype dispatches to
 
 test("an interface method called through the interface's prototype refuses an object that does not implement it", () => {
     const menu = new Gio.Menu();
-
     expect(Gio.ActionGroup.prototype.activateAction).toBeTypeOf("function");
     expect(menu instanceof Gio.ActionGroup).toBe(false);
     expect(() => Gio.ActionGroup.prototype.activateAction.call(menu, "save", null)).toThrow(TypeError);

@@ -30,6 +30,7 @@ describe("tabs - switching", () => {
 
     it("switches tabs with navigate from a screen", async () => {
         const states: StateHistory = [];
+
         await render(
             <TabsApp
                 onStateChange={(state) => {
@@ -37,6 +38,7 @@ describe("tabs - switching", () => {
                 }}
             />,
         );
+
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Navigate to Second" }));
         await screen.findByText("Second Content");
         expect(screen.queryByText("First Content")).toBeNull();
@@ -51,6 +53,7 @@ describe("tabs - switching", () => {
 
     it("switches tabs with jumpTo from a screen", async () => {
         const states: StateHistory = [];
+
         await render(
             <TabsApp
                 onStateChange={(state) => {
@@ -58,6 +61,7 @@ describe("tabs - switching", () => {
                 }}
             />,
         );
+
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Jump to Third" }));
         await screen.findByText("Third Content");
         expect(screen.queryByText("First Content")).toBeNull();
@@ -71,6 +75,7 @@ describe("tabs - switching", () => {
 
     it("reports tab states to onStateChange", async () => {
         const states: StateHistory = [];
+
         await render(
             <TabsApp
                 onStateChange={(state) => {
@@ -78,6 +83,7 @@ describe("tabs - switching", () => {
                 }}
             />,
         );
+
         await userEvent.click(await findTab("Third Tab"));
         await screen.findByText("Third Content");
         expect(states).toHaveLength(1);

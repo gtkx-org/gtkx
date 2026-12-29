@@ -13,8 +13,17 @@ type LoopingUpdate = { loop?: Loop | undefined };
 type LoopFunction = () => boolean | LoopingUpdate;
 type Loop = boolean | LoopingUpdate | LoopFunction;
 
-const isLoopFunction = (loop: Loop): loop is LoopFunction => typeof loop === "function";
+/* TODO: End each `loop` at the pass that finds animations skipped until React Spring stops restarting loops
+ * synchronously under `skipAnimation`, which GTKX derives from `gtk-enable-animations`.
+ * https://github.com/pmndrs/react-spring/issues/2409
+ */
+/* oxlint-disable @typescript-eslint/unbound-method -- the overrides call the originals on their own instance */
+const startController = Controller.prototype.start;
 
+const startSpringValue: (this: SpringValue, props?: SpringUpdate) => AsyncResult<SpringValue> =
+    SpringValue.prototype.start;
+
+const isLoopFunction = (loop: Loop): loop is LoopFunction => typeof loop === "function";
 const resolveLoop = (loop: Loop): boolean | LoopingUpdate => (isLoopFunction(loop) ? loop() : loop);
 
 const guardLoop = <T extends LoopingUpdate>(update: T): T => {
@@ -37,15 +46,6 @@ const guardLoop = <T extends LoopingUpdate>(update: T): T => {
         },
     };
 };
-
-/* TODO: End each `loop` at the pass that finds animations skipped until React Spring stops restarting loops
- * synchronously under `skipAnimation`, which GTKX derives from `gtk-enable-animations`.
- * https://github.com/pmndrs/react-spring/issues/2409
- */
-/* oxlint-disable @typescript-eslint/unbound-method -- the overrides call the originals on their own instance */
-const startController = Controller.prototype.start;
-const startSpringValue: (this: SpringValue, props?: SpringUpdate) => AsyncResult<SpringValue> =
-    SpringValue.prototype.start;
 /* oxlint-enable @typescript-eslint/unbound-method */
 
 Controller.prototype.start = function start(this: Controller, props?: ControllerUpdate | ControllerUpdate[] | null) {

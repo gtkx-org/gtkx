@@ -56,6 +56,7 @@ describe("StatefulAction", () => {
 
     it("keeps the rendered state when the app does not accept a request", async () => {
         const requests: boolean[] = [];
+
         const group = await renderActions(
             <StatefulAction name="preview" state={false} onStateChange={(state) => requests.push(state)} />,
         );
@@ -70,6 +71,7 @@ describe("StatefulAction", () => {
 
     it("requests the string an item passes as its target", async () => {
         const requests: Scheme[] = [];
+
         const draw = (scheme: Scheme): ReactNode => (
             <StatefulAction
                 name="scheme"
@@ -80,6 +82,7 @@ describe("StatefulAction", () => {
                 }}
             />
         );
+
         const group = await renderActions(draw("light"));
 
         await act(() => {
@@ -92,6 +95,7 @@ describe("StatefulAction", () => {
 
     it("packs and unpacks a state of the given stateType", async () => {
         const requests: number[] = [];
+
         const group = await renderActions(
             <StatefulAction
                 name="zoom"
@@ -115,6 +119,7 @@ describe("StatefulAction", () => {
 
     it("follows the state the app renders", async () => {
         const group = createRef<Gio.SimpleActionGroup>();
+
         const draw = (preview: boolean): ReactNode => (
             <GtkBox
                 actionGroups={
@@ -126,6 +131,7 @@ describe("StatefulAction", () => {
                 }
             />
         );
+
         const { rerender } = await render(draw(false));
         await rerender(draw(true));
         expect(group.current?.getActionState("preview")?.getBoolean()).toBe(true);

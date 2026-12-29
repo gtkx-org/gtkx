@@ -21,6 +21,7 @@ const gtkxProjectPlugins = (
 ): PluginOption[] => {
     const pluginsIn = async (directory: string): Promise<PluginOption[]> =>
         (await loadConfig.load(directory)).config.vite?.plugins ?? [];
+
     const plugins =
         configFile === undefined || existsSync(resolve(root, configFile)) ? pluginsIn(root) : Promise.resolve([]);
 

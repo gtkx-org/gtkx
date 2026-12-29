@@ -88,6 +88,7 @@ const destroyed = <T extends GObject.Object>(object: T): T => {
 const springParams = (): Adw.SpringParams => Adw.SpringParams.new(0.5, 1, 100);
 const dampingRatio = (value: unknown): unknown => (value instanceof Adw.SpringParams ? value.getDampingRatio() : value);
 const rgbaText = (value: unknown): unknown => (value instanceof Gdk.RGBA ? value.toString() : value);
+
 const red = (): Gdk.RGBA => {
     const rgba = new Gdk.RGBA();
     rgba.parse("red");
@@ -103,9 +104,11 @@ describe("setters whose library refuses null", () => {
 
     it("rejects a null notification body passed without types", async () => {
         const notification = Gio.Notification.new("Saved");
+
         const setBody = (body: string): void => {
             notification.setBody(body);
         };
+
         setBody("Your changes are saved.");
 
         const criticals = await collectCriticals(() => {
@@ -120,9 +123,11 @@ describe("setters whose library refuses null", () => {
     it("rejects null bytes passed to a memory texture builder without types", async () => {
         const builder = new Gdk.MemoryTextureBuilder();
         const bytes = GLib.Bytes.new(new Uint8Array(4));
+
         const setBytes = (value: GLib.Bytes): void => {
             builder.setBytes(value);
         };
+
         setBytes(bytes);
 
         const criticals = await collectCriticals(() => {
@@ -143,9 +148,7 @@ describe("properties written from a GObject.Value or undefined", () => {
         const value = new GObject.Value();
         value.init(GObject.typeFromName("GtkExpression"));
         Gtk.valueSetExpression(value, expression);
-
         dropDown.setProperty("expression", value);
-
         expect(dropDown.expression).toBe(expression);
     });
 
@@ -166,6 +169,7 @@ describe("properties written from a GObject.Value or undefined", () => {
         const buffer = new Gtk.EntryBuffer({ text: "Draft" });
         const noText = new GObject.Value();
         noText.init(GObject.typeFromName("gchararray"));
+
         const writes: (() => void)[] = [
             () => {
                 buffer.setProperty("text", null);
@@ -197,9 +201,11 @@ describe("properties whose setter refuses null", () => {
         expectTypeOf<Gtk.ButtonConstructorProps["iconName"]>().toEqualTypeOf<string | undefined>();
         expectTypeOf<Gtk.AlertDialogConstructorProps["buttons"]>().toEqualTypeOf<string[] | undefined>();
         expectTypeOf<Gtk.WindowConstructorProps["display"]>().toEqualTypeOf<NativeInstance<Gdk.Display> | undefined>();
+
         expectTypeOf<Adw.PreferencesDialogConstructorProps["visiblePage"]>().toEqualTypeOf<
             NativeInstance<Gtk.Widget> | undefined
         >();
+
         expectTypeOf<Gdk.MemoryTextureBuilderConstructorProps["bytes"]>().toEqualTypeOf<GLib.Bytes | undefined>();
         expectTypeOf<Gio.ApplicationConstructorProps["version"]>().toEqualTypeOf<string | undefined>();
     });
@@ -211,6 +217,7 @@ describe("properties whose setter refuses null", () => {
 
     it("take no selected page of null, which libadwaita refuses while it has pages to select", () => {
         expectTypeOf<Adw.TabViewWritableProperties["selectedPage"]>().toEqualTypeOf<NativeInstance<Adw.TabPage>>();
+
         expectTypeOf<Adw.ViewStackPagesWritableProperties["selectedPage"]>().toEqualTypeOf<
             NativeInstance<Adw.ViewStackPage>
         >();
@@ -258,10 +265,10 @@ describe("properties whose setter refuses null", () => {
                 Reflect.construct(Gtk.TextView, [{ buffer: null }]);
             }).toThrow(TypeError);
         });
+
         const view = new Gtk.TextView();
         const buffer = view.buffer;
         view.buffer = null;
-
         expect(criticals).toEqual([]);
         expect(view.buffer).toBeInstanceOf(Gtk.TextBuffer);
         expect(view.buffer).not.toBe(buffer);
@@ -272,7 +279,6 @@ describe("properties whose setter refuses null", () => {
 
         const criticals = await collectCriticals(() => {
             const action = new Gio.SimpleAction({ name: "save", state: null });
-
             expect(action.getState()).toBeNull();
         });
 
@@ -323,6 +329,7 @@ describe("properties whose setter refuses null", () => {
             create: () => new Adw.Leaflet(),
             value: (leaflet) => {
                 const child = new Gtk.Label();
+
                 if (leaflet instanceof Adw.Leaflet) {
                     leaflet.append(new Gtk.Label());
                     leaflet.append(child);
@@ -348,6 +355,7 @@ describe("properties whose setter refuses null", () => {
             create: () => new Adw.MultiLayoutView(),
             value: (view) => {
                 const layout = Adw.Layout.new(new Gtk.Label());
+
                 if (view instanceof Adw.MultiLayoutView) {
                     view.addLayout(Adw.Layout.new(new Gtk.Label()));
                     view.addLayout(layout);
@@ -361,6 +369,7 @@ describe("properties whose setter refuses null", () => {
             create: () => new Adw.PreferencesDialog(),
             value: (dialog) => {
                 const page = new Adw.PreferencesPage();
+
                 if (dialog instanceof Adw.PreferencesDialog) {
                     dialog.add(new Adw.PreferencesPage());
                     dialog.add(page);
@@ -394,6 +403,7 @@ describe("properties whose setter refuses null", () => {
             create: () => new Adw.ViewStack(),
             value: (stack) => {
                 const child = new Gtk.Label();
+
                 if (stack instanceof Adw.ViewStack) {
                     stack.add(new Gtk.Label());
                     stack.add(child);
@@ -470,6 +480,7 @@ describe("properties whose setter refuses null", () => {
             create: () => new Gtk.Stack(),
             value: (stack) => {
                 const child = new Gtk.Label();
+
                 if (stack instanceof Gtk.Stack) {
                     stack.addChild(new Gtk.Label());
                     stack.addChild(child);
@@ -503,14 +514,15 @@ describe("properties whose getter returns null", () => {
     it("read as nullable where GIR marks the getter nullable", () => {
         const row = new Adw.ActionRow();
         const page = new Adw.PreferencesPage();
-
         expectTypeOf(row.iconName).toEqualTypeOf<string | null>();
         expectTypeOf(page.iconName).toEqualTypeOf<string | null>();
         expectTypeOf(GObject.getProperty(page, "iconName")).toEqualTypeOf<string | null>();
         expectTypeOf<Gtk.FontChooserWidget["font"]>().toEqualTypeOf<string | null>();
+
         expectTypeOf<Parameters<NonNullable<AdwActionRowProps["onNotifyIconName"]>>[0]>().toEqualTypeOf<
             string | null
         >();
+
         expect(row.iconName).toBeNull();
         expect(page.iconName).toBeNull();
         expect(new Gtk.FontChooserWidget().font).toBeNull();
@@ -518,7 +530,6 @@ describe("properties whose getter returns null", () => {
 
     it("read as strings where libadwaita's nullable getter never returns null", () => {
         const row = new Adw.ActionRow();
-
         expectTypeOf(row.subtitle).toEqualTypeOf<string>();
         expectTypeOf(row.getSubtitle()).toEqualTypeOf<string>();
         expectTypeOf<Adw.AlertDialog["heading"]>().toEqualTypeOf<string>();
@@ -574,9 +585,11 @@ describe("JSX props whose setter refuses null", () => {
 
     it("rejects a null previewText passed to a font chooser without types", async () => {
         const held: { chooser: Gtk.FontChooserWidget | null } = { chooser: null };
+
         const onRef = (chooser: Gtk.FontChooserWidget | null): void => {
             held.chooser ??= chooser;
         };
+
         const untyped: Record<string, unknown> = { previewText: null };
         const { rerender } = await render(<GtkFontChooserWidget ref={onRef} previewText="Sample" />);
 
@@ -595,22 +608,24 @@ describe("JSX props whose setter refuses null", () => {
 
         const filter = new Gtk.FileFilter();
         const held: { chooser: Gtk.FileChooserWidget | null } = { chooser: null };
+
         const onRef = (chooser: Gtk.FileChooserWidget | null): void => {
             held.chooser ??= chooser;
         };
+
         const { rerender } = await render(<GtkFileChooserWidget ref={onRef} filter={filter} />);
-
         const criticals = await collectCriticals(() => rerender(<GtkFileChooserWidget ref={onRef} filter={null} />));
-
         expect(criticals).toEqual([]);
         expect(held.chooser?.getFilter()).toBeNull();
     });
 
     it("keeps the selected page of an AdwTabView when the prop is removed", async () => {
         const held: { view: Adw.TabView | null } = { view: null };
+
         const onRef = (view: Adw.TabView | null): void => {
             held.view ??= view;
         };
+
         const element = (selectedPage?: Adw.TabPage) => (
             <AdwTabView ref={onRef} selectedPage={selectedPage}>
                 <AdwTabPage title="General">
@@ -621,12 +636,11 @@ describe("JSX props whose setter refuses null", () => {
                 </AdwTabPage>
             </AdwTabView>
         );
+
         const { rerender } = await render(element());
         const page = held.view?.getNthPage(1);
         await rerender(element(page));
-
         const criticals = await collectCriticals(() => rerender(element()));
-
         expect(criticals).toEqual([]);
         expect(held.view?.selectedPage).toBe(page);
     });
@@ -650,17 +664,17 @@ describe("JSX props whose setter refuses null", () => {
 
     it.each(SLOT_REMOVALS)("removes the element in the $name slot", async ({ element, slot }) => {
         const { rerender } = await render(element(slot()));
-
         const criticals = await collectCriticals(() => rerender(element(undefined)));
-
         expect(criticals).toEqual([]);
     });
 
     it("rejects a null iconName passed to a button without types", async () => {
         const held: { button: Gtk.Button | null } = { button: null };
+
         const onRef = (button: Gtk.Button | null): void => {
             held.button ??= button;
         };
+
         const untyped: Record<string, unknown> = { iconName: null };
         const { rerender } = await render(<GtkButton ref={onRef} iconName="edit-copy-symbolic" />);
 
@@ -770,16 +784,17 @@ describe("JSX props whose setter refuses null", () => {
         const { element, prop, value, removed, isRooted } = removal;
         const read = removal.read ?? ((held: unknown) => held);
         const held: { object: GObject.Object | null } = { object: null };
+
         const onRef = (object: GObject.Object | null): void => {
             held.object ??= object;
         };
+
         const { rerender } = await render(
             element(onRef, { [prop]: value() }),
             isRooted === true ? { container: rootElement } : {},
         );
 
         const criticals = await collectCriticals(() => rerender(element(onRef, {})));
-
         expect(criticals).toEqual([]);
         expect(read(held.object === null ? undefined : Reflect.get(held.object, prop))).toEqual(removed);
     });

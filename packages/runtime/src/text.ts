@@ -4,7 +4,6 @@ import { textBuffer } from "./native.js";
 
 const REPLACEMENT_CHARACTER = "\u{FFFD}";
 const EXCERPT_LENGTH = 20;
-
 const log: Logger = createLogger("runtime");
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -19,6 +18,7 @@ let hasWarnedOfInvalidText = false;
 const withTextScope = <T>(run: () => T): T => {
     const mark = end.getUint32(0, true);
     openScopes += 1;
+
     try {
         return run();
     } finally {
@@ -31,10 +31,13 @@ const encodeText = (value: string): Uint8Array => {
     if (openScopes === 0) {
         return encoder.encode(value);
     }
+
     const offset = end.getUint32(0, true);
+
     if (value.length <= textBuffer.length - offset) {
         const target = offset === textStart ? textSpace : textBuffer.subarray(offset);
         const { read, written } = encoder.encodeInto(value, target);
+
         if (read === value.length) {
             end.setUint32(0, offset + written, true);
 

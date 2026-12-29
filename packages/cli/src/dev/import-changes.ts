@@ -54,6 +54,7 @@ const needsRestartForImports = async (
         isInUse: (module: EnvironmentModuleNode) => boolean,
     ): Promise<boolean> => {
         const requests = [...sources].map((source) => ({ source, importer: path }));
+
         const reached = await reachedModules(environment, requests, imports, (id) => {
             const module = environment.moduleGraph.getModuleById(id);
 

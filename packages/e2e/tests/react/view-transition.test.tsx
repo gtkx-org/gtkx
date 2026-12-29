@@ -9,6 +9,7 @@ const press = (name: string): Promise<void> => userEvent.click(screen.getByRole(
 
 const Card = (): ReactNode => {
     const [isDone, setIsDone] = useState(false);
+
     const card = (
         <ViewTransition name="card">
             <GtkLabel label="Ship it" />
@@ -77,23 +78,20 @@ const Results = (): ReactNode => {
 describe("ViewTransition", () => {
     it("moves an element to another parent in a transition", async () => {
         await render(<Card />);
-
         await press("Move");
-
         expect((await screen.findByText("Ship it")).getParent()?.getName()).toBe("done");
     });
 
     it("reorders elements in a transition", async () => {
         await render(<Cards />);
-
         await press("Reverse");
-
         const labels = screen.getAllByText(/Design|Build|Ship/, { as: Gtk.Label });
         expect(labels.map((label) => label.getLabel())).toEqual(["Ship", "Build", "Design"]);
     });
 
     it("reveals content that suspended", async () => {
         const { promise, resolve } = Promise.withResolvers<string>();
+
         await render(
             <ViewTransition>
                 <Suspense fallback={<GtkLabel label="Loading" />}>
@@ -103,15 +101,12 @@ describe("ViewTransition", () => {
         );
 
         resolve("Loaded");
-
         expect(await screen.findByText("Loaded")).toBeVisible();
     });
 
     it("shows a deferred value", async () => {
         await render(<Results />);
-
         await press("Filter");
-
         expect(await screen.findByText("Results for b")).toBeVisible();
     });
 

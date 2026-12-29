@@ -26,9 +26,9 @@ describe("selection of a moved list box row", () => {
         const { rerender } = await renderChildren(["A", "B", "C"], (names) => (
             <GtkListBox ref={list}>{labels(names)}</GtkListBox>
         ));
+
         list.current?.selectRow(list.current.getRowAtIndex(1));
         await rerender(next);
-
         expect(selectedLabel()).toBe("B");
     });
 
@@ -38,9 +38,9 @@ describe("selection of a moved list box row", () => {
                 {labels(names)}
             </GtkListBox>
         );
+
         const { rerender } = await render(<Names names={["A", "B", "C"]} />);
         await rerender(<Names names={["A", "C", "B"]} />);
-
         expect(selectedLabel()).toBe("B");
     });
 
@@ -50,10 +50,10 @@ describe("selection of a moved list box row", () => {
                 {labels(names)}
             </GtkListBox>
         ));
+
         list.current?.selectRow(list.current.getRowAtIndex(0));
         list.current?.selectRow(list.current.getRowAtIndex(1));
         await rerender(["C", "B", "A"]);
-
         expect(list.current?.getSelectedRows().map(getLabel)).toEqual(["B", "A"]);
         expect(selectedLabel()).toBe("B");
     });
@@ -62,9 +62,9 @@ describe("selection of a moved list box row", () => {
         const { rerender } = await renderChildren(["A", "B", "C"], (names) => (
             <GtkListBox ref={list}>{labels(names)}</GtkListBox>
         ));
+
         list.current?.selectRow(list.current.getRowAtIndex(0));
         await rerender(["A", "C", "B"]);
-
         expect(list.current?.getSelectedRows().map(getLabel)).toEqual(["A"]);
     });
 });
@@ -85,12 +85,12 @@ describe("selection of a moved flow box child", () => {
                 </GtkFlowBox>
             </GtkBox>
         ));
+
         const box = flow.current as Gtk.FlowBox;
         box.selectChild(box.getChildAtIndex(1) as Gtk.FlowBoxChild);
         await rerender(["A", "C", "B"]);
         button.current?.grabFocus();
         box.childFocus(Gtk.DirectionType.TAB_FORWARD);
-
         expect(box.getRoot()?.getFocus()).toBe(box.getChildAtIndex(2));
         expect(box.getSelectedChildren().map(getLabel)).toEqual(["B"]);
     });
@@ -101,11 +101,11 @@ describe("selection of a moved flow box child", () => {
                 {labels(names)}
             </GtkFlowBox>
         ));
+
         const box = flow.current as Gtk.FlowBox;
         box.selectChild(box.getChildAtIndex(0) as Gtk.FlowBoxChild);
         box.selectChild(box.getChildAtIndex(1) as Gtk.FlowBoxChild);
         await rerender(["C", "B", "A"]);
-
         expect(box.getSelectedChildren().map(getLabel).toSorted()).toEqual(["A", "B"]);
     });
 });
@@ -123,9 +123,9 @@ describe("selection of a moved sidebar item", () => {
                 </AdwSidebarSection>
             </AdwSidebar>
         ));
+
         sidebar.current?.setSelected(1);
         await rerender(["A", "C", "B"]);
-
         expect(sidebar.current?.getSelectedItem()?.getTitle()).toBe("B");
     });
 
@@ -139,14 +139,15 @@ describe("selection of a moved sidebar item", () => {
                 ))}
             </AdwSidebar>
         ));
+
         sidebar.current?.setSelected(1);
         await rerender(["A", "C", "B"]);
-
         expect(sidebar.current?.getSelectedItem()?.getTitle()).toBe("B");
     });
 
     it("reports the index the selected item moves to once", async () => {
         const reported: number[] = [];
+
         const { rerender } = await renderChildren(["A", "B", "C"], (titles) => (
             <AdwSidebar
                 ref={sidebar}
@@ -161,10 +162,10 @@ describe("selection of a moved sidebar item", () => {
                 </AdwSidebarSection>
             </AdwSidebar>
         ));
+
         sidebar.current?.setSelected(1);
         reported.length = 0;
         await rerender(["A", "C", "B"]);
-
         expect(reported).toEqual([2]);
     });
 });

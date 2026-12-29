@@ -37,7 +37,6 @@ test("refuses a subclass of a class that requires a virtual function JavaScript 
     }
 
     class CountingAddress extends withSignals(Gio.SocketAddress, { counted: {} }) {}
-
     // @ts-expect-error JavaScript cannot implement get_vtable
     expect(() => registerClass(Skeleton, { typeName: "GtkxRequiredSkeleton" })).toThrow(TypeError);
     // @ts-expect-error JavaScript can implement neither serialize nor deserialize
@@ -54,20 +53,20 @@ test("refuses a subclass of a class that requires a virtual function JavaScript 
 
 test("refuses a subclass of a class that inherits the required virtual function without implementing it", () => {
     class FileStream extends Gio.FileInputStream {}
-
     expect(() => registerClass(FileStream, { typeName: "GtkxRequiredFileStream" })).toThrow(TypeError);
 });
 
 test("registers a subclass of a class that implements what its library requires", async () => {
     const Address = registerClass(class Address extends Gio.InetSocketAddress {}, { typeName: "GtkxFilledAddress" });
+
     const Message = registerClass(class Message extends Gio.UnixCredentialsMessage {}, {
         typeName: "GtkxFilledMessage",
     });
+
     const Stream = registerClass(class Stream extends Gio.FilterInputStream {}, { typeName: "GtkxFilledStream" });
     const Nested = registerClass(class Nested extends Stream {}, { typeName: "GtkxFilledNestedStream" });
     const baseStream = Gio.MemoryInputStream.newFromBytes(new GLib.Bytes([1, 2, 3]));
     const address = new Address({ address: Gio.InetAddress.newLoopback(Gio.SocketFamily.IPV4), port: 80 });
-
     expect(address.getNativeSize()).toBeGreaterThan(0);
     expect(new Message().getSize()).toBeGreaterThan(0);
     expect(await bytes(new Nested({ baseStream }))).toEqual([1, 2, 3]);

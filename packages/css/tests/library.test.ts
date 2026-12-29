@@ -12,7 +12,6 @@ describe("library styles", () => {
         const libraryClass = library.css({ minWidth: "10px" });
         library.injectGlobal("window label.gtkx-library-specific { min-width: 10px; }");
         const appClass = css({ minWidth: "205px" });
-
         expect(await probeMinWidth([libraryClass, "gtkx-library-earlier"])).toBe(203);
         expect(await probeMinWidth(["gtkx-library-specific", appClass])).toBe(205);
     });
@@ -36,7 +35,6 @@ describe("library styles", () => {
         const first = library.css({ color: "rgb(255, 0, 0)", minWidth: "209px" });
         const second = library.css({ color: "rgb(0, 0, 255)" });
         const merged = library.cx(first, second);
-
         expect(merged).toHaveLength(1);
         const style = await probeStyle({ classNames: merged });
         expect(style.color).toEqual(BLUE);
@@ -46,7 +44,6 @@ describe("library styles", () => {
     it("include the declarations of a class interpolated from the application, and the reverse", async () => {
         const libraryClass = library.css({ minWidth: "211px" });
         const appClass = css({ minWidth: "213px" });
-
         expect(await probeMinWidth([css`${libraryClass}`])).toBe(211);
         expect(await probeMinWidth([library.css`${appClass}`])).toBe(213);
     });
@@ -55,7 +52,6 @@ describe("library styles", () => {
         injectGlobal(".gtkx-library-shared { min-width: 215px; }");
         const libraryClass = library.css({ minWidth: "217px" });
         const appClass = css({ minWidth: "217px" });
-
         expect(libraryClass).not.toBe(appClass);
         expect(await probeMinWidth([libraryClass, "gtkx-library-shared"])).toBe(215);
         expect(await probeMinWidth([appClass, "gtkx-library-shared"])).toBe(217);

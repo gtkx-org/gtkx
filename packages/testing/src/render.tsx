@@ -304,10 +304,8 @@ const render = async <Q extends QueryMap = Record<never, never>>(
     const baseElement: Container = options?.baseElement ?? TOPLEVELS;
     const Wrapper = options?.wrapper;
     const resolved = resolveContainer(options?.container);
-
     const errors: RenderErrorState = { lastError: null };
     const root = createRoot(resolved.containerInfo, renderErrorHandlers(errors, options));
-
     const active: ActiveRender = { root, window: resolved.window, errors, application: null };
     activeRenders.add(active);
     addToCleanupQueue(endActiveDrags);
@@ -317,11 +315,11 @@ const render = async <Q extends QueryMap = Record<never, never>>(
     addToCleanupQueue(resetClipboard);
     addToCleanupQueue(resetUserEventState);
     addToCleanupQueue(dismissNotifications);
-
     const isReactStrictMode = options?.isReactStrictMode ?? getConfig().isReactStrictMode;
 
     const wrap = (node: ReactNode): ReactNode => {
         const wrapped = Wrapper ? <Wrapper>{node}</Wrapper> : node;
+
         const hosted =
             resolved.window === null ? (
                 wrapped
@@ -374,6 +372,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
             await flushRender(active, () => {
                 root.render(wrap(newElement));
             });
+
             await settleRender(resolved, options?.container, "rerender");
         },
         debug: (element: Container | Container[] = baseElement, debugOptions?: PrettyWidgetOptions) => {

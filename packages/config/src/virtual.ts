@@ -14,10 +14,12 @@ const appElements = (config: ResolvedConfig): Record<string, object> => {
 
     for (const [type, constructOnly] of Object.entries(config.constructOnlyProps)) {
         const builtin = BUILTIN_ELEMENTS[type]?.props;
+
         const props =
             builtin === undefined
                 ? { constructOnly }
                 : { ...builtin, constructOnly: [...(builtin.constructOnly ?? []), ...constructOnly] };
+
         elements[type] = { ...elements[type], props };
     }
 

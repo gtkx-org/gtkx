@@ -42,6 +42,8 @@ import {
     GtkToggleButton,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
+import { createElementComponent, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import {
     cleanup,
     findAllByDisplayValue,
@@ -82,27 +84,21 @@ import {
     userEvent,
     within,
 } from "@gtkx/testing";
-import { createElementComponent, rootElement } from "@gtkx/react";
-import { registerClass } from "@gtkx/runtime";
 import { useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithTargetIn, TARGET_PLACES, VBox } from "./widget-fixtures.js";
-
-class RatingBase extends Gtk.Widget implements Gtk.AccessibleRangeImpl {
-    vfuncSetCurrentValue(): boolean {
-        return false;
-    }
-}
-
-const Rating = registerClass(RatingBase, { typeName: "TestingRating", implements: [Gtk.AccessibleRange] });
-const RatingElement = createElementComponent<GtkWidgetProps>("TestingRating", Rating);
 
 type LabelledRefs = {
     first: Gtk.Entry | null;
     second: Gtk.Entry | null;
     labelled: Gtk.Entry | null;
     label: Gtk.Label | null;
+};
+
+type LabelledByProps = {
+    labelled: (targets: Gtk.Widget[] | undefined) => ReactNode;
+    labeller: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
 };
 
 const SignIn = (): ReactNode => {
@@ -127,11 +123,6 @@ const SignIn = (): ReactNode => {
             </VBox>
         </AdwWindow>
     );
-};
-
-type LabelledByProps = {
-    labelled: (targets: Gtk.Widget[] | undefined) => ReactNode;
-    labeller: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
 };
 
 const LabelledBy = ({ labelled, labeller }: LabelledByProps): ReactNode => {
@@ -230,6 +221,7 @@ const renderOpenMenuButton = async () => {
             }
         />,
     );
+
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON));
     await screen.findByText("Inside");
 };
@@ -321,6 +313,15 @@ const renderTwoButtons = () =>
             <GtkButton label="Same" />
         </VBox>,
     );
+
+class RatingBase extends Gtk.Widget implements Gtk.AccessibleRangeImpl {
+    vfuncSetCurrentValue(): boolean {
+        return false;
+    }
+}
+
+const Rating = registerClass(RatingBase, { typeName: "TestingRating", implements: [Gtk.AccessibleRange] });
+const RatingElement = createElementComponent<GtkWidgetProps>("TestingRating", Rating);
 
 describe("ByRole", () => {
     it("matches a role, and narrows it by name, level, description and busy state", async () => {
@@ -418,12 +419,14 @@ describe("ByRole", () => {
             accessibleValueNow: 4,
             accessibleValueText: "4 stars",
         };
+
         const { container } = await render(
             <VBox>
                 <GtkBox {...rating} name="box" />
                 <RatingElement {...rating} name="range" />
             </VBox>,
         );
+
         const range = getByName(container, "range");
 
         for (const value of [{ now: 4 }, { min: 0 }, { max: 5 }]) {
@@ -483,11 +486,14 @@ describe("ByRole", () => {
                 ))}
             </VBox>
         );
+
         const countVisitsToFindLast = (count: number): number => {
             const visits = vi.spyOn(Gtk.Widget.prototype, "getFirstChild");
+
             expect(
                 screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}` }),
             ).toBeDefined();
+
             const total = visits.mock.calls.length;
             visits.mockRestore();
 
@@ -497,13 +503,11 @@ describe("ByRole", () => {
         const { rerender } = await render(<SpinRows count={10} />);
         const fewRowsVisits = countVisitsToFindLast(10);
         await rerender(<SpinRows count={40} />);
-
         expect(countVisitsToFindLast(40) / fewRowsVisits).toBeLessThan(8);
     });
 
     it.each(TARGET_PLACES)("names a widget from a label it is labelled by in %s", async (place) => {
         await renderWithTargetIn(place, "Search terms", (targets) => <GtkEntry accessibleLabelledBy={targets} />);
-
         expect(await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Search terms" })).toBeDefined();
     });
 
@@ -586,7 +590,6 @@ describe("ByRole on dialogs", () => {
 describe.skipIf(future.v3UseGlitter)("accessible names on the system's GTK", () => {
     it("names a drop-down after its item, whatever its accessibleLabel", async () => {
         await renderDropDowns();
-
         expect(screen.getByName("labelled")).toHaveAccessibleName("Red");
         expect(screen.getByName("unlabelled")).toHaveAccessibleName("Small");
         expect(screen.getByName("related")).toHaveAccessibleName("Shape");
@@ -594,7 +597,6 @@ describe.skipIf(future.v3UseGlitter)("accessible names on the system's GTK", () 
 
     it("names a menu button from the content of its open popover", async () => {
         await renderOpenMenuButton();
-
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Inside" })).toBeInstanceOf(Gtk.MenuButton);
     });
 });
@@ -602,7 +604,6 @@ describe.skipIf(future.v3UseGlitter)("accessible names on the system's GTK", () 
 describe.runIf(future.v3UseGlitter)("accessible names on Glitter", () => {
     it("names a drop-down by its accessibleLabel, unless the app relates a label to it", async () => {
         await renderDropDowns();
-
         expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Color" })).toBe(screen.getByName("labelled"));
         expect(screen.queryByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Red" })).toBeNull();
         expect(screen.getByName("empty")).toHaveAccessibleName("Fruit");
@@ -612,13 +613,11 @@ describe.runIf(future.v3UseGlitter)("accessible names on Glitter", () => {
 
     it("names a widget by its accessibleLabel when the label it is labelled by is empty", async () => {
         await renderEmptyLabeller();
-
         expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toHaveAccessibleName("Search");
     });
 
     it("leaves the content of an open popover out of the name of its menu button", async () => {
         await renderOpenMenuButton();
-
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Main menu" })).toBeInstanceOf(Gtk.MenuButton);
         expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Inside" })).toBeNull();
     });
@@ -627,7 +626,6 @@ describe.runIf(future.v3UseGlitter)("accessible names on Glitter", () => {
 describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenNames", () => {
     it("names widgets from a font, a label property, a title and an outer row that screen readers never speak", async () => {
         await renderUnspokenNames();
-
         const font = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a font" });
         expect(within(font).getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName(/^Sans .*12$/);
         expect(screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Page" })).toBeInstanceOf(Adw.PreferencesPage);
@@ -636,20 +634,17 @@ describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenN
 
     it("names a drop-down without an item by its accessibleLabel", async () => {
         await renderDropDowns();
-
         expect(screen.getByName("empty")).toHaveAccessibleName("Fruit");
     });
 
     it("names check and radio menu items from their presentation labels", async () => {
         await renderMenuItemBoxes();
-
         expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_CHECKBOX)).toHaveAccessibleName("Words");
         expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_RADIO)).toHaveAccessibleName("By Name");
     });
 
     it("leaves unnamed the buttons inside menu, color dialog and scale buttons", async () => {
         await renderNestedButtons();
-
         const menu = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" });
         const mainMenu = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Main menu" });
         const color = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a color" });
@@ -662,7 +657,6 @@ describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenN
 
     it("leaves unnamed the widgets labelled by an entry's text, a scale's value or an image's tooltip", async () => {
         await renderUnnamedLabellers();
-
         expect(screen.getByName("by-entry")).not.toHaveAccessibleName();
         expect(screen.getByName("by-scale")).not.toHaveAccessibleName();
         expect(screen.getByName("by-box")).not.toHaveAccessibleName();
@@ -671,7 +665,6 @@ describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenN
 
     it("names a button or an expander from the labels inside it alone", async () => {
         await renderContentNamedButtons();
-
         expect(screen.getByName("image-and-label")).toHaveAccessibleName("Go");
         expect(screen.getByName("image")).not.toHaveAccessibleName();
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded" })).toBeInstanceOf(Gtk.Expander);
@@ -681,10 +674,10 @@ describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenN
 describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenNames", () => {
     it("leaves a font button's font, a page title and an outer row naming nothing", async () => {
         await renderUnspokenNames();
-
         const font = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a font" });
         expect(within(font).getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName("Pick a font");
         expect(screen.queryByRole(Gtk.AccessibleRole.GROUP, { name: "Page" })).toBeNull();
+
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Advanced" })).not.toBeInstanceOf(
             Adw.ExpanderRow,
         );
@@ -717,7 +710,6 @@ describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenName
 
     it.skipIf(future.v3UseGlitter)("leaves a drop-down without an item unnamed by its accessibleLabel", async () => {
         await renderDropDowns();
-
         expect(screen.getByName("empty")).not.toHaveAccessibleName();
     });
 
@@ -731,14 +723,12 @@ describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenName
 
     it("leaves check and radio menu items unnamed by their presentation labels", async () => {
         await renderMenuItemBoxes();
-
         expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_CHECKBOX)).not.toHaveAccessibleName();
         expect(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM_RADIO)).not.toHaveAccessibleName();
     });
 
     it("names the buttons inside menu, color dialog and scale buttons as the outer widget", async () => {
         await renderNestedButtons();
-
         expect(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Menu" })).toBeInstanceOf(Gtk.ToggleButton);
         expect(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, { name: "Main menu" })).toBeDefined();
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Pick a color" })).toBeInstanceOf(Gtk.Button);
@@ -747,7 +737,6 @@ describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenName
 
     it("names widgets from an entry's text, a scale's value or an image's tooltip labelling them", async () => {
         await renderUnnamedLabellers();
-
         expect(screen.getByName("by-entry")).toHaveAccessibleName("Typed");
         expect(screen.getByName("by-scale")).toHaveAccessibleName("40");
         expect(screen.getByName("by-box")).toHaveAccessibleName("Box image tip");
@@ -756,14 +745,15 @@ describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenName
 
     it("names a button or an expander from all of its content", async () => {
         const { container } = await renderContentNamedButtons();
-
         expect(screen.getByName("image-and-label")).toHaveAccessibleName("Image tip Go");
         expect(screen.getByName("image")).toHaveAccessibleName("Trash");
         const expander = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded Content" });
         expect(expander).toBeInstanceOf(Gtk.Expander);
+
         expect(getSuggestedQuery(expander)?.toString()).toBe(
             'getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded Content" })',
         );
+
         expect(prettyRoles(container)).toContain('Name "Expanded Content"');
     });
 });
@@ -1029,10 +1019,12 @@ describe("within", () => {
         const inner = await within(outer).findByName("inner-frame");
         const bound = within(inner);
         expect(await bound.findAllByText("Submit")).toHaveLength(2);
+
         expect(bound.getAllByRole(Gtk.AccessibleRole.BUTTON).map((button) => button.getName())).toEqual([
             "submit-first",
             "submit-second",
         ]);
+
         expect(bound.queryAllByName(/^submit-/)).toHaveLength(2);
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Outside" })).toBe(screen.getByName("outside"));
         expect(bound.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Outside" })).toBeNull();

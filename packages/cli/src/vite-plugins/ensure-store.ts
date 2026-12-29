@@ -24,12 +24,14 @@ const gtkxEnsureStore = (
 
         async config(config: UserConfig) {
             const root = viteProjectRoot(config);
+
             await ensureGenerated(root, {
                 ...options,
                 shouldAnnounce: true,
                 shouldUpdateCatalogs: false,
                 mode: TEST_MODE,
             });
+
             state.configKey = configKeyFor(await loadConfig.load(root));
         },
 

@@ -1,31 +1,34 @@
 import { type AnyClass, getParentClass, toCamelIdentifier } from "@gtkx/utils";
+import type { ExternalObject, Handle } from "./native.js";
 import { bind } from "./bind.js";
 import { objectT, voidT } from "./descriptors.js";
 import { createLayer, insertLayer } from "./mixin.js";
-import type { ExternalObject, Handle } from "./native.js";
 import { getParamOwnerType, isParamConstructed, isParamConstructOnly } from "./param-spec.js";
 import { getDeclaredPropertyName, propertyCheckFor } from "./properties.js";
 import { classLabel, getClassType, getExactWrapperClass, getHandle, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT, typeFromName, typeIsA, typeName } from "./type.js";
 import { VFUNC_METHOD_PATTERN } from "./vfunc.js";
 
+type Initializable = { readonly [requiresInitialization]: bigint };
+
 const GOBJECT = "libgobject-2.0.so.0";
 const gObjectRef = bind(GOBJECT, "g_object_ref", [objectT("borrowed")], voidT);
 const gObjectUnref = bind(GOBJECT, "g_object_unref", [objectT("borrowed")], voidT);
 const INITIALIZATION_INTERFACES = ["GAsyncInitable", "GInitable"];
 const UNGUARDED_METHODS: Set<string> = new Set(["constructor", "init", "initAsync", "initFinish", "newFinish"]);
-
 const BINDING_SYNC_CREATE = 2;
-
 const UNREADABLE_GIVEN_PROPERTIES: Set<string> = new Set(["VtePty.fd"]);
-
 const requiresInitialization: unique symbol = Symbol("gtkx.requiresInitialization");
-
-type Initializable = { readonly [requiresInitialization]: bigint };
-
 const uninitialized: WeakMap<object, ReadonlySet<string>> = new WeakMap();
 const initializing: WeakSet<object> = new WeakSet();
 const kept: WeakSet<object> = new WeakSet();
+
+const PROPERTY_READERS: Record<string, (args: unknown[]) => unknown[]> = {
+    getProperty: ([name]) => [name],
+    getv: ([names]) => (Array.isArray(names) ? (names as unknown[]) : []),
+    bindProperty: boundSourceProperties,
+    bindPropertyFull: boundSourceProperties,
+};
 
 function uninitializedRefusal(instance: object, use: string): Error {
     return new Error(
@@ -62,13 +65,6 @@ function assertInitializedForRead(instance: object, name: string): void {
         assertLibraryPropertyReadable(instance, name);
     }
 }
-
-const PROPERTY_READERS: Record<string, (args: unknown[]) => unknown[]> = {
-    getProperty: ([name]) => [name],
-    getv: ([names]) => (Array.isArray(names) ? (names as unknown[]) : []),
-    bindProperty: boundSourceProperties,
-    bindPropertyFull: boundSourceProperties,
-};
 
 function boundSourceProperties([name, , , flags]: unknown[]): unknown[] {
     return (Number(flags) & BINDING_SYNC_CREATE) === 0 ? [] : [name];
@@ -161,7 +157,6 @@ function guardLibraryMembers(klass: AnyClass, libraryType: bigint): void {
 
     const parent = getParentClass(klass) as AnyClass;
     const guards = guardedMembers(parent, getExactWrapperClass(libraryType));
-
     insertLayer(klass, createLayer(parent, { ...guards, [requiresInitialization]: { value: libraryType } }));
 }
 

@@ -18,7 +18,6 @@ import { resolveIncludedLibraries } from "./gir-includes.ts";
 import { GIR_DIRECTORY, resolveGirDirs } from "./gir-path.ts";
 
 type GlitterConfig = Pick<Config, "future" | "glitter">;
-
 type PlatformFinder = (name: string, version: string) => Promise<string>;
 
 const GLITTER_LOADER_FILENAME = "glitter.node";

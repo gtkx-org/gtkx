@@ -38,6 +38,7 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
         },
         async run({ args, rawArgs }) {
             reapStaleHeadlessDisplaysAtStartup();
+
             if (args.size !== undefined && !args.headless) {
                 throw new Error("--size requires --headless");
             }
@@ -52,11 +53,13 @@ const createDevCommand = (options: { signal?: AbortSignal; applicationArgs?: str
                 name: "dev",
                 forwardsApplicationArgs: true,
             });
+
             const watch: DevWatch | undefined = await resolveConfigWatch(
                 cwd,
                 { mode: DEV_MODE, configFile },
                 configDependencies,
             );
+
             const execArgv = await resolveGlitterArgs(config, cwd);
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;

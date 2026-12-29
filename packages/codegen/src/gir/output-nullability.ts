@@ -1,6 +1,6 @@
+import type { Library } from "./library.js";
 import { isScalarRef, primitiveCategoryFor, underlyingType } from "../analysis/type-shape.js";
 import { getParameterizedCallables } from "./caller-allocated-parameters.js";
-import type { Library } from "./library.js";
 import { getCallables, type GirNamespace } from "./namespace.js";
 import { type GirCallable, isOutParameter } from "./parameter.js";
 

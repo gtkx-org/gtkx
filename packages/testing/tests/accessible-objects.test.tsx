@@ -24,6 +24,26 @@ import { describe, expect, it, vi } from "vitest";
 
 const asAccessible = (object: GObject.Object): Gtk.Accessible => object as Gtk.Accessible;
 
+const renderChart = async (
+    labels: string[],
+    controllers?: GtkDrawingAreaProps["controllers"],
+): Promise<Gtk.Accessible[]> => {
+    await render(
+        <ChartElement
+            accessibleRole={Gtk.AccessibleRole.LIST}
+            accessibleLabel="Visits"
+            contentWidth={100}
+            contentHeight={100}
+            controllers={controllers}
+        />,
+    );
+
+    return screen.getByRole(Gtk.AccessibleRole.LIST, { name: "Visits", as: Chart }).plot(labels);
+};
+
+const getPoint = (name: string): InstanceType<typeof Point> =>
+    screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name, as: Point });
+
 class PointBase extends GObject.Object implements Gtk.AccessibleImpl {
     owner: Gtk.Widget | null = null;
     parent: Gtk.Accessible | null = null;
@@ -104,29 +124,12 @@ class ChartBase extends Gtk.DrawingArea {
 const Chart = registerClass(ChartBase, { typeName: "TestingChart" });
 const ChartElement = createElementComponent<GtkDrawingAreaProps<InstanceType<typeof Chart>>>("TestingChart", Chart);
 
-const renderChart = async (
-    labels: string[],
-    controllers?: GtkDrawingAreaProps["controllers"],
-): Promise<Gtk.Accessible[]> => {
-    await render(
-        <ChartElement
-            accessibleRole={Gtk.AccessibleRole.LIST}
-            accessibleLabel="Visits"
-            contentWidth={100}
-            contentHeight={100}
-            controllers={controllers}
-        />,
-    );
-
-    return screen.getByRole(Gtk.AccessibleRole.LIST, { name: "Visits", as: Chart }).plot(labels);
-};
-
 describe("accessible objects that are not widgets", () => {
     it("are found by role and name when the as option admits them", async () => {
         const [monday, tuesday] = await renderChart(["Mon: 120", "Tue: 80"]);
-
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Mon: 120", as: Gtk.Accessible })).toBe(monday);
         expect(screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM, { as: Point })).toEqual([monday, tuesday]);
+
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Tue: 80", as: Point, suggest: true })).toBe(
             tuesday,
         );
@@ -134,7 +137,6 @@ describe("accessible objects that are not widgets", () => {
 
     it("stay out of queries for widgets", async () => {
         await renderChart(["Mon: 120"]);
-
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM)).toBeNull();
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { as: Gtk.Widget })).toBeNull();
     });
@@ -142,7 +144,6 @@ describe("accessible objects that are not widgets", () => {
     it("are left out while hidden unless the query includes hidden ones", async () => {
         const [monday] = await renderChart(["Mon: 120"]);
         monday?.updateState([Gtk.AccessibleState.HIDDEN], [true]);
-
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { as: Gtk.Accessible })).toBeNull();
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { as: Gtk.Accessible, hidden: true })).toBe(monday);
     });
@@ -158,11 +159,10 @@ describe("accessible objects that are not widgets", () => {
                 </GtkStackPage>
             </GtkStack>
         );
+
         const { rerender } = await render(<Pages shown="first" />);
         const first = screen.getByRole(Gtk.AccessibleRole.TAB_PANEL, { name: "First", as: Gtk.StackPage });
-
         expect(first.getChild()).toBe(screen.getByText("First content"));
-
         await rerender(<Pages shown="second" />);
 
         expect(
@@ -172,16 +172,13 @@ describe("accessible objects that are not widgets", () => {
 
     it("are reported as an element error when a query expects one of several", async () => {
         await renderChart(["Mon: 120", "Tue: 80"]);
-
         const query = () => screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { as: Gtk.Accessible });
-
         expect(query).toThrow();
         expect(query).not.toThrow(TypeError);
     });
 
     it("pass accessibility matchers", async () => {
         const [monday] = await renderChart(["Mon: 120"]);
-
         expect(monday).toHaveRole(Gtk.AccessibleRole.LIST_ITEM);
         expect(monday).toHaveAccessibleName("Mon: 120");
         expect(monday).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Mon: 120");
@@ -197,18 +194,16 @@ describe("accessible objects that are not widgets", () => {
     });
 });
 
-const getPoint = (name: string): InstanceType<typeof Point> =>
-    screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name, as: Point });
-
 describe("pointer helpers on accessible objects that are not widgets", () => {
     it("click the middle of the object's bounds, or a point counted from their corner", async () => {
         const presses: [number, number, number][] = [];
+
         await renderChart(
             ["Mon: 120", "Tue: 80"],
             <GtkGestureClick onPressed={(nPress, x, y) => presses.push([nPress, x, y])} />,
         );
-        const tuesday = getPoint("Tue: 80");
 
+        const tuesday = getPoint("Tue: 80");
         await userEvent.click(tuesday);
         await userEvent.dblClick(tuesday, { x: 1, y: 2 });
         await userEvent.pointer(tuesday, "[MouseLeft]", { y: 5 });
@@ -223,6 +218,7 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
 
     it("hover, scroll, zoom and hold the pointer at the middle of the object's bounds", async () => {
         const events: [string, ...number[]][] = [];
+
         await renderChart(
             ["Mon: 120", "Tue: 80"],
             <>
@@ -243,8 +239,8 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
                 <GtkGestureLongPress onPressed={(x, y) => events.push(["press", x, y])} />
             </>,
         );
-        const tuesday = getPoint("Tue: 80");
 
+        const tuesday = getPoint("Tue: 80");
         await userEvent.hover(tuesday);
         await userEvent.scroll(tuesday, { y: 1 });
         await userEvent.zoom(tuesday, 2);
@@ -262,7 +258,6 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
         const starts: [number, number][] = [];
         await renderChart(["Mon: 120", "Tue: 80"], <GtkGestureDrag onDragBegin={(x, y) => starts.push([x, y])} />);
         const tuesday = getPoint("Tue: 80");
-
         await userEvent.drag(tuesday, 20, 0);
         await userEvent.drag(tuesday, 20, 0, { startX: 0, startY: 0 });
 
@@ -274,6 +269,7 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
 
     it("drop content at the middle of the object's bounds", async () => {
         const drops: [unknown, number, number][] = [];
+
         await renderChart(
             ["Mon: 120", "Tue: 80"],
             <GtkDropTarget
@@ -288,7 +284,6 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
         );
 
         await userEvent.drop(getPoint("Tue: 80"), "note");
-
         expect(drops).toEqual([["note", expect.closeTo(50, 1), expect.closeTo(20, 1)]]);
     });
 
@@ -302,14 +297,13 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
         inner.bounds = { x: 5, y: 5, width: 4, height: 6 };
         asAccessible(inner).updateProperty([Gtk.AccessibleProperty.LABEL], ["Mon: 120"]);
         series.child = asAccessible(inner);
-
         await userEvent.click(getPoint("Mon: 120"));
-
         expect(presses).toEqual([[17, 18]]);
     });
 
     it("click the page of a stack at the middle of its child", async () => {
         const onPressed = vi.fn();
+
         await render(
             <GtkStack>
                 <GtkStackPage name="first" title="First">
@@ -319,7 +313,6 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
         );
 
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB_PANEL, { name: "First", as: Gtk.Accessible }));
-
         expect(onPressed).toHaveBeenCalledOnce();
     });
 
@@ -327,7 +320,6 @@ describe("pointer helpers on accessible objects that are not widgets", () => {
         await renderChart(["Mon: 120"]);
         const monday = getPoint("Mon: 120");
         monday.bounds = null;
-
         await expect(userEvent.click(monday)).rejects.toThrow();
         await expect(userEvent.click(asAccessible(new Point()))).rejects.toThrow(TypeError);
     });
@@ -361,18 +353,14 @@ describe("the links of a label", () => {
 
     it("are named by their text", async () => {
         await render(<Episode label={CHAPTERS} />);
-
         const links = screen.getAllByRole(Gtk.AccessibleRole.LINK, { as: Gtk.Accessible });
-
         expect(links).toEqual([getLink("0:03"), getLink("0:06")]);
         expect(links[1]).toHaveAccessibleName("0:06");
     });
 
     it("are clicked by name", async () => {
         await render(<Episode label={CHAPTERS} />);
-
         await userEvent.click(getLink("0:06"));
-
         expect(screen.getByName("activated")).toHaveTextContent("position:6");
     });
 
@@ -390,9 +378,7 @@ describe("the links of a label", () => {
         ],
     ])("are clicked by name %s", async (_case, label, name) => {
         await render(<Episode label={label} />);
-
         await userEvent.click(getLink(name));
-
         expect(screen.getByName("activated")).toHaveTextContent("a:2");
     });
 
@@ -410,16 +396,13 @@ describe("the links of a label", () => {
 
         await userEvent.click(getLink("the second chapter of this book"));
         await userEvent.click(getLink("the first chapter"));
-
         expect(screen.getByName("activated")).toHaveTextContent("a:2 a:1");
     });
 
     it("are refused once their label no longer has them", async () => {
         const { rerender } = await render(<Episode label={CHAPTERS} />);
         const link = getLink("0:06");
-
         await rerender(<Episode label="No chapters" />);
-
         await expect(userEvent.click(link)).rejects.toThrow();
         expect(screen.getByName("activated")).toHaveProperty("label", "");
     });

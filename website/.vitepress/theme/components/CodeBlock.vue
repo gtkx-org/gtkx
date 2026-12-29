@@ -25,7 +25,7 @@ const copied = ref(false);
 let resetTimer: ReturnType<typeof setTimeout> | undefined;
 const copy = async (): Promise<void> => {
     const text = source.value;
-    if (text == null) return;
+    if (text == null) {return;}
     try {
         await navigator.clipboard.writeText(text);
     } catch {

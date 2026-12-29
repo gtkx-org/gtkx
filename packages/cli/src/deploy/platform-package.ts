@@ -37,6 +37,7 @@ const tarballFor = async ({ name, version }: PlatformPackage, archive: string): 
         version,
         remedy: `Install ${name}@${version} directly, or drop that architecture from --arch.`,
     });
+
     writeAtomically(digestPath, published.digest);
 
     return published;
@@ -49,8 +50,8 @@ const downloadPlatformPackage = async (request: PlatformPackage): Promise<string
     if (!existsSync(dir)) {
         const archive = `${dir}.tgz`;
         const { url, digest } = await tarballFor(request, archive);
-
         await downloadFile({ url, dest: archive, label: `${name} ${version}`, digest, algorithm: "sha512" });
+
         fillAtomically(dir, (folder) => {
             runCliTool({ tool: "tar", args: ["-xzf", archive, "-C", folder, "--strip-components=1"], target: name });
         });

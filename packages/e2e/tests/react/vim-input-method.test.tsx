@@ -1,5 +1,5 @@
-import * as Gtk from "@gtkx/gi/gtk";
 import type * as GtkSource from "@gtkx/gi/gtksource";
+import * as Gtk from "@gtkx/gi/gtk";
 import { GtkEventControllerKey, GtkWindow } from "@gtkx/jsx/gtk";
 import { GtkSourceView, GtkSourceVimIMContext } from "@gtkx/jsx/gtksource";
 import { rootElement } from "@gtkx/react";
@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 const inputMethod = createRef<GtkSource.VimIMContext>();
+
 const getEditor = (): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX);
 
 const Editor = ({ isVim = true }: { isVim?: boolean }): ReactNode => (
@@ -52,17 +53,21 @@ describe.each([
 
     it("leaves after GTK closed the window of its view", async () => {
         const window = createRef<Gtk.Window>();
+
         const { unmount } = await render(
             <GtkWindow ref={window}>
                 <Editor />
             </GtkWindow>,
             { container: rootElement },
         );
+
         await type();
+
         const criticals = await collectCriticals(async () => {
             await act(() => window.current?.close());
             await unmount();
         });
+
         expect(criticals).toEqual([]);
     });
 });

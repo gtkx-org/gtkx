@@ -15,12 +15,14 @@ test("annotation list and hash ownership preserves object identity", () => {
     expect(object.inout(12)).toEqual([13, 13]);
     expect(object.getStrings()).toEqual(["bar", "regress_annotation"]);
     expect(object.getObjects()).toEqual([object]);
+
     expect(object.getHash()).toEqual(
         new Map([
             ["one", object],
             ["two", object],
         ]),
     );
+
     expect(object.createObject()).toBe(object);
     expect(object.method()).toBe(1);
 });
@@ -29,6 +31,7 @@ test("call.return gslist<object> container: the list C transfers borrows its obj
     await expectReleased(() => {
         const object = new Regress.AnnotationObject({});
         expect(object.getObjects()).toEqual([object]);
+
         return [object];
     });
 });
@@ -36,12 +39,14 @@ test("call.return gslist<object> container: the list C transfers borrows its obj
 test("call.return ghashtable<string,object> full: the caller owns the table's references, and its object is released", async () => {
     await expectReleased(() => {
         const object = new Regress.AnnotationObject({});
+
         expect(object.getHash()).toEqual(
             new Map([
                 ["one", object],
                 ["two", object],
             ]),
         );
+
         return [object];
     });
 });
@@ -145,6 +150,7 @@ test("a native virtual method dispatches its differently named slot", () => {
             return super.vfuncMatrix(text) + text.length;
         }
     }
+
     const Registered = registerClass(Matrix, { typeName: "GtkxRegressMatrixCoverage" });
     const object = new Registered({});
     expect(object.doMatrix("hello")).toBe(47);
@@ -156,12 +162,15 @@ test("a native virtual method dispatches its differently named slot", () => {
 
 test("Foo virtual method overrides dispatch through the native instance", () => {
     const seen: number[] = [];
+
     class Foo extends Regress.FooObject {
         override vfuncVirtualMethod(value: number): boolean {
             seen.push(value);
+
             return value === 42;
         }
     }
+
     const Registered = registerClass(Foo, { typeName: "GtkxRegressFooCoverage" });
     const object = new Registered({});
     expect(object.virtualMethod(42)).toBe(true);
@@ -190,11 +199,13 @@ test("object async constructors and methods execute their generated finish bindi
     await expect(operation).resolves.toBe(true);
     expect(object.functionSync(0)).toBe(true);
     expect(object.function2Sync(0)).toBe(true);
+
     const completed = new Promise<[boolean, boolean, GObject.Object | null]>((resolve) => {
         object.function2(0, null, null, (_source: GObject.Object | null, result: Gio.AsyncResult) => {
             resolve(object.function2Finish(result));
         });
     });
+
     expect(object.functionThawAsync()).toBe(1);
     await expect(completed).resolves.toEqual([true, true, null]);
 });
@@ -205,6 +216,7 @@ test("async-finish.return object full: the caller owns the object an async const
         expect(Regress.TestObj.constructorThawAsync()).toBe(1);
         const object = await pending;
         expect(object).toBeInstanceOf(Regress.TestObj);
+
         return [object];
     });
 });
@@ -239,7 +251,9 @@ test("native empty virtual slots report unavailable implementations", () => {
             return [() => super.vfuncVirtualMethod(42), () => super.vfuncReadFn(0, 1)];
         }
     }
+
     const RegisteredFoo = registerClass(Foo, { typeName: "GtkxRegressEmptyFooSlots" });
+
     class Object extends Regress.TestObj {
         nativeSlots(): (() => unknown)[] {
             return [
@@ -250,7 +264,9 @@ test("native empty virtual slots report unavailable implementations", () => {
             ];
         }
     }
+
     const RegisteredObject = registerClass(Object, { typeName: "GtkxRegressEmptyObjectSlots" });
+
     for (const invoke of [...new RegisteredFoo({}).nativeSlots(), ...new RegisteredObject({}).nativeSlots()]) {
         expect(invoke).toThrow();
     }
@@ -258,6 +274,7 @@ test("native empty virtual slots report unavailable implementations", () => {
 
 test("subinterface methods and its action signal dispatch inherited and new slots", () => {
     const calls: string[] = [];
+
     class Implementation extends Regress.FooObject implements Regress.FooSubInterfaceImpl {
         declare doBar: Regress.FooSubInterface["doBar"];
         vfuncDoBar(): void {
@@ -271,10 +288,12 @@ test("subinterface methods and its action signal dispatch inherited and new slot
             calls.push("destroy");
         }
     }
+
     const Registered = registerClass(Implementation, {
         typeName: "GtkxRegressSubInterfaceCoverage",
         implements: [Regress.FooSubInterface],
     });
+
     const object = new Registered({});
     expect(object).toBeInstanceOf(Regress.FooInterface);
     object.doRegressFoo(42);
@@ -289,21 +308,26 @@ test("subinterface methods and its action signal dispatch inherited and new slot
 
 test("interface mixins dispatch custom implementations and preserve native defaults", () => {
     const values: number[] = [];
+
     class Implementation extends GObject.Object implements Regress.FooInterfaceImpl {
         declare doRegressFoo: Regress.FooInterface["doRegressFoo"];
         vfuncDoRegressFoo(value: number): void {
             values.push(value);
         }
     }
+
     const Registered = registerClass(Implementation, {
         typeName: "GtkxRegressFooInterfaceCoverage",
         implements: [Regress.FooInterface],
     });
+
     new Registered({}).doRegressFoo(42);
     expect(values).toEqual([42]);
+
     const Base = Regress.makeFooSubInterface(Regress.FooObject) as new (
         props?: Regress.FooObjectConstructorProps,
     ) => Regress.FooObject & Regress.FooSubInterface;
+
     class EmptySlots extends Base {
         checkNativeDefaults(): void {
             expect(() => super.vfuncDoBar()).toThrow();
@@ -311,19 +335,23 @@ test("interface mixins dispatch custom implementations and preserve native defau
             expect(() => super.vfuncDestroyEvent()).toThrow();
         }
     }
+
     const RegisteredEmpty = registerClass(EmptySlots, {
         typeName: "GtkxRegressEmptySubInterfaceCoverage",
         implements: [Regress.FooSubInterface],
     });
+
     new RegisteredEmpty().checkNativeDefaults();
 });
 
 test("interface properties retain values and emit their native notification", () => {
     class Implementation extends GObject.Object {}
+
     const Registered = registerClass(Implementation, {
         typeName: "GtkxRegressNumberInterfaceCoverage",
         implements: [Regress.TestInterface],
     });
+
     const object = new Registered({});
     const changes: string[] = [];
     object.connect("notify::number", (spec) => changes.push(spec.getName()));
@@ -343,10 +371,12 @@ test("interface properties retain values and emit their native notification", ()
             this.stored = value;
         }
     }
+
     const RegisteredAccessed = registerClass(Accessed, {
         typeName: "GtkxRegressNumberInterfaceAccessor",
         implements: [Regress.TestInterface],
     });
+
     const accessed = new RegisteredAccessed({});
     GObject.setProperty(accessed, "number", 3);
     expect(accessed.stored).toBe(3);
@@ -388,6 +418,7 @@ test("foreign Cairo context and surface ownership survives borrowed and consumed
     Regress.testCairoContextNoneIn(Regress.testCairoContextNoneReturn());
     Regress.testCairoContextFullIn(context);
     expect(context.status()).toBe(Cairo.Status.SUCCESS);
+
     for (const surface of [
         Regress.testCairoSurfaceNoneReturn(),
         Regress.testCairoSurfaceFullReturn(),
@@ -424,6 +455,7 @@ test("foreign Cairo matrices and font outputs expose their native values", () =>
     Regress.testCairoFontOptionsFullIn(owned);
     expect(owned.status()).toBe(Cairo.Status.SUCCESS);
     const context = Regress.testCairoContextFullReturn();
+
     const createFontFace = t.bind(
         "libcairo.so.2",
         "cairo_user_font_face_create",
@@ -434,6 +466,7 @@ test("foreign Cairo matrices and font outputs expose their native values", () =>
             getTypeFnName: "cairo_gobject_font_face_get_type",
         }),
     );
+
     context.setFontFace(wrapHandle(createFontFace() as ExternalObject<Handle>, Cairo.FontFace));
     expect(Regress.testCairoFontFaceFullReturn(context).status()).toBe(Cairo.Status.SUCCESS);
     expect(Regress.testCairoScaledFontFullReturn(context).status()).toBe(Cairo.Status.SUCCESS);
@@ -442,25 +475,34 @@ test("foreign Cairo matrices and font outputs expose their native values", () =>
 test("native signals pass foreign records and return complete 64-bit values", () => {
     const object = new Regress.TestObj({});
     const contexts: Cairo.Context[] = [];
+
     object.connect("sig-with-foreign-struct", (context) => {
         Regress.testCairoContextNoneIn(context);
         expect(context.status()).toBe(Cairo.Status.SUCCESS);
         contexts.push(context);
     });
+
     object.emitSigWithForeignStruct();
     expect(contexts).toHaveLength(1);
+
     for (const context of contexts) {
         expect(() => context.status()).toThrow();
     }
+
     const values: bigint[] = [];
+
     object.connect("sig-with-int64-prop", (value) => {
         values.push(value);
+
         return value;
     });
+
     object.connect("sig-with-uint64-prop", (value) => {
         values.push(value);
+
         return value;
     });
+
     object.emitSigWithInt64();
     object.emitSigWithUint64();
     expect(values).toEqual([2n ** 63n - 1n, 2n ** 64n - 1n]);
@@ -484,9 +526,11 @@ test("boxed array and hash signal arguments preserve their values", () => {
     const arrays: number[][] = [];
     const maps: Map<string, string | null>[] = [];
     object.connect("sig-with-array-prop", (values) => arrays.push(values));
+
     object.connect("sig-with-hash-prop", (values) => {
         maps.push(new Map([...values].map(([key, value]) => [key, value.getString()])));
     });
+
     object.emit("sig-with-array-prop", [0, 42, 2 ** 32 - 1]);
     const value = new GObject.Value();
     value.init(GObject.TYPE_STRING);

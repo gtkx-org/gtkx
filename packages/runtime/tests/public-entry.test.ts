@@ -104,19 +104,20 @@ const INTERNAL_TYPES = [
 ];
 
 const NO_EXPORTED_MEMBER = new Set([2305, 2724]);
-
 const directory = mkdtempSync(join(tmpdir(), "gtkx-public-entry-"));
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const unresolvedImports = (specifiers: string[]): string[][] => {
     const names = [...INTERNAL_VALUES, ...INTERNAL_TYPES.map((name) => `type ${name}`)];
+
     const files = specifiers.map((specifier, index) => {
         const file = join(directory, `consumer-${index}.ts`);
         writeFileSync(file, `import { ${names.join(", ")} } from "${specifier}";\n`);
 
         return file;
     });
+
     const source = join(import.meta.dirname, "../src");
+
     const program = ts.createProgram(files, {
         strict: true,
         noEmit: true,
@@ -142,6 +143,8 @@ const unresolvedImports = (specifiers: string[]): string[][] => {
     });
 };
 
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
 describe("the public entry", () => {
     it("exports only the listed values", () => {
         expect(Object.keys(runtime).sort()).toEqual(PUBLIC_VALUES);
@@ -161,7 +164,6 @@ describe("the public entry", () => {
 
     it("does not compile an import of a name the internal entry exports instead", () => {
         const [publicEntry, internalEntry] = unresolvedImports(["@gtkx/runtime", "@gtkx/runtime/internal"]);
-
         expect(publicEntry).toEqual([...INTERNAL_VALUES, ...INTERNAL_TYPES].sort());
         expect(internalEntry).toEqual([]);
     }, 30_000);

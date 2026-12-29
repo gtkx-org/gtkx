@@ -35,7 +35,6 @@ type Walk = {
 };
 
 type ScreenEnds = { first: Gtk.Widget | null; last: Gtk.Widget | null };
-
 type ViewabilityReportersProps = ObserverProps & EdgeReachedProps & ViewableItemsProps;
 
 const DEFAULT_THRESHOLD = 2;
@@ -75,6 +74,7 @@ function findOutermost(
 
 function findScreenEnds(list: Gtk.ListBase, adjustment: Gtk.Adjustment, previous: ScreenEnds): ScreenEnds {
     const isShown = (child: Gtk.Widget): boolean => isChildOnScreen(child, list, adjustment);
+
     const find = (walk: Walk, start: Gtk.Widget | null): Gtk.Widget | null =>
         findOutermost(walk, start, isShown) ?? findOutermost(walk, walk.getOutermost(list), isShown);
 
@@ -107,6 +107,7 @@ function getViewableIds(state: CollectionState, { first, last }: ScreenEnds): st
 function getDistance(edge: Edge, list: Gtk.ListBase, adjustment: Gtk.Adjustment): number {
     const isMirrored =
         list.getOrientation() === Gtk.Orientation.HORIZONTAL && list.getDirection() === Gtk.TextDirection.RTL;
+
     const firstEdge: Edge = isMirrored && !isCountedFromRight() ? "end" : "start";
     const value = adjustment.getValue();
 
@@ -117,15 +118,17 @@ function useFrameLayout({ view, state }: ObserverProps, action: LayoutAction): v
     const list = view instanceof Gtk.ColumnView ? findList(view) : view;
     const [clock, setClock] = useState<Gdk.FrameClock | null>(null);
     const isLaidOut = useRef(false);
-
     useSignal(list, "realize", () => setClock(list?.getFrameClock() ?? null), { isImmediate: true });
     useSignal(list, "unrealize", () => setClock(null));
+
     useSignal(state.model, "items-changed", () => {
         isLaidOut.current = false;
     });
+
     useSignal(clock, "layout", () => {
         isLaidOut.current = true;
     });
+
     useSignal(clock, "after-paint", () => {
         if (!isLaidOut.current || list?.getMapped() !== true) {
             return;
@@ -139,6 +142,7 @@ function useFrameLayout({ view, state }: ObserverProps, action: LayoutAction): v
             action(list, adjustment);
         }
     });
+
     useLayoutEffect(() => {
         clock?.requestPhase(Gdk.FrameClockPhase.LAYOUT);
     }, [clock]);
@@ -169,6 +173,7 @@ function EdgeReporter({ edge, threshold = DEFAULT_THRESHOLD, onReached, ...obser
     useSignal(model, "items-changed", () => {
         isReported.current = false;
     });
+
     useFrameLayout(observed, (list, adjustment) => {
         const pageSize = adjustment.getPageSize();
 

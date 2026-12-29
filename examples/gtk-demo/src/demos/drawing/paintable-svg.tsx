@@ -96,10 +96,12 @@ function PaintableSvgProvider({ window, children }: DemoProviderProps) {
     const [isOpening, setIsOpening] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const { dialog, cancellable, portal } = useSvgFileDialog();
+
     const handleLoaded = useCallback((source: SvgSource, svg: Gtk.Svg) => {
         setLoaded({ source, svg });
         setPending(null);
     }, []);
+
     const handleError = useCallback((source: SvgSource, message: string) => {
         setPending((current) => (current?.id === source.id ? null : current));
         setError(message);
@@ -135,6 +137,7 @@ function PaintableSvgProvider({ window, children }: DemoProviderProps) {
         },
         handleOpen: () => void handleOpen(),
     };
+
     const documents = [loaded?.source, pending].filter((source) => source != null);
 
     return (

@@ -16,6 +16,12 @@ import { render, screen } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 
+declare module "@gtkx/jsx/gtk" {
+    interface GtkBoxProps {
+        indexAugmented?: boolean;
+    }
+}
+
 const ROOT_SPECIFIER = "@gtkx/jsx";
 
 const NAMESPACES: Record<string, Record<string, unknown>> = {
@@ -36,11 +42,13 @@ const NAMESPACES: Record<string, Record<string, unknown>> = {
 describe("@gtkx/jsx namespace entrypoints", () => {
     it("renders an augmented widget imported from its namespace", async () => {
         const boxRef = createRef<Gtk.Box>();
+
         await render(
             <gtk.GtkBox ref={boxRef} indexAugmented>
                 <gtk.GtkLabel>Hello from the namespace</gtk.GtkLabel>
             </gtk.GtkBox>,
         );
+
         expect(screen.getByText("Hello from the namespace")).toBeRooted();
         expect(boxRef.current).toHaveClass("index-augmented");
     });
@@ -67,9 +75,3 @@ describe("@gtkx/jsx namespace entrypoints", () => {
         await expect(import(ROOT_SPECIFIER)).rejects.toThrow();
     });
 });
-
-declare module "@gtkx/jsx/gtk" {
-    interface GtkBoxProps {
-        indexAugmented?: boolean;
-    }
-}

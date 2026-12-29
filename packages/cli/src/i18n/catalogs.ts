@@ -61,6 +61,7 @@ const MODE_MASK = 0o7777;
 const PLURAL_FORMS_PLACEHOLDER = "nplurals=INTEGER; plural=EXPRESSION;";
 const STRICT_CHECKS = ["--check"];
 const CHECKS_WITHOUT_PLURAL_RULE = ["--check-format", "--check-domain"];
+const warnings: Set<string> = new Set();
 
 const parseLocales = (linguasPath: string): string[] => {
     const source = readFileSync(linguasPath, "utf8");
@@ -132,8 +133,6 @@ const packageLabel = (directory: string): string => {
 
     return name === null ? directory : `${name}@${version ?? ""}`;
 };
-
-const warnings: Set<string> = new Set();
 
 const warnOnce = (message: string): void => {
     if (!warnings.has(message)) {
@@ -221,6 +220,7 @@ const hasTranslatedPlural = (translations: GetTextTranslationRecord): boolean =>
 
 const catalogChecks = (path: string): string[] => {
     const catalog = parseCatalog(path, readFileSync(path));
+
     const isAwaitingPluralRule =
         catalog.headers["Plural-Forms"] === PLURAL_FORMS_PLACEHOLDER && !hasTranslatedPlural(catalog.translations);
 
@@ -242,6 +242,7 @@ const compileCatalog = (catalog: Catalog, domain: string, localeDir: string): st
 
 const compileCatalogs = (project: CatalogProject, outputDir: string): string[] => {
     const localeDir = resolve(outputDir);
+
     const sources = [project, ...project.libraries].flatMap(({ catalogs, domain }) =>
         catalogs.map((catalog) => ({ catalog, domain })),
     );
@@ -271,6 +272,7 @@ const initializeCatalog = (catalog: Catalog, template: string, output: string): 
 const initializationTemplate = (template: string, stagingDir: string): string => {
     const catalog = po.parse(readFileSync(template));
     const output = join(stagingDir, "msginit.pot");
+
     writeFileSync(
         output,
         po.compile(
@@ -293,6 +295,7 @@ const writeMergeSource = (catalog: Catalog, content: Buffer, initialization: str
 
     initializeCatalog(catalog, initialization, output);
     const pluralForms = po.parse(readFileSync(output)).headers["Plural-Forms"] ?? PLURAL_FORMS_PLACEHOLDER;
+
     writeFileSync(
         output,
         po.compile({ ...existing, headers: { ...existing.headers, "Plural-Forms": pluralForms } }, { foldLength: 0 }),
@@ -367,6 +370,7 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
     using stagingDir = createStagingDirectory(project.root, "catalog-");
     mkdirSync(join(stagingDir.path, PO_DIRNAME));
     const initialization = initializationTemplate(project.template, stagingDir.path);
+
     const merged = project.catalogs.map((catalog) =>
         prepareCatalog(catalog, project.template, initialization, stagingDir.path),
     );

@@ -6,10 +6,10 @@ import type { GirClass } from "../gir/class.js";
 import type { GirFunction } from "../gir/function.js";
 import type { GirRecord } from "../gir/record.js";
 import { isEmittableAlias } from "../analysis/alias-admission.js";
-import { isAdmittedRecord } from "../analysis/record-admission.js";
-import { ancestorChain } from "../gir/ancestry.js";
 import { isSupportedCallback } from "../analysis/callback-shape.js";
+import { isAdmittedRecord } from "../analysis/record-admission.js";
 import { computeGiFingerprint, type GiFingerprint, type GiInputs, isGiFingerprintFresh } from "../fingerprint.js";
+import { ancestorChain } from "../gir/ancestry.js";
 import { isEmittableEntity } from "../gir/emittable.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { Library } from "../gir/library.js";
@@ -178,7 +178,6 @@ type ElementEntry = {
 };
 
 type SymbolEntry = GiSymbolEntry | ElementEntry | DeclaredSymbolEntry;
-
 type MemberOwnerEntry = Extract<GiSymbolEntry, { kind: "class" | "enum" | "interface" | "record" }>;
 type ClassOwnerEntry = Extract<MemberOwnerEntry, { kind: "class" | "interface" }>;
 type BindingTypeOwnerEntry = Extract<MemberOwnerEntry, { kind: "class" | "interface" | "record" }>;
@@ -207,6 +206,8 @@ type MemberMatch = {
     member: SectionMember;
     requestedOwner: string | undefined;
 };
+
+type KindSet = ReadonlySet<ApiSymbolKind | ApiMemberKind>;
 
 /** Every kind the reference indexes, in the order a namespace overview groups its symbols. */
 const API_SYMBOL_KINDS: ApiSymbolKind[] = [
@@ -246,17 +247,12 @@ const API_MEMBER_KINDS: ApiMemberKind[] = [
 ];
 
 const MEMBER_KIND_SET: ReadonlySet<string> = new Set(API_MEMBER_KINDS);
-
 const DEFAULT_SEARCH_LIMIT = 20;
-
 const TYPE_ONLY_EXPORT_QUERY = /^([^.]+\.)\$(?=[^.]+$)/;
-
 const TYPE_ONLY_EXPORT_KINDS: ReadonlySet<string> = new Set(["class", "interface", "record"]);
 
 const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMemberKind => MEMBER_KIND_SET.has(kind);
-
 const isDeclaredEntry = (entry: SymbolEntry): entry is DeclaredSymbolEntry => "declaration" in entry;
-
 const qualifiedKey = (entry: SymbolEntry): string => `${entry.namespace.name}.${entry.name}`.toLowerCase();
 
 const isClassOwner = (entry: SymbolEntry): entry is ClassOwnerEntry =>
@@ -277,8 +273,6 @@ const compareNames = (a: string, b: string): number => {
 
     return a > b ? 1 : 0;
 };
-
-type KindSet = ReadonlySet<ApiSymbolKind | ApiMemberKind>;
 
 const symbolKindSet = (kinds: (ApiSymbolKind | ApiMemberKind)[] | undefined): KindSet | undefined =>
     kinds === undefined ? undefined : new Set(kinds);
@@ -328,7 +322,6 @@ const functionEntry = (
     }
 
     const name = namespaceFunctionExportName(cIdentifier, fn.name, namespace.cSymbolPrefixes);
-
     const finishFn = matchStaticFinishFunction(docsContext, fn, namespace.functions);
 
     return { kind: "function", namespace, name, doc: callableDescription(fn, finishFn), fn };
@@ -554,6 +547,7 @@ class ApiReference {
         this.lazyElements = options.lazyElements ?? [];
         this.controlledProps = options.controlledProps ?? {};
         this.library = Library.load(options.libraries, options.girPath, options.future);
+
         this.giInputs = {
             libraries: options.libraries,
             girPath: options.girPath,
@@ -562,6 +556,7 @@ class ApiReference {
             storeVersion: undefined,
             future: this.library.future,
         };
+
         this.giFingerprint = computeGiFingerprint(this.giInputs);
         this.resolveFrom = resolve(options.resolveFrom ?? process.cwd());
         this.buildIndex();
@@ -592,11 +587,13 @@ class ApiReference {
 
     private buildIndex(): void {
         this.applyElementConfig();
+
         const namespaces = [...this.library.namespaces.values()].filter(
             (namespace) => externalPackageFor(namespace.name) === undefined,
         );
 
         const exports = overrideExports(namespaces);
+
         const documentedFunctions = new Set(
             exports
                 .filter((entry) => entry.kind === "function" && entry.doc !== undefined && entry.doc.length > 0)
@@ -869,6 +866,7 @@ class ApiReference {
         const ancestors = [...ancestorChain(this.library, owner.klass, owner.namespace.name)]
             .slice(1)
             .map((ancestor) => this.ownerEntry(ancestor.namespaceName, ancestor.klass.name));
+
         const interfaces = implementedInterfaces(owner.klass, owner.namespace, this.library).map((iface) =>
             this.ownerEntry(iface.namespace.name, iface.klass.name),
         );
@@ -908,6 +906,7 @@ class ApiReference {
         }
 
         const name = trimmed.slice(separator + 1);
+
         const owners = [
             ...new Set(
                 this.lookupCandidates(trimmed.slice(0, separator), undefined).flatMap((entry) =>
@@ -915,10 +914,12 @@ class ApiReference {
                 ),
             ),
         ];
+
         const matches = narrowToExactMembers(
             owners.flatMap((owner) => this.findMembers(owner, name, kind)),
             name,
         );
+
         const match = matches[0];
 
         if (match === undefined) {
@@ -993,10 +994,12 @@ class ApiReference {
         }
 
         const indexed = this.lookupCandidates(trimmed, kind);
+
         const candidates =
             indexed.length === 0 && (kind === undefined || kind === "alias")
                 ? this.bindingTypeCandidates(trimmed)
                 : indexed;
+
         const entry = candidates[0];
 
         if (entry === undefined) {
@@ -1040,10 +1043,12 @@ class ApiReference {
         const limit = Math.max(1, Math.floor(options.limit ?? DEFAULT_SEARCH_LIMIT));
         const namespaceFilter = options.namespace?.toLowerCase();
         const kinds = symbolKindSet(options.kinds);
+
         const scored = [
             ...this.scoreSymbols(query, namespaceFilter, kinds),
             ...this.scoreMembers(query, namespaceFilter, kinds),
         ];
+
         scored.sort(compareScoredItems);
 
         return scored.slice(0, limit).map((item) => item.symbol());

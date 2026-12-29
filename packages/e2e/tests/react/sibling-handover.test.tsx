@@ -29,13 +29,58 @@ import { createRef, type Ref } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
+const PLACES = ["first", "second", "third"];
+
 const label = (text: string): Gtk.Label => new Gtk.Label({ label: text });
+
+const DocumentActions = ({ isOpen }: { isOpen: boolean }) =>
+    isOpen && <GSimpleActionGroup prefix="document" actions={<GSimpleAction name="save" />} />;
+
+const SaveButton = ({ open }: { open: string }) => (
+    <GtkButton
+        label="Save"
+        actionName="document.save"
+        actionGroups={["a", "b"].map((id) => (
+            <DocumentActions key={id} isOpen={id === open} />
+        ))}
+    />
+);
+
+const DocumentAction = ({ isOpen }: { isOpen: boolean }) => isOpen && <GSimpleAction name="save" />;
+
+const toggles = (names: string[], group: Ref<Adw.ToggleGroup>, activeName?: string) => (
+    <AdwToggleGroup ref={group} activeName={activeName}>
+        {names.map((name, index) => (
+            <AdwToggle key={PLACES[index]} name={name} label={name} />
+        ))}
+    </AdwToggleGroup>
+);
+
+const pages = (tags: string[], view: Ref<Adw.NavigationView>) => (
+    <AdwNavigationView ref={view}>
+        {tags.map((tag, index) => (
+            <AdwNavigationPage key={PLACES[index]} tag={tag} title={tag}>
+                <GtkLabel />
+            </AdwNavigationPage>
+        ))}
+    </AdwNavigationView>
+);
+
+const OpenToggle = ({ id, open }: { id: string; open: string }) => id === open && <AdwToggle name="open" label={id} />;
+
+const OpenPage = ({ id, open }: { id: string; open: string }) =>
+    id === open && (
+        <AdwNavigationPage tag="open" title={id}>
+            <GtkLabel />
+        </AdwNavigationPage>
+    );
 
 class FrameWidgetBase extends Gtk.Widget {
     declare content: Gtk.Widget | null;
 
     override vfuncConstructed(): void {
         super.vfuncConstructed();
+
         this.connect("notify::content", () => {
             this.getFirstChild()?.unparent();
             this.content?.setParent(this);
@@ -71,12 +116,14 @@ describe("a widget given to a widget prop", () => {
 
     it("swaps with that of a sibling", async () => {
         const [a, b] = [label("a"), label("b")];
+
         const ui = (first: Gtk.Label, second: Gtk.Label) => (
             <GtkBox>
                 <GtkPaned startChild={first} />
                 <GtkPaned startChild={second} />
             </GtkBox>
         );
+
         const { rerender } = await render(ui(a, b));
         const [first, second] = [a.getParent(), b.getParent()];
         await rerender(ui(b, a));
@@ -122,6 +169,7 @@ describe("a widget given to a widget prop", () => {
         const ui = (key: string) => <GtkWindow key={key} ref={window} titlebar={held} visible />;
         const { rerender } = await render(ui("a"));
         const replaced = window.current;
+
         const criticals = await collectCriticals(async () => {
             if (isRemovedFirst) {
                 await rerender(null);
@@ -129,6 +177,7 @@ describe("a widget given to a widget prop", () => {
 
             await rerender(ui("b"));
         });
+
         expect(window.current).not.toBe(replaced);
         expect(window.current?.getTitlebar()).toBe(held);
         expect(held.getRoot()).toBe(window.current);
@@ -148,6 +197,7 @@ describe("a widget given to a widget prop", () => {
     it("stays in a removed page that is still on screen until another element takes it", async () => {
         const view = createRef<Adw.NavigationView>();
         const held = label("held");
+
         const ui = (isOpen: boolean, content: Gtk.Label | null) => (
             <GtkBox>
                 <AdwNavigationView ref={view}>
@@ -163,6 +213,7 @@ describe("a widget given to a widget prop", () => {
                 <GtkPaned startChild={content} />
             </GtkBox>
         );
+
         const { rerender } = await render(ui(true, null));
         const parent = held.getParent();
         view.current?.pushByTag("open");
@@ -176,12 +227,14 @@ describe("a widget given to a widget prop", () => {
 
     it("moves between elements of a registered class", async () => {
         const [a, b] = [label("a"), label("b")];
+
         const ui = (first: Gtk.Label, second: Gtk.Label) => (
             <GtkBox>
                 <Frame content={first} />
                 <Frame content={second} />
             </GtkBox>
         );
+
         const { rerender } = await render(ui(a, b));
         const [first, second] = [a.getParent(), b.getParent()];
         await rerender(ui(b, a));
@@ -191,12 +244,14 @@ describe("a widget given to a widget prop", () => {
 
     it("stays in place when an element that only refers to it unmounts", async () => {
         const entry = new Gtk.Entry();
+
         const ui = (isNamed: boolean) => (
             <GtkBox>
                 {isNamed && <GtkLabel label="Name" mnemonicWidget={entry} />}
                 <GtkPaned startChild={entry} />
             </GtkBox>
         );
+
         const { rerender } = await render(ui(true));
         const parent = entry.getParent();
         await rerender(ui(false));
@@ -209,6 +264,7 @@ describe("a layout manager given to a widget", () => {
         const [first, second] = [createRef<Gtk.Box>(), createRef<Gtk.Box>()];
         const child = createRef<Gtk.GridLayoutChild>();
         const [a, b] = [new Gtk.GridLayout(), new Gtk.GridLayout()];
+
         const ui = (x: Gtk.LayoutManager, y: Gtk.LayoutManager) => (
             <GtkBox>
                 <GtkBox ref={first} layoutManager={x}>
@@ -219,6 +275,7 @@ describe("a layout manager given to a widget", () => {
                 <GtkBox ref={second} layoutManager={y} />
             </GtkBox>
         );
+
         const { rerender } = await render(ui(a, b));
         await rerender(ui(b, a));
         expect(first.current?.getLayoutManager()).toBe(b);
@@ -230,12 +287,14 @@ describe("a layout manager given to a widget", () => {
     it("swaps while the widgets change the props that it holds", async () => {
         const [first, second] = [createRef<Gtk.Box>(), createRef<Gtk.Box>()];
         const [a, b] = [new Gtk.BoxLayout(), new Gtk.BoxLayout()];
+
         const ui = (x: Gtk.LayoutManager, y: Gtk.LayoutManager, orientation: Gtk.Orientation) => (
             <GtkBox>
                 <GtkBox ref={first} layoutManager={x} orientation={orientation} spacing={4} />
                 <GtkBox ref={second} layoutManager={y} orientation={orientation} spacing={8} />
             </GtkBox>
         );
+
         const { rerender } = await render(ui(a, b, Gtk.Orientation.HORIZONTAL));
         await rerender(ui(b, a, Gtk.Orientation.VERTICAL));
         expect([first.current?.getLayoutManager(), second.current?.getLayoutManager()]).toEqual([b, a]);
@@ -251,19 +310,6 @@ describe("a layout manager given to a widget", () => {
         expect(box.current?.getLayoutManager()).toBe(manager);
     });
 });
-
-const DocumentActions = ({ isOpen }: { isOpen: boolean }) =>
-    isOpen && <GSimpleActionGroup prefix="document" actions={<GSimpleAction name="save" />} />;
-
-const SaveButton = ({ open }: { open: string }) => (
-    <GtkButton
-        label="Save"
-        actionName="document.save"
-        actionGroups={["a", "b"].map((id) => (
-            <DocumentActions key={id} isOpen={id === open} />
-        ))}
-    />
-);
 
 describe("action groups with the same prefix", () => {
     it("take turns to give their widget its actions", async () => {
@@ -281,6 +327,7 @@ describe("action groups with the same prefix", () => {
 
     it("swap their prefixes", async () => {
         const [onOpen, onClose] = [vi.fn(), vi.fn()];
+
         const ui = (first: string, second: string) => (
             <GtkButton
                 label="Run"
@@ -295,6 +342,7 @@ describe("action groups with the same prefix", () => {
                 }
             />
         );
+
         const { rerender } = await render(ui("a", "b"));
         const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Run" });
         await rerender(ui("b", "a"));
@@ -305,10 +353,9 @@ describe("action groups with the same prefix", () => {
     });
 });
 
-const DocumentAction = ({ isOpen }: { isOpen: boolean }) => isOpen && <GSimpleAction name="save" />;
-
 it("keeps the action of an element that takes the name of one that goes", async () => {
     const group = createRef<Gio.SimpleActionGroup>();
+
     const ui = (open: string) => (
         <GtkButton
             actionGroups={
@@ -322,39 +369,11 @@ it("keeps the action of an element that takes the name of one that goes", async 
             }
         />
     );
+
     const { rerender } = await render(ui("b"));
     await rerender(ui("a"));
     expect(group.current?.listActions()).toEqual(["save"]);
 });
-
-const PLACES = ["first", "second", "third"];
-
-const toggles = (names: string[], group: Ref<Adw.ToggleGroup>, activeName?: string) => (
-    <AdwToggleGroup ref={group} activeName={activeName}>
-        {names.map((name, index) => (
-            <AdwToggle key={PLACES[index]} name={name} label={name} />
-        ))}
-    </AdwToggleGroup>
-);
-
-const pages = (tags: string[], view: Ref<Adw.NavigationView>) => (
-    <AdwNavigationView ref={view}>
-        {tags.map((tag, index) => (
-            <AdwNavigationPage key={PLACES[index]} tag={tag} title={tag}>
-                <GtkLabel />
-            </AdwNavigationPage>
-        ))}
-    </AdwNavigationView>
-);
-
-const OpenToggle = ({ id, open }: { id: string; open: string }) => id === open && <AdwToggle name="open" label={id} />;
-
-const OpenPage = ({ id, open }: { id: string; open: string }) =>
-    id === open && (
-        <AdwNavigationPage tag="open" title={id}>
-            <GtkLabel />
-        </AdwNavigationPage>
-    );
 
 describe("a name that is unique among siblings", () => {
     it("moves between toggles, and the active one stays the one with the active name", async () => {
@@ -375,12 +394,14 @@ describe("a name that is unique among siblings", () => {
 
     it("moves to a toggle that mounts before the one that has it goes", async () => {
         const group = createRef<Adw.ToggleGroup>();
+
         const ui = (open: string) => (
             <AdwToggleGroup ref={group}>
                 <OpenToggle id="a" open={open} />
                 <OpenToggle id="b" open={open} />
             </AdwToggleGroup>
         );
+
         const { rerender } = await render(ui("b"));
         await rerender(ui("a"));
         expect(group.current?.getToggleByName("open")?.label).toBe("a");
@@ -389,12 +410,14 @@ describe("a name that is unique among siblings", () => {
     it("reports the active name once a render has given the active toggle another", async () => {
         const group = createRef<Adw.ToggleGroup>();
         const onNotifyActiveName = vi.fn<(name: string | null) => void>();
+
         const ui = (first: string, second: string) => (
             <AdwToggleGroup ref={group} onNotifyActiveName={onNotifyActiveName}>
                 <AdwToggle name={first} label={first} />
                 <AdwToggle name={second} label={second} />
             </AdwToggleGroup>
         );
+
         const { rerender } = await render(ui("board", "list"));
         onNotifyActiveName.mockClear();
         await rerender(ui("list", "board"));
@@ -411,6 +434,7 @@ describe("a name that is unique among siblings", () => {
 
     it("moves to a navigation page that mounts before the one that has it goes", async () => {
         const view = createRef<Adw.NavigationView>();
+
         const ui = (open: string) => (
             <AdwNavigationView ref={view}>
                 <AdwNavigationPage tag="home" title="home">
@@ -420,6 +444,7 @@ describe("a name that is unique among siblings", () => {
                 <OpenPage id="b" open={open} />
             </AdwNavigationView>
         );
+
         const { rerender } = await render(ui("b"));
         await rerender(ui("a"));
         expect(view.current?.findPage("open")?.title).toBe("a");
@@ -427,6 +452,7 @@ describe("a name that is unique among siblings", () => {
 
     it("goes to the page that replaces the visible one", async () => {
         const view = createRef<Adw.NavigationView>();
+
         const ui = (key: string) => (
             <AdwNavigationView ref={view}>
                 <AdwNavigationPage key={key} tag="home" title={key}>
@@ -434,6 +460,7 @@ describe("a name that is unique among siblings", () => {
                 </AdwNavigationPage>
             </AdwNavigationView>
         );
+
         const { rerender } = await render(ui("a"));
         await rerender(ui("b"));
         expect(view.current?.findPage("home")?.title).toBe("b");
@@ -442,6 +469,7 @@ describe("a name that is unique among siblings", () => {
 
     it("goes to the pages that replace those of the navigation stack", async () => {
         const view = createRef<Adw.NavigationView>();
+
         const ui = (key: string) => (
             <AdwNavigationView ref={view}>
                 {["home", "detail"].map((tag) => (
@@ -451,6 +479,7 @@ describe("a name that is unique among siblings", () => {
                 ))}
             </AdwNavigationView>
         );
+
         const { rerender } = await render(ui("old "));
         view.current?.pushByTag("detail");
         await rerender(ui("new "));
@@ -465,6 +494,7 @@ describe("a name that is unique among siblings", () => {
         ["GtkStack", GtkStack, GtkStackPage],
     ] as const)("moves between the pages of %s without a warning", async (_, Stack, Page) => {
         const stack = createRef<Adw.ViewStack & Gtk.Stack>();
+
         const ui = (names: string[], visible: string) => (
             <Stack ref={stack} visibleChildName={visible}>
                 {names.map((name, index) => (
@@ -475,6 +505,7 @@ describe("a name that is unique among siblings", () => {
                 <GtkLabel label="unnamed" />
             </Stack>
         );
+
         const { rerender } = await render(ui(["board", "list"], "board"));
         const criticals = await collectCriticals(() => rerender(ui(["list", "board"], "list")));
         expect(criticals).toEqual([]);
@@ -484,6 +515,7 @@ describe("a name that is unique among siblings", () => {
 
     it("reports the name of the visible page once pages have traded theirs", async () => {
         const onNotifyVisibleChildName = vi.fn<(name: string | null) => void>();
+
         const ui = (names: string[]) => (
             <GtkStack onNotifyVisibleChildName={onNotifyVisibleChildName}>
                 {names.map((name, index) => (
@@ -493,6 +525,7 @@ describe("a name that is unique among siblings", () => {
                 ))}
             </GtkStack>
         );
+
         const { rerender } = await render(ui(["board", "list"]));
         onNotifyVisibleChildName.mockClear();
         await rerender(ui(["list", "board"]));

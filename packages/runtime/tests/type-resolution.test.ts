@@ -6,7 +6,6 @@ const library = "libgobject-2.0.so.0";
 
 test("type registration functions resolve to their registered GTypes", () => {
     const type = resolveType(library, "g_bytes_get_type");
-
     expect(type).not.toBe(TYPE_INVALID);
     expect(typeName(type)).toBe("GBytes");
     expect(typeFromName("GBytes")).toBe(type);
@@ -17,7 +16,6 @@ test("type queries throw for a GType that is not a registered type", () => {
     const unregistered = 0x1000_0000n;
     const bytes = resolveType(library, "g_bytes_get_type");
     const getTypeName = t.bind(library, "g_type_name", [t.gtype], t.string("borrowed"));
-
     expect(() => typeName(unregistered)).toThrow();
     expect(() => typeIsA(bytes, unregistered)).toThrow();
     expect(() => typeIsA(unregistered, bytes)).toThrow();
@@ -36,7 +34,6 @@ test("absent type registration functions resolve to the invalid GType", () => {
 
 test("an absent symbol does not hide library-loading failures", () => {
     expect(resolveType(library, "gtkx_unavailable_get_type")).toBe(TYPE_INVALID);
-
     expect(() => resolveType("libgtkx-missing.so", "gtkx_unavailable_get_type")).toThrow();
 });
 

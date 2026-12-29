@@ -10,7 +10,7 @@ import {
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
 
-export const TogglesPage = () => (
+const TogglesPage = () => (
     <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
         <AdwStatusPage
             iconName="widget-toggle-group-symbolic"
@@ -71,3 +71,5 @@ export const TogglesPage = () => (
         </AdwStatusPage>
     </AdwToolbarView>
 );
+
+export { TogglesPage };

@@ -30,6 +30,7 @@ const TREE_SHAPES: TreeShape[] = ["ListView", "ColumnView"];
 
 const leaf = (name: string): ListItem<string> => ({ id: name, value: name });
 const leaves = (...names: string[]): ListItem<string>[] => names.map(leaf);
+
 const branch = (name: string, children: string[]): ListItem<string> => ({
     ...leaf(name),
     children: leaves(...children),
@@ -184,12 +185,10 @@ describe.each(PLACES)("a list when %s", (_name, before, after) => {
         const entry = getEntry("b");
         await userEvent.type(entry, "draft");
         const mounted = log.splice(0);
-
         await rerender(after(drawView(shape, leaves("a", "b"), log)));
         await expectDraft(container, entry);
         await rerender(before(drawView(shape, leaves("a", "b"), log)));
         await expectDraft(container, entry);
-
         expect(mounted).toContain("+b");
         expect(log).toEqual([]);
     });
@@ -202,10 +201,8 @@ describe("a list that hides", () => {
         const entry = getEntry("a");
         await userEvent.type(entry, "draft");
         log.length = 0;
-
         await rerender(drawView(shape, leaves("a", "b"), log, false));
         await rerender(drawView(shape, leaves("a", "b"), log));
-
         expect(getEntry("a")).toBe(entry);
         expect(entry.getText()).toBe("draft");
         expect(log).toEqual([]);
@@ -215,6 +212,7 @@ describe("a list that hides", () => {
         const draw = (mode: "visible" | "hidden"): ReactNode => (
             <Activity mode={mode}>{drawView(shape, leaves("a", "b"), [])}</Activity>
         );
+
         const { rerender } = await render(draw("visible"));
         const entry = getEntry("a");
         await userEvent.type(entry, "draft");
@@ -231,12 +229,10 @@ describe("a list that hides", () => {
         await userEvent.type(entry, "draft");
         await rerender(drawView(shape, leaves("a", "b", "c"), log, false));
         log.length = 0;
-
         await rerender(drawView(shape, leaves("c", "a"), log, false));
         expect(log).toEqual(["-b"]);
         await rerender(drawView(shape, leaves("new", "c", "a"), log, false));
         await rerender(drawView(shape, leaves("new", "c", "a"), log));
-
         expect(getEntry("c")).toBe(entry);
         expect(entry.getText()).toBe("draft");
         expect(log.filter((line) => line === "+c" || line === "-c" || line === "+a")).toEqual([]);
@@ -250,7 +246,6 @@ describe("a list that hides", () => {
         await userEvent.type(header, "title");
         await rerender(drawView("ListView with sections", leaves("a", "b"), log, false));
         log.length = 0;
-
         await rerender(drawView("ListView with sections", leaves("b"), log, false));
         await rerender(drawView("ListView with sections", leaves("b"), log));
         expect(getEntry("Work")).toBe(header);
@@ -266,6 +261,7 @@ describe("a list that hides", () => {
                 renderItem={({ item, index }) => <GtkLabel>{`${String(index)} ${item}`}</GtkLabel>}
             />
         );
+
         const { rerender } = await render(draw("before", true));
         const label = await screen.findByText("0 before", { as: Gtk.Label });
         await rerender(draw("before", false));
@@ -303,7 +299,6 @@ describe("a ColumnView whose removed rows the test holds", () => {
         await rerender(leave(drawView("ColumnView", leaves("a", "b", "c"), log, isVisible)));
         await rerender(leave(drawView("ColumnView", leaves("a", "b", "new"), log, isVisible)));
         await rerender(stay(drawView("ColumnView", leaves("a", "b", "new"), log)));
-
         expect(held.filter((row) => row.getParent() === null)).toHaveLength(2);
         expect(log.toSorted()).toEqual(["+a", "+b", "+c", "+d", "+new", "-c", "-d"]);
         expect(getEntry("a")).toBe(entry);
@@ -329,7 +324,6 @@ describe.each(TREE_SHAPES)("the rows of a %s", (shape) => {
         const entry = getEntry("b");
         await userEvent.type(entry, "draft");
         log.length = 0;
-
         await rerender(drawView(shape, [leaf("a"), leaf("b"), branch("c", ["d"])], log));
         await expectDraft(container, entry);
         await rerender(drawView(shape, leaves("a", "b", "c"), log));
@@ -344,7 +338,6 @@ describe.each(TREE_SHAPES)("the rows of a %s", (shape) => {
         const entry = getEntry("b");
         await userEvent.type(entry, "draft");
         log.length = 0;
-
         await rerender(drawView(shape, [root, ...leaves("c", "d", "b")], log));
         await expectDraft(container, entry);
         await rerender(drawView(shape, [root, ...leaves("b", "c", "d")], log));
@@ -358,7 +351,6 @@ describe.each(TREE_SHAPES)("the rows of a %s", (shape) => {
         const entry = getEntry("c");
         await userEvent.type(entry, "draft");
         log.length = 0;
-
         await rerender(drawView(shape, [branch("new", ["child"]), leaf("d"), leaf("c"), leaf("a")], log));
         await expectDraft(container, entry);
         expect(log.toSorted()).toEqual(["+new", "-b"]);
@@ -391,7 +383,6 @@ describe("a list that turns into a tree", () => {
         const entry = getEntry("a");
         await userEvent.type(entry, "draft");
         log.length = 0;
-
         await rerender(drawView("ListView", [{ ...leaf("a"), isExpandable: true }, leaf("b")], log));
         await expectDraft(container, entry);
         await rerender(drawView("ListView", leaves("a", "b"), log));
@@ -401,6 +392,7 @@ describe("a list that turns into a tree", () => {
 
     it("keeps the rows and headers of every section", async () => {
         const log: string[] = [];
+
         const draw = (work: ListItem<string>[]): ReactNode => (
             <ListView
                 sections={[section("Work", work), section("Home", leaves("c", "d"))]}
@@ -408,12 +400,12 @@ describe("a list that turns into a tree", () => {
                 renderHeader={({ section: name }) => <Note name={name} log={log} />}
             />
         );
+
         const { rerender, container } = await render(draw(leaves("a", "b")));
         const [entry, header] = [getEntry("d"), getEntry("Home")];
         await userEvent.type(header, "title");
         await userEvent.type(entry, "draft");
         log.length = 0;
-
         await rerender(draw([branch("a", ["a1"]), leaf("b")]));
         await expectDraft(container, entry);
         await rerender(draw(leaves("a", "b")));
@@ -425,21 +417,24 @@ describe("a list that turns into a tree", () => {
     it("stays where the user scrolled it", async () => {
         const items = leaves(...Array.from({ length: 200 }, (_, index) => String(index)));
         const ref = createRef<Gtk.ListView>();
+
         const draw = (shown: ListItem<string>[]): ReactNode => (
             <ScrollWrapper maxContentHeight={200}>
                 <ListView ref={ref} items={shown} renderItem={({ item }) => <Note name={item} log={[]} />} />
             </ScrollWrapper>
         );
+
         const { rerender, container } = await render(draw(items));
+
         await act(() => {
             ref.current?.scrollTo(100, Gtk.ListScrollFlags.FOCUS, null);
         });
+
         await frames(container, 5);
         const entry = getEntry("100");
         await userEvent.type(entry, "draft");
         await frames(container, 5);
         const before = ref.current?.getVadjustment()?.getValue() ?? 0;
-
         await rerender(draw([branch("0", ["child"]), ...items.slice(1)]));
         await expectDraft(container, entry);
         expect(before).toBeGreaterThan(0);
@@ -451,6 +446,7 @@ describe("the cells of a ListItemFactory", () => {
     it("stay with their items while the view of a GTK model is hidden", async () => {
         const model = Gtk.StringList.new(["a", "b", "c"]);
         const log: string[] = [];
+
         const draw = (isVisible: boolean): ReactNode => (
             <GtkListView
                 visible={isVisible}
@@ -463,6 +459,7 @@ describe("the cells of a ListItemFactory", () => {
                 }
             />
         );
+
         const { rerender } = await render(draw(true));
         const entry = getEntry("c");
         await userEvent.type(entry, "draft");
@@ -472,6 +469,7 @@ describe("the cells of a ListItemFactory", () => {
         await act(() => {
             model.remove(0);
         });
+
         expect(log).toEqual(["-a"]);
         await rerender(draw(true));
         expect(getEntry("c")).toBe(entry);
@@ -481,6 +479,7 @@ describe("the cells of a ListItemFactory", () => {
 
     it("go once the view shows another model", async () => {
         const log: string[] = [];
+
         const draw = (model: Gio.ListModel, isVisible: boolean): ReactNode => (
             <GtkListView
                 visible={isVisible}
@@ -493,6 +492,7 @@ describe("the cells of a ListItemFactory", () => {
                 }
             />
         );
+
         const { rerender } = await render(draw(Gtk.StringList.new(["a"]), true));
         await rerender(draw(Gtk.StringList.new(["a"]), false));
         const other = Gtk.StringList.new(["b"]);

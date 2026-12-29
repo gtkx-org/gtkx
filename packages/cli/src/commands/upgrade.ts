@@ -4,7 +4,9 @@ import { writeReleaseAgeExemptions } from "create-gtkx";
 import { relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { satisfies } from "semver";
+import packageManifest from "../../package.json" with { type: "json" };
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
+import { findPackagesWithoutGlitter } from "../upgrade/glitter.js";
 import {
     dedupeWorkspace,
     detectInstaller,
@@ -15,16 +17,49 @@ import {
     readUninstalledPeers,
     resolveTargetVersion,
 } from "../upgrade/package-manager.js";
-import { findPackagesWithoutGlitter } from "../upgrade/glitter.js";
 import { snapshotUpgradeFiles } from "../upgrade/snapshot.js";
 import { planUpgrade, upgradedPackages, type UpgradePlan } from "../upgrade/specs.js";
 import { installedGtkxPackages, listedGtkxPackages } from "../upgrade/version-skew.js";
 import { findWorkspace, type Workspace } from "../upgrade/workspace.js";
-import packageManifest from "../../package.json" with { type: "json" };
+
+const upgrade = defineCommand({
+    meta: {
+        name: "upgrade",
+        description: "Move every GTKX package in the project or its workspace to one version and install it",
+    },
+    args: {
+        version: {
+            type: "positional",
+            description:
+                "Version or dist-tag to move to, no older than the installed release (default: the newest " +
+                "release on the project's dist-tag; on a prerelease, the stable release once it is newer than " +
+                "the newest prerelease on that dist-tag)",
+            required: false,
+        },
+        ...cwdArg,
+    },
+    async run({ args }) {
+        const workspace = findWorkspace(resolveCwd(args));
+        const installer = await detectInstaller(workspace.root);
+        const names = upgradedPackages(workspace, installer);
+        const releases = await readGtkxReleases(installer, names);
+        const version = resolveTargetVersion(releases, args.version, packageManifest.version);
+        const publishedVersions = releases.flatMap(({ versions }) => versions);
+        const peers = await readUninstalledPeers(installer, names, version);
+        const withoutGlitter = await findPackagesWithoutGlitter(workspace);
+        const plan = planUpgrade(workspace, installer, { version, publishedVersions, peers, withoutGlitter });
+        assertUpgradable(workspace, plan, version);
+        info(`upgrade: moving GTKX packages to ${version}`);
+        report(workspace.root, plan);
+        await applyOrRestore(workspace, installer, plan, version);
+        info(`upgrade: GTKX packages are on ${version}`);
+    },
+});
 
 const report = (root: string, plan: UpgradePlan): void => {
     for (const change of plan.changes) {
         const place = `${relative(root, change.file)} ${change.location}`;
+
         info(
             "from" in change
                 ? `upgrade: ${place} ${change.name} ${change.from} -> ${change.to}`
@@ -115,6 +150,7 @@ const applyOrRestore = async (
 
         if (!isDeepStrictEqual(workspace.members.map(installedGtkxPackages), installed)) {
             info("upgrade: installing the previous GTKX packages again");
+
             await installLockedWorkspace(installer).catch((cause: unknown) => {
                 throw new SuppressedError(cause, error);
             });
@@ -123,39 +159,5 @@ const applyOrRestore = async (
         throw error;
     }
 };
-
-const upgrade = defineCommand({
-    meta: {
-        name: "upgrade",
-        description: "Move every GTKX package in the project or its workspace to one version and install it",
-    },
-    args: {
-        version: {
-            type: "positional",
-            description:
-                "Version or dist-tag to move to, no older than the installed release (default: the newest " +
-                "release on the project's dist-tag; on a prerelease, the stable release once it is newer than " +
-                "the newest prerelease on that dist-tag)",
-            required: false,
-        },
-        ...cwdArg,
-    },
-    async run({ args }) {
-        const workspace = findWorkspace(resolveCwd(args));
-        const installer = await detectInstaller(workspace.root);
-        const names = upgradedPackages(workspace, installer);
-        const releases = await readGtkxReleases(installer, names);
-        const version = resolveTargetVersion(releases, args.version, packageManifest.version);
-        const publishedVersions = releases.flatMap(({ versions }) => versions);
-        const peers = await readUninstalledPeers(installer, names, version);
-        const withoutGlitter = await findPackagesWithoutGlitter(workspace);
-        const plan = planUpgrade(workspace, installer, { version, publishedVersions, peers, withoutGlitter });
-        assertUpgradable(workspace, plan, version);
-        info(`upgrade: moving GTKX packages to ${version}`);
-        report(workspace.root, plan);
-        await applyOrRestore(workspace, installer, plan, version);
-        info(`upgrade: GTKX packages are on ${version}`);
-    },
-});
 
 export { upgrade };

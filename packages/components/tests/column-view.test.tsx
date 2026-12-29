@@ -149,6 +149,7 @@ const drawSections = (ref: RefObject<Gtk.ColumnView | null>, groups: ListSection
 const countReads = (selection: Gtk.NoSelection) => {
     const reads = { cellItems: 0, cellPositions: 0 };
     const model = selection.getModel();
+
     const isShown = ({ item, position }: Gtk.ColumnViewCell): boolean =>
         item !== null && selection.getItem(position) === item;
 
@@ -157,11 +158,13 @@ const countReads = (selection: Gtk.NoSelection) => {
 
         return this.item;
     });
+
     vi.spyOn(Gtk.ColumnViewCell.prototype, "getPosition").mockImplementation(function (this: Gtk.ColumnViewCell) {
         reads.cellPositions += isShown(this) ? 1 : 0;
 
         return this.position;
     });
+
     const modelSpy = vi.spyOn(Gtk.FlattenListModel.prototype, "getItem");
 
     return () => ({ ...reads, modelItems: modelSpy.mock.contexts.filter((context) => context === model).length });
@@ -201,6 +204,7 @@ describe("ColumnView cells", () => {
             id: String(index),
             value: { name: `Item ${String(index)}` },
         }));
+
         const options = {
             columns: Array.from({ length: 5 }, (_, index) => ({
                 id: `column-${String(index)}`,
@@ -213,13 +217,12 @@ describe("ColumnView cells", () => {
             minContentHeight: 200,
             maxContentHeight: 200,
         };
+
         const { ref, rerender } = await renderColumnView(items, options);
         expect(dataRows(ref.current)[0]).toHaveAccessibleName("Row: Item 0");
-
         const appended = [...items, { id: "appended", value: { name: "Appended" } }];
         await rerender(appended);
         expect(dataRows(ref.current)[0]).toHaveAccessibleName("Row: Item 0");
-
         await rerender(appended.with(0, { id: "replacement", value: { name: "Replacement" } }));
         expect(screen.getAllByText("Replacement")).toHaveLength(options.columns.length);
         expect(dataRows(ref.current)[0]).toHaveAccessibleName("Row: Replacement");
@@ -228,6 +231,7 @@ describe("ColumnView cells", () => {
         await act(() => {
             ref.current.scrollTo(LARGE_COLUMN_COUNT, null, Gtk.ListScrollFlags.NONE, null);
         });
+
         await waitFor(() => {
             expect(screen.getByRole(Gtk.AccessibleRole.ROW, { name: "Row: Appended" })).toBeVisible();
         });
@@ -238,6 +242,7 @@ describe("ColumnView bound cells", () => {
     it("appends a row past the bound cells without rendering them or reading them back", async () => {
         const rows = Array.from({ length: 10_001 }, (_, row): ListItem<number> => ({ id: String(row), value: row }));
         const renders = { count: 0 };
+
         const columns = Array.from({ length: 20 }, (_, column): ColumnViewColumn<number> => ({
             id: `c${String(column)}`,
             title: `C${String(column)}`,
@@ -248,12 +253,15 @@ describe("ColumnView bound cells", () => {
                 return <GtkLabel>{`${String(item)}:${String(column)}`}</GtkLabel>;
             },
         }));
+
         const ref = createRef<Gtk.ColumnView>();
+
         const draw = (count: number): ReactNode => (
             <ScrollWrapper minContentHeight={600} minContentWidth={1280}>
                 <ColumnView<number> ref={ref} items={rows.slice(0, count)} columns={columns} isFlat />
             </ScrollWrapper>
         );
+
         const { rerender } = await render(draw(10_000));
         const view = ref.current;
         const selection = view?.getModel();
@@ -263,7 +271,6 @@ describe("ColumnView bound cells", () => {
         }
 
         await settle(view, () => renders.count);
-
         const readCounts = countReads(selection);
         renders.count = 0;
         await rerender(draw(10_001));
@@ -283,9 +290,11 @@ describe("ColumnView bound cells", () => {
 describe("ColumnView suspending cells", () => {
     it("shows cells whose content suspends under a boundary above the table once it resolves", async () => {
         const author = Promise.withResolvers<string>();
+
         const SignedCell = ({ text }: { text: string }): ReactNode => (
             <GtkLabel>{`${use(author.promise)}: ${text}`}</GtkLabel>
         );
+
         await render(
             <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
                 <ColumnView<Named>
@@ -312,25 +321,24 @@ describe("ColumnView row accessibility", () => {
                 accessibleDescription: `Details for ${item.name}`,
             }),
         });
+
         const row = within(ref.current).getByRole(Gtk.AccessibleRole.ROW, { name: "Row: Alice" });
         expect(row).toHaveAccessibleDescription("Details for Alice");
-
         await rerender([{ id: "person", value: { name: "Bob" } }]);
-
         expect(row).toHaveAccessibleName("Row: Bob");
         expect(row).toHaveAccessibleDescription("Details for Bob");
     });
 
     it("clears omitted row labels and descriptions", async () => {
         const items = [{ id: "person", value: { name: "Alice" } }];
+
         const { ref, rerender } = await renderColumnView(items, {
             rowProps: () => ({ accessibleLabel: "Person", accessibleDescription: "Person details" }),
         });
+
         const row = within(ref.current).getByRole(Gtk.AccessibleRole.ROW, { name: "Person" });
         expect(row).toHaveAccessibleDescription("Person details");
-
         await rerender(items, { rowProps: () => ({}) });
-
         expect(row).toHaveAccessibleName("Alice");
         expect(row).not.toHaveAccessibleDescription();
     });
@@ -363,9 +371,11 @@ describe("ColumnView estimated item size", () => {
 describe("ColumnView sorting", () => {
     it("reports the column and the order when the user clicks a sortable header", async () => {
         const sortChanges: [string | null, Gtk.SortType][] = [];
+
         const onSortChanged = (column: string | null, order: Gtk.SortType): void => {
             sortChanges.push([column, order]);
         };
+
         await renderColumnView(personRows(null), { columns: personColumns, onSortChanged });
         const header = screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "Name" });
         await userEvent.click(header);
@@ -395,15 +405,18 @@ describe("ColumnView sorting", () => {
 
     it("restores the controlled sort after the user selects another column", async () => {
         const sortChanges: [string | null, Gtk.SortType][] = [];
+
         const onSortChanged = (column: string | null, order: Gtk.SortType): void => {
             sortChanges.push([column, order]);
         };
+
         const { ref } = await renderColumnView(personRows("name"), {
             columns: personColumns,
             sortColumn: "name",
             sortOrder: Gtk.SortType.ASCENDING,
             onSortChanged,
         });
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "Salary" }));
 
         await waitFor(() => {
@@ -416,6 +429,7 @@ describe("ColumnView sorting", () => {
 describe("the sort of a ColumnView whose columns a render changes", () => {
     const sortable = (...ids: string[]): ColumnViewColumn<Named>[] =>
         ids.map((id) => ({ id, title: id, isSortable: true, renderCell: renderNamed }));
+
     const rows = [{ id: "report", value: { name: "Report" } }];
 
     it.each([
@@ -429,6 +443,7 @@ describe("the sort of a ColumnView whose columns a render changes", () => {
         ],
     ])("is not reported when the render %s", async (_change, columns, sortColumn) => {
         const onSortChanged = vi.fn();
+
         const { ref, rerender } = await renderColumnView(rows, {
             columns: sortable("title", "estimate"),
             sortColumn: "estimate",
@@ -436,7 +451,6 @@ describe("the sort of a ColumnView whose columns a render changes", () => {
         });
 
         await rerender(rows, { columns, sortColumn, onSortChanged });
-
         expect(onSortChanged).not.toHaveBeenCalled();
         expect(primarySort(ref.current)[0]).toBe(sortColumn);
     });
@@ -447,10 +461,8 @@ describe("the sort of a ColumnView whose columns a render changes", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "title" }));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "estimate" }));
         onSortChanged.mockClear();
-
         await rerender(rows, { columns: sortable("title"), onSortChanged });
         expect(onSortChanged).not.toHaveBeenCalled();
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COLUMN_HEADER, { name: "title" }));
         expect(onSortChanged).toHaveBeenCalledOnce();
     });
@@ -459,9 +471,11 @@ describe("the sort of a ColumnView whose columns a render changes", () => {
 describe("ColumnView selection", () => {
     it("applies a selectedIds change after mount without reporting it back", async () => {
         const selectionChanges: string[][] = [];
+
         const onSelectionChanged = (ids: string[]): void => {
             selectionChanges.push(ids);
         };
+
         const options = { columns: personColumns, selectionMode: Gtk.SelectionMode.MULTIPLE, onSelectionChanged };
         const { ref, rerender } = await renderColumnView(personRows(null), { ...options, selected: [] });
         await rerender(personRows(null), { ...options, selected: ["Charlie", "Bob"] });
@@ -489,6 +503,7 @@ describe("ColumnView sections", () => {
 
     it("starts at the first section header when the sections overflow the viewport", async () => {
         const ref = createRef<Gtk.ColumnView>();
+
         const tall = ["A", "B", "C", "D"].map((name) => ({
             id: name,
             value: name,
@@ -497,6 +512,7 @@ describe("ColumnView sections", () => {
                 value: { name: `${name} ${String(index)}` },
             })),
         }));
+
         await render(
             <ScrollWrapper minContentHeight={300} maxContentHeight={300}>
                 <ColumnView<Named, string>

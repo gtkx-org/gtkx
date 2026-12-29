@@ -5,7 +5,7 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 import { useRef, useState } from "react";
 import { useDemo } from "../context.js";
 
-export const AlertsPage = () => {
+const AlertsPage = () => {
     const { showToast } = useDemo();
     const lastToast = useRef<Adw.Toast | null>(null);
     const [open, setOpen] = useState(false);
@@ -35,10 +35,13 @@ export const AlertsPage = () => {
                     onResponse={(value) => {
                         setOpen(false);
                         lastToast.current?.dismiss();
+
                         lastToast.current = showToast({
                             title: `Dialog response: ${value}`,
                             onDismissed: (toast) => {
-                                if (lastToast.current === toast) lastToast.current = null;
+                                if (lastToast.current === toast) {
+                                    lastToast.current = null;
+                                }
                             },
                         });
                     }}
@@ -47,3 +50,5 @@ export const AlertsPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { AlertsPage };

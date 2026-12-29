@@ -415,13 +415,13 @@ describe("Context line settings", () => {
     it("passes cairo the number of dashes it wrote, however the list reports its length later", () => {
         const ctx = createTestContext();
         let reads = 0;
+
         const dashes = new Proxy([5, 3], {
             get: (target, key, receiver) =>
                 key === "length" && ++reads > 4 ? 3 : (Reflect.get(target, key, receiver) as unknown),
         });
 
         ctx.setDash(dashes, 0);
-
         expect(ctx.getDash().dashes).toEqual([5, 3]);
     });
 
@@ -429,7 +429,6 @@ describe("Context line settings", () => {
         const ctx = createTestContext();
         ctx.setDash([5, 3], 0);
         Object.defineProperty(ctx, "getDashCount", { value: () => 64 });
-
         expect(ctx.getDash().dashes).toEqual([5, 3]);
     });
 
@@ -765,12 +764,14 @@ describe("Context Symbol.dispose", () => {
         const surface = createTestSurface();
         const unused = surface.getReferenceCount();
         let escaped: Context | undefined;
+
         {
             using ctx = Context.create(surface);
             ctx.paint();
             escaped = ctx;
             expect(surface.getReferenceCount()).toBeGreaterThan(unused);
         }
+
         expect(surface.getReferenceCount()).toBe(unused);
         expect(() => escaped?.paint()).toThrow();
     });
@@ -1019,7 +1020,6 @@ describe("Surface createContext", () => {
     it("copies as many bytes as the surface holds, whatever its own stride and height methods report", () => {
         const surface = ImageSurface.create(Format.ARGB32, 2, 2);
         Object.defineProperty(surface, "getHeight", { value: () => 1 });
-
         expect(surface.getData()).toHaveLength(16);
     });
 });
@@ -1052,7 +1052,6 @@ describe("Surface createForRectangle", () => {
         ctx.paint();
         sub.flush();
         surface.flush();
-
         expect([...surface.getData().slice(0, 16)]).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255]);
     });
 });
@@ -1222,6 +1221,7 @@ describe("Region", () => {
 
     it("passes cairo the number of rectangles it wrote, however the list reports its length later", () => {
         let reads = 0;
+
         const rects = new Proxy([{ x: 0, y: 0, width: 10, height: 10 }], {
             get: (target, key, receiver) =>
                 key === "length" && ++reads > 3 ? 2 : (Reflect.get(target, key, receiver) as unknown),

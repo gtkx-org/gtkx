@@ -1,3 +1,4 @@
+import type { WidgetStates } from "@gtkx/testing/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     DEFAULT_SUBTREE_DEPTH,
@@ -5,7 +6,6 @@ import {
     type SerializedObject,
     type SerializedWidget,
 } from "@gtkx/mcp/internal";
-import type { WidgetStates } from "@gtkx/testing/internal";
 
 type IdResolver = (target: Gtk.Accessible) => string;
 

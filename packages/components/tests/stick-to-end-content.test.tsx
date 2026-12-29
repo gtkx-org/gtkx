@@ -8,11 +8,11 @@ import { describe, expect, it } from "vitest";
 import { frames, settle } from "./helpers/frames.js";
 import { recordPaints } from "./helpers/paints.js";
 
-const TALLEST_LINE = 150;
-
 type ContentProps = { lines: string[] };
 type Content = (props: ContentProps) => ReactNode;
 type ScrolledProps = ContentProps & { Content: Content; width?: number; height?: number; follows?: boolean };
+
+const TALLEST_LINE = 150;
 
 const linesFrom = (first: number, count: number): string[] =>
     Array.from(
@@ -149,7 +149,6 @@ describe("useStickToEnd on a scrolled window", () => {
         await show(linesFrom(0, 130));
         await show(linesFrom(0, 160));
         expect(Math.abs(adjustment.getValue() - value)).toBeLessThanOrEqual(1);
-
         await userEvent.scroll(window, { y: 100_000 });
         await show(linesFrom(0, 190));
         expect(getDistance(adjustment)).toBe(0);
@@ -183,6 +182,7 @@ describe("useStickToEnd on a scrolled window", () => {
 
             return buffer.getText(start, end, false);
         };
+
         const top = getTopText();
         await show(linesFrom(110, 200));
         expect(getTopText()).toBe(top);
@@ -191,6 +191,7 @@ describe("useStickToEnd on a scrolled window", () => {
 
     it.each(contents)("follows %s again when the reader returns as lines arrive and leave", async (_name, Content) => {
         const { window, adjustment, rerender } = await renderContent(Content, linesFrom(0, 150));
+
         await act(() => {
             adjustment.setValue(adjustment.getValue() - 600);
         });
@@ -200,6 +201,7 @@ describe("useStickToEnd on a scrolled window", () => {
         }
 
         expect(getDistance(adjustment)).toBeGreaterThan(300);
+
         await act(() => {
             adjustment.setValue(adjustment.getUpper());
         });
@@ -224,23 +226,30 @@ describe("useStickToEnd on a scrolled window", () => {
             }
 
             const buffer = view.getBuffer();
+
             const replaceLines = (first: number): void => {
                 buffer.insert(buffer.getEndIter(), `${linesFrom(first, count).join("\n")}\n`, -1);
                 const [, end] = buffer.getIterAtLine(count);
                 buffer.delete(buffer.getStartIter(), end);
             };
+
             await act(() => {
                 adjustment.setValue(adjustment.getValue() - 600);
             });
+
             await frames(window, 2);
+
             await act(() => {
                 replaceLines(150);
                 adjustment.setValue(adjustment.getUpper());
             });
+
             await frames(window, 1);
+
             await act(() => {
                 replaceLines(150 + count);
             });
+
             await settleHeight(window);
             expect(adjustment.getValue()).toBeGreaterThan(300);
             expect(getDistance(adjustment)).toBe(0);
@@ -273,6 +282,7 @@ describe("useStickToEnd on a scrolled window", () => {
         await act(() => {
             adjustment.setValue(adjustment.getUpper());
         });
+
         await show(linesFrom(0, 120));
         expect(getDistance(adjustment)).toBe(0);
     });
@@ -287,9 +297,11 @@ describe("useStickToEnd on a scrolled window", () => {
 
         const buffer = new Gtk.TextBuffer();
         buffer.setText(linesFrom(200, 90).join("\n"), -1);
+
         await act(() => {
             view.setBuffer(buffer);
         });
+
         await settleHeight(window);
         expect(adjustment.getValue()).toBeGreaterThan(300);
         expect(getDistance(adjustment)).toBe(0);
@@ -303,6 +315,7 @@ describe("useStickToEnd on a scrolled window", () => {
         const view = createRef<Gtk.TextView>();
         const buffer = new Gtk.TextBuffer();
         buffer.setText(linesFrom(0, 80).join("\n"), -1);
+
         const Hidden = (): ReactNode => {
             const [window, setWindow] = useState<Gtk.ScrolledWindow | null>(null);
             useStickToEnd(window);
@@ -315,6 +328,7 @@ describe("useStickToEnd on a scrolled window", () => {
                 </GtkWindow>
             );
         };
+
         await render(<Hidden />);
         const window = view.current?.getParent();
 
@@ -324,12 +338,15 @@ describe("useStickToEnd on a scrolled window", () => {
 
         const adjustment = window.getVadjustment();
         view.current?.realize();
+
         await waitFor(() => {
             expect(adjustment.getUpper()).toBeGreaterThan(1000);
         });
+
         await act(() => {
             top.current?.setVisible(true);
         });
+
         await frames(window, 1);
         buffer.insert(buffer.getEndIter(), `\n${linesFrom(80, dropped).join("\n")}`, -1);
         const [, end] = buffer.getIterAtLine(dropped);
@@ -347,11 +364,13 @@ describe("useStickToEnd on a scrolled window", () => {
                 ))}
             </GtkBox>
         );
+
         await render(
             <GtkWindow defaultWidth={400} defaultHeight={300}>
                 <Scrolled Content={Buttons} lines={linesFrom(0, 40)} />
             </GtkWindow>,
         );
+
         const window = screen.getByName("scrolled", { as: Gtk.ScrolledWindow });
         await settleHeight(window);
         expect(window.getVadjustment().getValue()).toBeGreaterThan(300);
@@ -366,6 +385,7 @@ describe("useStickToEnd on a scrolled window", () => {
         const Opened = (): ReactNode => {
             const [window, setWindow] = useState<Gtk.ScrolledWindow | null>(null);
             useStickToEnd(window);
+
             useAfterLayout(window, (opened) => {
                 opened.getVadjustment().setValue(200);
             });
@@ -376,6 +396,7 @@ describe("useStickToEnd on a scrolled window", () => {
                 </GtkScrolledWindow>
             );
         };
+
         await render(<Opened />);
         const window = screen.getByName("scrolled", { as: Gtk.ScrolledWindow });
         await settleHeight(window);

@@ -23,10 +23,13 @@ type RegistryPackage = ReleasePackage & { registry: URL };
 type RegistryDocument = { "dist-tags"?: Record<string, string>; versions?: Record<string, unknown> };
 
 const ROOT = join(import.meta.dirname, "../..");
+
 const NATIVE_PLATFORMS: Record<string, string> = {
     "x86_64-unknown-linux-gnu": "linux-x64-gnu",
     "aarch64-unknown-linux-gnu": "linux-arm64-gnu",
 };
+
+const VISIBILITY_TIMEOUT_MS = 600_000;
 
 const readManifest = (directory: string): PackageManifest =>
     JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as PackageManifest;
@@ -59,8 +62,10 @@ const packageAt = (directory: string, manifest = readManifest(directory)): Relea
     const core = version.split("+", 1)[0] ?? "";
     const dash = core.indexOf("-");
     const prerelease = dash === -1 ? undefined : core.slice(dash + 1).split(".", 1)[0];
+
     const tag =
         prerelease === undefined ? "latest" : prerelease === "" || /^\d+$/.test(prerelease) ? "next" : prerelease;
+
     const configured = manifest.publishConfig?.registry;
 
     return {
@@ -84,6 +89,7 @@ const releasePackages = (): ReleasePackage[] => {
 
         return manifest.private === true ? [] : [packageAt(directory, manifest)];
     });
+
     const native = packages.find(({ directory }) => directory === join(ROOT, "packages", "native"));
 
     if (native === undefined || new Set(packages.map(({ version }) => version)).size !== 1) {
@@ -98,8 +104,6 @@ const releasePackages = (): ReleasePackage[] => {
         ...packages,
     ];
 };
-
-const VISIBILITY_TIMEOUT_MS = 600_000;
 
 const registryDocument = async (entry: RegistryPackage, timeoutMs = 10_000): Promise<RegistryDocument | undefined> => {
     const response = await fetch(new URL(encodeURIComponent(entry.name), entry.registry), {
@@ -143,6 +147,7 @@ const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): P
                 );
             }),
         );
+
         pending = pending.filter((_, index) => results[index] !== true);
 
         if (pending.length === 0) {
@@ -152,7 +157,6 @@ const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): P
         if (timeoutMs === undefined || Date.now() >= deadline) {
             const missing = pending.map(({ name, version, tag }) => `${name}@${version} (${tag})`).join(", ");
             const limit = timeoutMs === undefined ? "" : ` within ${String(timeoutMs)} ms`;
-
             throw new Error(`Release channel does not identify ${missing}${limit}`);
         }
 

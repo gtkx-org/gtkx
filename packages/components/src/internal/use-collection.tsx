@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
 import { useLayoutEffect, useMemo, useState } from "react";
 import type { ExpansionProps, ListItem, ListSection, SelectionProps } from "../types.js";
+import type { ItemView } from "./item-view.js";
 import { type Collection, createCollectionState, syncCollection } from "./collection.js";
 import { useExpansion } from "./expansion.js";
-import type { ItemView } from "./item-view.js";
 import { useSelection } from "./selection.js";
 
 type CollectionDataOptions = {

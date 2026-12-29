@@ -44,25 +44,28 @@ type TabData = {
 type TabParams = { Tab: TabData };
 type TabState = TabViewNavigationState<TabParams>;
 type DemoWindowEntry = { key: string; view: Adw.TabView; populate: boolean };
+type ShortcutProps = { trigger: string; onActivate: () => void };
 
 const Tabs = createTabViewNavigator<TabParams>();
 const narrowCondition = Adw.BreakpointCondition.parse("max-width: 600px");
 const extraDropTarget = { actions: Gdk.DragAction.COPY, types: [GObject.typeFromName("gchararray")] };
-
-const escapeMarkup = (text: string) => GLib.markupEscapeText(text, -1);
-
 let windows: DemoWindowEntry[] = [];
 let nextWindow = 1;
 let nextTab = 1;
 const listeners = new Set<() => void>();
 
+const escapeMarkup = (text: string) => GLib.markupEscapeText(text, -1);
+
 const notifyWindows = () => {
-    for (const listener of listeners) listener();
+    for (const listener of listeners) {
+        listener();
+    }
 };
 
 const openWindow = (view: Adw.TabView, populate: boolean): Adw.TabView => {
     windows = [...windows, { key: `window-${nextWindow++}`, view, populate }];
     notifyWindows();
+
     return view;
 };
 
@@ -73,6 +76,7 @@ const closeWindow = (key: string) => {
 
 const subscribeWindows = (listener: () => void) => {
     listeners.add(listener);
+
     return () => {
         listeners.delete(listener);
     };
@@ -82,6 +86,7 @@ const getWindows = () => windows;
 
 const randomIcon = (view: Adw.TabView): string => {
     const names = Gtk.IconTheme.getForDisplay(view.getDisplay()).getIconNames();
+
     return names[Math.floor(Math.random() * names.length)] ?? "text-x-generic-symbolic";
 };
 
@@ -115,8 +120,6 @@ const TabContent = ({ route, navigation }: TabViewScreenProps<TabParams, "Tab">)
     );
 };
 
-type ShortcutProps = { trigger: string; onActivate: () => void };
-
 const Shortcut = ({ trigger, onActivate }: ShortcutProps) => (
     <GtkShortcut
         trigger={Gtk.ShortcutTrigger.parseString(trigger) ?? undefined}
@@ -124,6 +127,7 @@ const Shortcut = ({ trigger, onActivate }: ShortcutProps) => (
             <GtkCallbackAction
                 callback={() => {
                     onActivate();
+
                     return true;
                 }}
             />
@@ -143,7 +147,6 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
     const [style] = useState(() => Adw.StyleManager.getDefault());
     useSignal(style, "notify::dark", () => view.invalidateThumbnails());
     useSignal(style, "notify::high-contrast", () => view.invalidateThumbnails());
-
     const routes = state?.routes ?? [];
     const pinnedKeys = state?.pinnedKeys ?? [];
     const menuTab = routes.find((route) => route.key === menuKey) ?? routes[state?.index ?? 0];
@@ -154,42 +157,70 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
     const closeAfter = position >= 0 && position < routes.length - 1;
 
     const dispatch = (action: NavigationAction) => {
-        if (container.isReady()) container.dispatch(action);
+        if (container.isReady()) {
+            container.dispatch(action);
+        }
     };
+
     const update = (patch: Partial<TabData>) => {
-        if (menuTab) dispatch({ ...CommonActions.setParams(patch), source: menuTab.key });
+        if (menuTab) {
+            dispatch({ ...CommonActions.setParams(patch), source: menuTab.key });
+        }
     };
+
     const createTab = () => dispatch(TabViewActions.openTab("Tab", newTabData(view)));
+
     const moveToNewWindow = () => {
         if (menuTab && position >= 0) {
             view.transferPage(view.getNthPage(position), openWindow(new Adw.TabView(), false), 0);
         }
     };
+
     const readState = () => {
         const root = container.getRootState();
         setState(isTabState(root) ? root : undefined);
     };
+
     const openPopulatedWindow = () => {
         openWindow(new Adw.TabView(), true);
     };
+
     const duplicate = () => {
-        if (menuTab) dispatch(TabViewActions.openTab("Tab", { ...menuTab.params }, { parent: menuTab.key }));
+        if (menuTab) {
+            dispatch(TabViewActions.openTab("Tab", { ...menuTab.params }, { parent: menuTab.key }));
+        }
     };
+
     const pin = (value: boolean) => {
-        if (menuTab) dispatch(TabViewActions.pinTab(menuTab.key, value));
+        if (menuTab) {
+            dispatch(TabViewActions.pinTab(menuTab.key, value));
+        }
     };
+
     const close = () => {
-        if (menuTab) dispatch(TabViewActions.closeTab(menuTab.key));
+        if (menuTab) {
+            dispatch(TabViewActions.closeTab(menuTab.key));
+        }
     };
+
     const closeOthers = () => {
-        if (menuTab) dispatch(TabViewActions.closeOtherTabs(menuTab.key));
+        if (menuTab) {
+            dispatch(TabViewActions.closeOtherTabs(menuTab.key));
+        }
     };
+
     const closeBeforeTab = () => {
-        if (menuTab) dispatch(TabViewActions.closeTabsBefore(menuTab.key));
+        if (menuTab) {
+            dispatch(TabViewActions.closeTabsBefore(menuTab.key));
+        }
     };
+
     const closeAfterTab = () => {
-        if (menuTab) dispatch(TabViewActions.closeTabsAfter(menuTab.key));
+        if (menuTab) {
+            dispatch(TabViewActions.closeTabsAfter(menuTab.key));
+        }
     };
+
     const refreshIcon = () => update({ iconName: randomIcon(view) });
     const setShowIcon = (showIcon: boolean) => update({ showIcon });
     const setLoading = (loading: boolean) => update({ loading });
@@ -205,6 +236,7 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
             defaultHeight={600}
             onCloseRequest={() => {
                 closeWindow(key);
+
                 return true;
             }}
             breakpoints={
@@ -293,6 +325,7 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
                 ref={container}
                 onReady={() => {
                     readState();
+
                     if (populate) {
                         dispatch(TabViewActions.openTab("Tab", newTabData(view)));
                         dispatch(TabViewActions.openTab("Tab", newTabData(view)));
@@ -300,7 +333,9 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
                 }}
                 onStateChange={readState}
                 onUnhandledAction={(unhandled) => {
-                    if (unhandled.type === "CLOSE_TAB") closeWindow(key);
+                    if (unhandled.type === "CLOSE_TAB") {
+                        closeWindow(key);
+                    }
                 }}
             >
                 <Tabs.Navigator
@@ -309,8 +344,13 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
                     extraDropTarget={extraDropTarget}
                     onExtraDragDrop={(route, value) => {
                         const title = value.getString();
-                        if (title === null) return false;
+
+                        if (title === null) {
+                            return false;
+                        }
+
                         dispatch({ ...CommonActions.setParams({ title }), source: route.key });
+
                         return true;
                     }}
                     onCreateWindow={() => openWindow(new Adw.TabView(), false)}
@@ -361,7 +401,10 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
                         open,
                         onOpenChange: (value) => {
                             setOpen(value);
-                            if (!value && view.getNPages() === 0) closeWindow(key);
+
+                            if (!value && view.getNPages() === 0) {
+                                closeWindow(key);
+                            }
                         },
                         enableNewTab: true,
                         onCreateTab: () => ({ name: "Tab", params: newTabData(view) }),

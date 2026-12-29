@@ -14,7 +14,7 @@ const words = (
     "Recordatione Renovata Delectant Est Autem Situm In"
 ).split(" ");
 
-export const WrapBoxPage = () => {
+const WrapBoxPage = () => {
     const [tags, setTags] = useState(() => words.slice(0, 10).map((label, id) => ({ id, label })));
     const nextId = useRef(10);
 
@@ -22,7 +22,10 @@ export const WrapBoxPage = () => {
         const id = nextId.current;
         nextId.current += 1;
         const label = words[id % words.length];
-        if (label !== undefined) setTags((current) => [...current, { id, label }]);
+
+        if (label !== undefined) {
+            setTags((current) => [...current, { id, label }]);
+        }
     };
 
     return (
@@ -57,3 +60,5 @@ export const WrapBoxPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { WrapBoxPage };

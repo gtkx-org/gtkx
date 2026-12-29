@@ -15,7 +15,6 @@ test("every use of an object released at exit throws, while quit runs teardown a
 }) => {
     const { stdout, stderr } = await run(process.execPath, ["--import", loader, fixture], { signal });
     const returned: unknown = JSON.parse(stdout);
-
     expect(returned).toEqual({ "during quit": [], "after quit": [] });
     expect(stderr).toBe("");
 });
@@ -30,7 +29,6 @@ test("a handle whose object was finalized before quit throws, as does an object 
 
 test("an object released by quitting during a call on it lives until the call returns", async ({ signal }) => {
     const { stdout, stderr } = await run(process.execPath, ["--import", loader, quitDuringCall], { signal });
-
     expect(JSON.parse(stdout)).toEqual({ duringCall: true, afterCall: false });
     expect(stderr).toBe("");
 });
@@ -42,5 +40,6 @@ test("a finalize override that runs while quitting calls native functions with i
         unowned: "GtkxRuntimeFinalizeRecorder",
         owned: "GtkxRuntimeFinalizeRecorder",
     });
+
     expect(stderr).toBe("");
 });

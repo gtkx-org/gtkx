@@ -25,11 +25,14 @@ await userEvent.click(
         name: "Meeting notes",
     }),
 );
+
 await userEvent.click(
     await app.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON, {
         name: "Preview",
     }),
 );
+
 const preview = within(await app.findByRole(Gtk.AccessibleRole.DOCUMENT, { name: "Preview" }));
+
 await preview.findByText("Launch when the content is ready, not before.");
 console.log("clip-ready");

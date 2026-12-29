@@ -8,5 +8,4 @@ const collectGarbage = (): void => {
 };
 
 afterEach(collectGarbage);
-
 afterAll(quit);

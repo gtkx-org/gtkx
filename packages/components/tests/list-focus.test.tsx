@@ -52,7 +52,6 @@ const renderNoteWithEntry = ({ item }: { item: string }): ReactNode => (
 );
 
 const renderSection = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} />;
-
 const ListOfNotes: View = ({ ids }) => <ListView items={toNotes(ids)} renderItem={renderNote} />;
 
 const SectionedList: View = ({ ids }) => (
@@ -77,6 +76,7 @@ const NativeSectionedList: View = ({ ids }) => {
         getItems: (section) => section.data,
         itemKey: (note) => note.id,
     });
+
     const [factory, cells] = useItemFactory<Note>(({ item }) => renderNote({ item: item.value }));
     const [headerFactory, headers] = useHeaderFactory<Note>(() => <GtkLabel label="section" />);
 
@@ -147,6 +147,7 @@ const setNotes = async (window: Gtk.Widget, setIds: RefObject<SetIds | null>, id
     await act(() => {
         mounted(setIds)(ids);
     });
+
     await frames(window, 10);
 };
 
@@ -173,6 +174,7 @@ const focusRow = async (window: Gtk.Widget, view: Gtk.Widget, position: number):
             view.scrollTo(position, Gtk.ListScrollFlags.FOCUS, null);
         }
     });
+
     await frames(window, 3);
 };
 
@@ -220,9 +222,7 @@ describe("a list whose focused row a change removes", () => {
         await focusRow(window, view, 29);
         const value = adjustment.getValue();
         expect(value).toBeGreaterThan(0);
-
         await change(NOTES.with(29, "saved"));
-
         expect(getFocusedText(window)).toBe("saved");
         expect(adjustment.getValue()).toBe(value);
     });
@@ -234,9 +234,7 @@ describe("a list whose focused row a change removes", () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, position);
         const value = adjustment.getValue();
-
         await change(NOTES.with(position, "saved"));
-
         expect(getFocusedText(window)).toBe("saved");
         expect(adjustment.getValue()).toBe(value);
     });
@@ -245,9 +243,7 @@ describe("a list whose focused row a change removes", () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, 29);
         const value = adjustment.getValue();
-
         await change([...NOTES.slice(0, 27), "saved 27", "saved 28", "saved 29"]);
-
         expect(getFocusedText(window)).toBe("saved 29");
         expect(adjustment.getValue()).toBe(value);
     });
@@ -256,9 +252,7 @@ describe("a list whose focused row a change removes", () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, 15);
         const value = adjustment.getValue();
-
         await change(NOTES.toSpliced(15, 1));
-
         expect(getFocusedText(window)).toBe("note 16");
         expect(adjustment.getValue()).toBe(value);
     });
@@ -266,9 +260,7 @@ describe("a list whose focused row a change removes", () => {
     it("moves the focus to the new last row when the focused last row is removed, and stays at the end", async () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, 29);
-
         await change(NOTES.toSpliced(29, 1));
-
         expect(getFocusedText(window)).toBe("note 28");
         expect(adjustment.getValue()).toBe(adjustment.getUpper() - adjustment.getPageSize());
     });
@@ -282,9 +274,7 @@ describe("a list whose focused row a change removes", () => {
             const { window, view, adjustment, change } = await renderNotes(View);
             await focusRow(window, view, 29);
             const value = adjustment.getValue();
-
             await change([...NOTES.slice(0, 20), ...NOTES.slice(20).map((id) => `saved ${id}`)]);
-
             expect(getFocusedText(window)).toBe("saved note 29");
             expect(adjustment.getValue()).toBe(value);
         },
@@ -301,12 +291,11 @@ describe("a list whose focused row a change removes", () => {
                 renderItem={renderNote}
             />
         );
+
         const { window, view, adjustment, change } = await renderNotes(Tree);
         await focusRow(window, view, 29);
         const value = adjustment.getValue();
-
         await change(NOTES.with(29, "note 29 parent"));
-
         expect(getFocusedText(window)).toBe("note 29 parent");
         expect(adjustment.getValue()).toBe(value);
     });
@@ -322,6 +311,7 @@ describe("a list whose focused row a change removes", () => {
                 value: "folder",
                 children: toNotes(NOTES.slice(0, 10).map((id) => `folder ${id}`)),
             };
+
             const Folders: View = ({ ids }) => (
                 <ListView
                     items={toNotes(NOTES.slice(0, 20)).toSpliced(at, 0, folder)}
@@ -329,6 +319,7 @@ describe("a list whose focused row a change removes", () => {
                     renderItem={renderNote}
                 />
             );
+
             const scrolled = createRef<Gtk.ScrolledWindow>();
             const setIds = createRef<SetIds>();
             await render(<Notes View={Folders} ids={["folder"]} scrolled={scrolled} setIds={setIds} />);
@@ -337,9 +328,7 @@ describe("a list whose focused row a change removes", () => {
             await focusRow(window, getView(window), at + 10);
             const top = getFocusedTop(window);
             expect(window.getVadjustment().getValue()).toBeGreaterThan(0);
-
             await setNotes(window, setIds, []);
-
             expect(getFocusedText(window)).toBe(focused);
             expect(getFocusedTop(window)).toBe(top);
         },
@@ -369,23 +358,24 @@ describe("a list whose focused row a change removes", () => {
         await act(() => {
             entry.grabFocus();
         });
+
         await frames(window, 3);
         const value = adjustment.getValue();
-
         await change(NOTES.with(29, "saved"));
-
         expect(getFocusedText(window)).toBe("saved");
         expect(adjustment.getValue()).toBe(value);
     });
 
     it("keeps the focus at the replaced row of a DropDown's popup, and the popup's scroll position", async () => {
         const setIds = createRef<SetIds>();
+
         const Picker = () => {
             const [ids, set] = useState(NOTES);
             useImperativeHandle(setIds, () => set, []);
 
             return <DropDown items={toNotes(ids)} />;
         };
+
         await render(<Picker />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
         const list = (await screen.findByText("note 1")).getAncestor(Gtk.ListView.prototype.__type__);
@@ -398,9 +388,7 @@ describe("a list whose focused row a change removes", () => {
         const adjustment = list.getVadjustment();
         const value = adjustment?.getValue();
         expect(value).toBeGreaterThan(0);
-
         await setNotes(list, setIds, NOTES.with(29, "saved"));
-
         expect(getFocusedText(list)).toBe("saved");
         expect(adjustment?.getValue()).toBe(value);
     });
@@ -409,11 +397,9 @@ describe("a list whose focused row a change removes", () => {
         const Chat: View = ({ ids }) => <ListView items={toNotes(ids)} renderItem={renderNote} shouldStickToEnd />;
         const { window, view, adjustment, change } = await renderNotes(Chat);
         await focusRow(window, view, 29);
-
         await change(NOTES.with(29, "saved"));
         expect(getFocusedText(window)).toBe("saved");
         expect(adjustment.getValue()).toBe(adjustment.getUpper() - adjustment.getPageSize());
-
         await change([...NOTES.with(29, "saved"), "note 30"]);
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(31 * 40);
         expect(adjustment.getValue()).toBe(adjustment.getUpper() - adjustment.getPageSize());
@@ -448,9 +434,7 @@ describe("a list whose focused row a change keeps", () => {
         await focusRow(window, view, 15);
         const focused = getFocusedText(window);
         const top = getFocusedTop(window);
-
         await change(NOTES.filter((id) => id === focused || Number(id.split(" ")[1]) < 12));
-
         expect(focused).not.toBeNull();
         expect(getFocusedText(window)).toBe(focused);
         expect(getFocusedTop(window)).toBe(top);
@@ -460,9 +444,7 @@ describe("a list whose focused row a change keeps", () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, 15);
         const value = adjustment.getValue();
-
         await change(NOTES.with(29, "saved").with(14, "saved 14"));
-
         expect(getFocusedText(window)).toBe("note 15");
         expect(adjustment.getValue()).toBe(value);
     });
@@ -471,22 +453,24 @@ describe("a list whose focused row a change keeps", () => {
         const entry = createRef<Gtk.Entry>();
         const scrolled = createRef<Gtk.ScrolledWindow>();
         const setIds = createRef<SetIds>();
+
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkEntry ref={entry} />
                 <Notes View={ListOfNotes} ids={NOTES} scrolled={scrolled} setIds={setIds} />
             </GtkBox>,
         );
+
         const window = mounted(scrolled);
         await focusRow(window, getView(window), 29);
+
         await act(() => {
             mounted(entry).grabFocus();
         });
+
         await frames(window, 3);
         const value = window.getVadjustment().getValue();
-
         await setNotes(window, setIds, NOTES.with(29, "saved"));
-
         expect(mounted(entry)).toHaveFocus();
         expect(window.getVadjustment().getValue()).toBe(value);
     });
@@ -496,6 +480,7 @@ describe("a list whose focused row a change keeps", () => {
         const setIds = createRef<SetIds>();
         const other = createRef<Gtk.Window>();
         const otherEntry = createRef<Gtk.Entry>();
+
         const tree = (isOtherOpen: boolean): ReactNode => (
             <>
                 <GtkWindow title="Notes" defaultWidth={300} defaultHeight={240}>
@@ -508,20 +493,22 @@ describe("a list whose focused row a change keeps", () => {
                 )}
             </>
         );
+
         const { rerender } = await render(tree(false), { container: rootElement });
         const window = mounted(scrolled);
         await frames(window, 3);
         await focusRow(window, getView(window), 29);
         await rerender(tree(true));
+
         await waitFor(() => {
             expect(mounted(other).isActive()).toBe(true);
         });
+
         await act(() => {
             mounted(otherEntry).grabFocus();
         });
 
         await setNotes(window, setIds, NOTES.with(29, "saved"));
-
         expect(mounted(otherEntry)).toHaveFocus();
         expect(getFocusedText(window)).toBe("saved");
     });

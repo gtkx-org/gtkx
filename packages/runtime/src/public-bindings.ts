@@ -1,6 +1,17 @@
 import { naturalSignalMember } from "./signal-brand.js";
 import { signalConnect as signalConnectImpl, signalEmit as signalEmitImpl } from "./signal.js";
 
+type SignalMethodMember = "connect" | "disconnect" | "emit" | "off" | "on" | "once";
+
+/**
+ * `unknown` when the receiver's type keeps the signal method `K`, and the natural member's brand
+ * when a GIR method of that name replaces it. It is an indexed access rather than a conditional
+ * type so it also resolves for the polymorphic `this` of a subclass body.
+ */
+type SignalMethodReceiver<T, K extends SignalMethodMember> = NonNullable<
+    (T & { [naturalSignalMember]?: Record<SignalMethodMember, unknown> })[typeof naturalSignalMember]
+>[K];
+
 /**
  * Connects `handler` to the signal named `signal` on `instance` and returns the handler id that
  * `GObject.signalHandlerDisconnect` and the instance's `disconnect` take. The handler receives the arguments the signal
@@ -15,7 +26,6 @@ import { signalConnect as signalConnectImpl, signalEmit as signalEmitImpl } from
  * @throws {TypeError} When `instance` has no signal of that name.
  */
 const signalConnect: typeof signalConnectImpl = signalConnectImpl;
-
 /**
  * Emits the signal named `signal` on `instance` with `args`, the arguments the signal lists without the emitting
  * instance, and returns the signal's return value.
@@ -30,17 +40,6 @@ const signalConnect: typeof signalConnectImpl = signalConnectImpl;
  * when a signal no generated class or registered subclass describes gets more or fewer arguments than it takes.
  */
 const signalEmit: typeof signalEmitImpl = signalEmitImpl;
-
-type SignalMethodMember = "connect" | "disconnect" | "emit" | "off" | "on" | "once";
-
-/**
- * `unknown` when the receiver's type keeps the signal method `K`, and the natural member's brand
- * when a GIR method of that name replaces it. It is an indexed access rather than a conditional
- * type so it also resolves for the polymorphic `this` of a subclass body.
- */
-type SignalMethodReceiver<T, K extends SignalMethodMember> = NonNullable<
-    (T & { [naturalSignalMember]?: Record<SignalMethodMember, unknown> })[typeof naturalSignalMember]
->[K];
 
 export { getPropertyByName, setPropertyByName } from "./object.js";
 export type { DescriptorFreePropertySpec } from "./property-brand.js";

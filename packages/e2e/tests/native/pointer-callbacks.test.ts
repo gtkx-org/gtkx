@@ -39,26 +39,21 @@ const invokeDuringNextGet = t.bind(library, "gtkx_callback_object_invoke_during_
 const invokeOnEveryGet = t.bind(library, "gtkx_callback_object_invoke_on_every_get", [t.object()], t.void);
 const invokeBeforeNextSet = t.bind(library, "gtkx_callback_object_invoke_before_next_set", [t.object()], t.void);
 const failNextSet = t.bind(library, "gtkx_callback_object_fail_next_set", [t.object(), t.boolean], t.void);
+
 const createCallbackObject = t.fn(library, "gtkx_callback_object_new", {
     args: [{ type: callbackDescriptor }],
     returns: t.object("full"),
     returnsCallbackOwner: true,
 });
 
-for (const ownership of ["borrowed", "full"] as const) {
-    const signal = `return-object-${ownership}`;
-    installSignalDispatch(CallbackObject, [signal], {
-        callback: () =>
-            t.callback([t.object(), t.void], t.object(ownership), {
-                scope: "notified",
-                hasUserData: true,
-                userDataIndex: 1,
-                hasDestroy: true,
-                destroyKind: "closureNotify",
-            }),
-        emit: (instance) => emitSignal(instance, signal, [], t.object(ownership)),
-    });
-}
+const floatingClosureSources: [string, () => GObject.Closure][] = [
+    ["returned with borrowed ownership", () => newFloatingClosure.borrowed() as GObject.Closure],
+    ["returned with full ownership", () => newFloatingClosure.full() as GObject.Closure],
+    ["read from a value", () => newFloatingClosureValue() as GObject.Closure],
+    ["read from a list returned with full ownership", () => (newFloatingClosureList() as [GObject.Closure])[0]],
+];
+
+const boxListIndices = [0, 1, 2];
 
 const closureDescriptor = (ownership: "borrowed" | "full") =>
     t.boxed("GClosure", {
@@ -68,14 +63,6 @@ const closureDescriptor = (ownership: "borrowed" | "full") =>
         isRefCounted: true,
         size: 32,
     });
-const closureHookType = t.bind(library, "gtkx_closure_hook_get_type", [], t.biguint64)() as bigint;
-const runClosureHook = t.bind(library, "gtkx_closure_hook_run", [t.object(), t.int32], t.int32);
-const keepClosure = t.fn(library, "gtkx_closure_keep", {
-    args: [{ type: closureDescriptor("full"), isRequired: true, isClosureInvoked: true }],
-    returns: t.void,
-});
-const runKeptClosure = t.bind(library, "gtkx_closure_run_kept", [t.object(), t.int32], t.int32);
-const releaseKeptClosure = t.bind(library, "gtkx_closure_release_kept", [], t.void);
 
 class ClosureHook extends GObject.Object {
     constructor(props: { closure?: ClosureCallback | null } = {}) {
@@ -91,6 +78,35 @@ class ClosureHook extends GObject.Object {
     }
 }
 
+class SharedBox {}
+
+for (const ownership of ["borrowed", "full"] as const) {
+    const signal = `return-object-${ownership}`;
+
+    installSignalDispatch(CallbackObject, [signal], {
+        callback: () =>
+            t.callback([t.object(), t.void], t.object(ownership), {
+                scope: "notified",
+                hasUserData: true,
+                userDataIndex: 1,
+                hasDestroy: true,
+                destroyKind: "closureNotify",
+            }),
+        emit: (instance) => emitSignal(instance, signal, [], t.object(ownership)),
+    });
+}
+
+const closureHookType = t.bind(library, "gtkx_closure_hook_get_type", [], t.biguint64)() as bigint;
+const runClosureHook = t.bind(library, "gtkx_closure_hook_run", [t.object(), t.int32], t.int32);
+
+const keepClosure = t.fn(library, "gtkx_closure_keep", {
+    args: [{ type: closureDescriptor("full"), isRequired: true, isClosureInvoked: true }],
+    returns: t.void,
+});
+
+const runKeptClosure = t.bind(library, "gtkx_closure_run_kept", [t.object(), t.int32], t.int32);
+const releaseKeptClosure = t.bind(library, "gtkx_closure_release_kept", [], t.void);
+
 registerWrapperClass(ClosureHook, closureHookType, getVfuncRegistry(GObject.Object));
 registerConstructProperties(ClosureHook, { closure: ["closure", closureDescriptor("borrowed")] });
 
@@ -99,6 +115,7 @@ test("factory callbacks survive native ownership and release when the returned o
         const callback = (value: number): number => value + 17;
         const object = createCallbackObject(callback) as CallbackObject;
         hold(getHandle(object));
+
         return { object: new WeakRef(object), callback: new WeakRef(callback), id: object.id };
     })();
 
@@ -127,6 +144,7 @@ test("factory callbacks can capture their returned object without retaining an u
         const callback = (value: number): number => value + object.id;
         const object = createCallbackObject(callback) as CallbackObject;
         expect(object.invoke(7)).toBe(object.id + 7);
+
         return { object: new WeakRef(object), callback: new WeakRef(callback), id: object.id };
     })();
 
@@ -145,15 +163,19 @@ test.each(["borrowed", "full"] as const)(
     async (ownership) => {
         const source = new CallbackObject();
         const signal = `return-object-${ownership}`;
+
         const emitNative = t.fn(library, "gtkx_callback_object_emit_return_object", {
             args: [{ type: t.object() }, { type: t.boolean }],
             returns: t.object(ownership),
         });
+
         const ids: number[] = [];
+
         await expectReleased(async () => {
             const target = new CallbackObject();
             const id = target.id;
             ids.push(id);
+
             const handlerId = connectSignal(source, signal, {
                 callback: t.callback([t.object(), t.void], t.object(ownership), {
                     scope: "notified",
@@ -165,6 +187,7 @@ test.each(["borrowed", "full"] as const)(
                 handler: () => target,
                 isAfter: false,
             });
+
             for (let index = 0; index < 3; index++) {
                 expect(emitNative(source, ownership === "full")).toBe(target);
                 expect(emitSignal(source, signal, [], t.object(ownership))).toBe(target);
@@ -172,7 +195,9 @@ test.each(["borrowed", "full"] as const)(
                 expect(target.id).toBe(id);
                 expect(wasFinalized(id)).toBe(false);
             }
+
             disconnectSignal(source, handlerId);
+
             return [target];
         });
 
@@ -185,9 +210,11 @@ test.each(["borrowed", "full"] as const)(
     async (ownership) => {
         const source = new CallbackObject();
         const signal = `return-object-${ownership}`;
+
         const references = await (async () => {
             const target = new CallbackObject();
             const handler = GObject.signalConnectClosure(source, signal, () => target, false);
+
             try {
                 for (let index = 0; index < 3; index++) {
                     expect(emitSignal(source, signal, [], t.object(ownership))).toBe(target);
@@ -197,8 +224,10 @@ test.each(["borrowed", "full"] as const)(
             } finally {
                 GObject.signalHandlerDisconnect(source, handler);
             }
+
             return { object: new WeakRef(target), id: target.id };
         })();
+
         expect(
             await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true),
         ).toBe(true);
@@ -209,6 +238,7 @@ test("an inherited generic class closure preserves a borrowed object return", as
     class Inherited extends CallbackObject {}
     const Registered = registerClass(Inherited, { typeName: "GtkxInheritedObjectReturn" });
     const signal = GObject.signalLookup("return-object-borrowed", Registered);
+
     const references = await (async () => {
         const target = new CallbackObject();
         const reference = new WeakRef(target);
@@ -217,8 +247,10 @@ test("an inherited generic class closure preserves a borrowed object return", as
         expect(emitSignal(source, "return-object-borrowed", [], t.object())).toBe(target);
         await drainGC();
         expect(wasFinalized(target.id)).toBe(false);
+
         return { object: reference, id: target.id };
     })();
+
     expect(await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true)).toBe(
         true,
     );
@@ -232,13 +264,17 @@ test("an inherited typed class closure preserves object and null returns", async
             return this.returned?.deref() ?? null;
         }
     }
+
     const Registered = registerClass(Inherited, { typeName: "GtkxInheritedTypedObjectReturn" });
     const source = new Registered();
+
     const emitNative = t.fn(library, "gtkx_callback_object_emit_return_object", {
         args: [{ type: t.object() }, { type: t.boolean }],
         returns: t.object(),
     });
+
     expect(emitSignal(source, "return-object-borrowed", [], t.object())).toBeNull();
+
     const references = await (async () => {
         const target = new CallbackObject();
         source.returned = new WeakRef(target);
@@ -247,8 +283,10 @@ test("an inherited typed class closure preserves object and null returns", async
         await drainGC();
         expect(wasFinalized(target.id)).toBe(false);
         source.returned = null;
+
         return { object: new WeakRef(target), id: target.id };
     })();
+
     expect(await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true)).toBe(
         true,
     );
@@ -256,16 +294,20 @@ test("an inherited typed class closure preserves object and null returns", async
 
 test("generic closures return objects from signals without generated metadata", async () => {
     const source = new CallbackObject();
+
     const references = (() => {
         const target = new CallbackObject();
         const handler = GObject.signalConnectClosure(source, "return-object-unregistered", () => target, false);
+
         try {
             expect(emitSignal(source, "return-object-unregistered", [], t.object())).toBe(target);
         } finally {
             GObject.signalHandlerDisconnect(source, handler);
         }
+
         return { object: new WeakRef(target), id: target.id };
     })();
+
     expect(await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true)).toBe(
         true,
     );
@@ -275,6 +317,7 @@ test.each([false, true])(
     "non-signal closures ignore opaque invocation hints with boxed=%s arguments",
     async (boxed) => {
         const source = new CallbackObject();
+
         const invokeClosure = t.fn(library, "gtkx_callback_object_invoke_closure", {
             args: [
                 {
@@ -289,11 +332,14 @@ test.each([false, true])(
             ],
             returns: t.object("full"),
         });
+
         const references = (() => {
             const target = new CallbackObject();
             expect(invokeClosure(() => target, source, boxed)).toBe(target);
+
             return { object: new WeakRef(target), id: target.id };
         })();
+
         expect(
             await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true),
         ).toBe(true);
@@ -308,10 +354,12 @@ test("a closure property takes functions that its object invokes with values and
         expect(hook.run(21)).toBe(42);
         hook.closure = incremented;
         expect(hook.run(41)).toBe(42);
+
         return { hook: new WeakRef(hook), doubled: new WeakRef(doubled), incremented: new WeakRef(incremented) };
     })();
 
     expect(await didSettle(() => references.doubled.deref() === undefined)).toBe(true);
+
     expect(
         await didSettle(() => references.hook.deref() === undefined && references.incremented.deref() === undefined),
     ).toBe(true);
@@ -319,9 +367,11 @@ test("a closure property takes functions that its object invokes with values and
 
 test("a function given for a closure the callee owns lives until the callee releases it", async () => {
     const source = new CallbackObject();
+
     const reference = (() => {
         const tripled = (_source: CallbackObject, value: number): number => value * 3;
         keepClosure(tripled);
+
         return new WeakRef(tripled);
     })();
 
@@ -343,6 +393,7 @@ const makeClosures = t.fn(library, "gtkx_closure_make", {
     ],
     returns: t.void,
 });
+
 const runMadeClosure = t.bind(library, "gtkx_closure_run_made", [t.uint32, t.object(), t.int32], t.int32);
 const releaseMadeClosures = t.bind(library, "gtkx_closure_release_made", [], t.void);
 
@@ -350,18 +401,22 @@ test.each([false, true])(
     "functions a callback gives for closures C owns live until C releases them, which C sinks: %s",
     async (sinks) => {
         const source = new CallbackObject();
+
         const references = (() => {
             const tripled = (_source: CallbackObject, value: number): number => value * 3;
             const halved = (_source: CallbackObject, value: number): number => value / 2;
             makeClosures(() => [tripled, halved], sinks);
+
             return [new WeakRef(tripled), new WeakRef(halved)];
         })();
 
         try {
             await drainGC();
+
             expect([runMadeClosure(0, getHandle(source), 14), runMadeClosure(1, getHandle(source), 84)]).toEqual([
                 42, 42,
             ]);
+
             expect(references.every((reference) => reference.deref() !== undefined)).toBe(true);
         } finally {
             releaseMadeClosures();
@@ -375,6 +430,7 @@ const newFloatingClosure = {
     borrowed: t.fn(library, "gtkx_closure_new_floating", { args: [], returns: closureDescriptor("borrowed") }),
     full: t.fn(library, "gtkx_closure_new_floating", { args: [], returns: closureDescriptor("full") }),
 };
+
 const newFloatingClosureValue = t.fn(library, "gtkx_closure_value_new_floating", {
     args: [],
     returns: t.boxed("GValue", {
@@ -385,22 +441,17 @@ const newFloatingClosureValue = t.fn(library, "gtkx_closure_value_new_floating",
     }),
     isReturnUnpacked: true,
 });
+
 const newFloatingClosureList = t.fn(library, "gtkx_closure_list_new_floating", {
     args: [],
     returns: t.list(closureDescriptor("full"), "full"),
 });
+
 const floatingClosureCalls = t.bind(library, "gtkx_closure_floating_calls", [], t.uint32);
 const floatingClosureWasFinalized = t.bind(library, "gtkx_closure_floating_was_finalized", [], t.boolean);
-const floatingClosureSources: [string, () => GObject.Closure][] = [
-    ["returned with borrowed ownership", () => newFloatingClosure.borrowed() as GObject.Closure],
-    ["returned with full ownership", () => newFloatingClosure.full() as GObject.Closure],
-    ["read from a value", () => newFloatingClosureValue() as GObject.Closure],
-    ["read from a list returned with full ownership", () => (newFloatingClosureList() as [GObject.Closure])[0]],
-];
 
 test.each(floatingClosureSources)("a floating closure %s is released with its handle", async (_, read) => {
     read();
-
     expect(await didSettle(() => floatingClosureWasFinalized() === true)).toBe(true);
 });
 
@@ -431,10 +482,13 @@ test.each([
 ] as const)("synthetic emissions retain discarded and final results from %s then %s handlers", async (first, last) => {
     for (const signal of ["return-object-last", "return-object-discard"]) {
         const source = new CallbackObject();
+
         const references = await (async () => {
             const targets = [new CallbackObject(), new CallbackObject()];
+
             const handlers = targets.map((target, index) => {
                 const handler = (): CallbackObject => target;
+
                 return (index === 0 ? first : last) === "generic"
                     ? GObject.signalConnectClosure(source, signal, handler, false)
                     : connectSignal(source, signal, {
@@ -449,21 +503,28 @@ test.each([
                           isAfter: false,
                       });
             });
+
             try {
                 for (let index = 0; index < 3; index++) {
                     expect(emitSignal(source, signal, [], t.object())).toBe(
                         signal === "return-object-last" ? targets[1] : null,
                     );
+
                     await drainGC();
+
                     for (const target of targets) {
                         expect(wasFinalized(target.id)).toBe(false);
                     }
                 }
             } finally {
-                for (const handler of handlers) disconnectSignal(source, handler);
+                for (const handler of handlers) {
+                    disconnectSignal(source, handler);
+                }
             }
+
             return targets.map((target) => ({ object: new WeakRef(target), id: target.id }));
         })();
+
         expect(
             await didSettle(() =>
                 references.every(({ object, id }) => object.deref() === undefined && wasFinalized(id) === true),
@@ -477,15 +538,19 @@ test("native re-emission of the same signal stays separate from its synthetic pa
         args: [{ type: t.object() }],
         returns: t.biguint64,
     });
+
     const nestedReturnId = t.fn(library, "gtkx_callback_object_nested_return_id", {
         args: [{ type: t.object() }],
         returns: t.uint32,
     });
+
     const source = new CallbackObject();
     const nativeHandler = connectReentrant(source) as bigint;
+
     const references = await (async () => {
         const target = new CallbackObject();
         let calls = 0;
+
         const handler = connectSignal(source, "return-object-reentrant", {
             callback: t.callback([t.object(), t.void], t.object(), {
                 scope: "notified",
@@ -496,10 +561,12 @@ test("native re-emission of the same signal stays separate from its synthetic pa
             }),
             handler: () => {
                 calls++;
+
                 return target;
             },
             isAfter: false,
         });
+
         try {
             expect(emitSignal(source, "return-object-reentrant", [], t.object())).toBe(target);
             expect(calls).toBe(2);
@@ -510,8 +577,10 @@ test("native re-emission of the same signal stays separate from its synthetic pa
             disconnectSignal(source, handler);
             disconnectSignal(source, nativeHandler);
         }
+
         return { object: new WeakRef(target), id: target.id };
     })();
+
     expect(await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true)).toBe(
         true,
     );
@@ -519,11 +588,13 @@ test("native re-emission of the same signal stays separate from its synthetic pa
 
 test("nested synthetic emissions and failed callbacks restore the enclosing emission", async () => {
     const source = new CallbackObject();
+
     const references = await (async () => {
         const target = new CallbackObject();
         let nested = false;
         let fail = true;
         const nestedResults: unknown[] = [];
+
         const handler = connectSignal(source, "return-object-borrowed", {
             callback: t.callback([t.object(), t.void], t.object(), {
                 scope: "notified",
@@ -534,23 +605,31 @@ test("nested synthetic emissions and failed callbacks restore the enclosing emis
             }),
             handler: () => {
                 if (nested) {
-                    if (fail) throw new Error("nested callback failed");
+                    if (fail) {
+                        throw new Error("nested callback failed");
+                    }
+
                     return target;
                 }
+
                 nested = true;
+
                 try {
                     nestedResults.push(emitSignal(source, "return-object-borrowed", [], t.object()));
                 } finally {
                     nested = false;
                 }
+
                 return target;
             },
             isAfter: false,
         });
+
         try {
             expect(() => emitSignal(source, "return-object-borrowed", [], t.object())).toThrow(
                 "nested callback failed",
             );
+
             fail = false;
             expect(emitSignal(source, "return-object-borrowed", [], t.object())).toBe(target);
             expect(nestedResults).toEqual([target]);
@@ -559,9 +638,12 @@ test("nested synthetic emissions and failed callbacks restore the enclosing emis
         } finally {
             disconnectSignal(source, handler);
         }
+
         expect(emitSignal(source, "return-object-borrowed", [], t.object())).toBeNull();
+
         return { object: new WeakRef(target), id: target.id };
     })();
+
     expect(await didSettle(() => references.object.deref() === undefined && wasFinalized(references.id) === true)).toBe(
         true,
     );
@@ -605,6 +687,7 @@ test("callback data can precede its callback", () => {
 
 test("type-erased interface callbacks reach their registered implementation", () => {
     const calls: string[] = [];
+
     class Implementation extends Regress.FooObject implements Regress.FooSubInterfaceImpl {
         declare doBaz: Regress.FooSubInterface["doBaz"];
         vfuncDoBaz(callback: GObject.Callback): void {
@@ -612,10 +695,12 @@ test("type-erased interface callbacks reach their registered implementation", ()
             callback();
         }
     }
+
     const Registered = registerClass(Implementation, {
         typeName: "GtkxTypeErasedCallbackCoverage",
         implements: [Regress.FooSubInterface],
     });
+
     new Registered({}).doBaz(() => calls.push("callback"));
     expect(calls).toEqual(["method", "callback"]);
 });
@@ -623,6 +708,7 @@ test("type-erased interface callbacks reach their registered implementation", ()
 test("constructed callback properties remain callable through native storage after collection", async () => {
     const { object, reference } = (() => {
         const callback = (value: number): number => value + 17;
+
         return { object: new CallbackObject({ callback }), reference: new WeakRef(callback) };
     })();
 
@@ -641,16 +727,21 @@ test.each(CALLBACK_WRITES)(
 
 test("replacing and clearing callback properties releases their previous JavaScript callbacks", async () => {
     const object = new CallbackObject();
+
     const first = (() => {
         const callback = (value: number): number => value + 1;
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
+
     await drainGC();
     expect(object.invoke(40)).toBe(41);
+
     const second = (() => {
         const callback = (value: number): number => value + 2;
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
 
@@ -666,6 +757,7 @@ test("replacing and clearing callback properties releases their previous JavaScr
 test("rejecting a mismatched native property value preserves its previous callback", async () => {
     const { object, reference } = (() => {
         const callback = (value: number): number => value + 30;
+
         return { object: new CallbackObject({ callback }), reference: new WeakRef(callback) };
     })();
 
@@ -679,13 +771,19 @@ test("rejecting a mismatched native property value preserves its previous callba
 
 test("saved callback getters retain their callback through replacement, clearing, and collection", async () => {
     const object = new CallbackObject();
+
     const saved = (() => {
         const callback = (value: number): number => value + 17;
         object.callback = callback;
         const callable = object.callback;
-        if (callable === null) throw new Error("The native callback property was empty");
+
+        if (callable === null) {
+            throw new Error("The native callback property was empty");
+        }
+
         return { callable, reference: new WeakRef(callback) };
     })();
+
     object.callback = (value) => value + 1;
     await drainGC();
     expect(saved.callable(25)).toBe(42);
@@ -703,9 +801,14 @@ test("collecting a saved callback getter releases its superseded callback and ca
         const callback = (value: number): number => value + object.id;
         object.callback = callback;
         const saved = object.callback;
-        if (saved === null) throw new Error("The native callback property was empty");
+
+        if (saved === null) {
+            throw new Error("The native callback property was empty");
+        }
+
         object.callback = null;
         expect(saved(7)).toBe(object.id + 7);
+
         return {
             object: new WeakRef(object),
             callback: new WeakRef(callback),
@@ -727,6 +830,7 @@ test("collecting a saved callback getter releases its superseded callback and ca
 
 test("callback replacement during constructed retains the replacement after construction returns", async () => {
     const state: { replacement?: WeakRef<StoredCallback> } = {};
+
     class ReplaceDuringConstruction extends CallbackObject {
         override vfuncConstructed(): void {
             const callback = (value: number): number => value + 30;
@@ -734,11 +838,14 @@ test("callback replacement during constructed retains the replacement after cons
             this.callback = callback;
         }
     }
+
     const Registered = registerClass(ReplaceDuringConstruction, {
         typeName: "GtkxCallbackReplacementDuringConstruction",
     });
+
     const { object, original } = (() => {
         const callback = (value: number): number => value + 20;
+
         return { object: new Registered({ callback }), original: new WeakRef(callback) };
     })();
 
@@ -753,9 +860,12 @@ test("clearing a callback during constructed releases the original after constru
             this.callback = null;
         }
     }
+
     const Registered = registerClass(ClearDuringConstruction, { typeName: "GtkxCallbackClearDuringConstruction" });
+
     const { object, original } = (() => {
         const callback = (value: number): number => value + 20;
+
         return { object: new Registered({ callback }), original: new WeakRef(callback) };
     })();
 
@@ -766,17 +876,25 @@ test("clearing a callback during constructed releases the original after constru
 
 test("a callback getter saved during constructed survives clearing its original property", async () => {
     const state: { saved?: StoredCallback } = {};
+
     class SaveDuringConstruction extends CallbackObject {
         override vfuncConstructed(): void {
             const callback = this.callback;
-            if (callback === null) throw new Error("The construction callback was empty");
+
+            if (callback === null) {
+                throw new Error("The construction callback was empty");
+            }
+
             state.saved = callback;
             this.callback = null;
         }
     }
+
     const Registered = registerClass(SaveDuringConstruction, { typeName: "GtkxSavedCallbackDuringConstruction" });
+
     const { object, original } = (() => {
         const callback = (value: number): number => value + 30;
+
         return { object: new Registered({ callback }), original: new WeakRef(callback) };
     })();
 
@@ -791,16 +909,24 @@ test("a callback getter saved during constructed survives clearing its original 
 test("a callback getter saved by native setter reentry survives replacing the original property", async () => {
     const object = new CallbackObject();
     const state: { saved?: StoredCallback } = {};
+
     const original = (() => {
         const callback = (value: number): number => {
             if (value === 0) {
                 const saved = object.callback;
-                if (saved === null) throw new Error("The previous callback was empty");
+
+                if (saved === null) {
+                    throw new Error("The previous callback was empty");
+                }
+
                 state.saved = saved;
             }
+
             return value + 30;
         };
+
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
 
@@ -820,22 +946,29 @@ test("a callback getter saved by native setter reentry survives replacing the or
 test("reentrant callback property notification retains the innermost replacement", async () => {
     const object = new CallbackObject();
     const state: { replaced: boolean; replacement?: WeakRef<StoredCallback> } = { replaced: false };
+
     const replace = (): void => {
-        if (state.replaced) return;
+        if (state.replaced) {
+            return;
+        }
+
         state.replaced = true;
         expect(object.invoke(12)).toBe(32);
         const callback = (value: number): number => value + 30;
         state.replacement = new WeakRef(callback);
         object.callback = callback;
     };
+
     onSignal(object, "notify::callback", replace);
+
     const replaced = (() => {
         const callback = (value: number): number => value + 20;
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
-    offSignal(object, "notify::callback", replace);
 
+    offSignal(object, "notify::callback", replace);
     expect(state.replaced).toBe(true);
     expect(await didSettle(() => replaced.deref() === undefined)).toBe(true);
     expect(object.invoke(12)).toBe(42);
@@ -847,6 +980,7 @@ test.each(["clear", "replace"] as const)(
     async (change) => {
         const object = new CallbackObject();
         const state: { nested?: WeakRef<StoredCallback> } = {};
+
         const original = (() => {
             const callback = (): number => {
                 if (change === "clear") {
@@ -856,15 +990,21 @@ test.each(["clear", "replace"] as const)(
                     state.nested = new WeakRef(replacement);
                     object.callback = replacement;
                 }
+
                 return 0;
             };
+
             object.callback = callback;
+
             return new WeakRef(callback);
         })();
+
         invokeBeforeNextSet(getHandle(object));
+
         const incoming = (() => {
             const callback = (value: number): number => value + 30;
             object.callback = callback;
+
             return new WeakRef(callback);
         })();
 
@@ -883,18 +1023,23 @@ test.each([false, true])(
     async (afterStore) => {
         const { object, original } = (() => {
             const callback = (value: number): number => value + 30;
+
             return { object: new CallbackObject({ callback }), original: new WeakRef(callback) };
         })();
+
         failNextSet(getHandle(object), afterStore);
+
         const { incoming, criticals } = (() => {
             const callback = (value: number): number => value + 50;
+
             const logged = collectLogMessages("", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
                 object.callback = callback;
             });
+
             return { incoming: new WeakRef(callback), criticals: logged };
         })();
-        expect(criticals).toHaveLength(1);
 
+        expect(criticals).toHaveLength(1);
         await drainGC();
         const retained = afterStore ? incoming : original;
         const released = afterStore ? original : incoming;
@@ -911,14 +1056,18 @@ test("reconciling a callback property preserves a replacement made by its getter
     const object = new CallbackObject();
     const state: { replacement?: WeakRef<StoredCallback> } = {};
     invokeDuringNextGet(getHandle(object));
+
     const incoming = (() => {
         const callback = (value: number): number => {
             const replacement = (next: number): number => next + 50;
             state.replacement = new WeakRef(replacement);
             object.callback = replacement;
+
             return value + 30;
         };
+
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
 
@@ -927,6 +1076,7 @@ test("reconciling a callback property preserves a replacement made by its getter
     expect(object.invoke(12)).toBe(62);
     expect(object.callback?.(12)).toBe(62);
     object.callback = null;
+
     expect(await didSettle(() => incoming.deref() === undefined && state.replacement?.deref() === undefined)).toBe(
         true,
     );
@@ -934,17 +1084,23 @@ test("reconciling a callback property preserves a replacement made by its getter
 
 test("a getter snapshot retains its callback when reading also replaces the property", async () => {
     const object = new CallbackObject();
+
     const original = (() => {
         const callback = (value: number): number => {
-            if (value === 0) object.callback = (next) => next + 50;
+            if (value === 0) {
+                object.callback = (next) => next + 50;
+            }
+
             return value + 30;
         };
+
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
+
     invokeDuringNextGet(getHandle(object));
     const state: { saved: StoredCallback | null } = { saved: object.callback };
-
     await drainGC();
     expect(original.deref()).toBeDefined();
     expect(state.saved?.(12)).toBe(42);
@@ -957,12 +1113,18 @@ test("a getter snapshot retains its callback when reading also replaces the prop
 test("a property getter that writes on every read does not recurse through reconciliation", async () => {
     const object = new CallbackObject();
     invokeOnEveryGet(getHandle(object));
+
     const retained = (() => {
         const callback = (value: number): number => {
-            if (value === 0) object.callback = callback;
+            if (value === 0) {
+                object.callback = callback;
+            }
+
             return value + 30;
         };
+
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
 
@@ -977,18 +1139,25 @@ test("a property getter that writes on every read does not recurse through recon
 test("write-only callback properties survive reentry and rejected writes without retaining unreachable objects", async () => {
     const references = await (async () => {
         const object = new CallbackObject();
+
         const original = (() => {
             const callback = (): number => {
                 object.writeOnlyCallback = null;
+
                 return 0;
             };
+
             object.writeOnlyCallback = callback;
+
             return new WeakRef(callback);
         })();
+
         invokeBeforeNextSet(getHandle(object));
+
         const incoming = (() => {
             const callback = (value: number): number => value + 30;
             object.writeOnlyCallback = callback;
+
             return new WeakRef(callback);
         })();
 
@@ -996,13 +1165,16 @@ test("write-only callback properties survive reentry and rejected writes without
         expect(incoming.deref()).toBeDefined();
         expect(invokeWriteOnly(getHandle(object), 12)).toBe(42);
         failNextSet(getHandle(object), false);
+
         const criticals = collectLogMessages("", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
             object.writeOnlyCallback = null;
         });
+
         expect(criticals).toHaveLength(1);
         await drainGC();
         expect(incoming.deref()).toBeDefined();
         expect(invokeWriteOnly(getHandle(object), 12)).toBe(42);
+
         return { object: new WeakRef(object), original, incoming, id: object.id };
     })();
 
@@ -1021,12 +1193,16 @@ test.each(["clear", "replace"] as const)(
     "a stored callback can %s its own property before returning to native code",
     async (change) => {
         const object = new CallbackObject();
+
         const original = (() => {
             const callback = (value: number): number => {
                 object.callback = change === "clear" ? null : (next) => next + 50;
+
                 return value + 30;
             };
+
             object.callback = callback;
+
             return new WeakRef(callback);
         })();
 
@@ -1039,13 +1215,20 @@ test.each(["clear", "replace"] as const)(
 
 test("a self-clearing callback remains alive until its outermost native invocation returns", async () => {
     const object = new CallbackObject();
+
     const original = (() => {
         const callback = (value: number): number => {
-            if (value === 1) return object.invoke(0) + 1;
+            if (value === 1) {
+                return object.invoke(0) + 1;
+            }
+
             object.callback = null;
+
             return 41;
         };
+
         object.callback = callback;
+
         return new WeakRef(callback);
     })();
 
@@ -1061,12 +1244,14 @@ test("a reference-counted boxed lent to a callback stays shared with its lender 
         getTypeFnName: "gtkx_shared_box_get_type",
         isRefCounted: true,
     });
+
     const lend = t.bind(
         library,
         "gtkx_shared_box_lend",
         [t.callback([box], t.void, { scope: "call" }), t.int32],
         t.int32,
     );
+
     const readValue = t.bind(library, "gtkx_shared_box_value", [box], t.int32);
     const alive = t.bind(library, "gtkx_shared_boxes_alive", [], t.uint32);
     const holder: { box: unknown } = { box: null };
@@ -1076,8 +1261,8 @@ test("a reference-counted boxed lent to a callback stays shared with its lender 
             holder.box = lent;
         }, 7),
     ).toBe(1);
-    expect(readValue(holder.box)).toBe(-7);
 
+    expect(readValue(holder.box)).toBe(-7);
     holder.box = null;
     expect(await didSettle(() => alive() === 0)).toBe(true);
 });
@@ -1089,13 +1274,16 @@ describe("a reference-counted boxed value lent to a callback whose descriptor bo
         isRefCounted: true,
         isWritableWhenUnique: true,
     });
+
     const viewT = t.struct("borrowed", { size: 8, isCallerAllocated: true });
+
     const lend = t.bind(
         library,
         "gtkx_shared_box_lend",
         [t.callback([box], t.void, { scope: "call" }), t.int32],
         t.int32,
     ) as (callback: (lent: unknown) => void, value: number) => number;
+
     const readValue = t.bind(library, "gtkx_shared_box_value", [box], t.int32) as (lent: unknown) => number;
     const refCount = t.bind(library, "gtkx_shared_box_ref_count", [box], t.int32) as (lent: unknown) => number;
     const fillView = t.bind(library, "gtkx_shared_box_view", [box, viewT], t.void);
@@ -1110,6 +1298,7 @@ describe("a reference-counted boxed value lent to a callback whose descriptor bo
                 counts.push(refCount(lent));
             }, 7),
         ).toBe(0);
+
         expect(counts).toEqual([1]);
         expect(await didSettle(() => alive() === 0)).toBe(true);
     });
@@ -1122,7 +1311,9 @@ describe("a reference-counted boxed value lent to a callback whose descriptor bo
                 kept.push(lent);
             }, 7),
         ).toBe(0);
+
         expect(kept).toHaveLength(1);
+
         for (const lent of kept) {
             expect(() => readValue(lent)).toThrow();
         }
@@ -1138,21 +1329,22 @@ describe("a reference-counted boxed value lent to a callback whose descriptor bo
             values.push(viewValue(view));
             views.push(view);
         }, 7);
+
         expect(values).toEqual([7]);
         expect(views).toHaveLength(1);
+
         for (const view of views) {
             expect(() => viewValue(view)).toThrow();
         }
     });
 });
 
-class SharedBox {}
-
 const lentSharedBox = t.boxed("GtkxSharedBox", {
     sharedLibrary: library,
     getTypeFnName: "gtkx_shared_box_get_type",
     isRefCounted: true,
 });
+
 const ownedSharedBox = t.boxed("GtkxSharedBox", {
     ownership: "full",
     sharedLibrary: library,
@@ -1160,18 +1352,20 @@ const ownedSharedBox = t.boxed("GtkxSharedBox", {
     isRefCounted: true,
     fallbackClass: () => SharedBox,
 });
+
 const newSharedBox = t.fn(library, "gtkx_shared_box_new", { args: [{ type: t.int32 }], returns: ownedSharedBox });
 const sharedBoxValue = t.bind(library, "gtkx_shared_box_value", [lentSharedBox], t.int32);
 const sharedBoxesAlive = t.bind(library, "gtkx_shared_boxes_alive", [], t.uint32);
 const fillBoxList = t.bind(library, "gtkx_shared_box_list_fill", [], t.void);
+
 const visitBoxList = t.fn(library, "gtkx_shared_box_list_visit", {
     args: [{ type: t.callback([t.ref(ownedSharedBox, true), t.uint32], t.boolean, { scope: "call" }) }],
     returns: t.void,
 });
+
 const boxListValue = t.bind(library, "gtkx_shared_box_list_value", [t.uint32], t.int32);
 const boxListRefCount = t.bind(library, "gtkx_shared_box_list_ref_count", [t.uint32], t.int32);
 const clearBoxList = t.bind(library, "gtkx_shared_box_list_clear", [], t.void);
-const boxListIndices = [0, 1, 2];
 
 test.each([
     { action: "keeps", writeBack: (box: SharedBox) => box, expected: [0, 1, 2] },
@@ -1193,10 +1387,13 @@ test.each([
     try {
         visitBoxList((box: SharedBox | null, index: number) => {
             seen.push(box === null ? null : sharedBoxValue(getHandle(box)));
+
             return [true, box === null ? null : writeBack(box, index)];
         });
+
         expect(seen).toEqual([0, 1, 2]);
         expect([boxListValue(0), boxListValue(1), boxListValue(2)]).toEqual(expected);
+
         expect(
             await didSettle(
                 () =>
@@ -1216,19 +1413,24 @@ test("an inout object callback keeps, replaces or removes the object it is passe
         args: [{ type: t.callback([t.ref(t.object("full"), true)], t.void, { scope: "call" }) }],
         returns: t.void,
     });
+
     const heldId = t.bind(library, "gtkx_callback_object_held_id", [], t.uint32);
     const seen: unknown[] = [];
+
     const original = (() => {
         const object = new CallbackObject();
         hold(getHandle(object));
+
         return object.id;
     })();
 
     try {
         visitHeld((object: CallbackObject | null) => {
             seen.push(object?.id ?? null);
+
             return object;
         });
+
         await drainGC();
         expect(heldId()).toBe(original);
         expect(wasFinalized(original)).toBe(false);
@@ -1236,21 +1438,31 @@ test("an inout object callback keeps, replaces or removes the object it is passe
         const replacement = (() => {
             const object = new CallbackObject();
             visitHeld(() => object);
+
             return object.id;
         })();
+
         expect(heldId()).toBe(replacement);
         expect(await didSettle(() => wasFinalized(original) === true)).toBe(true);
 
         await expectReleased(() => {
             const handed: CallbackObject[] = [];
+
             visitHeld((object: CallbackObject | null) => {
                 seen.push(object?.id ?? null);
-                if (object !== null) handed.push(object);
+
+                if (object !== null) {
+                    handed.push(object);
+                }
+
                 return null;
             });
+
             expect(heldId()).toBe(0);
+
             return handed;
         });
+
         expect(await didSettle(() => wasFinalized(replacement) === true)).toBe(true);
         expect(seen).toEqual([original, replacement]);
     } finally {
@@ -1268,8 +1480,10 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
         isWritableWhenUnique: true,
         fallbackClass: () => SharedBox,
     });
+
     const listMeta = t.struct("borrowed", { size: 16, wrapperClass: ListMeta });
     const fillMetaList = t.bind(library, "gtkx_meta_list_fill", [], t.void);
+
     const visitMetaList = t.fn(library, "gtkx_meta_list_visit", {
         args: [
             { type: lentSharedBox },
@@ -1280,15 +1494,19 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
         owner: unknown,
         visit: (owner: SharedBox, meta: ListMeta | null, index: number) => [boolean, unknown],
     ) => boolean;
+
     const metaListGet = t.fn(library, "gtkx_meta_list_get", { args: [{ type: t.uint32 }], returns: listMeta }) as (
         index: number,
     ) => ListMeta;
+
     const metaValue = t.bind(library, "gtkx_meta_value", [listMeta], t.int32);
     const metaListValue = t.bind(library, "gtkx_meta_list_value", [t.uint32], t.int32) as (index: number) => number;
     const clearMetaList = t.bind(library, "gtkx_meta_list_clear", [], t.void);
+
     const boxRefCount = t.bind(library, "gtkx_shared_box_ref_count", [lentSharedBox], t.int32) as (
         box: unknown,
     ) => number;
+
     const metaListValues = (): number[] => [metaListValue(0), metaListValue(1), metaListValue(2)];
     const newOwner = newSharedBox as (value: number) => SharedBox;
 
@@ -1310,9 +1528,11 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
                 visitMetaList(box, (owner, meta, index) => {
                     counts.push(boxRefCount(getHandle(owner)));
                     seen.push(meta === null ? null : metaValue(getHandle(meta)));
+
                     return [true, meta === null ? null : writeBack(meta, index)];
                 }),
             ).toBe(true);
+
             expect(counts).toEqual([1, 1, 1]);
             expect(seen).toEqual([0, 1, 2]);
             expect(metaListValues()).toEqual(expected);
@@ -1345,17 +1565,25 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
         try {
             visitMetaList(box, (owner, meta) => {
                 owners.push(owner);
-                if (meta !== null) metas.push(meta);
+
+                if (meta !== null) {
+                    metas.push(meta);
+                }
+
                 return [false, meta];
             });
+
             expect(owners).toHaveLength(1);
             expect(metas).toHaveLength(1);
+
             for (const owner of owners) {
                 expect(() => boxRefCount(getHandle(owner))).toThrow();
             }
+
             for (const meta of metas) {
                 expect(() => metaValue(getHandle(meta))).toThrow();
             }
+
             expect(sharedBoxValue(getHandle(box))).toBe(7);
             expect(boxRefCount(getHandle(box))).toBe(1);
         } finally {
@@ -1366,6 +1594,7 @@ describe("a callback lent the box it walks and each struct the box keeps", () =>
 
 test("signals that pass a native address are not generated and refuse one", () => {
     const annotation = new Regress.AnnotationObject({});
+
     expect(() => {
         // @ts-expect-error the signal's argument is a native address
         annotation.emit("doc-empty-arg-parsing", 0x123456789abcn);
@@ -1374,10 +1603,12 @@ test("signals that pass a native address are not generated and refuse one", () =
 
 test("interface signals preserve integers encoded in pointer words", () => {
     class Implementation extends GObject.Object {}
+
     const Registered = registerClass(Implementation, {
         typeName: "GtkxPointerWordSignalCoverage",
         implements: [Regress.TestInterface],
     });
+
     const object = new Registered({});
     const values: number[] = [];
     object.connect("interface-signal", (value) => values.push(value));
@@ -1393,6 +1624,7 @@ test("self-capturing callback properties allow their object and callback to be c
         const callback = (value: number): number => object.id + value;
         object.callback = callback;
         expect(object.invoke(7)).toBe(object.id + 7);
+
         return { object: new WeakRef(object), callback: new WeakRef(callback), id: object.id };
     })();
 
@@ -1412,6 +1644,7 @@ test("native object ownership retains a callback until the native reference is r
         const callback = (value: number): number => object.id + value;
         object.callback = callback;
         hold(getHandle(object));
+
         return { object: new WeakRef(object), callback: new WeakRef(callback), id: object.id };
     })();
 

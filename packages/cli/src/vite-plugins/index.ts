@@ -2,8 +2,8 @@ import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin } from "vite";
 import { createConfigLoader } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
-import { namespaceDomains, resolveCatalogProject } from "../i18n/catalogs.js";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
+import { namespaceDomains, resolveCatalogProject } from "../i18n/catalogs.js";
 import { createProjectStaging, type ProjectStaging } from "../internal/project-staging.js";
 import { gtkxAssetImports } from "./asset-imports.js";
 import { gtkxBuiltUrl } from "./built-url.js";
@@ -45,6 +45,7 @@ const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
         staging = createProjectStaging(),
         localeDir,
     } = options;
+
     const loadConfig =
         options.loadConfig ??
         createConfigLoader({

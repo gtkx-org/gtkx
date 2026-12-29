@@ -34,7 +34,6 @@ const track = async (produce: () => Iterable<object> | PromiseLike<Iterable<obje
 
 const expectReleased = async (produce: () => Iterable<object> | PromiseLike<Iterable<object>>): Promise<void> => {
     const references = await track(produce);
-
     expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
     creditReleaseCheck();
 };

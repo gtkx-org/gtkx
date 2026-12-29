@@ -7,6 +7,7 @@ const output = join(root, "build", "native-tests");
 const buildDir = join(output, "gi-tests", "build");
 const storeDir = join(output, "node_modules", ".gtkx", "gi");
 const linkDir = join(root, "packages", "e2e", "tests", "native", "node_modules", "@gtkx", "gi");
+
 await runCodegen({
     libraries: ["Regress-1.0", "GIMarshallingTests-1.0"],
     girPath: resolveGirPath([buildDir]),

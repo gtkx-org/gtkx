@@ -3,8 +3,9 @@ import * as Gtk from "@gtkx/gi/gtk";
 const WINDOW_NOT_ALLOCATED = "it was never allocated a size";
 const WINDOW_NOT_ACTIVATED = "it never became active";
 const NO_WINDOW_ACTIVATED = "no window of the application ever became active";
-
 const decidedWindows: WeakSet<Gtk.Window> = new WeakSet();
+const shownWindows: Set<Gtk.Window> = new Set();
+const toplevels = Gtk.Window.getToplevels();
 
 const canDisplayDeliverActivation = (window: Gtk.Window): boolean => window.getDisplay().getDefaultSeat() !== null;
 const isWindow = (widget: Gtk.Widget): widget is Gtk.Window => widget instanceof Gtk.Window;
@@ -50,7 +51,6 @@ const isAllocated = (widget: Gtk.Widget): boolean => {
 };
 
 const activeToplevel = (): Gtk.Window | null => mappedToplevels().find((toplevel) => toplevel.isActive()) ?? null;
-
 const isWindowActivated = (window: Gtk.Window): boolean => !canDisplayDeliverActivation(window) || window.isActive();
 
 const isApplicationActivated = (window: Gtk.Window): boolean =>
@@ -65,8 +65,6 @@ const isTransientDescendant = (window: Gtk.Window, ancestor: Gtk.Window): boolea
 
     return false;
 };
-
-const shownWindows: Set<Gtk.Window> = new Set();
 
 const recordShown = (window: Gtk.Window): void => {
     shownWindows.delete(window);
@@ -85,8 +83,6 @@ const watchShown = (window: Gtk.Window): void => {
     record();
 };
 
-const toplevels = Gtk.Window.getToplevels();
-
 const watchAdded = (position: number, _removed: number, added: number): void => {
     for (let index = position; index < position + added; index++) {
         const toplevel = toplevels.getItem(index);
@@ -96,9 +92,6 @@ const watchAdded = (position: number, _removed: number, added: number): void => 
         }
     }
 };
-
-toplevels.on("items-changed", watchAdded);
-watchAdded(0, 0, toplevels.getNItems());
 
 const isWindowBlockedByModal = (window: Gtk.Window): boolean => {
     const modal = [...shownWindows].findLast((shown) => shown.getModal() && shown.getGroup() === window.getGroup());
@@ -125,6 +118,9 @@ const findRenderedWindowFailure = (window: Gtk.Window): string | null => {
 
     return isApplicationActivated(window) || decidedWindows.has(window) ? null : NO_WINDOW_ACTIVATED;
 };
+
+toplevels.on("items-changed", watchAdded);
+watchAdded(0, 0, toplevels.getNItems());
 
 export {
     activeToplevel,

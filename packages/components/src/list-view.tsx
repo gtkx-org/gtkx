@@ -11,6 +11,11 @@ import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { useStickyEdge } from "./use-stick-to-end.js";
 
+/** Call signature of {@link ListView}, generic in the item value, section value and item id types. */
+type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
+    props: ListViewProps<T, S, I>,
+) => ReactNode;
+
 const LIST_VIEW_PROPS = [
     "items",
     "sections",
@@ -41,11 +46,6 @@ const LIST_VIEW_PROPS = [
     "ref",
 ] as const satisfies (keyof ListViewProps)[];
 
-/** Call signature of {@link ListView}, generic in the item value, section value and item id types. */
-type ListViewComponent = <T = unknown, S = unknown, I extends string = string>(
-    props: ListViewProps<T, S, I>,
-) => ReactNode;
-
 /**
  * Renders a Gtk.ListView from declarative items or sections, with per-row rendering,
  * controlled selection, and controlled tree expansion.
@@ -62,6 +62,7 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
     const follower = useStickyEdge(view, props);
     useFirstHeader(viewRef, props, follower);
     const { collection, selection } = useCollection({ ...props, componentName: "ListView", view });
+
     const [factory, cells] = useCollectionCells({
         state: collection.state,
         render: renderItem,
@@ -73,6 +74,7 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
         isRow: true,
         rowProps,
     });
+
     const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width, height });
 
     return (

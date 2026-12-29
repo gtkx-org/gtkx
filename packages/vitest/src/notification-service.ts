@@ -132,6 +132,7 @@ const startNotificationService = async (
             }
         });
     });
+
     bus.connection.stream.unref();
 
     return () => {

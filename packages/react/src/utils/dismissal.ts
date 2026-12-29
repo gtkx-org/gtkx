@@ -53,6 +53,7 @@ const watchDismissal = (
     check: () => string | null,
 ): (() => void) => {
     let isWatching = true;
+
     const handler = (): void => {
         if (isApplyingWrite()) {
             return;

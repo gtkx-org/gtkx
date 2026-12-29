@@ -126,11 +126,14 @@ describe("split view - collapsing", () => {
         const { rerender } = await render(
             buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 1px" }),
         );
+
         await screen.findByText("Sidebar expanded");
         expectVisible("Content expanded");
+
         await rerender(
             buildCollapsedStateSplit({ initialRouteName: "Tasks", collapseCondition: "max-width: 10000px" }),
         );
+
         await screen.findByText("Content collapsed");
         await clickButton("Back");
         await screen.findByText("Sidebar collapsed");

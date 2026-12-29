@@ -114,10 +114,12 @@ const inheritedMembers = (context: ModuleContext, klass: GirClass): ClaimedMembe
 const interfaceMembers = (options: InterfaceConflictOptions): MemberTable => {
     const members: MemberTable = new Map();
     collectMethods(options.context, options.iface, members);
+
     const prerequisites = interfaceSupertypes(options.context.library, {
         klass: options.iface,
         namespaceName: options.ifaceNamespace,
     });
+
     const visited: Set<string> = new Set();
 
     for (const prerequisite of prerequisites) {

@@ -1,6 +1,6 @@
+import type * as Adw from "@gtkx/gi/adw";
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
-import type * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -32,6 +32,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 type Answer<V> = (proposed: V, current: V | undefined) => V | undefined;
 type FieldProps<V> = { value: V | undefined; onUserChange: (proposed: V) => void };
+
 type ControlledCase<V> = {
     name: string;
     initial: V;
@@ -40,11 +41,9 @@ type ControlledCase<V> = {
     change: () => Promise<void>;
     read: () => V;
 };
-type TransformedCase<V> = ControlledCase<V> & { transform: Answer<V>; transformed: V };
 
-const accept = <V,>(proposed: V): V => proposed;
-const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
-const ignoreChange = (): void => undefined;
+type TransformedCase<V> = ControlledCase<V> & { transform: Answer<V>; transformed: V };
+type PanedWindowProps = { width: number; position: number; resizeStartChild?: boolean };
 
 const STRINGS = ["Red", "Green", "Blue"];
 const switchRowRef = createRef<Adw.SwitchRow>();
@@ -56,47 +55,6 @@ const dialogRef = createRef<Adw.PreferencesDialog>();
 const preferencesWindowRef = createRef<Adw.PreferencesWindow>();
 const panedRef = createRef<Gtk.Paned>();
 const notebookRef = createRef<Gtk.Notebook>();
-
-const mounted = <T,>(ref: { current: T | null }): T => {
-    if (ref.current === null) {
-        throw new Error("The element was not mounted");
-    }
-
-    return ref.current;
-};
-
-const observeAdwaitaWarnings = (): string[] => {
-    const warnings: string[] = [];
-    const handlerId = GLib.logSetHandler("Adwaita", GLib.LogLevelFlags.LEVEL_WARNING, (_domain, _level, message) => {
-        warnings.push(message);
-    });
-    onTestFinished(() => {
-        GLib.logRemoveHandler("Adwaita", handlerId);
-    });
-
-    return warnings;
-};
-
-const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
-    await act(
-        () =>
-            new Promise<void>((resolve) => {
-                let remaining = count;
-
-                widget.addTickCallback(() => {
-                    remaining -= 1;
-
-                    if (remaining > 0) {
-                        return true;
-                    }
-
-                    resolve();
-
-                    return false;
-                });
-            }),
-    );
-};
 
 const COMBO_ROW: TransformedCase<number> = {
     name: "AdwComboRow selected",
@@ -176,6 +134,53 @@ const PANED: TransformedCase<number> = {
     ),
     change: () => userEvent.keyboard(mounted(panedRef), "{ArrowRight}"),
     read: () => mounted(panedRef).getPosition(),
+};
+
+const accept = <V,>(proposed: V): V => proposed;
+const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
+const ignoreChange = (): void => undefined;
+
+const mounted = <T,>(ref: { current: T | null }): T => {
+    if (ref.current === null) {
+        throw new Error("The element was not mounted");
+    }
+
+    return ref.current;
+};
+
+const observeAdwaitaWarnings = (): string[] => {
+    const warnings: string[] = [];
+
+    const handlerId = GLib.logSetHandler("Adwaita", GLib.LogLevelFlags.LEVEL_WARNING, (_domain, _level, message) => {
+        warnings.push(message);
+    });
+
+    onTestFinished(() => {
+        GLib.logRemoveHandler("Adwaita", handlerId);
+    });
+
+    return warnings;
+};
+
+const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
+    await act(
+        () =>
+            new Promise<void>((resolve) => {
+                let remaining = count;
+
+                widget.addTickCallback(() => {
+                    remaining -= 1;
+
+                    if (remaining > 0) {
+                        return true;
+                    }
+
+                    resolve();
+
+                    return false;
+                });
+            }),
+    );
 };
 
 const TRANSFORMED_CASES: TransformedCase<number>[] = [COMBO_ROW, SPIN_ROW, SIDEBAR, PANED];
@@ -263,8 +268,10 @@ const CASES: ControlledCase<boolean | number | string>[] = [
 
 const renderField = async <V,>(testCase: ControlledCase<V>, initial: V | undefined, answer: Answer<V> | null) => {
     const Field = testCase.field;
+
     const Harness = (): ReactNode => {
         const [state, setState] = useState({ value: initial });
+
         const onUserChange = (proposed: V): void => {
             if (answer !== null) {
                 setState({ value: answer(proposed, state.value) });
@@ -296,8 +303,6 @@ const SwitchRow = ({ active }: { active?: boolean }): ReactNode => (
     </AdwPreferencesGroup>
 );
 
-type PanedWindowProps = { width: number; position: number; resizeStartChild?: boolean };
-
 const PanedWindow = ({ width, position, resizeStartChild = true }: PanedWindowProps): ReactNode => (
     <GtkWindow defaultWidth={width} defaultHeight={200} resizable={false}>
         <GtkPaned
@@ -312,6 +317,7 @@ const PanedWindow = ({ width, position, resizeStartChild = true }: PanedWindowPr
 
 const allocation = (paned: Gtk.Paned, width: number): Promise<void> => {
     const { promise, resolve } = Promise.withResolvers<void>();
+
     const handlerId = paned.connect("notify::max-position", () => {
         if (paned.getWidth() === width) {
             paned.disconnect(handlerId);
@@ -364,18 +370,21 @@ describe("controlled rows and panes", () => {
 
     it("writes a preferences dialog's visiblePageName once the dialog holds its pages", async () => {
         const warnings = observeAdwaitaWarnings();
+
         await render(
             <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
                 <AdwPreferencesPage name="first" title="First" />
                 <AdwPreferencesPage name="second" title="Second" />
             </AdwPreferencesDialog>,
         );
+
         expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
         expect(warnings).toEqual([]);
     });
 
     it("writes a preferences window's visiblePageName once the window holds its pages", async () => {
         const warnings = observeAdwaitaWarnings();
+
         await render(
             <AdwPreferencesWindow
                 ref={preferencesWindowRef}
@@ -386,12 +395,14 @@ describe("controlled rows and panes", () => {
                 <AdwPreferencesPage name="second" title="Second" />
             </AdwPreferencesWindow>,
         );
+
         expect(mounted(preferencesWindowRef).getVisiblePageName()).toBe("second");
         expect(warnings).toEqual([]);
     });
 
     it("writes a preferences dialog's visiblePageName once pages rendered after mount arrive", async () => {
         const warnings = observeAdwaitaWarnings();
+
         const dialog = (isLoaded: boolean) => (
             <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
                 {isLoaded && (
@@ -402,6 +413,7 @@ describe("controlled rows and panes", () => {
                 )}
             </AdwPreferencesDialog>
         );
+
         const { rerender } = await render(dialog(false));
         await rerender(dialog(true));
         expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
@@ -410,6 +422,7 @@ describe("controlled rows and panes", () => {
 
     it("shows a preferences dialog's visiblePageName again once its removed page is added back", async () => {
         const warnings = observeAdwaitaWarnings();
+
         const dialog = (pages: string[]) => (
             <AdwPreferencesDialog ref={dialogRef} visiblePageName="second" onNotifyVisiblePageName={ignoreChange}>
                 {pages.map((name) => (
@@ -417,6 +430,7 @@ describe("controlled rows and panes", () => {
                 ))}
             </AdwPreferencesDialog>
         );
+
         const { rerender } = await render(dialog(["first", "second"]));
         await rerender(dialog(["first", "third"]));
         await rerender(dialog(["first", "second", "third"]));
@@ -468,6 +482,7 @@ describe("controlled rows and panes", () => {
 
     it("settles a paned position above max-position on max-position", async () => {
         const changes: number[] = [];
+
         await render(
             <GtkPaned
                 ref={panedRef}
@@ -477,6 +492,7 @@ describe("controlled rows and panes", () => {
                 onNotifyPosition={(position) => changes.push(position)}
             />,
         );
+
         const paned = mounted(panedRef);
         await frames(paned, 10);
         expect(paned.getPosition()).toBe(paned.maxPosition);
@@ -493,6 +509,7 @@ describe("controlled rows and panes", () => {
                 endChild={<GtkLabel label="End" />}
             />
         );
+
         const { rerender } = await render(app(false));
         expect(mounted(panedRef).getPosition()).toBe(1000);
         await rerender(app(true));

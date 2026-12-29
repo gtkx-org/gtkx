@@ -9,11 +9,21 @@ import { runCodegen } from "../../../codegen/src/index.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-opaque-handle-overrides-"));
 const library = join(directory, "libgtkx-agent-registration.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const register = (name: string, identifier: string) => `
+         <function name="${name}" c:identifier="${identifier}" throws="1">
+           <return-value transfer-ownership="full" nullable="1"><type name="gpointer" c:type="gpointer"/></return-value>
+           <parameters>
+             <parameter name="object_path" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
+           </parameters>
+         </function>`;
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -26,13 +36,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
-const register = (name: string, identifier: string) => `
-         <function name="${name}" c:identifier="${identifier}" throws="1">
-           <return-value transfer-ownership="full" nullable="1"><type name="gpointer" c:type="gpointer"/></return-value>
-           <parameters>
-             <parameter name="object_path" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
-           </parameters>
-         </function>`;
+
 writeFileSync(
     join(directory, "PolkitAgent-1.0.gir"),
     `<?xml version="1.0"?>
@@ -53,17 +57,21 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["PolkitAgent-1.0"],
     girPath: [directory],
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
+
 const PolkitAgent = (await import(join(linkDir, "polkitagent", "index.js"))) as {
     register: (objectPath: string) => unknown;
     registerWithOptions: (objectPath: string) => unknown;
     unregister: (registrationHandle: unknown) => void;
 };
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 test("takes back each polkit registration handle once, and never a null one", () => {
@@ -73,5 +81,6 @@ test("takes back each polkit registration handle once, and never a null one", ()
         PolkitAgent.unregister(handle);
         expect(() => PolkitAgent.unregister(handle)).toThrow();
     }
+
     expect(() => PolkitAgent.unregister(null)).toThrow();
 });

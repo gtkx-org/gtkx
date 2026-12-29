@@ -8,6 +8,7 @@ const watchTabPageOrigins = (view: Adw.TabView, isRendered: (page: Adw.TabPage) 
     view.connect("page-attached", (page) => {
         origins.delete(page);
     });
+
     view.connect("page-detached", (page, position) => {
         if (isRendered(page)) {
             origins.set(page, { view, position });

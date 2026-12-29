@@ -14,6 +14,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
             env,
             signal,
         });
+
         return result.stdout;
     };
 
@@ -23,18 +24,20 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
             const longBudgetMs = 12;
             const callMs = 0.5;
             const callsInIdleTurn = 1;
+
             const measureCallsPerTurn = async (budgetMs: number): Promise<number> => {
                 const measured: unknown = JSON.parse(await runFixture(signal, "budget", String(budgetMs)));
                 expect(measured).toHaveProperty("timers", 3);
+
                 if (typeof measured !== "object" || measured === null || !("mostCallsPerTurn" in measured)) {
                     throw new Error("The scheduler fixture did not return a dispatch count");
                 }
 
                 return Number(measured.mostCallsPerTurn);
             };
+
             const short = await measureCallsPerTurn(0.1);
             const long = await measureCallsPerTurn(longBudgetMs);
-
             expect(short).toBeLessThanOrEqual(1 + callsInIdleTurn);
             expect(long).toBeGreaterThan(1 + callsInIdleTurn);
             expect(long).toBeLessThanOrEqual(longBudgetMs / callMs + callsInIdleTurn);
@@ -45,6 +48,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         signal,
     }) => {
         const turns: unknown = JSON.parse(await runFixture(signal, "idle-turns"));
+
         if (typeof turns !== "object" || turns === null || !("busy" in turns) || !("windowMs" in turns)) {
             throw new Error("The scheduler fixture did not return turn counts");
         }
@@ -54,6 +58,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
 
     test("keeps both idle GLib work and a busy JavaScript loop moving", async ({ signal }) => {
         const progress: unknown = JSON.parse(await runFixture(signal, "idle-progress"));
+
         if (typeof progress !== "object" || progress === null || !("idleCalls" in progress) || !("turns" in progress)) {
             throw new Error("The scheduler fixture did not return progress counts");
         }
@@ -66,6 +71,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         signal,
     }) => {
         const progress: unknown = JSON.parse(await runFixture(signal, "idle-behind-redraw"));
+
         if (typeof progress !== "object" || progress === null || !("idleCalls" in progress) || !("turns" in progress)) {
             throw new Error("The scheduler fixture did not return progress counts");
         }
@@ -77,6 +83,7 @@ describe.each(runloopBackends)("on the $name backend", ({ name, env }) => {
         signal,
     }) => {
         const progress: unknown = JSON.parse(await runFixture(signal, "busy-rounds"));
+
         if (typeof progress !== "object" || progress === null || !("redraws" in progress) || !("turns" in progress)) {
             throw new Error("The scheduler fixture did not return progress counts");
         }

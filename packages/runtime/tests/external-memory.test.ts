@@ -34,6 +34,7 @@ test.each([
 ])("dropping a %s that holds pixels prompts the garbage collector to free it", async (_, create) => {
     await collect();
     let finalized = 0;
+
     const registry = new FinalizationRegistry(() => {
         finalized += 1;
     });

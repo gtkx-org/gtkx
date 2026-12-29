@@ -17,6 +17,7 @@ describe("pointer motion over widgets whose own motion handling needs a real eve
                     <GtkButton label="Inside" />
                 </GtkScrolledWindow>,
             );
+
             await userEvent.hover(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Inside" }));
         });
 
@@ -25,6 +26,7 @@ describe("pointer motion over widgets whose own motion handling needs a real eve
 
     it("drags inside a scrolled window without GTK criticals", async () => {
         const onDragUpdate = vi.fn();
+
         const criticals = await collectCriticals(async () => {
             await render(
                 <GtkScrolledWindow minContentHeight={100} minContentWidth={100}>
@@ -36,6 +38,7 @@ describe("pointer motion over widgets whose own motion handling needs a real eve
                     />
                 </GtkScrolledWindow>,
             );
+
             await userEvent.drag(screen.getByName("pad"), 20, 10);
         });
 
@@ -45,6 +48,7 @@ describe("pointer motion over widgets whose own motion handling needs a real eve
 
     it("hovers a tab bar tab and an overview thumbnail without GTK criticals", async () => {
         const overview = createRef<Adw.TabOverview>();
+
         const TabbedPages = () => {
             const [view, setView] = useState<Adw.TabView | null>(null);
 
@@ -64,6 +68,7 @@ describe("pointer motion over widgets whose own motion handling needs a real eve
                 </AdwTabOverview>
             );
         };
+
         const criticals = await collectCriticals(async () => {
             await render(<TabbedPages />);
             const tab = await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "Second" });

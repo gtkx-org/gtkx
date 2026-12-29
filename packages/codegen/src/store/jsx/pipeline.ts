@@ -85,7 +85,6 @@ const generateNamespaceFiles = (
     options: NamespaceFilesOptions,
 ): { namespaces: JsxNamespaceFile[]; intrinsicElementCount: number } => {
     const { library, girIndex, intrinsicElements, intrinsicElementByGlibName, lazyByNamespace, components } = options;
-
     const namespaces: JsxNamespaceFile[] = [];
     let intrinsicElementCount = 0;
 

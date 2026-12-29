@@ -57,9 +57,11 @@ const expectListenerClearedWhenHandlerNull = async <Widget,>({
     fireSecond,
 }: ListenerClearedCase<Widget>) => {
     let callCount = 0;
+
     const handler = (): void => {
         callCount += 1;
     };
+
     const ref = createRef<Widget>();
     const Harness = ({ active }: { active: Listener | null }) => renderRow(ref, active);
     const { rerender } = await render(<Harness active={handler} />);
@@ -146,10 +148,12 @@ describe("render - PreferencesPage", () => {
             name: "Dark Mode",
             as: Adw.ActionRow,
         });
+
         const autosave = screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, {
             name: "Autosave",
             as: Adw.ActionRow,
         });
+
         expect(darkMode).toContainElement(darkMode);
         expect(darkMode).toAppearBefore(autosave);
         expect(autosave).toAppearAfter(darkMode);
@@ -183,9 +187,11 @@ describe("render - SpinRow", () => {
 
     it("invokes onValueChanged when the value is updated programmatically", async () => {
         const values: (number | null)[] = [];
+
         const onValueChanged = (value: number | null): void => {
             values.push(value);
         };
+
         const ref = createRef<Adw.SpinRow>();
 
         await render(
@@ -265,6 +271,7 @@ describe("render - SwitchRow", () => {
 
     it("invokes onActiveChanged when toggled", async () => {
         const activeValues: (boolean | null)[] = [];
+
         const onActiveChanged = (isActive: boolean | null): void => {
             activeValues.push(isActive);
         };
@@ -309,6 +316,7 @@ describe("userEvent selection - AdwComboRow", () => {
     it("lists an enumeration from its GType and refuses a GType the model cannot hold", async () => {
         const ref = createRef<Adw.EnumListModel>();
         const nick = Gtk.PropertyExpression.new(Adw.EnumListItem, null, "nick");
+
         const comboRow = (enumType: GObject.Type) => (
             <AdwPreferencesGroup>
                 <AdwComboRow
@@ -322,7 +330,6 @@ describe("userEvent selection - AdwComboRow", () => {
         const { unmount } = await render(comboRow(Gtk.SortType.__type__));
         expect(ref.current?.getNItems()).toBe(2);
         await unmount();
-
         await expect(render(comboRow(GObject.typeFromName("GtkxUnregisteredEnum")))).rejects.toThrow(RangeError);
         await expect(render(comboRow(0x1000_0000n))).rejects.toThrow();
     });

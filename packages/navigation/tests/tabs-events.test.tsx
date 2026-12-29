@@ -14,6 +14,7 @@ describe("tabs - events", () => {
     it("emits tabPress targeting the pressed route", async () => {
         const states: StateHistory = [];
         const targets: (string | undefined)[] = [];
+
         await render(
             <TabsApp
                 onStateChange={(state) => {
@@ -28,6 +29,7 @@ describe("tabs - events", () => {
                 }}
             />,
         );
+
         await userEvent.click(await findTab("Second Tab"));
         await screen.findByText("Second Content");
         expect(targets).toEqual([focusedRouteKey(states)]);
@@ -52,6 +54,7 @@ describe("tabs - events", () => {
                 listeners={listeners}
             />,
         );
+
         await screen.findByText("First Content");
         await userEvent.click(await findTab("Second Tab"));
 
@@ -67,6 +70,7 @@ describe("tabs - events", () => {
     it("emits focus and blur when switching", async () => {
         let focusEvents = 0;
         let blurEvents = 0;
+
         await render(
             <TabsApp
                 listeners={{
@@ -83,6 +87,7 @@ describe("tabs - events", () => {
                 }}
             />,
         );
+
         await screen.findByText("First Content");
         expect(focusEvents).toBe(0);
         expect(blurEvents).toBe(0);
@@ -109,6 +114,7 @@ describe("tabs - events", () => {
 
     it("dispatches nothing with popToTopOnBlur when the nested stack is back on its first screen", async () => {
         const onUnhandledAction = vi.fn();
+
         await render(
             <TabsApp
                 renderers={{ First: NestedStackScreen }}

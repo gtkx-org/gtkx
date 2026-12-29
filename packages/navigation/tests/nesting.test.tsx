@@ -173,9 +173,11 @@ describe("nesting - focus", () => {
     it("runs useFocusEffect on focus and its cleanup on blur", async () => {
         let focusEvents = 0;
         let blurEvents = 0;
+
         const onFocus = (): void => {
             focusEvents += 1;
         };
+
         const onBlur = (): void => {
             blurEvents += 1;
         };

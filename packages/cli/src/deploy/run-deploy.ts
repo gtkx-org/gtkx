@@ -2,6 +2,7 @@ import { type ApplicationConfig, loadConfig } from "@gtkx/config";
 import { info, warn } from "@gtkx/utils";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import type { NfpmPackager } from "./nfpm/config.js";
 import type {
     DeployArchName,
     DeployArtifact,
@@ -34,7 +35,6 @@ import { renderMetainfo } from "./freedesktop/metainfo.js";
 import { renderMimePackage } from "./freedesktop/mime-package.js";
 import { validateDesktopEntry, validateMetainfo } from "./freedesktop/validate.js";
 import { resolveStagedAddon } from "./native-addon.js";
-import type { NfpmPackager } from "./nfpm/config.js";
 import { assertPortableRuntimeSource, resolveNodeRuntime } from "./node-runtime/index.js";
 import { collectNotices } from "./notices/collect.js";
 import { type StagedMetadata, stageOverlays, stagePayload } from "./payload/stage.js";
@@ -128,6 +128,7 @@ const WEBKIT_LIBRARY = "WebKit-6.0";
 const NETWORK_ARG = "--share=network";
 const APPIMAGE_TARGET = "appimage";
 const FLATPAK_TARGET = "flatpak";
+const NFPM_TARGETS = new Set(["deb", "rpm"]);
 
 const displayPath = (settings: DeploySettings, path: string): string => relative(settings.paths.root, path);
 const megabytes = (size: number): string => (size / BYTES_PER_MIB).toFixed(1);
@@ -275,8 +276,6 @@ const sourceModeTools = (targets: DeployTarget[], settings: DeploySettings): Dep
 
     return detectPackageManager(settings) === "pnpm" ? [FLATPAK_NODE_GENERATOR_PNPM] : [FLATPAK_NODE_GENERATOR];
 };
-
-const NFPM_TARGETS = new Set(["deb", "rpm"]);
 
 const packagingToolsFor = (targets: DeployTarget[], settings: DeploySettings): DeployTool[] => {
     const nfpm = settings.deploy.tools?.nfpm;
@@ -436,7 +435,6 @@ const synchronizeMetadataCatalogs = async (
     using stagingDir = createStagingDirectory(project.root, "deploy-i18n-");
     const stagedTemplate = join(stagingDir.path, `${project.domain}.pot`);
     const template = join(project.poDir, `${project.domain}.pot`);
-
     await extractSourceCatalog(scanSourceMessages(project), { output: stagedTemplate });
     await extractMetadataMessages(templates, project, stagedTemplate);
     replaceCatalogTemplate(stagedTemplate, template);
@@ -605,9 +603,11 @@ const runDeploy = async (options: DeployOptions): Promise<void> => {
     warnLibraryMinimums(plan.targets, settings);
     warnUnwrittenMinimums(plan.targets, settings, "deb");
     warnUnwrittenMinimums(plan.targets, settings, "rpm");
+
     const buildOutDir = options.shouldSkipBuild
         ? null
         : resolveBuildOutDir(settings.paths.root, settings.paths.dist, settings.paths.outDir, isGtkxBuildDirectory);
+
     using preparedDeployOutput = prepareDeployOutDir(settings.paths.root, settings.paths.outDir);
     const metadata = await buildApplication({ options, plan, settings, buildOutDir });
     const artifacts: DeployArtifact[] = [];

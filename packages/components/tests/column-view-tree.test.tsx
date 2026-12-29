@@ -101,6 +101,22 @@ const expectTrailingColumnsAligned = (ref: RefObject<Gtk.ColumnView | null>): vo
     }
 };
 
+function Threads(): ReactNode {
+    const [expandedIds, setExpandedIds] = useState<string[]>([]);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkButton label="Before" />
+            <ColumnView<Named>
+                items={treeItems}
+                columns={columnsWith([])}
+                expandedIds={expandedIds}
+                onExpandedChange={setExpandedIds}
+            />
+        </GtkBox>
+    );
+}
+
 describe("ColumnView tree expanders", () => {
     it("draws one expander per row, in the first column, and describes that one", async () => {
         const ref = createRef<Gtk.ColumnView>();
@@ -139,22 +155,6 @@ describe("ColumnView tree expanders", () => {
     });
 });
 
-function Threads(): ReactNode {
-    const [expandedIds, setExpandedIds] = useState<string[]>([]);
-
-    return (
-        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-            <GtkButton label="Before" />
-            <ColumnView<Named>
-                items={treeItems}
-                columns={columnsWith([])}
-                expandedIds={expandedIds}
-                onExpandedChange={setExpandedIds}
-            />
-        </GtkBox>
-    );
-}
-
 describe("ColumnView tree keyboard", () => {
     it("expands a row with + once the keyboard reaches its expander", async () => {
         await render(<Threads />);
@@ -162,7 +162,6 @@ describe("ColumnView tree keyboard", () => {
         before.grabFocus();
         await userEvent.tab(before);
         await userEvent.keyboard("+");
-
         expect(await screen.findByText("Child 1")).toBeVisible();
     });
 });

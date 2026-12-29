@@ -1,10 +1,10 @@
 import type * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalHandlerId } from "@gtkx/runtime";
-import { reportDroppedInstanceClass } from "@gtkx/runtime/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createPortal, flushSync } from "@gtkx/react";
 import { keepingFocus } from "@gtkx/react/internal";
+import { reportDroppedInstanceClass } from "@gtkx/runtime/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
 import {
     memo,
@@ -25,9 +25,7 @@ import { onNotify } from "./internal/notify.js";
 import { type ItemObject, ItemObjectClass, sectionFor, subscribeItemValues } from "./list-model.js";
 
 type CellHost = Gtk.ListItem | Gtk.ListHeader | Gtk.ColumnViewRow;
-
 type PositionedHost = Gtk.ListItem | Gtk.ColumnViewRow;
-
 type ContentHost = Gtk.ListItem | Gtk.ListHeader;
 
 type BoundItem = {
@@ -206,6 +204,7 @@ function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
     }
 
     store.hasCheckedOutlet = true;
+
     queueMicrotask(() => {
         if (!store.hasCommittedOutlet) {
             log.warn(
@@ -219,6 +218,7 @@ function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
 
 function createHolder(onChild: (child: Gtk.Widget | null) => void): Gtk.ListItem {
     const holder = new Gtk.ListItem();
+
     onNotify(holder, "child", () => {
         onChild(holder.getChild());
     });
@@ -228,6 +228,7 @@ function createHolder(onChild: (child: Gtk.Widget | null) => void): Gtk.ListItem
 
 function createRecord<H extends CellHost>(store: CellStore<H>, host: H): CellRecord<H> {
     store.serial += 1;
+
     const record: CellRecord<H> = {
         key: `gtkx-cell-${String(store.serial)}`,
         host,
@@ -254,6 +255,7 @@ function createRecord<H extends CellHost>(store: CellStore<H>, host: H): CellRec
             shown: null,
             view: null,
         };
+
         record.content = content;
     }
 
@@ -327,6 +329,7 @@ function watchShown<H extends CellHost>(
     }
 
     watchedWidgets.add(shown);
+
     onNotify(shown, "root", () => {
         const { host } = record;
 
@@ -486,6 +489,7 @@ function bindCell<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>): 
 
 function bindInWindow(host: Gtk.ColumnViewCell, bind: () => void): void {
     const marker = new Gtk.Box();
+
     const enterWindow = (): void => {
         if (marker.getRoot() !== null) {
             host.setChild(null);
@@ -603,6 +607,7 @@ function followModel<H extends CellHost>(store: CellStore<H>, view: ItemView): v
     const itemsHandler = model.connect("items-changed", (position, removed, added) => {
         followItems(store, view, { model, position, removed, added });
     });
+
     const modelHandler = view.connect("notify::model", () => {
         dropView(store, view);
     });
@@ -696,6 +701,7 @@ function commitOutlet<H extends CellHost>(store: CellStore<H>): void {
 
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
+
     store.closeValues ??= subscribeItemValues((objects) => {
         refreshValues(store, objects);
     });
@@ -958,6 +964,7 @@ function useItemFactory<T>(
     const [{ store, factory }] = useState(() => createCellFactory(isListItem));
     const itemClass = options?.itemClass;
     const shouldRecycle = options?.shouldRecycle ?? false;
+
     const cells = useMemo(
         () => (
             <ItemCells
@@ -995,6 +1002,7 @@ function useHeaderFactory<T, S = undefined>(
     render: (args: HeaderFactoryRenderArgs<T, S>) => ReactNode,
 ): [factory: Gtk.SignalListItemFactory, headers: ReactNode] {
     const [{ store, factory }] = useState(() => createCellFactory(isListHeader));
+
     const headers = useMemo(
         () => (
             <ItemCells

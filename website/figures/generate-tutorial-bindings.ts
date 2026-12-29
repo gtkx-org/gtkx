@@ -6,6 +6,7 @@ import config from "./tutorial/flatpak/gtkx.config.ts";
 
 const modulesDir = join(import.meta.dirname, "..", "..", "build", "tutorial-bindings", "node_modules");
 const future = Object.fromEntries(FUTURE_FLAGS.map((flag) => [flag, true]));
+
 const { libraries, girPath, store } = await resolveCodegenInputs(import.meta.dirname, {
     ...config,
     libraries: ["GtkSource-5", "WebKit-6.0"],

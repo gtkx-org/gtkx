@@ -1,5 +1,5 @@
-import { installedDirectory, isGtkxPackage, warn } from "@gtkx/utils";
 import type { ArgsDef, CommandDef } from "citty";
+import { installedDirectory, isGtkxPackage, warn } from "@gtkx/utils";
 import { existsSync, realpathSync } from "node:fs";
 import { resolveCwd } from "../internal/entry-arg.js";
 import { ALL_FIELDS, isLinkedSource, PACKAGE_FIELDS, PROJECT_FIELDS } from "../internal/linked-packages.js";
@@ -67,11 +67,13 @@ const warnVersionSkew = (root: string): void => {
     }
 
     const expected = mostCommonVersion(packages);
+
     const mismatched = [
         ...new Set(
             packages.filter(({ version }) => version !== expected).map(({ name, version }) => `${name} ${version}`),
         ),
     ].sort();
+
     warn(
         `GTKX packages are on different versions (${mismatched.join(", ")}; the rest on ${expected}). ` +
             "Run gtkx upgrade to move them to one version.",

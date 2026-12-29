@@ -1,3 +1,7 @@
+import { isPathWithin } from "@gtkx/utils";
+import { lstatSync } from "node:fs";
+import { basename, join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import {
     createLogger,
     type InlineConfig,
@@ -7,12 +11,8 @@ import {
     type ResolvedConfig,
     type ViteDevServer,
 } from "vite";
-import { isPathWithin } from "@gtkx/utils";
-import { lstatSync } from "node:fs";
-import { basename, join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
-import { linkedSourcePackages } from "../internal/linked-packages.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
+import { linkedSourcePackages } from "../internal/linked-packages.js";
 import { gtkxRendererLibraries } from "../vite-plugins/renderer-libraries.js";
 import { isRepeatedRegistration } from "./type-registration.js";
 import { createWatchIgnore, type WatchIgnore } from "./watch-ignore.js";
@@ -62,8 +62,8 @@ const isServerConfigFile = (config: ResolvedConfig, changedPath: string): boolea
 const keepLoadedModules = ({ environments }: ViteDevServer, requested: Set<string>): void => {
     const { moduleGraph } = environments.ssr;
     const invalidateModule = moduleGraph.invalidateModule.bind(moduleGraph);
-
     moduleGraph.onFileChange = (): void => undefined;
+
     moduleGraph.invalidateModule = (module, invalidated = new Set(), ...options): void => {
         if (invalidated.size > 0 && module.ssrError === null) {
             return;
@@ -126,6 +126,7 @@ const createDevLogger = (): DevLogger => {
 const createProjectWatch = (root: string, deployOutDir: string | undefined, onWatching: () => void): ProjectWatch => {
     const isIgnored = createWatchIgnore(root, deployOutDir);
     let isWatching = false;
+
     const isAbsent = (path: string): boolean =>
         isPathWithin(root, path) && lstatSync(path, { throwIfNoEntry: false }) === undefined;
 
@@ -137,6 +138,7 @@ const createProjectWatch = (root: string, deployOutDir: string | undefined, onWa
 
             configureServer({ watcher }) {
                 watcher.add(linkedSourcePackages(root));
+
                 watcher.once("ready", () => {
                     isWatching = true;
                     onWatching();

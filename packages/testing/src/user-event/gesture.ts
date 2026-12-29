@@ -5,10 +5,14 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, type JsValue } from "@gtkx/runtime";
 import { hasSignalListener, t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import { once } from "@gtkx/utils";
+import type { UserEventState } from "./state.js";
 import { runInAct, runStepsInAct } from "../act.js";
 import { getConfig } from "../config.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { delay, now } from "../timers.js";
+import { children } from "../traversal.js";
+import { usageError } from "../usage-error.js";
+import { getWidgetTypeName } from "../widget-getters.js";
 import { createHeldSequence, isSpinStep } from "./click.js";
 import {
     type ControllerConstructor,
@@ -62,11 +66,7 @@ import {
     unhoverPointer,
 } from "./pointer-sequence.js";
 import { locateTarget } from "./pointer-target.js";
-import type { UserEventState } from "./state.js";
 import { showTooltip } from "./tooltip.js";
-import { children } from "../traversal.js";
-import { usageError } from "../usage-error.js";
-import { getWidgetTypeName } from "../widget-getters.js";
 
 /**
  * The content a drag offers: a `GObject.Value`, or a value GTKX converts to one, such as a string, a boxed instance
@@ -170,6 +170,7 @@ type StylusOptions = {
 };
 
 type StylusAxis = Exclude<keyof StylusSample, "x" | "y">;
+type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
 const STYLUS_AXES: [StylusAxis, Gdk.AxisUse, Gdk.AxisFlags][] = [
     ["pressure", Gdk.AxisUse.PRESSURE, Gdk.AxisFlags.PRESSURE],
@@ -181,10 +182,10 @@ const STYLUS_AXES: [StylusAxis, Gdk.AxisUse, Gdk.AxisFlags][] = [
     ["wheel", Gdk.AxisUse.WHEEL, Gdk.AxisFlags.WHEEL],
 ];
 
-type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
-
 const SWIPE_SECONDS = 0.1;
 const PANED_HANDLE_TYPE_NAME = "GtkPanedHandle";
+const DROP_ACTIONS = Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK;
+const DRAG_SOURCE_DELAY_MS = 100;
 
 const toOwnerPoint = (widget: Gtk.Widget, owner: Gtk.Widget, x: number, y: number): DragOffset => {
     if (widget === owner) {
@@ -226,6 +227,7 @@ const touch = async <T extends TouchGesture>(
 ): Promise<void> => {
     const { widget, at } = await locateTarget(target, options);
     const owner = once(() => findControllerOwner(widget, type));
+
     const step = (emit: (gesture: T) => void) => (): void => {
         const { widget: ownerWidget, controllers } = owner();
         const { x, y } = pointerPoint(widget, at);
@@ -325,6 +327,7 @@ const swipe = async (
     velocityY: number,
 ): Promise<void> => {
     const { widget, at } = await locateTarget(target);
+
     const sequence = createHeldSequence(state, widget, {
         point: at,
         velocity: { x: velocityX, y: velocityY },
@@ -446,7 +449,9 @@ const dragOnDisplay = async (
             approachPointer(state, widget, from);
         }),
     );
+
     await lendPointer(state, () => withDisplayDrag(widget, dragWith));
+
     await runStepsInAct(
         crossingSteps(() => {
             restAt(state, native, releasedAt);
@@ -475,7 +480,6 @@ const drag = async (
 
     const from = { x: at.x ?? 0, y: at.y ?? 0 };
     const offsets = resolveDragUpdates(dx, dy, options);
-
     const button = options.button ?? Gdk.BUTTON_PRIMARY;
     await waitForPointer(widget);
 
@@ -532,10 +536,12 @@ const stylus = async (
     }
 
     const { widget, at } = await locateTarget(target, first);
+
     const sequence = createHeldSequence(state, widget, {
         point: at,
         tool: createStrokeTool(samples, options),
     });
+
     reportAxes(sequence, first);
 
     await runPointerSequence(
@@ -585,8 +591,6 @@ const createDropProvider = (content: DropContent): Gdk.ContentProvider => {
     );
 };
 
-const DROP_ACTIONS = Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK;
-
 const hasOwnContent = (source: Gtk.DragSource): boolean =>
     source.getContent() !== null ||
     GObject.signalHasHandlerPending(source, GObject.signalLookup("prepare", Gtk.DragSource), 0, false);
@@ -625,8 +629,6 @@ const offerContent = (sources: Gtk.DragSource[], content: DropContent | undefine
     };
 };
 
-const DRAG_SOURCE_DELAY_MS = 100;
-
 const beginDrag = async (dragging: DisplayDrag, toward: DragOffset): Promise<void> => {
     const { pointer, display, dragSources, at: from } = dragging;
     const threshold = Gtk.Settings.getForDisplay(display).gtkDndDragThreshold;
@@ -651,6 +653,7 @@ const drop = async (
 ): Promise<void> => {
     const { widget, at } = await locateTarget(target, options);
     const claim = new Gtk.GestureClick({ propagationPhase: Gtk.PropagationPhase.CAPTURE });
+
     claim.connect("pressed", () => {
         claim.setState(Gtk.EventSequenceState.CLAIMED);
     });
@@ -663,6 +666,7 @@ const drop = async (
         native?.addController(claim);
         await setButton(pointer, display, true);
         const surface = native?.getSurface() ?? null;
+
         const drag =
             surface === null
                 ? null
@@ -673,9 +677,11 @@ const drop = async (
         }
 
         followDrag(dragging, drag);
+
         drag.connect("dnd-finished", () => {
             drag.dropDone(true);
         });
+
         drag.connect("cancel", () => {
             drag.dropDone(false);
         });
@@ -690,6 +696,7 @@ const drop = async (
                 }),
                 () => press(dragging),
             );
+
             await dropDrag(dragging, widget, at, whileOver);
         } finally {
             claim.getWidget()?.removeController(claim);
@@ -722,12 +729,15 @@ const dragAndDrop = async (
                     dragging.dragSources = queryControllerOwner(source, Gtk.DragSource)?.controllers ?? [];
                     restoreContent = offerContent(dragging.dragSources, content);
                     watchDrag(dragging, source);
+
                     dragging.at = await handOverPointer(state, () =>
                         reach(pointer, getAim(source, pointerPoint(source, from))),
                     );
+
                     await setButton(pointer, display, true);
                 },
             );
+
             await runInAct(() => beginDrag(dragging, estimateDisplayPoint(target, pointerPoint(target, to))));
 
             return await dropDrag(dragging, target, to, whileOver);

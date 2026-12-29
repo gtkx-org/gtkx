@@ -45,12 +45,14 @@ function findRowAt(view: ItemView, x: number, y: number): Gtk.Widget | null {
 
 function getShownArea(view: ItemView, row: Gtk.Widget): Gdk.Rectangle {
     const [, bounds] = row.computeBounds(view);
+
     const area = new Gdk.Rectangle({
         x: Math.round(bounds.getX()),
         y: Math.round(bounds.getY()),
         width: Math.round(bounds.getWidth()),
         height: Math.round(bounds.getHeight()),
     });
+
     const [, shown] = area.intersect(new Gdk.Rectangle({ width: view.getWidth(), height: view.getHeight() }));
 
     return shown;
@@ -72,6 +74,7 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
 
         return true;
     };
+
     const openAtPointer = (x: number, y: number, gesture: Gtk.Gesture): void => {
         const row = findRowAt(view, x, y);
         const point = new Gdk.Rectangle({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 });
@@ -80,6 +83,7 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
         }
     };
+
     const openAtFocus = (): boolean => {
         const row = findFocusedRow(view);
         const position = row === null ? null : findRowPosition(row);
@@ -89,6 +93,7 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
         }
 
         scrollToPosition(view, position, getList(view)?.getOrientation());
+
         afterLayout(view, () => {
             open(row, getShownArea(view, row));
         });

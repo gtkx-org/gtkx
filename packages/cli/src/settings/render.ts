@@ -109,6 +109,7 @@ const getRuntimeRanges = (schema: ParsedSchema): string => {
 const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): string => {
     const lines =
         sourceModule === undefined ? [] : [`import ${SOURCE_LOCAL} from ${sourceStringLiteral(sourceModule)};`];
+
     const source = sourceModule === undefined ? "" : `, source: ${SOURCE_LOCAL}`;
     const named = getNamedSchemas(file);
 
@@ -117,6 +118,7 @@ const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): str
         const valuesName = `values_${String(index)}`;
         const rangesName = `ranges_${String(index)}`;
         const id = sourceStringLiteral(schema.id);
+
         lines.push(
             `const ${keysName} = ${getRuntimeKeys(schema)};`,
             `const ${valuesName} = ${getRuntimeValues(schema)};`,
@@ -135,7 +137,6 @@ const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): str
     }
 
     const first = named[0];
-
     lines.push(first === undefined ? "export {};" : `export default ${first.exportName};`);
 
     return lines.join("\n");
@@ -218,7 +219,6 @@ const renderRangesType = (name: string, schema: ParsedSchema): string[] => {
         }
 
         const type = typeof key.range.min;
-
         lines.push(`    readonly ${sourceStringLiteral(key.name)}: { readonly min: ${type}; readonly max: ${type} };`);
     }
 
@@ -265,6 +265,7 @@ const renderSchemaDeclarations = (file: ParsedSchemaFile, declare: string): stri
 
     for (const named of getNamedSchemas(file)) {
         const interfaceName = allocateInterfaceName(named.schema.id, usedNames);
+
         lines.push(
             "",
             ...renderKeysType(interfaceName, named.schema),
@@ -273,6 +274,7 @@ const renderSchemaDeclarations = (file: ParsedSchemaFile, declare: string): stri
             "",
             ...renderSchemaConst(named, interfaceName, declare),
         );
+
         exportNames.push(named.exportName);
     }
 

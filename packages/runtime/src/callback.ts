@@ -1,9 +1,9 @@
-import { type CompiledDescriptor, compileDescriptor, type ExternalObject, type Handle, writeField } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { CallbackDescriptor, RefDescriptor } from "./descriptors.js";
 import { type ClosureCallback, newClosure } from "./closure.js";
 import { foldedLengthArgIndices, foldedOutputLengthIndices } from "./folded-lengths.js";
 import { fromNative, toNative } from "./native-value.js";
+import { type CompiledDescriptor, compileDescriptor, type ExternalObject, type Handle, writeField } from "./native.js";
 import { getHandle } from "./registry.js";
 import { signalDefaultReturn } from "./scalar-plan.js";
 import { splitTupleResult } from "./tuple.js";
@@ -11,6 +11,7 @@ import { copyValue, isClosureDescriptor, unpackValueHandle } from "./value.js";
 import { popSeedFrame, pushSeedFrame, type RefSeeds } from "./vfunc-seeds.js";
 
 type Callback = (...args: unknown[]) => unknown;
+
 type CallbackKind =
     | "vfunc"
     | "static-vfunc"
@@ -19,6 +20,7 @@ type CallbackKind =
     | "unpacked-signal"
     | "unpacked-signal-class"
     | "callback";
+
 type CallbackTraits = {
     isInstanceBound: boolean;
     hasInstanceArg: boolean;
@@ -27,6 +29,7 @@ type CallbackTraits = {
     hasUnpackedValues: boolean;
     isSignal: boolean;
 };
+
 type OutParam = { value: unknown; descriptor: Descriptor; argIndex: number };
 type CollectedArgs = { params: OutParam[]; argIndex: number; isFolded: boolean };
 type PartitionedArgs = { inputs: unknown[]; outParams: OutParam[] };
@@ -125,6 +128,7 @@ const fillCallerAllocatedBuffer = (descriptor: Descriptor, target: object, sourc
             if (!Number.isInteger(size) || size < 0 || size > 0xffffffff) {
                 throw new RangeError("A caller-allocated record size must fit an unsigned 32-bit byte count");
             }
+
             return compileDescriptor({
                 kind: "struct",
                 ownership: "borrowed",
@@ -134,6 +138,7 @@ const fillCallerAllocatedBuffer = (descriptor: Descriptor, target: object, sourc
                 isValueSafe: false,
             });
         });
+
         writeField(record, getHandle(target), 0, getHandle(source));
 
         return;
@@ -267,6 +272,7 @@ const wrapCallbackArgs = (plan: CallbackPlan, rawArgs: unknown[]): void => {
         rawArgs[index] = plan.unpackedValueIndices.has(index)
             ? unpackValueHandle(rawArgs[index] as ExternalObject<Handle> | null)
             : fromNative(descriptor, rawArgs[index]);
+
         index += 1;
     }
 };
@@ -355,22 +361,12 @@ const planUnpackedValueIndices = (effectiveTypes: Descriptor[], hasUnpackedValue
           )
         : new Set<number>();
 
-/**
- * Thrown by earlier releases when a value passed where a callback, signal handler or vfunc is expected cannot be
- * called.
- *
- * @deprecated Since 2.5. Nothing throws it: a value that is not a function fails when the library calls it. It will
- * be removed in 3.0.
- */
-class CallbackMarshalError extends TypeError {
-    /** Name callers match on when the error is caught as a plain `TypeError`. */
-    public override name = "CallbackMarshalError";
-}
-
 const compileCallbackPlan = (spec: CallbackSpec, kind: CallbackKind): CallbackPlan => {
     const effectiveTypes = getEffectiveTypes(spec);
+
     const { isInstanceBound, hasInstanceArg, hasFoldedLengths, hasFoldedInputs, hasUnpackedValues, isSignal } =
         CALLBACK_TRAITS[kind];
+
     const start = hasInstanceArg ? 1 : 0;
 
     return {
@@ -394,6 +390,18 @@ function wrapCallback(fn: Callback, spec: CallbackSpec, kind: CallbackKind): Cal
         .getOrInsertComputed(kind, () => compileCallbackPlan(spec, kind));
 
     return (...rawArgs: unknown[]): unknown => runCallback(plan, fn, rawArgs);
+}
+
+/**
+ * Thrown by earlier releases when a value passed where a callback, signal handler or vfunc is expected cannot be
+ * called.
+ *
+ * @deprecated Since 2.5. Nothing throws it: a value that is not a function fails when the library calls it. It will
+ * be removed in 3.0.
+ */
+class CallbackMarshalError extends TypeError {
+    /** Name callers match on when the error is caught as a plain `TypeError`. */
+    public override name = "CallbackMarshalError";
 }
 
 export { CallbackMarshalError, isCallerAllocatedOut, wrapCallbackValue, wrapCallback };

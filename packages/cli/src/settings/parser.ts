@@ -2,7 +2,6 @@ import { createXmlParser, parseXmlFile } from "@gtkx/codegen/internal";
 import { isRecord } from "@gtkx/utils";
 
 type KeyValues = Record<string, number> | string[];
-
 type KeyRange = { min: number | bigint; max: number | bigint };
 
 type ParsedKey = {
@@ -42,6 +41,7 @@ const INTEGER_LITERAL = /^[+-]?(?:0[xX][\da-fA-F]+|0[0-7]*|[1-9]\d*)$/;
 const MIN_ENUM_VALUE = -2_147_483_648;
 const MAX_ENUM_VALUE = 2_147_483_647;
 const MAX_FLAGS_VALUE = 4_294_967_295;
+
 const TYPE_LIMITS: Record<string, readonly [min: string, max: string] | undefined> = {
     y: ["0", "255"],
     n: ["-32768", "32767"],
@@ -298,6 +298,7 @@ const createSchemaResolver = (files: RawSchemaFile[]): ((file: RawSchemaFile) =>
     const enums = new Map(
         files.flatMap((file) => file.enums.map(({ id, kind, values }) => [`${kind}:${id}`, values] as const)),
     );
+
     const byId = new Map(files.flatMap((file) => file.schemas.map((schema) => [schema.id, schema])));
 
     return (file) => ({

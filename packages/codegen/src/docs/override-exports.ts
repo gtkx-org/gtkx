@@ -1,8 +1,8 @@
 import ts from "typescript";
 import type { DeclaredSymbolEntry } from "./symbol-page.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
-import { overrideIndexPath } from "../store/gi/overrides.js";
 import { barrelSource } from "../store/gi-store.js";
+import { overrideIndexPath } from "../store/gi/overrides.js";
 import { symbolDocComment } from "./doc-comment.js";
 
 type OverrideExportKind = DeclaredSymbolEntry["kind"];
@@ -103,7 +103,9 @@ const overrideExports = (namespaces: GirNamespace[]): DeclaredSymbolEntry[] => {
             return [overrideIndexPath(directory), { namespace, source: barrelSource(directory) }] as const;
         }),
     );
+
     const host = ts.createCompilerHost(COMPILER_OPTIONS);
+
     const program = ts.createProgram({
         rootNames: [...barrels.keys()],
         options: COMPILER_OPTIONS,

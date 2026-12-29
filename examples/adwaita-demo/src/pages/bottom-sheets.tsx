@@ -3,7 +3,7 @@ import { AdwBottomSheet, AdwHeaderBar, AdwStatusPage, AdwToolbarView } from "@gt
 import { GtkCenterBox, GtkLabel } from "@gtkx/jsx/gtk";
 import { type ReactNode, useState } from "react";
 
-export const BottomSheetsPage = (): ReactNode => {
+const BottomSheetsPage = (): ReactNode => {
     const [bottomBarHeight, setBottomBarHeight] = useState(0);
 
     return (
@@ -33,3 +33,5 @@ export const BottomSheetsPage = (): ReactNode => {
         </AdwBottomSheet>
     );
 };
+
+export { BottomSheetsPage };

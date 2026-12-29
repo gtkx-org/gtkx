@@ -23,10 +23,11 @@ import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent } from "./named-component.js";
 
+type RoutedPropProps = { propName: string; children: ReactNode };
+type Build = { values: unknown[]; key: number };
+
 const Prop = "gtkx:prop";
 const ParentOwnedProp = "gtkx:parent-owned-prop";
-
-type RoutedPropProps = { propName: string; children: ReactNode };
 
 const hasElement = (value: unknown): boolean =>
     isValidElement(value) || (Array.isArray(value) && value.some(hasElement));
@@ -102,6 +103,7 @@ const subscribeLazyRef = (
 ): (() => void) => {
     let object: GObject.Object | null = null;
     let cleanup: (() => void) | undefined;
+
     const publish = () => {
         if (object === node.adopted) {
             return;
@@ -113,6 +115,7 @@ const subscribeLazyRef = (
 
         if (object !== null && ref != null) {
             const assigned = assignRef(ref, object);
+
             cleanup =
                 typeof assigned === "function"
                     ? assigned
@@ -137,6 +140,7 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
     const ref = record.ref as Ref<GObject.Object> | undefined;
     const context = use(ControlledChildrenContext);
     const notify = context?.typeName === typeName ? context.notify : undefined;
+
     const attach = useCallback(
         (node: LazyNode | null) => (node === null ? undefined : subscribeLazyRef(node, ref, notify)),
         [ref, notify],
@@ -144,8 +148,6 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
 
     return buildElement(typeName, { ...record, ref: attach });
 };
-
-type Build = { values: unknown[]; key: number };
 
 const isCallback = (value: unknown): boolean =>
     typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID;

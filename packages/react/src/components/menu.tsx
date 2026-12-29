@@ -1,6 +1,6 @@
-import { Children, createElement, Fragment, isValidElement, type ReactNode } from "react";
 import type { NativeInstance } from "@gtkx/runtime";
 import * as Gio from "@gtkx/gi/gio";
+import { Children, createElement, Fragment, isValidElement, type ReactNode } from "react";
 import type { ChildrenProps, CustomChildrenProps, MenuItem, MenuItemProps, MenuProps } from "../prop-types.js";
 import type { Props } from "../reconciler/registry.js";
 import { createElementComponent, Prop, useBuildKey } from "./element.js";

@@ -12,21 +12,19 @@ import { valueItems } from "./helpers/list-fixtures.js";
 import { expectTextPresent } from "./helpers/text-presence.js";
 
 type IdItem = { id: string; value: string };
-
 type TagUse = { tag: string; count: number };
-
 type Scheme = "light" | "dark";
-
-const SCHEMES: ListItem<string, Scheme>[] = [
-    { id: "light", value: "Light" },
-    { id: "dark", value: "Dark" },
-];
 
 type RemovalCase = {
     selectedId?: string | undefined;
     initialPosition: number;
     removedId: string;
 };
+
+const SCHEMES: ListItem<string, Scheme>[] = [
+    { id: "light", value: "Light" },
+    { id: "dark", value: "Dark" },
+];
 
 const SECTIONS = [
     { id: "letters", value: "Letters", data: [{ id: "a", value: "Alpha" }] },
@@ -72,9 +70,11 @@ const drawSections = (hasHeaders: boolean): ReactNode =>
 const expectRemovalReported = async (options: RemovalCase): Promise<void> => {
     const ref = createRef<Gtk.DropDown>();
     const selectionChanges: (string | null)[] = [];
+
     const onSelectionChanged = (id: string | null): void => {
         selectionChanges.push(id);
     };
+
     const remaining = abcItems().filter((item) => item.id !== options.removedId);
 
     const draw = (items: IdItem[]): ReactNode => (
@@ -103,6 +103,8 @@ const dropDownRef = (): RefObject<Gtk.DropDown> => {
     return ref as RefObject<Gtk.DropDown>;
 };
 
+const renderValue = (element: ReactNode) => render(<AdwPreferencesGroup>{element}</AdwPreferencesGroup>);
+
 describe("DropDown", () => {
     it("renders its items and follows additions and removals", async () => {
         const ref = dropDownRef();
@@ -126,9 +128,11 @@ describe("DropDown", () => {
 
     it("mounts in a hidden Activity without reporting its rendered cells as missing", async () => {
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         const draw = (mode: "hidden" | "visible"): ReactNode => (
             <AdwPreferencesGroup>
                 <Activity mode={mode}>
@@ -136,9 +140,9 @@ describe("DropDown", () => {
                 </Activity>
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw("hidden"));
         expect(stderr.mock.calls.filter(([line]) => String(line).includes("useItemFactory"))).toHaveLength(0);
-
         await rerender(draw("visible"));
         expect(await screen.findByRole(Gtk.AccessibleRole.COMBO_BOX)).toHaveDisplayValue("Second");
     });
@@ -146,6 +150,7 @@ describe("DropDown", () => {
     it("selects the item selectedId matches and reports what the user picks", async () => {
         const ref = dropDownRef();
         let selectedId: string | null | undefined;
+
         const onSelectionChanged = (id: string | null): void => {
             selectedId = id;
         };
@@ -210,17 +215,20 @@ describe("DropDown text", () => {
     it("starts the selected text where GtkDropDown does", async () => {
         const textOffset = (name: string): number | undefined =>
             within(screen.getByName(name)).getByText("First", { as: Gtk.Label }).getLayoutOffsets()[0];
+
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL} widthRequest={400} halign={Gtk.Align.START}>
                 <GtkDropDown name="gtk" model={<GtkStringList strings={["First", "Second"]} />} />
                 <DropDown name="gtkx" items={abcItems()} selectedId="a" />
             </GtkBox>,
         );
+
         expect(textOffset("gtkx")).toBe(textOffset("gtk"));
     });
 
     it("takes structured values with a renderItem or an itemText", () => {
         expectTypeOf<{ items: ListItem<TagUse>[] }>().not.toExtend<DropDownProps<TagUse>>();
+
         expectTypeOf<{
             items: ListItem<TagUse>[];
             itemText: (use: TagUse) => string;
@@ -232,6 +240,7 @@ describe("DropDown controlled selection", () => {
     it("restores selectedId after the user selects another item", async () => {
         const ref = dropDownRef();
         const selectionChanges: (string | null)[] = [];
+
         const onSelectionChanged = (id: string | null): void => {
             selectionChanges.push(id);
         };
@@ -253,12 +262,15 @@ describe("DropDown controlled selection", () => {
     it("reports null when the model becomes empty", async () => {
         const ref = dropDownRef();
         const selectionChanges: (string | null)[] = [];
+
         const onSelectionChanged = (id: string | null): void => {
             selectionChanges.push(id);
         };
+
         const draw = (items: IdItem[]): ReactNode => (
             <DropDown ref={ref} selectedId="a" onSelectionChanged={onSelectionChanged} items={items} />
         );
+
         const { rerender } = await render(draw(abcItems().slice(0, 1)));
         await rerender(draw([]));
 
@@ -271,6 +283,7 @@ describe("DropDown controlled selection", () => {
     it("calls no handler when a controlled apply selects the requested id", async () => {
         const ref = dropDownRef();
         const selectionChanges: (string | null)[] = [];
+
         const onSelectionChanged = (id: string | null): void => {
             selectionChanges.push(id);
         };
@@ -308,8 +321,6 @@ describe("DropDown sections", () => {
     });
 });
 
-const renderValue = (element: ReactNode) => render(<AdwPreferencesGroup>{element}</AdwPreferencesGroup>);
-
 const COLOR_SECTIONS = ["Basic", "RGB", "HSV"].map((title) => ({
     id: title,
     value: title,
@@ -334,7 +345,6 @@ describe.each([DropDown, ComboRow])("sectioned dropdown popup", (Component) => {
         await userEvent.keyboard("{Escape}");
         await rerender(draw(sectioned));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
-
         const label = await screen.findByText("Header Basic");
         const list = label.getAncestor(Gtk.ListView.prototype.__type__);
 
@@ -353,6 +363,7 @@ describe.each([DropDown, ComboRow])("sectioned dropdown popup", (Component) => {
 describe.each([DropDown, ComboRow])("a sectioned dropdown whose items arrive after its selectedId", (Component) => {
     it("selects the item selectedId matches and reports nothing", async () => {
         const selectionChanges: (string | null)[] = [];
+
         const draw = (data: IdItem[]): ReactNode => (
             <AdwPreferencesGroup>
                 <Component
@@ -362,6 +373,7 @@ describe.each([DropDown, ComboRow])("a sectioned dropdown whose items arrive aft
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw([]));
         await rerender(draw(abcItems()));
 
@@ -390,8 +402,10 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
             const labels = await screen.findAllByText(text);
             const marks = labels.map((label) => label.getNextSibling()).filter((mark) => mark instanceof Gtk.Image);
             expect(marks.map((mark) => mark.getIconName())).toEqual(["object-select-symbolic"]);
+
             return marks[0]?.getOpacity();
         };
+
         await renderValue(<Component items={valueItems(["First", "Second"])} selectedId="2" />);
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
         await userEvent.click(combo);
@@ -409,14 +423,15 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />
             </AdwPreferencesGroup>,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
         await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX), "Sp");
 
         await waitFor(() => {
             expect(screen.queryByText("As Needed")).toBeNull();
         });
-        const mark = (await screen.findByText("Specific Days")).getNextSibling();
 
+        const mark = (await screen.findByText("Specific Days")).getNextSibling();
         expect(mark).toBeInstanceOf(Gtk.Image);
         expect(mark?.getOpacity()).toBe(0);
     });
@@ -431,12 +446,14 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />
             </AdwPreferencesGroup>,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
         await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX), "As");
 
         await waitFor(() => {
             expect(screen.queryByText("Every Day at 0")).toBeNull();
         });
+
         expect(screen.getByText(/^As Needed at/)).toHaveTextContent("As Needed at 2");
     });
 
@@ -444,17 +461,21 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
         const renderListItem = ({ item, index }: { item: string; index: number }): ReactNode => (
             <GtkLabel>{`${item} at ${String(index)}`}</GtkLabel>
         );
+
         const everyDay = { id: "every", value: "Every Day" };
         const specificDays = { id: "specific", value: "Specific Days" };
         const asNeeded = { id: "needed", value: "As Needed" };
+
         const draw = (items: IdItem[]): ReactNode => (
             <AdwPreferencesGroup halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
                 <Component items={items} renderListItem={renderListItem} enableSearch />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw([everyDay, specificDays, asNeeded]));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
         await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX), "As");
+
         await waitFor(() => {
             expect(screen.queryByText("Every Day at 0")).toBeNull();
         });
@@ -468,24 +489,25 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
 
     it("renders again only the popup rows that a change of its items moves", async () => {
         const rendered: string[] = [];
+
         const renderListItem = ({ item, index }: { item: string; index: number }): ReactNode => {
             rendered.push(`${item} at ${String(index)}`);
 
             return <GtkLabel>{item}</GtkLabel>;
         };
+
         const draw = (items: IdItem[]): ReactNode => (
             <AdwPreferencesGroup>
                 <Component items={items} selectedId="a" renderListItem={renderListItem} />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw(abcItems()));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
         await screen.findByText("Third");
         rendered.length = 0;
-
         await rerender(draw(abcItems()));
         expect(rendered).toEqual([]);
-
         await rerender(draw(abcItems().filter(({ id }) => id !== "b")));
         expect(rendered).toEqual(["Third at 1"]);
     });
@@ -506,6 +528,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 renderListItem={({ item }) => <GtkLabel>{`Option: ${item.label}`}</GtkLabel>}
             />,
         );
+
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
         expect(combo).toHaveDisplayValue("Selected: Choice");
         await userEvent.click(combo);
@@ -522,6 +545,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw("First"));
         await rerender(draw("Renamed"));
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
@@ -536,6 +560,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 <Component items={[{ id: "a", value: first }, ...abcItems().slice(1)]} selectedId="a" />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw("First"));
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
         expect(combo).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "First");
@@ -549,6 +574,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 <Component items={items} />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw(abcItems()));
         await rerender(draw(abcItems().slice(1)));
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
@@ -561,6 +587,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 <Component expression={Gtk.ConstantExpression.newForValue(text)} items={abcItems()} />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw("one"));
         await rerender(draw("two"));
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
@@ -576,6 +603,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw("First"));
         await rerender(draw("Renamed"));
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
@@ -596,6 +624,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(draw(Gtk.ConstantExpression.newForValue("one")));
         await rerender(draw(Gtk.ConstantExpression.newForValue("two")));
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
@@ -616,6 +645,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
                 />
             </AdwPreferencesGroup>,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX));
         await screen.findByText("React (5)");
         await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX), "Re");
@@ -623,6 +653,7 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
         await waitFor(() => {
             expect(screen.getAllByText(/^GTK/)).toHaveLength(1);
         });
+
         expect(screen.getByText("React (5)")).toBeVisible();
     });
 
@@ -658,6 +689,7 @@ describe("a DropDown in an application window", () => {
             </AdwApplication>,
             { container: rootElement },
         );
+
         await openDropDownList();
         const button = await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON);
         expect(await within(button).findByText("Second")).toBeVisible();

@@ -13,6 +13,7 @@ const renderWithAction = (action: ReactNode, content: ReactNode) =>
 describe("ParameterAction", () => {
     it("receives the string a button passes as its target", async () => {
         const opened: string[] = [];
+
         await renderWithAction(
             <ParameterAction
                 name="open"
@@ -31,6 +32,7 @@ describe("ParameterAction", () => {
 
     it("receives the number a menu item passes as its target", async () => {
         const timers: number[] = [];
+
         await renderWithAction(
             <ParameterAction
                 name="start-timer"
@@ -59,6 +61,7 @@ describe("ParameterAction", () => {
 
     it("unpacks a tuple and calls the handler of the last render", async () => {
         const moves: string[] = [];
+
         const draw = (list: string): ReactNode => (
             <GtkBox
                 actionGroups={
@@ -84,9 +87,9 @@ describe("ParameterAction", () => {
                 />
             </GtkBox>
         );
+
         const { rerender } = await render(draw("Inbox"));
         await rerender(draw("Archive"));
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Move" }));
         expect(moves).toEqual(["Archive 2 todo.md"]);
     });

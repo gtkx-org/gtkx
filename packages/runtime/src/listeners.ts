@@ -128,6 +128,7 @@ function once<T extends object, K extends SignalName<NoInfer<T>>>(
     const { promise, resolve, reject } = Promise.withResolvers<SignalArguments<NoInfer<T>, K>>();
     const receiver = new WeakRef(instance);
     const handlerIds: SignalHandlerId[] = [];
+
     const settle = (): void => {
         const emitter = receiver.deref();
 
@@ -139,13 +140,16 @@ function once<T extends object, K extends SignalName<NoInfer<T>>>(
 
         signal?.removeEventListener("abort", abort);
     };
+
     const fail = (error: unknown): void => {
         settle();
         reject(error);
     };
+
     const abort = (): void => {
         fail(signal?.reason);
     };
+
     const accept = (emission: SignalArguments<NoInfer<T>, K>): void => {
         settle();
         resolve(emission);

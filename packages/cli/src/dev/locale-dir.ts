@@ -1,10 +1,10 @@
 import { existsSync, mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { LoadedCatalogs } from "./loaded-catalogs.js";
 import { type CatalogProject, compileCatalogs, resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
 import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { createRetainedStagingDir } from "../internal/staging-dir.js";
-import type { LoadedCatalogs } from "./loaded-catalogs.js";
 
 const mergeCatalogs = async (project: CatalogProject): Promise<void> => {
     if (!existsSync(project.template)) {

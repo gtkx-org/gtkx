@@ -22,6 +22,7 @@ function useRootNavigationState<ParamList extends ParamListBase, T>(
         (onStoreChange: () => void): (() => void) => subscribeToRoot(navigationRef, onStoreChange),
         [navigationRef],
     );
+
     const getSnapshot = useCallback((): NavigationState | undefined => readRoot(navigationRef).state, [navigationRef]);
     const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 

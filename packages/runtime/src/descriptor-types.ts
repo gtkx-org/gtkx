@@ -6,25 +6,30 @@ type InstanceDefaults = "isCallerAllocated" | "isInline" | "isValueSafe";
 type ArrayDefaults = "elementOwnership" | "isBytes" | "isCallerAllocated" | "isZeroTerminated";
 type OptionalMetadata<T, Keys extends keyof T> = Omit<T, Keys> & Partial<Pick<T, Keys>>;
 type BytesDescriptor = Omit<Extract<NativeDescriptor, { kind: "bytes" }>, "isText">;
+
 type BufferDescriptor = Omit<OptionalMetadata<Extract<NativeDescriptor, { kind: "buffer" }>, "ownership">, "name"> & {
     name?: symbol;
 };
+
 type ObjectDescriptor = Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "object" }>, "isCallScoped">,
     "typeResolver"
 > & {
     typeName?: string;
 };
+
 type RecordDescriptor<Kind extends "boxed" | "struct"> = Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: Kind }>, InstanceDefaults>,
     "abiFields" | "typeResolver" | "hasTypeGetter" | "freeResolver" | "copyResolver" | "copyConverter"
 >;
+
 interface BoxedDescriptor extends RecordDescriptor<"boxed"> {
     abiFields?: Descriptor[];
     sharedLibrary?: string;
     getTypeFnName?: string;
     freeFnName?: string;
 }
+
 interface StructDescriptor extends RecordDescriptor<"struct"> {
     abiFields?: Descriptor[];
     sharedLibrary?: string;
@@ -32,6 +37,7 @@ interface StructDescriptor extends RecordDescriptor<"struct"> {
     freeFnName?: string;
     copyStrategy?: string;
 }
+
 type FundamentalDescriptor = Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "fundamental" }>, InstanceDefaults>,
     "refResolver" | "unrefResolver" | "unrefLabel" | "typeResolver"
@@ -41,6 +47,7 @@ type FundamentalDescriptor = Omit<
     unrefFnName: string;
     typeName?: string;
 };
+
 interface ArrayDescriptor extends Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "array" }>, ArrayDefaults>,
     "itemDescriptor"
@@ -48,6 +55,7 @@ interface ArrayDescriptor extends Omit<
     itemDescriptor: Descriptor;
     preserveNull?: boolean;
 }
+
 interface ReferenceDescriptor extends Omit<
     OptionalMetadata<Extract<NativeDescriptor, { kind: "ref" }>, "inout">,
     "innerDescriptor"

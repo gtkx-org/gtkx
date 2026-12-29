@@ -1,5 +1,5 @@
-import type { AnyClass } from "@gtkx/runtime";
 import type * as GObject from "@gtkx/gi/gobject";
+import type { AnyClass } from "@gtkx/runtime";
 import type { ListModel } from "../gio.js";
 
 declare module "../gio.js" {

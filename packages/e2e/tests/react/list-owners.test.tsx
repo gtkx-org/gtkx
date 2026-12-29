@@ -101,16 +101,17 @@ const requireWidget = <T extends Gtk.Widget>(widget: T | null): T => {
 async function unmountListedOwner(Owner: ComponentType<ModelOwnerProps>): Promise<WeakRef<Gtk.Widget>[]> {
     const list = createRef<Gtk.ListView>();
     const owner = createRef<Gtk.Widget>();
+
     const { rerender } = await render(
         <GtkBox>
             <Owner listRef={list} ownerRef={owner} />
         </GtkBox>,
     );
+
     await screen.findAllByText("Row");
     const widgets = [requireWidget(owner.current), requireWidget(list.current)];
     const shownList = requireWidget(list.current);
     expect(shownList.getModel()?.getNItems()).toBeGreaterThan(0);
-
     await rerender(<GtkLabel>Unmounted</GtkLabel>);
     expect(shownList.getModel()).toBeNull();
 
@@ -124,6 +125,7 @@ describe("list widgets", () => {
         model.setSelected(1);
         const widgets: (ListWidget | null)[] = [];
         const onNotify = vi.fn();
+
         const { rerender } = await render(
             <GtkBox>
                 {element({
@@ -134,12 +136,11 @@ describe("list widgets", () => {
                 })}
             </GtkBox>,
         );
+
         const widget = requireWidget(widgets[0] ?? null);
         expect(widget.getModel()).toBe(model);
         onNotify.mockClear();
-
         await rerender(<GtkBox />);
-
         expect(widget.getModel()).toBeNull();
         expect(onNotify).not.toHaveBeenCalled();
         expect(model.getNItems()).toBe(2);
@@ -149,15 +150,16 @@ describe("list widgets", () => {
     it.each(LIST_CASES)("unbinds and tears down the rows of a removed $name", async ({ element }) => {
         const rows = { onSetup: vi.fn(), onBind: vi.fn(), onUnbind: vi.fn(), onTeardown: vi.fn() };
         const model = Gtk.SingleSelection.new(Gtk.StringList.new(["One", "Two"]));
+
         const { rerender } = await render(
             <GtkBox>{element({ model, factory: <GtkSignalListItemFactory {...rows} /> })}</GtkBox>,
         );
+
         await waitFor(() => {
             expect(rows.onBind).toHaveBeenCalled();
         });
 
         await rerender(<GtkBox />);
-
         expect(rows.onUnbind).toHaveBeenCalledTimes(rows.onBind.mock.calls.length);
         expect(rows.onTeardown).toHaveBeenCalledTimes(rows.onSetup.mock.calls.length);
     });

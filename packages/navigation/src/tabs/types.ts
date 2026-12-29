@@ -1,3 +1,4 @@
+import type { FutureTypes } from "@gtkx/runtime";
 import type {
     DefaultNavigatorOptions,
     Descriptor,
@@ -9,7 +10,6 @@ import type {
     TabNavigationState,
     TabRouterOptions,
 } from "@react-navigation/core";
-import type { FutureTypes } from "@gtkx/runtime";
 import type { ReactElement, ReactNode } from "react";
 import type { HeaderOptions } from "../shared/types.js";
 

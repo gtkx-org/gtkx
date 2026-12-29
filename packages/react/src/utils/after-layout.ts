@@ -3,6 +3,7 @@ import type * as Gtk from "@gtkx/gi/gtk";
 
 const afterLayout = (widget: Gtk.Widget, action: () => void): (() => void) => {
     let surface: Gdk.Surface | null = null;
+
     const onMap = (): void => {
         surface = widget.getNative()?.getSurface() ?? null;
         surface?.once("layout", action, true).requestLayout();

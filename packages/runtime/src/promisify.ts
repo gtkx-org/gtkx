@@ -1,8 +1,8 @@
 import { normalizeError } from "@gtkx/utils";
+import type { ExternalObject, Handle } from "./native.js";
 import { bind } from "./bind.js";
 import { objectT, voidT } from "./descriptors.js";
 import { holdEventLoop } from "./keep-alive.js";
-import type { ExternalObject, Handle } from "./native.js";
 import { setHandle } from "./registry.js";
 
 /**
@@ -19,16 +19,16 @@ type Settlement<R extends object, T> = {
     reject: (reason: unknown) => void;
 };
 
-const GIO = "libgio-2.0.so.0";
-const gCancellableNew = bind(GIO, "g_cancellable_new", [], objectT("full"));
-const gCancellableCancel = bind(GIO, "g_cancellable_cancel", [objectT("borrowed")], voidT);
-
 /** A finish result with its leading success boolean dropped: bare when one value remains, a tuple otherwise. */
 type TrimmedFinish<T> = T extends readonly [boolean, infer Only]
     ? Only
     : T extends readonly [boolean, ...infer Rest]
       ? Rest
       : never;
+
+const GIO = "libgio-2.0.so.0";
+const gCancellableNew = bind(GIO, "g_cancellable_new", [], objectT("full"));
+const gCancellableCancel = bind(GIO, "g_cancellable_cancel", [objectT("borrowed")], voidT);
 
 const settle = <R extends object, T>(settlement: Settlement<R, T>, asyncResult: object): void => {
     const { finish, creationStack, signal, resolve, reject } = settlement;
@@ -63,9 +63,11 @@ const trimFinish =
 const cancellableFor = (signal: AbortSignal): { cancellable: object; detach: () => void } => {
     const handle = gCancellableNew() as ExternalObject<Handle>;
     const cancellable = {};
+
     const cancel = (): void => {
         gCancellableCancel(handle);
     };
+
     setHandle(cancellable, handle);
     signal.addEventListener("abort", cancel, { once: true });
 
@@ -100,10 +102,13 @@ const promisify = <R extends object, T>(
     new Promise<T>((resolve, reject) => {
         const signal = cancellable instanceof AbortSignal ? cancellable : undefined;
         signal?.throwIfAborted();
+
         const creationStack =
             process.env.NODE_ENV === "production" ? undefined : new Error("GTKX async operation started here");
+
         const abortable = signal === undefined ? undefined : cancellableFor(signal);
         const release = holdEventLoop();
+
         const complete = (_source: object | null, asyncResult: object): void => {
             release();
             abortable?.detach();

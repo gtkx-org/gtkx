@@ -20,7 +20,6 @@ type View = (props: { viewRef: (view: ScrollableView | null) => void }) => React
 
 const ROW = 200;
 const rows = Array.from({ length: 400 }, (_, index) => `Row ${String(index)}`);
-
 const model = <GtkNoSelection model={<GtkStringList strings={rows} />} />;
 
 const factory = (
@@ -77,6 +76,7 @@ const inLayoutPass = (view: ScrollableView, pass: number, action: () => void): v
 
 const OpenedAtRow = ({ View, pass }: { View: View; pass: number }): ReactNode => {
     const [view, setView] = useState<ScrollableView | null>(null);
+
     useAfterLayout(view, (shown) => {
         inLayoutPass(shown, pass - 1, () => {
             scrollToRow(shown);

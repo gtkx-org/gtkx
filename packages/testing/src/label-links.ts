@@ -3,7 +3,6 @@ import * as Pango from "@gtkx/gi/pango";
 import { accessibleChildren } from "./traversal.js";
 
 type Bounds = { x: number; y: number; width: number; height: number };
-
 type LabelLink = { label: Gtk.Label; offsets: number[] };
 
 const UTF8 = new TextEncoder();
@@ -48,9 +47,11 @@ const getLinkBounds = (accessible: Gtk.Accessible): Bounds | null => {
 
     const characters = [...link.label.getText()];
     const layout = link.label.getLayout();
+
     const shown = link.offsets
         .map((offset) => getCharacterBounds(layout, characters.slice(0, offset).join("")))
         .filter(({ width }) => width > 0);
+
     const [first] = shown;
 
     if (first === undefined) {

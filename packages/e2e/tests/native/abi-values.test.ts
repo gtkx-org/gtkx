@@ -18,6 +18,7 @@ test("caller-allocated record arrays use the requested capacity", () => {
     const records = Regress.testArrayStructOutCallerAlloc(3);
     expect(records.map((record) => record.someInt)).toEqual([111, 222, 333]);
     expect(Regress.testArrayStructOutCallerAlloc(1).map((record) => record.someInt)).toEqual([111]);
+
     for (const capacity of [-1, 1.5, Number.MAX_SAFE_INTEGER, Number.POSITIVE_INFINITY]) {
         expect(() => Regress.testArrayStructOutCallerAlloc(capacity)).toThrow();
     }

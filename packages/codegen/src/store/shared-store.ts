@@ -1,5 +1,5 @@
-import { findGlitterPackage, GLITTER_VERSION, sortStrings } from "@gtkx/utils";
 import { configCandidatePaths } from "@gtkx/config/internal";
+import { findGlitterPackage, GLITTER_VERSION, sortStrings } from "@gtkx/utils";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -10,6 +10,10 @@ import { readJsonFile } from "../json.js";
 import { readGeneratedLibraries } from "./gi/generated-libraries.js";
 import { writeFileIfChanged } from "./store-fs.js";
 
+type SharedProject = z.infer<typeof sharedProjectSchema>;
+type ResolvesStore = (root: string) => boolean;
+type SharedStore = { libraries: string[]; projects: [string, SharedProject][] };
+
 const sharedProjectSchema = z.object({
     configFile: z.string().optional(),
     libraries: z.array(z.string()),
@@ -19,11 +23,7 @@ const sharedProjectSchema = z.object({
 });
 
 const sharedProjectsSchema = z.object({ projects: z.record(z.string(), sharedProjectSchema) });
-
-type SharedProject = z.infer<typeof sharedProjectSchema>;
-
 const PROJECTS_FILENAME = "projects.json";
-
 const PROJECT_LIBRARIES_FILENAME = "project-libraries.json";
 
 const sharedProjectsPath = (storeDir: string): string =>
@@ -31,8 +31,6 @@ const sharedProjectsPath = (storeDir: string): string =>
 
 const readSharedProjects = (storeDir: string): Record<string, SharedProject> =>
     sharedProjectsSchema.safeParse(readJsonFile(sharedProjectsPath(storeDir))).data?.projects ?? {};
-
-type ResolvesStore = (root: string) => boolean;
 
 const isPresent = (root: string, { configFile }: SharedProject): boolean =>
     (configFile === undefined ? [join(root, "package.json")] : [configFile, ...configCandidatePaths(root)]).some(
@@ -102,8 +100,6 @@ const describeDifference = (
 
     return conflictingLibrary(project, required);
 };
-
-type SharedStore = { libraries: string[]; projects: [string, SharedProject][] };
 
 const shareStore = (
     storeDir: string,

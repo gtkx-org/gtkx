@@ -1,5 +1,5 @@
-import type { InspectionConfig } from "@gtkx/react/internal";
 import type * as Gdk from "@gtkx/gi/gdk";
+import type { InspectionConfig } from "@gtkx/react/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 
 type HostInstance = Parameters<InspectionConfig["getWidgetsForInstance"]>[0];
@@ -37,6 +37,7 @@ type Outline = {
 type OutlinedWidgets = Map<Gtk.Widget, () => void>;
 
 const RENDERER_PACKAGE_NAME = "@gtkx/react";
+
 const HIGHLIGHT: Outline = {
     cssClass: "gtkx-devtools-highlight",
     color: "rgb(224, 27, 196)",
@@ -101,11 +102,13 @@ const outlineInstances = (
         if (!outlined.has(widget)) {
             addOutlineStyle(widget.getDisplay(), outline);
             widget.addCssClass(outline.cssClass);
+
             const clear = (): void => {
                 widget.disconnect(handlerId);
                 widget.removeCssClass(outline.cssClass);
                 outlined.delete(widget);
             };
+
             const handlerId = widget.connect("unmap", clear);
             outlined.set(widget, clear);
         }
@@ -164,12 +167,14 @@ const startPicking = (hook: DevToolsHook, agent: DevToolsAgent): void => {
 
     for (const limit of eventLimits()) {
         const gesture = new Gtk.GestureClick({ button: 0, propagationPhase: Gtk.PropagationPhase.CAPTURE });
+
         gesture.connect("pressed", (_nPress: number, x: number, y: number) => {
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
             const picked = limit.pick(x, y, Gtk.PickFlags.INSENSITIVE | Gtk.PickFlags.NON_TARGETABLE);
             agent.stopInspectingNative(select(hook, agent, picked));
             stopPicking();
         });
+
         limit.addController(gesture);
         pickers.set(limit, gesture);
     }
@@ -181,9 +186,11 @@ const inspectWithDevTools = (hook: DevToolsHook): void => {
             clearOutlines(highlighted);
             outlineInstances(hook, highlighted, instances, HIGHLIGHT);
         });
+
         agent.addListener("hideNativeHighlight", () => {
             clearOutlines(highlighted);
         });
+
         agent.addListener("drawTraceUpdates", (updates) => {
             clearOutlines(updated);
 
@@ -191,13 +198,17 @@ const inspectWithDevTools = (hook: DevToolsHook): void => {
                 outlineInstances(hook, updated, [node], updateOutline(color));
             }
         });
+
         agent.addListener("disableTraceUpdates", () => {
             clearOutlines(updated);
         });
+
         agent.addListener("startInspectingNative", () => {
             startPicking(hook, agent);
         });
+
         agent.addListener("stopInspectingNative", stopPicking);
+
         agent.addListener("shutdown", () => {
             clearOutlines(highlighted);
             clearOutlines(updated);

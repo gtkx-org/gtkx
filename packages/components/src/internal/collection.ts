@@ -1,8 +1,9 @@
-import * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
+import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createLogger, type Logger } from "@gtkx/utils";
 import type { ItemKey, ListItem, ListSection } from "../types.js";
+import type { ItemView } from "./item-view.js";
 import {
     applyItems,
     assignValue,
@@ -15,7 +16,6 @@ import {
 } from "../list-model.js";
 import { createTree, syncChildren, type Tree } from "../tree-list-model.js";
 import { type Announce, type Announcer, announcingSplices, createAnnouncer, spliceNow } from "./announcer.js";
-import type { ItemView } from "./item-view.js";
 import { joinParts } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
@@ -209,6 +209,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     const isRearranged = isTree !== state.isTree;
     const keys = sources.map(({ key }) => key);
     const positions = toPositions(keys);
+
     const groups = sources.map((source) => {
         const group = isRegrouped ? undefined : findSection(previous, source.key);
 
@@ -218,6 +219,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
 
         return isRearranged ? arrangeRows(group, isTree) : group;
     });
+
     const sync = (index: number, announce: Announce) => {
         syncGroup(groups[index] as Group, sources[index] as GroupSource, announce, renamed);
     };
@@ -285,6 +287,7 @@ function createCollectionState(componentName: string): CollectionState {
     const model = Gtk.FlattenListModel.new(store);
     const announcer = createAnnouncer(model);
     announceWholeSections(model);
+
     const state: CollectionState = {
         componentName,
         warnedIds: new Set(),
@@ -311,6 +314,7 @@ function createCollectionState(componentName: string): CollectionState {
         },
         getVersion: () => state.version,
     };
+
     states.set(state.model, state);
 
     return state;
@@ -318,12 +322,14 @@ function createCollectionState(componentName: string): CollectionState {
 
 function getViewState(view: ItemView, caller: string): CollectionState {
     const selection = view.getModel();
+
     const model =
         selection instanceof Gtk.SingleSelection ||
         selection instanceof Gtk.MultiSelection ||
         selection instanceof Gtk.NoSelection
             ? selection.getModel()
             : null;
+
     const state = model instanceof Gtk.FlattenListModel ? states.get(model) : undefined;
 
     if (state === undefined) {
@@ -443,6 +449,7 @@ function warnRepeatedIds(state: CollectionState): void {
 
     const { componentName, groups, warnedIds } = state;
     const seen: Set<string> = new Set();
+
     const items = [
         ...groups.flatMap(({ root }) => root.current.items),
         ...expandedRows(state).flatMap(({ group, row }) => childStore(group, row)?.current.items ?? NO_ITEMS),
@@ -451,6 +458,7 @@ function warnRepeatedIds(state: CollectionState): void {
     for (const { id } of items) {
         if (seen.has(id) && !warnedIds.has(id)) {
             warnedIds.add(id);
+
             log.warn(
                 `${componentName} was given two items with the id ${JSON.stringify(id)}. Selection and expansion look ` +
                     "for an id in every section and tree branch, so they can pick the wrong item. Give each item an " +
@@ -566,6 +574,7 @@ function expandWanted(
 
             if (!row.getExpanded()) {
                 const start = offset + row.getPosition() + 1;
+
                 announce({ start, removed: 0, added: children.current.keys.length }, () => {
                     row.setExpanded(true);
                 });
@@ -587,9 +596,11 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
             for (const { row, group, id, position } of expandedRows(state).toReversed()) {
                 if (!wanted.has(id)) {
                     const removed = childStore(group, row)?.current.keys.length ?? 0;
+
                     announce({ start: position + 1, removed, added: 0 }, () => {
                         row.setExpanded(false);
                     });
+
                     group.expanded.delete(row);
                 }
             }

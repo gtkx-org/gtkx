@@ -2,6 +2,8 @@ import * as GObject from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
 import { expect, test } from "vitest";
 
+type Chart = { points: Map<string, number>; format: ((value: number) => string) | null };
+
 const titles: WeakMap<object, string> = new WeakMap();
 
 const Note = registerClass(
@@ -40,10 +42,8 @@ const Note = registerClass(
 
 test("native reads and writes of registered properties reach the class's accessors and storage", () => {
     const note = new Note();
-
     GObject.setProperty(note, "title", "groceries");
     GObject.setProperty(note, "count", 3);
-
     expect(note.title).toBe("groceries");
     expect(note.count).toBe(3);
     expect(GObject.getProperty(note, "title")).toBe("groceries");
@@ -53,18 +53,17 @@ test("native reads and writes of registered properties reach the class's accesso
 test("a native write of a registered property notifies once", () => {
     const note = new Note();
     const counts: number[] = [];
+
     note.on("notify::count", () => {
         counts.push(note.count);
     });
 
     GObject.setProperty(note, "count", 7);
-
     expect(counts).toEqual([7]);
 });
 
 test("construct-time values of registered properties reach the class", () => {
     const note = new Note({ key: "first", title: "chores" });
-
     expect(note.key).toBe("first");
     expect(note.title).toBe("chores");
     expect(GObject.getProperty(note, "key")).toBe("first");
@@ -72,7 +71,6 @@ test("construct-time values of registered properties reach the class", () => {
 
 test("a getter that throws fails the native read of its property", () => {
     const note = new Note();
-
     expect(() => GObject.getProperty(note, "broken")).toThrow();
 });
 
@@ -95,8 +93,6 @@ test("declaring one property under two keys throws a TypeError", () => {
         }),
     ).toThrow(TypeError);
 });
-
-type Chart = { points: Map<string, number>; format: ((value: number) => string) | null };
 
 const Sparkline = registerClass(
     class RegisteredPropertiesSparkline extends GObject.Object {
@@ -121,16 +117,12 @@ test("a property that holds a JavaScript value keeps the value itself through ev
     const chart: Chart = { points: new Map([["monday", 3]]), format: (value) => value.toFixed(1) };
     const constructed = new Sparkline({ chart });
     const written = new Sparkline();
-
     expect(written.chart).toBeNull();
     GObject.setProperty(written, "chart", constructed.chart);
-
     expect(constructed.chart).toBe(chart);
     expect(written.chart).toBe(chart);
     expect(GObject.getProperty(written, "chart")).toBe(chart);
-
     written.chart = null;
-
     expect(GObject.getProperty(written, "chart")).toBeNull();
 });
 
@@ -138,7 +130,6 @@ test.each([[1.5], ["text"], [true], [12n], [Symbol.iterator], [[1, "two"]], [() 
     "a property that holds a JavaScript value takes %s",
     (label) => {
         const sparkline = new Sparkline({ label });
-
         expect(sparkline.label).toBe(label);
         expect(GObject.getProperty(sparkline, "label")).toBe(label);
     },
@@ -148,6 +139,7 @@ test("a property that holds a JavaScript value notifies when it is set to anothe
     const sparkline = new Sparkline();
     const chart: Chart = { points: new Map(), format: null };
     const seen: (Chart | null)[] = [];
+
     sparkline.on("notify::chart", () => {
         seen.push(sparkline.chart);
     });
@@ -155,7 +147,6 @@ test("a property that holds a JavaScript value notifies when it is set to anothe
     sparkline.chart = chart;
     sparkline.chart = chart;
     sparkline.chart = null;
-
     expect(seen).toEqual([chart, null]);
 });
 
@@ -164,10 +155,8 @@ test("a binding copies a JavaScript value between two objects", () => {
     const target = new Sparkline();
     source.bindProperty("chart", target, "chart", GObject.BindingFlags.BIDIRECTIONAL);
     const chart: Chart = { points: new Map(), format: null };
-
     source.chart = chart;
     expect(target.chart).toBe(chart);
-
     target.chart = null;
     expect(source.chart).toBeNull();
 });

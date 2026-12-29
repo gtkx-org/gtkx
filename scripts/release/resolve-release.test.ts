@@ -17,10 +17,12 @@ const git = (cwd: string, ...args: string[]): string =>
 
 const commit = (cwd: string, version: string, changelog: string): string => {
     mkdirSync(join(cwd, "packages/create-gtkx"), { recursive: true });
+
     writeFileSync(
         join(cwd, "packages/create-gtkx/package.json"),
         `${JSON.stringify({ name: "create-gtkx", version })}\n`,
     );
+
     writeFileSync(join(cwd, "CHANGELOG.md"), changelog);
     git(cwd, "add", "--all");
     git(cwd, "commit", "--quiet", "--allow-empty", "--message", version);
@@ -56,7 +58,6 @@ test("an ordinary commit is not released", () => {
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-resolve-release-"));
     const previous = initRepository(directory.path);
     const sha = commit(directory.path, "1.0.0", "# 1.0.0 (2026-11-01)\n");
-
     expect(resolve(directory.path, sha, [releasePull(previous)])).toBe("version=1.0.0\nstate=unprepared\n");
 });
 
@@ -64,7 +65,6 @@ test("a release commit merged from release/next is tagged", () => {
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-resolve-release-"));
     initRepository(directory.path);
     const sha = commit(directory.path, "1.1.0", RELEASE_CHANGELOG);
-
     expect(resolve(directory.path, sha, [releasePull(sha)])).toBe("version=1.1.0\nstate=missing\n");
 });
 
@@ -72,7 +72,6 @@ test("a release commit without a merged release pull request fails", () => {
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-resolve-release-"));
     initRepository(directory.path);
     const sha = commit(directory.path, "1.1.0", RELEASE_CHANGELOG);
-
     expect(() => resolve(directory.path, sha, [])).toThrow();
 });
 
@@ -80,7 +79,6 @@ test("a merged release pull request that does not change the version fails", () 
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-resolve-release-"));
     initRepository(directory.path);
     const sha = commit(directory.path, "1.0.0", "# 1.0.0 (2026-11-01)\n");
-
     expect(() => resolve(directory.path, sha, [releasePull(sha)])).toThrow();
 });
 
@@ -88,7 +86,6 @@ test("a release commit without a changelog entry for its version fails", () => {
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-resolve-release-"));
     initRepository(directory.path);
     const sha = commit(directory.path, "1.1.0", "# 1.0.0 (2026-11-01)\n");
-
     expect(() => resolve(directory.path, sha, [releasePull(sha)])).toThrow();
 });
 

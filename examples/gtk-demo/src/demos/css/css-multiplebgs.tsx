@@ -8,8 +8,8 @@ import {
     GtkScrolledWindow,
 } from "@gtkx/jsx/gtk";
 import type { Demo } from "../types.js";
-import brick2Path from "../../../data/demos/css/brick2.png?resource";
 import brickPath from "../../../data/demos/css/brick.png?resource";
+import brick2Path from "../../../data/demos/css/brick2.png?resource";
 import { CssEditor } from "./css-editor.js";
 import sourceCode from "./css-multiplebgs.tsx?raw";
 import cssviewCssPath from "./cssview.css?url";

@@ -40,6 +40,7 @@ function useAfterLayout<W extends Gtk.Widget>(
         }
 
         scheduledRef.current?.cancel?.();
+
         scheduledRef.current = {
             inputs,
             cancel:

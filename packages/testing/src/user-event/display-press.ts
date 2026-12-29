@@ -1,5 +1,6 @@
 import type * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
+import type { UserEventState } from "./state.js";
 import { queryAllControllers } from "./controller.js";
 import {
     closeDisplayPointer,
@@ -19,7 +20,6 @@ import {
     pointerPoint,
     pressTargetFor,
 } from "./pointer-sequence.js";
-import type { UserEventState } from "./state.js";
 
 const canUseDisplayPointer = (state: UserEventState, widget: Gtk.Widget, at: PointerOptions = {}): boolean =>
     isHeadlessDisplay() &&

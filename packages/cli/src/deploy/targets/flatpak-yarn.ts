@@ -27,7 +27,6 @@ const BERRY_GLOBAL_FOLDER = "flatpak-node/yarn-berry";
 const BERRY_PLUGIN = "flatpak-node/flatpak-yarn.js";
 const BERRY_INSTALL = "yarn install --immutable";
 const BERRY_LOCKFILE_METADATA = /^__metadata:/m;
-
 const YARN_PIN_FIELD = /^yarn@(?<version>(?<major>\d+)\.\d+\.\d+(?:-[\w.]+)?)(?:\+sha512\.(?<sha512>[\da-f]{128}))?$/;
 
 const isBerryLockfile = (lockfile: string): boolean =>

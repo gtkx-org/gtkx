@@ -4,14 +4,15 @@ import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { inoutHandleIndirection } from "../../analysis/inout-handle.js";
 import { underlyingType } from "../../analysis/type-shape.js";
+import { EXTERNAL_CALLER_ALLOCATORS } from "../../gir/external-namespaces.js";
 import { type GirParameter, isCallerAllocatedOut, isInoutParameter } from "../../gir/parameter.js";
 import { isBoxedRecord, plainRecordTypeName } from "../../gir/record.js";
-import { EXTERNAL_CALLER_ALLOCATORS } from "../../gir/external-namespaces.js";
 import { isAbstractClass } from "./constructor-props.js";
 import { recordInlineSize } from "./record-layout.js";
 import { isConstructibleRecord, isValueMarshalable } from "./value-marshalable.js";
 
 type TypeName = { namespaceName: string; typeName: string };
+
 type CallerOutAllocation = TypeName &
     (
         | { strategy: "construct" }
@@ -177,6 +178,7 @@ const hasInlineElementStride = (context: ModuleContext, array: CArrayType): bool
 
 const isGrowableArrayCallerOut = (context: ModuleContext, parameter: GirParameter): boolean => {
     const type = underlyingType(context.library, parameter.type);
+
     return (
         isCallerAllocatedOut(parameter) &&
         type?.kind === "list" &&
@@ -186,6 +188,7 @@ const isGrowableArrayCallerOut = (context: ModuleContext, parameter: GirParamete
 
 const isSizedArrayCallerOut = (context: ModuleContext, parameter: GirParameter): boolean => {
     const type = underlyingType(context.library, parameter.type);
+
     return (
         isCallerAllocatedOut(parameter) &&
         type?.kind === "carray" &&

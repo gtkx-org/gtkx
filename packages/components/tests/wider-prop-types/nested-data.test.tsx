@@ -1,7 +1,7 @@
+import type { ReactNode } from "react";
 import { type ListItem, type ListSection, ListView } from "@gtkx/components";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen } from "@gtkx/testing";
-import type { ReactNode } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 declare module "@gtkx/runtime" {
@@ -14,7 +14,9 @@ const folders = [
     { id: "mail", value: "Mail", children: [{ id: "inbox", value: "Inbox" }] },
     { id: "trash", value: "Trash" },
 ] as const;
+
 const groups = [{ id: "all", value: "All", data: folders }] as const;
+
 const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 describe("nested arrays under future.v3WiderPropTypes", () => {

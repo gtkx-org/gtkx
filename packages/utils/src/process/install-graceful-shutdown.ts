@@ -133,7 +133,10 @@ function installGracefulShutdown(options: GracefulShutdownOptions): () => void {
     return () => {
         state.hasExited = true;
         clearTimers(state);
-        for (const remove of removeListeners) remove();
+
+        for (const remove of removeListeners) {
+            remove();
+        }
     };
 }
 

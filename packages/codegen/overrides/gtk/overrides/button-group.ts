@@ -18,6 +18,7 @@ function leaveGroupBeforeJoining<T extends CheckButton | ToggleButton>(cls: Grou
         leaveFor(this, group);
         setGroup.call(this, group);
     };
+
     Object.defineProperty(cls.prototype, propertyWriteStart, {
         value: function (this: T, propertyName: string, value: unknown): void {
             if (propertyName === "group") {

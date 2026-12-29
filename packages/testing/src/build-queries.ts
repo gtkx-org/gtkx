@@ -36,6 +36,7 @@ type BuiltQueries<Args extends unknown[], Element extends Gtk.Accessible = Gtk.A
 ];
 
 type FindQuery<Args extends unknown[]> = (container: Container, ...args: Args) => unknown;
+
 type SingleQuery<Args extends unknown[], Element extends Gtk.Accessible> = (
     container: Container,
     ...args: Args
@@ -70,11 +71,13 @@ const maybeThrowSuggestion = (options: {
     const suggestions = matches.map((match) =>
         match instanceof Gtk.Widget ? getSuggestedQuery(match, variant) : undefined,
     );
+
     const [suggestion] = suggestions;
 
     if (!suggestion || suggestion.queryName === queryName) {
         return;
     }
+
     const suggestedQuery = suggestion.toString();
 
     if (suggestions.every((candidate) => candidate?.toString() === suggestedQuery)) {
@@ -174,6 +177,7 @@ const wrapAllWithSuggestion =
     ): QueryAllBy<Args, Element> =>
     (container, ...args) => {
         const matches = query(container, ...args);
+
         maybeThrowSuggestion({
             container,
             matches,

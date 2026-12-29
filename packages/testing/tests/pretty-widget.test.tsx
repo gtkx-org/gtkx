@@ -11,6 +11,7 @@ import { VBox } from "./widget-fixtures.js";
 
 const ANONYMOUS_TYPE_NAME = "GtkxAnonymousTagProbe";
 const AnonymousBox = registerClass(class extends Gtk.Box {}, { typeName: ANONYMOUS_TYPE_NAME });
+
 const wrapAs = <T extends object>(object: GObject.Object, cls: AnyClass<T>): T => wrapHandle(getHandle(object), cls);
 
 const openMenuPopover = async (): Promise<Gtk.Widget> => {

@@ -1,6 +1,6 @@
 import type { JsValue } from "@gtkx/runtime";
-import { getHandle, intoValue, t } from "@gtkx/runtime/internal";
 import { Value } from "@gtkx/gi/gobject";
+import { getHandle, intoValue, t } from "@gtkx/runtime/internal";
 import { ContentDeserializer } from "../gdk.js";
 
 declare module "../gdk.js" {

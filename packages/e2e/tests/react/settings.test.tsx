@@ -1,8 +1,4 @@
 import type { SettingInput, SettingValue } from "@gtkx/react/internal";
-import { execFileSync } from "node:child_process";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
@@ -18,6 +14,10 @@ import {
 } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
+import { execFileSync } from "node:child_process";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRef, useLayoutEffect, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, expectTypeOf, it } from "vitest";
@@ -81,19 +81,18 @@ describe("useSetting", () => {
         await resetSettingsKey(SCHEMA_ID, "count");
         const changedSignal = GObject.signalLookup("changed", Gio.Settings);
         const countDetail = GLib.quarkFromString("count");
-
         const { result, settings, unmount } = await renderHookWithSettings(schema, () => useSetting(schema, "count"));
         expect(result.current[0]).toBe(0);
         expect(GObject.signalHasHandlerPending(settings, changedSignal, countDetail, true)).toBe(true);
         await unmount();
         expect(GObject.signalHasHandlerPending(settings, changedSignal, countDetail, true)).toBe(false);
-
         await act(() => settings.setInt("count", 7));
         expect(settings.getInt("count")).toBe(7);
     });
 
     it("updates every reader of a key when one of them writes it", async () => {
         await resetSettingsKey(SCHEMA_ID, "tags");
+
         const { result } = await renderHook(
             () => ({ first: useSetting(schema, "tags"), second: useSetting(schema, "tags") }),
             { wrapper: settingsWrapper(schema) },
@@ -106,11 +105,13 @@ describe("useSetting", () => {
         await waitFor(() => {
             expect(result.current.second[0]).toEqual(["shared"]);
         });
+
         expect(result.current.second[0]).toBe(result.current.first[0]);
     });
 
     it("rejects a schema no provider above supplies", async () => {
         await expect(renderHook(() => useSetting(schema, "count"))).rejects.toThrow();
+
         await expect(
             renderHook(() => useSetting(profile.at("/com/gtkx/test/useSetting/profiles/a/"), "title"), {
                 wrapper: settingsWrapper(profile.at("/com/gtkx/test/useSetting/profiles/b/")),
@@ -123,21 +124,24 @@ describe("useSetting (setter identity)", () => {
     it("keeps the setter's identity across renders", async () => {
         const path = "/com/gtkx/test/useSetting/profiles/identity/";
         await resetSettingsKey(SCHEMA_ID, "tags");
+
         const { result, rerender } = await renderHook(
             () => ({ tags: useSetting(schema, "tags"), title: useSetting(profile.at(path), "title") }),
             { wrapper: settingsWrapper(schema, profile.at(path)) },
         );
+
         const [, setTags] = result.current.tags;
         const [, setTitle] = result.current.title;
 
         await act(() => {
             setTags(["identity"]);
         });
+
         await waitFor(() => {
             expect(result.current.tags[0]).toEqual(["identity"]);
         });
-        await rerender();
 
+        await rerender();
         expect(result.current.tags[1]).toBe(setTags);
         expect(result.current.title[1]).toBe(setTitle);
         await resetSettingsKey(SCHEMA_ID, "tags");
@@ -148,6 +152,7 @@ describe("useSetting (updater functions)", () => {
     it("gives an updater what an earlier write of the same handler stored", async () => {
         const settings = await renderSettings(SCHEMA_ID);
         settings.setStrv("tags", ["groceries"]);
+
         const { result } = await renderHook(
             () => ({ first: useSetting(schema, "tags"), second: useSetting(schema, "tags") }),
             { wrapper: settingsWrapper(schema) },
@@ -176,7 +181,6 @@ describe("useSetting (updater functions)", () => {
     it("rejects an updater that returns another type than the key's", () => {
         const useMistypedUpdater = () => {
             const [, setCount] = useSetting(schema, "count");
-
             // @ts-expect-error "count" holds a number
             setCount((count) => count.toFixed());
         };
@@ -206,6 +210,7 @@ describe.runIf(future.v3SettingWriteErrors)("useSetting (refused writes with fut
         expect(() => {
             result.current[1](11);
         }).toThrow();
+
         expect(result.current[0]).toBe(5);
     });
 
@@ -217,6 +222,7 @@ describe.runIf(future.v3SettingWriteErrors)("useSetting (refused writes with fut
         expect(() => {
             result.current[1](9);
         }).toThrow();
+
         expect(result.current[0]).toBe(3);
     });
 });
@@ -237,6 +243,7 @@ describe("useSetting (components generic over a key)", () => {
     it("reads and writes a key a component receives with its schema", async () => {
         await resetSettingsKey(SCHEMA_ID, "enabled");
         const settingsRef = createRef<Gio.Settings>();
+
         await render(
             <SettingsProvider schema={schema} ref={settingsRef}>
                 <SwitchSetting schema={schema} settingKey="enabled" />
@@ -244,7 +251,6 @@ describe("useSetting (components generic over a key)", () => {
         );
 
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.SWITCH));
-
         expect(settingsRef.current?.getBoolean("enabled")).toBe(true);
         await resetSettingsKey(SCHEMA_ID, "enabled");
     });
@@ -261,11 +267,10 @@ describe("useSetting (components generic over a key)", () => {
 
             return <GtkButton label={active ? "On" : "Off"} onClicked={() => setActive((stored) => !stored)} />;
         };
+
         await resetSettingsKey(SCHEMA_ID, "enabled");
         await render(<ToggleSetting schema={schema} settingKey="enabled" />, { wrapper: settingsWrapper(schema) });
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Off" }));
-
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "On" })).toBeVisible();
     });
 
@@ -293,13 +298,16 @@ describe("useSetting (components generic over a key)", () => {
                 </GtkBox>
             );
         };
+
         const useStringKey = () =>
             // @ts-expect-error "title" holds a string
             MutedSetting({ schema: profile, settingKey: "title", title: "Title" });
+
         const outerPath = "/com/gtkx/test/useSetting/generic/outer/";
         const innerPath = "/com/gtkx/test/useSetting/generic/inner/";
         const outer = await renderSettings(profile.id, outerPath);
         const inner = await renderSettings(profile.id, innerPath);
+
         await render(
             <GtkBox>
                 <MutedSetting schema={profile} settingKey="muted" title="Nearest" />
@@ -307,10 +315,9 @@ describe("useSetting (components generic over a key)", () => {
             </GtkBox>,
             { wrapper: settingsWrapper(profile.at(outerPath), profile.at(innerPath)) },
         );
+
         const [nearest, atOuterPath] = screen.getAllByRole(Gtk.AccessibleRole.SWITCH);
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Nearest on" }));
-
         expect(inner.getBoolean("muted")).toBe(true);
         expect(outer.getBoolean("muted")).toBe(false);
         expect(nearest).toBeChecked();
@@ -326,6 +333,7 @@ describe("useSetting (components generic over a key)", () => {
             path: null,
             keys: { enabled: "b", count: "i" },
         } as const satisfies SettingsSchema;
+
         const usage = () => [
             <SwitchSetting key="hand-written" schema={handWritten} settingKey="enabled" />,
             // @ts-expect-error "count" holds a number
@@ -360,7 +368,6 @@ describe("useSetting (typed refs: scalars)", () => {
 
     it("reads and writes int64 keys as bigints across the full range", async () => {
         expectTypeOf<SettingValue<TestSchemaKeys, "big-signed">>().toEqualTypeOf<bigint>();
-
         await expectSettingRoundTrip(schema, "big-signed", -9_223_372_036_854_775_808n, 9_223_372_036_854_775_807n);
     });
 
@@ -384,8 +391,10 @@ describe("useSetting (typed refs: enums and choices)", () => {
         await waitFor(() => {
             expect(result.current[0]).toBe(7);
         });
+
         const external = await renderSettings(SCHEMA_ID);
         await act(() => external.setEnum("wrap-mode", schema.values["wrap-mode"].char));
+
         await waitFor(() => {
             expect(result.current[0]).toBe(42);
         });
@@ -413,9 +422,11 @@ describe("useSetting (generated schema constraints)", () => {
         const { result } = await renderSetting(schema, "nested-theme");
         expectTypeOf(result.current[0]).toEqualTypeOf<("light" | "dark" | null)[][]>();
         expect(result.current[0]).toEqual([[null, "light"]]);
+
         await act(() => {
             result.current[1]([["dark", null], []]);
         });
+
         await waitFor(() => {
             expect(result.current[0]).toEqual([["dark", null], []]);
         });
@@ -426,15 +437,19 @@ describe("useSetting (generated schema constraints)", () => {
         const { result } = await renderSetting(schema, "features");
         expectTypeOf(result.current[0]).toEqualTypeOf<number>();
         expect(result.current[0]).toBe(0);
+
         await act(() => {
             result.current[1](schema.values.features.first | schema.values.features.second);
         });
+
         await waitFor(() => {
             expect(result.current[0]).toBe(9);
         });
+
         await act(() => {
             result.current[1](0);
         });
+
         await waitFor(() => {
             expect(result.current[0]).toBe(0);
         });
@@ -491,9 +506,12 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         second.setString("title", "second");
         const changedSignal = GObject.signalLookup("changed", Gio.Settings);
         const titleDetail = GLib.quarkFromString("title");
+
         const isWatched = (settings: Gio.Settings): boolean =>
             GObject.signalHasHandlerPending(settings, changedSignal, titleDetail, true);
+
         const provided = createRef<Gio.Settings>();
+
         const providedSettings = (): Gio.Settings => {
             if (provided.current === null) {
                 throw new Error("Settings did not mount");
@@ -501,12 +519,15 @@ describe("useSetting (typed refs: relocatable paths)", () => {
 
             return provided.current;
         };
+
         const latest: { current: [string, (value: string) => void] | null } = { current: null };
+
         const Reader = ({ path }: { path: string }): null => {
             latest.current = useSetting(profile.at(path), "title");
 
             return null;
         };
+
         const tree = (path: string) => (
             <SettingsProvider schema={profile.at(path)} ref={provided}>
                 <Reader path={path} />
@@ -518,19 +539,22 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         expect(latest.current?.[0]).toBe("first");
         expect(isWatched(firstProvided)).toBe(true);
         await rerender(tree(secondPath));
-
         const secondProvided = providedSettings();
         expect(secondProvided).not.toBe(firstProvided);
         expect(latest.current?.[0]).toBe("second");
         expect(isWatched(firstProvided)).toBe(false);
         expect(isWatched(secondProvided)).toBe(true);
+
         await act(() => {
             first.setString("title", "old target");
         });
+
         expect(latest.current?.[0]).toBe("second");
+
         await act(() => {
             latest.current?.[1]("updated");
         });
+
         expect(second.getString("title")).toBe("updated");
         expect(first.getString("title")).toBe("old target");
         await unmount();
@@ -544,6 +568,7 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         const second = await renderSettings(profile.id, secondPath);
         first.setString("title", "first");
         second.setString("title", "second");
+
         const Title = () => {
             const [title] = useSetting(profile, "title");
             const [entry, setEntry] = useState<Gtk.Entry | null>(null);
@@ -556,17 +581,17 @@ describe("useSetting (typed refs: relocatable paths)", () => {
                 </GtkBox>
             );
         };
+
         const tree = (path: string) => (
             <SettingsProvider schema={profile.at(path)}>
                 <Title />
             </SettingsProvider>
         );
+
         const { rerender } = await render(tree(firstPath));
         const label = screen.getByText("first");
         const entry = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX);
-
         await rerender(tree(secondPath));
-
         expect(screen.getByText("second")).toBe(label);
         expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toBe(entry);
         expect(entry).toHaveValue("second");
@@ -581,6 +606,7 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         const secondPath = "/com/gtkx/test/useSetting/ref/second/";
         const provided = createRef<Gio.Settings>();
         const seen: (string | null | undefined)[] = [];
+
         const Child = ({ path }: { path: string }): null => {
             useLayoutEffect(() => {
                 seen.push(provided.current?.path);
@@ -588,6 +614,7 @@ describe("useSetting (typed refs: relocatable paths)", () => {
 
             return null;
         };
+
         const tree = (path: string) => (
             <SettingsProvider schema={profile.at(path)} ref={provided}>
                 <Child path={path} />
@@ -596,7 +623,6 @@ describe("useSetting (typed refs: relocatable paths)", () => {
 
         const { rerender } = await render(tree(firstPath));
         await rerender(tree(secondPath));
-
         expect(seen).toEqual([firstPath, secondPath]);
     });
 
@@ -616,9 +642,11 @@ describe("useSetting (typed refs: relocatable paths)", () => {
         expectTypeOf(result.current.nearest[0]).toEqualTypeOf<string>();
         expect(result.current.nearest[0]).toBe("inner");
         expect(result.current.outer[0]).toBe("outer");
+
         await act(() => {
             result.current.nearest[1]("written");
         });
+
         expect(inner.getString("title")).toBe("written");
         expect(outer.getString("title")).toBe("outer");
     });
@@ -635,6 +663,7 @@ describe("useSetting (hand-written schema objects)", () => {
     it("types reads of a schema the project does not import", async () => {
         await resetSettingsKey(handWritten.id, "label");
         await resetSettingsKey(handWritten.id, "wrap-mode");
+
         const { result } = await renderHook(
             () => ({
                 label: useSetting(handWritten, "label"),
@@ -703,7 +732,6 @@ describe("useSetting (variant types: dictionaries)", () => {
 
     it("reads and writes non-string-keyed dictionaries as objects", async () => {
         expectTypeOf<Value<"scores">>().toEqualTypeOf<Record<string, bigint>>();
-
         await expectSettingRoundTrip(schema, "scores", {}, { 1: 10n, 2: 20n });
     });
 
@@ -830,14 +858,12 @@ describe("useSetting (variant types: invalid input)", () => {
     it("rejects schema kinds that are not valid GVariant type strings", async () => {
         for (const kind of ["zz", "ii", "(ii", "a{vs}"]) {
             const schema: SettingsSchema = { id: SCHEMA_ID, path: null, keys: { count: kind } };
-
             await expect(renderSetting(schema, "count")).rejects.toThrow();
         }
     });
 
     it("rejects keys the schema object does not declare", async () => {
         const untyped: SettingsSchema = schema;
-
         await expect(renderSetting(untyped, "missing")).rejects.toThrow();
     });
 });
@@ -852,6 +878,7 @@ describe("SettingsProvider (schema sources)", () => {
                 </schema>
             </schemalist>`,
         );
+
         execFileSync("glib-compile-schemas", [dir]);
 
         return Gio.SettingsSchemaSource.newFromDirectory(dir, Gio.SettingsSchemaSource.getDefault());
@@ -859,6 +886,7 @@ describe("SettingsProvider (schema sources)", () => {
 
     it("looks the schema up in the source the schema object has", async () => {
         using dir = mkdtempDisposableSync(join(tmpdir(), "gtkx-schema-source-"));
+
         const sourced = {
             id: "com.gtkx.test.source",
             path: null,
@@ -883,6 +911,7 @@ describe("SettingsProvider (schema sources)", () => {
                 settingsSchema: lookupSettingsSchema({ id: "com.gtkx.test.source", source }),
             }).getString("label"),
         ).toBe("from the source");
+
         expect(new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema) }).getInt("count")).toBe(0);
         expect(() => lookupSettingsSchema({ id: "com.gtkx.test.notInstalled" })).toThrow();
     });
@@ -901,11 +930,13 @@ describe("SettingsProvider (backends)", () => {
             </GtkBox>
         );
     };
+
     const tree = (backend: Gio.SettingsBackend) => (
         <SettingsProvider schema={schema} backend={backend}>
             <EnabledSetting />
         </SettingsProvider>
     );
+
     const createSettings = (backend: Gio.SettingsBackend): Gio.Settings =>
         new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema), backend });
 
@@ -915,9 +946,7 @@ describe("SettingsProvider (backends)", () => {
         const backend = Gio.memorySettingsBackendNew();
         const stored = createSettings(backend);
         await render(tree(backend));
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Off" }));
-
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "On" })).toBeVisible();
         expect(screen.getByRole(Gtk.AccessibleRole.SWITCH)).toBeChecked();
         expect(stored.getBoolean("enabled")).toBe(true);
@@ -931,9 +960,7 @@ describe("SettingsProvider (backends)", () => {
         stored.setBoolean("enabled", true);
         const { rerender } = await render(tree(first));
         const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Off" });
-
         await rerender(tree(second));
-
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "On" })).toBe(button);
         expect(screen.getByRole(Gtk.AccessibleRole.SWITCH)).toBeChecked();
         await userEvent.click(button);
@@ -944,6 +971,7 @@ describe("SettingsProvider (backends)", () => {
 describe("schema imports (ranges)", () => {
     it("has the range of each key that has one, as GSettings reports it", () => {
         const settingsSchema = lookupSettingsSchema(ranged);
+
         const reported = Object.keys(ranged.keys).flatMap((key) => {
             const [kind, bounds] = settingsSchema.getKey(key).getRange().recursiveUnpack() as [string, unknown];
 
@@ -978,7 +1006,6 @@ describe("GSettings", () => {
 
     it("throws for keys and children the installed schema does not declare", async () => {
         const settings = await renderSettings(SCHEMA_ID);
-
         expect(() => settings.getBoolean("missing")).toThrow();
         expect(() => settings.reset("missing")).toThrow();
         expect(() => settings.getChild("missing")).toThrow();
@@ -989,6 +1016,7 @@ describe("GSettings", () => {
 describe("change_event", () => {
     it("passes the changed keys to an overridden change_event that chains up", async () => {
         const received: GLib.Quark[][] = [];
+
         const WatchingSettings = registerClass(
             class extends Gio.Settings {
                 protected override vfuncChangeEvent(keys: GLib.Quark[]): boolean {
@@ -999,10 +1027,9 @@ describe("change_event", () => {
             },
             { typeName: "GtkxWatchingSettings" },
         );
+
         const settings = new WatchingSettings({ settingsSchema: lookupSettingsSchema(schema) });
-
         settings.setInt("count", 7);
-
         await waitFor(() => expect(received).toContainEqual([GLib.quarkFromString("count")]));
         await resetSettingsKey(SCHEMA_ID, "count");
     });

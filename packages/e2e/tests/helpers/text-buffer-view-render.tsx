@@ -7,9 +7,11 @@ type BufferChangedViewBuilder = (onChanged: () => void, text: string) => ReactNo
 
 const expectNoBufferChangedOnReconcile = async (build: BufferChangedViewBuilder): Promise<void> => {
     let changedCount = 0;
+
     const onChanged = (): void => {
         changedCount += 1;
     };
+
     const { rerender } = await render(build(onChanged, "Initial"));
     const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX);
     expect(view).toHaveDisplayValue("Initial");

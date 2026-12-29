@@ -1,6 +1,6 @@
-import type { ArrayKind, Ownership } from "./native.js";
 import type { AnyClass } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
+import type { ArrayKind, Ownership } from "./native.js";
 
 type Int8Descriptor = Extract<Descriptor, { kind: "int8" }>;
 type Uint8Descriptor = Extract<Descriptor, { kind: "uint8" }>;
@@ -52,6 +52,7 @@ type RefDescriptor = Extract<Descriptor, { kind: "ref" }>;
 type SizeOrAllDescriptor = Int64Descriptor & {
     isSizeOrAll: true;
 };
+
 type TypeDescriptor = BigUint64Descriptor & {
     type: true;
 };
@@ -147,8 +148,8 @@ const voidT: VoidDescriptor = { kind: "void" };
 const unicharT: UnicharDescriptor = { kind: "unichar" };
 const bufferT: BufferDescriptor = { kind: "buffer" };
 const transferredBufferT: BufferDescriptor = { kind: "buffer", ownership: "full" };
-
 const opaqueNames = new Map<string, symbol>();
+const fundamentalLifecycles: Map<string, FundamentalLifecycle> = new Map();
 
 const opaquePointerT = (name: string, ownership: Ownership = "borrowed"): BufferDescriptor => ({
     kind: "buffer",
@@ -165,7 +166,6 @@ const opaqueTypeName = (name: symbol): string => {
 
     return typeName;
 };
-const fundamentalLifecycles: Map<string, FundamentalLifecycle> = new Map();
 
 const isSizeOrAllDescriptor = (descriptor: Descriptor): descriptor is SizeOrAllDescriptor =>
     descriptor.kind === "int64" && "isSizeOrAll" in descriptor;
@@ -358,6 +358,7 @@ const applyStructLifecycle = (result: StructDescriptor, options: StructOptions):
     if (options.copyFnName !== undefined) {
         result.copyFnName = options.copyFnName;
     }
+
     if (options.copyStrategy !== undefined) {
         result.copyStrategy = options.copyStrategy;
     }
@@ -587,8 +588,13 @@ const applyClosureOptions = (result: CallbackDescriptor, options: CallbackOption
         result.userDataIndex = options.userDataIndex;
     }
 
-    if (options.userDataArgIndex !== undefined) result.userDataArgIndex = options.userDataArgIndex;
-    if (options.destroyArgIndex !== undefined) result.destroyArgIndex = options.destroyArgIndex;
+    if (options.userDataArgIndex !== undefined) {
+        result.userDataArgIndex = options.userDataArgIndex;
+    }
+
+    if (options.destroyArgIndex !== undefined) {
+        result.destroyArgIndex = options.destroyArgIndex;
+    }
 
     if (options.canThrow !== undefined) {
         result.canThrow = options.canThrow;

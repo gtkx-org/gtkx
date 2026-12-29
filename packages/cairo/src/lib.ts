@@ -3,6 +3,7 @@ import { alloc, type ExternalObject, type Handle, resolveType, t } from "@gtkx/r
 type Descriptor = Parameters<typeof t.bind>[3];
 type BoundFunction = ReturnType<typeof t.bind>;
 type BoxedDescriptor = ReturnType<typeof t.boxed>;
+type RecordBuffer = { buffer: ExternalObject<Handle>; count: number };
 
 const CAIRO_LIBRARY = "libcairo.so.2";
 const CAIRO_GOBJECT_LIBRARY = "libcairo-gobject.so.2";
@@ -141,15 +142,12 @@ const CLOSURE_T: BoxedDescriptor = t.boxed("GClosure", {
 });
 
 const CLOSURE_FULL_T: BoxedDescriptor = { ...CLOSURE_T, ownership: "full" };
-
 const DOUBLE_BUFFER_T: BoxedDescriptor = t.boxed("double[]", { ownership: "borrowed", sharedLibrary: CAIRO_LIBRARY });
 
 const bindCairo = (symbol: string, args: Descriptor[], returns: Descriptor): BoundFunction =>
     t.bind(CAIRO_LIBRARY, symbol, args, returns);
 
 const cairoGType = (typeSymbol: string): bigint => resolveType(CAIRO_GOBJECT_LIBRARY, typeSymbol);
-
-type RecordBuffer = { buffer: ExternalObject<Handle>; count: number };
 
 const recordBuffer = <T>(
     items: Iterable<T>,

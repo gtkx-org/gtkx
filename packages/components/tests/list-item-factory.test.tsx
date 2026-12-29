@@ -1,5 +1,6 @@
 import { ListItemFactory, type ListItemRenderer, type ListRowPropsResolver } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
+import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
 import {
     GtkBox,
     GtkButton,
@@ -13,7 +14,6 @@ import {
     GtkStringFilter,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
-import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
 import { rootElement } from "@gtkx/react";
 import { getClassType } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
@@ -32,13 +32,16 @@ type NativeStringListProps = {
     maxContentHeight?: number | undefined;
 };
 
-const renderIndexedString: ListItemRenderer<Gtk.StringObject> = ({ item, index }) => (
-    <GtkLabel>{`${String(index)}:${item.getString()}`}</GtkLabel>
-);
-const renderEmptyString: ListItemRenderer<Gtk.StringObject> = () => null;
 const FILTER_STRINGS = ["alpha", "beta", "alpha"];
 const MUTABLE_STRINGS = ["alpha", "beta"];
 const SINGLE_STRING = ["alpha"];
+const LARGE_STRINGS = Array.from({ length: 2000 }, (_, index) => `Item ${String(index)}`);
+
+const renderIndexedString: ListItemRenderer<Gtk.StringObject> = ({ item, index }) => (
+    <GtkLabel>{`${String(index)}:${item.getString()}`}</GtkLabel>
+);
+
+const renderEmptyString: ListItemRenderer<Gtk.StringObject> = () => null;
 
 function NativeStringList({
     strings,
@@ -170,8 +173,6 @@ function RendererFixture(): ReactNode {
     );
 }
 
-const LARGE_STRINGS = Array.from({ length: 2000 }, (_, index) => `Item ${String(index)}`);
-
 function ScrollingFixture(): ReactNode {
     const [view, setView] = useState<Gtk.ListView | null>(null);
 
@@ -239,8 +240,8 @@ describe("ListItemFactory native models", () => {
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Replace first" }));
         expect(await screen.findByText("gamma:gamma")).toBeVisible();
         expect(screen.queryByText("gamma:alpha")).toBeNull();
-
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Clear strings" }));
+
         await waitFor(() => {
             expect(screen.queryByText("gamma:gamma")).toBeNull();
             expect(screen.queryByText("beta:beta")).toBeNull();
@@ -271,28 +272,27 @@ describe("ListItemFactory native models", () => {
         const { container, rerender } = await render(drawSizedStringList(40, renderIndexedString));
         const row = await within(container).findByRole(Gtk.AccessibleRole.LIST_ITEM);
         expect(await within(container).findByText("0:alpha")).toBeVisible();
-
         await rerender(drawSizedStringList(40, renderEmptyString));
         expect(within(container).queryByText("0:alpha")).toBeNull();
         const height = row.measure(Gtk.Orientation.VERTICAL, -1)[0];
         const width = row.measure(Gtk.Orientation.HORIZONTAL, -1)[0];
         expect(height).toBeGreaterThanOrEqual(40);
         expect(width).toBeGreaterThanOrEqual(40);
-
         await rerender(drawSizedStringList(100, renderEmptyString));
         expect(within(container).getByRole(Gtk.AccessibleRole.LIST_ITEM)).toBe(row);
         expect(row.measure(Gtk.Orientation.VERTICAL, -1)[0]).toBeGreaterThan(height);
         expect(row.measure(Gtk.Orientation.HORIZONTAL, -1)[0]).toBeGreaterThan(width);
-
         await rerender(drawSizedStringList(100, renderIndexedString));
         expect(await within(container).findByText("0:alpha")).toBeVisible();
     });
 
     it("shows rows whose content suspends under a boundary above the view once it resolves", async () => {
         const author = Promise.withResolvers<string>();
+
         const SignedString = ({ text }: { text: string }): ReactNode => (
             <GtkLabel>{`${use(author.promise)}: ${text}`}</GtkLabel>
         );
+
         await render(
             <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
                 <GtkListView
@@ -316,6 +316,7 @@ describe("ListItemFactory native models", () => {
 
     it("names and describes each row from its model object", async () => {
         let list: Gtk.StringList | null = null;
+
         await render(
             <NativeStringList
                 strings={MUTABLE_STRINGS}
@@ -329,6 +330,7 @@ describe("ListItemFactory native models", () => {
                 })}
             />,
         );
+
         const row = screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Word alpha" });
         expect(row).toHaveAccessibleDescription("Position 0");
 
@@ -339,6 +341,7 @@ describe("ListItemFactory native models", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Word gamma" })).toHaveAccessibleDescription(
             "Position 0",
         );
+
         expect(screen.queryByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Word alpha" })).toBeNull();
     });
 
@@ -379,6 +382,7 @@ describe("ListItemFactory native models", () => {
                 factory={factory}
             />
         );
+
         const { rerender } = await render(
             drawTree(
                 <ListItemFactory
@@ -387,6 +391,7 @@ describe("ListItemFactory native models", () => {
                 />,
             ),
         );
+
         expect(await screen.findByText("Depth 0")).toBeVisible();
 
         await expect(
@@ -396,6 +401,7 @@ describe("ListItemFactory native models", () => {
 
     it("propagates renderer errors without reporting its rendered cells as missing", async () => {
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
@@ -410,6 +416,7 @@ describe("ListItemFactory native models", () => {
                 />,
             ),
         ).rejects.toThrow();
+
         expect(stderr.mock.calls.filter(([line]) => String(line).includes("useItemFactory"))).toHaveLength(0);
     });
 });
@@ -431,6 +438,7 @@ describe("a ListItemFactory in an application window", () => {
             </AdwApplication>,
             { container: rootElement },
         );
+
         const button = await screen.findByRole(Gtk.AccessibleRole.TOGGLE_BUTTON);
         expect(await within(button).findByText("First")).toBeVisible();
     });

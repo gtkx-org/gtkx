@@ -1,10 +1,10 @@
-import { type ExternalObject, getObjectProperty, getTypeClass, type Handle, setObjectProperty } from "./native.js";
 import { type AnyClass, camelCase, errorMessage, kebabCase, toCamelIdentifier } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { ElementPropertyEntry } from "./element-metadata.js";
 import { bind } from "./bind.js";
 import { fundamentalT, gtypeT, refT, sizedArrayT, stringT, structT, uint32T, voidT } from "./descriptors.js";
 import { LIB, PARAM_T, VALUE_T } from "./library.js";
+import { type ExternalObject, getObjectProperty, getTypeClass, type Handle, setObjectProperty } from "./native.js";
 import {
     getParamFlags,
     getParamOwnerType,
@@ -40,6 +40,7 @@ import {
     typeIsA,
     typeName,
 } from "./type.js";
+import { describeValue, instanceClassName } from "./value-description.js";
 import {
     fromValue,
     isValueInstance,
@@ -52,7 +53,6 @@ import {
     type ValueWriter,
     valueWriterFor,
 } from "./value.js";
-import { describeValue, instanceClassName } from "./value-description.js";
 
 type PropertyCheck = {
     name: string;
@@ -81,7 +81,6 @@ type InterfaceAccessor = AccessorBase & { isInterfaceProperty: true; memberName?
 type PropertyAccessor = DeclaredAccessor | InterfaceAccessor;
 /** A `GObject.ParamSpec` wrapper describing one property's name, type, flags and default. */
 type PropertySpec = object;
-
 type PropertyTargetResolver = (instance: object) => object | null;
 
 type InterfacePropertyTarget = {
@@ -154,7 +153,9 @@ const interfaceListProperties = bind(
     [CLASS_T, refT(uint32T)],
     sizedArrayT(PARAM_T, 1, "full"),
 );
+
 const classInstallProperty = bind(LIB, "g_object_class_install_property", [CLASS_T, uint32T, PARAM_T], voidT);
+
 const classOverrideProperty = bind(
     LIB,
     "g_object_class_override_property",
@@ -168,6 +169,7 @@ const defaultInterfaceRef = bind(
     [gtypeT],
     structT("full", { sharedLibrary: LIB, freeFnName: "g_type_default_interface_unref" }),
 );
+
 const interfaceFindProperty = bind(LIB, "g_object_interface_find_property", [CLASS_T, stringT("borrowed")], PARAM_T);
 const paramSpecOverrideNew = bind(LIB, "g_param_spec_override", [stringT("borrowed"), PARAM_T], OVERRIDE_PARAM_T);
 
@@ -261,7 +263,6 @@ const describePropertyValue = (value: unknown): string =>
     isUnregisteredClass(value) ? unregisteredLabel(value) : describeValue(value);
 
 const ownerLabel = (instance: object): string => typeName(getInstanceType(instance)) ?? instanceClassName(instance);
-
 const propertyLabel = (instance: object, name: string): string => `${ownerLabel(instance)}.${name}`;
 
 function propertyMessage(instance: object, check: PropertyCheck, tail: string): string {
@@ -520,6 +521,7 @@ function constructValueForDescriptor(
     const gValue = convertPropertyValue(wrapper, gtype, name, value, () =>
         toValueForType(descriptor, value, check.valueType),
     );
+
     assertValueValidates(wrapper, check, value, gValue);
 
     return gValue;
@@ -527,7 +529,11 @@ function constructValueForDescriptor(
 
 function propertyValueType(gtype: bigint, name: string): bigint {
     const check = propertyCheckFor(gtype, name);
-    if (check === null) throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
+
+    if (check === null) {
+        throw new TypeError(`${typeLabel(gtype)} has no GObject property named '${name}'`);
+    }
+
     return check.valueType;
 }
 
@@ -576,17 +582,21 @@ function writableObjectPropertyFor(
 ): ConstructProperty {
     const check = objectPropertyCheckFor(instance, name);
     assertMutable(instance, check, value);
+
     if (isValueInstance(value) && check.valueType !== resolveBoxedType(VALUE_T)) {
         return { name: check.propertyName, value: transformedValueFor(instance, check, value) };
     }
+
     const requiresDescriptor =
         descriptor !== undefined &&
         (descriptor.kind === "array" ||
             descriptor.kind === "hashtable" ||
             (typeFundamental(check.valueType) === TYPE_POINTER && check.valueType !== TYPE_GTYPE));
+
     if (!requiresDescriptor) {
         return { name: check.propertyName, value: heldValueFor(instance, check, value) };
     }
+
     return { name: check.propertyName, value: toValueForType(descriptor, check.narrowValue(value), check.valueType) };
 }
 
@@ -1187,9 +1197,11 @@ function installClassProperties(
     interfaces: bigint[],
 ): void {
     let nextId = FIRST_PROPERTY_ID;
+
     for (const pspec of Object.values(properties)) {
         classInstallProperty(klass, nextId++, getHandle(pspec));
     }
+
     for (const type of interfaces) {
         nextId = installInterfaceProperties(klass, type, nextId);
     }
@@ -1198,8 +1210,10 @@ function installClassProperties(
 function installInterfaceProperties(klass: ExternalObject<Handle>, type: bigint, nextId: number): number {
     const vtable = defaultInterfaceRef(type);
     const pspecs = interfaceListProperties(vtable, { value: 0 }) as ExternalObject<Handle>[];
+
     for (const pspec of pspecs) {
         const name = paramSpecName(pspec) as string;
+
         if (classFindProperty(klass, name) === null) {
             classOverrideProperty(klass, nextId++, name);
         }

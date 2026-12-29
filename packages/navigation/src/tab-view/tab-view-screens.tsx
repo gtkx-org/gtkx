@@ -125,6 +125,7 @@ const useKeptScreens = (store: PageStore): void => {
 
 const NavigatorScreens = ({ store, scenes }: TabScreensProps): ReactNode => {
     const contexts = new Map(useContextMap());
+
     const heldScenes = new Map(
         [...scenes].map(([record, scene]): [PageRecord, TabScene] => [record, { ...scene, contexts }]),
     );
@@ -178,9 +179,7 @@ const TabScreens = (props: TabScreensProps): ReactNode => (
  */
 const TabViewScreenOwner = ({ children }: TabViewScreenOwnerProps): ReactNode => {
     const [store] = useState(createScreenStore);
-
     useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
-
     useEffect(() => () => releaseScreens(store), [store]);
 
     return (

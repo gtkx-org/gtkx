@@ -1,6 +1,6 @@
+import type * as Adw from "@gtkx/gi/adw";
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
-import type * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -56,28 +56,6 @@ const comboRowRef = createRef<Adw.ComboRow>();
 const panedRef = createRef<Gtk.Paned>();
 const dialogRef = createRef<Adw.PreferencesDialog>();
 const pending = new Promise<never>(() => undefined);
-
-const Suspended = (): ReactNode => use(pending);
-
-class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
-    static getDerivedStateFromError(): { hasFailed: boolean } {
-        return { hasFailed: true };
-    }
-
-    override state = { hasFailed: false };
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
-    }
-}
-
-const mounted = <T,>(ref: { current: T | null }): T => {
-    if (ref.current === null) {
-        throw new Error("The element was not mounted");
-    }
-
-    return ref.current;
-};
 
 const CASES: DefaultCase<boolean | number | string>[] = [
     {
@@ -187,6 +165,16 @@ const CASES: DefaultCase<boolean | number | string>[] = [
     },
 ];
 
+const Suspended = (): ReactNode => use(pending);
+
+const mounted = <T,>(ref: { current: T | null }): T => {
+    if (ref.current === null) {
+        throw new Error("The element was not mounted");
+    }
+
+    return ref.current;
+};
+
 const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
     await act(
         () =>
@@ -210,12 +198,25 @@ const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
 
     return write;
 };
+
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label="Recovered" /> : this.props.children;
+    }
+}
 
 describe.each(CASES)("$name", (testCase) => {
     it("starts with the default value", async () => {
@@ -264,12 +265,14 @@ describe("a default prop", () => {
                 endChild={<GtkLabel label="End" />}
             />,
         );
+
         await frames(mounted(panedRef), 5);
         expect(mounted(panedRef).getPosition()).toBe(0);
     });
 
     it("does not report the value it gives to the notify handler", async () => {
         const notified: number[] = [];
+
         await render(
             <GtkDropDown
                 model={<GtkStringList strings={STRINGS} />}
@@ -279,18 +282,21 @@ describe("a default prop", () => {
                 }}
             />,
         );
+
         await act(() => Promise.resolve());
         expect(notified).toEqual([]);
     });
 
     it("writes nothing for an element React discards", async () => {
         const buffer = new Gtk.EntryBuffer();
+
         await render(
             <Suspense fallback={<GtkLabel label="Loading" />}>
                 <GtkEntry buffer={buffer} defaultText="Discarded" />
                 <Suspended />
             </Suspense>,
         );
+
         expect(buffer.getText()).toBe("");
     });
 
@@ -300,6 +306,7 @@ describe("a default prop", () => {
                 <GtkDropDown model={<GtkStringList strings={STRINGS} />} defaultSelected={Number.NaN} />
             </Boundary>,
         );
+
         expect(screen.getByText("Recovered")).toBeDefined();
     });
 
@@ -309,6 +316,7 @@ describe("a default prop", () => {
                 <GtkEntry ref={entryRef} defaultText="Revealed" />
             </Activity>
         );
+
         const { rerender } = await render(app("hidden"));
         await rerender(app("visible"));
         expect(mounted(entryRef).getText()).toBe("Revealed");
@@ -338,6 +346,7 @@ describe("a default that refers to a child", () => {
 
     it("shows the page defaultVisiblePageName names once it arrives, without a warning", async () => {
         const warnings: string[] = [];
+
         const handlerId = GLib.logSetHandler(
             "Adwaita",
             GLib.LogLevelFlags.LEVEL_WARNING,
@@ -345,9 +354,11 @@ describe("a default that refers to a child", () => {
                 warnings.push(message);
             },
         );
+
         onTestFinished(() => {
             GLib.logRemoveHandler("Adwaita", handlerId);
         });
+
         const { rerender } = await render(dialog([]));
         await rerender(dialog(["first", "second"]));
         expect(mounted(dialogRef).getVisiblePageName()).toBe("second");
@@ -357,9 +368,11 @@ describe("a default that refers to a child", () => {
     it("shows the page defaultVisiblePageName selects only once", async () => {
         const { rerender } = await render(dialog([]));
         await rerender(dialog(["first", "second"]));
+
         await act(() => {
             mounted(dialogRef).setVisiblePageName("first");
         });
+
         await rerender(dialog(["first"]));
         await rerender(dialog(["first", "second"]));
         expect(mounted(dialogRef).getVisiblePageName()).toBe("first");
@@ -383,9 +396,11 @@ describe("a default that refers to a child", () => {
 
     it("leaves the page the user selects while defaultPage waits for its page", async () => {
         const { rerender } = await render(notebook(TABS.slice(0, 2), 2));
+
         await act(() => {
             mounted(notebookRef).setCurrentPage(1);
         });
+
         await rerender(notebook(TABS, 2));
         expect(mounted(notebookRef).getCurrentPage()).toBe(1);
     });
@@ -412,6 +427,7 @@ describe("an uncontrolled text buffer given as its view's child", () => {
 describe.runIf(future.v3ControlledRestore)("a default prop with future.v3ControlledRestore", () => {
     it("leaves a controlled prop it changes elsewhere at its rendered value", async () => {
         const notified = vi.fn();
+
         await render(
             <GtkSpinButton
                 ref={spinRef}
@@ -420,6 +436,7 @@ describe.runIf(future.v3ControlledRestore)("a default prop with future.v3Control
                 onNotifyValue={notified}
             />,
         );
+
         expect(mounted(spinRef).getValue()).toBe(5);
         expect(notified).not.toHaveBeenCalled();
     });
@@ -427,12 +444,14 @@ describe.runIf(future.v3ControlledRestore)("a default prop with future.v3Control
     it("keeps a controlled check button active when a grouped one defaults to active", async () => {
         const leaderRef = createRef<Gtk.CheckButton>();
         const toggled = vi.fn();
+
         const view = (hasMember: boolean) => (
             <GtkBox>
                 <GtkCheckButton ref={leaderRef} label="Leader" active onToggled={toggled} />
                 {hasMember && <GtkCheckButton ref={checkRef} label="Member" group={leaderRef.current} defaultActive />}
             </GtkBox>
         );
+
         const { rerender } = await render(view(false));
         await rerender(view(true));
         expect(mounted(leaderRef).getActive()).toBe(true);

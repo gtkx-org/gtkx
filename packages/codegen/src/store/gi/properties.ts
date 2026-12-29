@@ -17,9 +17,8 @@ import {
     resolvePropertyMetadata,
 } from "./property-accessor.js";
 
-const PROPERTIES_SUFFIX = "Properties";
-const WRITABLE_PROPERTIES_SUFFIX = "WritableProperties";
 type PropertyMapMember = "__properties__" | "__writableProperties__";
+
 type PropertyMapSpec = {
     member: PropertyMapMember;
     suffix: string;
@@ -27,6 +26,7 @@ type PropertyMapSpec = {
     accepts: (accessor: ResolvedAccessor) => boolean;
     valueType: (accessor: ResolvedAccessor) => string;
 };
+
 type ClassPropertyMapOptions = {
     context: ModuleContext;
     klass: GirClass;
@@ -34,6 +34,9 @@ type ClassPropertyMapOptions = {
     accessors: ResolvedAccessor[];
     spec: PropertyMapSpec;
 };
+
+const PROPERTIES_SUFFIX = "Properties";
+const WRITABLE_PROPERTIES_SUFFIX = "WritableProperties";
 
 const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
     {
@@ -68,6 +71,7 @@ const isPropertyMatch = (context: ModuleContext, property: GirProperty, spec: Pr
 
 const interfaceEntries = (context: ModuleContext, klass: GirClass, spec: PropertyMapSpec): string[] => {
     const entries: string[] = [];
+
     const properties = collectInterfaceProperties(context, klass, (_owner, candidate) =>
         isPropertyMatch(context, candidate, spec),
     );
@@ -98,17 +102,22 @@ const classPropertyMetadata = (context: ModuleContext, klass: GirClass): Resolve
 const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration => {
     const { context, klass, className, accessors, spec } = options;
     const parentRef = parentCompanionRef(context, klass, spec.suffix);
+
     const ownKeys = [
         ...new Set(klass.properties.map((property) => sourceStringLiteral(toCamelIdentifier(property.name)))),
     ];
+
     const omitted =
         parentRef === undefined || ownKeys.length === 0 ? parentRef : `Omit<${parentRef}, ${ownKeys.join(" | ")}>`;
+
     const accepted = accessors.filter((accessor) => spec.accepts(accessor));
     const acceptedNames = new Set(accepted.map((accessor) => accessor.jsName));
+
     const unavailableKeys = klass.properties
         .map((property) => toCamelIdentifier(property.name))
         .filter((name) => !acceptedNames.has(name))
         .map(sourceStringLiteral);
+
     const bases = omitted === undefined ? [] : [omitted];
 
     if (parentRef !== undefined && unavailableKeys.length > 0) {
@@ -116,10 +125,12 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
     }
 
     const extendsClause = bases.length === 0 ? "" : ` extends ${bases.join(", ")}`;
+
     const entries = [
         ...accepted.map((accessor) => propertyEntry(context, accessor, spec)),
         ...interfaceEntries(context, klass, spec),
     ];
+
     const map = `${className}${spec.suffix}`;
     const code = renderBracedOrEmpty(`export interface ${map}${extendsClause}`, entries.join("\n"));
 
@@ -128,9 +139,11 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
 
 const renderPropertyDeclarations = (context: ModuleContext, klass: GirClass, className: string): Declaration[] => {
     const accessors = classPropertyMetadata(context, klass);
+
     const maps = PROPERTY_MAP_SPECS.map((spec) =>
         renderClassPropertyMap({ context, klass, className, accessors, spec }),
     );
+
     const members = PROPERTY_MAP_SPECS.map((spec) => `${spec.member}: ${className}${spec.suffix};`);
 
     return [
@@ -160,6 +173,7 @@ const interfacePropertyBase = (context: ModuleContext, iface: GirClass, member: 
     const refs = iface.prerequisites
         .map((name) => prerequisiteRef(context, name))
         .filter((ref): ref is string => ref !== undefined);
+
     const bases = refs.length > 0 ? refs : [context.qualify("GObject", "Object")];
 
     return bases.map((base) => `${base}[${sourceStringLiteral(member)}]`).join(" & ");
@@ -184,6 +198,7 @@ const renderInterfacePropertyDeclarations = (
     const accessors = iface.properties
         .map((property) => resolvePropertyMetadata(context, property))
         .filter((accessor): accessor is ResolvedAccessor => accessor !== undefined);
+
     const declarations: Declaration[] = [];
     const members: string[] = [];
 
@@ -199,10 +214,12 @@ const renderInterfacePropertyDeclarations = (
         const base = `Omit<${interfacePropertyBase(context, iface, spec.member)}, ${keys}>`;
         const entries = accepted.map((accessor) => propertyEntry(context, accessor, spec));
         const doc = propertyMapDoc(context, className, spec);
+
         declarations.push({
             name: map,
             code: `${doc}export type ${map} = ${base} & ${renderBraced(entries.join("\n"))};`,
         });
+
         members.push(`${spec.member}: ${map};`);
     }
 
@@ -228,6 +245,7 @@ const appendReadablePropertyRegistration = (context: ModuleContext, klass: GirCl
 
     context.addRuntimeInternalImport("registerReadableProperties");
     context.addRuntimeInternalImport("t");
+
     const entries = properties.map((property) => {
         const key = sourceStringLiteral(toCamelIdentifier(property.name));
 

@@ -24,6 +24,7 @@ type DisplayOwner = {
 
 const startOwner = async (env?: NodeJS.ProcessEnv): Promise<DisplayOwner> => {
     const entry = new URL("../dist/headless.js", import.meta.url).href;
+
     const script = `
         import { readFileSync } from "node:fs";
         import { startHeadlessDisplay, resolveHeadlessOptions } from ${JSON.stringify(entry)};
@@ -35,22 +36,28 @@ const startOwner = async (env?: NodeJS.ProcessEnv): Promise<DisplayOwner> => {
         ).trim().split(/\\s+/).map(Number);
         process.send({ runtimeDir: process.env.XDG_RUNTIME_DIR, children });
     `;
+
     const child = spawn(process.execPath, ["--input-type=module", "--eval", script], {
         stdio: ["ignore", "ignore", "pipe", "ipc"],
         ...(env && { env: { ...process.env, ...env } }),
     });
+
     let stderr = "";
     child.stderr?.setEncoding("utf8");
+
     child.stderr?.on("data", (chunk: string) => {
         stderr += chunk;
     });
+
     const report = await new Promise<{ runtimeDir: string; children: number[] }>((resolve, reject) => {
         const timer = setTimeout(() => {
             child.kill("SIGKILL");
             reject(new Error(`Headless owner did not become ready: ${stderr}`));
         }, 20_000);
+
         child.once("message", (message) => {
             clearTimeout(timer);
+
             if (
                 typeof message !== "object" ||
                 message === null ||
@@ -62,29 +69,39 @@ const startOwner = async (env?: NodeJS.ProcessEnv): Promise<DisplayOwner> => {
             ) {
                 child.kill("SIGKILL");
                 reject(new Error("Invalid headless startup report"));
+
                 return;
             }
+
             resolve({ runtimeDir: message.runtimeDir, children: message.children });
         });
+
         child.once("error", (error) => {
             clearTimeout(timer);
             child.kill("SIGKILL");
             reject(error);
         });
+
         child.once("exit", () => {
             clearTimeout(timer);
             reject(new Error(`Headless owner exited before startup: ${stderr}`));
         });
     });
+
     const helpers = report.children.flatMap((pid) => {
         const identity = readProcessIdentity(pid);
+
         return identity === undefined ? [] : [identity];
     });
+
     return { child, runtimeDir: report.runtimeDir, helpers };
 };
 
 const killOwner = async ({ child }: DisplayOwner): Promise<void> => {
-    if (child.exitCode !== null || child.signalCode !== null) return;
+    if (child.exitCode !== null || child.signalCode !== null) {
+        return;
+    }
+
     const exited = once(child, "exit");
     child.kill("SIGKILL");
     await exited;
@@ -96,6 +113,7 @@ const removeDisplay = async (display: DisplayOwner): Promise<void> => {
         display.child.send("stop");
         await exited;
     }
+
     for (const helper of display.helpers) {
         if (readProcessIdentity(helper.pid)?.startTime === helper.startTime) {
             try {
@@ -105,6 +123,7 @@ const removeDisplay = async (display: DisplayOwner): Promise<void> => {
             }
         }
     }
+
     rmSync(display.runtimeDir, { recursive: true, force: true });
 };
 
@@ -123,6 +142,7 @@ with open(path + ".tmp", "w") as report:
 os.rename(path + ".tmp", path)
 signal.pause()
 `;
+
     writeFileSync(
         join(directory, "sway"),
         `#!/usr/bin/env python3
@@ -140,14 +160,18 @@ const withUnreadableDescendant = async (
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-headless-descendant-"));
     writeCompositorWithDescendant(directory.path);
     const reportPath = join(directory.path, "descendant.json");
+
     const display = await startOwner({
         PATH: `${directory.path}:${process.env.PATH ?? ""}`,
         GTKX_DESCENDANT_REPORT: reportPath,
     });
+
     let descendant: ProcessIdentity | undefined;
+
     try {
         await expect.poll(() => existsSync(reportPath)).toBe(true);
         const report: unknown = JSON.parse(readFileSync(reportPath, "utf8"));
+
         if (
             typeof report !== "object" ||
             report === null ||
@@ -158,15 +182,20 @@ const withUnreadableDescendant = async (
         ) {
             throw new Error("Invalid descendant startup report");
         }
+
         descendant = readProcessIdentity(report.pid);
         const leader = display.helpers.find((helper) => helper.pid === report.leader);
-        if (descendant === undefined || leader === undefined)
+
+        if (descendant === undefined || leader === undefined) {
             throw new Error("Missing compositor descendant or leader");
+        }
+
         await run(display, descendant, leader);
     } finally {
         if (descendant !== undefined && readProcessIdentity(descendant.pid)?.startTime === descendant.startTime) {
             process.kill(descendant.pid, "SIGKILL");
         }
+
         await removeDisplay(display);
     }
 };
@@ -216,9 +245,11 @@ it("starts a display and recovers it after its owner is killed when the temporar
     const longTemp = join(directory.path, "t".repeat(95 - directory.path.length - 1));
     mkdirSync(longTemp);
     const display = await startOwner({ TMPDIR: longTemp });
+
     try {
         await killOwner(display);
         const entry = new URL("../dist/headless.js", import.meta.url).href;
+
         const script = `
             import { utimesSync } from "node:fs";
             import { findStaleHeadlessDisplays, reapStaleHeadlessDisplays } from ${JSON.stringify(entry)};
@@ -227,11 +258,13 @@ it("starts a display and recovers it after its owner is killed when the temporar
             utimesSync(runtimeDir, earlier, earlier);
             reapStaleHeadlessDisplays(findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === runtimeDir));
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
             env: { ...process.env, TMPDIR: longTemp },
             timeout: 5000,
             killSignal: "SIGKILL",
         });
+
         expect(result.status).toBe(0);
         await expect.poll(() => existsSync(display.runtimeDir)).toBe(false);
         await expect.poll(() => display.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(false);
@@ -253,6 +286,7 @@ it.each([
     execFileSync(resolveExecutable("mkfifo"), ["-m", "600", marker]);
     ageRuntime(runtimeDir);
     const entry = new URL("../dist/headless.js", import.meta.url).href;
+
     const script = `
         import { cleanupDirectoryIdentity } from "@gtkx/utils";
         import { findStaleHeadlessDisplays, reapStaleHeadlessDisplays } from ${JSON.stringify(entry)};
@@ -264,12 +298,14 @@ it.each([
             : reapStaleHeadlessDisplays([{ runtimeDir, cleanupDirectory }]);
         process.stdout.write(JSON.stringify(result));
     `;
+
     const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
         env: { ...process.env, TMPDIR: directory.path },
         encoding: "utf8",
         timeout: 5000,
         killSignal: "SIGKILL",
     });
+
     expect(result.error).toBeUndefined();
     expect(result.status).toBe(0);
     expect(result.stdout).toBe("[]");
@@ -281,14 +317,17 @@ it.each(["intact", "damaged"])(
     async (state) => {
         const abandoned = await startOwner();
         let active: DisplayOwner | undefined;
+
         try {
             active = await startOwner();
             await killOwner(abandoned);
             expect(abandoned.helpers.some((helper) => isProcessAlive(helper.pid))).toBe(true);
+
             if (state === "damaged") {
                 rmSync(join(abandoned.runtimeDir, "session.conf"));
                 writeFileSync(join(abandoned.runtimeDir, "sway.conf"), "incomplete");
             }
+
             ageRuntime(abandoned.runtimeDir);
             ageRuntime(active.runtimeDir);
             const stale = findStaleHeadlessDisplays();
@@ -302,13 +341,17 @@ it.each(["intact", "damaged"])(
             expect(active.helpers.every((helper) => isProcessAlive(helper.pid))).toBe(true);
         } finally {
             await removeDisplay(abandoned);
-            if (active !== undefined) await removeDisplay(active);
+
+            if (active !== undefined) {
+                await removeDisplay(active);
+            }
         }
     },
 );
 
 it("recovers a display whose owner has another PID in this namespace only once the owner is gone", async () => {
     const display = await startOwner();
+
     try {
         const marker = join(display.runtimeDir, ".gtkx-headless-runtime");
         writeFileSync(marker, readFileSync(marker, "utf8").replace(/^owner=.*$/m, "owner=4194304:1"));
@@ -327,10 +370,12 @@ it("recovers a display whose owner has another PID in this namespace only once t
 
 it("stops the processes that a killed owner left on its display", async () => {
     const display = await startOwner();
+
     const left = spawn(process.execPath, ["--eval", "setInterval(() => {}, 1000);"], {
         stdio: "ignore",
         env: { ...process.env, XDG_RUNTIME_DIR: display.runtimeDir },
     });
+
     try {
         await once(left, "spawn");
         await killOwner(display);
@@ -349,8 +394,13 @@ it("stops the processes that a killed owner left on its display", async () => {
 it.each(["missing", "corrupt"])("stops owned helpers and descendants with a %s runtime marker", async (markerState) => {
     await withUnreadableDescendant(async (display, descendant) => {
         const marker = join(display.runtimeDir, ".gtkx-headless-runtime");
-        if (markerState === "missing") rmSync(marker);
-        else writeFileSync(marker, "incomplete");
+
+        if (markerState === "missing") {
+            rmSync(marker);
+        } else {
+            writeFileSync(marker, "incomplete");
+        }
+
         const exited = once(display.child, "exit");
         display.child.send("stop");
         await exited;
@@ -365,8 +415,13 @@ it.each(["missing", "corrupt"])("restores a %s marker when a helper leader is al
         process.kill(leader.pid, "SIGKILL");
         await expect.poll(() => isProcessAlive(leader.pid)).toBe(false);
         const marker = join(display.runtimeDir, ".gtkx-headless-runtime");
-        if (markerState === "missing") rmSync(marker);
-        else writeFileSync(marker, "incomplete");
+
+        if (markerState === "missing") {
+            rmSync(marker);
+        } else {
+            writeFileSync(marker, "incomplete");
+        }
+
         const exited = once(display.child, "exit");
         display.child.send("stop");
         await exited;
@@ -389,10 +444,12 @@ it("stops owned helpers without adopting a replacement runtime directory or its 
         mkdirSync(display.runtimeDir, { mode: 0o700 });
         const sentinel = join(display.runtimeDir, "unrelated");
         writeFileSync(sentinel, "preserve");
+
         const unrelated = spawn(process.execPath, ["--eval", 'process.send("ready"); setInterval(() => {}, 1000);'], {
             stdio: ["ignore", "ignore", "ignore", "ipc"],
             env: { ...process.env, XDG_RUNTIME_DIR: display.runtimeDir, GTKX_HEADLESS_RUNTIME: display.runtimeDir },
         });
+
         try {
             await once(unrelated, "message");
             const exited = once(display.child, "exit");
@@ -414,6 +471,7 @@ it("stops owned helpers without adopting a replacement runtime directory or its 
 
 it("preserves running helpers when their runtime ownership marker is corrupt", async () => {
     const display = await startOwner();
+
     try {
         await killOwner(display);
         writeFileSync(join(display.runtimeDir, ".gtkx-headless-runtime"), "incomplete");
@@ -428,6 +486,7 @@ it("preserves running helpers when their runtime ownership marker is corrupt", a
 
 it("retains recovery metadata while an unrecorded helper has an unreadable environment", async () => {
     const display = await startOwner();
+
     const helper = spawn(
         resolveExecutable("python3"),
         [
@@ -440,14 +499,19 @@ it("retains recovery metadata while an unrecorded helper has an unreadable envir
             env: { ...process.env, XDG_RUNTIME_DIR: display.runtimeDir, GTKX_HEADLESS_RUNTIME: display.runtimeDir },
         },
     );
+
     try {
-        if (helper.stdout === null) throw new Error("Missing helper readiness stream");
+        if (helper.stdout === null) {
+            throw new Error("Missing helper readiness stream");
+        }
+
         await Promise.race([
             once(helper.stdout, "data"),
             once(helper, "exit").then(() => {
                 throw new Error("The helper exited before becoming ready");
             }),
         ]);
+
         await killOwner(display);
         ageRuntime(display.runtimeDir);
         const candidates = findStaleHeadlessDisplays().filter((entry) => entry.runtimeDir === display.runtimeDir);

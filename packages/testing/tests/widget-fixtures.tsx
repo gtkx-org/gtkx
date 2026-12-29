@@ -1,4 +1,3 @@
-import { type ReactNode, useState } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwDialog } from "@gtkx/jsx/adw";
 import {
@@ -13,10 +12,28 @@ import {
     GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
+import { type ReactNode, useState } from "react";
 import { expect } from "vitest";
+
+type TargetPlace = "another window" | "a hidden window" | "a window never presented" | "a popover" | "a dialog";
+
+type PlacedTargetProps = {
+    place: TargetPlace;
+    text: string;
+    isShown: boolean;
+    field: (targets: Gtk.Widget[]) => ReactNode;
+};
 
 const FOREIGN_WINDOW_WIDTH = 120;
 const FOREIGN_WINDOW_HEIGHT = 80;
+
+const TARGET_PLACES: TargetPlace[] = [
+    "another window",
+    "a hidden window",
+    "a window never presented",
+    "a popover",
+    "a dialog",
+];
 
 const VBox = ({ children }: { children: ReactNode }) => (
     <GtkBox orientation={Gtk.Orientation.VERTICAL}>{children}</GtkBox>
@@ -90,16 +107,6 @@ const renderSlider = async (value: number, upper: number): Promise<Gtk.Scale> =>
     return screen.findByRole(Gtk.AccessibleRole.SLIDER, { as: Gtk.Scale });
 };
 
-type TargetPlace = "another window" | "a hidden window" | "a window never presented" | "a popover" | "a dialog";
-
-const TARGET_PLACES: TargetPlace[] = [
-    "another window",
-    "a hidden window",
-    "a window never presented",
-    "a popover",
-    "a dialog",
-];
-
 const placeTarget = (place: TargetPlace, target: ReactNode, isShown: boolean): ReactNode => {
     switch (place) {
         case "another window":
@@ -121,13 +128,6 @@ const placeTarget = (place: TargetPlace, target: ReactNode, isShown: boolean): R
         case "a dialog":
             return <AdwDialog title="Labels">{target}</AdwDialog>;
     }
-};
-
-type PlacedTargetProps = {
-    place: TargetPlace;
-    text: string;
-    isShown: boolean;
-    field: (targets: Gtk.Widget[]) => ReactNode;
 };
 
 const PlacedTarget = ({ place, text, isShown, field }: PlacedTargetProps): ReactNode => {

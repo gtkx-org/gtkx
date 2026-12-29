@@ -28,8 +28,8 @@ function PasswordEntryRow<
 >(props: PasswordEntryRowProps<TFieldValues, TName, TTransformedValues>): ReactNode {
     const { field, fieldState } = useController<TFieldValues, TName, TTransformedValues>(props);
     const rowProps = widgetProps(props);
-
     const value = field.value ?? "";
+
     const { binding, report } = useEditableFieldWidget(field, fieldState, rowProps, {
         value,
         read: (row: Adw.PasswordEntryRow) => row.getText(),

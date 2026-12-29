@@ -32,6 +32,7 @@ const withSchemaServer = async (
         server: { middlewareMode: true, ws: false },
         appType: "custom",
     });
+
     const value = () =>
         execFileSync("gsettings", ["get", "org.gtkx.example", "value"], {
             encoding: "utf8",
@@ -41,6 +42,7 @@ const withSchemaServer = async (
                 GSETTINGS_BACKEND: "memory",
             },
         }).trim();
+
     try {
         await run(server, value);
     } finally {
@@ -59,6 +61,7 @@ const withTranslatedServer = async (
         server: { middlewareMode: true, ws: false, watch: { ignored: ["**/unwatched/**"] } },
         appType: "custom",
     });
+
     try {
         await run(() => readFileSync(join(root, "po/org.gtkx.example.pot"), "utf8"), server);
     } finally {
@@ -74,21 +77,26 @@ describe("runtime configuration", () => {
     it("keeps the preloaded configuration when it changes before Vite starts", async () => {
         using project = createProject();
         const configFile = "custom.config.ts";
+
         const config = `export default {
             applicationId: "org.gtkx.production",
             codegen: false,
             $development: { applicationId: "org.gtkx.initial" },
         };`;
+
         project.write(configFile, config);
         project.write("src/index.ts", 'export { applicationId, resourceBasePath } from "virtual:gtkx-config";');
+
         const loadConfig = createConfigLoader({
             configFile,
             mode: "development",
             shouldWarnGraduatedFuture: false,
         });
+
         await loadConfig.load(project.root);
         project.write(configFile, config.replace("org.gtkx.initial", "org.gtkx.changed"));
         const entryPath = join(project.root, "src/index.ts");
+
         const server = await createServer({
             configFile: false,
             root: project.root,
@@ -96,6 +104,7 @@ describe("runtime configuration", () => {
             server: { middlewareMode: true, ws: false },
             appType: "custom",
         });
+
         try {
             const entry = await server.ssrLoadModule(entryPath);
             expect(entry.applicationId).toBe("org.gtkx.initial");
@@ -119,62 +128,80 @@ describe("runtime configuration", () => {
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         project.write("po/LINGUAS", "fr\nzh_CN\n");
         project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+
         project.write(
             "src/message.ts",
             `import { t } from "@gtkx/i18n";
             const files = t("{{count}} file", { count: 2, defaultValue_one: "{{count}} file", defaultValue_other: "{{count}} files" });
             export const greeting = t("Hello, {{name}}!", { name: "Ada" }) + " " + files;`,
         );
+
         project.write(
             "src/index.ts",
             'const { greeting } = await import("./message.js"); console.log(greeting); process.exit(0);',
         );
 
         await runCommand(createCommand(), { rawArgs: ["build", "--cwd", project.root] });
+
         const runBundle = (path: string, env = frenchEnvironment) =>
             execFileSync(process.execPath, [path], {
                 encoding: "utf8",
                 env,
                 timeout: 30_000,
             });
+
         expect(runBundle(join(project.root, "dist/bundle.mjs"))).toContain("Bonjour, Ada ! 2 fichiers");
         expect(runBundle(join(project.root, "dist/bundle.mjs"), chineseEnvironment)).toContain("Hello, Ada! 2 files");
         expect(runBundle(join(project.root, "dist/bundle.mjs"), unsupportedLocaleEnvironment)).toContain("Hello, Ada!");
+
         const translateName = (locale: string, name: string) =>
             project.write(
                 `po/${locale}.po`,
                 `${readFileSync(join(project.root, `po/${locale}.po`), "utf8")}\nmsgid "CLI Example"\nmsgstr "${name}"\n`,
             );
+
         const configPath = join(project.root, "gtkx.config.ts");
+
         project.write(
             "gtkx.config.ts",
             readFileSync(configPath, "utf8").replace("Exercises translated deployment", "Ships translated catalogs"),
         );
+
         translateName("fr", "CLI Example");
         translateName("zh_CN", "CLI 示例");
+
         await runCommand(createCommand(), {
             rawArgs: ["deploy", "--cwd", project.root, "--skip-build", "--print-manifests", "--target", "deb"],
         });
+
         const stage = join(project.root, "build", process.arch, "stage");
         const metainfo = readFileSync(join(stage, "share/metainfo/org.gtkx.example.metainfo.xml"), "utf8");
+
         expect(metainfo.match(/<name xml:lang="[^"]+">[^<]*<\/name>/g)?.toSorted()).toEqual([
             '<name xml:lang="fr">CLI Example</name>',
             '<name xml:lang="zh-Hans-CN">CLI 示例</name>',
         ]);
+
         expect(metainfo).toContain("<summary>Ships translated catalogs</summary>");
         const relocated = join(project.root, "relocated");
         cpSync(stage, relocated, { recursive: true });
         const [binary] = readdirSync(join(relocated, "lib"));
-        if (binary === undefined) throw new Error("Missing deployed application");
+
+        if (binary === undefined) {
+            throw new Error("Missing deployed application");
+        }
+
         expect(runBundle(join(relocated, "lib", binary, "bundle.mjs"))).toContain("Bonjour, Ada !");
         const manifestPath = "dist/gtkx-schemas.json";
         const manifest = readFileSync(join(project.root, manifestPath), "utf8");
         project.write(manifestPath, manifest.replace(/"formatVersion":\s*5/, '"formatVersion":4'));
+
         await expect(
             runCommand(createCommand(), {
                 rawArgs: ["deploy", "--cwd", project.root, "--skip-build", "--print-manifests", "--target", "deb"],
@@ -185,6 +212,7 @@ describe("runtime configuration", () => {
     it("translates a package's own translation domain in its Vitest run", async () => {
         using project = createProject({ applicationId: undefined });
         linkWorkspaceBindings(project.root);
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -194,17 +222,22 @@ describe("runtime configuration", () => {
                 gtkx: { translationDomain: "example-charts" },
             }),
         );
+
         project.write("po/LINGUAS", "fr\n");
+
         project.write(
             "po/fr.po",
             'msgid ""\nmsgstr ""\n"Language: fr\\n"\n"Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "No data"\nmsgstr "Aucune donnée"\n',
         );
+
         mkdirSync(join(project.root, "locale/fr/LC_MESSAGES"), { recursive: true });
+
         execFileSync("msgfmt", [
             "--output-file",
             join(project.root, "locale/fr/LC_MESSAGES/example-charts.mo"),
             join(project.root, "po/fr.po"),
         ]);
+
         project.write(
             "tests/charts.test.ts",
             `import { t } from "@gtkx/i18n";
@@ -213,6 +246,7 @@ describe("runtime configuration", () => {
                 expect(t("No data", { ns: "example-charts" })).toBe("Aucune donnée");
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
@@ -228,6 +262,7 @@ describe("runtime configuration", () => {
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -241,6 +276,7 @@ describe("runtime configuration", () => {
         using second = createProject();
         const schemaId = "org.gtkx.example";
         const schemaName = `${schemaId}.gschema.xml`;
+
         for (const [project, value] of [
             [first, "first"],
             [second, "second"],
@@ -251,8 +287,10 @@ describe("runtime configuration", () => {
                 <key name="value" type="s"><default>'${value}'</default></key>
             </schema></schemalist>`,
             );
+
             project.write("src/index.ts", `export { default } from "../${schemaName}";`);
         }
+
         const open = (root: string) =>
             createServer({
                 configFile: false,
@@ -261,16 +299,23 @@ describe("runtime configuration", () => {
                 server: { middlewareMode: true, ws: false },
                 appType: "custom",
             });
+
         const firstServer = await open(first.root);
         const secondServer = await open(second.root);
+
         const value = (server: typeof firstServer) => {
             const schemaDir = server.config.test?.env?.GSETTINGS_SCHEMA_DIR;
-            if (typeof schemaDir !== "string") throw new Error("Missing schema search path");
+
+            if (typeof schemaDir !== "string") {
+                throw new Error("Missing schema search path");
+            }
+
             return execFileSync("gsettings", ["get", schemaId, "value"], {
                 encoding: "utf8",
                 env: { ...process.env, GSETTINGS_SCHEMA_DIR: schemaDir, GSETTINGS_BACKEND: "memory" },
             }).trim();
         };
+
         try {
             await firstServer.ssrLoadModule(join(first.root, "src/index.ts"));
             await secondServer.ssrLoadModule(join(second.root, "src/index.ts"));
@@ -286,17 +331,20 @@ describe("runtime configuration", () => {
 
     it("stages the schemas and fonts of many Vite projects in one process without a listener leak warning", async () => {
         using project = createProject();
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
                 <key name="value" type="s"><default>'app'</default></key>
             </schema></schemalist>`,
         );
+
         project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
         const warnings: Error[] = [];
         const onWarning = (warning: Error) => warnings.push(warning);
         process.on("warning", onWarning);
         const servers: ViteDevServer[] = [];
+
         try {
             for (let index = 0; index < 6; index++) {
                 servers.push(
@@ -309,6 +357,7 @@ describe("runtime configuration", () => {
                     }),
                 );
             }
+
             await setImmediate();
             expect(warnings.map((warning) => warning.name)).not.toContain("MaxListenersExceededWarning");
         } finally {
@@ -319,17 +368,21 @@ describe("runtime configuration", () => {
 
     it("compiles the schemas that only tests import before Vitest starts its workers", async () => {
         using project = createProject();
+
         const schema = (id: string, value: string) =>
             `<schemalist><schema id="${id}" path="/${id.replaceAll(".", "/")}/">
                 <key name="value" type="s"><default>'${value}'</default></key>
             </schema></schemalist>`;
+
         project.write("data/org.gtkx.example.gschema.xml", schema("org.gtkx.example", "app"));
         project.write("tests/data/org.gtkx.example.fixture.gschema.xml", schema("org.gtkx.example.fixture", "fixture"));
         project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
+
         project.write(
             "tests/settings.test.ts",
             'import schema from "./data/org.gtkx.example.fixture.gschema.xml";\nexport const id = schema.id;',
         );
+
         const server = await createServer({
             configFile: false,
             root: project.root,
@@ -337,6 +390,7 @@ describe("runtime configuration", () => {
             server: { middlewareMode: true, ws: false },
             appType: "custom",
         });
+
         const value = (schemaId: string) =>
             execFileSync("gsettings", ["get", schemaId, "value"], {
                 encoding: "utf8",
@@ -346,6 +400,7 @@ describe("runtime configuration", () => {
                     GSETTINGS_BACKEND: "memory",
                 },
             }).trim();
+
         try {
             expect(value("org.gtkx.example.fixture")).toBe("'fixture'");
             expect(value("org.gtkx.example")).toBe("'app'");
@@ -356,14 +411,17 @@ describe("runtime configuration", () => {
 
     it("starts from a relative root beside files that cannot be read", async () => {
         using project = createProject();
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             exampleSchema("org.gtkx.example", "<default>'app'</default>"),
         );
+
         project.write("src/index.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
         project.write("scratch/unreadable.tmp", "");
         const scratch = join(project.root, "scratch");
         chmodSync(scratch, 0o444);
+
         try {
             await withSchemaServer(relative(process.cwd(), project.root), (_server, value) => {
                 expect(value()).toBe("'app'");
@@ -375,16 +433,19 @@ describe("runtime configuration", () => {
 
     it("ignores missing and differing schemas that only unused modules import, but refuses to load a differing copy", async () => {
         using project = createProject();
+
         const schema = (value: string) =>
             `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
                 <key name="value" type="s"><default>'${value}'</default></key>
             </schema></schemalist>`;
+
         const entry = 'export { default } from "../data/org.gtkx.example.gschema.xml";';
         project.write("data/org.gtkx.example.gschema.xml", schema("app"));
         project.write("src/index.ts", entry);
         project.write("copy/data/org.gtkx.example.gschema.xml", schema("copy"));
         project.write("copy/src/index.ts", entry);
         project.write("copy/src/probe.ts", 'export { default } from "./gone.gschema.xml";');
+
         const server = await createServer({
             configFile: false,
             root: project.root,
@@ -392,6 +453,7 @@ describe("runtime configuration", () => {
             server: { middlewareMode: true, ws: false },
             appType: "custom",
         });
+
         const value = () =>
             execFileSync("gsettings", ["get", "org.gtkx.example", "value"], {
                 encoding: "utf8",
@@ -401,6 +463,7 @@ describe("runtime configuration", () => {
                     GSETTINGS_BACKEND: "memory",
                 },
             }).trim();
+
         try {
             expect(value()).toBe("'app'");
             await server.ssrLoadModule(join(project.root, "src/index.ts"));
@@ -414,6 +477,7 @@ describe("runtime configuration", () => {
 
     it("compiles the app's schema beside unusable ones that only unused modules import, but refuses to load those", async () => {
         using project = createProject();
+
         const unusable = {
             backup: exampleSchema("org.gtkx.example", "<default>'backup'</default>"),
             malformed: "<schemalist><schema",
@@ -421,22 +485,28 @@ describe("runtime configuration", () => {
             "same/org.gtkx.example": exampleSchema("org.gtkx.example", "<default>'same'</default>"),
             "same/rejected": exampleSchema("org.gtkx.rejected", ""),
         };
+
         for (const [name, content] of Object.entries(unusable)) {
             project.write(`data/copies/${name}.gschema.xml`, content);
+
             project.write(
                 `src/unused/${name}.ts`,
                 `import "${name.includes("/") ? "../" : ""}../../data/copies/${name}.gschema.xml";`,
             );
         }
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             exampleSchema("org.gtkx.example", "<default>'app'</default>"),
         );
+
         project.write("src/app.ts", 'import "../data/org.gtkx.example.gschema.xml";');
         project.write("src/index.ts", 'import "./app.js";');
+
         await withSchemaServer(project.root, async (server, value) => {
             expect(value()).toBe("'app'");
             await server.ssrLoadModule(join(project.root, "src/index.ts"));
+
             for (const name of Object.keys(unusable)) {
                 await expect(server.ssrLoadModule(join(project.root, `src/unused/${name}.ts`))).rejects.toThrow();
                 expect(value()).toBe("'app'");
@@ -446,14 +516,17 @@ describe("runtime configuration", () => {
 
     it("compiles the schema a module loads in place of an unused one that declares its ID", async () => {
         using project = createProject();
+
         for (const name of ["loaded", "app"]) {
             project.write(
                 `data/${name}.gschema.xml`,
                 exampleSchema("org.gtkx.example", `<default>'${name}'</default>`),
             );
         }
+
         project.write("src/index.ts", 'import "../data/app.gschema.xml";');
         project.write("src/loaded.ts", 'import "../data/loaded.gschema.xml";');
+
         await withSchemaServer(project.root, async (server, value) => {
             await server.ssrLoadModule(join(project.root, "src/loaded.ts"));
             expect(value()).toBe("'loaded'");
@@ -469,6 +542,7 @@ describe("runtime configuration", () => {
         async ({ specifier, modules }) => {
             using project = createProject();
             const root = join(project.root, "apps/recipes");
+
             project.write(
                 "apps/recipes/package.json",
                 JSON.stringify({
@@ -478,10 +552,12 @@ describe("runtime configuration", () => {
                     dependencies: { "@studio/ui": "*" },
                 }),
             );
+
             project.write(
                 "apps/recipes/gtkx.config.ts",
                 'export default { applicationId: "org.gtkx.example", codegen: false };',
             );
+
             project.write(
                 "packages/ui/package.json",
                 JSON.stringify({
@@ -491,22 +567,28 @@ describe("runtime configuration", () => {
                     peerDependencies: { "@gtkx/react": "*" },
                 }),
             );
+
             mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
             symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+
             project.write(
                 "apps/recipes/src/index.ts",
                 `import type {} from "@studio/missing";\nimport "${specifier}";`,
             );
+
             project.write(
                 "apps/recipes/src/a.gschema.xml",
                 exampleSchema("org.gtkx.example", "<default>'unused'</default>"),
             );
+
             project.write("apps/recipes/src/unused.ts", 'import "./a.gschema.xml";');
             project.write(join("apps/recipes", modules, "index.ts"), 'import "./app.gschema.xml";');
+
             project.write(
                 join("apps/recipes", modules, "app.gschema.xml"),
                 exampleSchema("org.gtkx.example", "<default>'app'</default>"),
             );
+
             await withSchemaServer(root, (_server, value) => {
                 expect(value()).toBe("'app'");
             });
@@ -519,6 +601,7 @@ describe("runtime configuration", () => {
         project.write("data/first.gschema.xml", exampleSchema("org.gtkx.first", "<default>'first'</default>"));
         project.write("data/second.gschema.xml", exampleSchema("org.gtkx.example", "<default>'second'</default>"));
         project.write("src/index.ts", 'import "../data/first.gschema.xml";\nimport "../data/second.gschema.xml";');
+
         await withSchemaServer(project.root, async (server, value) => {
             await server.ssrLoadModule(entry);
             project.write("data/first.gschema.xml", exampleSchema("org.gtkx.example", "<default>'first'</default>"));
@@ -533,11 +616,14 @@ describe("runtime configuration", () => {
         const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
         const schemaTypes = join(project.root, "data/org.gtkx.example.gschema.d.xml.ts");
         project.write("broken.js", "function broken( {");
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             '<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/"/></schemalist>',
         );
+
         project.write("src/index.ts", 'export { default } from "./app.svg?icon=first";');
+
         const server = await createServer({
             configFile: false,
             root: project.root,
@@ -545,17 +631,21 @@ describe("runtime configuration", () => {
             server: { middlewareMode: true, ws: false },
             appType: "custom",
         });
+
         try {
             expect(declarations()).toContain("?icon=first");
+
             await expect
                 .poll(
                     () => {
                         project.write("src/index.ts", 'export { default } from "./app.svg?icon=second";');
+
                         return declarations();
                     },
                     { interval: 500 },
                 )
                 .toContain("?icon=second");
+
             expect(declarations()).not.toContain("?icon=first");
             project.write("src/added.ts", 'export { default } from "../data/org.gtkx.example.gschema.xml";');
             await expect.poll(() => existsSync(schemaTypes)).toBe(true);
@@ -569,22 +659,28 @@ describe("runtime configuration", () => {
     it("declares the asset imports of a workspace package's new module once Vite loads it", async () => {
         using project = createProject();
         const root = join(project.root, "apps/recipes");
+
         project.write(
             "apps/recipes/package.json",
             JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
         );
+
         project.write(
             "apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false };',
         );
+
         project.write("apps/recipes/src/index.ts", "export {};");
+
         project.write(
             "packages/ui/package.json",
             JSON.stringify({ name: "@studio/ui", type: "module", peerDependencies: { "@gtkx/react": "*" } }),
         );
+
         project.write("packages/ui/src/index.ts", "export {};");
         mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+
         const server = await createServer({
             configFile: false,
             root,
@@ -592,13 +688,16 @@ describe("runtime configuration", () => {
             server: { middlewareMode: true, ws: false },
             appType: "custom",
         });
+
         try {
             project.write(
                 "packages/ui/src/star.svg",
                 '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
             );
+
             project.write("packages/ui/src/star.ts", 'export const load = () => import("./star.svg?icon=star");');
             await server.ssrLoadModule(join(project.root, "packages/ui/src/star.ts"));
+
             await expect
                 .poll(() => readFileSync(join(root, "node_modules/.gtkx/env.d.ts"), "utf8"))
                 .toContain("?icon=star");
@@ -611,6 +710,7 @@ describe("runtime configuration", () => {
         using project = createProject();
         const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
         project.write("src/index.ts", 'export { default } from "./app.svg?icon=first";');
+
         const server = await createServer({
             configFile: false,
             root: project.root,
@@ -618,10 +718,13 @@ describe("runtime configuration", () => {
             server: { middlewareMode: true, ws: false, watch: { ignored: ["**/native/**"] } },
             appType: "custom",
         });
+
         const save = () => {
             project.write("src/index.ts", 'export { default } from "./app.svg?icon=second";');
+
             return declarations();
         };
+
         try {
             project.write("native/unwatched.ts", 'export { default } from "./app.svg?icon=unwatched";');
             await expect.poll(save, { interval: 500 }).toContain("?icon=second");
@@ -635,6 +738,7 @@ describe("runtime configuration", () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
         project.write("src/index.ts", 'import { t } from "@gtkx/i18n";\nexport const label = () => t("First");');
+
         project.write(
             "src/unwatched/other.ts",
             'import { t } from "@gtkx/i18n";\nexport const other = () => t("Kept");',
@@ -645,11 +749,13 @@ describe("runtime configuration", () => {
                 "src/unwatched/other.ts",
                 'import { t } from "@gtkx/i18n";\nexport const other = () => t("Unread");',
             );
+
             const save = () => {
                 project.write(
                     "src/index.ts",
                     'import { t } from "@gtkx/i18n";\nexport const label = () => t("Second");',
                 );
+
                 return template();
             };
 
@@ -665,30 +771,33 @@ describe("runtime configuration", () => {
         const titles = (first: string) => `export const TITLES = { first: "${first}", last: "Last" } as const;`;
         project.write("po/LINGUAS", "");
         project.write("src/titles.ts", titles("First"));
+
         project.write(
             "src/index.ts",
             `import { t } from "@gtkx/i18n";
 import { TITLES } from "./titles.js";
 export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
         );
+
         project.write("src/removed.ts", 'import { t } from "@gtkx/i18n";\nexport const text = () => t("Removed");');
 
         await withTranslatedServer(project.root, async (template) => {
             expect(template()).toContain('msgid "First"');
+
             const save = () => {
                 project.write("src/titles.ts", titles("Changed"));
+
                 return template();
             };
+
             await expect.poll(save, { interval: 500 }).toContain('msgid "Changed"');
             expect(template()).not.toContain('msgid "First"');
-
             project.write("src/broken.ts", 'import { t } from "@gtkx/i18n";\nexport const text = () => t("Added"');
             rmSync(join(project.root, "src/removed.ts"));
             await setTimeout(500);
             project.write("src/broken.ts", 'import { t } from "@gtkx/i18n";\nexport const text = () => t("Added");');
             await expect.poll(template).toContain('msgid "Added"');
             await expect.poll(template).not.toContain('msgid "Removed"');
-
             const extracted = template();
             await extractWithCodegen(project.root);
             expect(template()).toBe(extracted);
@@ -698,20 +807,25 @@ export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
     it("extracts the messages of a workspace package's new module once Vite loads it", async () => {
         using project = createProject();
         const root = join(project.root, "apps/recipes");
+
         project.write(
             "apps/recipes/package.json",
             JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
         );
+
         project.write(
             "apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false };',
         );
+
         project.write("apps/recipes/po/LINGUAS", "");
         project.write("apps/recipes/src/index.ts", "export {};");
+
         project.write(
             "packages/ui/package.json",
             JSON.stringify({ name: "@studio/ui", type: "module", peerDependencies: { "@gtkx/i18n": "*" } }),
         );
+
         project.write("packages/ui/src/index.ts", "export {};");
         mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
@@ -721,6 +835,7 @@ export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
                 "packages/ui/src/star.ts",
                 'import { t } from "@gtkx/i18n";\nexport const label = () => t("Star");',
             );
+
             await server.transformRequest(join(project.root, "packages/ui/src/star.ts"), { ssr: true });
             expect(template()).toContain('msgid "Star"');
         });
@@ -728,12 +843,14 @@ export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
 
     it("retains imported schema dependencies across process restarts during invalid edits", () => {
         using project = createProject();
+
         project.write(
             "base.gschema.xml",
             `<schemalist><schema id="org.gtkx.base">
                 <key name="value" type="s"><default>'initial'</default></key>
             </schema></schemalist>`,
         );
+
         project.write(
             "alternate.gschema.xml",
             `<schemalist><schema id="org.gtkx.base">
@@ -741,14 +858,17 @@ export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
                 <key name="enabled" type="b"><default>true</default></key>
             </schema></schemalist>`,
         );
+
         project.write(
             "child.gschema.xml",
             '<schemalist><schema id="org.gtkx.child" path="/org/gtkx/child/" extends="org.gtkx.base"/></schemalist>',
         );
+
         project.write("src/index.ts", 'export { default } from "../child.gschema.xml";');
         const original = 'export { default } from "../base.gschema.xml";';
         const replacement = 'export { default } from "../alternate.gschema.xml";';
         project.write("src/base.ts", original);
+
         project.write(
             "start.mjs",
             `import { createServer } from ${JSON.stringify(import.meta.resolve("vite"))};
@@ -771,19 +891,19 @@ export const title = (code: keyof typeof TITLES) => t(TITLES[code]);`,
                 await server.close();
             }`,
         );
+
         const start = () =>
             execFileSync(process.execPath, [join(project.root, "start.mjs"), project.root], {
                 encoding: "utf8",
                 timeout: 30_000,
             }).trim();
-        const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
 
+        const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
         expect(start()).toBe("'initial'");
         const initialDeclarations = declarations();
         project.write("src/base.ts", `${original} export const =`);
         expect(start()).toBe("'initial'");
         expect(declarations()).toBe(initialDeclarations);
-
         project.write("src/base.ts", replacement);
         expect(start()).toBe("'updated'");
         project.write("src/base.ts", `${replacement} export const =`);

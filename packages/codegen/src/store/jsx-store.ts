@@ -22,7 +22,6 @@ const jsxPeerDependencies = (externalPackages: string[]): Record<string, string>
 
 const writeJsxStore = (params: WriteJsxStoreParams): PreparedStore => {
     const { options, namespaces, externalPackages, rawFiles } = params;
-
     const namespaceExports: Record<string, unknown> = {};
     const files: SourceModule[] = [];
 

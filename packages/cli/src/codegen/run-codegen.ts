@@ -1,3 +1,4 @@
+import type { Config, LoadConfigOptions } from "@gtkx/config";
 import { resolveStore } from "@gtkx/codegen";
 import {
     acquireStoreLocks,
@@ -6,7 +7,6 @@ import {
     readGiStoreInputFiles,
     sweepProjectStaging,
 } from "@gtkx/codegen/internal";
-import type { Config, LoadConfigOptions } from "@gtkx/config";
 import {
     configCandidatePaths,
     createConfigReloader,
@@ -23,8 +23,8 @@ import { emitSourceTypes, extractSourceCatalog, scanSourceMessages } from "../i1
 import { clearI18nTypes } from "../i18n/types.js";
 import { removeAgentRules, upsertAgentRules } from "../internal/agent-rules.js";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
-import { createSchemaEnv } from "../settings/schema.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
+import { createSchemaEnv } from "../settings/schema.js";
 import { REFERENCE_PATH, type ReferenceResult, writeReference } from "./reference.js";
 import { checkBindingSettings, type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
 
@@ -61,6 +61,8 @@ type EnsureGeneratedOptions = I18nOptions & {
     configFile?: string | undefined;
     defaultApplicationId?: string | undefined;
 };
+
+const LOCKFILE_NAMES = packageManagers.flatMap(({ lockFile }) => lockFile ?? []);
 
 const removeStores = (paths: string[]): void => {
     for (const path of paths) {
@@ -111,6 +113,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
         lockTimeoutMs: options.lockTimeoutMs,
         onRegenerate: options.onRegenerate,
     });
+
     const { girPath, libraries, store } = result;
     const releaseProject = await acquireStoreLocks([join(cwd, dirname(REFERENCE_PATH))], options.lockTimeoutMs);
 
@@ -201,8 +204,6 @@ const ensureGenerated = async (cwd: string, options: EnsureGeneratedOptions = {}
         options,
     );
 
-const LOCKFILE_NAMES = packageManagers.flatMap(({ lockFile }) => lockFile ?? []);
-
 const findLockfiles = (cwd: string): string[] => {
     const directory = resolve(cwd);
     const found = LOCKFILE_NAMES.map((name) => join(directory, name)).filter(existsSync);
@@ -227,9 +228,11 @@ const resolveConfigWatch = async (
         options,
         initialDependencies,
     );
+
     const resolvePaths = (): string[] => [
         ...new Set([...resolveSelectedPaths(), ...configCandidatePaths(cwd).filter(existsSync)]),
     ];
+
     const resolveInputs = (): string[] => [
         ...readGiStoreInputFiles(resolveStore(cwd).gi.storeDir),
         ...findLockfiles(cwd),

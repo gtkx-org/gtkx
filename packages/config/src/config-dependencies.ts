@@ -13,6 +13,7 @@ type CaptureState = {
     resolver: Jiti;
     configModuleUrl: string | undefined;
 };
+
 type CapturedConfig<T> = { dependencies: string[]; value: T };
 
 const captureStorage: AsyncLocalStorage<CaptureState> = new AsyncLocalStorage();
@@ -155,6 +156,7 @@ const captureConfigDependencies = async <T>(operation: () => Promise<T>): Promis
         resolver: createJiti(import.meta.url, { fsCache: false, moduleCache: false }),
         configModuleUrl: undefined,
     };
+
     const hook = registerResolutionHook();
 
     try {

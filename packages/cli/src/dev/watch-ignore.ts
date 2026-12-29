@@ -20,6 +20,7 @@ const isDirectoryOutside = (projectRoot: string, link: string): boolean => {
 const createWatchIgnore = (root: string, deployOutDir: string | undefined): WatchIgnore => {
     const projectRoot = resolve(root);
     const followed = [sourceDirFor(projectRoot), resolve(projectRoot, PO_DIRNAME)];
+
     const generated = [deployOutDirFor(projectRoot, deployOutDir), resolve(projectRoot, REFERENCE_DIR)].filter(
         (directory) => isPathInside(projectRoot, directory),
     );

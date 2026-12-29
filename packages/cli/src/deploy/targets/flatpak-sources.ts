@@ -3,8 +3,8 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import type { DeploySettings } from "../types.js";
 import { runLongCliTool } from "../../internal/run-cli-tool.js";
 import { createRetainedStagingDir } from "../../internal/staging-dir.js";
-import { gitRemoteUrl, runGit } from "../git.js";
 import { memberWorkspaceRoot } from "../../upgrade/workspace.js";
+import { gitRemoteUrl, runGit } from "../git.js";
 import { optional } from "../nfpm/optional.js";
 import { FLATPAK_NODE_GENERATOR, GENERATOR_PNPM_OPTION } from "../tools.js";
 import { pnpmInstallCommand, type PnpmPin, pnpmStoreVersionFor, resolvePnpmPin } from "./flatpak-pnpm.js";
@@ -190,6 +190,7 @@ const stageCommittedLockfile = (settings: DeploySettings, source: string, staged
 
     if (commit === undefined || !isLocalCommit(root, commit)) {
         copyFileSync(source, staged);
+
         return;
     }
 
@@ -233,11 +234,11 @@ const generateNodeSources = async (
     const lockfile = lockfileFor(settings, manager);
     const output = generatedSourcesPath(settings);
     mkdirSync(dirname(output), { recursive: true });
-
     const staging = createRetainedStagingDir("lockfile");
 
     try {
         const staged = stageLockfile(settings, lockfile, staging.retain());
+
         await runLongCliTool({
             tool: FLATPAK_NODE_GENERATOR.command,
             args: [manager, staged, ...storeVersionArgs(pin), "-o", output],

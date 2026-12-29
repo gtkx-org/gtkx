@@ -1,5 +1,5 @@
-import * as Adw from "@gtkx/gi/adw";
 import type * as Gtk from "@gtkx/gi/gtk";
+import * as Adw from "@gtkx/gi/adw";
 import { waitFor } from "@gtkx/testing";
 import { expect } from "vitest";
 

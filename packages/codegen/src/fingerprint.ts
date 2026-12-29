@@ -5,6 +5,7 @@ import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import type { BindingFlags } from "./gir/library.js";
 import packageManifest from "../package.json" with { type: "json" };
 import {
     hasFreshPropsDependencies,
@@ -13,7 +14,6 @@ import {
 } from "./docs/props-dependencies.js";
 import { EXTERNAL_NAMESPACES } from "./gir/external-namespaces.js";
 import { locateGirFile } from "./gir/libraries.js";
-import type { BindingFlags } from "./gir/library.js";
 import { locateTypelib } from "./gir/typelib.js";
 import { readJsonFile } from "./json.js";
 
@@ -25,14 +25,6 @@ type GiInputs = {
     storeVersion: string | undefined;
     future: BindingFlags;
 };
-
-const giFingerprintSchema = z.object({
-    value: z.string(),
-    girFiles: z.array(z.string()),
-    typelibFiles: z.array(z.string()),
-    libraries: z.array(z.string()),
-    girPath: z.array(z.string()),
-});
 
 type GiFingerprint = z.infer<typeof giFingerprintSchema>;
 
@@ -47,12 +39,6 @@ type DocsFingerprintInput = {
     controlledProps: Record<string, Record<string, ControlledProp>>;
 };
 
-const docsFingerprintSchema = z.object({
-    value: z.string(),
-    gi: giFingerprintSchema,
-    props: propsDependenciesSchema,
-});
-
 type DocsFingerprint = z.infer<typeof docsFingerprintSchema>;
 
 type JsxFingerprintInput = {
@@ -64,15 +50,29 @@ type JsxFingerprintInput = {
     controlledProps: Record<string, Record<string, ControlledProp>>;
 };
 
+type JsxFingerprint = z.infer<typeof jsxFingerprintSchema>;
+type ElementConfigInput = Omit<JsxFingerprintInput, "reactVersion">;
+
+const giFingerprintSchema = z.object({
+    value: z.string(),
+    girFiles: z.array(z.string()),
+    typelibFiles: z.array(z.string()),
+    libraries: z.array(z.string()),
+    girPath: z.array(z.string()),
+});
+
+const docsFingerprintSchema = z.object({
+    value: z.string(),
+    gi: giFingerprintSchema,
+    props: propsDependenciesSchema,
+});
+
 const jsxFingerprintSchema = z.object({
     value: z.string(),
     intrinsicElementCount: z.number(),
 });
 
-type JsxFingerprint = z.infer<typeof jsxFingerprintSchema>;
-
 const installedManifestSchema = z.object({ name: z.string(), version: z.string() });
-
 const FINGERPRINT_FILENAME = ".codegen-fingerprint.json";
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OVERRIDES_ROOT = join(PACKAGE_ROOT, "overrides");
@@ -236,6 +236,7 @@ const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | un
 
 const locateRecordedTypelibs = (recorded: string[], girFiles: string[], future: BindingFlags): string[] | undefined => {
     const typelibPath = recorded.length === 0 ? [] : resolveTypelibPath(future.v3UseGlitter);
+
     const located = recorded.map((file) => {
         const identifier = basename(file, ".typelib");
         const girFile = girFiles.find((gir) => basename(gir, ".gir") === identifier);
@@ -345,8 +346,6 @@ const serializeControlledProps = (map: Record<string, Record<string, ControlledP
             ];
         });
 
-type ElementConfigInput = Omit<JsxFingerprintInput, "reactVersion">;
-
 const serializeElementConfig = (input: ElementConfigInput): unknown[] => [
     serializeModuleExports(input.components),
     input.lazyElements.toSorted(),
@@ -381,6 +380,7 @@ const jsxStoreFreshness = (
     }
 
     const sentinel = parsed.data;
+
     return sentinel.value === hashJsx(input)
         ? { isFresh: true, intrinsicElementCount: sentinel.intrinsicElementCount }
         : { isFresh: false, intrinsicElementCount: 0 };

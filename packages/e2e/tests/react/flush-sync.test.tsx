@@ -10,6 +10,7 @@ describe("flushSync", () => {
     it("commits the update a handler makes before it returns the handler's result", async () => {
         const label = createRef<Gtk.Label>();
         const seen: string[] = [];
+
         const Counter = () => {
             const [count, setCount] = useState(0);
 
@@ -24,6 +25,7 @@ describe("flushSync", () => {
 
                                 return "flushed";
                             });
+
                             seen.push(result, label.current?.getLabel() ?? "");
                         }}
                     />
@@ -33,13 +35,13 @@ describe("flushSync", () => {
 
         await render(<Counter />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Add" }));
-
         expect(seen).toEqual(["flushed", "Count 1"]);
     });
 
     it("gives a GL area's render handler the width its resize handler stored", async () => {
         const spacer = createRef<Gtk.Box>();
         const renders: { allocated: number; stored: number }[] = [];
+
         const Viewport = () => {
             const [width, setWidth] = useState(0);
 
@@ -66,14 +68,17 @@ describe("flushSync", () => {
                 </GtkBox>
             </GtkWindow>,
         );
+
         await waitFor(() => {
             expect(renders.length).toBeGreaterThan(0);
         });
+
         spacer.current?.setSizeRequest(100, -1);
 
         await waitFor(() => {
             expect(renders.at(-1)?.allocated).toBe(300);
         });
+
         expect(renders.every(({ allocated, stored }) => allocated === stored)).toBe(true);
     });
 });

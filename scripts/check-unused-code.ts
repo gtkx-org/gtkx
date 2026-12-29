@@ -14,6 +14,7 @@ for (const name of ["gi", "jsx"]) {
 
 const generated = `${basename(directory.path)}/**/*.{js,ts}`;
 const configPath = join(directory.path, "codescythe.json");
+
 writeFileSync(
     configPath,
     JSON.stringify({
@@ -51,6 +52,7 @@ if (forwardedArgs.length === 0) {
     process.exitCode = analysis.counters.files || analysis.counters.exports || analysis.counters.unresolved ? 1 : 0;
 } else {
     const cli = fileURLToPath(import.meta.resolve("codescythe/bin/codescythe.js"));
+
     const result = spawnSync(process.execPath, [cli, "--directory", root, "--config", configPath, ...forwardedArgs], {
         cwd: root,
         stdio: "inherit",

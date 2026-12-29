@@ -1,7 +1,7 @@
+import { createMcpServer } from "@gtkx/mcp/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import { createMcpServer } from "@gtkx/mcp/server";
 import { runCommand } from "citty";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -20,13 +20,16 @@ const installedTool = (tool: string): string =>
 const invoke = async (args: string[], selected = createCommand()) => {
     let output = "";
     let errors = "";
+
     await stderr.inspectAsync(async (chunks) => {
         await stdout.inspectAsync(async (messages) => {
             await runCommand(selected, { rawArgs: args });
             output = messages.join("");
         });
+
         errors = chunks.join("");
     });
+
     return output + errors;
 };
 
@@ -34,6 +37,7 @@ const projectCommand = async (root: string): Promise<typeof createCommand> => {
     const manifest = createRequire(join(root, "package.json")).resolve("@gtkx/cli/package.json");
     const command = join(dirname(manifest), "dist/command.js");
     const cli = (await import(pathToFileURL(command).href)) as typeof import("../dist/command.js");
+
     return cli.createCommand;
 };
 
@@ -47,19 +51,24 @@ const withSession = async (
 ) => {
     const controller = new AbortController();
     const createProjectCommand = await projectCommand(root);
+
     const running = invoke(
         [name, "--cwd", root, "--headless", "--size", "640x480", ...args],
         createProjectCommand({ signal: controller.signal, applicationArgs }),
     );
+
     onTestFinished(async () => {
         controller.abort();
+
         await running.catch((error: unknown) => {
             if (error !== controller.signal.reason) {
                 throw error;
             }
         });
     });
+
     let output: string;
+
     try {
         await Promise.race([
             expect.poll(() => statSync(readyPath, { throwIfNoEntry: false })?.size ?? 0).toBeGreaterThan(0),
@@ -67,6 +76,7 @@ const withSession = async (
                 throw new Error("Session ended before loading the application");
             }),
         ]);
+
         await verify();
     } finally {
         controller.abort();
@@ -78,13 +88,17 @@ const withSession = async (
 
 const stopWhenTestEnds = (session: ChildProcess, interrupt = () => session.kill("SIGTERM")): (() => Promise<void>) => {
     const exited = once(session, "exit");
+
     const stop = async () => {
         if (session.exitCode === null && session.signalCode === null) {
             interrupt();
         }
+
         await exited;
     };
+
     onTestFinished(stop);
+
     return stop;
 };
 
@@ -94,6 +108,7 @@ const startDevSession = (
 ) => {
     const args = [join(root, "node_modules/@gtkx/cli/bin/gtkx.js"), name, "--headless", "--size", "640x480"];
     const command = [process.execPath, ...args].map((part) => JSON.stringify(part)).join(" ");
+
     const session = spawn(
         hasTerminal ? "script" : process.execPath,
         hasTerminal ? ["--quiet", "--flush", "--return", "--command", command, "/dev/null"] : args,
@@ -107,10 +122,12 @@ const startDevSession = (
             },
         },
     );
+
     let output = "";
     session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
     session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
     const stop = hasTerminal ? stopWhenTestEnds(session, () => session.stdin.write("\x03")) : stopWhenTestEnds(session);
+
     return { output: () => output, stop };
 };
 
@@ -120,6 +137,7 @@ const withMcpClient = async (root: string, run: (client: Client) => Promise<void
     const [clientTransport, transport] = InMemoryTransport.createLinkedPair();
     const server = createMcpServer({ transport, socketPath, version: "1.0.0", cwd: root });
     const client = new Client({ name: "cli-test", version: "1.0.0" });
+
     try {
         await server.start();
         await client.connect(clientTransport);
@@ -133,12 +151,14 @@ const withMcpClient = async (root: string, run: (client: Client) => Promise<void
 const callTool = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
     const result = CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
     const text = result.content.map((content) => (content.type === "text" ? content.text : "")).join("\n");
+
     return { isError: result.isError === true, text };
 };
 
 const writeWidgetApp = (project: ReturnType<typeof createProject>, readyPath: string, content: string) => {
     linkWorkspaceBindings(project.root);
     project.write("src/content.tsx", content);
+
     project.write(
         "src/index.tsx",
         `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -160,6 +180,7 @@ const writeWidgetApp = (project: ReturnType<typeof createProject>, readyPath: st
 
 const queryWidgets = async (client: Client, query: Record<string, unknown>) => {
     const { text } = await callTool(client, "gtkx_query_widgets", query);
+
     return (JSON.parse(text) as { widgets: { id: string; type: string; name: string | null }[] }).widgets;
 };
 

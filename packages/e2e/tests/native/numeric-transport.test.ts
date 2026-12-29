@@ -2,6 +2,7 @@ import { t } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 
 const glib = "libglib-2.0.so.0";
+
 const tableHandle = t.struct("borrowed", {
     sharedLibrary: glib,
     copyFnName: "g_hash_table_ref",
@@ -14,12 +15,14 @@ const copyTable = (key: Parameters<typeof t.hashTable>[0], value: Parameters<typ
 test("Number64 hash keys and values retain direct pointer-word storage", () => {
     const signed = copyTable(t.int64, t.int64);
     const unsigned = copyTable(t.uint64, t.uint64);
+
     const values = [
         [-(2 ** 53), 2 ** 53],
         [-1, -17],
         [0, 0],
         [2 ** 53, -(2 ** 53)],
     ];
+
     expect(new Map(signed(values) as [number, number][])).toEqual(new Map(values as [number, number][]));
     expect(new Map(unsigned([[2 ** 53, 2 ** 53]]) as [number, number][])).toEqual(new Map([[2 ** 53, 2 ** 53]]));
     const lookup = t.bind(glib, "g_hash_table_lookup", [t.hashTable(t.int64, t.int64), t.int64], t.int64);
@@ -33,11 +36,13 @@ test.each(["glist", "gslist"] as const)("Number64 %s entries preserve signed neg
         [t.array(t.int64, kind)],
         t.array(t.int64, kind, "full"),
     );
+
     expect(copy([-(2 ** 53), -17, 0, 2 ** 53])).toEqual([-(2 ** 53), -17, 0, 2 ** 53]);
 });
 
 test("hash keys that normalize to the same pointer replace earlier values", () => {
     const roundTrip = copyTable(t.unichar, t.int64);
+
     expect(
         roundTrip([
             ["A", 1],
@@ -50,6 +55,7 @@ test("hash keys that normalize to the same pointer replace earlier values", () =
             ["B", 3],
         ]),
     );
+
     expect(
         roundTrip([
             ["A", 1],
@@ -65,6 +71,7 @@ test("bigint callback lengths are exact and reject oversized extents before read
         [t.list(t.buffer), t.callback([t.sizedArray(t.int32, 1), t.biguint64], t.void, { scope: "call" }), t.biguint64],
         t.void,
     );
+
     const values = new Int32Array([-7, 0, 42]);
     const seen: unknown[] = [];
     visit([values], (array: unknown, length: unknown) => seen.push([array, length]), 3n);
@@ -85,6 +92,7 @@ test("ref-bigint callback lengths preserve exact native words", () => {
         ],
         t.void,
     );
+
     const values = new Int32Array([12, -34]);
     const length = new BigUint64Array([2n]);
     const seen: unknown[] = [];
@@ -104,6 +112,7 @@ test("Number64 return overflow releases copied arrays and list containers", () =
         [t.fixedArray(t.biguint64, 1), t.biguint64],
         t.fixedArray(t.uint64, 1, "full"),
     );
+
     const copyList = t.bind(glib, "g_list_copy", [t.list(t.biguint64)], t.list(t.uint64, "full"));
     const source = [2n ** 53n + 1n];
     expect(() => copyArray(source, 8n)).toThrow(RangeError);
@@ -136,6 +145,7 @@ test("matching typed-array subviews retain caller-visible writes", () => {
         ],
         t.void,
     );
+
     const values = new BigInt64Array([99n, 7n, -2n, 4n, 88n]);
     sort(values.subarray(1, 4), 3n, 8n, (left: number, right: number) => left - right);
     expect([...values]).toEqual([99n, -2n, 4n, 7n, 88n]);
@@ -144,12 +154,14 @@ test("matching typed-array subviews retain caller-visible writes", () => {
 
 test("a late nested conversion failure rolls back earlier collection storage", () => {
     const size = t.bind(glib, "g_hash_table_size", [t.hashTable(t.string(), t.float64)], t.uint32);
+
     expect(() =>
         size([
             ["first", 1],
             ["last", "invalid"],
         ]),
     ).toThrow();
+
     expect(
         size([
             ["first", 1],

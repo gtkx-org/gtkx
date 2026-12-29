@@ -1,10 +1,10 @@
-import type { ReactElement } from "react";
 import type { Object as GObject } from "@gtkx/gi/gobject";
-import * as Gtk from "@gtkx/gi/gtk";
 import type { GtkViewportProps } from "@gtkx/jsx/gtk";
+import type { NativeInstance } from "@gtkx/runtime";
+import type { ReactElement } from "react";
+import * as Gtk from "@gtkx/gi/gtk";
 import { useBindSetting } from "@gtkx/react";
 import { defineBehavior } from "@gtkx/react/config";
-import type { NativeInstance } from "@gtkx/runtime";
 import { describe, expectTypeOf, it } from "vitest";
 import appSchema from "../../fixtures/com.gtkx.test.useSetting.gschema.xml";
 
@@ -55,6 +55,7 @@ describe("types under future.v3ExactPropTypes", () => {
             },
             constructOnly: ["badge"],
         });
+
         defineBehavior<Gtk.Frame, BadgeProps>({
             // @ts-expect-error the hook receives the object built from the element
             create: (_props: BadgeProps) => new Gtk.Frame(),

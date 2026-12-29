@@ -4,31 +4,11 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import base from "../../../gtkx.config.base.js";
 
+type ProjectBase = { extends?: string; compilerOptions: Record<string, unknown> };
+
 const modes = ["declarations", "sources"] as const;
 const mode = modes.find((candidate) => candidate === process.argv[2]);
-
-if (mode === undefined) {
-    throw new Error(`Pass the generated files to typecheck: ${modes.join(" or ")}.`);
-}
-
-const packageDir = join(import.meta.dirname, "..");
-const workspaceRoot = join(packageDir, "..", "..");
-const outputDir = join(workspaceRoot, "build", "bindings-typecheck", mode);
-const modulesDir = join(outputDir, "node_modules");
-const girPath = resolveGirPath(undefined);
-const { store } = await resolveCodegenInputs(packageDir, {});
-
-if (store.react === null) {
-    throw new Error("Cannot resolve @gtkx/react from @gtkx/codegen; the JSX bindings cannot be generated.");
-}
-
-const shouldKeepSources = mode === "sources";
-const gi = { storeDir: join(modulesDir, ".gtkx", "gi"), linkDir: join(modulesDir, "@gtkx", "gi") };
-const jsx = { storeDir: join(modulesDir, ".gtkx", "jsx"), linkDir: join(modulesDir, "@gtkx", "jsx") };
-
 const INCLUDE_PATTERN = /<include name="([^"]+)" version="([^"]+)"\/>/g;
-const installed = discoverGirNamespaces(girPath);
-const installedByNamespace = new Map(installed.map((identifier) => [identifier.split("-", 1)[0], identifier]));
 const bindable: Map<string, boolean> = new Map();
 
 const girIncludes = (identifier: string): string[] => {
@@ -56,19 +36,11 @@ const isBindable = (identifier: string): boolean => {
     const result = girIncludes(identifier).every(
         (include) => (installedByNamespace.get(include.split("-", 1)[0]) ?? include) === include && isBindable(include),
     );
+
     bindable.set(identifier, result);
 
     return result;
 };
-
-await runCodegen({
-    libraries: installed.filter(isBindable),
-    girPath,
-    gi: { ...gi, version: store.runtimeVersion, dependencies: store.giDependencies, shouldKeepSources },
-    jsx: { ...jsx, version: store.react.version, dependencies: store.jsxDependencies, shouldKeepSources },
-    future: base.future,
-    isForced: true,
-});
 
 const storeFiles = (storeDir: string, pattern: string): string =>
     `./${relative(outputDir, realpathSync(storeDir))}/${pattern}`;
@@ -76,8 +48,6 @@ const storeFiles = (storeDir: string, pattern: string): string =>
 const giPaths = (extension: string): Record<string, string[]> => ({
     "@gtkx/gi/*": [storeFiles(gi.storeDir, `*/index${extension}`)],
 });
-
-type ProjectBase = { extends?: string; compilerOptions: Record<string, unknown> };
 
 const writeProject = (base: ProjectBase, include: string[]): void => {
     const tsconfig = {
@@ -88,6 +58,36 @@ const writeProject = (base: ProjectBase, include: string[]): void => {
 
     writeFileSync(join(outputDir, `tsconfig.${mode}.json`), `${JSON.stringify(tsconfig, null, 4)}\n`);
 };
+
+if (mode === undefined) {
+    throw new Error(`Pass the generated files to typecheck: ${modes.join(" or ")}.`);
+}
+
+const packageDir = join(import.meta.dirname, "..");
+const workspaceRoot = join(packageDir, "..", "..");
+const outputDir = join(workspaceRoot, "build", "bindings-typecheck", mode);
+const modulesDir = join(outputDir, "node_modules");
+const girPath = resolveGirPath(undefined);
+const { store } = await resolveCodegenInputs(packageDir, {});
+
+if (store.react === null) {
+    throw new Error("Cannot resolve @gtkx/react from @gtkx/codegen; the JSX bindings cannot be generated.");
+}
+
+const shouldKeepSources = mode === "sources";
+const gi = { storeDir: join(modulesDir, ".gtkx", "gi"), linkDir: join(modulesDir, "@gtkx", "gi") };
+const jsx = { storeDir: join(modulesDir, ".gtkx", "jsx"), linkDir: join(modulesDir, "@gtkx", "jsx") };
+const installed = discoverGirNamespaces(girPath);
+const installedByNamespace = new Map(installed.map((identifier) => [identifier.split("-", 1)[0], identifier]));
+
+await runCodegen({
+    libraries: installed.filter(isBindable),
+    girPath,
+    gi: { ...gi, version: store.runtimeVersion, dependencies: store.giDependencies, shouldKeepSources },
+    jsx: { ...jsx, version: store.react.version, dependencies: store.jsxDependencies, shouldKeepSources },
+    future: base.future,
+    isForced: true,
+});
 
 if (mode === "declarations") {
     writeProject(

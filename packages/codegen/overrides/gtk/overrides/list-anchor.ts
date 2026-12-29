@@ -33,12 +33,15 @@ const anchorOnceSized = (view: ScrollableView): void => {
         adjustment?.off("notify::page-size", onPageSize);
         sized.off("notify::vadjustment", follow);
         unanchored.add(sized);
+
         const onLayout = (): void => {
             clock.off("layout", onLayout);
             anchorFirstRow(sized);
         };
+
         clock.on("layout", onLayout).requestPhase(FrameClockPhase.LAYOUT);
     };
+
     const follow = (): void => {
         adjustment?.off("notify::page-size", onPageSize);
         adjustment = receiver.deref()?.getVadjustment() ?? null;

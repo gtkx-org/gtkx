@@ -8,6 +8,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
 type Source = "items" | "sections";
+
 const CHOICES = [
     { id: "first", value: "First" },
     { id: "second", value: "Second" },
@@ -18,12 +19,14 @@ function ChoiceForm({ source, hasChoices }: { source: Source; hasChoices: boolea
     const [submitted, setSubmitted] = useState("");
     const items = hasChoices ? CHOICES : [];
     const props = { name: "choice", control: form.control, title: "Choice" } as const;
+
     const row =
         source === "items" ? (
             <ComboRow {...props} items={items} />
         ) : (
             <ComboRow {...props} sections={[{ id: "group", value: "Choices", data: items }]} />
         );
+
     const submit = form.handleSubmit(({ choice }) => {
         setSubmitted(choice);
     });
@@ -69,9 +72,11 @@ describe.each<Source>(["items", "sections"])("form choice IDs with %s", (source)
         await rerender(<ChoiceForm source={source} hasChoices />);
         expectChoice("second", "Second", false);
         await userEvent.selectOptions(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX), 0);
+
         await waitFor(() => {
             expectChoice("first", "First", true);
         });
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Submit choice" }));
         expect(screen.getByName("choice-submitted")).toHaveTextContent("first");
     });

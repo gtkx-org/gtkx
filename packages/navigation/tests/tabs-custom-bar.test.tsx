@@ -17,7 +17,6 @@ import { describe, expect, it } from "vitest";
 import { expectSelectedTab, expectUnselectedTab, findTab, getAncestor, TabsApp } from "./helpers/tab-fixtures.js";
 
 type ViewTabsProps = TabBarProps & { onMove?: (name: string, before: string) => void };
-
 type ViewsAppProps = { navigator?: Omit<TabNavigatorProps, "children" | "tabBar"> };
 
 const Views = createTabNavigator();
@@ -96,7 +95,6 @@ describe("tabs - custom tab bar", () => {
         const tab = await findTab("Overdue view");
         expect(getAncestor(tab, Adw.HeaderBar)).toHaveObjectProperty("showEndTitleButtons", true);
         expect(tabNames()).toEqual(["Table view", "Board view", "Overdue view"]);
-
         await userEvent.click(tab);
         expect(await screen.findByText("Overdue content")).toBeVisible();
         expectSelectedTab("Overdue view");
@@ -108,7 +106,6 @@ describe("tabs - custom tab bar", () => {
         const tab = await findTab("Overdue view");
         expect(tab.getAncestor(Adw.HeaderBar)).toBeNull();
         expect(tabNames()).toEqual(["Table view", "Board view", "Overdue view"]);
-
         await userEvent.click(tab);
         expect(await screen.findByText("Overdue content")).toBeVisible();
     });
@@ -124,6 +121,7 @@ describe("tabs - custom tab bar", () => {
 
     it("lets a screen prevent the press of its tab", async () => {
         const targets: (string | undefined)[] = [];
+
         await render(
             <TabsApp
                 navigator={{ tabBar: (props) => <ViewTabs {...props} /> }}
@@ -137,6 +135,7 @@ describe("tabs - custom tab bar", () => {
                 }}
             />,
         );
+
         await userEvent.click(await findTab("Second"));
         expect(targets).toEqual([expect.stringMatching(/^Second-/)]);
         expectSelectedTab("First");
@@ -147,6 +146,7 @@ describe("tabs - custom tab bar", () => {
         const header = ({ viewSwitcher }: TabHeaderProps): ReactNode => (
             <GtkBox name="custom-header">{viewSwitcher}</GtkBox>
         );
+
         await render(<ViewsApp navigator={{ screenOptions: { header } }} />);
         const bar = getAncestor(await findTab("Table view"), Gtk.Box);
         expect(bar.getParent()).toHaveObjectProperty("name", "custom-header");

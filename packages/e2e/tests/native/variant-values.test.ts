@@ -29,7 +29,6 @@ const VALUES: [typeString: string, value: unknown, text: string][] = [
 
 test.each(VALUES)("a variant of type %s packs a value and unpacks the same one", (typeString, value, text) => {
     const variant = new GLib.Variant(typeString, value);
-
     expect(variant.print(false)).toBe(text);
     expect(variant.deepUnpack()).toEqual(value);
     expect(variant.recursiveUnpack()).toEqual(value);
@@ -60,7 +59,6 @@ test("variants packed into and unpacked from a container keep their values, and 
         const packed = [new GLib.Variant("s", "text"), new GLib.Variant("(as)", [["nested"]])] as const;
         const variant = new GLib.Variant("(va{sv})", [packed[0], { key: packed[1] }]);
         const [first, { key }] = variant.deepUnpack();
-
         expect([first.unpack(), key?.deepUnpack()]).toEqual(["text", [["nested"]]]);
         expect(variant.recursiveUnpack()).toEqual(["text", { key: [["nested"]] }]);
         expect(variant.unpack().map((child) => child.getTypeString())).toEqual(["v", "a{sv}"]);

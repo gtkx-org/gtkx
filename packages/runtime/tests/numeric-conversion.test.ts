@@ -26,6 +26,7 @@ describe.each(codecs)("$name bigint fields", ({ descriptor, maximum }) => {
         expect(() => {
             field.write(storage, value);
         }).toThrow();
+
         expect(() => {
             write(storage, descriptor, 0, value);
         }).toThrow();
@@ -35,7 +36,6 @@ describe.each(codecs)("$name bigint fields", ({ descriptor, maximum }) => {
 test("signed fields preserve negative number boundaries", () => {
     const storage = alloc(8);
     const field = t.field(t.bigint64, 0);
-
     field.write(storage, -(2 ** 53));
     expect(field.read(storage)).toBe(-(2n ** 53n));
     field.write(storage, -(2n ** 63n));
@@ -55,7 +55,6 @@ test.each([t.int64, t.uint64])("Number64 $kind fields reject lossy reads without
     const storage = alloc(8);
     const number = t.field(descriptor, 0);
     const exact = t.field(descriptor.kind === "int64" ? t.bigint64 : t.biguint64, 0);
-
     number.write(storage, 2 ** 53);
     expect(number.read(storage)).toBe(2 ** 53);
     expect(() => number.write(storage, 2 ** 53 + 2)).toThrow(RangeError);
@@ -75,6 +74,7 @@ test("float32 fields preserve non-finite values and reject finite overflow befor
         field.write(storage, value);
         expect(field.read(storage)).toBe(value);
     }
+
     expect(() => field.write(storage, 2 ** 128)).toThrow(RangeError);
     expect(field.read(storage)).toBe(0.25);
 });
@@ -90,6 +90,7 @@ test("hash tables accept iterable pairs", () => {
             ]),
         ),
     ).toBe(2);
+
     expect(
         size(
             new Set([

@@ -63,6 +63,7 @@ const warnMissingSchemaTypesOption = (root: string): void => {
     }
 
     warnedConfigs.add(path);
+
     warn(
         `GSettings schema imports are typed by declarations beside each schema, which TypeScript only reads with ` +
             `"${OPTION}": true in ${path}. Add it to compilerOptions; see ${UPGRADE_GUIDE_URL}`,

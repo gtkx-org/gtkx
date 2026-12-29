@@ -346,7 +346,6 @@ const collectUniforms = (program: number) => ({
 const createGearBuffers = () => {
     return GEAR_DEFINITIONS.map((definition): GearMesh => {
         const geometry = createGear(definition);
-
         const vbo = gl.genBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
         bufferFloatData(gl.ARRAY_BUFFER, geometry.vertices, gl.STATIC_DRAW);
@@ -372,9 +371,11 @@ function initGL(): GLState {
 function drawGear(params: DrawGearParams) {
     const { uniforms, projection, transform, gear, angle } = params;
     const gearAngle = gear.angleScale * angle + gear.angleOffset;
+
     const modelView = rotationMatrix(gearAngle, 0, 0, 1)
         .multiply(translationMatrix(gear.x, gear.y, 0))
         .multiply(transform);
+
     const mvp = modelView.multiply(projection);
     gl.uniformMatrix4fv(uniforms.mvp, 1, false, mvp.toFloat());
     const [, inverseModelView] = modelView.inverse();

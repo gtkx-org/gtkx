@@ -48,6 +48,13 @@ type FilebrowserContextValue = {
     navigateUp: () => void;
 };
 
+type DirectoryContents = {
+    directory: Gio.File | null;
+    files: FileItem[];
+    isLoading: boolean;
+    error: GLib.Error | null;
+};
+
 const VIEW_MODES: ViewModeItem[] = [
     { id: "list", icon: "view-list-symbolic", label: "List" },
     { id: "grid", icon: "view-grid-symbolic", label: "Grid" },
@@ -104,13 +111,6 @@ function compareFileItems(a: FileItem, b: FileItem): number {
     return a.displayName.localeCompare(b.displayName);
 }
 
-type DirectoryContents = {
-    directory: Gio.File | null;
-    files: FileItem[];
-    isLoading: boolean;
-    error: GLib.Error | null;
-};
-
 function useDirectoryFiles(directory: Gio.File) {
     const [contents, setContents] = useState<DirectoryContents>({
         directory: null,
@@ -118,6 +118,7 @@ function useDirectoryFiles(directory: Gio.File) {
         isLoading: true,
         error: null,
     });
+
     const refresh = useCallback((list: Gtk.DirectoryList | null) => {
         const current = list?.getFile();
 
@@ -126,6 +127,7 @@ function useDirectoryFiles(directory: Gio.File) {
         }
 
         const isLoading = list.isLoading();
+
         setContents({
             directory: current,
             files: isLoading ? [] : collectDirectoryItems(list, current).toSorted(compareFileItems),
@@ -133,6 +135,7 @@ function useDirectoryFiles(directory: Gio.File) {
             error: list.getError(),
         });
     }, []);
+
     const portal = createPortal(
         <GtkDirectoryList
             key={directory.getUri()}

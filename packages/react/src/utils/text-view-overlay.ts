@@ -7,21 +7,7 @@ import { getSharedClass } from "@gtkx/runtime/internal";
 import type { TextViewOverlayPosition } from "../prop-types.js";
 
 const OVERLAY_CHILD_TYPE = "GtkxTextViewOverlayChild";
-
-class OverlayChild extends Gtk.LayoutChild {
-    position: ((view: Gtk.TextView) => TextViewOverlayPosition) | null = null;
-    x = 0;
-    y = 0;
-
-    move(view: Gtk.TextView): boolean {
-        const { x, y } = this.position?.(view) ?? { x: 0, y: 0 };
-        const hasMoved = !Object.is(x, this.x) || !Object.is(y, this.y);
-        this.x = x;
-        this.y = y;
-
-        return hasMoved;
-    }
-}
+const layers: WeakMap<Gtk.TextView, Gtk.Box> = new WeakMap();
 
 const overlayChildren = (layer: Gtk.Widget): { widget: Gtk.Widget; placement: OverlayChild }[] => {
     const manager = layer.getLayoutManager();
@@ -37,35 +23,6 @@ const overlayChildren = (layer: Gtk.Widget): { widget: Gtk.Widget; placement: Ov
 
     return children;
 };
-
-class OverlayLayout extends Gtk.LayoutManager {
-    protected override vfuncCreateLayoutChild(_layer: Gtk.Widget, childWidget: Gtk.Widget): Gtk.LayoutChild {
-        return new OverlayChildClass({ layoutManager: this, childWidget });
-    }
-
-    protected override vfuncMeasure(layer: Gtk.Widget, orientation: Gtk.Orientation): [number, number, number, number] {
-        const sizes = overlayChildren(layer).map(({ widget }) => widget.measure(orientation, -1)[0]);
-        const size = Math.max(0, ...sizes);
-
-        return [size, size, -1, -1];
-    }
-
-    protected override vfuncAllocate(layer: Gtk.Widget): void {
-        for (const { widget, placement } of overlayChildren(layer)) {
-            const [{ width, height }] = widget.getPreferredSize();
-            const origin = new Graphene.Point({ x: placement.x, y: placement.y });
-            widget.allocate(width, height, -1, new Gsk.Transform().translate(origin));
-        }
-    }
-}
-
-const OverlayChildClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-child"), OverlayChild, () =>
-    registerClass(OverlayChild, { typeName: OVERLAY_CHILD_TYPE }),
-);
-const OverlayLayoutClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-layout"), OverlayLayout, () =>
-    registerClass(OverlayLayout, { typeName: "GtkxTextViewOverlayLayout" }),
-);
-const layers: WeakMap<Gtk.TextView, Gtk.Box> = new WeakMap();
 
 const createLayer = (view: Gtk.TextView): Gtk.Box => {
     const layer = new Gtk.Box({ layoutManager: new OverlayLayoutClass() });
@@ -93,15 +50,61 @@ const createLayer = (view: Gtk.TextView): Gtk.Box => {
         clock = layer.getFrameClock();
         clock?.on("before-paint", moveChildren).on("layout", moveChildren, true);
     });
+
     layer.on("unmap", () => {
         clock?.off("before-paint", moveChildren).off("layout", moveChildren);
         clock = null;
     });
+
     view.addOverlay(layer, 0, 0);
 
     return layer;
 };
 
 const overlayLayer = (view: Gtk.TextView): Gtk.Box => layers.getOrInsertComputed(view, createLayer);
+
+class OverlayChild extends Gtk.LayoutChild {
+    position: ((view: Gtk.TextView) => TextViewOverlayPosition) | null = null;
+    x = 0;
+    y = 0;
+
+    move(view: Gtk.TextView): boolean {
+        const { x, y } = this.position?.(view) ?? { x: 0, y: 0 };
+        const hasMoved = !Object.is(x, this.x) || !Object.is(y, this.y);
+        this.x = x;
+        this.y = y;
+
+        return hasMoved;
+    }
+}
+
+class OverlayLayout extends Gtk.LayoutManager {
+    protected override vfuncCreateLayoutChild(_layer: Gtk.Widget, childWidget: Gtk.Widget): Gtk.LayoutChild {
+        return new OverlayChildClass({ layoutManager: this, childWidget });
+    }
+
+    protected override vfuncMeasure(layer: Gtk.Widget, orientation: Gtk.Orientation): [number, number, number, number] {
+        const sizes = overlayChildren(layer).map(({ widget }) => widget.measure(orientation, -1)[0]);
+        const size = Math.max(0, ...sizes);
+
+        return [size, size, -1, -1];
+    }
+
+    protected override vfuncAllocate(layer: Gtk.Widget): void {
+        for (const { widget, placement } of overlayChildren(layer)) {
+            const [{ width, height }] = widget.getPreferredSize();
+            const origin = new Graphene.Point({ x: placement.x, y: placement.y });
+            widget.allocate(width, height, -1, new Gsk.Transform().translate(origin));
+        }
+    }
+}
+
+const OverlayChildClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-child"), OverlayChild, () =>
+    registerClass(OverlayChild, { typeName: OVERLAY_CHILD_TYPE }),
+);
+
+const OverlayLayoutClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-layout"), OverlayLayout, () =>
+    registerClass(OverlayLayout, { typeName: "GtkxTextViewOverlayLayout" }),
+);
 
 export { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer };

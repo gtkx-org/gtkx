@@ -18,23 +18,6 @@ type Manifest = { name: string; private?: boolean; files?: string[] };
 
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
 
-const readManifest = (directory: string): Manifest =>
-    JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as Manifest;
-
-const link = (target: string, path: string) => {
-    mkdirSync(dirname(path), { recursive: true });
-    symlinkSync(relative(dirname(path), target), path, "dir");
-};
-
-const installedEntries = (modules: string): string[] =>
-    existsSync(modules)
-        ? readdirSync(modules)
-              .filter((entry) => !entry.startsWith("."))
-              .flatMap((entry) =>
-                  entry.startsWith("@") ? readdirSync(join(modules, entry)).map((name) => `${entry}/${name}`) : [entry],
-              )
-        : [];
-
 const PROJECT_PACKAGES = [
     "cairo",
     "cli",
@@ -51,15 +34,34 @@ const PROJECT_PACKAGES = [
     "utils",
     "vitest",
 ];
+
 const APP_PACKAGES = ["cairo", "cli", "config", "css", "mcp", "react", "runtime", "testing"];
 const LINKED_PACKAGES: Set<string> = new Set(["@gtkx/native"]);
 const GENERATED_PACKAGES: Set<string> = new Set(["@gtkx/gi", "@gtkx/jsx"]);
+
 const PUBLISHED_PACKAGES: Map<string, string> = new Map(
     readdirSync(join(workspace, "packages"))
         .map((entry) => join(workspace, "packages", entry))
         .filter((source) => existsSync(join(source, "package.json")) && readManifest(source).private !== true)
         .map((source) => [readManifest(source).name, source]),
 );
+
+const readManifest = (directory: string): Manifest =>
+    JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as Manifest;
+
+const link = (target: string, path: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    symlinkSync(relative(dirname(path), target), path, "dir");
+};
+
+const installedEntries = (modules: string): string[] =>
+    existsSync(modules)
+        ? readdirSync(modules)
+              .filter((entry) => !entry.startsWith("."))
+              .flatMap((entry) =>
+                  entry.startsWith("@") ? readdirSync(join(modules, entry)).map((name) => `${entry}/${name}`) : [entry],
+              )
+        : [];
 
 const virtualPath = (root: string, name: string) =>
     join(root, "node_modules/.pnpm", `${name.replace("/", "+")}@0.0.0`, "node_modules", name);
@@ -100,38 +102,48 @@ const installPackages = (root: string) => {
 const createProject = (config: Record<string, unknown> = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-test-"));
     const root = directory.path;
+
     const settings: Record<string, unknown> = {
         applicationId: "org.gtkx.example",
         codegen: false,
         agents: { reference: false, rules: false },
         ...config,
     };
+
     const write = (path: string, content: string | Buffer) => {
         const target = join(root, path);
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, content);
     };
+
     mkdirSync(join(root, "node_modules/@gtkx"), { recursive: true });
+
     if (settings.codegen === false) {
         for (const name of PROJECT_PACKAGES) {
             symlinkSync(join(workspace, "packages", name), join(root, "node_modules/@gtkx", name), "dir");
         }
     } else {
         installPackages(root);
+
         for (const name of PROJECT_PACKAGES) {
             link(virtualPath(root, `@gtkx/${name}`), join(root, "node_modules/@gtkx", name));
         }
     }
+
     const glitter = settings.glitter === true ? ["@gtkx/glitter"] : [];
+
     for (const name of ["@types", "react", "csstype", "tsx", "vitest", ...glitter]) {
         symlinkSync(join(workspace, "node_modules", name), join(root, "node_modules", name), "dir");
     }
+
     write(
         "package.json",
         JSON.stringify({ name: "cli-example", version: "1.0.0", type: "module", license: "MIT", dependencies: {} }),
     );
+
     write("gtkx.config.ts", `export default ${JSON.stringify(settings)};`);
     write("src/index.ts", 'export const greeting = "hello from build";');
+
     return { root, write, [Symbol.dispose]: () => directory[Symbol.dispose]() };
 };
 
@@ -144,11 +156,13 @@ const linkWorkspaceBindings = (root: string) => {
 const createPnpmWorkspace = (apps: Record<string, Record<string, unknown>>) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-pnpm-"));
     const root = directory.path;
+
     const write = (path: string, content: string) => {
         const target = join(root, path);
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, content);
     };
+
     installPackages(root);
 
     const linkApp = (app: string) => {
@@ -166,10 +180,12 @@ const createPnpmWorkspace = (apps: Record<string, Record<string, unknown>>) => {
 
     for (const [app, config] of Object.entries(apps)) {
         write(`apps/${app}/package.json`, JSON.stringify({ name: app, version: "1.0.0", type: "module" }));
+
         write(
             `apps/${app}/gtkx.config.ts`,
             `export default ${JSON.stringify({ agents: { reference: false, rules: false }, ...config })};`,
         );
+
         linkApp(`apps/${app}`);
     }
 
@@ -185,6 +201,7 @@ const createPnpmWorkspace = (apps: Record<string, Record<string, unknown>>) => {
 
 const writeBehaviorsApp = (project: ReturnType<typeof createProject>, report: string) => {
     linkWorkspaceBindings(project.root);
+
     project.write(
         "src/plot.tsx",
         `import * as Gtk from "@gtkx/gi/gtk";
@@ -206,7 +223,9 @@ const writeBehaviorsApp = (project: ReturnType<typeof createProject>, report: st
         });
         export const plotElements = defineElements({ ExamplePlot: { behaviors: [labels] } });`,
     );
+
     project.write("src/elements.ts", 'export { plotElements as default } from "./plot.tsx";');
+
     project.write(
         "src/index.tsx",
         `import { PlotElement } from "./plot.tsx";

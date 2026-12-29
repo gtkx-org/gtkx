@@ -146,44 +146,10 @@ type ContextState = {
 };
 
 type AttributeClass = "float" | "integer" | "long";
-
 type Requirement = { gl: number; gles?: number };
-
 type Commit = () => void;
-
 type Register = () => (names: ArrayLike<number>) => void;
-
 type ViewMemory = { buffer: ArrayBufferLike; byteOffset: number; byteLength: number };
-
-const { isSharedArrayBuffer, isTypedArray } = types;
-const { apply } = Reflect;
-
-const getterFor = <T>(prototype: object | null, key: string): (() => T) => {
-    const descriptor: { get?: () => T } | undefined = Object.getOwnPropertyDescriptor(prototype, key);
-
-    if (descriptor?.get === undefined) {
-        throw new TypeError(`The JavaScript engine has no ${key} getter`);
-    }
-
-    return descriptor.get;
-};
-
-const typedArrayPrototype = Reflect.getPrototypeOf(Uint8Array.prototype);
-const typedArrayLength = getterFor<number>(typedArrayPrototype, "length");
-const typedArrayBuffer = getterFor<ArrayBufferLike>(typedArrayPrototype, "buffer");
-const typedArrayByteOffset = getterFor<number>(typedArrayPrototype, "byteOffset");
-const typedArrayByteLength = getterFor<number>(typedArrayPrototype, "byteLength");
-const dataViewBuffer = getterFor<ArrayBufferLike>(DataView.prototype, "buffer");
-const dataViewByteOffset = getterFor<number>(DataView.prototype, "byteOffset");
-const dataViewByteLength = getterFor<number>(DataView.prototype, "byteLength");
-
-const GTK = "libgtk-4.so.1";
-const GOBJECT = "libgobject-2.0.so.0";
-const GLIB = "libglib-2.0.so.0";
-const ARRAYS_COMMAND_BYTES = 16;
-const ELEMENTS_COMMAND_BYTES = 20;
-const MAX_INDEX_RANGES = 256;
-
 type NativeCall = ReturnType<typeof t.bind>;
 
 type ObjectCalls = {
@@ -194,47 +160,15 @@ type ObjectCalls = {
     quark: number;
 };
 
-const glGetIntegerv = /* @__PURE__ */ t.fn(LIB, "glGetIntegerv", () => ({
-    args: [{ type: t.uint32 }, { type: t.buffer }],
-    returns: t.void,
-}));
-const glGetString = /* @__PURE__ */ t.fn(LIB, "glGetString", () => ({
-    args: [{ type: t.uint32 }],
-    returns: t.string("borrowed"),
-}));
-const glIsEnabled = /* @__PURE__ */ t.fn(LIB, "glIsEnabled", () => ({ args: [{ type: t.uint32 }], returns: t.uint8 }));
-const glGetBufferParameteriv = /* @__PURE__ */ t.fn(LIB, "glGetBufferParameteriv", () => ({
-    args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
-    returns: t.void,
-}));
-const glGetNamedBufferParameteriv = /* @__PURE__ */ t.fn(LIB, "glGetNamedBufferParameteriv", () => ({
-    args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
-    returns: t.void,
-}));
-const glGetBufferSubData = /* @__PURE__ */ t.fn(LIB, "glGetBufferSubData", () => ({
-    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
-    returns: t.void,
-}));
-const glBufferSubData = /* @__PURE__ */ t.fn(LIB, "glBufferSubData", () => ({
-    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
-    returns: t.void,
-}));
-const glNamedBufferSubData = /* @__PURE__ */ t.fn(LIB, "glNamedBufferSubData", () => ({
-    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
-    returns: t.void,
-}));
-const glMemoryBarrier = /* @__PURE__ */ t.fn(LIB, "glMemoryBarrier", () => ({
-    args: [{ type: t.uint32 }],
-    returns: t.void,
-}));
-const glMapBufferRange = /* @__PURE__ */ t.fn(LIB, "glMapBufferRange", () => ({
-    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.uint32 }],
-    returns: t.sizedArray(t.uint8, 2, "borrowed", { isBytes: true }),
-}));
-const glUnmapBuffer = /* @__PURE__ */ t.fn(LIB, "glUnmapBuffer", () => ({
-    args: [{ type: t.uint32 }],
-    returns: t.uint8,
-}));
+const { isSharedArrayBuffer, isTypedArray } = types;
+const { apply } = Reflect;
+const typedArrayPrototype = Reflect.getPrototypeOf(Uint8Array.prototype);
+const GTK = "libgtk-4.so.1";
+const GOBJECT = "libgobject-2.0.so.0";
+const GLIB = "libglib-2.0.so.0";
+const ARRAYS_COMMAND_BYTES = 16;
+const ELEMENTS_COMMAND_BYTES = 20;
+const MAX_INDEX_RANGES = 256;
 
 const TARGET_BINDINGS: Map<number, number> = new Map([
     [ARRAY_BUFFER, ARRAY_BUFFER_BINDING],
@@ -303,14 +237,83 @@ const INTEGER_COMPONENT_BYTES: Map<number, number> = new Map([
 ]);
 
 const FLOAT_COMPONENT_BYTES: Map<number, number> = new Map([...INTEGER_COMPONENT_BYTES, [HALF_FLOAT, 2], [FLOAT, 4]]);
-
 const PACKED_TYPES: Set<number> = new Set([INT_2_10_10_10_REV, UNSIGNED_INT_2_10_10_10_REV]);
-
 const cell = new Int32Array(1);
 let objectCalls: ObjectCalls | undefined;
 const contexts: Map<bigint, ContextState> = new Map();
 const groups: Map<bigint, ShareGroup> = new Map();
 let lastId = 0n;
+const ATTRIB_BINDING: Requirement = { gl: 43, gles: 31 };
+
+const getterFor = <T>(prototype: object | null, key: string): (() => T) => {
+    const descriptor: { get?: () => T } | undefined = Object.getOwnPropertyDescriptor(prototype, key);
+
+    if (descriptor?.get === undefined) {
+        throw new TypeError(`The JavaScript engine has no ${key} getter`);
+    }
+
+    return descriptor.get;
+};
+
+const typedArrayLength = getterFor<number>(typedArrayPrototype, "length");
+const typedArrayBuffer = getterFor<ArrayBufferLike>(typedArrayPrototype, "buffer");
+const typedArrayByteOffset = getterFor<number>(typedArrayPrototype, "byteOffset");
+const typedArrayByteLength = getterFor<number>(typedArrayPrototype, "byteLength");
+const dataViewBuffer = getterFor<ArrayBufferLike>(DataView.prototype, "buffer");
+const dataViewByteOffset = getterFor<number>(DataView.prototype, "byteOffset");
+const dataViewByteLength = getterFor<number>(DataView.prototype, "byteLength");
+
+const glGetIntegerv = /* @__PURE__ */ t.fn(LIB, "glGetIntegerv", () => ({
+    args: [{ type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
+const glGetString = /* @__PURE__ */ t.fn(LIB, "glGetString", () => ({
+    args: [{ type: t.uint32 }],
+    returns: t.string("borrowed"),
+}));
+
+const glIsEnabled = /* @__PURE__ */ t.fn(LIB, "glIsEnabled", () => ({ args: [{ type: t.uint32 }], returns: t.uint8 }));
+
+const glGetBufferParameteriv = /* @__PURE__ */ t.fn(LIB, "glGetBufferParameteriv", () => ({
+    args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
+const glGetNamedBufferParameteriv = /* @__PURE__ */ t.fn(LIB, "glGetNamedBufferParameteriv", () => ({
+    args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
+const glGetBufferSubData = /* @__PURE__ */ t.fn(LIB, "glGetBufferSubData", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
+const glBufferSubData = /* @__PURE__ */ t.fn(LIB, "glBufferSubData", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
+const glNamedBufferSubData = /* @__PURE__ */ t.fn(LIB, "glNamedBufferSubData", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
+const glMemoryBarrier = /* @__PURE__ */ t.fn(LIB, "glMemoryBarrier", () => ({
+    args: [{ type: t.uint32 }],
+    returns: t.void,
+}));
+
+const glMapBufferRange = /* @__PURE__ */ t.fn(LIB, "glMapBufferRange", () => ({
+    args: [{ type: t.uint32 }, { type: t.int64 }, { type: t.int64 }, { type: t.uint32 }],
+    returns: t.sizedArray(t.uint8, 2, "borrowed", { isBytes: true }),
+}));
+
+const glUnmapBuffer = /* @__PURE__ */ t.fn(LIB, "glUnmapBuffer", () => ({
+    args: [{ type: t.uint32 }],
+    returns: t.uint8,
+}));
 
 const refuse = (message: string): never => {
     throw new RangeError(message);
@@ -376,6 +379,7 @@ const objectId = (object: unknown, records: Map<bigint, unknown>): bigint => {
     }
 
     lastId += 1n;
+
     setQdataFull(object, quark, lastId, (id: bigint) => {
         records.delete(id);
     });
@@ -702,6 +706,7 @@ const fetchLimits = (state: ContextState, array: VertexArray): FetchLimits => {
 
         const binding = bindingFor(array, attribute.binding);
         const buffer = requireUsable(binding.buffer, `Enabled vertex attribute ${String(index)}`);
+
         const available = availableElements(
             buffer.size,
             binding.offset + attribute.relativeOffset,
@@ -870,6 +875,7 @@ const checkIndices = (
 
     if (limits.hasVertexArrays) {
         const range = indexRange(element, draw.type, draw.offset, draw.count, bytes);
+
         const fits = (low: number, high: number): boolean =>
             low > high || (low + draw.baseVertex >= 0 && high + draw.baseVertex < limits.vertices);
 
@@ -1015,6 +1021,7 @@ const requireArraysIndirectDraw = (offset: number, drawCount: number, stride: nu
             index * step,
             index * step + 4,
         );
+
         checkArrays(limits, first, count, instanceCount, baseInstance);
     }
 };
@@ -1029,6 +1036,7 @@ const requireIndexedIndirectDraw = (type: number, offset: number, drawCount: num
 
     for (let index = 0; index < drawCount; index++) {
         const base = index * step;
+
         checkIndices(state, array, limits, {
             type,
             offset: (words[base + 2] ?? 0) * bytes,
@@ -1390,6 +1398,7 @@ const readBufferSubData = (target: number, offset: number, size: number, data: A
 
     if (state.api === "gl") {
         glGetBufferSubData(target, offset, size, data);
+
         return;
     }
 
@@ -1536,6 +1545,7 @@ const trackDeleteVertexArrays = (count: number, names: ArrayLike<number>): Commi
 
 const trackBindVertexArray = (name: number): Commit => {
     const state = currentState();
+
     const array =
         state.arrays.get(name) ?? refuse(`Vertex array ${String(name)} was not created through these bindings`);
 
@@ -1666,8 +1676,6 @@ const setFormat = (
         edited(array);
     };
 };
-
-const ATTRIB_BINDING: Requirement = { gl: 43, gles: 31 };
 
 const trackVertexAttribFormat = (
     index: number,
@@ -1810,6 +1818,7 @@ const setVertexBuffers = (
     requireCount(buffers.count, "count");
     requireBindingIndex(state, buffers.first);
     requireBindingIndex(state, buffers.first + Math.max(buffers.count, 1) - 1);
+
     const bound = Array.from({ length: buffers.count }, (_, index) => {
         const buffer = buffers.names === null ? null : liveBuffer(state, buffers.names[index] ?? 0);
 

@@ -1,11 +1,11 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, use, useCallback } from "react";
+import type { Props } from "../reconciler/registry.js";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
 import { useLatestRef } from "../hooks/use-latest-ref.js";
 import { ParentWindowContext } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
-import type { Props } from "../reconciler/registry.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";

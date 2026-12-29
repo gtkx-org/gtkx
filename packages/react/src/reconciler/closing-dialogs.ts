@@ -8,7 +8,6 @@ import { removedWidgets } from "./focus.js";
 import { applyMutation } from "./signals.js";
 
 const closingWidgets: Map<Gtk.Widget, (() => void)[]> = new Map();
-
 const unmountingWidgets: Set<Gtk.Widget> = new Set();
 
 const isClosing = (widget: Gtk.Widget): boolean => closingWidgets.has(widget);
@@ -33,6 +32,7 @@ const closeWidget = (widget: Gtk.Widget, close: () => void): void => {
     if (widget.getMapped() && !isClosing(widget)) {
         closingWidgets.set(widget, []);
         unmountingWidgets.add(widget);
+
         onceSignal(widget, "notify::root", () => {
             finishClosing(widget);
         });

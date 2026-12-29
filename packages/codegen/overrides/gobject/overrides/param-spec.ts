@@ -1,5 +1,3 @@
-import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
-import { getJsObjectType, newParamSpecOverride, wrapHandle } from "@gtkx/runtime/internal";
 import type {
     Camelized,
     Dashed,
@@ -7,6 +5,8 @@ import type {
     ReadableProperties,
     WritableProperties,
 } from "@gtkx/runtime/internal";
+import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
+import { getJsObjectType, newParamSpecOverride, wrapHandle } from "@gtkx/runtime/internal";
 import { type $ParamSpec, type ParamFlags, ParamSpec as GeneratedParamSpec, paramSpecObject } from "../gobject.js";
 
 /** A parameter specification describing a GObject property. */
@@ -32,6 +32,12 @@ type OverridePropertySpec<TName extends string, TSource> = [TSource] extends [An
           : ParamSpec
     : ParamSpec;
 
+/** The native parameter specification class, including GJS-compatible property overrides. */
+const ParamSpec: WrapperClass<typeof $ParamSpec, ParamSpec> & {
+    /** Creates a property specification overriding a property declared by a parent class or interface. */
+    override: typeof overrideProperty;
+} = Object.assign(GeneratedParamSpec, { override: overrideProperty });
+
 /**
  * Creates a `ParamSpec` overriding a property declared by a parent class or interface.
  * This exposes the non-introspectable `g_param_spec_override` operation.
@@ -50,12 +56,6 @@ function overrideProperty<const TName extends string, const TSource extends bigi
 ): OverridePropertySpec<TName, TSource> {
     return wrapHandle(newParamSpecOverride(name, source), ParamSpec) as OverridePropertySpec<TName, TSource>;
 }
-
-/** The native parameter specification class, including GJS-compatible property overrides. */
-const ParamSpec: WrapperClass<typeof $ParamSpec, ParamSpec> & {
-    /** Creates a property specification overriding a property declared by a parent class or interface. */
-    override: typeof overrideProperty;
-} = Object.assign(GeneratedParamSpec, { override: overrideProperty });
 
 /**
  * Creates the specification of a property that holds any JavaScript value, such as the array a chart draws, as

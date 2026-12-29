@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ListItemFactory } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -12,14 +13,17 @@ import {
 import { render } from "@gtkx/testing";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import type { ReactNode } from "react";
 import { expect, it } from "vitest";
-
-setFlagsFromString("--expose-gc");
-const gc = runInNewContext("gc") as () => void;
 
 const COLUMNS = 10;
 const strings = Array.from({ length: 200 }, (_, index) => String(index));
+
+const factory = (
+    <ListItemFactory
+        itemClass={Gtk.StringObject}
+        renderItem={({ item }) => <GtkInscription text={item.getString()} />}
+    />
+);
 
 const measureHeap = async (): Promise<number> => {
     for (let round = 0; round < 6; round++) {
@@ -29,13 +33,6 @@ const measureHeap = async (): Promise<number> => {
 
     return process.memoryUsage().heapUsed;
 };
-
-const factory = (
-    <ListItemFactory
-        itemClass={Gtk.StringObject}
-        renderItem={({ item }) => <GtkInscription text={item.getString()} />}
-    />
-);
 
 const drawTable = (columns: number): ReactNode => (
     <GtkScrolledWindow>
@@ -67,9 +64,12 @@ const measureText = async (draw: (columns: number) => ReactNode): Promise<number
     return added / (COLUMNS * strings.length);
 };
 
+setFlagsFromString("--expose-gc");
+
+const gc = runInNewContext("gc") as () => void;
+
 it("adds little to the memory of what a ListItemFactory cell renders", { timeout: 120_000 }, async () => {
     const child = await measureText(drawBox);
     const cell = await measureText(drawTable);
-
     expect(cell / child).toBeLessThan(2.4);
 });

@@ -6,12 +6,6 @@ import { findCompileCaches, reapCompileCaches } from "../internal/compile-cache.
 const DISPLAY_LABEL = "stale headless runtime directories";
 const COMPILE_CACHE_LABEL = "compile cache directories";
 
-const report = (paths: string[]): void => {
-    for (const path of paths) {
-        info(`cleanup: ${path}`);
-    }
-};
-
 const cleanup = defineCommand({
     meta: {
         name: "cleanup",
@@ -46,5 +40,11 @@ const cleanup = defineCommand({
         info(`cleanup: removed ${String(removedCaches.length)} ${COMPILE_CACHE_LABEL}`);
     },
 });
+
+const report = (paths: string[]): void => {
+    for (const path of paths) {
+        info(`cleanup: ${path}`);
+    }
+};
 
 export { cleanup };

@@ -1,6 +1,6 @@
+import type * as Adw from "@gtkx/gi/adw";
 /// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
-import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwExpanderRow,
@@ -49,7 +49,6 @@ import { future } from "virtual:gtkx-config";
 import { describe, expect, it, type MockInstance, onTestFinished, vi } from "vitest";
 
 const STRINGS = ["Red", "Green", "Blue"];
-const ignoreChange = (): void => undefined;
 const pending = new Promise<never>(() => undefined);
 
 const NAMED_CHILD_CASES: [string, (name: string) => ReactNode][] = [
@@ -120,6 +119,8 @@ const NAMED_CHILD_CASES: [string, (name: string) => ReactNode][] = [
     ],
 ];
 
+const ignoreChange = (): void => undefined;
+
 const TabOverviewApp = ({ isAnswering }: { isAnswering: boolean }): ReactNode => {
     const [isOpen, setIsOpen] = useState(true);
     const [view, setView] = useState<Adw.TabView | null>(null);
@@ -145,6 +146,7 @@ const Suspended = (): ReactNode => use(pending);
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -192,6 +194,7 @@ describe("a controlled prop without a change handler", () => {
 
     it("does not warn with the property's notify handler", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkSpinButton
                 adjustment={<GtkAdjustment upper={10} stepIncrement={1} />}
@@ -199,6 +202,7 @@ describe("a controlled prop without a change handler", () => {
                 onNotifyValue={ignoreChange}
             />,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
@@ -210,6 +214,7 @@ describe("a controlled prop without a change handler", () => {
 
     it("does not warn with a handler for another signal that reports the change", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkNotebook page={0} onSwitchPage={ignoreChange}>
                 <GtkNotebookPage tabLabel="First">
@@ -220,6 +225,7 @@ describe("a controlled prop without a change handler", () => {
                 </GtkNotebookPage>
             </GtkNotebook>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
@@ -237,32 +243,38 @@ describe("a controlled prop without a change handler", () => {
 
     it("does not warn on an expander row without its enable switch", async () => {
         const stderr = observeStderr();
+
         await render(
             <AdwPreferencesGroup>
                 <AdwExpanderRow title="Details" enableExpansion={false} showEnableSwitch={false} />
             </AdwPreferencesGroup>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
     it("does not warn about an element React discards", async () => {
         const stderr = observeStderr();
+
         await render(
             <Suspense fallback={<GtkLabel label="Loading" />}>
                 <GtkCheckButton active />
                 <Suspended />
             </Suspense>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
     it("does not warn inside an insensitive parent", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkBox sensitive={false}>
                 <GtkExpander label="More" expanded />
             </GtkBox>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
@@ -300,39 +312,46 @@ describe("a controlled prop without a change handler", () => {
 describe("a controlled window, popover or menu without a change handler", () => {
     it("does not warn about a window with onCloseRequest", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkWindow title="Main">
                 <GtkWindow title="Statistics" visible onCloseRequest={() => false} />
             </GtkWindow>,
             { container: rootElement },
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
     it("does not warn about a window with hideOnClose and onNotifyVisible", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkWindow title="Main">
                 <GtkWindow title="Statistics" visible hideOnClose onNotifyVisible={ignoreChange} />
             </GtkWindow>,
             { container: rootElement },
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
     it("warns about a window without onCloseRequest, even with onNotifyVisible and onNotify", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkWindow title="Main">
                 <GtkWindow title="Statistics" visible onNotifyVisible={ignoreChange} onNotify={ignoreChange} />
             </GtkWindow>,
             { container: rootElement },
         );
+
         expectWarned(stderr);
     });
 
     it("does not warn about a popover with onClosed", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkEntry>
                 <GtkPopover visible onClosed={ignoreChange}>
@@ -340,11 +359,13 @@ describe("a controlled window, popover or menu without a change handler", () => 
                 </GtkPopover>
             </GtkEntry>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
     it("warns about a popover without onClosed or onNotifyVisible", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkEntry>
                 <GtkPopover visible>
@@ -352,11 +373,13 @@ describe("a controlled window, popover or menu without a change handler", () => 
                 </GtkPopover>
             </GtkEntry>,
         );
+
         expectWarned(stderr);
     });
 
     it("does not warn about a menu button with onNotifyActive", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkMenuButton active={false} onNotifyActive={ignoreChange}>
                 <GtkPopover>
@@ -364,11 +387,13 @@ describe("a controlled window, popover or menu without a change handler", () => 
                 </GtkPopover>
             </GtkMenuButton>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
     it("warns about a menu button without onNotifyActive", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkMenuButton active={false}>
                 <GtkPopover>
@@ -376,22 +401,26 @@ describe("a controlled window, popover or menu without a change handler", () => 
                 </GtkPopover>
             </GtkMenuButton>,
         );
+
         expectWarned(stderr);
     });
 
     it("warns about a window given both visible and defaultVisible", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkWindow title="Main">
                 <GtkWindow title="Statistics" visible defaultVisible onCloseRequest={() => false} />
             </GtkWindow>,
             { container: rootElement },
         );
+
         expect(stderr).toHaveBeenCalled();
     });
 
     it("warns about a menu button given both active and defaultActive", async () => {
         const stderr = observeStderr();
+
         await render(
             <GtkMenuButton active={false} defaultActive onNotifyActive={ignoreChange}>
                 <GtkPopover>
@@ -399,6 +428,7 @@ describe("a controlled window, popover or menu without a change handler", () => 
                 </GtkPopover>
             </GtkMenuButton>,
         );
+
         expect(stderr).toHaveBeenCalled();
     });
 });
@@ -430,6 +460,7 @@ describe("a prop that takes the name of a child", () => {
 
     it("warns when the named page is removed and shows it once it is back", async () => {
         const stack = createRef<Gtk.Stack>();
+
         const pages = (names: string[]) => (
             <GtkStack ref={stack} visibleChildName="details">
                 {names.map((name) => (
@@ -439,6 +470,7 @@ describe("a prop that takes the name of a child", () => {
                 ))}
             </GtkStack>
         );
+
         const { rerender } = await render(pages(["list", "details"]));
         const stderr = observeStderr();
         await rerender(pages(["list"]));
@@ -455,6 +487,7 @@ describe("a prop that takes the name of a child", () => {
                 ))}
             </AdwPreferencesDialog>
         );
+
         const { rerender } = await render(dialog(["list", "details"]));
         const stderr = observeStderr();
         await rerender(dialog(["list"]));
@@ -463,11 +496,13 @@ describe("a prop that takes the name of a child", () => {
 
     it("does not warn about an open tab overview that has no page to show yet", async () => {
         const stderr = observeStderr();
+
         await render(
             <AdwTabOverview open onNotifyOpen={ignoreChange}>
                 <AdwTabView />
             </AdwTabOverview>,
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 });

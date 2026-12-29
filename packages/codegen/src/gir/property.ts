@@ -64,6 +64,7 @@ const findTypingGetter = (methods: GirFunction[], node: RawNode): GirFunction | 
 
     const attribute = getChildren(node, "attribute").find((candidate) => attr(candidate, "name") === GETTER_ATTRIBUTE);
     const cIdentifier = attr(attribute, "value");
+
     const getter =
         cIdentifier === undefined
             ? findGetter(methods, node)

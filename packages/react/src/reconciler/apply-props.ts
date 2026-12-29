@@ -1,5 +1,5 @@
-import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import type { SignalHandler } from "@gtkx/runtime";
+import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
@@ -115,6 +115,10 @@ type LeftHolder = { holder: WeakRef<GObject.Object>; name: string };
 type StackPage = Gtk.StackPage | Adw.ViewStackPage;
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
 type PropChange = { prev: Props; next: Props };
+type Opening = { isQuiet: boolean; isUncontrolled: boolean };
+type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
+type ShownPopover = { isPlaced: boolean };
+type EquatableValue = { equal: (other: EquatableValue) => boolean };
 
 const CHILDREN_PROP = "children";
 const REACT_RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key"]);
@@ -129,12 +133,6 @@ const ACTIVE_PROP = "active";
 const TITLEBAR_PROP = "titlebar";
 const LAYOUT_MANAGER_PROP = "layoutManager";
 const PAGE_NAME_PROP = "name";
-
-type Opening = { isQuiet: boolean; isUncontrolled: boolean };
-
-type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
-
-type ShownPopover = { isPlaced: boolean };
 const accessibleDirty: Map<ElementNode, Props | null> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
 const mountingWindows: Set<ElementNode> = new Set();
@@ -158,19 +156,6 @@ const ownLayouts: WeakMap<GObject.Object, OwnLayout> = new WeakMap();
 const takenPageNames: Map<StackPage, { name: string; interim: string }> = new Map();
 const log: Logger = createLogger("react");
 
-const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
-const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
-
-const unknownSignalError = (typeName: string, type: bigint, name: string): Error => {
-    const nearest = nearestProp(name, signalNamesFor(type).map(handlerNameFor));
-    const declaring = isDerivedType(type)
-        ? `, or declare the one '${name}' stands for when its class is registered`
-        : "";
-    const hint = nearest === undefined ? `Name a signal the element has${declaring}.` : `Did you mean '${nearest}'?`;
-
-    return new Error(`The handler prop '${name}' of <${typeName}> matches no signal of ${typeName}. ${hint}`);
-};
-
 const FOREIGN_PROPS: Map<string, string> = new Map([
     ["child", "children"],
     ["childWidget", "children"],
@@ -180,6 +165,21 @@ const FOREIGN_PROPS: Map<string, string> = new Map([
     ["disabled", "sensitive"],
     ["hidden", "visible"],
 ]);
+
+const isHandlerName = (name: string): boolean => HANDLER_NAME.test(name);
+const notifiedAccessor = (name: string): string => lowerFirst(name.slice(NOTIFY_PREFIX.length));
+
+const unknownSignalError = (typeName: string, type: bigint, name: string): Error => {
+    const nearest = nearestProp(name, signalNamesFor(type).map(handlerNameFor));
+
+    const declaring = isDerivedType(type)
+        ? `, or declare the one '${name}' stands for when its class is registered`
+        : "";
+
+    const hint = nearest === undefined ? `Name a signal the element has${declaring}.` : `Did you mean '${nearest}'?`;
+
+    return new Error(`The handler prop '${name}' of <${typeName}> matches no signal of ${typeName}. ${hint}`);
+};
 
 const nearestProp = (name: string, candidates: string[]): string | undefined => {
     const spelled = FOREIGN_PROPS.get(name) ?? camelCase(name);
@@ -222,6 +222,7 @@ const unknownPropError = (typeName: string, info: TypeInfo, name: string, consum
     const candidates = [...Object.keys(info.properties), ...consumed, ...(info.isLazy ? ["children"] : [])].filter(
         (candidate) => !info.omittedProps.has(candidate),
     );
+
     const nearest = nearestProp(name, candidates);
     const hint = nearest === undefined ? unknownPropHint(typeName) : `Did you mean '${nearest}'?`;
 
@@ -230,6 +231,7 @@ const unknownPropError = (typeName: string, info: TypeInfo, name: string, consum
 
 const unknownNotifyError = (typeName: string, info: TypeInfo, name: string): Error => {
     const nearest = nearestProp(notifiedAccessor(name), Object.keys(info.properties));
+
     const hint =
         nearest === undefined ? `Name a property of ${typeName}.` : `Did you mean 'onNotify${upperFirst(nearest)}'?`;
 
@@ -239,6 +241,7 @@ const unknownNotifyError = (typeName: string, info: TypeInfo, name: string): Err
 const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void => {
     const info = typeInfoFor(typeName);
     const consumed = new Set(info.behaviors.map(valuePropFor).filter((name) => name !== undefined));
+
     const takesUnnamedProps = info.behaviors.some(
         (behavior) => behavior.update !== undefined && valuePropFor(behavior) === undefined,
     );
@@ -308,6 +311,7 @@ const signalForHandler = (typeName: string, info: TypeInfo, name: string, object
 
     if (name.startsWith(NOTIFY_PREFIX)) {
         const accessor = notifiedAccessor(name);
+
         const property =
             (object === null ? undefined : getPropertyName(object, accessor)) ??
             propertyNameFor(info, accessor) ??
@@ -529,6 +533,7 @@ const stopWaiting = (node: ElementNode, name: string): void => {
 
 const waitForChild = (node: ElementNode, name: string): void => {
     waitingDefaults.getOrInsertComputed(node, () => new Set()).add(name);
+
     connectHandler(
         node,
         waitingHandlerKey(name),
@@ -594,11 +599,11 @@ const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): vo
     for (const [name, property] of info.childPositionProps) {
         if (next[name] === undefined && next[defaultPropName(name)] === undefined) {
             disconnectHandler(node, positionHandlerKey(name));
-
             continue;
         }
 
         const model = childModel(node, property);
+
         connectHandler(
             { object: model, handlers: node.handlers, typeName: node.typeName, dispatch: node.dispatch },
             positionHandlerKey(name),
@@ -715,6 +720,7 @@ const applyEntry = (node: ElementNode, info: TypeInfo, delta: PropDelta, consume
     }
 
     const returning = returningProps(info, name, value);
+
     const write = (): void => {
         writeRendered(node, info, name, value);
     };
@@ -837,6 +843,7 @@ const yieldName = (node: ElementNode, name: string): void => {
     applyPlacement(node, () => {
         writeValue(object, name, null);
     });
+
     queueHandover(node, name, {
         take: () => {
             const value = node.props[name];
@@ -960,8 +967,6 @@ const propChangeError = (typeName: string, name: string): Error =>
     );
 
 const hasAppliedValue = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : value !== undefined);
-
-type EquatableValue = { equal: (other: EquatableValue) => boolean };
 
 const isEquatableValue = (value: unknown): value is EquatableValue =>
     typeof value === "object" && value !== null && typeof Reflect.get(value, "equal") === "function";
@@ -1245,6 +1250,7 @@ const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void =
     if (clock !== null) {
         const shown: ShownPopover = { isPlaced: false };
         shownPopovers.set(node, shown);
+
         onceSignal(clock, "layout", () => {
             shown.isPlaced = isOpen();
         });
@@ -1280,6 +1286,7 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
                     },
                     false,
                 );
+
                 queueSettle(node, committedControlled);
             }
         }
@@ -1304,6 +1311,7 @@ const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, 
 
         if (isControlled !== (prev[prop] !== undefined)) {
             const [from, to] = isControlled ? ["uncontrolled", "controlled"] : ["controlled", "uncontrolled"];
+
             warnDismissal(
                 `${node.typeName}:controlled-switch`,
                 `${describeElement(node.object, next)} switched ${prop} from ${from} to ${to} while mounted. Keep ` +
@@ -1350,6 +1358,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     watchControlledProps(node, info, next, consumed);
     watchChildPositions(node, info, next);
     node.behaviorProps = new Set(consumed);
+
     if (initialized !== undefined) {
         const selfFilled = [...info.selfFilledProps].filter((name) => next[name] === null);
 
@@ -1679,11 +1688,13 @@ const recordShown = (node: ElementNode, names: string[]): ActivityRecord => {
 const hideForActivity = (node: ElementNode, names: string[]): void => {
     const { object } = node;
     const record: ActivityRecord = new Map([...recordShown(node, names), ...(takeActivityHidden(object) ?? [])]);
+
     applyMutation(() => {
         for (const name of record.keys()) {
             writeValue(object, name, false);
         }
     });
+
     setActivityHidden(object, record);
 };
 
@@ -1699,8 +1710,10 @@ const revealForActivity = (node: ElementNode): void => {
 
     if (record.has(VISIBLE_PROP)) {
         const isVisible = record.get(VISIBLE_PROP) === true;
+
         applyMutation(() => {
             const { visible } = node.props;
+
             const isApplied = whileRevealing(object, isVisible, () =>
                 isAppliedByBehavior(node, info, { name: VISIBLE_PROP, value: visible, prevValue: visible }),
             );
@@ -1879,6 +1892,7 @@ const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, requ
 
     const opening = { ...request };
     pendingOpenings.set(node, opening);
+
     queueMicrotask(() => {
         showOnScreen(widget, () => {
             if (pendingOpenings.get(node) !== opening) {

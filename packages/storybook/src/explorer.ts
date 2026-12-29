@@ -31,6 +31,7 @@ const startStorybook = (options: {
 }): StorybookSession => {
     const catalog = new StoryCatalog();
     const root = createRoot(undefined, { onUncaughtError: catalog.reportError.bind(catalog) });
+
     root.render(
         createElement(Storybook, {
             catalog,
@@ -54,7 +55,5 @@ const startStorybook = (options: {
 export { startStorybook };
 export type { StorybookSession };
 export type { StoryCatalogSnapshot, StoryEntry, StoryLoadError, StorySource } from "./catalog.js";
-
 export { StoryCatalog } from "./catalog.js";
-
 export { Storybook } from "./explorer-view.js";

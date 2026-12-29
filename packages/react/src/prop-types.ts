@@ -7,8 +7,6 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import type { AnyClass, ArrayProp, FutureTypes, NativeInstance, TypedClass, TypedEnum } from "@gtkx/runtime";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
-declare const constructOnlyProps: unique symbol;
-
 type ConstructOnlyMetadata<ConstructOnly extends PropertyKey> = Readonly<Record<ConstructOnly, true>>;
 
 type GeneratedElementProps<Props, ConstructOnly extends PropertyKey = never> = Props & {
@@ -209,7 +207,6 @@ type DragSourceIcon = {
 
 /** Elements, in arrays or not, and the empty values that React renders nothing for. */
 type SlotElements = ReactElement | readonly SlotElements[] | boolean | null | undefined;
-
 /** What a slot beside `children` takes: no text or number under `future.v3ExactPropTypes`, and any node without it. */
 type SlotNode = "v3ExactPropTypes" extends keyof FutureTypes ? SlotElements : ReactNode;
 
@@ -331,7 +328,6 @@ type StyleProperties = Pick<
 
 /** Custom properties, such as `"--accent-bg-color"`, which the widget and its descendants read through `var()`. */
 type CustomProperties = Partial<Record<`--${string}`, string | number>>;
-
 /**
  * Style declarations for one widget, as its `style` prop takes them. Declare it as the return type of a function that
  * builds a style, so that TypeScript checks the declarations it returns.
@@ -1161,6 +1157,8 @@ type AdwMultiLayoutViewProps = {
      */
     [slot: `${string}Slot`]: SlotNode | null | undefined;
 };
+
+declare const constructOnlyProps: unique symbol;
 
 export {
     type ConstructOnlyMetadata,

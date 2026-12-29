@@ -141,6 +141,7 @@ function moveToEdge(follower: Follower, view: ItemView, list: Gtk.ListBase, adju
     const distance = value - adjustment.getValue();
     adjustment.setValue(value);
     follower.anchor = "edge";
+
     follower.place = {
         row: place.row,
         start: place.start - distance,
@@ -163,6 +164,7 @@ function keepAtEdge(follower: Follower, view: ItemView, list: Gtk.ListBase, adju
 
     const pageSize = adjustment.getPageSize();
     const isInPlace = place?.row === current.row && isNear(current.start, place.start);
+
     follower.place = {
         ...(isInPlace ? place : current),
         position: getEdgePosition(view, edge),
@@ -321,24 +323,27 @@ function useFollower(view: ItemView | null, edge: Edge): Follower {
     const model = useProperty(view, "model") ?? null;
     const root = useProperty(view, "root") ?? null;
     const [follower] = useState(createFollower);
-
     useSignal(view, "realize", () => attach(follower, view, edge));
     useSignal(view, "unrealize", () => detach(follower));
+
     useLayoutEffect(() => {
         attach(follower, view, edge);
 
         return () => detach(follower);
     }, [follower, view, edge]);
+
     useSignal(model, "items-changed", (position, removed, added) => {
         if (view !== null) {
             observeItems(follower, view, position, removed, added);
         }
     });
+
     useSignal(root instanceof Gtk.Window ? root : null, "notify::focus-widget", () => {
         if (view !== null) {
             observeFocus(follower, view);
         }
     });
+
     useSignal(adjustment, "value-changed", () => {
         if (adjustment !== null) {
             observeScroll(follower, adjustment);

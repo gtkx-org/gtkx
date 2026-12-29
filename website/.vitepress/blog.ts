@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-export interface BlogPost {
+interface BlogPost {
     url: string;
     title: string;
     label: string;
@@ -11,10 +11,9 @@ export interface BlogPost {
     displayDate: string;
 }
 
-export const BLOG_ROOT = "blog";
-export const BLOG_FEED = "blog.rss";
-export const BLOG_TITLE = "GTKX Blog";
-
+const BLOG_ROOT = "blog";
+const BLOG_FEED = "blog.rss";
+const BLOG_TITLE = "GTKX Blog";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
 
@@ -42,7 +41,7 @@ const frontmatterDate = (url: string, frontmatter: Record<string, unknown>): str
 const displayDate = (date: string): string =>
     new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
-export const blogPost = (url: string, frontmatter: Record<string, unknown>): BlogPost => {
+const blogPost = (url: string, frontmatter: Record<string, unknown>): BlogPost => {
     const date = frontmatterDate(url, frontmatter);
 
     return {
@@ -55,10 +54,9 @@ export const blogPost = (url: string, frontmatter: Record<string, unknown>): Blo
     };
 };
 
-export const isPublished = (date: string, today: Date = new Date()): boolean =>
-    date <= today.toISOString().slice(0, 10);
+const isPublished = (date: string, today: Date = new Date()): boolean => date <= today.toISOString().slice(0, 10);
 
-export const sortPosts = (posts: BlogPost[]): BlogPost[] =>
+const sortPosts = (posts: BlogPost[]): BlogPost[] =>
     posts.toSorted((left, right) => right.date.localeCompare(left.date) || left.url.localeCompare(right.url));
 
 const readFrontmatter = (path: string): Record<string, unknown> => {
@@ -78,21 +76,20 @@ const readAllBlogPosts = (srcDir: string): { file: string; post: BlogPost }[] =>
         }));
 };
 
-export const readBlogPosts = (srcDir: string, today: Date = new Date()): BlogPost[] =>
+const readBlogPosts = (srcDir: string, today: Date = new Date()): BlogPost[] =>
     sortPosts(
         readAllBlogPosts(srcDir)
             .map(({ post }) => post)
             .filter((post) => isPublished(post.date, today)),
     );
 
-export const unpublishedBlogFiles = (srcDir: string, today: Date = new Date()): string[] =>
+const unpublishedBlogFiles = (srcDir: string, today: Date = new Date()): string[] =>
     readAllBlogPosts(srcDir)
         .filter(({ post }) => !isPublished(post.date, today))
         .map(({ file }) => file)
         .toSorted();
 
 const escapeXml = (text: string): string => text.replace(/[<>&"']/g, (character) => `&#${character.charCodeAt(0)};`);
-
 const rfc822 = (date: string): string => new Date(`${date}T00:00:00Z`).toUTCString();
 
 const blogFeed = (siteUrl: string, description: string, posts: BlogPost[]): string => {
@@ -107,6 +104,7 @@ const blogFeed = (siteUrl: string, description: string, posts: BlogPost[]): stri
             "    </item>",
         ].join("\n"),
     );
+
     const latest = posts[0];
 
     return [
@@ -126,9 +124,22 @@ const blogFeed = (siteUrl: string, description: string, posts: BlogPost[]): stri
     ].join("\n");
 };
 
-export const readBlogFeed = (srcDir: string, siteUrl: string): string => {
+const readBlogFeed = (srcDir: string, siteUrl: string): string => {
     const index = `/${BLOG_ROOT}/`;
     const description = frontmatterText(index, readFrontmatter(join(srcDir, BLOG_ROOT, "index.md")), "description");
 
     return blogFeed(siteUrl, description, readBlogPosts(srcDir));
+};
+
+export {
+    type BlogPost,
+    BLOG_ROOT,
+    BLOG_FEED,
+    BLOG_TITLE,
+    blogPost,
+    isPublished,
+    sortPosts,
+    readBlogPosts,
+    unpublishedBlogFiles,
+    readBlogFeed,
 };

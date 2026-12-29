@@ -2,8 +2,8 @@ import { createContentLoader } from "vitepress";
 import { BLOG_ROOT, type BlogPost, blogPost, isPublished, sortPosts } from "./blog.js";
 
 declare const data: BlogPost[];
-export { data };
 
+export { data };
 export default createContentLoader(`${BLOG_ROOT}/*.md`, {
     transform: (pages) =>
         sortPosts(

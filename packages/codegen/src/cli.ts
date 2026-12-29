@@ -11,6 +11,7 @@ const { values } = parseArgs({
         force: { type: "boolean", default: false },
     },
 });
+
 const cwd = resolve(values.cwd ?? process.cwd());
 const { config, configFile } = await loadConfig(cwd, { configFile: values.config });
 

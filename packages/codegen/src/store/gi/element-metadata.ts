@@ -13,19 +13,24 @@ const READABLE = 1;
 const WRITABLE = 2;
 const CONSTRUCT = 4;
 const CONSTRUCT_ONLY = 8;
+const CLASS_FILLED_PROPERTIES: ReadonlySet<string> = new Set(["GtkWidget:layout-manager", "GtkComboBox:child"]);
 
 const appendElementMetadata = (context: ModuleContext, klass: GirClass): void => {
     const glibName = getGlibName(klass);
+
     if (glibName === undefined) {
         return;
     }
+
     const sources = [
         klass,
         ...implementedInterfaces(klass, context.namespace, context.library).map((entry) => entry.klass),
     ];
+
     const signals = renderSignalsObject(collectSignals(context.library, sources));
     const properties = renderPropertiesObject(collectProperties(context.library, sources));
     context.addRuntimeInternalImport("registerElementMetadata");
+
     context.collectRegistration(
         `registerElementMetadata(${sourceStringLiteral(glibName)}, ${signals}, ${properties});`,
     );
@@ -79,8 +84,6 @@ const isStringProperty = (library: Library, property: GirProperty): boolean => {
     return resolved?.kind === "primitive" && resolved.category === "string";
 };
 
-const CLASS_FILLED_PROPERTIES: ReadonlySet<string> = new Set(["GtkWidget:layout-manager", "GtkComboBox:child"]);
-
 const isFilledByClass = (library: Library, klass: GirClass, property: GirProperty): boolean => {
     const kind = propertyType(library, property)?.kind;
     const getter = klass.methods.find((method) => method.name === property.getter);
@@ -93,6 +96,7 @@ const isFilledByClass = (library: Library, klass: GirClass, property: GirPropert
 
 const isNeverNull = (library: Library, klass: GirClass, property: GirProperty): boolean => {
     const context = { library };
+
     const refusesNull =
         (isStringProperty(library, property) || isNullableProperty(context, property)) &&
         !isNullablePropertyWrite(context, property);
@@ -154,7 +158,6 @@ const renderObjectLiteral = (entries: [string, string][], renderValue: (value: s
 };
 
 const renderPropertiesObject = (entries: [string, string][]): string => renderObjectLiteral(entries, (value) => value);
-
 const renderSignalsObject = (entries: [string, string][]): string => renderObjectLiteral(entries, sourceStringLiteral);
 
 export { appendElementMetadata, isKeptWhenRemoved };

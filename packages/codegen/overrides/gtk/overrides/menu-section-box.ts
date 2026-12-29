@@ -41,6 +41,7 @@ Object.defineProperty(Box.prototype, initializeWrapper, {
         }
 
         const receiver = new WeakRef(this);
+
         this.on("notify::parent", () => {
             const box = receiver.deref();
 

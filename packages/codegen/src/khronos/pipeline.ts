@@ -1,7 +1,7 @@
 import { sanitizeIdentifier, sortStrings, sortStringsBy } from "@gtkx/utils";
+import type { GlPixelTransfer, GlTrackedCommand } from "./checks.js";
 import { buildDocContext, type GlDocContext } from "./doc-context.js";
 import { buildExtensionIndex } from "./extensions.js";
-import type { GlPixelTransfer, GlTrackedCommand } from "./checks.js";
 import { type GlCommand, type GlEnum, type GlRegistry, loadGlRegistry } from "./model.js";
 import {
     type EnumRow,
@@ -152,6 +152,114 @@ const NAMED_ARRAY_THROWS = [
 ];
 
 const QUERY_RESULT_THROWS = [NEEDS_CONTEXT, "When a buffer is bound to `QUERY_BUFFER`."];
+
+const PIXEL_TRANSFER_PARAMS: Map<string, GlPixelTransfer> = new Map([
+    ["glTexImage1D:pixels", "unpack"],
+    ["glTexImage2D:pixels", "unpack"],
+    ["glTexImage3D:pixels", "unpack"],
+    ["glTexSubImage1D:pixels", "unpack"],
+    ["glTexSubImage2D:pixels", "unpack"],
+    ["glTexSubImage3D:pixels", "unpack"],
+    ["glTextureSubImage1D:pixels", "unpack"],
+    ["glTextureSubImage2D:pixels", "unpack"],
+    ["glTextureSubImage3D:pixels", "unpack"],
+    ["glCompressedTexImage1D:data", "compressed-unpack"],
+    ["glCompressedTexImage2D:data", "compressed-unpack"],
+    ["glCompressedTexImage3D:data", "compressed-unpack"],
+    ["glCompressedTexSubImage1D:data", "compressed-unpack"],
+    ["glCompressedTexSubImage2D:data", "compressed-unpack"],
+    ["glCompressedTexSubImage3D:data", "compressed-unpack"],
+    ["glCompressedTextureSubImage1D:data", "compressed-unpack"],
+    ["glCompressedTextureSubImage2D:data", "compressed-unpack"],
+    ["glCompressedTextureSubImage3D:data", "compressed-unpack"],
+    ["glReadPixels:pixels", "pack"],
+    ["glReadnPixels:data", "pack"],
+    ["glGetnTexImage:pixels", "pack"],
+    ["glGetTextureImage:pixels", "pack"],
+    ["glGetTextureSubImage:pixels", "pack"],
+    ["glGetnCompressedTexImage:pixels", "pack"],
+    ["glGetCompressedTextureImage:pixels", "pack"],
+    ["glGetCompressedTextureSubImage:pixels", "pack"],
+]);
+
+const NULLABLE_DATA_COMMANDS: Set<string> = new Set([
+    "glTexImage1D",
+    "glTexImage2D",
+    "glTexImage3D",
+    "glBufferData",
+    "glNamedBufferData",
+    "glBufferStorage",
+    "glNamedBufferStorage",
+    "glClearBufferData",
+    "glClearBufferSubData",
+    "glClearNamedBufferData",
+    "glClearNamedBufferSubData",
+    "glClearTexImage",
+    "glClearTexSubImage",
+]);
+
+const VALUE_COUNT_GROUPS: Map<string, string> = new Map([
+    ["TextureParameterName", "textureParameterValues"],
+    ["SamplerParameterF", "textureParameterValues"],
+    ["SamplerParameterI", "textureParameterValues"],
+    ["PointParameterNameARB", "pointParameterValues"],
+    ["PatchParameterName", "patchParameterValues"],
+    ["Buffer", "clearValueCount"],
+]);
+
+const SYNC_POINTER_PARAMS: Set<string> = new Set(["glObjectPtrLabel:ptr", "glGetObjectPtrLabel:ptr"]);
+
+const LENGTH_CORRECTIONS: Map<string, string> = new Map([
+    ["glTextureSubImage1D:pixels", "COMPSIZE(format,type,width)"],
+    ["glTextureSubImage2D:pixels", "COMPSIZE(format,type,width,height)"],
+    ["glTextureSubImage3D:pixels", "COMPSIZE(format,type,width,height,depth)"],
+    ["glViewportArrayv:v", "count*4"],
+    ["glScissorArrayv:v", "count*4"],
+    ["glDepthRangeArrayv:v", "count*2"],
+]);
+
+const SINGLE_VALUED_QUERIES: Set<string> = new Set([
+    "glGetShaderiv",
+    "glGetProgramiv",
+    "glGetProgramPipelineiv",
+    "glGetBufferParameteriv",
+    "glGetBufferParameteri64v",
+    "glGetRenderbufferParameteriv",
+    "glGetFramebufferParameteriv",
+    "glGetFramebufferAttachmentParameteriv",
+    "glGetQueryiv",
+    "glGetQueryObjectiv",
+    "glGetQueryObjectuiv",
+    "glGetQueryObjecti64v",
+    "glGetQueryObjectui64v",
+    "glGetTransformFeedbackiv",
+    "glGetVertexArrayiv",
+]);
+
+const QUERY_CAPACITIES: Map<string, number> = new Map([
+    ["glGetProgramiv", 3],
+    ["glGetTextureParameterfv", 4],
+    ["glGetTextureParameteriv", 4],
+    ["glGetTextureParameterIiv", 4],
+    ["glGetTextureParameterIuiv", 4],
+    ["glGetVertexAttribIiv", 4],
+    ["glGetVertexAttribIuiv", 4],
+]);
+
+const OVERRIDE_OWNED: Set<string> = new Set([
+    "glGetBufferSubData",
+    "glGetDebugMessageLog",
+    "glGetShaderInfoLog",
+    "glGetProgramInfoLog",
+    "glGetProgramPipelineInfoLog",
+]);
+
+const TRACKED_COMMAND_NAME =
+    /^gl((Multi)?Draw(Arrays|Elements|RangeElements|TransformFeedback)|(Gen|Create|Delete)(Buffers|VertexArrays)$|Bind(Buffer|Buffers|VertexArray|VertexBuffer)|(Named)?Buffer(Data|SubData|Storage)$|Copy(Named)?BufferSubData|Clear(Named)?Buffer(Sub)?Data|InvalidateBuffer|Tex(ture)?Buffer|GetQueryBufferObject|VertexAttrib[IL]?(Pointer|Format|Binding|Divisor)|VertexBindingDivisor|(Enable|Disable)Vertex|VertexArray(Attrib|Binding|VertexBuffer|ElementBuffer))/;
+
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const GROUP_BEARING_PARAM_KINDS: Set<ParamPlan["kind"]> = new Set(["scalar", "array-in", "ref-out", "ref-array-out"]);
+const GL_SELECTION: GlSelection = { api: "gl", version: 4.6, profile: "core" };
 
 const tracked = (
     helper: string,
@@ -452,107 +560,6 @@ const TRACKED_COMMANDS: Map<string, GlTrackedCommand> = new Map([
     ],
 ]);
 
-const PIXEL_TRANSFER_PARAMS: Map<string, GlPixelTransfer> = new Map([
-    ["glTexImage1D:pixels", "unpack"],
-    ["glTexImage2D:pixels", "unpack"],
-    ["glTexImage3D:pixels", "unpack"],
-    ["glTexSubImage1D:pixels", "unpack"],
-    ["glTexSubImage2D:pixels", "unpack"],
-    ["glTexSubImage3D:pixels", "unpack"],
-    ["glTextureSubImage1D:pixels", "unpack"],
-    ["glTextureSubImage2D:pixels", "unpack"],
-    ["glTextureSubImage3D:pixels", "unpack"],
-    ["glCompressedTexImage1D:data", "compressed-unpack"],
-    ["glCompressedTexImage2D:data", "compressed-unpack"],
-    ["glCompressedTexImage3D:data", "compressed-unpack"],
-    ["glCompressedTexSubImage1D:data", "compressed-unpack"],
-    ["glCompressedTexSubImage2D:data", "compressed-unpack"],
-    ["glCompressedTexSubImage3D:data", "compressed-unpack"],
-    ["glCompressedTextureSubImage1D:data", "compressed-unpack"],
-    ["glCompressedTextureSubImage2D:data", "compressed-unpack"],
-    ["glCompressedTextureSubImage3D:data", "compressed-unpack"],
-    ["glReadPixels:pixels", "pack"],
-    ["glReadnPixels:data", "pack"],
-    ["glGetnTexImage:pixels", "pack"],
-    ["glGetTextureImage:pixels", "pack"],
-    ["glGetTextureSubImage:pixels", "pack"],
-    ["glGetnCompressedTexImage:pixels", "pack"],
-    ["glGetCompressedTextureImage:pixels", "pack"],
-    ["glGetCompressedTextureSubImage:pixels", "pack"],
-]);
-
-const NULLABLE_DATA_COMMANDS: Set<string> = new Set([
-    "glTexImage1D",
-    "glTexImage2D",
-    "glTexImage3D",
-    "glBufferData",
-    "glNamedBufferData",
-    "glBufferStorage",
-    "glNamedBufferStorage",
-    "glClearBufferData",
-    "glClearBufferSubData",
-    "glClearNamedBufferData",
-    "glClearNamedBufferSubData",
-    "glClearTexImage",
-    "glClearTexSubImage",
-]);
-
-const VALUE_COUNT_GROUPS: Map<string, string> = new Map([
-    ["TextureParameterName", "textureParameterValues"],
-    ["SamplerParameterF", "textureParameterValues"],
-    ["SamplerParameterI", "textureParameterValues"],
-    ["PointParameterNameARB", "pointParameterValues"],
-    ["PatchParameterName", "patchParameterValues"],
-    ["Buffer", "clearValueCount"],
-]);
-
-const SYNC_POINTER_PARAMS: Set<string> = new Set(["glObjectPtrLabel:ptr", "glGetObjectPtrLabel:ptr"]);
-
-const LENGTH_CORRECTIONS: Map<string, string> = new Map([
-    ["glTextureSubImage1D:pixels", "COMPSIZE(format,type,width)"],
-    ["glTextureSubImage2D:pixels", "COMPSIZE(format,type,width,height)"],
-    ["glTextureSubImage3D:pixels", "COMPSIZE(format,type,width,height,depth)"],
-    ["glViewportArrayv:v", "count*4"],
-    ["glScissorArrayv:v", "count*4"],
-    ["glDepthRangeArrayv:v", "count*2"],
-]);
-
-const SINGLE_VALUED_QUERIES: Set<string> = new Set([
-    "glGetShaderiv",
-    "glGetProgramiv",
-    "glGetProgramPipelineiv",
-    "glGetBufferParameteriv",
-    "glGetBufferParameteri64v",
-    "glGetRenderbufferParameteriv",
-    "glGetFramebufferParameteriv",
-    "glGetFramebufferAttachmentParameteriv",
-    "glGetQueryiv",
-    "glGetQueryObjectiv",
-    "glGetQueryObjectuiv",
-    "glGetQueryObjecti64v",
-    "glGetQueryObjectui64v",
-    "glGetTransformFeedbackiv",
-    "glGetVertexArrayiv",
-]);
-
-const QUERY_CAPACITIES: Map<string, number> = new Map([
-    ["glGetProgramiv", 3],
-    ["glGetTextureParameterfv", 4],
-    ["glGetTextureParameteriv", 4],
-    ["glGetTextureParameterIiv", 4],
-    ["glGetTextureParameterIuiv", 4],
-    ["glGetVertexAttribIiv", 4],
-    ["glGetVertexAttribIuiv", 4],
-]);
-
-const OVERRIDE_OWNED: Set<string> = new Set([
-    "glGetBufferSubData",
-    "glGetDebugMessageLog",
-    "glGetShaderInfoLog",
-    "glGetProgramInfoLog",
-    "glGetProgramPipelineInfoLog",
-]);
-
 const PLAN_POLICY: GlPlanPolicy = {
     byteOffsetParams: BYTE_OFFSET_PARAMS,
     syncPointerParams: SYNC_POINTER_PARAMS,
@@ -563,9 +570,6 @@ const PLAN_POLICY: GlPlanPolicy = {
     nullableDataCommands: NULLABLE_DATA_COMMANDS,
     valueCountGroups: VALUE_COUNT_GROUPS,
 };
-
-const TRACKED_COMMAND_NAME =
-    /^gl((Multi)?Draw(Arrays|Elements|RangeElements|TransformFeedback)|(Gen|Create|Delete)(Buffers|VertexArrays)$|Bind(Buffer|Buffers|VertexArray|VertexBuffer)|(Named)?Buffer(Data|SubData|Storage)$|Copy(Named)?BufferSubData|Clear(Named)?Buffer(Sub)?Data|InvalidateBuffer|Tex(ture)?Buffer|GetQueryBufferObject|VertexAttrib[IL]?(Pointer|Format|Binding|Divisor)|VertexBindingDivisor|(Enable|Disable)Vertex|VertexArray(Attrib|Binding|VertexBuffer|ElementBuffer))/;
 
 const POLICY_COMMANDS: string[] = [
     ...TRACKED_COMMANDS.keys(),
@@ -581,12 +585,6 @@ const POLICY_PARAMS: string[] = [
     ...SYNC_POINTER_PARAMS,
     ...LENGTH_CORRECTIONS.keys(),
 ];
-
-const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
-
-const GROUP_BEARING_PARAM_KINDS: Set<ParamPlan["kind"]> = new Set(["scalar", "array-in", "ref-out", "ref-array-out"]);
-
-const GL_SELECTION: GlSelection = { api: "gl", version: 4.6, profile: "core" };
 
 const ES_PARAMETERS: Map<string, GlSymbolProvenance> = new Map(
     [

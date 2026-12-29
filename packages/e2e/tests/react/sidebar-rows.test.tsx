@@ -75,6 +75,7 @@ describe.each([
             focusFirstRow();
             sidebar.current?.activateAction("menu.popup", null);
         });
+
         expect(await screen.findByText(label)).toBeVisible();
     };
 
@@ -93,14 +94,18 @@ describe.each([
     it("shows an item again whose section lost its menu while a filter hid the focused row", async () => {
         const { rerender } = await render(<Places titles={["alpha", "beta"]} menu={menuWith("Open")} />);
         focusFirstRow();
+
         await act(() => {
             sidebar.current?.setFilter(showing("beta"));
             section.current?.setMenuModel(null);
         });
+
         await rerender(<Places titles={["alpha", "beta"]} menu={menuWith("Reveal")} />);
+
         await act(() => {
             sidebar.current?.setFilter(null);
         });
+
         expect(screen.getByText("alpha")).toBeVisible();
         await expectMenu(0, "Reveal");
     });
@@ -140,6 +145,7 @@ describe.each([
         await render(<AdwSidebar ref={sidebar} mode={mode} menuModel={sidebarMenu} />);
         section.current = new Adw.SidebarSection({ menuModel: menuWith("Open") });
         const items = [countedItem("alpha"), countedItem("beta")];
+
         const addItems = () => {
             for (const item of items) {
                 if (item.getSection() === null) {
@@ -147,18 +153,28 @@ describe.each([
                 }
             }
         };
+
         await act(() => {
             addItems();
-            if (section.current !== null) sidebar.current?.append(section.current);
+
+            if (section.current !== null) {
+                sidebar.current?.append(section.current);
+            }
         });
+
         focusFirstRow();
+
         await act(() => {
             remove();
             section.current?.setMenuModel(null);
             section.current?.setMenuModel(menuWith("Reveal"));
             addItems();
-            if (section.current?.getSidebar() === null) sidebar.current?.append(section.current);
+
+            if (section.current?.getSidebar() === null) {
+                sidebar.current?.append(section.current);
+            }
         });
+
         expectCount("alpha");
         expectCount("beta");
         await expectMenu(0, "Reveal");
@@ -167,6 +183,7 @@ describe.each([
     it("keeps the suffix and the menu of an item when the mode and the menu change in one notification", async () => {
         await render(<Places titles={["alpha", "beta"]} menu={menuWith("Open")} hasCounts />);
         focusFirstRow();
+
         await act(() => {
             sidebar.current?.freezeNotify();
             sidebar.current?.setMode(mode === Adw.SidebarMode.PAGE ? Adw.SidebarMode.SIDEBAR : Adw.SidebarMode.PAGE);
@@ -174,6 +191,7 @@ describe.each([
             section.current?.setMenuModel(menuWith("Reveal"));
             sidebar.current?.thawNotify();
         });
+
         expectCount("alpha");
         expectCount("beta");
         await expectMenu(0, "Reveal");
@@ -193,14 +211,17 @@ describe.each([
             </interface>`,
             -1,
         );
+
         const window = builder.getObject("window") as Gtk.Window;
         const placed = builder.getObject("section") as Adw.SidebarSection;
         const item = countedItem("alpha");
         placed.append(item);
         window.present();
+
         await waitFor(() => {
             expect(window.getFocus()).toBeInstanceOf(Gtk.ListBoxRow);
         });
+
         placed.remove(item);
         placed.append(item);
         expect(item.getSuffix()?.getAncestor(Adw.Sidebar)).toBeInstanceOf(Adw.Sidebar);
@@ -210,6 +231,7 @@ describe.each([
     it("finalizes the row and the suffix of a removed item that had the focus", async () => {
         const { rerender } = await render(<Places titles={["alpha", "beta"]} menu={null} hasCounts />);
         focusFirstRow();
+
         const witnesses = (() => {
             const count = screen.getByText("alpha count");
 
@@ -219,6 +241,7 @@ describe.each([
                 return finalizationWitness(widget as Gtk.Widget);
             });
         })();
+
         await rerender(<Places titles={["beta"]} menu={null} hasCounts />);
         await gcUntil(() => !witnesses.some(isNativeHandleAlive));
         expect(witnesses.map(isNativeHandleAlive)).toEqual([false, false]);
@@ -236,6 +259,7 @@ describe.each([
 
             return { section, witnesses: [owner, row as Gtk.Widget].map(finalizationWitness) };
         })();
+
         await gcUntil(() => !witnesses.some(isNativeHandleAlive));
         expect(witnesses.map(isNativeHandleAlive)).toEqual([false, false]);
         const sidebar = new Adw.Sidebar({ mode });
@@ -252,6 +276,7 @@ describe.each([
 
             return { section, list: findList(owner), witness: finalizationWitness(owner) };
         })();
+
         await gcUntil(() => !isNativeHandleAlive(witness));
         expect(isNativeHandleAlive(witness)).toBe(false);
         section.append(new Adw.SidebarItem({ title: "beta" }));

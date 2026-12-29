@@ -5,6 +5,7 @@ import { getClassType, type SignalHandler, typeFromName, typeIsA } from "@gtkx/r
 import type { ElementBehavior, Props } from "./registry.js";
 
 type ContentKind = "label" | "buffer" | "tag" | "anchor";
+
 type HandlerRecord = {
     signal: string;
     handler: SignalHandler;
@@ -13,6 +14,7 @@ type HandlerRecord = {
     object: GObject.Object;
     owner: SignalTarget;
 };
+
 type Dispatch = <T>(fn: () => T) => T;
 
 type SignalTarget = {
@@ -88,6 +90,10 @@ const PROP_KIND = "prop";
 const TEXT_KIND = "text";
 const LAZY_KIND = "lazy";
 const DEFAULT_SLOT = "children";
+const elementNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
+const uncommittedNodes: WeakMap<SignalTarget | LazyNode, number> = new WeakMap();
+const commits = { count: 0 };
+const hiddenNodes: WeakSet<AnyNode> = new WeakSet();
 
 const createPropNode = (slot: string): PropNode => ({
     kind: PROP_KIND,
@@ -163,10 +169,6 @@ const childNodes = (node: AnyNode): AnyNode[] => {
     return node.kind === PROP_KIND ? node.children : [...node.children, ...node.propChildren];
 };
 
-const elementNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
-const uncommittedNodes: WeakMap<SignalTarget | LazyNode, number> = new WeakMap();
-const commits = { count: 0 };
-
 const markUncommitted = (node: ElementNode | LazyNode): void => {
     uncommittedNodes.set(node, commits.count);
 };
@@ -188,8 +190,6 @@ const markCommitted = (node: ElementNode | LazyNode): void => {
 };
 
 const subtree = (node: AnyNode): AnyNode[] => [node, ...childNodes(node).flatMap(subtree)];
-
-const hiddenNodes: WeakSet<AnyNode> = new WeakSet();
 
 const markHidden = (node: AnyNode): void => {
     hiddenNodes.add(node);

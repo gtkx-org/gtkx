@@ -11,7 +11,7 @@ const releaseNotes =
     "<li>Bug fixes and performance improvements.</li>" +
     "<li>Translation updates.</li></ul>";
 
-export const AboutPage = () => {
+const AboutPage = () => {
     const [open, setOpen] = useState(false);
 
     return (
@@ -69,3 +69,5 @@ export const AboutPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { AboutPage };

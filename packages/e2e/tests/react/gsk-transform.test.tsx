@@ -15,7 +15,6 @@ describe("chaining Gsk.Transform steps", () => {
 
     it("returns an identity transform from a step GTK reduces to nothing", () => {
         const identity = new Gsk.Transform().rotate(90).rotate(-90);
-
         expect(identity.getCategory()).toBe(Gsk.TransformCategory.IDENTITY);
         expect(identity.transformPoint(point(3, 4)).y).toBe(4);
     });

@@ -1,3 +1,16 @@
+import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
+import type { DeclaredSignalEmitMap, DeclaredSignalMap } from "./declared-signal-types.js";
+import type { Descriptor } from "./descriptor-types.js";
+import type { FutureTypes } from "./future-types.js";
+import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
+import { asyncVfuncFinish, asyncVfuncStart } from "./async-vfunc.js";
+import { callLayout } from "./call-layout.js";
+import { wrapCallback } from "./callback.js";
+import { prepareClassOptions } from "./class-options.js";
+import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
+import { registerElementMetadata } from "./element-metadata.js";
+import { guardLibraryMembers } from "./initialization.js";
+import { insertMixinLayer } from "./mixin.js";
 import {
     bindFunction,
     type ExternalObject,
@@ -7,19 +20,6 @@ import {
     type RegisterClassOptions as NativeRegisterClassOptions,
     type RegisterClassVfunc as NativeRegisterClassVfunc,
 } from "./native.js";
-import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
-import type { DeclaredSignalEmitMap, DeclaredSignalMap } from "./declared-signal-types.js";
-import type { Descriptor } from "./descriptor-types.js";
-import type { FutureTypes } from "./future-types.js";
-import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
-import { asyncVfuncFinish, asyncVfuncStart } from "./async-vfunc.js";
-import { wrapCallback } from "./callback.js";
-import { callLayout } from "./call-layout.js";
-import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
-import { prepareClassOptions } from "./class-options.js";
-import { registerElementMetadata } from "./element-metadata.js";
-import { guardLibraryMembers } from "./initialization.js";
-import { insertMixinLayer } from "./mixin.js";
 import {
     buildPropertyDispatch,
     GET_PROPERTY_VFUNC,
@@ -85,6 +85,7 @@ import {
     typeName,
     typeParent,
 } from "./type.js";
+import { callParent } from "./vfunc-call.js";
 import {
     assertRequiredSlots,
     findClassVfuncDescriptor,
@@ -92,7 +93,6 @@ import {
     type unfillableSlots,
     VFUNC_METHOD_PATTERN,
 } from "./vfunc.js";
-import { callParent } from "./vfunc-call.js";
 
 /** A generated interface value, such as `Gio.ListModel`, accepted by {@link registerClass}. */
 type Interface<TImpl, TInstance = object> = AnyClass & {
@@ -522,6 +522,7 @@ type AnyRegisterClassOptions = RegisterClassOptions<
     Record<string, SignalSpec>,
     Interface<object>[]
 >;
+
 type VfuncFn = NativeRegisterClassVfunc["fn"];
 type DiscoveredVfunc = VfuncDescriptor & { methodName: string; fn: VfuncFn };
 type MethodTable = Map<string, VfuncFn>;
@@ -555,7 +556,6 @@ const TEARDOWN_VFUNC_NAMES: Set<string> = new Set(["dispose", "finalize"]);
 const DISPOSE_METHOD_NAME = "vfuncDispose";
 const ASYNC_INITABLE_TYPE_NAME = "GAsyncInitable";
 const INIT_ASYNC_METHOD_NAME = "vfuncInitAsync";
-
 const baseSignals: WeakMap<AnyClass, Record<string, SignalSpec>> = new WeakMap();
 
 const PROPERTY_VFUNC_SPECS: PropertyVfuncSpec[] = [
@@ -595,7 +595,6 @@ function withSignals<T extends AnyClass, const TSignals extends Record<string, S
     T,
     "v3ExactHandlerTypes" extends keyof FutureTypes ? TSignals : Record<keyof TSignals & string, SignalSpec>
 >;
-
 function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyClass {
     const klass: AnyClass = class extends base {};
     Object.defineProperty(klass, "name", { value: base.name });
@@ -654,7 +653,6 @@ function registerClass<
     "v3ExactHandlerTypes" extends keyof FutureTypes ? TSignals : Record<keyof TSignals & string, SignalSpec>,
     TInterfaces
 >;
-
 function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): AnyClass {
     assertUnregistered(klass);
     const parentType = resolveParentType(klass);
@@ -680,11 +678,11 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     const claimedMethodNames = new Set(classVfuncs.map((vfunc) => vfunc.methodName));
     const interfaceBindings = discoverInterfaceBindings(methods, parentType, declaredTypes, claimedMethodNames);
     assertClaimedVfuncs(klass, methods, claimedMethodNames, interfaceBindings);
-
     const installSignals = prepareClassSignals(signals.native, parentType, declaredTypes);
     const initializeClassOptions = prepareClassOptions(klass, { cssName: options.cssName });
     const nativeOptions = toNativeOptions(klass, classVfuncs, interfaceBindings, options);
     let classStruct: ExternalObject<Handle> | undefined;
+
     nativeOptions.initialize = (handle, type) => {
         classStruct = handle;
         initializeClassOptions(handle);
@@ -1243,6 +1241,7 @@ function installDeclaredSignalMethods(klass: AnyClass, table: Map<string, Declar
 const toNativeVfunc = (klass: AnyClass, descriptor: DiscoveredVfunc): NativeRegisterClassVfunc => {
     const plans = compileDescriptors(descriptor.argDescriptors, descriptor.returnDescriptor);
     const name = `${klass.name}.${descriptor.methodName}`;
+
     return {
         byteOffset: descriptor.byteOffset,
         signature: bindFunction(
@@ -1277,15 +1276,18 @@ function toNativeInterface(klass: AnyClass, binding: InterfaceVfuncBinding): Nat
 function sortInterfaceTypes(parentType: bigint, types: bigint[]): void {
     const pending = new Set(types);
     types.length = 0;
+
     while (pending.size > 0) {
         const ready = [...pending].filter((type) =>
             typeInterfacePrerequisites(type).every(
                 (prerequisite) => typeIsA(parentType, prerequisite) || types.includes(prerequisite),
             ),
         );
+
         if (ready.length === 0) {
             throw new TypeError("Interface prerequisites cannot be satisfied");
         }
+
         for (const type of ready) {
             pending.delete(type);
             types.push(type);

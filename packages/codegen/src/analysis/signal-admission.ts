@@ -39,6 +39,7 @@ const canEmitSignal = (library: Library, signal: GirCallable): boolean =>
         if (parameter.direction !== "in") {
             return true;
         }
+
         const type = underlyingType(library, parameter.type);
 
         return (

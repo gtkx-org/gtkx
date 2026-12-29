@@ -54,7 +54,6 @@ const packageForModule = (id: string): PackageSource | null => {
 };
 
 const packageKey = ({ manifest }: PackageSource): string => `${manifest.name}@${manifest.version ?? ""}`;
-
 const isInstalled = ({ dir }: PackageSource): boolean => realpathSync(dir).split(sep).includes(NODE_MODULES);
 
 const packagesFor = (ids: string[]): RecordedPackage[] => {
@@ -62,6 +61,7 @@ const packagesFor = (ids: string[]): RecordedPackage[] => {
         .map(packageForModule)
         .filter((entry) => entry !== null)
         .filter(isInstalled);
+
     const unique = new Map(found.map((entry) => [packageKey(entry), entry]));
 
     return sortStringsBy(unique.values(), packageKey).map(({ dir, manifest }) => ({
@@ -80,6 +80,7 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
 
         generateBundle(_options, bundle) {
             const { root } = this.environment.config;
+
             const ids = Object.values(bundle).flatMap((output) =>
                 output.type === "chunk"
                     ? output.moduleIds
@@ -88,6 +89,7 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
 
             const packages = packagesFor(ids.filter((id) => !isAddon(id)));
             warnUndeclaredDependencies(packages);
+
             const manifest: BuildManifest = {
                 generator: BUILD_MANIFEST_GENERATOR,
                 formatVersion: BUILD_MANIFEST_FORMAT_VERSION,
@@ -101,6 +103,7 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
                 fileName: BUILD_MANIFEST_FILENAME,
                 source: renderManifest(manifest),
             });
+
             this.emitFile({
                 type: "asset",
                 fileName: BUILD_NOTICES_FILENAME,

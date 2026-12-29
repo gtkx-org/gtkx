@@ -19,6 +19,7 @@ import {
 type BoundCall = {
     function: () => BoundFunction;
 };
+
 type BindVfuncOptions = {
     vtableType: bigint;
     interfaceType?: bigint;
@@ -34,22 +35,28 @@ const libraries: Map<string, ExternalObject<LibraryHandle>> = new Map();
 
 const libraryFor = (candidates: string): ExternalObject<LibraryHandle> => {
     const cached = libraries.get(candidates);
+
     if (cached !== undefined) {
         return cached;
     }
+
     let failure: unknown;
+
     for (const candidate of candidates.split(",")) {
         if (candidate.includes("\0")) {
             throw new TypeError("Failed to load library: library names must not contain NUL bytes");
         }
+
         try {
             const library = openLibrary(candidate);
             libraries.set(candidates, library);
+
             return library;
         } catch (error) {
             failure = error;
         }
     }
+
     const reason = failure instanceof Error ? failure.message : String(failure);
     throw new Error(`Failed to load library '${candidates}': ${reason}`, { cause: failure });
 };
@@ -65,14 +72,17 @@ const resolveFunctionOptional = (sharedLibrary: string, symbol: string): Externa
 
 const resolveFunction = (sharedLibrary: string, symbol: string): ExternalObject<Handle> => {
     const handle = resolveSymbol(libraryFor(sharedLibrary), symbol, false);
+
     if (handle == null) {
         throw new Error(`Failed to find symbol '${symbol}'`);
     }
+
     return handle;
 };
 
 const lazyCall = (signature: ExternalObject<FunctionSignature>, target: () => ExternalObject<Handle>): BoundCall => {
     let bound: BoundFunction | undefined;
+
     return { function: () => (bound ??= bindCall(signature, target())) };
 };
 
@@ -84,6 +94,7 @@ const bind = (
     layout: CallLayout,
 ): BoundCall => {
     const signature = bindFunction(argDescriptors, returnDescriptor, symbol, layout);
+
     return lazyCall(signature, () => resolveFunction(sharedLibrary, symbol));
 };
 
@@ -99,7 +110,9 @@ const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: Bin
     if (!Number.isSafeInteger(options.byteOffset) || options.byteOffset < 0 || options.byteOffset % 8 !== 0) {
         throw new RangeError(`${options.label}: a vfunc offset must be a nonnegative aligned byte count`);
     }
+
     const signature = bindFunction(argDescriptors, returnDescriptor, options.label, layout);
+
     const descriptor = compileDescriptor({
         kind: "callback",
         signature,
@@ -109,13 +122,19 @@ const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: Bin
         destroyKind: "destroyNotify",
         releaseWithCompletion: false,
     });
+
     return lazyCall(signature, () => {
         const vtable = getTypeClass(options.vtableType, {
             ...(options.interfaceType === undefined ? {} : { interfaceType: options.interfaceType }),
             ...(options.vtableSize === undefined ? {} : { vtableSize: options.vtableSize }),
         });
+
         const callback = readField(descriptor, vtable, options.byteOffset) as DecodedCallback | null;
-        if (callback === null) throw new Error(`${options.label}: the owning type provides no implementation`);
+
+        if (callback === null) {
+            throw new Error(`${options.label}: the owning type provides no implementation`);
+        }
+
         return callback.function;
     });
 };

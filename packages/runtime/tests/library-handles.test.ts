@@ -20,7 +20,6 @@ test("a handle of another native addon is refused", () => {
     const packageDirectory = dirname(require.resolve("@gtkx/native/package.json"));
     copyFileSync(join(packageDirectory, `native.linux-${process.arch}-gnu.node`), copy);
     const addon = require(copy) as typeof native;
-
     expect(isNativeHandleAlive(alloc(16))).toBe(true);
     expect(() => isNativeHandleAlive(addon.alloc(16))).toThrow();
 });
@@ -28,7 +27,6 @@ test("a handle of another native addon is refused", () => {
 test("bound symbols use the first loadable candidate without searching later libraries", () => {
     const clock = t.bind("libgtkx-missing.so,libglib-2.0.so.0", "g_get_monotonic_time", [], t.bigint64);
     const absent = t.bind("libc.so.6,libglib-2.0.so.0", "g_get_monotonic_time", [], t.bigint64);
-
     expect(clock()).toBeGreaterThan(0n);
     expect(() => absent()).toThrow();
     expect(() => absent()).toThrow();
@@ -37,13 +35,11 @@ test("bound symbols use the first loadable candidate without searching later lib
 
 test("a loadable library does not inspect malformed later candidates", () => {
     const absolute = t.bind("libc.so.6,libgtkx-missing.so\0", "abs", [t.int32], t.int32);
-
     expect(absolute(-53)).toBe(53);
 });
 
 test.each(["\0suffix", "\0"])("bound symbol suffix %j is rejected on use", (suffix) => {
     const absolute = t.bind("libc.so.6", `abs${suffix}`, [t.int32], t.int32);
-
     expect(() => absolute(-7)).toThrow();
 });
 
@@ -51,7 +47,6 @@ test.each(["libc.so.6\0suffix", "libc.so.6\0", "libgtkx-missing.so\0,libc.so.6"]
     "malformed library name %j cannot select a fallback",
     (candidate) => {
         const absolute = t.bind(candidate, "abs", [t.int32], t.int32);
-
         expect(() => absolute(-7)).toThrow(TypeError);
     },
 );
@@ -61,45 +56,46 @@ test.each(["libgtkx-missing.so", "libc.so.6"])(
     (library) => {
         expect(() => t.bind(library, "gtkx_missing_symbol", [], t.array(t.int32, "input"))).toThrow();
         const absent = t.bind(library, "gtkx_missing_symbol", [], t.void);
-
         expect(() => absent()).toThrow();
     },
 );
 
 test("a failed lazy target can load a library that becomes available later", () => {
     const report = process.report.getReport();
+
     if (!("sharedObjects" in report) || !Array.isArray(report.sharedObjects)) {
         throw new Error("The process report must list loaded libraries");
     }
+
     const libc = report.sharedObjects.find(
         (path: unknown): path is string => typeof path === "string" && path.endsWith("/libc.so.6"),
     );
+
     if (libc === undefined) {
         throw new Error("The process must have loaded libc");
     }
+
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-library-handles-"));
     const candidate = join(directory.path, "late-library.so");
     const absolute = t.bind(candidate, "abs", [t.int32], t.int32);
-
     expect(() => absolute(-17)).toThrow();
     symlinkSync(libc, candidate);
-
     expect(absolute(-17)).toBe(17);
     expect(absolute(-29)).toBe(29);
 });
 
 test("compiled and attached bindings remain executable across collection", async () => {
     const gc = globalThis.gc;
+
     if (gc === undefined) {
         throw new Error("Library handle tests require --expose-gc");
     }
+
     const pending = t.bind("libc.so.6", "abs", [t.int32], t.int32);
     const attached = t.bind("libm.so.6", "floor", [t.float64], t.float64);
-
     expect(attached(19.75)).toBe(19);
     await new Promise<void>((resolve) => setImmediate(resolve));
     gc();
-
     expect(pending(-41)).toBe(41);
     expect(attached(-8.25)).toBe(-9);
 });

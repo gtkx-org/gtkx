@@ -1,6 +1,6 @@
+import type * as GObject from "@gtkx/gi/gobject";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
-import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { type AnyClass, getClassType, typeName } from "@gtkx/runtime";
 import { createContext } from "react";
@@ -129,7 +129,6 @@ import {
 } from "./text.js";
 
 type HostContainer = Container | RenderRoot;
-
 type HostContext = { isParentOwned: boolean; refusesText: boolean };
 
 type InspectionConfig = {
@@ -253,6 +252,7 @@ const hostConfig = {
     resetAfterCommit: (containerInfo: HostContainer): void => {
         treeMutation.isRunning = false;
         settleClosingWidgets();
+
         settleCommit(containerInfo, () => {
             flushGroups();
             releaseHandovers();
@@ -403,6 +403,18 @@ const hostConfig = {
 const reconciler: ReactReconciler.Reconciler<HostContainer, Instance, TextNode, unknown, unknown, object | null> =
     ReactReconciler(hostConfig);
 
+const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
+const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
+
+const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
+    "drag-cancel",
+    "drag-end",
+    "teardown",
+    "unbind",
+    "unmap",
+    "unrealize",
+]);
+
 function createPriorityTracker(): PriorityTracker {
     let current: number = NoEventPriority;
 
@@ -464,18 +476,6 @@ const dispatchEvent: Dispatch = (fn) => {
 
     return result;
 };
-
-const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
-const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
-
-const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
-    "drag-cancel",
-    "drag-end",
-    "teardown",
-    "unbind",
-    "unmap",
-    "unrealize",
-]);
 
 const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
     if (object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote()) {
@@ -565,13 +565,16 @@ const discardedTargets = (node: AnyNode): SignalTarget[] =>
 const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void): void => {
     const removed = nodes.flatMap(signalTargets);
     const discarded = discardedTargets(child);
+
     whileSilenced(removed, () => {
         for (const { object } of discarded) {
             releaseTabs(object);
         }
     });
+
     detachSubtree(child);
     detach();
+
     whileSilenced(
         removed.filter(({ object }) => !(object instanceof Gtk.ListItemFactory)),
         () => {
@@ -605,6 +608,7 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const nodes = removedNodes(child);
     const removed = nodes.flatMap(signalTargets);
+
     whileSilenced(removed, () => {
         releaseFocus(child);
     });
@@ -707,6 +711,7 @@ const getContainerObject = (container: HostContainer): GObject.Object | null => 
 
 const attachToContainer = (container: HostContainer, child: AnyNode, before: AnyNode | null): void => {
     const object = getContainerObject(container);
+
     insertSubtree(child, () => {
         if (object !== null) {
             const parent = getOrCreateContainerNode(object);
@@ -720,6 +725,7 @@ const attachToContainer = (container: HostContainer, child: AnyNode, before: Any
 
 const detachFromContainer = (container: HostContainer, child: AnyNode): void => {
     const object = getContainerObject(container);
+
     removeSubtree(child, () => {
         if (object !== null) {
             const parent = getOrCreateContainerNode(object);
@@ -777,8 +783,10 @@ const constructOnlyRoutedObjects = (type: string, props: Props): Props => {
 
     for (const element of routedPropElements(props)) {
         const { propName } = element.props;
+
         const isConstructed =
             info.constructOnly.has(propName) || (info.createProps.has(propName) && canPlaceElement(info, propName));
+
         const object = isConstructed ? routedObject(propNodes.get(element.props)) : null;
 
         if (object !== null) {

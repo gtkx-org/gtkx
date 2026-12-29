@@ -33,16 +33,19 @@ const items: readonly ListItem<string>[] = Object.freeze([
     { id: "a", value: "alpha" },
     { id: "b", value: "beta" },
 ]);
+
 const tree: readonly ListItem<string>[] = [
     { id: "group", value: "group", children: [{ id: "child", value: "child" }] },
 ];
+
 const sections: readonly ListSection<string, string>[] = [{ id: "all", value: "All", data: [...items] }];
+
 const columns: readonly ColumnViewColumn<string>[] = [
     { id: "name", title: "Name", renderCell: ({ item }) => <GtkLabel label={item} /> },
 ];
+
 const selectedIds: readonly string[] = Object.freeze(["b"]);
 const expandedIds = ["group"] as const;
-const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 const views: [string, (props: ViewProps) => ReactNode][] = [
     ["ListView", (props) => <ListView {...props} renderItem={renderItem} />],
@@ -50,9 +53,12 @@ const views: [string, (props: ViewProps) => ReactNode][] = [
     ["ColumnView", (props) => <ColumnView {...props} columns={columns} />],
 ];
 
+const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
+
 describe("readonly arrays", () => {
     it.each(views)("are taken as the items and the selection of a %s", async (_name, View) => {
         const ref = createRef<CollectionWidget>();
+
         await render(
             <ScrollWrapper>
                 <View
@@ -64,15 +70,18 @@ describe("readonly arrays", () => {
                 />
             </ScrollWrapper>,
         );
+
         await screen.findByText("alpha");
         expect(getSelectionModel(ref).isSelected(1)).toBe(true);
     });
 
     it("are taken as sections and default selection", async () => {
         const ref = createRef<Gtk.ListView>();
+
         await render(
             <ListView ref={ref} sections={sections} defaultSelectedIds={selectedIds} renderItem={renderItem} />,
         );
+
         await screen.findByText("alpha");
         expect(getSelectionModel(ref).isSelected(1)).toBe(true);
     });
@@ -98,6 +107,7 @@ describe("readonly arrays", () => {
                 </GtkListBox>
             </>,
         );
+
         const [dropDown, comboRow] = screen.getAllByRole(Gtk.AccessibleRole.COMBO_BOX);
         expect(dropDown).toHaveDisplayValue("Run the command again");
         expect(comboRow).toHaveDisplayValue("Close the window");

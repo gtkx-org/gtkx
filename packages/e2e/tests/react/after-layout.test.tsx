@@ -7,6 +7,13 @@ import { describe, expect, it } from "vitest";
 
 type Reveal = (row: Gtk.Button) => void;
 
+type TimelineProps = {
+    zoom: number;
+    offset: number;
+    runs: [offset: number, width: number][];
+    createDependencies?: (offset: number) => DependencyList;
+};
+
 const ROWS = 40;
 
 const scrollIntoView: Reveal = (row) => {
@@ -23,7 +30,6 @@ const focus: Reveal = (row) => {
 
 const Rows = ({ target, reveal }: { target: number; reveal: Reveal }) => {
     const [row, setRow] = useState<Gtk.Button | null>(null);
-
     useAfterLayout(row, reveal);
 
     return (
@@ -35,13 +41,6 @@ const Rows = ({ target, reveal }: { target: number; reveal: Reveal }) => {
             </GtkBox>
         </GtkScrolledWindow>
     );
-};
-
-type TimelineProps = {
-    zoom: number;
-    offset: number;
-    runs: [offset: number, width: number][];
-    createDependencies?: (offset: number) => DependencyList;
 };
 
 const Timeline = ({ zoom, offset, runs, createDependencies = (value) => [value] }: TimelineProps) => {
@@ -77,7 +76,6 @@ describe("useAfterLayout", () => {
         ["focuses", focus],
     ])("%s a row mounted into a shown window into view", async (_, reveal) => {
         const { rerender } = await render(<GtkBox />);
-
         await rerender(<Rows target={ROWS - 1} reveal={reveal} />);
 
         await waitFor(() => {
@@ -102,16 +100,20 @@ describe("useAfterLayout", () => {
 
     it("runs once for each widget it is given, after GTK has allocated it", async () => {
         const revealed: [string, number][] = [];
+
         const record: Reveal = (row) => {
             revealed.push([row.getLabel() ?? "", row.getHeight()]);
         };
+
         const { rerender } = await render(<Rows target={3} reveal={record} />);
+
         await waitFor(() => {
             expect(revealed).toHaveLength(1);
         });
 
         await rerender(<Rows target={3} reveal={record} />);
         await rerender(<Rows target={7} reveal={record} />);
+
         await waitFor(() => {
             expect(revealed).toHaveLength(2);
         });
@@ -123,17 +125,20 @@ describe("useAfterLayout", () => {
     it("runs again after GTK lays out each commit that changes a dependency", async () => {
         const runs: [offset: number, width: number][] = [];
         const { rerender } = await render(<Timeline zoom={1} offset={100} runs={runs} />);
+
         await waitFor(() => {
             expect(runs).toHaveLength(1);
         });
 
         await rerender(<Timeline zoom={2} offset={100} runs={runs} />);
+
         await waitFor(() => {
             expect(screen.getByLabelText("Timeline").getWidth()).toBe(4000);
         });
-        expect(runs).toHaveLength(1);
 
+        expect(runs).toHaveLength(1);
         await rerender(<Timeline zoom={4} offset={6400} runs={runs} />);
+
         await waitFor(() => {
             expect(runs).toHaveLength(2);
         });
@@ -147,14 +152,17 @@ describe("useAfterLayout", () => {
     it("runs again after each commit when a dependency is new in every render", async () => {
         const runs: [offset: number, width: number][] = [];
         const createDependencies = (offset: number) => [{ offset }];
+
         const { rerender } = await render(
             <Timeline zoom={1} offset={100} runs={runs} createDependencies={createDependencies} />,
         );
+
         await waitFor(() => {
             expect(runs.at(-1)).toEqual([100, 2000]);
         });
 
         await rerender(<Timeline zoom={2} offset={100} runs={runs} createDependencies={createDependencies} />);
+
         await waitFor(() => {
             expect(runs.at(-1)).toEqual([100, 4000]);
         });

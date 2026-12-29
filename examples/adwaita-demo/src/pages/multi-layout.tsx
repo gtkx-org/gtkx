@@ -17,6 +17,7 @@ import { type ReactNode, useMemo, useState } from "react";
 
 const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
     const [narrow, setNarrow] = useState(false);
+
     const condition = useMemo(
         () => Adw.BreakpointCondition.newLength(Adw.BreakpointConditionLengthType.MAX_WIDTH, 500, Adw.LengthUnit.SP),
         [],
@@ -72,7 +73,7 @@ const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =>
     );
 };
 
-export const MultiLayoutPage = (): ReactNode => {
+const MultiLayoutPage = (): ReactNode => {
     const [open, setOpen] = useState(false);
 
     return (
@@ -95,3 +96,5 @@ export const MultiLayoutPage = (): ReactNode => {
         </>
     );
 };
+
+export { MultiLayoutPage };

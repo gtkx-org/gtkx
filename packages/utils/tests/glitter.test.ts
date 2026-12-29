@@ -36,25 +36,23 @@ describe("glitter", () => {
             downloadGlitterFlatpak(),
             downloadGlitterFlatpak(),
         ]);
+
         const [folder = ""] = folders;
         expect(new Set(folders).size).toBe(1);
         expect(listUnpacked()).toEqual([`glitter-${GLITTER_VERSION}-flatpak`]);
         expect(existsSync(join(folder, "glitter.json"))).toBe(true);
-
         vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
         await expect(downloadGlitterFlatpak()).resolves.toBe(folder);
     });
 
     it("refuses an archive with another digest", async () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(new Response("other libraries")));
-
         await expect(downloadGlitter("x64")).rejects.toThrow();
         expect(listUnpacked()).toEqual([]);
     });
 
     it("fails without a network", async () => {
         vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
-
         await expect(downloadGlitter("x64")).rejects.toThrow();
         expect(listUnpacked()).toEqual([]);
     });
@@ -65,7 +63,6 @@ describe("glitter", () => {
         mkdirSync(bin);
         symlinkSync(resolveExecutable("tar"), join(bin, "tar"));
         vi.stubEnv("PATH", bin);
-
         await expect(downloadGlitter("x64")).rejects.toThrow();
         expect(fetch).not.toHaveBeenCalled();
     });

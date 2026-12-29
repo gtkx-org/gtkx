@@ -750,6 +750,7 @@ const computeTextLayout = ({
         width: Math.ceil(inkRect.width / PANGO_SCALE),
         height: Math.ceil(inkRect.height / PANGO_SCALE),
     };
+
     offscreen.finish();
 
     return { inkPixel, logicalRect, baseline, target };

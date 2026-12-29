@@ -1,16 +1,10 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { findOwnedFundamentalKey } from "@gtkx/native";
-
 import { getClassType, typeFromName, typeIsA, typeName, typeParent } from "@gtkx/runtime";
 import { fromValue, getHandle } from "@gtkx/runtime/internal";
-
 import { assert, expect, test } from "vitest";
-
 import { didSettle, drainGC, expectReleased } from "./helpers/memory.js";
 
 test("fundamental sub objects construct through their static constructor", () => {
@@ -19,7 +13,6 @@ test("fundamental sub objects construct through their static constructor", () =>
     expect(sub instanceof Regress.TestFundamentalObject).toBeTruthy();
     expect(Regress.testFundamentalArgumentIn(sub)).toBe(true);
     expect(Regress.testFundamentalArgumentOut(sub)).toBe(sub);
-
     const other = Regress.TestFundamentalSubObject.new("bar");
     expect(other).not.toBe(sub);
     expect(Regress.testFundamentalArgumentIn(other)).toBe(true);
@@ -38,14 +31,17 @@ test("named fundamental copy slots return independently owned native instances",
             return CopyAccess.prototype.vfuncCopy.call(value);
         }
     }
+
     const createCopy = () => {
         const source = Regress.TestFundamentalSubObject.new("copy payload");
         const copied = CopyAccess.copy(source);
         expect(copied).toBeInstanceOf(Regress.TestFundamentalSubObject);
         expect(copied).not.toBe(source);
         expect(Regress.testFundamentalArgumentOut(source)).toBe(source);
+
         return { copied, source: new WeakRef(source) };
     };
+
     const { copied, source } = createCopy();
     await drainGC();
     expect(source.deref()).toBeUndefined();
@@ -57,7 +53,6 @@ test("fundamentals without value functions keep the data they were built with", 
     const base = Regress.TestFundamentalObjectNoGetSetFunc.new("hello");
     expect(base instanceof Regress.TestFundamentalObjectNoGetSetFunc).toBeTruthy();
     expect(base.getData()).toBe("hello");
-
     const sub = Regress.TestFundamentalSubObjectNoGetSetFunc.new("bye");
     expect(sub instanceof Regress.TestFundamentalSubObjectNoGetSetFunc).toBeTruthy();
     expect(sub instanceof Regress.TestFundamentalObjectNoGetSetFunc).toBeTruthy();
@@ -69,12 +64,10 @@ test("the same fundamental instance reaches JS as one wrapper", () => {
     const sub = Regress.TestFundamentalSubObject.new("foo");
     expect(Regress.testFundamentalArgumentOut(sub)).toBe(sub);
     expect(Regress.testFundamentalArgumentOut(sub)).toBe(Regress.testFundamentalArgumentOut(sub));
-
     const value = new GObject.Value();
     value.initFromInstance(sub);
     expect(fromValue(getHandle(value))).toBe(sub);
     expect(fromValue(getHandle(value))).toBe(fromValue(getHandle(value)));
-
     const noGetSet = Regress.TestFundamentalObjectNoGetSetFunc.new("hello");
     const noGetSetValue = new GObject.Value();
     noGetSetValue.initFromInstance(noGetSet);
@@ -98,6 +91,7 @@ test("a transfer full fundamental argument leaves the wrapper usable, and it is 
         expect(Regress.testFundamentalArgumentIn(sub)).toBe(true);
         expect(Regress.testFundamentalArgumentOut(sub)).toBe(sub);
         expect(Regress.testArrayOfFundamentalObjectsIn([sub])).toBe(true);
+
         return [sub];
     });
 });
@@ -109,7 +103,6 @@ test("arrays of fundamentals marshal in both directions, and their elements are 
         expect(Regress.testArrayOfFundamentalObjectsIn([first, second])).toBe(true);
         expect(Regress.testArrayOfFundamentalObjectsIn([first, first])).toBe(true);
         expect(Regress.testArrayOfFundamentalObjectsIn([])).toBe(true);
-
         const out = Regress.testArrayOfFundamentalObjectsOut();
         expect(out).toHaveLength(2);
         expect(out[0] instanceof Regress.TestFundamentalSubObject).toBeTruthy();
@@ -119,6 +112,7 @@ test("arrays of fundamentals marshal in both directions, and their elements are 
         expect(Regress.testArrayOfFundamentalObjectsIn(out)).toBe(true);
         const again = Regress.testArrayOfFundamentalObjectsOut();
         expect(again[0]).not.toBe(out[0]);
+
         return [first, second, ...out, ...again];
     });
 });
@@ -145,12 +139,10 @@ test("a GValue round trips a fundamental it was initialized from", () => {
     const read = fromValue(getHandle(value));
     expect(read).toBe(sub);
     expect(read instanceof Regress.TestFundamentalSubObject).toBeTruthy();
-
     const copy = new GObject.Value();
     copy.init(getClassType(Regress.TestFundamentalSubObject));
     value.copy(copy);
     expect(fromValue(getHandle(copy))).toBe(sub);
-
     const noGetSet = Regress.TestFundamentalObjectNoGetSetFunc.new("hello");
     const noGetSetValue = new GObject.Value();
     noGetSetValue.initFromInstance(noGetSet);
@@ -164,23 +156,19 @@ test("a registered transform turns one fundamental value into another", () => {
     const source = getClassType(Regress.TestFundamentalObjectNoGetSetFunc);
     const target = getClassType(Regress.TestFundamentalSubObject);
     expect(GObject.Value.typeTransformable(source, target)).toBe(false);
-
     Regress.TestFundamentalObjectNoGetSetFunc.makeCompatibleWithFundamentalSubObject();
     expect(GObject.Value.typeTransformable(source, target)).toBe(true);
-
     const held = Regress.TestFundamentalObjectNoGetSetFunc.new("moved");
     const value = new GObject.Value();
     value.initFromInstance(held);
     const converted = new GObject.Value();
     converted.init(target);
     expect(value.transform(converted)).toBe(true);
-
     const result = fromValue(getHandle(converted)) as Regress.TestFundamentalSubObject;
     expect(result instanceof Regress.TestFundamentalSubObject).toBeTruthy();
     expect(result).not.toBe(existing);
     expect(result).not.toBe(held);
     expect(Regress.testFundamentalArgumentOut(result)).toBe(result);
-
     const unrelated = new GObject.Value();
     unrelated.init(typeFromName("gint"));
     expect(value.transform(unrelated)).toBe(false);
@@ -199,7 +187,6 @@ test("a fundamental outlives its collected wrapper and revives through a fresh r
     expect(await didSettle(() => weak.deref() === undefined)).toBeTruthy();
     await drainGC();
     expect(weak.deref()).toBeUndefined();
-
     const revived = fromValue(getHandle(value)) as Regress.TestFundamentalObjectNoGetSetFunc;
     expect(revived instanceof Regress.TestFundamentalObjectNoGetSetFunc).toBeTruthy();
     expect(revived.getData()).toBe("kept");
@@ -212,12 +199,10 @@ test("class type inspection reports the registered fundamental types", () => {
     const sub = getClassType(Regress.TestFundamentalSubObject);
     const noGetSet = getClassType(Regress.TestFundamentalObjectNoGetSetFunc);
     const subNoGetSet = getClassType(Regress.TestFundamentalSubObjectNoGetSetFunc);
-
     expect(typeName(base)).toBe("RegressTestFundamentalObject");
     expect(typeName(sub)).toBe("RegressTestFundamentalSubObject");
     expect(typeName(noGetSet)).toBe("RegressTestFundamentalObjectNoGetSetFunc");
     expect(typeName(subNoGetSet)).toBe("RegressTestFundamentalSubObjectNoGetSetFunc");
-
     expect(typeParent(sub)).toBe(base);
     expect(typeParent(subNoGetSet)).toBe(noGetSet);
     expect(typeIsA(sub, base)).toBe(true);
@@ -232,10 +217,12 @@ test("a fundamental argument rejects a handle from another family", () => {
     expect(() => {
         Reflect.apply(Regress.testFundamentalArgumentIn, undefined, [new Regress.TestObj({})]);
     }).toThrow(TypeError);
+
     // @ts-expect-error a BoxedStruct is not a TestFundamentalObject
     expect(() => Regress.testFundamentalArgumentIn(new GIMarshallingTests.BoxedStruct({ long: 1n }))).toThrow(
         TypeError,
     );
+
     expect(() => {
         Reflect.apply(Regress.testFundamentalArgumentIn, undefined, [
             GObject.paramSpecInt("count", null, null, 0, 10, 5, GObject.ParamFlags.READABLE),
@@ -273,6 +260,7 @@ test("fundamental arrays reject other native families and recover", () => {
     expect(() => {
         Reflect.apply(Regress.testArrayOfFundamentalObjectsIn, Regress, [[new Regress.TestObj({})]]);
     }).toThrow(TypeError);
+
     expect(() => {
         Reflect.apply(Regress.testArrayOfFundamentalObjectsIn, Regress, [
             [new GIMarshallingTests.BoxedStruct({ long: 1n })],
@@ -295,10 +283,8 @@ test("fundamental constructors reject data that is not a string", () => {
 test("fundamental instances still come from their own constructors", () => {
     const sub = Regress.TestFundamentalSubObject.new("payload");
     expect(sub instanceof Regress.TestFundamentalObject).toBeTruthy();
-
     const plain = Regress.TestFundamentalObjectNoGetSetFunc.new("payload");
     expect(plain.getData()).toBe("payload");
-
     const spec = GObject.paramSpecInt("count", null, null, 0, 10, 5, GObject.ParamFlags.READABLE);
     expect(spec instanceof GObject.ParamSpecInt).toBeTruthy();
     expect(spec.getName()).toBe("count");

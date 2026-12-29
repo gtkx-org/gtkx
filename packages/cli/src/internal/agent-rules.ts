@@ -1,7 +1,7 @@
 import { errorCode } from "@gtkx/utils";
+import { markdownTable } from "markdown-table";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { markdownTable } from "markdown-table";
 import { findDepPkgJsonPath } from "vitefu";
 import { REFERENCE_PATH } from "../codegen/reference.js";
 
@@ -42,6 +42,7 @@ const projectCommands = async (root: string, hasReference: boolean): Promise<str
         { command: "tsc --noEmit", description: "Typecheck", packageName: "typescript" },
         { command: "vitest run", description: "Run the tests", packageName: "vitest" },
     ];
+
     const isAvailable = await Promise.all(
         commands.map(
             async ({ packageName }) =>

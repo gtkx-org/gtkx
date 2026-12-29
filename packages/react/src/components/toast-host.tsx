@@ -16,6 +16,7 @@ const withToastTarget = (Component: NamedComponent<Props>): NamedComponent<Props
     const ToastHost = ({ ref, children, ...props }: Props): ReactNode => {
         const hostRef = useRef<PreferencesHost | null>(null);
         const outer = use(ToastContext);
+
         const target = useToastHost(
             () => findToastOverlay(hostRef.current) ?? outer?.overlay() ?? null,
             () => outer?.hasUnmounted() ?? true,

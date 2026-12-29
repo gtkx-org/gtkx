@@ -101,6 +101,7 @@ function settle(follower: ContentFollower, window: Gtk.ScrolledWindow): void {
 
     if (!isAtEnd(adjustment)) {
         follower.isWaiting = true;
+
         clock.once("after-paint", () => {
             follower.isWaiting = false;
             follower.surface?.requestLayout();
@@ -166,7 +167,6 @@ function attach(follower: ContentFollower, window: Gtk.ScrolledWindow | null): v
     follower.surface = surface;
     follower.isFollowing = isAtEnd(adjustment) || adjustment.getPageSize() === 0;
     surface.on("layout", follower.onLayout);
-
     follower.end = getEnd(adjustment);
 
     if (follower.isFollowing) {
@@ -178,19 +178,21 @@ function attach(follower: ContentFollower, window: Gtk.ScrolledWindow | null): v
 function useContentFollower(window: Gtk.ScrolledWindow | null): void {
     const adjustment = useProperty(window, "vadjustment") ?? null;
     const [follower] = useState(createFollower);
-
     useSignal(window, "realize", () => attach(follower, window));
     useSignal(window, "unrealize", () => detach(follower));
+
     useLayoutEffect(() => {
         attach(follower, window);
 
         return () => detach(follower);
     }, [follower, window]);
+
     useSignal(adjustment, "changed", () => {
         if (window !== null) {
             observeBounds(follower, window);
         }
     });
+
     useSignal(adjustment, "value-changed", () => {
         if (window !== null) {
             observeScroll(follower, window);

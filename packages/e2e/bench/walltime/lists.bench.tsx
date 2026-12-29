@@ -11,9 +11,9 @@ const ROWS: Row[] = Array.from({ length: 10_000 }, (_, index) => ({
     id: String(index),
     value: `Row ${String(index)}`,
 }));
+
 const MORE_ROWS: Row[] = [...ROWS, { id: "more", value: "One more row" }];
 const REVERSED_ROWS: Row[] = ROWS.toReversed();
-
 const box = new Gtk.Box();
 const window = new Gtk.Window({ child: box, defaultWidth: 400, defaultHeight: 800 });
 const root = createRoot(box);
@@ -38,6 +38,7 @@ const draw = async (rows: Row[]): Promise<void> => {
             </GtkScrolledWindow>,
         );
     });
+
     await nextPaint();
 };
 

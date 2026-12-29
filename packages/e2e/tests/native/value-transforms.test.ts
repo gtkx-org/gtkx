@@ -9,11 +9,13 @@ import { afterAll, expect, test } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-value-transforms-"));
 const library = join(directory, "libgtkx-value-transforms.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -26,10 +28,12 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const fractionType = t.bind(library, "gtkx_fraction_get_type", [], t.biguint64)() as bigint;
 const opaqueType = t.bind(library, "gtkx_opaque_get_type", [], t.biguint64)() as bigint;
+
 const frameRate = t.fn(library, "gtkx_frame_rate", {
     args: [],
     returns: t.boxed("GValue", {

@@ -63,6 +63,8 @@ type NamespaceHeader = {
     namespaceNode: RawNode;
 };
 
+const declaredTypeNamesByNamespace: WeakMap<GirNamespace, ReadonlySet<string>> = new WeakMap();
+
 const namespaceDirectory = (namespace: Pick<GirNamespace, "name">): string => namespace.name.toLowerCase();
 
 const parseNamespaceHeader = (repositoryNode: RawNode, path: string): NamespaceHeader => {
@@ -132,9 +134,11 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
     shell.interfaces = getChildren(namespaceNode, "interface").map((iface) => classFromNode(iface, true, context));
     shell.records = collectRecords(namespaceNode, context);
     shell.enums = collectEnums(namespaceNode);
+
     shell.callbacks = getChildren(namespaceNode, "callback").map((callback) =>
         callbackFromNode(callback, context, attr(callback, "c:type")),
     );
+
     shell.functions = getChildren(namespaceNode, "function").map((fn) => functionFromNode(fn, context));
 
     shell.constants = getChildren(namespaceNode, "constant")
@@ -206,8 +210,6 @@ const collectDeclaredTypeNames = (namespace: GirNamespace): ReadonlySet<string> 
             ...namespace.aliases,
         ].map((entry) => sanitizeTypeIdentifier(entry.name)),
     );
-
-const declaredTypeNamesByNamespace: WeakMap<GirNamespace, ReadonlySet<string>> = new WeakMap();
 
 const declaredTypeNames = (namespace: GirNamespace): ReadonlySet<string> =>
     declaredTypeNamesByNamespace.getOrInsertComputed(namespace, collectDeclaredTypeNames);

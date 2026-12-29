@@ -33,6 +33,7 @@ function warnDiscardedChanges([value, defaultValue, onChange]: HeldIdsOptions["n
     }
 
     warned.add(value);
+
     log.warn(
         `A collection view was given ${onChange} without ${value}, so it keeps ${value} empty and undoes every change ` +
             `the user makes. Update ${value} from ${onChange}, pass ${defaultValue} for a starting value the user can ` +

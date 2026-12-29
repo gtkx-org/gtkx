@@ -2,6 +2,8 @@ import type { ProcessIdentity } from "@gtkx/utils";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+type HeadlessRuntimeState = { owner: ProcessIdentity; helpers: ProcessIdentity[] };
+
 const BUS_CONFIG_DOCTYPE =
     '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN" ' +
     '"https://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">';
@@ -12,6 +14,24 @@ const HEADLESS_HELPER_ENV = "GTKX_HEADLESS_RUNTIME";
 const SOCKET_PATH_LIMIT = 107;
 const SHORT_RUNTIME_ROOT = "/tmp";
 const LONGEST_RUNTIME_SOCKET = join("gtkx-xdg-XXXXXX", "sway-ipc.4294967295.4194304.sock");
+
+const DESKTOP_BUS_LIMITS = {
+    max_incoming_bytes: 1_000_000_000,
+    max_incoming_unix_fds: 250_000_000,
+    max_outgoing_bytes: 1_000_000_000,
+    max_outgoing_unix_fds: 250_000_000,
+    max_message_size: 1_000_000_000,
+    service_start_timeout: 120_000,
+    auth_timeout: 240_000,
+    pending_fd_timeout: 150_000,
+    max_completed_connections: 100_000,
+    max_incomplete_connections: 10_000,
+    max_connections_per_user: 100_000,
+    max_pending_service_starts: 10_000,
+    max_names_per_connection: 50_000,
+    max_match_rules_per_connection: 50_000,
+    max_replies_per_connection: 50_000,
+};
 
 const headlessRuntimeRoot = (): string => {
     const root = tmpdir();
@@ -32,24 +52,6 @@ const swayConfigLines = (resolution: string): string[] => [
 
 const createSwayConfig = (width: string, height: string): string => swayConfigLines(`${width}x${height}`).join("\n");
 
-const DESKTOP_BUS_LIMITS = {
-    max_incoming_bytes: 1_000_000_000,
-    max_incoming_unix_fds: 250_000_000,
-    max_outgoing_bytes: 1_000_000_000,
-    max_outgoing_unix_fds: 250_000_000,
-    max_message_size: 1_000_000_000,
-    service_start_timeout: 120_000,
-    auth_timeout: 240_000,
-    pending_fd_timeout: 150_000,
-    max_completed_connections: 100_000,
-    max_incomplete_connections: 10_000,
-    max_connections_per_user: 100_000,
-    max_pending_service_starts: 10_000,
-    max_names_per_connection: 50_000,
-    max_match_rules_per_connection: 50_000,
-    max_replies_per_connection: 50_000,
-};
-
 const createBusConfig = (busSocketPath: string): string =>
     [
         BUS_CONFIG_DOCTYPE,
@@ -68,8 +70,6 @@ const createBusConfig = (busSocketPath: string): string =>
         "</busconfig>",
     ].join("\n");
 
-type HeadlessRuntimeState = { owner: ProcessIdentity; helpers: ProcessIdentity[] };
-
 const createHeadlessRuntimeMarker = (
     runtimeDir: string,
     owner: ProcessIdentity,
@@ -84,24 +84,41 @@ const createHeadlessRuntimeMarker = (
     ].join("\n");
 
 const readIdentity = (line: string, prefix: string): ProcessIdentity | undefined => {
-    if (!line.startsWith(prefix)) return undefined;
+    if (!line.startsWith(prefix)) {
+        return undefined;
+    }
+
     const match = /^([1-9]\d*):([0-9]+)$/.exec(line.slice(prefix.length));
     const pid = Number(match?.[1]);
     const startTime = match?.[2];
+
     return Number.isSafeInteger(pid) && pid > 0 && startTime !== undefined ? { pid, startTime } : undefined;
 };
 
 const readHeadlessRuntimeState = (runtimeDir: string, marker: string | undefined): HeadlessRuntimeState | undefined => {
-    if (marker === undefined) return undefined;
+    if (marker === undefined) {
+        return undefined;
+    }
+
     const lines = marker.split("\n");
     const owner = readIdentity(lines[2] ?? "", "owner=");
-    if (owner === undefined) return undefined;
+
+    if (owner === undefined) {
+        return undefined;
+    }
+
     const helpers: ProcessIdentity[] = [];
+
     for (const line of lines.slice(3, -1)) {
         const helper = readIdentity(line, "helper=");
-        if (helper === undefined || helper.pid <= 1 || helper.pid === owner.pid) return undefined;
+
+        if (helper === undefined || helper.pid <= 1 || helper.pid === owner.pid) {
+            return undefined;
+        }
+
         helpers.push(helper);
     }
+
     return marker === createHeadlessRuntimeMarker(runtimeDir, owner, helpers) ? { owner, helpers } : undefined;
 };
 

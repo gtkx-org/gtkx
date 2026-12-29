@@ -57,18 +57,6 @@ const Shells = createTabViewNavigator<{ Shell: undefined }>();
 const Stack = createStackNavigator<{ Home: undefined }>();
 const WindowTitleContext = createContext("none");
 
-class ErrorBoundary extends Component<{ name: string; children: ReactNode }> {
-    override state = { hasFailed: false };
-
-    static getDerivedStateFromError(): { hasFailed: boolean } {
-        return { hasFailed: true };
-    }
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? <GtkLabel label={`${this.props.name} failed`} /> : this.props.children;
-    }
-}
-
 const DocumentScreen = ({ route }: DocumentProps): ReactNode => <GtkLabel label={`${route.params.title} content`} />;
 
 const DocumentWindow = ({
@@ -163,6 +151,7 @@ const moveTab = async (
 
 const createTracker = () => {
     const events: string[] = [];
+
     const Tracked = ({ route }: DocumentProps): ReactNode => {
         const { title } = route.params;
 
@@ -180,6 +169,18 @@ const createTracker = () => {
     return { events, Tracked };
 };
 
+class ErrorBoundary extends Component<{ name: string; children: ReactNode }> {
+    override state = { hasFailed: false };
+
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel label={`${this.props.name} failed`} /> : this.props.children;
+    }
+}
+
 describe.each([
     ["without a screen owner", {}],
     ["under a screen owner", { wrapper: TabViewScreenOwner }],
@@ -187,6 +188,7 @@ describe.each([
     it("keeps its screen mounted, there and back", async () => {
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();
+
         await render(
             <>
                 <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} />
@@ -194,11 +196,10 @@ describe.each([
             </>,
             options,
         );
-        events.length = 0;
 
+        events.length = 0;
         await moveTab(first, 1, second, 1);
         await moveTab(second, 1, first, 0);
-
         expect(events).toEqual([]);
         expect(pageTitles(first)).toEqual(["B", "A"]);
         expect(screen.getByText("B content").getAncestor(Adw.TabView)).toBe(first);
@@ -208,17 +209,20 @@ describe.each([
         const [first, second] = createViews();
         const [firstNavigation, secondNavigation] = createRefs();
         const asked = vi.fn();
+
         const Guarded = ({ route }: DocumentProps): ReactNode => {
             usePreventRemove(true, asked);
 
             return <GtkLabel label={`${route.params.title} content`} />;
         };
+
         const listeners = {
             beforeRemove: (event: { preventDefault: () => void }) => {
                 asked();
                 event.preventDefault();
             },
         };
+
         await render(
             <>
                 <DocumentWindow
@@ -234,7 +238,6 @@ describe.each([
         );
 
         await moveTab(first, 0, second, 0);
-
         expect(asked).not.toHaveBeenCalled();
         expect(routeTitles(firstNavigation)).toEqual(["B"]);
         expect(routeTitles(secondNavigation)).toEqual(["A", "C"]);
@@ -243,6 +246,7 @@ describe.each([
         await act(() => {
             second.closePage(second.getNthPage(0));
         });
+
         expect(asked).toHaveBeenCalledTimes(1);
         expect(pageTitles(second)).toEqual(["A", "C"]);
     });
@@ -251,11 +255,13 @@ describe.each([
         const [first, second] = createViews();
         const asked = vi.fn();
         const unhandled: string[] = [];
+
         const Guarded = (): ReactNode => {
             usePreventRemove(true, asked);
 
             return null;
         };
+
         await render(
             <>
                 <DocumentWindow
@@ -283,6 +289,7 @@ describe.each([
     it("drops the last route that left once another tab opens", async () => {
         const [first, second] = createViews();
         const [navigation] = createRefs();
+
         await render(
             <>
                 <DocumentWindow
@@ -295,6 +302,7 @@ describe.each([
             </>,
             options,
         );
+
         await moveTab(first, 0, second, 0);
 
         await act(() => {
@@ -309,6 +317,7 @@ describe.each([
     it("brings back the params it got in the window it returns from", async () => {
         const [first, second] = createViews();
         const [firstNavigation, secondNavigation] = createRefs();
+
         await render(
             <>
                 <DocumentWindow
@@ -321,13 +330,14 @@ describe.each([
             </>,
             options,
         );
+
         await moveTab(first, 0, second, 0);
+
         await act(() => {
             secondNavigation.dispatch(CommonActions.setParams({ title: "Renamed" }));
         });
 
         await moveTab(second, 0, first, 0);
-
         expect(routeTitles(firstNavigation)).toEqual(["Renamed"]);
         expect(pageTitles(first)).toEqual(["Renamed"]);
         expect(pageTitles(second)).toEqual(["C"]);
@@ -337,6 +347,7 @@ describe.each([
         const [first, second] = createViews();
         const third = new Adw.TabView();
         const { events, Tracked } = createTracker();
+
         await render(
             <>
                 <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} />
@@ -345,11 +356,10 @@ describe.each([
             </>,
             options,
         );
-        events.length = 0;
 
+        events.length = 0;
         await moveTab(first, 0, second, 0);
         await moveTab(second, 0, third, 0);
-
         expect(events).toEqual([]);
         expect([first, second, third].map(pageTitles)).toEqual([["B"], ["C"], ["A", "D"]]);
     });
@@ -358,6 +368,7 @@ describe.each([
         const [first, second] = createViews();
         const [navigation] = createRefs();
         const onUnhandledAction = vi.fn();
+
         await render(
             <>
                 <DocumentWindow
@@ -373,7 +384,6 @@ describe.each([
         );
 
         await moveTab(first, 0, second, 0);
-
         expect(pageTitles(first)).toEqual(["Window start"]);
         expect(routeTitles(navigation)).toEqual(["Window start"]);
         expect(onUnhandledAction).not.toHaveBeenCalled();
@@ -381,6 +391,7 @@ describe.each([
 
     it("gives its screen the contexts and the navigator of the new window", async () => {
         const [first, second] = createViews();
+
         const Reader = ({ route, navigation }: DocumentProps): ReactNode => {
             const windowTitle = use(WindowTitleContext);
             const parentTitle = useParentWindow()?.getTitle();
@@ -395,6 +406,7 @@ describe.each([
                 />
             );
         };
+
         await render(
             <>
                 <DocumentWindow view={first} title="First" titles={["A", "B"]} component={Reader} />
@@ -402,10 +414,9 @@ describe.each([
             </>,
             options,
         );
+
         screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "A in First, First, 2" });
-
         await moveTab(first, 0, second, 1);
-
         await clickButton("A in Second, Second, 3");
         expect(pageTitles(second)).toEqual(["C", "Renamed", "D"]);
     });
@@ -413,6 +424,7 @@ describe.each([
     it("presents a dialog its screen opens over the new window", async () => {
         const [first, second] = createViews();
         const dialog = createRef<Adw.Dialog>();
+
         const Asking = (): ReactNode => {
             const [isOpen, setIsOpen] = useState(false);
 
@@ -423,6 +435,7 @@ describe.each([
                 </>
             );
         };
+
         await render(
             <>
                 <DocumentWindow view={first} title="First" titles={["A"]} component={Asking} />
@@ -430,10 +443,9 @@ describe.each([
             </>,
             options,
         );
+
         await moveTab(first, 0, second, 0);
-
         await clickButton("Ask");
-
         const root = dialog.current?.getRoot();
         expect(root instanceof Gtk.Window ? root.getTitle() : null).toBe("Second");
     });
@@ -444,22 +456,25 @@ describe.each([
             const [first, second] = createViews();
             const dialog = createRef<Adw.Dialog>();
             const onClosed = vi.fn();
+
             const Asking = ({ route }: DocumentProps): ReactNode =>
                 route.params.title === "A" ? <AdwDialog ref={dialog} title="Question" onClosed={onClosed} /> : null;
+
             const windows = (hasSecond: boolean) => (
                 <>
                     <DocumentWindow key="first" view={first} title="First" titles={["A", "B"]} component={Asking} />
                     {hasSecond ? <DocumentWindow key="second" view={second} title="Second" component={Asking} /> : null}
                 </>
             );
+
             const { rerender } = await render(windows(!isWindowCreated), { ...options, areAnimationsEnabled: true });
+
             await waitFor(() => {
                 expect(dialog.current?.getMapped()).toBe(true);
             });
 
             await moveTab(first, 0, second, 0);
             await rerender(windows(true));
-
             const root = dialog.current?.getRoot();
             expect(root instanceof Gtk.Window ? root.getTitle() : null).toBe("Second");
             expect(onClosed).not.toHaveBeenCalled();
@@ -469,16 +484,20 @@ describe.each([
     it("keeps the state of a navigator inside its screen", async () => {
         const Pages = createStackNavigator<{ List: undefined; Detail: undefined }>();
         const [first, second] = createViews();
+
         const List = ({ navigation }: StackScreenProps<{ List: undefined; Detail: undefined }, "List">): ReactNode => (
             <GtkButton label="Open detail" onClicked={() => navigation.navigate("Detail")} />
         );
+
         const Nested = (): ReactNode => (
             <Pages.Navigator>
                 <Pages.Screen name="List" component={List} />
                 <Pages.Screen name="Detail">{() => <GtkLabel label="detail" />}</Pages.Screen>
             </Pages.Navigator>
         );
+
         const [, navigation] = createRefs();
+
         await render(
             <>
                 <DocumentWindow view={first} titles={["A"]} component={Nested} onUnhandledAction={() => undefined} />
@@ -486,21 +505,23 @@ describe.each([
             </>,
             options,
         );
+
         await userEvent.click(within(first).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open detail" }));
-
         await moveTab(first, 0, second, 0);
-
         expect(navigation.getRootState()?.routes[0]?.state?.index).toBe(1);
         expect(screen.getByText("detail")).toBeRooted();
+
         await act(() => {
             navigation.goBack();
         });
+
         expect(navigation.getRootState()?.routes[0]?.state?.index).toBe(0);
     });
 
     it("reports to its screen that the tab lost and regained focus", async () => {
         const [first, second] = createViews();
         const events: string[] = [];
+
         const Listening = ({ route }: DocumentProps): ReactNode => {
             const navigation = useNavigation();
 
@@ -512,24 +533,26 @@ describe.each([
                 );
 
                 return () => {
-                    for (const remove of unsubscribe) remove();
+                    for (const remove of unsubscribe) {
+                        remove();
+                    }
                 };
             }, [navigation, route.params.title]);
 
             return null;
         };
+
         const windows = (hasSecond: boolean) => (
             <>
                 <DocumentWindow key="first" view={first} titles={["A", "B"]} component={Listening} />
                 {hasSecond ? <DocumentWindow key="second" view={second} component={Listening} /> : null}
             </>
         );
+
         const { rerender } = await render(windows(false), options);
         events.length = 0;
-
         first.transferPage(first.getNthPage(0), second, 0);
         await rerender(windows(true));
-
         expect(events.filter((event) => event.endsWith("A")).at(-1)).toBe("focus A");
         expect(events.filter((event) => event === "focus A")).toHaveLength(1);
     });
@@ -538,6 +561,7 @@ describe.each([
         const [first, second] = createViews();
         const [firstNavigation, secondNavigation] = createRefs();
         const { events, Tracked } = createTracker();
+
         await render(
             <>
                 <DocumentWindow view={first} navigation={firstNavigation} titles={["A"]} component={Tracked} />
@@ -545,19 +569,16 @@ describe.each([
             </>,
             options,
         );
+
         await openDocument(firstNavigation, "First settings", "settings");
         await openDocument(secondNavigation, "Second settings", "settings");
         events.length = 0;
-
         await moveTab(first, 1, second, 0);
-
         expect(pageTitles(second)).toEqual(["First settings", "C", "Second settings"]);
         expect(pageLabels(second)).toEqual(["First settings content", "C content", "Second settings content"]);
         expect(routeTitles(secondNavigation)).toEqual(["First settings", "C", "Second settings"]);
         expect(routeKeys(secondNavigation)).toEqual([expect.not.stringMatching(/^settings$/), "C", "settings"]);
-
         await moveTab(second, 0, first, 1);
-
         expect(events).toEqual([]);
         expect(pageLabels(first)).toEqual(["A content", "First settings content"]);
         expect(pageLabels(second)).toEqual(["C content", "Second settings content"]);
@@ -570,6 +591,7 @@ describe.each([
         const [firstNavigation, secondNavigation] = createRefs();
         const { events, Tracked } = createTracker();
         const ignore = (): undefined => undefined;
+
         await render(
             <>
                 <DocumentWindow
@@ -583,12 +605,11 @@ describe.each([
             </>,
             options,
         );
+
         await openDocument(secondNavigation, "Other A", "A");
         events.length = 0;
-
         await moveTab(first, 0, second, 0);
         await moveTab(second, 0, first, 0);
-
         expect(events).toEqual([]);
         expect(routeTitles(firstNavigation)).toEqual(["A"]);
         expect(pageLabels(first)).toEqual(["A content"]);
@@ -597,6 +618,7 @@ describe.each([
         await act(() => {
             second.closePage(second.getNthPage(1));
         });
+
         expect(events).toEqual(["unmount Other A"]);
     });
 
@@ -606,6 +628,7 @@ describe.each([
         const [firstNavigation, secondNavigation] = createRefs();
         const [thirdNavigation] = createRefs();
         const { events, Tracked } = createTracker();
+
         const windows = (hasThird: boolean) => (
             <>
                 <DocumentWindow view={first} navigation={firstNavigation} titles={["A"]} component={Tracked} />
@@ -613,15 +636,14 @@ describe.each([
                 {hasThird ? <DocumentWindow view={third} navigation={thirdNavigation} component={Tracked} /> : null}
             </>
         );
+
         const { rerender } = await render(windows(false), options);
         await openDocument(firstNavigation, "First settings", "settings");
         await openDocument(secondNavigation, "Second settings", "settings");
         events.length = 0;
-
         await moveTab(first, 1, third, 0);
         await moveTab(second, 1, third, 1);
         await rerender(windows(true));
-
         expect(events).toEqual([]);
         expect(pageTitles(third)).toEqual(["First settings", "Second settings"]);
         expect(pageLabels(third)).toEqual(["First settings content", "Second settings content"]);
@@ -634,6 +656,7 @@ describe.each([
         const [, navigation] = createRefs();
         const { events, Tracked } = createTracker();
         const getId = (): string => "document";
+
         await render(
             <>
                 <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} getId={getId} />
@@ -647,10 +670,9 @@ describe.each([
             </>,
             options,
         );
+
         events.length = 0;
-
         await moveTab(first, 0, second, 0);
-
         expect(events).toEqual([]);
         expect(pageTitles(second)).toEqual(["A", "C"]);
         expect(pageLabels(second)).toEqual(["A content", "C content"]);
@@ -664,6 +686,7 @@ describe.each([
     ])("leaves an empty window in which %s opens a new tab", async (_name, action) => {
         const [first, second] = createViews();
         const [navigation] = createRefs();
+
         await render(
             <>
                 <DocumentWindow
@@ -677,6 +700,7 @@ describe.each([
             </>,
             options,
         );
+
         await moveTab(first, 0, second, 0);
 
         await act(() => {
@@ -691,18 +715,18 @@ describe.each([
     it("unmounts its screen when the new window closes with it", async () => {
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();
+
         const windows = (hasSecond: boolean) => (
             <>
                 <DocumentWindow key="first" view={first} titles={["A", "B"]} component={Tracked} />
                 {hasSecond ? <DocumentWindow key="second" view={second} titles={["C"]} component={Tracked} /> : null}
             </>
         );
+
         const { rerender } = await render(windows(true), options);
         await moveTab(first, 0, second, 0);
         events.length = 0;
-
         await rerender(windows(false));
-
         expect(events.toSorted()).toEqual(["unmount A", "unmount C"]);
         expect(pageTitles(first)).toEqual(["B"]);
     });
@@ -711,11 +735,13 @@ describe.each([
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();
         const { promise, resolve } = Promise.withResolvers<void>();
+
         const Waiting = (): ReactNode => {
             use(promise);
 
             return null;
         };
+
         const windows = (isWaiting: boolean) => (
             <>
                 <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} />
@@ -725,12 +751,13 @@ describe.each([
                 </Suspense>
             </>
         );
+
         const { rerender } = await render(windows(false), options);
         await moveTab(first, 0, second, 0);
         events.length = 0;
-
         await rerender(windows(true));
         expect(events).toEqual([]);
+
         await act(() => {
             resolve();
         });
@@ -742,6 +769,7 @@ describe.each([
     it("unmounts its screen when it closes in the new window", async () => {
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();
+
         await render(
             <>
                 <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} />
@@ -749,6 +777,7 @@ describe.each([
             </>,
             options,
         );
+
         await moveTab(first, 0, second, 0);
         events.length = 0;
 
@@ -763,18 +792,18 @@ describe.each([
     it("keeps its screen in the window created for it", async () => {
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();
+
         const windows = (hasSecond: boolean) => (
             <StrictMode>
                 <DocumentWindow key="first" view={first} titles={["A", "B"]} component={Tracked} />
                 {hasSecond ? <DocumentWindow key="second" view={second} component={Tracked} /> : null}
             </StrictMode>
         );
+
         const { rerender } = await render(windows(false), options);
         events.length = 0;
-
         await moveTab(first, 1, second, 0);
         await rerender(windows(true));
-
         expect(events).toEqual([]);
         expect(pageTitles(first)).toEqual(["A"]);
         expect(pageTitles(second)).toEqual(["B"]);
@@ -784,18 +813,18 @@ describe.each([
 it("mounts a moved tab's screen again when the window that opened it closes without a screen owner", async () => {
     const [first, second] = createViews();
     const { events, Tracked } = createTracker();
+
     const windows = (hasFirst: boolean) => (
         <>
             {hasFirst ? <DocumentWindow key="first" view={first} titles={["A", "B"]} component={Tracked} /> : null}
             <DocumentWindow key="second" view={second} titles={["C"]} component={Tracked} />
         </>
     );
+
     const { rerender } = await render(windows(true));
     await moveTab(first, 0, second, 0);
     events.length = 0;
-
     await rerender(windows(false));
-
     expect(events.toSorted()).toEqual(["mount A", "unmount A", "unmount B"]);
     expect(pageTitles(second)).toEqual(["A", "C"]);
     expect(screen.getByText("A content").getAncestor(Adw.TabView)).toBe(second);
@@ -807,6 +836,7 @@ describe("TabViewScreenOwner", () => {
         async (isSwap) => {
             const [first, second] = createViews();
             const { events, Tracked } = createTracker();
+
             const windows = (hasFirst: boolean, hasSecond: boolean) => (
                 <StrictMode>
                     <TabViewScreenOwner>
@@ -817,12 +847,11 @@ describe("TabViewScreenOwner", () => {
                     </TabViewScreenOwner>
                 </StrictMode>
             );
+
             const { rerender } = await render(windows(true, !isSwap));
             await moveTab(first, 0, second, 0);
             events.length = 0;
-
             await rerender(windows(false, true));
-
             expect(events).toEqual(["unmount B"]);
             expect(screen.getByText("A content").getAncestor(Adw.TabView)).toBe(second);
         },
@@ -830,6 +859,7 @@ describe("TabViewScreenOwner", () => {
 
     it("gives a screen that never moved the contexts around its window as they change", async () => {
         const view = new Adw.TabView();
+
         const Reader = (): ReactNode => {
             const count = useNavigationState((state) => state.routes.length);
 
@@ -837,33 +867,33 @@ describe("TabViewScreenOwner", () => {
                 <GtkLabel label={`${use(WindowTitleContext)}, ${String(useParentWindow()?.getTitle())}, ${count}`} />
             );
         };
+
         const windows = (title: string) => (
             <TabViewScreenOwner>
                 <DocumentWindow view={view} title={title} titles={["A"]} component={Reader} />
             </TabViewScreenOwner>
         );
+
         const { rerender } = await render(windows("Before"));
         expect(screen.getByText("Before, Before, 1")).toBeRooted();
-
         await rerender(windows("After"));
-
         expect(screen.getByText(/^After, .*, 1$/)).toBeRooted();
     });
 
     it("keeps the screens of windows whose tabs have the same route keys apart", async () => {
         const [first, second] = createViews();
         const { events, Tracked } = createTracker();
+
         const windows = (hasFirst: boolean) => (
             <TabViewScreenOwner>
                 {hasFirst ? <DocumentWindow key="first" view={first} titles={["A"]} component={Tracked} /> : null}
                 <DocumentWindow key="second" view={second} titles={["A"]} component={Tracked} />
             </TabViewScreenOwner>
         );
+
         const { rerender } = await render(windows(true));
         events.length = 0;
-
         await rerender(windows(false));
-
         expect(events).toEqual(["unmount A"]);
         expect(within(second).getByText("A content")).toBeRooted();
     });
@@ -871,9 +901,9 @@ describe("TabViewScreenOwner", () => {
     it("keeps the screens of a window that an Activity hides, and unmounts them when it closes hidden", async () => {
         const [first, second] = createViews();
         const events: string[] = [];
+
         const Tracked = ({ route }: DocumentProps): ReactNode => {
             const { title } = route.params;
-
             useInsertionEffect(() => () => void events.push(`remove ${title}`), [title]);
 
             useEffect(() => {
@@ -884,6 +914,7 @@ describe("TabViewScreenOwner", () => {
 
             return <GtkLabel label={`${title} content`} />;
         };
+
         const windows = (mode: "visible" | "hidden", hasSecond = true) => (
             <TabViewScreenOwner>
                 <DocumentWindow view={first} titles={["A", "B"]} component={Tracked} />
@@ -892,17 +923,15 @@ describe("TabViewScreenOwner", () => {
                 </Activity>
             </TabViewScreenOwner>
         );
+
         const { rerender } = await render(windows("visible"));
         await moveTab(first, 0, second, 0);
         events.length = 0;
-
         await rerender(windows("hidden"));
         expect(events.splice(0).toSorted()).toEqual(["disconnect A", "disconnect C"]);
-
         await rerender(windows("visible"));
         expect(events.splice(0).toSorted()).toEqual(["connect A", "connect C"]);
         expect(screen.getByText("A content").getMapped()).toBe(true);
-
         await rerender(windows("hidden"));
         events.length = 0;
         await rerender(windows("hidden", false));
@@ -911,9 +940,11 @@ describe("TabViewScreenOwner", () => {
 
     it("leaves the errors of a screen to screenLayout, then to the boundary around the owner", async () => {
         const [first, second] = createViews();
+
         const Failing = (): ReactNode => {
             throw new Error("screen");
         };
+
         const Window = ({ view, hasLayout }: { view: Adw.TabView; hasLayout: boolean }): ReactNode => (
             <ErrorBoundary name="window">
                 <AdwWindow>
@@ -930,6 +961,7 @@ describe("TabViewScreenOwner", () => {
                 </AdwWindow>
             </ErrorBoundary>
         );
+
         const windows = (hasSecond: boolean) => (
             <ErrorBoundary name="app">
                 <TabViewScreenOwner>
@@ -938,11 +970,10 @@ describe("TabViewScreenOwner", () => {
                 </TabViewScreenOwner>
             </ErrorBoundary>
         );
+
         const { rerender } = await render(windows(false), { onCaughtError: () => undefined });
         expect(within(first).getByText("layout failed")).toBeRooted();
-
         await rerender(windows(true));
-
         expect(screen.getByText("app failed")).toBeRooted();
         expect(screen.queryByText("window failed")).toBeNull();
     });
@@ -951,6 +982,7 @@ describe("TabViewScreenOwner", () => {
         const view = new Adw.TabView();
         const { promise, resolve } = Promise.withResolvers<string>();
         const Loading = (): ReactNode => <GtkLabel label={use(promise)} />;
+
         await render(
             <TabViewScreenOwner>
                 <AdwWindow>
@@ -970,6 +1002,7 @@ describe("TabViewScreenOwner", () => {
                 </AdwWindow>
             </TabViewScreenOwner>,
         );
+
         expect(within(view).getByText("loading")).toBeRooted();
         expect(screen.getByText("sidebar").getMapped()).toBe(true);
 
@@ -986,6 +1019,7 @@ describe("TabViewScreenOwner", () => {
     ])("still shows a tab that %s", async (_, isMovedIn) => {
         const [owned, other] = createViews();
         const [source, target] = isMovedIn ? [other, owned] : [owned, other];
+
         const windows = (hasOwned: boolean, hasOther: boolean) => (
             <>
                 {hasOwned ? (
@@ -996,11 +1030,10 @@ describe("TabViewScreenOwner", () => {
                 {hasOther ? <DocumentWindow key="other" view={other} titles={isMovedIn ? ["A", "B"] : ["C"]} /> : null}
             </>
         );
+
         const { rerender } = await render(windows(true, true));
         await moveTab(source, 0, target, 0);
-
         await rerender(windows(isMovedIn, !isMovedIn));
-
         expect(within(target).getByText("A content")).toBeRooted();
         expect(pageTitles(target)).toEqual(["A", "C"]);
     });
@@ -1011,17 +1044,17 @@ describe("a tab dropped where nothing renders it", () => {
         const [documents, shells] = createViews();
         const [navigation] = createRefs();
         const { events, Tracked } = createTracker();
+
         await render(
             <>
                 <DocumentWindow view={documents} navigation={navigation} titles={["A", "B", "C"]} component={Tracked} />
                 <ShellWindow view={shells} />
             </>,
         );
+
         const selected = shells.getSelectedPage();
         events.length = 0;
-
         await moveTab(documents, 1, shells, 1);
-
         expect(pageTitles(documents)).toEqual(["A", "B", "C"]);
         expect(routeTitles(navigation)).toEqual(["A", "B", "C"]);
         expect(events).toEqual([]);
@@ -1033,6 +1066,7 @@ describe("a tab dropped where nothing renders it", () => {
         const documents = new Adw.TabView();
         const target = createRef<Adw.TabView>();
         const { events, Tracked } = createTracker();
+
         await render(
             <>
                 <DocumentWindow view={documents} titles={["A", "B"]} component={Tracked} />
@@ -1043,10 +1077,13 @@ describe("a tab dropped where nothing renders it", () => {
                 </AdwTabView>
             </>,
         );
+
         events.length = 0;
 
         await act(() => {
-            if (target.current !== null) documents.transferPage(documents.getNthPage(0), target.current, 1);
+            if (target.current !== null) {
+                documents.transferPage(documents.getNthPage(0), target.current, 1);
+            }
         });
 
         expect(pageTitles(documents)).toEqual(["A", "B"]);
@@ -1057,6 +1094,7 @@ describe("a tab dropped where nothing renders it", () => {
     it("goes back to its AdwTabView element from a navigator", async () => {
         const documents = new Adw.TabView();
         const source = createRef<Adw.TabView>();
+
         await render(
             <GtkBox>
                 <AdwTabView ref={source}>
@@ -1083,6 +1121,7 @@ it("reports the tabs its view already holds to the parent navigator and the cont
     const [first, second] = createViews();
     const counts: (number | undefined)[] = [];
     const onStateChange = vi.fn();
+
     const Home = (): ReactNode => {
         counts.push(useNavigationState((state) => state.routes[0]?.state?.routes.length));
 
@@ -1092,6 +1131,7 @@ it("reports the tabs its view already holds to the parent navigator and the cont
             </Documents.Navigator>
         );
     };
+
     const windows = (hasSecond: boolean) => (
         <>
             <DocumentWindow view={first} titles={["A", "B"]} />
@@ -1104,11 +1144,10 @@ it("reports the tabs its view already holds to the parent navigator and the cont
             ) : null}
         </>
     );
+
     const { rerender } = await render(windows(false));
     await moveTab(first, 1, second, 0);
-
     await rerender(windows(true));
-
     expect(counts.at(-1)).toBe(1);
     expect(onStateChange).toHaveBeenCalledTimes(1);
 });

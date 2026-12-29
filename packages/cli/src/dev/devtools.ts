@@ -15,15 +15,14 @@ type DevToolsBackend = {
 
 const DEFAULT_PORT = 8097;
 const RECONNECT_DELAY_MS = 2000;
-
 let socket: WebSocket | null = null;
 let reconnectTimer: NodeJS.Timeout | undefined;
-
 const BackendError = new Proxy(Error, { set: () => true });
 
 const loadBackend = (): DevToolsBackend => {
     const filename = fileURLToPath(import.meta.resolve("react-devtools-core"));
     const backendModule = { exports: {} };
+
     const globals = {
         self: globalThis,
         window: globalThis,
@@ -31,9 +30,11 @@ const loadBackend = (): DevToolsBackend => {
         cancelAnimationFrame: clearImmediate,
         Error: BackendError,
     };
+
     const evaluate = compileFunction(readFileSync(filename, "utf8"), ["module", "exports", ...Object.keys(globals)], {
         filename,
     });
+
     evaluate.call(undefined, backendModule, backendModule.exports, ...Object.values(globals));
 
     return backendModule.exports as DevToolsBackend;
@@ -42,6 +43,7 @@ const loadBackend = (): DevToolsBackend => {
 const connect = (backend: DevToolsBackend, url: string): void => {
     const current = new WebSocket(url);
     socket = current;
+
     current.addEventListener("close", () => {
         if (socket === current) {
             reconnectTimer = setTimeout(() => {
@@ -49,6 +51,7 @@ const connect = (backend: DevToolsBackend, url: string): void => {
             }, RECONNECT_DELAY_MS);
         }
     });
+
     backend.connectToDevTools({ websocket: current, retryConnectionDelay: 0, isReloadAndProfileSupported: false });
 };
 
@@ -61,10 +64,12 @@ const connectDevTools = (): void => {
     const backend = loadBackend();
     backend.initialize();
     const hook = Reflect.get(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__") as DevToolsHook;
+
     hook.on(
         "renderer",
         once(() => void inspectWidgets(hook)),
     );
+
     connect(backend, `ws://localhost:${Number(process.env.REACT_DEVTOOLS_PORT) || DEFAULT_PORT}`);
 };
 

@@ -35,6 +35,7 @@ type CssRegistry = {
     registered: RegisteredCache;
     owners: Map<string, CssState>;
 };
+
 type CssState = {
     key: string;
     sheet: StyleSheet;
@@ -63,9 +64,7 @@ const insertStyles = (state: CssState, serialized: SerializedStyles): void => {
 
     const className = getClassName(state, serialized);
     const styles = terminateDeclarations(serialized.styles);
-
     state.sheet.insert(serializeRule(`.${className}{${styles}}`));
-
     state.registry.registered[className] = styles;
     state.registry.owners.set(className, state);
 };

@@ -1,7 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { usageError } from "../usage-error.js";
 import { getTypeTag } from "../widget-getters.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { usageError } from "../usage-error.js";
 
 const slide = (widget: Gtk.Widget, value: number): Promise<void> =>
     wrapPointerEvent(widget, () => {

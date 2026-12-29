@@ -22,10 +22,6 @@ import { parse } from "yaml";
 import { scaffoldCommand } from "../src/index.js";
 
 const initialExitCode = process.exitCode;
-afterEach(() => {
-    process.exitCode = initialExitCode;
-    vi.unstubAllEnvs();
-});
 
 const create = async (
     target: string,
@@ -34,6 +30,7 @@ const create = async (
 ) => {
     process.exitCode = 0;
     let output: readonly string[] = [];
+
     await stderr.inspectAsync(async () => {
         output = await stdout.inspectAsync(async () => {
             await runCommand(scaffoldCommand, {
@@ -41,13 +38,12 @@ const create = async (
             });
         });
     });
+
     return { status: process.exitCode, output: stripVTControlCharacters(output.join("")) };
 };
+
 const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
-const { version: CREATE_VERSION } = JSON.parse(read(join(import.meta.dirname, ".."), "package.json")) as {
-    version: string;
-};
-const NEWER_VERSION = inc(CREATE_VERSION, "minor") ?? CREATE_VERSION;
+
 const writeInstallStub = (
     bin: string,
     manager: string,
@@ -63,6 +59,7 @@ if (args.includes("view") || args.includes("info")) {
     process.exit(0);
 }
 `;
+
     for (const name of ["corepack", manager]) {
         writeFileSync(
             join(bin, name),
@@ -70,18 +67,33 @@ if (args.includes("view") || args.includes("info")) {
             { mode: 0o755 },
         );
     }
+
     vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
 };
+
 const npmReleaseAgeExcludes = (root: string) =>
     read(root, ".npmrc")
         .split("\n")
         .filter((line) => line.startsWith("min-release-age-exclude[]="))
         .map((line) => line.slice("min-release-age-exclude[]=".length));
+
 const yarnUserAgent = (version: string) => `yarn/${version} npm/? node/v26.7.0 linux x64`;
+
 const packageManifest = (name: string) =>
     JSON.parse(read(join(import.meta.dirname, "../.."), `${name}/package.json`)) as {
         peerDependencies?: Record<string, string>;
     };
+
+afterEach(() => {
+    process.exitCode = initialExitCode;
+    vi.unstubAllEnvs();
+});
+
+const { version: CREATE_VERSION } = JSON.parse(read(join(import.meta.dirname, ".."), "package.json")) as {
+    version: string;
+};
+
+const NEWER_VERSION = inc(CREATE_VERSION, "minor") ?? CREATE_VERSION;
 
 describe("scaffold command", () => {
     it("turns on every future flag in the scaffolded config", async () => {
@@ -89,7 +101,6 @@ describe("scaffold command", () => {
         const target = join(directory.path, "example");
         expect((await create(target, ["--typescript"])).status).toBe(0);
         const config = read(target, "gtkx.config.ts");
-
         expect(config).toContain("v3ControlledRestore: true");
 
         for (const flag of FUTURE_FLAGS) {
@@ -105,23 +116,29 @@ describe("scaffold command", () => {
         const target = join(directory.path, "example");
         expect((await create(target, args)).status).toBe(0);
         expect(read(target, source)).toContain("AdwApplication");
+
         expect(JSON.parse(read(target, "package.json"))).toMatchObject({
             name: "example",
             scripts: { build: "gtkx build", dev: "gtkx dev", codegen: "gtkx codegen" },
         });
+
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(["dependencies", "@gtkx/react"]);
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(["devDependencies", "@types/react"]);
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(["devDependencies", "@gtkx/testing"]);
+
         expect(JSON.parse(read(target, "package.json"))).toHaveProperty(
             ["devDependencies", "@gtkx/glitter"],
             GLITTER_RANGE,
         );
+
         expect(existsSync(join(target, "tsconfig.json"))).toBe(hasTypes);
         expect(existsSync(join(target, "vitest.config.ts"))).toBe(hasTests);
         expect(read(target, hasTypes ? "gtkx.config.ts" : "gtkx.config.js")).toContain("org.gtkx.example");
+
         expect(JSON.parse(read(target, ".mcp.json"))).toEqual({
             mcpServers: { gtkx: { command: "npx", args: ["--no", "gtkx", "mcp"] } },
         });
+
         const settings = JSON.parse(read(target, ".claude/settings.json")) as { permissions: { allow: string[] } };
         expect(settings.permissions.allow.includes("Bash(npx tsc --noEmit)")).toBe(hasTypes);
     });
@@ -145,9 +162,11 @@ describe("scaffold command", () => {
         const target = join(directory.path, "example");
         expect((await create(target, ["--package-manager", packageManager])).status).toBe(0);
         const settings = JSON.parse(read(target, ".claude/settings.json")) as { permissions: { allow: string[] } };
+
         expect(settings.permissions.allow).toEqual(
             expect.arrayContaining(["Bash(npx gtkx dev:*)", ...commands.map((command) => `Bash(${command}:*)`)]),
         );
+
         expect(JSON.parse(read(target, ".mcp.json"))).toHaveProperty("mcpServers.gtkx.command", "npx");
     });
 
@@ -225,6 +244,7 @@ describe("scaffold command", () => {
         writeFileSync(join(target, "package.json"), JSON.stringify({ name: "keep", packageManager: "yarn@4.18.1" }));
         writeFileSync(join(target, ".yarnrc.yml"), "yarnPath: .yarn/releases/yarn-4.9.4.cjs\n");
         expect((await create(target, ["--overwrite", "--package-manager", "yarn"])).status).toBe(0);
+
         expect(parse(read(target, ".yarnrc.yml"))).toEqual({
             yarnPath: ".yarn/releases/yarn-4.9.4.cjs",
             nodeLinker: "node-modules",
@@ -274,18 +294,22 @@ describe("scaffold command", () => {
             const target = join(directory.path, "example");
             mkdirSync(target);
             writeFileSync(join(target, file), config);
+
             writeFileSync(
                 join(target, "package.json"),
                 JSON.stringify({ name: "keep", packageManager: `${packageManager}@4.18.1` }),
             );
+
             const { status, output } = await create(target, ["--overwrite", "--package-manager", packageManager]);
             expect(status).toBe(0);
             expect(parse(read(target, file))).toEqual(settings);
             expect(read(target, file)).toContain(config.split("\n")[0]);
+
             expect(JSON.parse(read(target, "package.json"))).toMatchObject({
                 name: "example",
                 packageManager: `${packageManager}@4.18.1`,
             });
+
             expect(output).toContain("package.json");
             expect(output).not.toContain(file);
         },
@@ -294,8 +318,10 @@ describe("scaffold command", () => {
     it("keeps the settings of an existing .npmrc when overwriting", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-npmrc-"));
         const target = join(directory.path, "example");
+
         const config =
             "; Company registry\nregistry=https://registry.example.com/\nmin-release-age=3\nmin-release-age-exclude[]=create-gtkx";
+
         mkdirSync(target);
         writeFileSync(join(target, ".npmrc"), config, { mode: 0o600 });
         writeFileSync(join(target, "package.json"), '{"name":"keep"}');
@@ -321,35 +347,45 @@ describe("scaffold command", () => {
             const bin = join(directory.path, "node_modules/.bin");
             const workspaceFile = join(directory.path, "pnpm-workspace.yaml");
             mkdirSync(bin, { recursive: true });
+
             writeInstallStub(
                 bin,
                 "pnpm",
                 `import { appendFileSync, readFileSync, writeFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(join(directory.path, "install.log"))}, args.join(" ") + "\\n");\nconst catalog = ["react", "vitest"];\nconst manifest = JSON.parse(readFileSync("package.json", "utf8"));\nconst field = args.includes("-D") ? "devDependencies" : "dependencies";\nmanifest[field] ??= {};\nfor (const spec of args.slice(1).filter((arg) => !arg.startsWith("-"))) {\n    const at = spec.lastIndexOf("@");\n    const name = at > 0 ? spec.slice(0, at) : spec;\n    const range = spec.slice(at + 1);\n    manifest[field][name] = at < 1 ? (catalog.includes(spec) ? "catalog:" : "^1.0.0") : range === "latest" ? "^1.0.0" : range;\n}\nwriteFileSync("package.json", JSON.stringify(manifest));\nif (process.env.pnpm_config_strict_dep_builds !== "false") process.exit(1);\nconst settings = readFileSync(${JSON.stringify(workspaceFile)}, "utf8");\nconst placeholder = "  '@swc/core': set this to true or false\\n";\nif (!settings.includes(placeholder)) writeFileSync(${JSON.stringify(workspaceFile)}, settings.includes("allowBuilds:\\n") ? settings.replace("allowBuilds:\\n", "allowBuilds:\\n" + placeholder) : settings + "allowBuilds:\\n" + placeholder);\n`,
             );
+
             writeFileSync(
                 workspaceFile,
                 `packages:\n  - apps/*\ncatalog:\n  react: ^18.3.0\n  vitest: ^4.0.0\n${allowBuilds}`,
             );
+
             const target = join(directory.path, "apps/example");
             const { status, output } = await create(target, ["--no-skip-install", "--package-manager", "pnpm"]);
             expect(status).toBe(0);
             expect(read(directory.path, "install.log")).toContain("add");
             expect(existsSync(join(target, "pnpm-workspace.yaml"))).toBe(false);
+
             expect(parse(read(directory.path, "pnpm-workspace.yaml"))).toMatchObject({
                 allowBuilds: { "@swc/core": "set this to true or false" },
             });
+
             expect(output).toContain(`${workspaceFile} (under allowBuilds):`);
             expect(output).not.toMatch(/allowBuilds:\s*$/m);
+
             expect(output).toContain(
                 `${workspaceFile}:\n│  minimumReleaseAgeExclude:\n│    - "@gtkx/*"\n│    - create-gtkx`,
             );
+
             for (const entry of printed) {
                 expect(output).toContain(entry);
             }
+
             for (const entry of omitted) {
                 expect(output).not.toContain(entry);
             }
+
             expect(read(target, "package.json")).not.toContain("catalog:");
+
             expect(JSON.parse(read(directory.path, ".mcp.json"))).toEqual({
                 mcpServers: { gtkx: { command: "pnpm", args: ["--dir", "apps/example", "exec", "gtkx", "mcp"] } },
             });
@@ -363,12 +399,14 @@ describe("scaffold command", () => {
         "leaves the build scripts of an app in an npm workspace with $form workspaces to the workspace root",
         async ({ workspaces }) => {
             using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-npm-workspace-"));
+
             const root = JSON.stringify({
                 name: "kitchen",
                 private: true,
                 workspaces,
                 allowScripts: { esbuild: true },
             });
+
             writeFileSync(join(directory.path, "package.json"), root);
             const target = join(directory.path, "apps/example");
             const { status, output } = await create(target, ["--package-manager", "npm"]);
@@ -379,9 +417,11 @@ describe("scaffold command", () => {
             expect(output).toContain('"@swc/core": true');
             expect(output).not.toContain('"esbuild": true');
             expect(existsSync(join(target, ".npmrc"))).toBe(false);
+
             expect(output).toContain(
                 `${join(directory.path, ".npmrc")}:\n│  min-release-age-exclude[]=@gtkx/*\n│  min-release-age-exclude[]=create-gtkx`,
             );
+
             expect(JSON.parse(read(directory.path, ".mcp.json"))).toEqual({
                 mcpServers: {
                     gtkx: {
@@ -471,6 +511,7 @@ describe("scaffold command", () => {
             const corepack = `#!${process.execPath}\nconsole.log(${JSON.stringify(corepackYarn)});\n`;
             writeFileSync(join(bin, "corepack"), corepack, { mode: 0o755 });
             vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+
             const root = JSON.stringify({
                 name: "kitchen",
                 private: true,
@@ -478,6 +519,7 @@ describe("scaffold command", () => {
                 dependenciesMeta: { esbuild: { built: true } },
                 ...pin,
             });
+
             const settings = "npmRegistryServer: https://registry.example.com\n";
             writeFileSync(join(directory.path, "package.json"), root);
             writeFileSync(join(directory.path, ".yarnrc.yml"), settings);
@@ -489,6 +531,7 @@ describe("scaffold command", () => {
             expect(JSON.parse(read(target, "package.json"))).not.toHaveProperty("packageManager");
             expect(read(directory.path, "package.json")).toBe(root);
             expect(read(directory.path, ".yarnrc.yml")).toBe(settings);
+
             for (const setting of [
                 join(directory.path, ".yarnrc.yml"),
                 "nodeLinker: node-modules",
@@ -510,22 +553,27 @@ describe("scaffold command", () => {
         const modules = join(directory.path, "node_modules");
         const bin = join(modules, ".bin");
         mkdirSync(bin, { recursive: true });
+
         writeInstallStub(
             bin,
             "yarn",
             `import { mkdirSync, readFileSync, rmSync } from "node:fs";\nconst { dependencies, devDependencies } = JSON.parse(readFileSync("package.json", "utf8"));\nconst added = args.includes("-D") ? args.map((spec) => spec.slice(0, spec.lastIndexOf("@"))) : [];\nfor (const name of Object.keys({ ...dependencies, ...devDependencies })) {\n    const path = \`${modules}/\${name}\`;\n    rmSync(path, { recursive: true, force: true });\n    if (!added.includes(name)) mkdirSync(path, { recursive: true });\n}\n`,
         );
+
         writeFileSync(
             join(directory.path, "package.json"),
             JSON.stringify({ name: "kitchen", private: true, workspaces: ["apps/*"] }),
         );
+
         const target = join(directory.path, "apps/example");
         const { status } = await create(target, ["--no-skip-install", "--package-manager", "yarn"]);
         expect(status).toBe(0);
+
         const { dependencies, devDependencies } = JSON.parse(read(target, "package.json")) as Record<
             "dependencies" | "devDependencies",
             Record<string, string>
         >;
+
         const names = Object.keys({ ...dependencies, ...devDependencies });
         expect(names).toEqual(expect.arrayContaining(["@gtkx/react", "@gtkx/cli", "vitest"]));
         expect(names.filter((name) => !existsSync(join(modules, name)))).toEqual([]);
@@ -537,17 +585,22 @@ describe("scaffold command", () => {
         const bin = join(directory.path, "node_modules/.bin");
         mkdirSync(bin, { recursive: true });
         writeInstallStub(bin, "yarn", "process.exit(1);\n");
+
         writeFileSync(
             join(directory.path, "package.json"),
             JSON.stringify({ name: "kitchen", workspaces: ["apps/*"] }),
         );
+
         writeFileSync(join(directory.path, ".yarnrc.yml"), "nodeLinker: node-modules\n");
+
         const { status, output } = await create(join(directory.path, "apps/example"), [
             "--no-skip-install",
             "--package-manager",
             "yarn",
         ]);
+
         expect(status).toBe(1);
+
         expect(output).toContain(
             `${join(directory.path, ".yarnrc.yml")}:\n│  npmPreapprovedPackages:\n│    - "@gtkx/*"\n│    - create-gtkx`,
         );
@@ -556,23 +609,28 @@ describe("scaffold command", () => {
     it("adds one MCP server for every workspace app to the root .mcp.json next to the servers already there", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-mcp-workspace-"));
         writeFileSync(join(directory.path, "pnpm-workspace.yaml"), "packages:\n  - apps/*\n");
+
         writeFileSync(
             join(directory.path, ".mcp.json"),
             `${JSON.stringify({ mcpServers: { docs: { command: "docs-server" } } }, null, 2)}\n`,
         );
-        const notes = { command: "pnpm", args: ["--dir", "apps/notes", "exec", "gtkx", "mcp"] };
 
+        const notes = { command: "pnpm", args: ["--dir", "apps/notes", "exec", "gtkx", "mcp"] };
         expect((await create(join(directory.path, "apps/notes"), ["--package-manager", "pnpm"])).status).toBe(0);
+
         expect(read(directory.path, ".mcp.json")).toBe(
             `${JSON.stringify({ mcpServers: { docs: { command: "docs-server" }, gtkx: notes } }, null, 2)}\n`,
         );
+
         const { status, output } = await create(join(directory.path, "apps/clock"), ["--package-manager", "pnpm"]);
         expect(status).toBe(0);
         expect(output).toContain(`"gtkx" in ${join(directory.path, ".mcp.json")} drives every running GTKX app`);
         expect(output).toContain(`projectRoot "${join(directory.path, "apps/clock")}"`);
+
         expect(
             (await create(join(directory.path, "apps/notes"), ["--package-manager", "pnpm", "--overwrite"])).status,
         ).toBe(0);
+
         expect(JSON.parse(read(directory.path, ".mcp.json"))).toEqual({
             mcpServers: { docs: { command: "docs-server" }, gtkx: notes },
         });
@@ -599,11 +657,13 @@ describe("scaffold command", () => {
         vi.stubEnv("HOME", home.path);
         const cwd = process.cwd();
         process.chdir(work.path);
+
         try {
             expect((await create("~/Projects/example")).status).toBe(0);
         } finally {
             process.chdir(cwd);
         }
+
         expect(JSON.parse(read(home.path, "Projects/example/package.json"))).toHaveProperty("name", "example");
         expect(existsSync(join(work.path, "~"))).toBe(false);
     });
@@ -659,18 +719,22 @@ describe("scaffold command", () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-install-"));
         const bin = join(directory.path, "node_modules/.bin");
         mkdirSync(bin, { recursive: true });
+
         writeInstallStub(
             bin,
             "npm",
             `import { appendFileSync } from "node:fs";\nimport { setTimeout } from "node:timers/promises";\nappendFileSync("install.log", JSON.stringify(args) + "\\n");\nawait setTimeout(500);\nprocess.exit(${status});\n`,
         );
+
         const target = join(directory.path, "example");
+
         const { status: exitCode, output } = await create(target, [
             "--no-skip-install",
             "--package-manager",
             "npm",
             "--typescript",
         ]);
+
         expect(exitCode).toBe(status);
         expect(output.match(/Installing dependencies/g)).toHaveLength(1);
         const commands = read(target, "install.log").trim().split("\n");
@@ -713,18 +777,22 @@ describe("scaffold command", () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-ranges-"));
         const bin = join(directory.path, "node_modules/.bin");
         mkdirSync(bin, { recursive: true });
+
         writeInstallStub(
             bin,
             "pnpm",
             `import { readFileSync, writeFileSync } from "node:fs";\nconst manifest = JSON.parse(readFileSync("package.json", "utf8"));\nconst field = args.includes("--save-dev") ? "devDependencies" : "dependencies";\nmanifest[field] ??= {};\nfor (const spec of args.slice(1).filter((arg) => !arg.startsWith("-"))) {\n    const at = spec.lastIndexOf("@");\n    const [name, range] = at > 0 ? [spec.slice(0, at), spec.slice(at + 1).replace("^", "").replace("latest", "^1.0.0")] : [spec, "^1.0.0"];\n    manifest[field][name] ??= range;\n}\nwriteFileSync("package.json", JSON.stringify(manifest));\n`,
         );
+
         const target = join(directory.path, "example");
         const { status } = await create(target, ["--no-skip-install", "--package-manager", "pnpm"]);
         expect(status).toBe(0);
+
         const manifest = JSON.parse(read(target, "package.json")) as Record<
             "dependencies" | "devDependencies",
             Record<string, string>
         >;
+
         const specifiers = { ...manifest.dependencies, ...manifest.devDependencies };
         expect(specifiers["@gtkx/react"]).toMatch(/^\^/);
         expect(Object.values(specifiers)).not.toContain("latest");
@@ -734,17 +802,21 @@ describe("scaffold command", () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-supported-"));
         const target = join(directory.path, "example");
         expect((await create(target, ["--typescript", "--vitest"])).status).toBe(0);
+
         const manifest = JSON.parse(read(target, "package.json")) as Record<
             "dependencies" | "devDependencies",
             Record<string, string>
         >;
+
         const specifiers = Object.entries({ ...manifest.dependencies, ...manifest.devDependencies }).filter(
             ([name]) => !name.startsWith("@gtkx/"),
         );
+
         const peers: Record<string, string | undefined> = {
             ...packageManifest("react").peerDependencies,
             ...packageManifest("testing").peerDependencies,
         };
+
         const unsupported = specifiers.filter(([name, specifier]) => {
             const lowest = validRange(specifier) === null ? null : minVersion(specifier);
             const peer = peers[name];
@@ -755,6 +827,7 @@ describe("scaffold command", () => {
                 (peer !== undefined && !subset(specifier, peer))
             );
         });
+
         expect(specifiers.map(([name]) => name)).toEqual(expect.arrayContaining(["react", "@types/react", "vitest"]));
         expect(unsupported).toEqual([]);
     });

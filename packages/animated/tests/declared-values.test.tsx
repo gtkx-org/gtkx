@@ -18,8 +18,8 @@ import {
 } from "@gtkx/jsx/gtk";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useLayoutEffect, useState } from "react";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { future } from "virtual:gtkx-config";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 type FadingProps = { ref?: Ref<Gtk.Label | null>; opacity?: number };
 type StatusProps = { status: string; content: ReactNode };
@@ -125,12 +125,15 @@ const recordMoving = (): Record<"positions" | "values" | "texts" | "classes", nu
     paned.connect("notify::position", () => {
         written.positions.push(paned.getPosition());
     });
+
     spin.connect("value-changed", () => {
         written.values.push(spin.getValue());
     });
+
     label.connect("notify::label", () => {
         written.texts.push(Number(label.getLabel()));
     });
+
     label.connect("notify::css-classes", () => {
         written.classes.push(label.hasCssClass("near") ? 0 : 1);
     });
@@ -204,6 +207,7 @@ describe("animated - commits elsewhere", () => {
     it("gives the values to the layout child of a widget that replaces another", async () => {
         const x = new SpringValue(0);
         const fixedRef = createRef<Gtk.Fixed>();
+
         await render(
             <GtkFixed ref={fixedRef}>
                 <AnimatedFixedLayoutChild transform={x.to(translate)}>
@@ -211,6 +215,7 @@ describe("animated - commits elsewhere", () => {
                 </AnimatedFixedLayoutChild>
             </GtkFixed>,
         );
+
         const first = screen.getByName("swapping");
         x.set(60);
 
@@ -235,11 +240,13 @@ describe("animated - changes made by the user", () => {
     }> => {
         const value = new SpringValue(0);
         const ref = createRef<Gtk.Adjustment>();
+
         const getElement = (step: number): ReactNode => (
             <GtkSpinButton
                 adjustment={<AnimatedAdjustment ref={ref} lower={0} upper={1000} stepIncrement={step} value={value} />}
             />
         );
+
         const { rerender } = await render(getElement(1));
         value.set(500);
 
@@ -285,6 +292,7 @@ describe("animated - changes made by the user", () => {
 describe("animated - accessible props", () => {
     it("keeps the props that GTK replaces when a value changes", async () => {
         const count = new SpringValue(0);
+
         await render(
             <GtkBox>
                 <AnimatedLabel label={count.to(String)} accessibleLabel="7 overdue cards" />
@@ -292,6 +300,7 @@ describe("animated - accessible props", () => {
                 <AnimatedProgressBar fraction={count.to((value) => value / 10)} accessibleValueText="7 of 10 cards" />
             </GtkBox>,
         );
+
         count.set(7);
         const bar = screen.getByRole(Gtk.AccessibleRole.PROGRESS_BAR);
 
@@ -309,9 +318,11 @@ describe("animated - accessible props", () => {
         await render(<AnimatedButton name="card" opacity={shown} accessibleLabel="Card" accessibleDescription="Due" />);
         const card = screen.getByName("card");
         const update = vi.spyOn(Gtk.Widget.prototype, "updateProperty");
+
         onTestFinished(() => {
             update.mockRestore();
         });
+
         shown.set(0);
 
         await waitFor(() => {
@@ -326,6 +337,7 @@ describe("animated - accessible props", () => {
 describe("animated - CSS classes", () => {
     it("replaces only the classes the spring gave", async () => {
         const turn = new SpringValue(0);
+
         const getCard = (label: string): ReactNode => (
             <AnimatedButton
                 name="card"
@@ -334,6 +346,7 @@ describe("animated - CSS classes", () => {
                 cssClasses={turn.to((value) => (value > 0.5 ? ["front"] : ["back"]))}
             />
         );
+
         const { rerender } = await render(getCard("Card"));
         const card = screen.getByName("card");
         const others = card.getCssClasses().filter((name) => name !== "back");
@@ -353,11 +366,13 @@ describe("animated - CSS classes", () => {
 describe("animated - values React also renders", () => {
     it("returns to a value rendered before the spring moved", async () => {
         const count = new SpringValue(0);
+
         const getLabel = (unit: string): ReactNode => (
             <AnimatedLabel name="count">
                 {count.to(String)} {unit}
             </AnimatedLabel>
         );
+
         const { rerender } = await render(getLabel("items"));
         const label = screen.getByName("count", { as: Gtk.Label });
         count.set(7);
@@ -382,12 +397,14 @@ describe("animated - values React also renders", () => {
 
     it("renders a value set by a layout effect of the commit that mounts the component", async () => {
         const value = new SpringValue(0);
+
         await render(
             <GtkBox>
                 <Starting value={value} />
                 <AnimatedReading value={value} />
             </GtkBox>,
         );
+
         expect(screen.getByName("reading", { as: Gtk.Label }).getLabel()).toBe("40");
     });
 
@@ -406,12 +423,14 @@ describe("animated - values React also renders", () => {
         const step = new SpringValue(0);
         const first = createRef<Gtk.ToggleButton>();
         const second = createRef<Gtk.ToggleButton>();
+
         await render(
             <GtkBox>
                 <AnimatedToggleButton ref={first} active={step.to((value) => value < 1)} />
                 <AnimatedToggleButton ref={second} group={first.current} active={step.to((value) => value >= 1)} />
             </GtkBox>,
         );
+
         step.set(1);
 
         await waitFor(() => {

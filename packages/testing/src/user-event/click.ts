@@ -3,6 +3,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
 import type { Step } from "../act.js";
+import type { UserEventState } from "./state.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { ancestors } from "../traversal.js";
 import { getWidgetTypeName } from "../widget-getters.js";
@@ -42,7 +43,6 @@ import {
     restPointer,
 } from "./pointer-sequence.js";
 import { locateTarget } from "./pointer-target.js";
-import type { UserEventState } from "./state.js";
 import { textClickGesture, textViewClickGesture } from "./text-click.js";
 
 type ClickScope = { target: Gtk.Widget; clicked: Gtk.Widget; isInternalAllowed: boolean };
@@ -56,8 +56,21 @@ type ClickTarget = {
 };
 
 type GestureModel = (gesture: Gtk.GestureClick) => NativeGesture;
+type SpinTypes = { step: Gtk.SpinType; page: Gtk.SpinType; limit: Gtk.SpinType };
 
 const MENU_BAR_ITEM_TYPE_NAME = "GtkPopoverMenuBarItem";
+
+const SPIN_UP: SpinTypes = {
+    step: Gtk.SpinType.STEP_FORWARD,
+    page: Gtk.SpinType.PAGE_FORWARD,
+    limit: Gtk.SpinType.END,
+};
+
+const SPIN_DOWN: SpinTypes = {
+    step: Gtk.SpinType.STEP_BACKWARD,
+    page: Gtk.SpinType.PAGE_BACKWARD,
+    limit: Gtk.SpinType.HOME,
+};
 
 const buttonClickGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     gesture,
@@ -144,19 +157,6 @@ const switchClickGesture = (toggle: Gtk.Switch, gesture: Gtk.GestureClick): Nati
         }
     },
 });
-
-type SpinTypes = { step: Gtk.SpinType; page: Gtk.SpinType; limit: Gtk.SpinType };
-
-const SPIN_UP: SpinTypes = {
-    step: Gtk.SpinType.STEP_FORWARD,
-    page: Gtk.SpinType.PAGE_FORWARD,
-    limit: Gtk.SpinType.END,
-};
-const SPIN_DOWN: SpinTypes = {
-    step: Gtk.SpinType.STEP_BACKWARD,
-    page: Gtk.SpinType.PAGE_BACKWARD,
-    limit: Gtk.SpinType.HOME,
-};
 
 const spinButtonClickGesture = (
     spinButton: Gtk.SpinButton,
@@ -561,10 +561,12 @@ const clickSteps = function* (sequence: PointerSequence, nPress: number): Genera
     if (reachesLibraryGesture(target, widget, button) && canUseDisplayPointer(state, widget, point)) {
         const resetPresses = createPressReset(widget, point);
         sequence.isOnDisplay = true;
+
         yield () =>
             useDisplayPointer(state, widget, point, (pointer, display) =>
                 clickButton(pointer, display, button, nPress),
             );
+
         yield resetPresses;
 
         return;
@@ -608,6 +610,7 @@ const click = (state: UserEventState, target: Gtk.Accessible, options: PointerOp
 
 const dblClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 2, options);
+
 const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 3, options);
 

@@ -56,7 +56,6 @@ const assertReleasableVersion = async (
     }
 
     const preview = await releaseVersion({ ...options, dryRun: true });
-
     assertNamedPrerelease(preview.workspaceVersion);
 };
 
@@ -69,6 +68,7 @@ const main = async (): Promise<void> => {
             verbose: { type: "boolean", default: false },
         },
     });
+
     const isDryRun = values["dry-run"];
 
     if (!hasReleaseIntent(values) && !hasVersionPlans()) {
@@ -79,7 +79,6 @@ const main = async (): Promise<void> => {
 
     const currentVersion = readVersion();
     const options = { ...GIT_OPTIONS, verbose: values.verbose, ...versionArguments(currentVersion, values) };
-
     await assertReleasableVersion(currentVersion, options);
 
     const { workspaceVersion, projectsVersionData, releaseGraph } = await releaseVersion({

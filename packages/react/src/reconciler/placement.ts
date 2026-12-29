@@ -62,6 +62,7 @@ import { applyPlacement, applyWrite, disconnectAllHandlers } from "./signals.js"
 import { markTextDirty } from "./text.js";
 
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
+type HeldChild = [index: number, entry: PlacedChild];
 
 const pendingAdoptions: Set<LazyNode> = new Set();
 const pendingLayoutChildren: Map<PlacedChild, ElementNode> = new Map();
@@ -79,6 +80,7 @@ const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
 const adoptingNodes: WeakMap<GObject.Object, LazyNode> = new WeakMap();
 const log: Logger = createLogger("react");
 let attachCount = 0;
+const WRAP_ADVICE = "Wrap them in a container such as <GtkBox>";
 
 const createEntry = (slot: string, node: PlaceableNode): PlacedChild | null => {
     const leaf = leafElement(node);
@@ -376,11 +378,10 @@ const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => 
     return [...groups.values()];
 };
 
-const WRAP_ADVICE = "Wrap them in a container such as <GtkBox>";
-
 const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly PlacedChild[]): string => {
     const behavior = dropped[0]?.behavior ?? null;
     const wraps = behavior === null || slotAcceptsType(behavior, getClassType(Gtk.Box));
+
     const props = [
         ...new Set(
             dropped.flatMap((entry) =>
@@ -390,6 +391,7 @@ const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly
             ),
         ),
     ];
+
     const passAdvice =
         props.length === 0 ? "the props that show them." : `the props that show them: ${props.join(" or ")}.`;
 
@@ -413,6 +415,7 @@ const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>
     if (last !== undefined && dropped.length > 0) {
         const place = slot === DEFAULT_SLOT ? "as its child" : `in ${slot}`;
         const outcome = isShownWidget(last) ? "is shown" : "is placed, and it is hidden";
+
         log.warn(
             `<${node.typeName}> shows one widget ${place} but was given ${String(children.length)}; ` +
                 `only the last, <${last.typeName}>, ${outcome}. ${advise(dropped)}`,
@@ -430,7 +433,6 @@ const checkSlots = (parent: ElementNode): void => {
 
 const checkLazyChildren = (node: LazyNode): void => {
     const leaves = node.children.map(leafElement).filter((leaf) => leaf !== null);
-
     warnDroppedChildren(node, DEFAULT_SLOT, leaves, () => `${WRAP_ADVICE}, or give each its own <${node.typeName}>.`);
 };
 
@@ -651,7 +653,6 @@ const flushAncestorChecks = (): void => {
         ) {
             runCommitWork(node, () => {
                 const reason = `its library supports it only inside a ${[...expectedAncestors].join(" or ")}`;
-
                 reportUnsupportedPlacement(placementError(parent, entry, entry.typeName, reason));
             });
         }
@@ -726,6 +727,7 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
     const slots = slotsAccepting(parent, entry.object).filter((name) => name !== entry.slot);
     const props = slots.filter((name) => name !== DEFAULT_SLOT).map((name) => `${name}={<${entry.typeName} />}`);
     const asChild = slots.includes(DEFAULT_SLOT) ? `as a child of ${parentTag}` : null;
+
     const placement =
         entry.slot === DEFAULT_SLOT
             ? `${childTag} cannot be a child of ${parentTag}.`
@@ -742,6 +744,7 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
     }
 
     const use = entry.object instanceof Gtk.Widget ? "shows" : "takes";
+
     const custom =
         entry.slot === DEFAULT_SLOT
             ? "if it belongs among its children"
@@ -771,7 +774,6 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
     }
 
     refuseUnsupportedProp(parent.typeName, info, entry.slot);
-
     refusePresentedChild(parent, entry);
 
     for (const behavior of behaviors) {
@@ -839,7 +841,6 @@ const commitAttaches = (parent: ElementNode): void => {
 
     for (const [entry, behavior] of pending ?? []) {
         const index = (parent.placements.get(entry.slot) ?? []).indexOf(entry);
-
         applyPlacement(parent, () => didAttach({ parent, entry, index }, behavior));
     }
 };
@@ -920,8 +921,6 @@ const detachEntry = (
 
 const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
     [entry.adopted, entry.object].filter((object) => object instanceof Gtk.Widget);
-
-type HeldChild = [index: number, entry: PlacedChild];
 
 const reattach = (
     parent: ElementNode,
@@ -1043,6 +1042,7 @@ const moveEntry = (
     const claim = applyPlacement(parent, () =>
         reorder(parent.object, entry.object, placeInfo(parent, entry, index, behavior, previous)),
     );
+
     adoptedFrom(parent, entry, behavior, claim);
     applyLazyProps(entry);
 };
@@ -1080,6 +1080,7 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
     }
 
     const { constructOnly, declaredConstructOnly } = typeInfoFor(node.typeName);
+
     const constructOnlyProp = Object.keys(node.props).find(
         (name) => (constructOnly.has(name) || declaredConstructOnly.has(name)) && node.props[name] !== undefined,
     );
@@ -1097,6 +1098,7 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
         behavior: null,
         attachOrder: 0,
     };
+
     entries.push(entry);
     placedEntries.set(node, entry);
 
@@ -1208,6 +1210,7 @@ const unplaceChild = (parent: ElementNode, slot: string, node: PlaceableNode): v
 const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void => {
     for (const [slot, entries] of parent.placements) {
         const retained: PlacedChild[] = [];
+
         for (const [index, entry] of entries.entries()) {
             if (parent.externalChildren.has(entry.node)) {
                 retained.push(entry);
@@ -1216,6 +1219,7 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
                 placedEntries.delete(entry.node);
             }
         }
+
         if (retained.length === 0) {
             parent.placements.delete(slot);
         } else {

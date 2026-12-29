@@ -3,9 +3,9 @@ import type { InArg, OutArg } from "./args.js";
 import type { GlDocContext } from "./doc-context.js";
 import type { GlCommand, GlGlx, GlParam } from "./model.js";
 import type { CommandPlan, ParamPlan, ReturnPlan } from "./plan.js";
-import { TRANSFER_BINDINGS } from "./checks.js";
 import type { GlSymbolProvenance } from "./select.js";
 import { returnPlanTsType, scalarAliasOrGroup } from "./args.js";
+import { TRANSFER_BINDINGS } from "./checks.js";
 import {
     asSentence,
     backtick,
@@ -156,6 +156,7 @@ const inParamDocLine = (plan: OkPlan, arg: InArg, docs: GlDocContext): string =>
     const descriptions = [kindDescriptions(pair.param.kinds, docs.kinds), ...transferDescription(pair.paramPlan)]
         .filter((description) => description.length > 0)
         .join(" ");
+
     const sentence = descriptions.length === 0 ? "" : `. ${descriptions}`;
     const notes = metadataNotes(paramShape(pair.param, pair.paramPlan, arg.tsType));
 

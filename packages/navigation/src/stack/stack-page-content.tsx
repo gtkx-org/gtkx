@@ -15,7 +15,6 @@ type StackPageContentProps = {
 const StackPageContent = (props: StackPageContentProps): ReactNode => {
     const { descriptor, previous, showTitleButtons, isEscapeKept = false } = props;
     const { route, options, navigation } = descriptor;
-
     const back = previous === undefined ? undefined : { title: previous.options.title ?? previous.route.name };
 
     const topBar =

@@ -21,6 +21,7 @@ const assertStorybookInstalled = (root: string): void => {
 const createStorybookEntry = (root: string): string => {
     const path = resolve(root, ".gtkx/storybook-entry.ts");
     const selectionPath = resolve(root, ".gtkx/storybook-selection");
+
     const source = [
         'import { existsSync, readFileSync, writeFileSync } from "node:fs";',
         'import { startStorybook } from "@gtkx/storybook/explorer";',
@@ -35,6 +36,7 @@ const createStorybookEntry = (root: string): string => {
         "export const reportStorybookError = explorer.reportStorybookError;",
         "",
     ].join("\n");
+
     mkdirSync(dirname(path), { recursive: true });
     rmSync(selectionPath, { force: true });
     writeFileSync(path, source);

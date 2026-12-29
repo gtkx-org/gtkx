@@ -39,6 +39,7 @@ const listedOwner = <T extends Gtk.Widget>(
 ): ComponentType<ModelOwnerProps> =>
     function ListedOwner({ listRef, ownerRef }): ReactNode {
         const [model, setModel] = useState<Gio.ListModel | null>(null);
+
         const [setOwner] = useState(() => (owner: T | null) => {
             if (ownerRef !== undefined) {
                 ownerRef.current = owner;

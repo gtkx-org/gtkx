@@ -1,12 +1,10 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
-
 import { expect, test } from "vitest";
-
 import { didSettle, drainGC } from "./helpers/memory.js";
+
+const mismatchedFixedArrays: [number[]][] = [[[9, 8]], [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]], [[]]];
 
 test("SimpleStruct round trips through construction, methods, and returnv", () => {
     const constructed = new GIMarshallingTests.SimpleStruct({ long: 6n, int8: 7 });
@@ -43,6 +41,7 @@ test("NestedStruct inline struct field reads alias the owner", () => {
     const nested = new GIMarshallingTests.NestedStruct({
         simpleStruct: new GIMarshallingTests.SimpleStruct({ long: 1n, int8: 2 }),
     });
+
     expect(nested.simpleStruct.long).toBe(1n);
     expect(nested.simpleStruct.int8).toBe(2);
     const inner = nested.simpleStruct;
@@ -54,13 +53,16 @@ test("NestedStruct inline struct field reads alias the owner", () => {
 test("an embedded struct view that holds pointers keeps its parent's memory alive", async () => {
     const finalized: string[] = [];
     const registry = new FinalizationRegistry((name: string) => finalized.push(name));
+
     const view = (() => {
         const union = GIMarshallingTests.StructuredUnion.new(GIMarshallingTests.StructuredUnionType.BOXED_STRUCT);
         const member = wrapHandle(getHandle(union), GIMarshallingTests.StructuredUnionBoxedStruct);
         registry.register(union, "union");
         registry.register(member, "member");
+
         return member.parent;
     })();
+
     expect(await didSettle(() => finalized.length === 2)).toBe(true);
     expect([view.long, view.string]).toEqual([42n, "hello"]);
     view.inv();
@@ -84,11 +86,9 @@ test("PointerStruct returnv exposes the expected field and passes inv", () => {
 test("a pointer registered struct constructs from props", () => {
     const empty = new GIMarshallingTests.PointerStruct({});
     expect(empty.long).toBe(0n);
-
     const filled = new GIMarshallingTests.PointerStruct({ long: 42n });
     expect(filled.long).toBe(42n);
     filled.inv();
-
     filled.long = 43n;
     expect(filled.long).toBe(43n);
     expect(GIMarshallingTests.PointerStruct.returnv().long).toBe(42n);
@@ -107,6 +107,7 @@ test("a pointer registered struct rejects field writes it cannot hold", () => {
     // @ts-expect-error a string is not a long field value
     expect(() => new GIMarshallingTests.PointerStruct({ long: "nope" })).toThrow();
     const struct = new GIMarshallingTests.PointerStruct({});
+
     expect(() => {
         // @ts-expect-error a symbol is not a long field value
         struct.long = Symbol("nope");
@@ -139,6 +140,7 @@ test("StructuredUnion constructs each plain variant and reports its type", () =>
         GIMarshallingTests.StructuredUnionType.NESTED_STRUCT,
         GIMarshallingTests.StructuredUnionType.POINTER_STRUCT,
     ];
+
     for (const type of cases) {
         const union = GIMarshallingTests.StructuredUnion.new(type);
         expect(union.type()).toBe(type);
@@ -150,6 +152,7 @@ test("StructuredUnion sub-struct wrappers expose inline parent fields as aliases
     const sub = new GIMarshallingTests.StructuredUnionSimpleStruct({
         parent: new GIMarshallingTests.SimpleStruct({ long: 6n, int8: 7 }),
     });
+
     expect(sub.parent.long).toBe(6n);
     expect(sub.parent.int8).toBe(7);
     const parent = sub.parent;
@@ -164,6 +167,7 @@ test("TestStructA clone caller-allocates a deep copy", () => {
         someDouble: 1.5,
         someEnum: Regress.TestEnum.VALUE2,
     });
+
     const clone = original.clone();
     expect(clone.someInt).toBe(10);
     expect(clone.someInt8).toBe(11);
@@ -190,6 +194,7 @@ test("TestStructB clone deep copies the inline nested struct", () => {
             someEnum: Regress.TestEnum.VALUE1,
         }),
     });
+
     const clone = original.clone();
     expect(clone.someInt8).toBe(3);
     expect(clone.nestedA.someInt).toBe(5);
@@ -220,8 +225,6 @@ test("a fixed-size array field round-trips exactly its own length", () => {
     expect(struct.justInt).toBe(5);
 });
 
-const mismatchedFixedArrays: [number[]][] = [[[9, 8]], [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]], [[]]];
-
 test.each(mismatchedFixedArrays)("a fixed-size array field rejects the mismatched length %#", (value) => {
     const struct = new Regress.TestStructFixedArray({});
 
@@ -236,6 +239,7 @@ test("the fixed-size argument path rejects the same length mismatch", () => {
     expect(() => {
         GIMarshallingTests.arrayFixedIntIn([-1, 0, 1]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayFixedIntIn([-1, 0, 1, 2, 3]);
     }).toThrow();
@@ -259,10 +263,12 @@ test("plain object literals are rejected where a struct is expected", () => {
     // @ts-expect-error an object literal is not a SimpleStruct
     expect(() => new GIMarshallingTests.NestedStruct({ simpleStruct: { long: 3n, int8: 4 } })).toThrow();
     const nested = new GIMarshallingTests.NestedStruct({});
+
     expect(() => {
         // @ts-expect-error an object literal is not a SimpleStruct
         nested.simpleStruct = { long: 9n, int8: 1 };
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.SimpleStruct.prototype.inv.call({ long: 6n, int8: 7 });
     }).toThrow();
@@ -272,7 +278,9 @@ test("null is rejected for inline struct fields", () => {
     expect(() => {
         Reflect.construct(GIMarshallingTests.NestedStruct, [{ simpleStruct: null }]);
     }).toThrow(TypeError);
+
     const nested = new GIMarshallingTests.NestedStruct({});
+
     expect(() => {
         // @ts-expect-error an inline struct field is not nullable
         nested.simpleStruct = null;
@@ -281,22 +289,28 @@ test("null is rejected for inline struct fields", () => {
 
 test("struct field writes reject out-of-range and mistyped values", () => {
     const simple = new GIMarshallingTests.SimpleStruct({});
+
     expect(() => {
         simple.int8 = 128;
     }).toThrow();
+
     expect(() => {
         simple.int8 = -129;
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not an int8 field value
         simple.int8 = Symbol("nope");
     }).toThrow();
+
     expect(() => {
         simple.long = 1.5;
     }).toThrow();
+
     // @ts-expect-error a string is not a long field value
     expect(() => new GIMarshallingTests.SimpleStruct({ long: "nope" })).toThrow();
     const structA = new Regress.TestStructA({});
+
     expect(() => {
         // @ts-expect-error 12345 is no TestEnum member
         structA.someEnum = 12_345;
