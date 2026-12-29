@@ -1160,15 +1160,13 @@ describe("handler props - a property name codegen escaped", () => {
         await render(
             <GtkLabel
                 controllers={
-                    <GtkShortcutController
-                        shortcuts={
-                            <GtkShortcut
-                                ref={shortcutRef}
-                                arguments_={GLib.Variant.newString("one")}
-                                onNotifyArguments_={handleNotify}
-                            />
-                        }
-                    />
+                    <GtkShortcutController>
+                        <GtkShortcut
+                            ref={shortcutRef}
+                            arguments_={GLib.Variant.newString("one")}
+                            onNotifyArguments_={handleNotify}
+                        />
+                    </GtkShortcutController>
                 }
             >
                 shortcut host

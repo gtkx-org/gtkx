@@ -17,7 +17,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { render, userEvent, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 type ShortcutTreeProps = {
     accelerator: string;
@@ -30,18 +30,14 @@ type ShortcutTreeProps = {
 const ShortcutTree = ({ accelerator, callback, controllerRef, isMounted = true, onKeyPressed }: ShortcutTreeProps) => (
     <GtkBox
         controllers={
-            <GtkShortcutController
-                ref={controllerRef}
-                propagationPhase={Gtk.PropagationPhase.CAPTURE}
-                shortcuts={
-                    isMounted && (
-                        <GtkShortcut
-                            trigger={<GtkShortcutTrigger accelerator={accelerator} />}
-                            action={<GtkCallbackAction callback={callback} />}
-                        />
-                    )
-                }
-            />
+            <GtkShortcutController ref={controllerRef} propagationPhase={Gtk.PropagationPhase.CAPTURE}>
+                {isMounted && (
+                    <GtkShortcut
+                        trigger={<GtkShortcutTrigger accelerator={accelerator} />}
+                        action={<GtkCallbackAction callback={callback} />}
+                    />
+                )}
+            </GtkShortcutController>
         }
     >
         <GtkEntry name="field" controllers={<GtkEventControllerKey onKeyPressed={onKeyPressed} />} />
@@ -64,40 +60,36 @@ describe("declarative shortcuts", () => {
                     <GtkButton
                         label="First"
                         controllers={
-                            <GtkShortcutController
-                                shortcuts={
-                                    <GtkShortcut
-                                        trigger={<GtkShortcutTrigger accelerator="F5" />}
-                                        action={
-                                            <Action
-                                                ref={(instance: Gtk.ShortcutAction | null) => {
-                                                    first.current = instance;
-                                                }}
-                                            />
-                                        }
-                                    />
-                                }
-                            />
+                            <GtkShortcutController>
+                                <GtkShortcut
+                                    trigger={<GtkShortcutTrigger accelerator="F5" />}
+                                    action={
+                                        <Action
+                                            ref={(instance: Gtk.ShortcutAction | null) => {
+                                                first.current = instance;
+                                            }}
+                                        />
+                                    }
+                                />
+                            </GtkShortcutController>
                         }
                     />
                 )}
                 <GtkButton
                     label="Second"
                     controllers={
-                        <GtkShortcutController
-                            shortcuts={
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="F6" />}
-                                    action={
-                                        <Action
-                                            ref={(instance: Gtk.ShortcutAction | null) => {
-                                                second.current = instance;
-                                            }}
-                                        />
-                                    }
-                                />
-                            }
-                        />
+                        <GtkShortcutController>
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="F6" />}
+                                action={
+                                    <Action
+                                        ref={(instance: Gtk.ShortcutAction | null) => {
+                                            second.current = instance;
+                                        }}
+                                    />
+                                }
+                            />
+                        </GtkShortcutController>
                     }
                 />
             </GtkBox>
@@ -140,25 +132,21 @@ describe("declarative shortcuts", () => {
                     events.mnemonic += 1;
                 }}
                 controllers={
-                    <GtkShortcutController
-                        shortcuts={
-                            <>
-                                <GtkShortcut trigger={<GtkShortcutTrigger accelerator="F5" />} action={<Action />} />
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="F6" />}
-                                    action={
-                                        <GtkCallbackAction
-                                            callback={() => {
-                                                controls += 1;
+                    <GtkShortcutController>
+                        <GtkShortcut trigger={<GtkShortcutTrigger accelerator="F5" />} action={<Action />} />
+                        <GtkShortcut
+                            trigger={<GtkShortcutTrigger accelerator="F6" />}
+                            action={
+                                <GtkCallbackAction
+                                    callback={() => {
+                                        controls += 1;
 
-                                                return true;
-                                            }}
-                                        />
-                                    }
+                                        return true;
+                                    }}
                                 />
-                            </>
-                        }
-                    />
+                            }
+                        />
+                    </GtkShortcutController>
                 }
             />,
         );
@@ -230,14 +218,12 @@ describe("declarative shortcuts", () => {
                 <GtkButton
                     label={`Count ${count}`}
                     controllers={
-                        <GtkShortcutController
-                            shortcuts={
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="Up" />}
-                                    action={<GtkCallbackAction callback={increment} />}
-                                />
-                            }
-                        />
+                        <GtkShortcutController>
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="Up" />}
+                                action={<GtkCallbackAction callback={increment} />}
+                            />
+                        </GtkShortcutController>
                     }
                 />
             );
@@ -247,6 +233,29 @@ describe("declarative shortcuts", () => {
         const button = within(container).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Count 0" });
         await userEvent.keyboard(button, "{ArrowUp}{ArrowUp}");
         expect(within(container).queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Count 2" })).toBe(button);
+    });
+
+    it("takes its shortcuts from the deprecated shortcuts prop", async () => {
+        const callback = vi.fn(() => true);
+
+        const { container } = await render(
+            <GtkButton
+                label="Refresh"
+                controllers={
+                    <GtkShortcutController
+                        shortcuts={
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="F5" />}
+                                action={<GtkCallbackAction callback={callback} />}
+                            />
+                        }
+                    />
+                }
+            />,
+        );
+
+        await userEvent.keyboard(within(container).getByText("Refresh"), "{F5}");
+        expect(callback).toHaveBeenCalledOnce();
     });
 
     it("propagates a false result and stops a true result", async () => {
@@ -288,27 +297,22 @@ describe("declarative shortcuts", () => {
                 name="host"
                 focusable
                 controllers={
-                    <GtkShortcutController
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={
-                                    <GtkKeyvalTrigger
-                                        keyval={Gdk.KEY_F5}
-                                        modifiers={Gdk.ModifierType.NO_MODIFIER_MASK}
-                                    />
-                                }
-                                action={
-                                    <GtkCallbackAction
-                                        callback={() => {
-                                            calls += 1;
+                    <GtkShortcutController>
+                        <GtkShortcut
+                            trigger={
+                                <GtkKeyvalTrigger keyval={Gdk.KEY_F5} modifiers={Gdk.ModifierType.NO_MODIFIER_MASK} />
+                            }
+                            action={
+                                <GtkCallbackAction
+                                    callback={() => {
+                                        calls += 1;
 
-                                            return true;
-                                        }}
-                                    />
-                                }
-                            />
-                        }
-                    />
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkShortcutController>
                 }
             />,
         );
@@ -331,7 +335,11 @@ describe("declarative shortcuts", () => {
             <GtkBox
                 name="host"
                 focusable
-                controllers={<GtkShortcutController shortcuts={<GtkShortcut trigger={trigger} action={action} />} />}
+                controllers={
+                    <GtkShortcutController>
+                        <GtkShortcut trigger={trigger} action={action} />
+                    </GtkShortcutController>
+                }
             />,
         );
 

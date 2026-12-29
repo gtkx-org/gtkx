@@ -1402,15 +1402,12 @@ const didHandleEscape = (state: FontFeaturesState): boolean => {
 };
 
 const FontFeaturesEscapeController = ({ state }: { state: FontFeaturesState }) => (
-    <GtkShortcutController
-        scope={Gtk.ShortcutScope.MANAGED}
-        shortcuts={
-            <GtkShortcut
-                trigger={<GtkShortcutTrigger accelerator="Escape" />}
-                action={<GtkCallbackAction callback={() => didHandleEscape(state)} />}
-            />
-        }
-    />
+    <GtkShortcutController scope={Gtk.ShortcutScope.MANAGED}>
+        <GtkShortcut
+            trigger={<GtkShortcutTrigger accelerator="Escape" />}
+            action={<GtkCallbackAction callback={() => didHandleEscape(state)} />}
+        />
+    </GtkShortcutController>
 );
 
 function FontFeaturesProvider({ children }: DemoProviderProps) {

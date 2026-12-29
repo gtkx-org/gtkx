@@ -233,23 +233,20 @@ function VideoPlayerDemo() {
             autoplay
             graphicsOffload={Gtk.GraphicsOffloadEnabled.ENABLED}
             controllers={
-                <GtkShortcutController
-                    scope={Gtk.ShortcutScope.GLOBAL}
-                    shortcuts={
-                        <GtkShortcut
-                            trigger={<GtkShortcutTrigger accelerator="F11" />}
-                            action={
-                                <GtkCallbackAction
-                                    callback={() => {
-                                        handleToggleFullscreen();
+                <GtkShortcutController scope={Gtk.ShortcutScope.GLOBAL}>
+                    <GtkShortcut
+                        trigger={<GtkShortcutTrigger accelerator="F11" />}
+                        action={
+                            <GtkCallbackAction
+                                callback={() => {
+                                    handleToggleFullscreen();
 
-                                        return true;
-                                    }}
-                                />
-                            }
-                        />
-                    }
-                />
+                                    return true;
+                                }}
+                            />
+                        }
+                    />
+                </GtkShortcutController>
             }
         />
     );

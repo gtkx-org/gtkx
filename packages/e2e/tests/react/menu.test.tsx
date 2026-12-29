@@ -1510,15 +1510,12 @@ describe("render - Shortcut", () => {
         await render(
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        ref={controllerRef}
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={<GtkShortcutTrigger accelerator="<Control>s" />}
-                                action={callbackAction()}
-                            />
-                        }
-                    />
+                    <GtkShortcutController ref={controllerRef}>
+                        <GtkShortcut
+                            trigger={<GtkShortcutTrigger accelerator="<Control>s" />}
+                            action={callbackAction()}
+                        />
+                    </GtkShortcutController>
                 }
             />,
         );
@@ -1538,10 +1535,9 @@ describe("render - Shortcut", () => {
         await render(
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        ref={controllerRef}
-                        shortcuts={<GtkShortcut trigger={trigger} action={callbackAction()} />}
-                    />
+                    <GtkShortcutController ref={controllerRef}>
+                        <GtkShortcut trigger={trigger} action={callbackAction()} />
+                    </GtkShortcutController>
                 }
             />,
         );
@@ -1555,17 +1551,14 @@ describe("render - Shortcut", () => {
         const Harness = ({ hasShortcut }: { hasShortcut: boolean }) => (
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        ref={controllerRef}
-                        shortcuts={
-                            hasShortcut && (
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="<Control>s" />}
-                                    action={callbackAction()}
-                                />
-                            )
-                        }
-                    />
+                    <GtkShortcutController ref={controllerRef}>
+                        {hasShortcut && (
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="<Control>s" />}
+                                action={callbackAction()}
+                            />
+                        )}
+                    </GtkShortcutController>
                 }
             />
         );
@@ -1585,22 +1578,15 @@ describe("render - Shortcut", () => {
         const Harness = ({ isDisabled }: { isDisabled: boolean }) => (
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        ref={controllerRef}
-                        shortcuts={
-                            <GtkShortcut
-                                ref={shortcutRef}
-                                trigger={
-                                    isDisabled ? (
-                                        Gtk.NeverTrigger.get()
-                                    ) : (
-                                        <GtkShortcutTrigger accelerator="<Control>s" />
-                                    )
-                                }
-                                action={callbackAction()}
-                            />
-                        }
-                    />
+                    <GtkShortcutController ref={controllerRef}>
+                        <GtkShortcut
+                            ref={shortcutRef}
+                            trigger={
+                                isDisabled ? Gtk.NeverTrigger.get() : <GtkShortcutTrigger accelerator="<Control>s" />
+                            }
+                            action={callbackAction()}
+                        />
+                    </GtkShortcutController>
                 }
             />
         );

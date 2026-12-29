@@ -137,24 +137,18 @@ const splitView =
 const multiLayoutView =
     (layoutName: string): Place =>
     (view) => (
-        <AdwMultiLayoutView
-            layoutName={layoutName}
-            layouts={
-                <>
-                    <AdwLayout name="wide">
-                        <GtkBox>
-                            <AdwLayoutSlot id="notes" />
-                        </GtkBox>
-                    </AdwLayout>
-                    <AdwLayout name="narrow">
-                        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-                            <AdwLayoutSlot id="notes" />
-                        </GtkBox>
-                    </AdwLayout>
-                </>
-            }
-            notesSlot={view}
-        />
+        <AdwMultiLayoutView layoutName={layoutName} notesSlot={view}>
+            <AdwLayout name="wide">
+                <GtkBox>
+                    <AdwLayoutSlot id="notes" />
+                </GtkBox>
+            </AdwLayout>
+            <AdwLayout name="narrow">
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <AdwLayoutSlot id="notes" />
+                </GtkBox>
+            </AdwLayout>
+        </AdwMultiLayoutView>
     );
 
 const dialog =

@@ -593,6 +593,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         omittedProps: ["child"],
     },
     GtkShortcutController: {
+        acceptedChildTypes: ["GtkShortcut"],
         props: internal("GtkShortcutControllerProps"),
     },
     GtkCallbackAction: {
@@ -752,6 +753,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("ChildrenProps"),
     },
     AdwMultiLayoutView: {
+        acceptedChildTypes: ["AdwLayout"],
         props: internal("AdwMultiLayoutViewProps"),
         component: internal("createMultiLayoutViewComponent"),
     },

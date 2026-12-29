@@ -124,16 +124,12 @@ async function renderShortcutHost(options: ShortcutHostOptions): Promise<Rendere
                 focusable
                 sensitive={options.isSensitive ?? true}
                 controllers={
-                    <GtkShortcutController
-                        propagationPhase={options.phase}
-                        scope={options.scope}
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={options.trigger}
-                                action={<GtkCallbackAction callback={activations.callback} />}
-                            />
-                        }
-                    />
+                    <GtkShortcutController propagationPhase={options.phase} scope={options.scope}>
+                        <GtkShortcut
+                            trigger={options.trigger}
+                            action={<GtkCallbackAction callback={activations.callback} />}
+                        />
+                    </GtkShortcutController>
                 }
             >
                 {options.children ?? <GtkLabel>anchor</GtkLabel>}

@@ -222,23 +222,20 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
         await render(
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        scope={Gtk.ShortcutScope.MANAGED}
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={Gtk.ShortcutTrigger.parseString("<Control>n")}
-                                action={
-                                    <GtkCallbackAction
-                                        callback={() => {
-                                            created++;
+                    <GtkShortcutController scope={Gtk.ShortcutScope.MANAGED}>
+                        <GtkShortcut
+                            trigger={Gtk.ShortcutTrigger.parseString("<Control>n")}
+                            action={
+                                <GtkCallbackAction
+                                    callback={() => {
+                                        created++;
 
-                                            return true;
-                                        }}
-                                    />
-                                }
-                            />
-                        }
-                    />
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkShortcutController>
                 }
             >
                 <GtkStack>
@@ -272,22 +269,20 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
             <GtkBox
                 orientation={Gtk.Orientation.VERTICAL}
                 controllers={
-                    <GtkShortcutController
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={Gtk.ShortcutTrigger.parseString("Return")}
-                                action={
-                                    <GtkCallbackAction
-                                        callback={() => {
-                                            boxShortcuts++;
+                    <GtkShortcutController>
+                        <GtkShortcut
+                            trigger={Gtk.ShortcutTrigger.parseString("Return")}
+                            action={
+                                <GtkCallbackAction
+                                    callback={() => {
+                                        boxShortcuts++;
 
-                                            return true;
-                                        }}
-                                    />
-                                }
-                            />
-                        }
-                    />
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkShortcutController>
                 }
             >
                 <AdwSidebar ref={sidebarRef} mode={Adw.SidebarMode.PAGE} selected={0}>

@@ -1089,37 +1089,32 @@ function FontRenderingProvider({ children }: DemoProviderProps) {
 }
 
 const FontRenderingZoomShortcuts = ({ zoomIn, zoomOut }: ZoomShortcutsProps) => (
-    <GtkShortcutController
-        scope={Gtk.ShortcutScope.MANAGED}
-        shortcuts={
-            <>
-                <GtkShortcut
-                    trigger={<GtkShortcutTrigger accelerator="<Control>plus" />}
-                    action={
-                        <GtkCallbackAction
-                            callback={() => {
-                                zoomIn();
+    <GtkShortcutController scope={Gtk.ShortcutScope.MANAGED}>
+        <GtkShortcut
+            trigger={<GtkShortcutTrigger accelerator="<Control>plus" />}
+            action={
+                <GtkCallbackAction
+                    callback={() => {
+                        zoomIn();
 
-                                return true;
-                            }}
-                        />
-                    }
+                        return true;
+                    }}
                 />
-                <GtkShortcut
-                    trigger={<GtkShortcutTrigger accelerator="<Control>minus" />}
-                    action={
-                        <GtkCallbackAction
-                            callback={() => {
-                                zoomOut();
+            }
+        />
+        <GtkShortcut
+            trigger={<GtkShortcutTrigger accelerator="<Control>minus" />}
+            action={
+                <GtkCallbackAction
+                    callback={() => {
+                        zoomOut();
 
-                                return true;
-                            }}
-                        />
-                    }
+                        return true;
+                    }}
                 />
-            </>
-        }
-    />
+            }
+        />
+    </GtkShortcutController>
 );
 
 function FontRenderingDemo() {

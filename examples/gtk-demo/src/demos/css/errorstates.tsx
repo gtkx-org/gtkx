@@ -283,23 +283,20 @@ const ModeSwitchRow = ({ state, onStateSet }: ModeSwitchRowProps) => {
                     accessibleErrorMessage={showError && errorLabel ? [errorLabel] : undefined}
                     onStateSet={onStateSet}
                     controllers={
-                        <GtkShortcutController
-                            scope={Gtk.ShortcutScope.MANAGED}
-                            shortcuts={
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="<Control>m" />}
-                                    action={
-                                        <GtkCallbackAction
-                                            callback={() => {
-                                                modeSwitch?.activate();
+                        <GtkShortcutController scope={Gtk.ShortcutScope.MANAGED}>
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="<Control>m" />}
+                                action={
+                                    <GtkCallbackAction
+                                        callback={() => {
+                                            modeSwitch?.activate();
 
-                                                return true;
-                                            }}
-                                        />
-                                    }
-                                />
-                            }
-                        />
+                                            return true;
+                                        }}
+                                    />
+                                }
+                            />
+                        </GtkShortcutController>
                     }
                 />
             </GtkGridLayoutChild>

@@ -118,16 +118,14 @@ export const NotePane = ({
             />
         }
         controllers={
-            <GtkShortcutController
-                shortcuts={
-                    <GtkShortcut
-                        trigger={
-                            <GtkShortcutTrigger accelerator="<Control>w" />
-                        }
-                        action={<GtkNamedAction actionName="note.close" />}
-                    />
-                }
-            />
+            <GtkShortcutController>
+                <GtkShortcut
+                    trigger={
+                        <GtkShortcutTrigger accelerator="<Control>w" />
+                    }
+                    action={<GtkNamedAction actionName="note.close" />}
+                />
+            </GtkShortcutController>
         }
     >
         {children}
@@ -253,22 +251,19 @@ export const SearchShortcut = ({
 }: {
     onToggleSearch: () => void;
 }) => (
-    <GtkShortcutController
-        scope={Gtk.ShortcutScope.GLOBAL}
-        shortcuts={
-            <GtkShortcut
-                trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
-                action={
-                    <GtkCallbackAction
-                        callback={() => {
-                            onToggleSearch();
-                            return true;
-                        }}
-                    />
-                }
-            />
-        }
-    />
+    <GtkShortcutController scope={Gtk.ShortcutScope.GLOBAL}>
+        <GtkShortcut
+            trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
+            action={
+                <GtkCallbackAction
+                    callback={() => {
+                        onToggleSearch();
+                        return true;
+                    }}
+                />
+            }
+        />
+    </GtkShortcutController>
 );
 ```
 

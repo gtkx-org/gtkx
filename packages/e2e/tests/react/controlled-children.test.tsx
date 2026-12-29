@@ -247,7 +247,13 @@ describe("controlled parents whose child component updates independently", () =>
 
     it("selects a newly added layout", async () => {
         const ref = createRef<Adw.MultiLayoutView>();
-        await render(<AdwMultiLayoutView ref={ref} layoutName="target" layouts={<GrowingLayouts />} />);
+
+        await render(
+            <AdwMultiLayoutView ref={ref} layoutName="target">
+                <GrowingLayouts />
+            </AdwMultiLayoutView>,
+        );
+
         await userEvent.click(screen.getByText("Add layout"));
         expect(ref.current?.getLayoutName()).toBe("target");
     });

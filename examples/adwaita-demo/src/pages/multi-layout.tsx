@@ -69,8 +69,9 @@ const MultiLayoutDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =>
                 layoutName={narrow ? "narrow" : "wide"}
                 sidebarSlot={<GtkLabel label="Sidebar" cssClasses={["title-1"]} />}
                 contentSlot={<GtkLabel label="Content" cssClasses={["title-1"]} />}
-                layouts={<SidebarLayouts />}
-            />
+            >
+                <SidebarLayouts />
+            </AdwMultiLayoutView>
         </AdwDialog>
     );
 };

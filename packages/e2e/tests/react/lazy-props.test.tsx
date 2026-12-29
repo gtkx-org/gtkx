@@ -149,10 +149,8 @@ describe("props that hold an object a container creates for its child", () => {
         const narrow = createRef<Adw.Layout>();
 
         const app = (layout?: Adw.Layout) => (
-            <AdwMultiLayoutView
-                ref={view}
-                layout={layout}
-                layouts={[
+            <AdwMultiLayoutView ref={view} layout={layout}>
+                {[
                     <AdwLayout key="wide" name="wide">
                         <GtkLabel label="Wide" />
                     </AdwLayout>,
@@ -160,7 +158,7 @@ describe("props that hold an object a container creates for its child", () => {
                         <GtkLabel label="Narrow" />
                     </AdwLayout>,
                 ]}
-            />
+            </AdwMultiLayoutView>
         );
 
         const { rerender } = await render(app());

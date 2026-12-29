@@ -239,16 +239,11 @@ const shortcut = (accelerator: string, run: () => void) => (
 );
 
 const AppShortcuts = ({ onSearchToggle, onPageNext, onPagePrev }: AppShortcutsProps) => (
-    <GtkShortcutController
-        scope={Gtk.ShortcutScope.GLOBAL}
-        shortcuts={
-            <>
-                {shortcut("<Control>f", onSearchToggle)}
-                {shortcut("<Control>Page_Down", onPageNext)}
-                {shortcut("<Control>Page_Up", onPagePrev)}
-            </>
-        }
-    />
+    <GtkShortcutController scope={Gtk.ShortcutScope.GLOBAL}>
+        {shortcut("<Control>f", onSearchToggle)}
+        {shortcut("<Control>Page_Down", onPageNext)}
+        {shortcut("<Control>Page_Up", onPagePrev)}
+    </GtkShortcutController>
 );
 
 const AppPages = ({ page, onStackChange, onSwitchPage }: AppPagesProps) => (
