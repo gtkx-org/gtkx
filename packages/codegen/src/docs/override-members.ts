@@ -19,7 +19,6 @@ const printSignature = (source: ts.SourceFile, node: ts.Node): string =>
     PRINTER.printNode(ts.EmitHint.Unspecified, node, source).replace(/;$/, "");
 
 const declaredMember = (
-    source: ts.SourceFile,
     owner: string,
     kind: ApiMemberKind,
     node: ts.TypeElement,
@@ -28,18 +27,18 @@ const declaredMember = (
     owner,
     member: {
         kind,
-        name: node.name === undefined ? "constructor" : node.name.getText(source),
-        signature: printSignature(source, signature),
+        name: node.name === undefined ? "constructor" : node.name.getText(),
+        signature: printSignature(node.getSourceFile(), signature),
         ...nodeDocComment([node]),
     },
 });
 
-const instanceMember = (source: ts.SourceFile, owner: string, node: ts.TypeElement): DeclaredMember[] => {
+const instanceMember = (owner: string, node: ts.TypeElement): DeclaredMember[] => {
     if (ts.isMethodSignature(node)) {
-        return [declaredMember(source, owner, "method", node)];
+        return [declaredMember(owner, "method", node)];
     }
 
-    return ts.isPropertySignature(node) ? [declaredMember(source, owner, "property", node)] : [];
+    return ts.isPropertySignature(node) ? [declaredMember(owner, "property", node)] : [];
 };
 
 const valueDeclarations = (source: ts.SourceFile, names: readonly string[]): ts.VariableDeclaration[] =>
@@ -74,11 +73,11 @@ const propertyFunction = (
 
 const staticMember = (source: ts.SourceFile, owner: string, node: ts.TypeElement): DeclaredMember[] => {
     if (ts.isConstructSignatureDeclaration(node)) {
-        return [declaredMember(source, owner, "constructor", node)];
+        return [declaredMember(owner, "constructor", node)];
     }
 
     if (ts.isMethodSignature(node)) {
-        return [declaredMember(source, owner, "staticMethod", node)];
+        return [declaredMember(owner, "staticMethod", node)];
     }
 
     if (!ts.isPropertySignature(node)) {
@@ -100,7 +99,7 @@ const staticMember = (source: ts.SourceFile, owner: string, node: ts.TypeElement
         fn.type,
     );
 
-    return [declaredMember(source, owner, "staticMethod", node, method)];
+    return [declaredMember(owner, "staticMethod", node, method)];
 };
 
 const localTypeAlias = (source: ts.SourceFile, name: string): ts.TypeAliasDeclaration | undefined =>
@@ -160,9 +159,7 @@ const augmentedMembers = (source: ts.SourceFile, directory: string): DeclaredMem
                 ? statement.body.statements.filter(ts.isInterfaceDeclaration)
                 : [],
         )
-        .flatMap((declaration) =>
-            declaration.members.flatMap((node) => instanceMember(source, declaration.name.text, node)),
-        );
+        .flatMap((declaration) => declaration.members.flatMap((node) => instanceMember(declaration.name.text, node)));
 
 const namespaceMembers = (directory: string): DeclaredMember[] =>
     namespaceOverrides(directory).flatMap((override) => {

@@ -544,6 +544,17 @@ describe("a list mounted into a shown window", () => {
         return isShown ? children : null;
     }
 
+    const getPaint = (view: Gtk.ListView): Paint => {
+        const paint: Paint = { rows: 0, empty: 0 };
+
+        for (let row = view.getFirstChild(); row !== null; row = row.getNextSibling()) {
+            paint.rows += 1;
+            paint.empty += row.getFirstChild() instanceof Gtk.Label ? 0 : 1;
+        }
+
+        return paint;
+    };
+
     const firstPaint = (container: Gtk.Widget, viewRef: RefObject<Gtk.ListView | null>): Promise<Paint> =>
         new Promise((resolve) => {
             const clock = container.getFrameClock();
@@ -559,15 +570,8 @@ describe("a list mounted into a shown window", () => {
                     return;
                 }
 
-                const paint: Paint = { rows: 0, empty: 0 };
-
-                for (let row = view.getFirstChild(); row !== null; row = row.getNextSibling()) {
-                    paint.rows += 1;
-                    paint.empty += row.getFirstChild() instanceof Gtk.Label ? 0 : 1;
-                }
-
                 clock.disconnect(handler);
-                resolve(paint);
+                resolve(getPaint(view));
             });
         });
 

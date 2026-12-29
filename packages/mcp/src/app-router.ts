@@ -16,6 +16,7 @@ import { type AppInfo, type AppTarget, RECONNECT_DELAY_MS, RegisterParamsSchema 
 
 type AppRegisteredEvent = CustomEvent<AppInfo>;
 type AppUnregisteredEvent = CustomEvent<AppInfo>;
+type AppWaits = { appTimeout?: number | undefined; requestedWait?: number | undefined };
 type PendingAppWait = { reject: (error: Error) => void };
 type ProjectMatcher = (projectRoot: string) => boolean;
 type AppMatcher = (info: AppInfo) => boolean;
@@ -392,10 +393,9 @@ class AppRouter extends EventTarget {
         target: AppTarget,
         method: string,
         params?: RequestParams,
-        waitTimeout?: number,
-        requestedWait = 0,
+        { appTimeout, requestedWait = 0 }: AppWaits = {},
     ): Promise<T> {
-        await this.waitForApp(target, waitTimeout);
+        await this.waitForApp(target, appTimeout);
         const app = this.resolveTargetApp(target);
         const timeout = REQUEST_TIMEOUT_MS + requestedWait;
 

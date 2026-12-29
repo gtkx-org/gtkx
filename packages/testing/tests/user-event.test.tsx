@@ -129,7 +129,7 @@ type DropCapture<T> = {
     calls: [T, number, number][];
 };
 
-type PressCase = [name: string, child: ReactNode, find: () => Gtk.Widget, dragged: string[], held: string[]];
+type PressCase = { name: string; child: ReactNode; find: () => Gtk.Widget; dragged: string[]; held: string[] };
 
 const WAYLAND_SUBPIXEL = 1 / 256;
 const MENU_ITEM_HOVER_DELAY = 80;
@@ -2659,8 +2659,8 @@ describe("userEvent gestures", () => {
     });
 
     it.each(PRESS_CASES)(
-        "long-presses %s for the gestures around it as far as GTK's own let it",
-        async (_name, child, find, _dragged, held) => {
+        "long-presses $name for the gestures around it as far as GTK's own let it",
+        async ({ child, find, held }) => {
             const log: string[] = [];
 
             await render(
@@ -2704,41 +2704,67 @@ describe("userEvent gestures", () => {
 });
 
 const PRESS_CASES: PressCase[] = [
-    ["an entry", <GtkEntry text="Name" />, () => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX), [], []],
-    ["a selectable label", <GtkLabel label="Selectable" selectable />, () => screen.getByText("Selectable"), [], []],
-    ["an editable label", <GtkEditableLabel text="Draft" />, () => screen.getByText("Draft"), [], []],
-    [
-        "a spin button's button",
-        <GtkSpinButton adjustment={<GtkAdjustment upper={50} stepIncrement={1} />} />,
-        () => spinButtonPart("up"),
-        [],
-        [],
-    ],
-    [
-        "a button",
-        <GtkButton label="Open" />,
-        () => screen.getByRole(Gtk.AccessibleRole.BUTTON),
-        ["begin", "cancel", "end"],
-        ["held", "cancel"],
-    ],
-    [
-        "a list box row",
-        <GtkListBox>
-            <GtkListBoxRow>
-                <GtkLabel label="Row" />
-            </GtkListBoxRow>
-        </GtkListBox>,
-        () => screen.getByText("Row"),
-        ["begin", "end"],
-        ["held"],
-    ],
-    ["a label", <GtkLabel label="Plain" />, () => screen.getByText("Plain"), ["begin", "end"], ["held"]],
+    {
+        name: "an entry",
+        child: <GtkEntry text="Name" />,
+        find: () => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX),
+        dragged: [],
+        held: [],
+    },
+    {
+        name: "a selectable label",
+        child: <GtkLabel label="Selectable" selectable />,
+        find: () => screen.getByText("Selectable"),
+        dragged: [],
+        held: [],
+    },
+    {
+        name: "an editable label",
+        child: <GtkEditableLabel text="Draft" />,
+        find: () => screen.getByText("Draft"),
+        dragged: [],
+        held: [],
+    },
+    {
+        name: "a spin button's button",
+        child: <GtkSpinButton adjustment={<GtkAdjustment upper={50} stepIncrement={1} />} />,
+        find: () => spinButtonPart("up"),
+        dragged: [],
+        held: [],
+    },
+    {
+        name: "a button",
+        child: <GtkButton label="Open" />,
+        find: () => screen.getByRole(Gtk.AccessibleRole.BUTTON),
+        dragged: ["begin", "cancel", "end"],
+        held: ["held", "cancel"],
+    },
+    {
+        name: "a list box row",
+        child: (
+            <GtkListBox>
+                <GtkListBoxRow>
+                    <GtkLabel label="Row" />
+                </GtkListBoxRow>
+            </GtkListBox>
+        ),
+        find: () => screen.getByText("Row"),
+        dragged: ["begin", "end"],
+        held: ["held"],
+    },
+    {
+        name: "a label",
+        child: <GtkLabel label="Plain" />,
+        find: () => screen.getByText("Plain"),
+        dragged: ["begin", "end"],
+        held: ["held"],
+    },
 ];
 
 describe("userEvent.drag", () => {
     it.each(PRESS_CASES)(
-        "gives the gestures around %s what GTK's own leaves them",
-        async (_name, child, find, dragged) => {
+        "gives the gestures around $name what GTK's own leaves them",
+        async ({ child, find, dragged }) => {
             const log: string[] = [];
 
             await render(

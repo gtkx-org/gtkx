@@ -4,7 +4,14 @@ import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { TreeListModelOptions } from "./types.js";
 import { type Announce, announcingSplices, createAnnouncer } from "./internal/announcer.js";
-import { applyItems, createListModel, ItemObjectClass, type KeyGetter, type ListModelStore } from "./list-model.js";
+import {
+    applyItems,
+    createListModel,
+    type ItemObject,
+    ItemObjectClass,
+    type KeyGetter,
+    type ListModelStore,
+} from "./list-model.js";
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
     key: KeyGetter<T>;
@@ -15,6 +22,12 @@ type TreeState<T> = {
     root: ListModelStore<T>;
     children: WeakMap<GObject.Object, ListModelStore<T> | null>;
     options: RefObject<TreeOptions<T>>;
+};
+
+type AnsweredItem<T> = {
+    index: number;
+    object: ItemObject<T>;
+    children: ListModelStore<T> | null;
 };
 
 type Tree<T> = {
@@ -53,6 +66,17 @@ function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object):
     return model;
 }
 
+function* answeredItems<T>(state: TreeState<T>, model: ListModelStore<T>): Generator<AnsweredItem<T>> {
+    for (const [index, key] of model.current.keys.entries()) {
+        const object = model.objects.get(key);
+        const children = object === undefined ? undefined : state.children.get(object);
+
+        if (object !== undefined && children !== undefined) {
+            yield { index, object, children };
+        }
+    }
+}
+
 function syncChildren<T>(
     state: TreeState<T>,
     model: ListModelStore<T>,
@@ -61,18 +85,11 @@ function syncChildren<T>(
 ): void {
     const { getChildren, key } = state.options.current;
 
-    for (const [index, itemKey] of model.current.keys.entries()) {
-        const object = model.objects.get(itemKey);
-        const answered = object === undefined ? undefined : state.children.get(object);
-
-        if (object === undefined || answered === undefined) {
-            continue;
-        }
-
+    for (const { index, object, children } of answeredItems(state, model)) {
         const items = getChildren(object.value);
 
-        if (answered !== null && items != null) {
-            applyItems(answered, items, key, (rows, splice) => {
+        if (children !== null && items != null) {
+            applyItems(children, items, key, (rows, splice) => {
                 const row = findRow(index);
 
                 if (row?.getExpanded() === true) {
@@ -82,8 +99,8 @@ function syncChildren<T>(
                 }
             });
 
-            syncChildren(state, answered, (child) => findRow(index)?.getChildRow(child) ?? null, announce);
-        } else if (answered !== null || items != null) {
+            syncChildren(state, children, (child) => findRow(index)?.getChildRow(child) ?? null, announce);
+        } else if (children !== null || items != null) {
             const row = findRow(index);
             state.children.delete(object);
 

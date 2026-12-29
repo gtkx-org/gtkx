@@ -456,6 +456,9 @@ const SchemaSidebar = ({
     );
 };
 
+const sortByType = (keyInfos: KeyInfo[], order: Gtk.SortType): KeyInfo[] =>
+    keyInfos.toSorted((a, b) => a.type.localeCompare(b.type) * (order === Gtk.SortType.ASCENDING ? 1 : -1));
+
 const SettingsColumnView = ({
     isKeySearchActive,
     keySearchText,
@@ -467,13 +470,7 @@ const SettingsColumnView = ({
     const [columnVisibility, setColumnVisibility] = useState<ColumnVisibility>(INITIAL_COLUMN_VISIBILITY);
     const [sortColumn, setSortColumn] = useState<string | null>(null);
     const [sortOrder, setSortOrder] = useState(Gtk.SortType.ASCENDING);
-
-    const sortedKeyInfos =
-        sortColumn === "type"
-            ? filteredKeyInfos.toSorted(
-                  (a, b) => a.type.localeCompare(b.type) * (sortOrder === Gtk.SortType.ASCENDING ? 1 : -1),
-              )
-            : filteredKeyInfos;
+    const sortedKeyInfos = sortColumn === "type" ? sortByType(filteredKeyInfos, sortOrder) : filteredKeyInfos;
 
     const toggleColumn = (id: ToggleableColumnId) => {
         setColumnVisibility((previous) => ({ ...previous, [id]: !previous[id] }));

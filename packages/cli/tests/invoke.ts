@@ -14,6 +14,8 @@ import { expect, onTestFinished, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
+type Session = { name: string; args?: string[]; applicationArgs?: string[] };
+
 const installedTool = (tool: string): string =>
     execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
 
@@ -41,14 +43,13 @@ const projectCommand = async (root: string): Promise<typeof createCommand> => {
     return cli.createCommand;
 };
 
-const withSession = async (
-    name: string,
-    root: string,
-    readyPath: string,
-    verify: () => Promise<void>,
-    args: string[] = [],
-    applicationArgs: string[] = [],
-) => {
+const withSession = async (session: string | Session, root: string, readyPath: string, verify: () => Promise<void>) => {
+    const {
+        name,
+        args = [],
+        applicationArgs = [],
+    }: Session = typeof session === "string" ? { name: session } : session;
+
     const controller = new AbortController();
     const createProjectCommand = await projectCommand(root);
 

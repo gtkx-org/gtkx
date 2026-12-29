@@ -1,7 +1,7 @@
 import { loadConfig } from "@gtkx/config";
 import { isGlitterEnabled, resolveGlitterDirs } from "@gtkx/config/internal";
 import { join, posix, relative, resolve } from "node:path";
-import { type InlineConfig, mergeConfig, build as viteBuild } from "vite";
+import { type InlineConfig, mergeConfig, type Rolldown, build as viteBuild } from "vite";
 import { configDigest, createBuildManifestCollector } from "./internal/build-manifest.js";
 import { projectViteOptions } from "./internal/project-vite-options.js";
 import { gtkxBuildManifest } from "./vite-plugins/build-manifest.js";
@@ -42,10 +42,21 @@ const buildDefaults: InlineConfig = {
 const projectRelative = (root: string, path: string): string =>
     posix.normalize(relative(root, resolve(root, path)).replaceAll("\\", "/"));
 
+const outputOptions = (assetsDir: string): Rolldown.OutputOptions => {
+    const chunkFileNames = posix.join(assetsDir, `[name]${ESM_EXTENSION}`);
+
+    return {
+        format: "es",
+        entryFileNames: chunkFileNames,
+        chunkFileNames,
+        keepNames: true,
+        minifyInternalExports: false,
+    };
+};
+
 const forcedConfig = async (options: BuildOptions, root: string, assetsDir: string): Promise<InlineConfig> => {
     const { entry, shouldPreserveI18nMetadata = true } = options;
     const buildManifest = createBuildManifestCollector();
-    const chunkFileNames = posix.join(assetsDir, `[name]${ESM_EXTENSION}`);
     const loadedConfig = await loadConfig(root, { mode: BUILD_MODE, configFile: options.configFile });
     const shouldEmitSourceMaps = loadedConfig.config.sourceMaps === true;
     const glitterDirs = await resolveGlitterDirs(loadedConfig.config, root, process.arch);
@@ -87,13 +98,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             ...(shouldEmitSourceMaps && { sourcemap: true }),
             rolldownOptions: {
                 cwd: root,
-                output: {
-                    format: "es",
-                    entryFileNames: chunkFileNames,
-                    chunkFileNames,
-                    keepNames: true,
-                    minifyInternalExports: false,
-                },
+                output: outputOptions(assetsDir),
             },
         },
     };

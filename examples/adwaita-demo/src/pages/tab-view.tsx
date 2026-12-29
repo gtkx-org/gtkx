@@ -1,3 +1,4 @@
+import type * as Gio from "@gtkx/gi/gio";
 import type { NavigationAction, NavigationState } from "@gtkx/navigation";
 import { StatefulAction } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
@@ -28,7 +29,7 @@ import {
     usePreventRemove,
 } from "@gtkx/navigation";
 import { flushSync, useApplication, useSignal } from "@gtkx/react";
-import { useState, useSyncExternalStore } from "react";
+import { type ReactNode, type Ref, useState, useSyncExternalStore } from "react";
 
 type TabData = {
     title: string;
@@ -45,6 +46,29 @@ type TabParams = { Tab: TabData };
 type TabState = TabViewNavigationState<TabParams>;
 type DemoWindowEntry = { key: string; view: Adw.TabView; populate: boolean };
 type ShortcutProps = { trigger: string; onActivate: () => void };
+type TabRoute = TabState["routes"][number];
+
+type MenuTab = {
+    route: TabRoute;
+    position: number;
+    isPinned: boolean;
+    canMove: boolean;
+    canCloseBefore: boolean;
+    canCloseAfter: boolean;
+};
+
+type DemoTabs = ReturnType<typeof useDemoTabs>;
+type TabActionsProps = { view: Adw.TabView; tabs: DemoTabs };
+type HeaderButtonsProps = { view: Adw.TabView; narrow: boolean; onOpen: () => void };
+type DemoTabContainerProps = { entry: DemoWindowEntry; tabs: DemoTabs; children: ReactNode };
+
+type TabNavigatorProps = {
+    entry: DemoWindowEntry;
+    tabs: DemoTabs;
+    narrow: boolean;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+};
 
 const Tabs = createTabViewNavigator<TabParams>();
 const narrowCondition = Adw.BreakpointCondition.parse("max-width: 600px");
@@ -135,26 +159,47 @@ const Shortcut = ({ trigger, onActivate }: ShortcutProps) => (
     />
 );
 
-const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
-    const { key, view, populate } = entry;
-    const application = useApplication();
+const openPopulatedWindow = () => {
+    openWindow(new Adw.TabView(), true);
+};
+
+const getMenuTab = (state: TabState | undefined, menuKey: string | null): MenuTab | null => {
+    if (state === undefined) {
+        return null;
+    }
+
+    const { routes, pinnedKeys, index } = state;
+    const route = routes.find((candidate) => candidate.key === menuKey) ?? routes[index];
+
+    if (route === undefined) {
+        return null;
+    }
+
+    const position = routes.indexOf(route);
+    const previous = routes[position - 1];
+    const isPinned = pinnedKeys.includes(route.key);
+
+    return {
+        route,
+        position,
+        isPinned,
+        canMove: !isPinned && routes.length > 1,
+        canCloseBefore: !isPinned && previous !== undefined && !pinnedKeys.includes(previous.key),
+        canCloseAfter: position < routes.length - 1,
+    };
+};
+
+const closeTab = ({ key }: TabRoute) => TabViewActions.closeTab(key);
+
+const moveToNewWindow = (view: Adw.TabView, position: number) => {
+    view.transferPage(view.getNthPage(position), openWindow(new Adw.TabView(), false), 0);
+};
+
+const useDemoTabs = (view: Adw.TabView) => {
     const [container] = useState(createNavigationContainerRef<TabParams>);
     const [state, setState] = useState<TabState | undefined>(undefined);
-    const [initialTab] = useState(() => newTabData(view));
-    const [narrow, setNarrow] = useState(false);
-    const [open, setOpen] = useState(false);
     const [menuKey, setMenuKey] = useState<string | null>(null);
-    const [style] = useState(() => Adw.StyleManager.getDefault());
-    useSignal(style, "notify::dark", () => view.invalidateThumbnails());
-    useSignal(style, "notify::high-contrast", () => view.invalidateThumbnails());
-    const routes = state?.routes ?? [];
-    const pinnedKeys = state?.pinnedKeys ?? [];
-    const menuTab = routes.find((route) => route.key === menuKey) ?? routes[state?.index ?? 0];
-    const pinned = menuTab !== undefined && pinnedKeys.includes(menuTab.key);
-    const position = menuTab === undefined ? -1 : routes.indexOf(menuTab);
-    const previous = position > 0 ? routes[position - 1] : undefined;
-    const closeBefore = !pinned && previous !== undefined && !pinnedKeys.includes(previous.key);
-    const closeAfter = position >= 0 && position < routes.length - 1;
+    const menuTab = getMenuTab(state, menuKey);
 
     const dispatch = (action: NavigationAction) => {
         if (container.isReady()) {
@@ -162,71 +207,341 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
         }
     };
 
-    const update = (patch: Partial<TabData>) => {
+    const dispatchToMenuTab = (getAction: (route: TabRoute) => NavigationAction) => {
         if (menuTab) {
-            dispatch({ ...CommonActions.setParams(patch), source: menuTab.key });
+            dispatch(getAction(menuTab.route));
         }
     };
 
     const createTab = () => dispatch(TabViewActions.openTab("Tab", newTabData(view)));
-
-    const moveToNewWindow = () => {
-        if (menuTab && position >= 0) {
-            view.transferPage(view.getNthPage(position), openWindow(new Adw.TabView(), false), 0);
-        }
-    };
 
     const readState = () => {
         const root = container.getRootState();
         setState(isTabState(root) ? root : undefined);
     };
 
-    const openPopulatedWindow = () => {
-        openWindow(new Adw.TabView(), true);
+    return { container, menuTab, setMenuKey, dispatch, dispatchToMenuTab, createTab, readState };
+};
+
+const useThumbnailRefresh = (view: Adw.TabView) => {
+    const [style] = useState(() => Adw.StyleManager.getDefault());
+    useSignal(style, "notify::dark", () => view.invalidateThumbnails());
+    useSignal(style, "notify::high-contrast", () => view.invalidateThumbnails());
+};
+
+const TabPlacementActions = ({ view, tabs }: TabActionsProps) => {
+    const { menuTab, dispatchToMenuTab } = tabs;
+    const isPinned = menuTab?.isPinned ?? false;
+
+    return (
+        <>
+            <GSimpleAction
+                name="move-to-new-window"
+                enabled={menuTab?.canMove ?? false}
+                onActivate={() => {
+                    if (menuTab) {
+                        moveToNewWindow(view, menuTab.position);
+                    }
+                }}
+            />
+            <GSimpleAction
+                name="duplicate"
+                onActivate={() =>
+                    dispatchToMenuTab(({ key, params }) =>
+                        TabViewActions.openTab("Tab", { ...params }, { parent: key }),
+                    )
+                }
+            />
+            <GSimpleAction
+                name="pin"
+                enabled={!isPinned}
+                onActivate={() => dispatchToMenuTab(({ key }) => TabViewActions.pinTab(key, true))}
+            />
+            <GSimpleAction
+                name="unpin"
+                enabled={isPinned}
+                onActivate={() => dispatchToMenuTab(({ key }) => TabViewActions.pinTab(key, false))}
+            />
+        </>
+    );
+};
+
+const TabCloseActions = ({ tabs }: { tabs: DemoTabs }) => {
+    const { menuTab, dispatchToMenuTab } = tabs;
+    const canCloseBefore = menuTab?.canCloseBefore ?? false;
+    const canCloseAfter = menuTab?.canCloseAfter ?? false;
+
+    return (
+        <>
+            <GSimpleAction name="close" enabled={!menuTab?.isPinned} onActivate={() => dispatchToMenuTab(closeTab)} />
+            <GSimpleAction
+                name="close-other"
+                enabled={canCloseBefore || canCloseAfter}
+                onActivate={() => dispatchToMenuTab(({ key }) => TabViewActions.closeOtherTabs(key))}
+            />
+            <GSimpleAction
+                name="close-before"
+                enabled={canCloseBefore}
+                onActivate={() => dispatchToMenuTab(({ key }) => TabViewActions.closeTabsBefore(key))}
+            />
+            <GSimpleAction
+                name="close-after"
+                enabled={canCloseAfter}
+                onActivate={() => dispatchToMenuTab(({ key }) => TabViewActions.closeTabsAfter(key))}
+            />
+        </>
+    );
+};
+
+const TabAppearanceActions = ({ view, tabs }: TabActionsProps) => {
+    const params = tabs.menuTab?.route.params;
+
+    const update = (patch: Partial<TabData>) =>
+        tabs.dispatchToMenuTab(({ key }) => ({ ...CommonActions.setParams(patch), source: key }));
+
+    return (
+        <>
+            <GSimpleAction
+                name="refresh-icon"
+                enabled={params?.showIcon ?? false}
+                onActivate={() => update({ iconName: randomIcon(view) })}
+            />
+            <StatefulAction
+                name="icon"
+                state={params?.showIcon ?? false}
+                onStateChange={(showIcon) => update({ showIcon })}
+            />
+            <StatefulAction
+                name="loading"
+                state={params?.loading ?? false}
+                onStateChange={(loading) => update({ loading })}
+            />
+            <StatefulAction
+                name="needs-attention"
+                state={params?.attention ?? false}
+                onStateChange={(attention) => update({ attention })}
+            />
+            <StatefulAction
+                name="indicator"
+                state={params?.indicator ?? false}
+                onStateChange={(indicator) => update({ indicator })}
+            />
+        </>
+    );
+};
+
+const DemoActionGroups = ({ view, tabs }: TabActionsProps) => (
+    <>
+        <GSimpleActionGroup
+            prefix="win"
+            actions={
+                <>
+                    <GSimpleAction name="window-new" onActivate={openPopulatedWindow} />
+                    <GSimpleAction name="tab-new" onActivate={tabs.createTab} />
+                </>
+            }
+        />
+        <GSimpleActionGroup
+            prefix="tab"
+            actions={
+                <>
+                    <TabPlacementActions view={view} tabs={tabs} />
+                    <TabCloseActions tabs={tabs} />
+                    <TabAppearanceActions view={view} tabs={tabs} />
+                </>
+            }
+        />
+    </>
+);
+
+const DemoShortcuts = ({ tabs, onOverviewToggle }: { tabs: DemoTabs; onOverviewToggle: () => void }) => (
+    <GtkShortcutController
+        scope={Gtk.ShortcutScope.MANAGED}
+        shortcuts={
+            <>
+                <Shortcut trigger="<Control>n" onActivate={openPopulatedWindow} />
+                <Shortcut trigger="<Control>t" onActivate={tabs.createTab} />
+                <Shortcut trigger="<Control>w" onActivate={() => tabs.dispatchToMenuTab(closeTab)} />
+                <Shortcut trigger="<Control><Shift>o" onActivate={onOverviewToggle} />
+            </>
+        }
+    />
+);
+
+const TabMenu = ({ ref, isPinned }: { ref: Ref<Gio.Menu>; isPinned: boolean }) => (
+    <GMenu
+        ref={ref}
+        items={[
+            {
+                section: [
+                    { label: "_Move to New Window", action: "tab.move-to-new-window" },
+                    { label: "D_uplicate", action: "tab.duplicate" },
+                ],
+            },
+            {
+                section: [
+                    {
+                        label: isPinned ? "Unp_in Tab" : "P_in Tab",
+                        action: isPinned ? "tab.unpin" : "tab.pin",
+                    },
+                ],
+            },
+            {
+                section: [
+                    { label: "Icon", action: "tab.icon" },
+                    { label: "R_efresh Icon", action: "tab.refresh-icon" },
+                ],
+            },
+            {
+                section: [
+                    { label: "Loa_ding", action: "tab.loading" },
+                    { label: "Needs _Attention", action: "tab.needs-attention" },
+                    { label: "Indicator", action: "tab.indicator" },
+                ],
+            },
+            {
+                section: [
+                    { label: "Close _Other Tabs", action: "tab.close-other" },
+                    { label: "Close Tabs to the _Left", action: "tab.close-before" },
+                    { label: "Close Tabs to the _Right", action: "tab.close-after" },
+                ],
+            },
+            { section: [{ label: "_Close", action: "tab.close" }] },
+        ]}
+    />
+);
+
+const NewWindowButton = () => (
+    <GtkButton
+        actionName="win.window-new"
+        iconName="window-new-symbolic"
+        tooltipText="New Window"
+        accessibleLabel="New Window"
+    />
+);
+
+const HeaderButtons = ({ view, narrow, onOpen }: HeaderButtonsProps) => (
+    <>
+        <AdwTabButton visible={narrow} view={view} onClicked={onOpen} />
+        <GtkButton
+            visible={!narrow}
+            iconName="view-grid-symbolic"
+            tooltipText="View Open Tabs"
+            accessibleLabel="View Open Tabs"
+            onClicked={onOpen}
+        />
+        <GtkButton
+            visible={!narrow}
+            actionName="win.tab-new"
+            iconName="adw-tab-new-symbolic"
+            tooltipText="New Tab"
+            accessibleLabel="New Tab"
+        />
+    </>
+);
+
+const getIndicatorOptions = ({ indicator, muted }: TabData) => {
+    if (!indicator) {
+        return { indicatorIcon: null, indicatorTooltip: "" };
+    }
+
+    return muted
+        ? { indicatorIcon: "tab-audio-muted-symbolic", indicatorTooltip: "Unmute Tab" }
+        : { indicatorIcon: "tab-audio-playing-symbolic", indicatorTooltip: "Mute Tab" };
+};
+
+const getTabOptions = (params: TabData) => ({
+    title: params.title,
+    tooltip: `Elaborate tooltip for <b>${escapeMarkup(params.title)}</b>`,
+    icon: params.showIcon ? params.iconName : null,
+    loading: params.loading,
+    needsAttention: params.attention,
+    ...getIndicatorOptions(params),
+    indicatorActivatable: true,
+    thumbnailXalign: 0.5,
+    thumbnailYalign: 0.5,
+});
+
+const TabNavigator = ({ entry, tabs, narrow, open, onOpenChange }: TabNavigatorProps) => {
+    const { key, view } = entry;
+    const [initialTab] = useState(() => newTabData(view));
+
+    const renameTab = (route: { key: string }, title: string | null) => {
+        if (title === null) {
+            return false;
+        }
+
+        tabs.dispatch({ ...CommonActions.setParams({ title }), source: route.key });
+
+        return true;
     };
 
-    const duplicate = () => {
-        if (menuTab) {
-            dispatch(TabViewActions.openTab("Tab", { ...menuTab.params }, { parent: menuTab.key }));
+    const changeOverview = (value: boolean) => {
+        onOpenChange(value);
+
+        if (!value && view.getNPages() === 0) {
+            closeWindow(key);
         }
     };
 
-    const pin = (value: boolean) => {
-        if (menuTab) {
-            dispatch(TabViewActions.pinTab(menuTab.key, value));
-        }
-    };
+    return (
+        <Tabs.Navigator
+            view={view}
+            tabBarVisible={!narrow}
+            extraDropTarget={extraDropTarget}
+            onExtraDragDrop={(route, value) => renameTab(route, value.getString())}
+            onCreateWindow={() => openWindow(new Adw.TabView(), false)}
+            onSetupMenu={(route) => tabs.setMenuKey(route?.key ?? null)}
+            renderMenu={(ref) => <TabMenu ref={ref} isPinned={tabs.menuTab?.isPinned ?? false} />}
+            overview={{
+                open,
+                onOpenChange: changeOverview,
+                enableNewTab: true,
+                onCreateTab: () => ({ name: "Tab", params: newTabData(view) }),
+            }}
+            screenOptions={({ route }) => ({
+                ...getTabOptions(route.params),
+                headerStart: <NewWindowButton />,
+                headerEnd: <HeaderButtons view={view} narrow={narrow} onOpen={() => onOpenChange(true)} />,
+            })}
+            screenListeners={({ route, navigation }) => ({
+                indicatorActivated: () => navigation.setParams({ muted: !route.params.muted }),
+            })}
+        >
+            <Tabs.Screen name="Tab" component={TabContent} initialParams={initialTab} />
+        </Tabs.Navigator>
+    );
+};
 
-    const close = () => {
-        if (menuTab) {
-            dispatch(TabViewActions.closeTab(menuTab.key));
-        }
-    };
+const DemoTabContainer = ({ entry, tabs, children }: DemoTabContainerProps) => (
+    <NavigationContainer
+        ref={tabs.container}
+        onReady={() => {
+            tabs.readState();
 
-    const closeOthers = () => {
-        if (menuTab) {
-            dispatch(TabViewActions.closeOtherTabs(menuTab.key));
-        }
-    };
+            if (entry.populate) {
+                tabs.createTab();
+                tabs.createTab();
+            }
+        }}
+        onStateChange={tabs.readState}
+        onUnhandledAction={(unhandled) => {
+            if (unhandled.type === "CLOSE_TAB") {
+                closeWindow(entry.key);
+            }
+        }}
+    >
+        {children}
+    </NavigationContainer>
+);
 
-    const closeBeforeTab = () => {
-        if (menuTab) {
-            dispatch(TabViewActions.closeTabsBefore(menuTab.key));
-        }
-    };
-
-    const closeAfterTab = () => {
-        if (menuTab) {
-            dispatch(TabViewActions.closeTabsAfter(menuTab.key));
-        }
-    };
-
-    const refreshIcon = () => update({ iconName: randomIcon(view) });
-    const setShowIcon = (showIcon: boolean) => update({ showIcon });
-    const setLoading = (loading: boolean) => update({ loading });
-    const setAttention = (attention: boolean) => update({ attention });
-    const setIndicator = (indicator: boolean) => update({ indicator });
-    const toggleOverview = () => setOpen((value) => !value);
+const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
+    const { key, view } = entry;
+    const application = useApplication();
+    const tabs = useDemoTabs(view);
+    const [narrow, setNarrow] = useState(false);
+    const [open, setOpen] = useState(false);
+    useThumbnailRefresh(view);
 
     return (
         <AdwWindow
@@ -246,223 +561,12 @@ const DemoWindow = ({ entry }: { entry: DemoWindowEntry }) => {
                     onUnapply={() => flushSync(() => setNarrow(false))}
                 />
             }
-            actionGroups={
-                <>
-                    <GSimpleActionGroup
-                        prefix="win"
-                        actions={
-                            <>
-                                <GSimpleAction name="window-new" onActivate={openPopulatedWindow} />
-                                <GSimpleAction name="tab-new" onActivate={createTab} />
-                            </>
-                        }
-                    />
-                    <GSimpleActionGroup
-                        prefix="tab"
-                        actions={
-                            <>
-                                <GSimpleAction
-                                    name="move-to-new-window"
-                                    enabled={!pinned && routes.length > 1}
-                                    onActivate={moveToNewWindow}
-                                />
-                                <GSimpleAction name="duplicate" onActivate={duplicate} />
-                                <GSimpleAction name="pin" enabled={!pinned} onActivate={() => pin(true)} />
-                                <GSimpleAction name="unpin" enabled={pinned} onActivate={() => pin(false)} />
-                                <GSimpleAction name="close" enabled={!pinned} onActivate={close} />
-                                <GSimpleAction
-                                    name="close-other"
-                                    enabled={closeBefore || closeAfter}
-                                    onActivate={closeOthers}
-                                />
-                                <GSimpleAction name="close-before" enabled={closeBefore} onActivate={closeBeforeTab} />
-                                <GSimpleAction name="close-after" enabled={closeAfter} onActivate={closeAfterTab} />
-                                <GSimpleAction
-                                    name="refresh-icon"
-                                    enabled={menuTab?.params.showIcon ?? false}
-                                    onActivate={refreshIcon}
-                                />
-                                <StatefulAction
-                                    name="icon"
-                                    state={menuTab?.params.showIcon ?? false}
-                                    onStateChange={setShowIcon}
-                                />
-                                <StatefulAction
-                                    name="loading"
-                                    state={menuTab?.params.loading ?? false}
-                                    onStateChange={setLoading}
-                                />
-                                <StatefulAction
-                                    name="needs-attention"
-                                    state={menuTab?.params.attention ?? false}
-                                    onStateChange={setAttention}
-                                />
-                                <StatefulAction
-                                    name="indicator"
-                                    state={menuTab?.params.indicator ?? false}
-                                    onStateChange={setIndicator}
-                                />
-                            </>
-                        }
-                    />
-                </>
-            }
-            controllers={
-                <GtkShortcutController
-                    scope={Gtk.ShortcutScope.MANAGED}
-                    shortcuts={
-                        <>
-                            <Shortcut trigger="<Control>n" onActivate={openPopulatedWindow} />
-                            <Shortcut trigger="<Control>t" onActivate={createTab} />
-                            <Shortcut trigger="<Control>w" onActivate={close} />
-                            <Shortcut trigger="<Control><Shift>o" onActivate={toggleOverview} />
-                        </>
-                    }
-                />
-            }
+            actionGroups={<DemoActionGroups view={view} tabs={tabs} />}
+            controllers={<DemoShortcuts tabs={tabs} onOverviewToggle={() => setOpen((value) => !value)} />}
         >
-            <NavigationContainer
-                ref={container}
-                onReady={() => {
-                    readState();
-
-                    if (populate) {
-                        dispatch(TabViewActions.openTab("Tab", newTabData(view)));
-                        dispatch(TabViewActions.openTab("Tab", newTabData(view)));
-                    }
-                }}
-                onStateChange={readState}
-                onUnhandledAction={(unhandled) => {
-                    if (unhandled.type === "CLOSE_TAB") {
-                        closeWindow(key);
-                    }
-                }}
-            >
-                <Tabs.Navigator
-                    view={view}
-                    tabBarVisible={!narrow}
-                    extraDropTarget={extraDropTarget}
-                    onExtraDragDrop={(route, value) => {
-                        const title = value.getString();
-
-                        if (title === null) {
-                            return false;
-                        }
-
-                        dispatch({ ...CommonActions.setParams({ title }), source: route.key });
-
-                        return true;
-                    }}
-                    onCreateWindow={() => openWindow(new Adw.TabView(), false)}
-                    onSetupMenu={(route) => setMenuKey(route?.key ?? null)}
-                    renderMenu={(ref) => (
-                        <GMenu
-                            ref={ref}
-                            items={[
-                                {
-                                    section: [
-                                        { label: "_Move to New Window", action: "tab.move-to-new-window" },
-                                        { label: "D_uplicate", action: "tab.duplicate" },
-                                    ],
-                                },
-                                {
-                                    section: [
-                                        {
-                                            label: pinned ? "Unp_in Tab" : "P_in Tab",
-                                            action: pinned ? "tab.unpin" : "tab.pin",
-                                        },
-                                    ],
-                                },
-                                {
-                                    section: [
-                                        { label: "Icon", action: "tab.icon" },
-                                        { label: "R_efresh Icon", action: "tab.refresh-icon" },
-                                    ],
-                                },
-                                {
-                                    section: [
-                                        { label: "Loa_ding", action: "tab.loading" },
-                                        { label: "Needs _Attention", action: "tab.needs-attention" },
-                                        { label: "Indicator", action: "tab.indicator" },
-                                    ],
-                                },
-                                {
-                                    section: [
-                                        { label: "Close _Other Tabs", action: "tab.close-other" },
-                                        { label: "Close Tabs to the _Left", action: "tab.close-before" },
-                                        { label: "Close Tabs to the _Right", action: "tab.close-after" },
-                                    ],
-                                },
-                                { section: [{ label: "_Close", action: "tab.close" }] },
-                            ]}
-                        />
-                    )}
-                    overview={{
-                        open,
-                        onOpenChange: (value) => {
-                            setOpen(value);
-
-                            if (!value && view.getNPages() === 0) {
-                                closeWindow(key);
-                            }
-                        },
-                        enableNewTab: true,
-                        onCreateTab: () => ({ name: "Tab", params: newTabData(view) }),
-                    }}
-                    screenOptions={({ route }) => ({
-                        title: route.params.title,
-                        tooltip: `Elaborate tooltip for <b>${escapeMarkup(route.params.title)}</b>`,
-                        icon: route.params.showIcon ? route.params.iconName : null,
-                        loading: route.params.loading,
-                        needsAttention: route.params.attention,
-                        indicatorIcon: route.params.indicator
-                            ? route.params.muted
-                                ? "tab-audio-muted-symbolic"
-                                : "tab-audio-playing-symbolic"
-                            : null,
-                        indicatorActivatable: true,
-                        indicatorTooltip: route.params.indicator
-                            ? route.params.muted
-                                ? "Unmute Tab"
-                                : "Mute Tab"
-                            : "",
-                        thumbnailXalign: 0.5,
-                        thumbnailYalign: 0.5,
-                        headerStart: (
-                            <GtkButton
-                                actionName="win.window-new"
-                                iconName="window-new-symbolic"
-                                tooltipText="New Window"
-                                accessibleLabel="New Window"
-                            />
-                        ),
-                        headerEnd: (
-                            <>
-                                <AdwTabButton visible={narrow} view={view} onClicked={() => setOpen(true)} />
-                                <GtkButton
-                                    visible={!narrow}
-                                    iconName="view-grid-symbolic"
-                                    tooltipText="View Open Tabs"
-                                    accessibleLabel="View Open Tabs"
-                                    onClicked={() => setOpen(true)}
-                                />
-                                <GtkButton
-                                    visible={!narrow}
-                                    actionName="win.tab-new"
-                                    iconName="adw-tab-new-symbolic"
-                                    tooltipText="New Tab"
-                                    accessibleLabel="New Tab"
-                                />
-                            </>
-                        ),
-                    })}
-                    screenListeners={({ route, navigation }) => ({
-                        indicatorActivated: () => navigation.setParams({ muted: !route.params.muted }),
-                    })}
-                >
-                    <Tabs.Screen name="Tab" component={TabContent} initialParams={initialTab} />
-                </Tabs.Navigator>
-            </NavigationContainer>
+            <DemoTabContainer entry={entry} tabs={tabs}>
+                <TabNavigator entry={entry} tabs={tabs} narrow={narrow} open={open} onOpenChange={setOpen} />
+            </DemoTabContainer>
         </AdwWindow>
     );
 };

@@ -20,15 +20,18 @@ type BoundCall = {
     function: () => BoundFunction;
 };
 
-type BindVfuncOptions = {
+type CallSignature = {
+    argDescriptors: ExternalObject<CompiledDescriptor>[];
+    returnDescriptor: ExternalObject<CompiledDescriptor>;
+    layout: CallLayout;
+};
+
+type BindVfuncOptions = CallSignature & {
     vtableType: bigint;
     interfaceType?: bigint;
     byteOffset: number;
     vtableSize?: number;
     label: string;
-    argDescriptors: ExternalObject<CompiledDescriptor>[];
-    returnDescriptor: ExternalObject<CompiledDescriptor>;
-    layout: CallLayout;
 };
 
 const libraries: Map<string, ExternalObject<LibraryHandle>> = new Map();
@@ -89,9 +92,7 @@ const lazyCall = (signature: ExternalObject<FunctionSignature>, target: () => Ex
 const bind = (
     sharedLibrary: string,
     symbol: string,
-    argDescriptors: ExternalObject<CompiledDescriptor>[],
-    returnDescriptor: ExternalObject<CompiledDescriptor>,
-    layout: CallLayout,
+    { argDescriptors, returnDescriptor, layout }: CallSignature,
 ): BoundCall => {
     const signature = bindFunction(argDescriptors, returnDescriptor, symbol, layout);
 
@@ -100,10 +101,8 @@ const bind = (
 
 const bindFunctionPointer = (
     handle: ExternalObject<Handle>,
-    argDescriptors: ExternalObject<CompiledDescriptor>[],
-    returnDescriptor: ExternalObject<CompiledDescriptor>,
     label: string,
-    layout: CallLayout,
+    { argDescriptors, returnDescriptor, layout }: CallSignature,
 ): BoundCall => lazyCall(bindFunction(argDescriptors, returnDescriptor, label, layout), () => handle);
 
 const bindVfunc = ({ argDescriptors, returnDescriptor, layout, ...options }: BindVfuncOptions): BoundCall => {
@@ -143,4 +142,4 @@ const call = (descriptor: BoundCall, values: unknown[]): unknown =>
     descriptor.function()(undefined, undefined, ...values);
 
 export { bind, bindFunctionPointer, bindVfunc, call, openLibraries, resolveFunction, resolveFunctionOptional };
-export type { BoundCall, BindVfuncOptions };
+export type { BoundCall, BindVfuncOptions, CallSignature };

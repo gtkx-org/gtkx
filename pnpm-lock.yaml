@@ -310,6 +310,9 @@ importers:
       oxlint:
         specifier: 1.99.0
         version: 1.99.0(oxlint-tsgolint@7.1.2000)
+      oxlint-plugin-complexity:
+        specifier: ^4.2.1
+        version: 4.2.1(estree-walker@3.0.3)(oxc-parser@0.164.0)
       oxlint-tsgolint:
         specifier: 7.1.2000
         version: 7.1.2000
@@ -3958,6 +3961,10 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@oxlint/plugins@1.100.0':
+    resolution: {integrity: sha512-8XNN+FSl0YZXOcjyfauGOJ4IlwvuUQoG7nZRDY7e3AdZ8SjblfY8dkMP0PqV5MwL1NbNxMl0L6I56S2soe7ZxQ==}
+    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+
   '@react-navigation/core@7.25.3':
     resolution: {integrity: sha512-4Q5lvwzI9TShdTZe2VjyneNjYeWyPJxJZ2Yxtixg12Cnn5l4FyMkE9oQYr6BXxobXmMLO/AJsdLGWg4UJEQfgA==}
     peerDependencies:
@@ -6246,6 +6253,21 @@ packages:
       svelte:
         optional: true
       vite-plus:
+        optional: true
+
+  oxlint-plugin-complexity@4.2.1:
+    resolution: {integrity: sha512-jkOBGtA6rw/SfkFoGIjjBaa2u13QcsaCLHDLhSV1Ei1L1GJttvbNnNIbAMXfy16qJiKb/GnL0Ou9STQRo525iw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      diff: '>=5.0.0'
+      estree-walker: '>=3.0.0'
+      oxc-parser: '>=0.60.0'
+    peerDependenciesMeta:
+      diff:
+        optional: true
+      estree-walker:
+        optional: true
+      oxc-parser:
         optional: true
 
   oxlint-tsgolint@7.1.2000:
@@ -9482,6 +9504,8 @@ snapshots:
   '@oxlint/binding-win32-x64-msvc@1.99.0':
     optional: true
 
+  '@oxlint/plugins@1.100.0': {}
+
   '@react-navigation/core@7.25.3(react@19.3.1)':
     dependencies:
       '@react-navigation/routers': 7.6.6
@@ -12116,6 +12140,13 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.84.0
       '@oxfmt/binding-win32-ia32-msvc': 0.84.0
       '@oxfmt/binding-win32-x64-msvc': 0.84.0
+
+  oxlint-plugin-complexity@4.2.1(estree-walker@3.0.3)(oxc-parser@0.164.0):
+    dependencies:
+      '@oxlint/plugins': 1.100.0
+    optionalDependencies:
+      estree-walker: 3.0.3
+      oxc-parser: 0.164.0
 
   oxlint-tsgolint@7.1.2000:
     optionalDependencies:

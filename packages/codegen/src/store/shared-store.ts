@@ -103,15 +103,15 @@ const describeDifference = (
 
 const shareStore = (
     storeDir: string,
-    owner: string,
+    sharing: [string, SharedProject],
     resolvesStore: ResolvesStore,
-    project: SharedProject,
     isForced: boolean,
 ): SharedStore => {
-    const projects: [string, SharedProject][] = [[owner, project]];
+    const [owner] = sharing;
+    const projects = [sharing];
 
     for (const [other, required] of otherProjects(storeDir, owner, resolvesStore)) {
-        const difference = describeDifference([owner, project], [other, required]);
+        const difference = describeDifference(sharing, [other, required]);
 
         if (difference === null) {
             projects.push([other, required]);
@@ -157,4 +157,5 @@ export {
     sharedProjectRoots,
     writeProjectLibraries,
     type SharedProject,
+    type SharedStore,
 };

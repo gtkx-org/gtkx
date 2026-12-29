@@ -10,8 +10,10 @@ import {
     assertReadableWithoutDescriptor,
     type ConstructProperty,
     constructPropertyFor,
+    type ConstructTarget,
     constructValueForDescriptor,
     convertPropertyValue,
+    declaredPropertyCheckFor,
     missingRefusal,
     nullRefusal,
     readableObjectPropertyFor,
@@ -33,7 +35,6 @@ import {
     fromValueForDescriptor,
     isValueInstance,
     newValueForType,
-    toValueForType,
 } from "./value.js";
 
 type ConstructBinding = [
@@ -200,14 +201,14 @@ function registerConstructFactory<T extends object>(cls: AnyClass<T>, factory: (
 }
 
 function constructPropertyForEntry(
-    source: { gtype: bigint; bindings: ConstructBindings; wrapper: object; isFitting: boolean },
+    source: ConstructTarget & { bindings: ConstructBindings },
     name: string,
     value: unknown,
 ): ConstructProperty | undefined {
     const binding = source.bindings[name];
 
     if (binding === undefined) {
-        return constructPropertyFor(source.gtype, name, value, source.wrapper, source.isFitting);
+        return constructPropertyFor(source, name, value);
     }
 
     if (value === undefined) {
@@ -220,14 +221,7 @@ function constructPropertyForEntry(
 
     return {
         name: binding[0],
-        value: constructValueForDescriptor(
-            source.wrapper,
-            source.gtype,
-            binding[0],
-            binding[1],
-            value,
-            source.isFitting,
-        ),
+        value: constructValueForDescriptor(source, binding[0], binding[1], value),
     };
 }
 
@@ -369,12 +363,8 @@ function setProperty(obj: object, propertyName: string, descriptor: Descriptor, 
         throw nullRefusal(obj, propertyName);
     }
 
-    const gtype = getInstanceType(obj);
-
-    const value = convertPropertyValue(obj, gtype, propertyName, jsValue, () =>
-        toValueForType(descriptor, jsValue, propertyValueType(gtype, propertyName)),
-    );
-
+    const check = declaredPropertyCheckFor(getInstanceType(obj), propertyName);
+    const value = convertPropertyValue(obj, check, descriptor, jsValue);
     writePropertyValue(obj, propertyName, jsValue, value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(propertyName);
 }

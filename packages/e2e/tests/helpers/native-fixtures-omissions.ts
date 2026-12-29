@@ -14,11 +14,10 @@ import {
 } from "../../../codegen/src/gir/parse.js";
 
 type Namespace = "GIMarshallingTests" | "Regress";
-type Callable = { symbol: string; owner: string; name: string; node: RawNode; introspectable: boolean };
-type Signal = { owner: string; name: string; node: RawNode; introspectable: boolean };
 type CallableOmission = { symbol: string; owner: string; name: string };
 type SignalOmission = { owner: string; name: string };
 type Member = { owner: string; name: string; node: RawNode; introspectable: boolean };
+type Callable = Member & { symbol: string };
 type PropertyOmission = { owner: string; name: string; missing: ("read" | "write" | "construct")[] };
 
 type NativeFixtureOmissions = {
@@ -47,67 +46,43 @@ const namespaces: Namespace[] = ["GIMarshallingTests", "Regress"];
 const ownerTags = ["class", "interface", "record", "union", "enumeration", "bitfield"];
 const callableTags = ["function", "method", GIR_CONSTRUCTOR_TAG];
 
+const isIntrospectable = (node: RawNode): boolean => attr(node, "introspectable") !== "0";
+
+const namedMembers = (
+    parent: RawNode,
+    tag: string,
+    { owner, introspectable }: Pick<Member, "owner" | "introspectable">,
+): Member[] =>
+    getChildren(parent, tag).flatMap((node) => {
+        const name = attr(node, "name");
+
+        return name === undefined
+            ? []
+            : [{ owner, name, node, introspectable: introspectable && isIntrospectable(node) }];
+    });
+
+const withSymbol = (member: Member): Callable[] => {
+    const symbol = attr(member.node, "c:identifier");
+
+    return symbol === undefined ? [] : [{ ...member, symbol }];
+};
+
 const rawDeclarations = (namespace: RawNode, namespaceName: string) => {
     const callables: Callable[] = [];
-    const signals: Signal[] = [];
+    const signals: Member[] = [];
     const properties: Member[] = [];
     const virtualMethods: Member[] = [];
 
     const visit = (node: RawNode, owner: string, parentIntrospectable: boolean): void => {
-        const introspectable = parentIntrospectable && attr(node, "introspectable") !== "0";
+        const introspectable = parentIntrospectable && isIntrospectable(node);
+        const scope = { owner, introspectable };
+        callables.push(...callableTags.flatMap((tag) => namedMembers(node, tag, scope)).flatMap(withSymbol));
+        signals.push(...namedMembers(node, "glib:signal", scope));
+        properties.push(...namedMembers(node, "property", scope));
+        virtualMethods.push(...namedMembers(node, "virtual-method", scope));
 
-        for (const tag of callableTags) {
-            for (const callable of getChildren(node, tag)) {
-                const symbol = attr(callable, "c:identifier");
-                const name = attr(callable, "name");
-
-                if (symbol !== undefined && name !== undefined) {
-                    callables.push({
-                        symbol,
-                        owner,
-                        name,
-                        node: callable,
-                        introspectable: introspectable && attr(callable, "introspectable") !== "0",
-                    });
-                }
-            }
-        }
-
-        for (const signal of getChildren(node, "glib:signal")) {
-            const name = attr(signal, "name");
-
-            if (name !== undefined) {
-                signals.push({
-                    owner,
-                    name,
-                    node: signal,
-                    introspectable: introspectable && attr(signal, "introspectable") !== "0",
-                });
-            }
-        }
-
-        for (const [tag, members] of [
-            ["property", properties],
-            ["virtual-method", virtualMethods],
-        ] as const) {
-            for (const member of getChildren(node, tag)) {
-                const name = attr(member, "name");
-
-                if (name !== undefined) {
-                    members.push({
-                        owner,
-                        name,
-                        node: member,
-                        introspectable: introspectable && attr(member, "introspectable") !== "0",
-                    });
-                }
-            }
-        }
-
-        for (const tag of ownerTags) {
-            for (const child of getChildren(node, tag)) {
-                visit(child, attr(child, "name") ?? owner, introspectable);
-            }
+        for (const child of ownerTags.flatMap((tag) => getChildren(node, tag))) {
+            visit(child, attr(child, "name") ?? owner, introspectable);
         }
     };
 
@@ -202,43 +177,63 @@ const objectProperty = (object: ts.ObjectLiteralExpression, name: string): ts.Ex
     return property !== undefined && ts.isPropertyAssignment(property) ? property.initializer : undefined;
 };
 
+const registeredSlots = (call: ts.CallExpression): ts.Expression | undefined => {
+    if (!ts.isIdentifier(call.expression)) {
+        return undefined;
+    }
+
+    const [, , slots, options] = call.arguments;
+
+    if (call.expression.text === "registerWrapperClass") {
+        return slots;
+    }
+
+    return call.expression.text === "registerInterface" &&
+        options !== undefined &&
+        ts.isObjectLiteralExpression(options)
+        ? objectProperty(options, "vfuncs")
+        : undefined;
+};
+
+const slotNames = (slots: ts.ObjectLiteralExpression): { vfuncName: string; memberName: string }[] =>
+    slots.properties.flatMap((slot) => {
+        if (
+            !ts.isPropertyAssignment(slot) ||
+            !ts.isIdentifier(slot.name) ||
+            !ts.isObjectLiteralExpression(slot.initializer)
+        ) {
+            return [];
+        }
+
+        const name = objectProperty(slot.initializer, "vfuncName");
+
+        return name !== undefined && ts.isStringLiteral(name)
+            ? [{ vfuncName: name.text, memberName: slot.name.text }]
+            : [];
+    });
+
 const generatedVirtualMethods = (source: string): Map<string, string> => {
     const methods = new Map<string, string>();
     const ast = ts.createSourceFile("bindings.js", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
 
+    const addSlots = (owner: ts.Expression | undefined, slots: ts.Expression | undefined): void => {
+        if (
+            owner === undefined ||
+            !ts.isIdentifier(owner) ||
+            slots === undefined ||
+            !ts.isObjectLiteralExpression(slots)
+        ) {
+            return;
+        }
+
+        for (const { vfuncName, memberName } of slotNames(slots)) {
+            methods.set(`${owner.text.replace(/^\$/, "")}::${vfuncName}`, memberName);
+        }
+    };
+
     const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-            const owner = node.arguments[0];
-            const argument = node.arguments[node.expression.text === "registerInterface" ? 3 : 2];
-
-            if (
-                (node.expression.text === "registerWrapperClass" || node.expression.text === "registerInterface") &&
-                owner !== undefined &&
-                ts.isIdentifier(owner) &&
-                argument !== undefined &&
-                ts.isObjectLiteralExpression(argument)
-            ) {
-                const slots =
-                    node.expression.text === "registerInterface" ? objectProperty(argument, "vfuncs") : argument;
-
-                if (slots !== undefined && ts.isObjectLiteralExpression(slots)) {
-                    for (const slot of slots.properties) {
-                        if (
-                            !ts.isPropertyAssignment(slot) ||
-                            !ts.isIdentifier(slot.name) ||
-                            !ts.isObjectLiteralExpression(slot.initializer)
-                        ) {
-                            continue;
-                        }
-
-                        const name = objectProperty(slot.initializer, "vfuncName");
-
-                        if (name !== undefined && ts.isStringLiteral(name)) {
-                            methods.set(`${owner.text.replace(/^\$/, "")}::${name.text}`, slot.name.text);
-                        }
-                    }
-                }
-            }
+        if (ts.isCallExpression(node)) {
+            addSlots(node.arguments[0], registeredSlots(node));
         }
 
         ts.forEachChild(node, visit);

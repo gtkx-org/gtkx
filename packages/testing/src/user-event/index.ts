@@ -397,6 +397,10 @@ type ClickReport = { isHandled: boolean };
 type DragAndDropReport = { isDropped: boolean };
 type ScrollReport = { isHandled: boolean };
 
+type HelperWrapper = <Args extends unknown[]>(
+    helper: (...args: Args) => Promise<void>,
+) => (...args: Args) => Promise<void>;
+
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
         isHandled: await click(defaultState, target, options),
@@ -406,7 +410,7 @@ const userEventReports = {
         target: Gtk.Accessible,
         options?: DropOptions,
     ): Promise<DragAndDropReport> => ({
-        isDropped: await dragAndDrop(defaultState, source, target, undefined, options),
+        isDropped: await dragAndDrop(defaultState, { dragged: source, destination: target }, undefined, options),
     }),
     keyboard: async (...args: KeyboardArgs): Promise<KeyboardReport> =>
         reportKeyboard(defaultState, ...(await resolveKeyboardArgs(args))),
@@ -440,6 +444,31 @@ const silently =
     async (...args: Args): Promise<void> => {
         await helper(...args);
     };
+
+const createGestureHelpers = (state: UserEventState, after: HelperWrapper) => ({
+    hover: after((target: Gtk.Accessible, options?: PointerOptions) => hover(state, target, options)),
+    unhover: after((target: Gtk.Accessible) => unhover(state, target)),
+    rotate: after(rotate),
+    zoom: after(zoom),
+    swipe: after((target: Gtk.Accessible, velocityX: number, velocityY: number) =>
+        swipe(state, target, velocityX, velocityY),
+    ),
+    longPress: after((target: Gtk.Accessible, x?: number, y?: number) => longPress(state, target, x, y)),
+    drag: after((target: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) =>
+        drag(state, target, { x: dx, y: dy }, options),
+    ),
+    stylus: after((target: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) =>
+        stylus(state, target, samples, options),
+    ),
+    drop: after((target: Gtk.Accessible, content: DropContent, options?: DropOptions) =>
+        drop(state, target, content, options),
+    ),
+    dragAndDrop: after(
+        silently((source: Gtk.Accessible, target: Gtk.Accessible, content?: DropContent, options?: DropOptions) =>
+            dragAndDrop(state, { dragged: source, destination: target }, content, options),
+        ),
+    ),
+});
 
 /**
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
@@ -500,7 +529,7 @@ const settle = (ms: number | null | undefined): Promise<void> => {
 };
 
 function createInstance(state: UserEventState, options: UserEventOptions): UserEvent {
-    const after =
+    const after: HelperWrapper =
         <Args extends unknown[]>(helper: (...args: Args) => Promise<void>) =>
         async (...args: Args): Promise<void> => {
             await helper(...args);
@@ -528,28 +557,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         paste: after(onWidget(paste)),
         selectOptions: after(onWidget(selectOptions)),
         deselectOptions: after(onWidget(deselectOptions)),
-        hover: after((target: Gtk.Accessible, options?: PointerOptions) => hover(state, target, options)),
-        unhover: after((target: Gtk.Accessible) => unhover(state, target)),
-        rotate: after(rotate),
-        zoom: after(zoom),
-        swipe: after((target: Gtk.Accessible, velocityX: number, velocityY: number) =>
-            swipe(state, target, velocityX, velocityY),
-        ),
-        longPress: after((target: Gtk.Accessible, x?: number, y?: number) => longPress(state, target, x, y)),
-        drag: after((target: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) =>
-            drag(state, target, dx, dy, options),
-        ),
-        stylus: after((target: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) =>
-            stylus(state, target, samples, options),
-        ),
-        drop: after((target: Gtk.Accessible, content: DropContent, options?: DropOptions) =>
-            drop(state, target, content, options),
-        ),
-        dragAndDrop: after(
-            silently((source: Gtk.Accessible, target: Gtk.Accessible, content?: DropContent, options?: DropOptions) =>
-                dragAndDrop(state, source, target, content, options),
-            ),
-        ),
+        ...createGestureHelpers(state, after),
         slide: after(onWidget(slide)),
         scroll: after(
             silently((target: Gtk.Accessible, delta: ScrollDelta, options?: PointerOptions) =>

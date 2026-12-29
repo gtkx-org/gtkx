@@ -268,7 +268,7 @@ const renderSlotParamDescriptor = (
     }
 
     if (plan.decoded.has(parameter)) {
-        const callbackDescriptor = renderCallbackType(context, parameter.type, parameter);
+        const callbackDescriptor = renderCallbackType(context, parameter);
 
         if (callbackDescriptor !== undefined) {
             return callbackDescriptor;

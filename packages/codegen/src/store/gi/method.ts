@@ -142,6 +142,13 @@ type ParamDescriptorOptions = {
     name?: string;
 };
 
+type FinishTarget = { fn: GirFunction; expression: string };
+
+type PromisifiedDeclaration = {
+    bindingName: string;
+    header: (signature: string, returnType: string) => string;
+};
+
 type ArgIndexOptions = {
     argIndexOffset: number;
     argIndexMap: Map<number, number>;
@@ -167,6 +174,17 @@ const RESULT_BOOLEAN_FINISH_FUNCTIONS: Set<string | undefined> = new Set([
     "gtk_source_search_context_backward_finish",
     "gtk_source_search_context_forward_finish",
 ]);
+
+const PARAM_DESCRIPTOR_FLAGS = [
+    "isCallerAllocated",
+    "isConsumed",
+    "isUnpacked",
+    "isRequired",
+    "isReleased",
+    "isReleasedOnFailure",
+    "isValueRead",
+    "isClosureInvoked",
+] as const;
 
 const READY_CALLBACK_DEPRECATION =
     "/**\n * @deprecated Since 2.3. Leave out the callback and await the returned promise. " +
@@ -537,22 +555,10 @@ const promisifiedFinishExpression = (
     return `trimFinish(${finishExpression})`;
 };
 
-const renderPromisifiedBody = (
-    context: ModuleContext,
-    asyncFn: GirFunction,
-    finishTarget: { fn: GirFunction; expression: string },
-    bindingExpression: string,
-    returnType: string,
-): string => {
-    const call = promisifiedCall(context, asyncFn, finishTarget, bindingExpression);
-
-    return resultClassParameter(asyncFn) === undefined ? `return ${call};` : `return ${call} as ${returnType};`;
-};
-
 const promisifiedCall = (
     context: ModuleContext,
     asyncFn: GirFunction,
-    finishTarget: { fn: GirFunction; expression: string },
+    finishTarget: FinishTarget,
     bindingExpression: string,
 ): string => {
     const cancellableIndex = findCancellableIndex(context, asyncFn.parameters);
@@ -642,7 +648,7 @@ const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancella
 const adaptedPromisifiedCall = (
     context: ModuleContext,
     asyncFn: GirFunction,
-    finishTarget: { fn: GirFunction; expression: string },
+    finishTarget: FinishTarget,
     bindingExpression: string,
 ): string => {
     context.addRuntimeImport("promisify");
@@ -732,13 +738,14 @@ const promiseBindingName = (context: ModuleContext, asyncFn: GirFunction, bindin
 const renderPromisifiedDefinition = (
     context: ModuleContext,
     asyncFn: GirFunction,
-    finishTarget: { fn: GirFunction; expression: string },
-    bindingName: string,
-    header: (signature: string, returnType: string) => string,
+    finishTarget: FinishTarget,
+    { bindingName, header }: PromisifiedDeclaration,
 ): string => {
     const { signature, returnType } = renderPromisifiedSignature(context, asyncFn, finishTarget.fn);
     const promiseBinding = promiseBindingName(context, asyncFn, bindingName);
-    const body = renderPromisifiedBody(context, asyncFn, finishTarget, promiseBinding, returnType);
+    const call = promisifiedCall(context, asyncFn, finishTarget, promiseBinding);
+    const result = resultClassParameter(asyncFn) === undefined ? call : `${call} as ${returnType}`;
+    const body = `return ${result};`;
     const ready = keptReadyCallback(context.library, asyncFn);
 
     if (ready === undefined) {
@@ -825,37 +832,7 @@ const paramDescriptorLiteral = (descriptor: string, options: ParamDescriptorOpti
         parts.push(`direction: ${sourceStringLiteral(options.direction)}`);
     }
 
-    if (options.isCallerAllocated === true) {
-        parts.push("isCallerAllocated: true");
-    }
-
-    if (options.isConsumed === true) {
-        parts.push("isConsumed: true");
-    }
-
-    if (options.isUnpacked === true) {
-        parts.push("isUnpacked: true");
-    }
-
-    if (options.isRequired === true) {
-        parts.push("isRequired: true");
-    }
-
-    if (options.isReleased === true) {
-        parts.push("isReleased: true");
-    }
-
-    if (options.isReleasedOnFailure === true) {
-        parts.push("isReleasedOnFailure: true");
-    }
-
-    if (options.isValueRead === true) {
-        parts.push("isValueRead: true");
-    }
-
-    if (options.isClosureInvoked === true) {
-        parts.push("isClosureInvoked: true");
-    }
+    parts.push(...PARAM_DESCRIPTOR_FLAGS.filter((flag) => options[flag] === true).map((flag) => `${flag}: true`));
 
     if (options.closureSignature !== undefined) {
         parts.push(`closureSignature: ${options.closureSignature}`);
@@ -1140,7 +1117,6 @@ const planInParam = (
 
     const callback = renderCallbackType(
         context,
-        parameter.type,
         parameter,
         lentArgDescriptors ?? itemComparatorArgDescriptors(context, fn, parameter),
         planContext.argIndex.argIndexOffset,

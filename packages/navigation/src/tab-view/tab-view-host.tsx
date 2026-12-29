@@ -46,6 +46,10 @@ type TabViewHostProps = TabViewNavigationConfig & {
     replaceLastTab: boolean;
 };
 
+type TabOverviewProps = TabViewHostProps & {
+    children: ReactNode;
+};
+
 type TabContentProps = {
     descriptor: TabViewDescriptor;
     isFocused: boolean;
@@ -75,6 +79,11 @@ type PagePlacement = {
     position: number;
     pinned: boolean;
     parent?: PageRecord;
+};
+
+type PresentPage = {
+    route: Route;
+    record: PageRecord;
 };
 
 const TabViewContext = createContext<TabViewHandle | null>(null);
@@ -168,6 +177,14 @@ const positionInGroup = (view: Adw.TabView, page: Adw.TabPage, position: number)
         ? Math.min(position, view.getNPinnedPages())
         : Math.min(Math.max(position, view.getNPinnedPages()), view.getNPages());
 
+const returnToOrigin = (view: Adw.TabView, page: Adw.TabPage): void => {
+    const origin = takeTabPageOrigin(page);
+
+    if (origin !== undefined) {
+        view.transferPage(page, origin.view, positionInGroup(origin.view, page, origin.position));
+    }
+};
+
 const adoptPages = (view: Adw.TabView, store: PageStore, state: State): void => {
     const pages = Array.from({ length: view.getNPages() }, (_, position) => view.getNthPage(position));
 
@@ -175,11 +192,7 @@ const adoptPages = (view: Adw.TabView, store: PageStore, state: State): void => 
         const record = recordFor(page);
 
         if (record === undefined) {
-            const origin = takeTabPageOrigin(page);
-
-            if (origin !== undefined) {
-                view.transferPage(page, origin.view, positionInGroup(origin.view, page, origin.position));
-            }
+            returnToOrigin(view, page);
         } else if (!hasRoute(state, record.route.key)) {
             if (record.holder.dropLeftTabs === undefined) {
                 view.closePage(page);
@@ -193,24 +206,26 @@ const adoptPages = (view: Adw.TabView, store: PageStore, state: State): void => 
 const isInForeignView = (view: Adw.TabView, store: PageStore, record: PageRecord): boolean =>
     record.holder === store && record.host.getRoot() !== null && findOwner(record.page) !== view;
 
-const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptors: TabViewDescriptorMap): void => {
-    adoptPages(view, store, state);
+const dropPages = (view: Adw.TabView, store: PageStore, state: State): void => {
+    const dropped = store.keys().filter((key) => !hasRoute(state, key));
 
-    for (const key of store.keys()) {
-        if (!hasRoute(state, key)) {
-            const record = store.get(key);
-            store.delete(key);
+    for (const key of dropped) {
+        const record = store.get(key);
+        store.delete(key);
 
-            if (record !== undefined && record.holder === store) {
-                record.home.deleteScreen(record);
+        if (record === undefined || record.holder !== store) {
+            continue;
+        }
 
-                if (findOwner(record.page) === view) {
-                    view.closePage(record.page);
-                }
-            }
+        record.home.deleteScreen(record);
+
+        if (findOwner(record.page) === view) {
+            view.closePage(record.page);
         }
     }
+};
 
+const takeBackPages = (view: Adw.TabView, store: PageStore, state: State): void => {
     state.routes.forEach((route, position) => {
         const record = store.get(route.key);
 
@@ -218,7 +233,9 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
             findOwner(record.page)?.transferPage(record.page, view, positionInGroup(view, record.page, position));
         }
     });
+};
 
+const createPages = (view: Adw.TabView, store: PageStore, state: State): void => {
     state.routes.forEach((route, position) => {
         if (store.get(route.key) === undefined) {
             const parentKey = state.parents[route.key];
@@ -230,13 +247,9 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
             });
         }
     });
+};
 
-    const present = state.routes.flatMap((route) => {
-        const record = presentRecord(view, store, route.key);
-
-        return record === undefined ? [] : [{ route, record }];
-    });
-
+const arrangePages = (view: Adw.TabView, state: State, present: readonly PresentPage[]): void => {
     for (const { route, record } of present) {
         const pinned = state.pinnedKeys.includes(route.key);
 
@@ -250,12 +263,9 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
             view.reorderPage(record.page, position);
         }
     });
+};
 
-    for (const { route, record } of present) {
-        record.route = route;
-        applyPageOptions(record, descriptors[route.key]?.options ?? {});
-    }
-
+const selectFocusedPage = (view: Adw.TabView, store: PageStore, state: State): void => {
     const focus = focusedKey(state);
     const focused = presentRecord(view, store, focus);
 
@@ -268,60 +278,146 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
     }
 };
 
+const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptors: TabViewDescriptorMap): void => {
+    adoptPages(view, store, state);
+    dropPages(view, store, state);
+    takeBackPages(view, store, state);
+    createPages(view, store, state);
+
+    const present = state.routes.flatMap((route): PresentPage[] => {
+        const record = presentRecord(view, store, route.key);
+
+        return record === undefined ? [] : [{ route, record }];
+    });
+
+    arrangePages(view, state, present);
+
+    for (const { route, record } of present) {
+        record.route = route;
+        applyPageOptions(record, descriptors[route.key]?.options ?? {});
+    }
+
+    selectFocusedPage(view, store, state);
+};
+
 const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
     const hasLoaded = useHasLoaded(isFocused || descriptor.options.lazy === false);
 
     return hasLoaded ? cloneElement(descriptor.render(), { key: "screen" }) : null;
 };
 
-const TabViewHost = (props: TabViewHostProps): ReactNode => {
-    const { view, store, state, navigation, descriptors, replaceLastTab } = props;
-    const { tabBarVisible, tabBarAutohide, tabBarExpand, tabBarInverted, overview, menuModel, renderMenu } = props;
-    const { topBarStyle, extendContentToTopEdge, revealTopBars } = props;
-    const { extraDropTarget, extraDragPreload, onExtraDragValue, onExtraDragDrop } = props;
-    const { onCreateWindow, onSetupMenu, shortcuts, defaultIcon } = props;
-    const [placeholder, setPlaceholder] = useState<Adw.Bin | null>(null);
-    const [renderedMenu, setRenderedMenu] = useState<Gio.MenuModel | null>(null);
-    const selectedPage = useProperty(view, "selectedPage");
-    const focused = getFocusedRoute(state);
-    const descriptor = requireDescriptor(descriptors, focused.key);
-    const version = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+const createHandle = (view: Adw.TabView, store: PageStore): TabViewHandle => ({
+    view,
+    getPage: (key) => presentRecord(view, store, key)?.page ?? null,
+    transferTab: (key, target, position) => {
+        const record = presentRecord(view, store, key);
 
-    if (menuModel != null && renderMenu !== undefined) {
-        throw new Error("Pass the tab view navigator either menuModel or renderMenu, not both.");
+        if (record === undefined) {
+            throw new Error(`Route "${key}" has no page in this tab view.`);
+        }
+
+        const pinned = record.page.getPinned();
+        const minimum = pinned ? 0 : target.getNPinnedPages();
+        const maximum = pinned ? target.getNPinnedPages() : target.getNPages();
+        const index = position ?? maximum;
+
+        if (!Number.isInteger(index) || index < minimum || index > maximum) {
+            throw new RangeError("The position is outside the tab's pinned or unpinned group.");
+        }
+
+        view.transferPage(record.page, target, index);
+    },
+});
+
+const routeFor = (descriptors: TabViewDescriptorMap, page: Adw.TabPage): RouteProp<ParamListBase> | undefined => {
+    const key = recordFor(page)?.route.key;
+
+    return key === undefined ? undefined : descriptors[key]?.route;
+};
+
+const createTab = ({ view, store, navigation, overview }: TabViewHostProps): Adw.TabPage | undefined => {
+    const target = overview?.onCreateTab?.();
+
+    if (target === undefined) {
+        return undefined;
     }
 
-    const menu = renderMenu === undefined ? (menuModel ?? null) : renderedMenu;
+    const route: Route = { key: createRouteKey(target.name), name: target.name, params: target.params };
+    const record = createPage(view, store, route, { position: view.getNPages(), pinned: false });
+    navigation.dispatch({ type: "OPEN_TAB", payload: { ...route, position: view.getPagePosition(record.page) } });
 
-    const routeFor = (page: Adw.TabPage): RouteProp<ParamListBase> | undefined => {
-        const key = recordFor(page)?.route.key;
+    if (!hasRoute(navigation.getState(), route.key)) {
+        store.delete(route.key);
+        record.home.deleteScreen(record);
+        view.closePage(record.page);
 
-        return key === undefined ? undefined : descriptors[key]?.route;
-    };
+        return undefined;
+    }
 
-    const [handle] = useState<TabViewHandle>(() => ({
-        view,
-        getPage: (key) => presentRecord(view, store, key)?.page ?? null,
-        transferTab: (key, target, position) => {
-            const record = presentRecord(view, store, key);
+    return record.page;
+};
 
-            if (record === undefined) {
-                throw new Error(`Route "${key}" has no page in this tab view.`);
-            }
+const getDropProps = (props: TabViewHostProps) => {
+    const { descriptors, extraDropTarget, extraDragPreload, onExtraDragValue, onExtraDragDrop } = props;
 
-            const pinned = record.page.getPinned();
-            const minimum = pinned ? 0 : target.getNPinnedPages();
-            const maximum = pinned ? target.getNPinnedPages() : target.getNPages();
-            const index = position ?? maximum;
+    return {
+        extraDropTarget: extraDropTarget ?? null,
+        extraDragPreload,
+        onExtraDragValue:
+            onExtraDragValue === undefined
+                ? undefined
+                : (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-value"]>[1]): Gdk.DragAction => {
+                      const route = routeFor(descriptors, page);
 
-            if (!Number.isInteger(index) || index < minimum || index > maximum) {
-                throw new RangeError("The position is outside the tab's pinned or unpinned group.");
-            }
+                      return route === undefined ? Gdk.DragAction.NONE : onExtraDragValue(route, value);
+                  },
+        onExtraDragDrop: (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1]): boolean => {
+            const route = routeFor(descriptors, page);
 
-            view.transferPage(record.page, target, index);
+            return route === undefined ? false : (onExtraDragDrop?.(route, value) ?? false);
         },
-    }));
+    };
+};
 
+const emitFocus = (navigation: TabViewHostProps["navigation"], key: string): void => {
+    if (navigation.isFocused() && focusedKey(navigation.getState()) === key) {
+        navigation.emit({ type: "focus", target: key });
+    }
+};
+
+const getScenes = (props: TabViewHostProps): ReadonlyMap<PageRecord, NavigatorScene> => {
+    const { store, state, navigation, descriptors } = props;
+    const focused = getFocusedRoute(state);
+
+    return new Map(
+        state.routes.flatMap(({ key }): [PageRecord, NavigatorScene][] => {
+            const record = store.get(key);
+
+            if (record === undefined || hasLeft(store, key)) {
+                return [];
+            }
+
+            const content = (
+                <TabContent descriptor={requireDescriptor(descriptors, key)} isFocused={key === focused.key} />
+            );
+
+            return [[record, { holder: store, content, emitFocus: () => emitFocus(navigation, key) }]];
+        }),
+    );
+};
+
+const renderHeader = ({ route, navigation, options }: TabViewDescriptor): ReactNode =>
+    options.headerShown === false ? null : (
+        <NavigationProvider route={route} navigation={navigation}>
+            {options.header === undefined ? (
+                <HeaderBar options={options} />
+            ) : (
+                options.header({ route, navigation, options })
+            )}
+        </NavigationProvider>
+    );
+
+const useViewParent = (view: Adw.TabView, placeholder: Adw.Bin | null): void => {
     useLayoutEffect(() => {
         if (placeholder === null) {
             return;
@@ -335,7 +431,9 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             }
         };
     }, [placeholder, view]);
+};
 
+const useViewProperties = ({ view, shortcuts, defaultIcon }: TabViewHostProps, menu: Gio.MenuModel | null): void => {
     useLayoutEffect(() => {
         view.setMenuModel(menu);
     }, [view, menu]);
@@ -353,7 +451,9 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             view.setDefaultIcon(icon);
         }
     }, [view, defaultIcon]);
+};
 
+const useLeftTabs = ({ store, navigation, replaceLastTab }: TabViewHostProps): void => {
     useLayoutEffect(() => {
         setDropLeftTabs(store, () => {
             const current = navigation.getState();
@@ -364,9 +464,9 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             );
         });
     });
+};
 
-    useKeptScreens(store);
-
+const usePageSync = ({ view, store, state, descriptors, navigation }: TabViewHostProps, version: number): void => {
     useLayoutEffect(() => {
         syncPages(view, store, state, descriptors);
         const leftCount = state.routes.filter(({ key }) => hasLeft(store, key)).length;
@@ -375,7 +475,12 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             navigation.dispatch({ type: "DROP_LEFT_TABS" });
         }
     }, [view, store, state, descriptors, navigation, version]);
+};
 
+const useSelectedPage = (
+    { view, store, navigation }: TabViewHostProps,
+    selectedPage: Adw.TabPage | null | undefined,
+): void => {
     useLayoutEffect(() => {
         const selected = view.getSelectedPage();
         const key = selected === null ? undefined : recordFor(selected)?.route.key;
@@ -399,7 +504,9 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
         navigation.dispatch(TabViewActions.selectTab(key));
     }, [selectedPage, navigation, view, store]);
+};
 
+const useClosedPages = ({ view, navigation }: TabViewHostProps): void => {
     useSignal(view, "close-page", (page) => {
         const key = recordFor(page)?.route.key;
 
@@ -414,7 +521,9 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
         return true;
     });
+};
 
+const useMovedPages = ({ view, store, state, navigation }: TabViewHostProps): void => {
     useSignal(view, "page-attached", (page, position) => {
         const record = recordFor(page);
 
@@ -459,6 +568,10 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
             navigation.dispatch(TabViewActions.reorderTab(key, position));
         }
     });
+};
+
+const useTabEvents = (props: TabViewHostProps): void => {
+    const { view, navigation, descriptors, onSetupMenu, onCreateWindow } = props;
 
     useSignal(view, "indicator-activated", (page) => {
         const key = recordFor(page)?.route.key;
@@ -469,138 +582,88 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     });
 
     useSignal(view, "setup-menu", (page) => {
-        onSetupMenu?.(page === null ? null : (routeFor(page) ?? null));
+        onSetupMenu?.(page === null ? null : (routeFor(descriptors, page) ?? null));
     });
 
     useSignal(view, "create-window", () => onCreateWindow?.() ?? undefined);
+};
 
-    const createTab = (): Adw.TabPage | undefined => {
-        const target = overview?.onCreateTab?.();
+const TabBar = (props: TabViewHostProps): ReactNode => {
+    const { view, tabBarVisible, tabBarAutohide, tabBarExpand, tabBarInverted } = props;
 
-        if (target === undefined) {
-            return undefined;
-        }
-
-        const route: Route = { key: createRouteKey(target.name), name: target.name, params: target.params };
-        const record = createPage(view, store, route, { position: view.getNPages(), pinned: false });
-        navigation.dispatch({ type: "OPEN_TAB", payload: { ...route, position: view.getPagePosition(record.page) } });
-
-        if (!hasRoute(navigation.getState(), route.key)) {
-            store.delete(route.key);
-            record.home.deleteScreen(record);
-            view.closePage(record.page);
-
-            return undefined;
-        }
-
-        return record.page;
-    };
-
-    const drop = (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-drop"]>[1]): boolean => {
-        const route = routeFor(page);
-
-        return route === undefined ? false : (onExtraDragDrop?.(route, value) ?? false);
-    };
-
-    const dropProps = {
-        extraDropTarget: extraDropTarget ?? null,
-        extraDragPreload,
-        onExtraDragValue:
-            onExtraDragValue === undefined
-                ? undefined
-                : (page: Adw.TabPage, value: Parameters<Adw.TabBarSignals["extra-drag-value"]>[1]): Gdk.DragAction => {
-                      const route = routeFor(page);
-
-                      return route === undefined ? Gdk.DragAction.NONE : onExtraDragValue(route, value);
-                  },
-        onExtraDragDrop: drop,
-    };
-
-    const emitFocus = (key: string): void => {
-        if (navigation.isFocused() && focusedKey(navigation.getState()) === key) {
-            navigation.emit({ type: "focus", target: key });
-        }
-    };
-
-    const scenes = new Map(
-        state.routes.flatMap(({ key }): [PageRecord, NavigatorScene][] => {
-            const record = store.get(key);
-
-            return record === undefined || hasLeft(store, key)
-                ? []
-                : [
-                      [
-                          record,
-                          {
-                              holder: store,
-                              content: (
-                                  <TabContent
-                                      descriptor={requireDescriptor(descriptors, key)}
-                                      isFocused={key === focused.key}
-                                  />
-                              ),
-                              emitFocus: () => emitFocus(key),
-                          },
-                      ],
-                  ];
-        }),
+    return (
+        <AdwTabBar
+            view={view}
+            visible={tabBarVisible ?? true}
+            autohide={tabBarAutohide ?? true}
+            expandTabs={tabBarExpand ?? true}
+            inverted={tabBarInverted ?? false}
+            {...getDropProps(props)}
+        />
     );
+};
 
-    const header =
-        descriptor.options.headerShown === false ? null : (
-            <NavigationProvider route={descriptor.route} navigation={descriptor.navigation}>
-                {descriptor.options.header === undefined ? (
-                    <HeaderBar options={descriptor.options} />
-                ) : (
-                    descriptor.options.header({
-                        route: descriptor.route,
-                        navigation: descriptor.navigation,
-                        options: descriptor.options,
-                    })
-                )}
-            </NavigationProvider>
-        );
+const TabOverview = ({ children, ...props }: TabOverviewProps): ReactNode => {
+    const { view, overview } = props;
 
-    const content = (
-        <AdwToolbarView
-            topBarStyle={topBarStyle}
-            extendContentToTopEdge={extendContentToTopEdge}
-            revealTopBars={revealTopBars}
-            top={
-                <>
-                    {header}
-                    <AdwTabBar
-                        view={view}
-                        visible={tabBarVisible ?? true}
-                        autohide={tabBarAutohide ?? true}
-                        expandTabs={tabBarExpand ?? true}
-                        inverted={tabBarInverted ?? false}
-                        {...dropProps}
-                    />
-                </>
-            }
+    return overview === undefined ? (
+        children
+    ) : (
+        <AdwTabOverview
+            view={view}
+            open={overview.open}
+            enableNewTab={overview.enableNewTab === true && overview.onCreateTab !== undefined}
+            enableSearch={overview.enableSearch ?? true}
+            onCreateTab={() => createTab(props)}
+            {...getDropProps(props)}
+            onNotifyOpen={withAppHandlerName("onOpenChange", (open) => overview.onOpenChange?.(open ?? false))}
         >
-            <AdwBin ref={setPlaceholder} />
-        </AdwToolbarView>
+            {children}
+        </AdwTabOverview>
     );
+};
+
+const TabViewHost = (props: TabViewHostProps): ReactNode => {
+    const { view, store, state, descriptors, menuModel, renderMenu } = props;
+    const [placeholder, setPlaceholder] = useState<Adw.Bin | null>(null);
+    const [renderedMenu, setRenderedMenu] = useState<Gio.MenuModel | null>(null);
+    const selectedPage = useProperty(view, "selectedPage");
+    const descriptor = requireDescriptor(descriptors, getFocusedRoute(state).key);
+    const version = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
+
+    if (menuModel != null && renderMenu !== undefined) {
+        throw new Error("Pass the tab view navigator either menuModel or renderMenu, not both.");
+    }
+
+    const [handle] = useState(() => createHandle(view, store));
+    useViewParent(view, placeholder);
+    useViewProperties(props, renderMenu === undefined ? (menuModel ?? null) : renderedMenu);
+    useLeftTabs(props);
+    useKeptScreens(store);
+    usePageSync(props, version);
+    useSelectedPage(props, selectedPage);
+    useClosedPages(props);
+    useMovedPages(props);
+    useTabEvents(props);
+    const scenes = getScenes(props);
 
     return (
         <TabViewContext.Provider value={handle}>
-            {overview === undefined ? (
-                content
-            ) : (
-                <AdwTabOverview
-                    view={view}
-                    open={overview.open}
-                    enableNewTab={overview.enableNewTab === true && overview.onCreateTab !== undefined}
-                    enableSearch={overview.enableSearch ?? true}
-                    onCreateTab={createTab}
-                    {...dropProps}
-                    onNotifyOpen={withAppHandlerName("onOpenChange", (open) => overview.onOpenChange?.(open ?? false))}
+            <TabOverview {...props}>
+                <AdwToolbarView
+                    topBarStyle={props.topBarStyle}
+                    extendContentToTopEdge={props.extendContentToTopEdge}
+                    revealTopBars={props.revealTopBars}
+                    top={
+                        <>
+                            {renderHeader(descriptor)}
+                            <TabBar {...props} />
+                        </>
+                    }
                 >
-                    {content}
-                </AdwTabOverview>
-            )}
+                    <AdwBin ref={setPlaceholder} />
+                </AdwToolbarView>
+            </TabOverview>
             {renderMenu === undefined ? null : createPortal(renderMenu(setRenderedMenu), rootElement)}
             <TabScreens store={store} scenes={scenes} />
         </TabViewContext.Provider>

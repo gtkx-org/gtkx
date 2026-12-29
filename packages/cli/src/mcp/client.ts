@@ -241,4 +241,4 @@ class McpClient {
     }
 }
 
-export { McpClient };
+export { McpClient, type McpClientOptions };

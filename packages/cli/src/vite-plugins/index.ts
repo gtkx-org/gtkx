@@ -32,27 +32,28 @@ type GtkxVitePluginOptions = {
     localeDir?: string | null | undefined;
 };
 
+const createPluginConfigLoader = (options: GtkxVitePluginOptions): ConfigLoader => {
+    const { mode, configFile, shouldWarnGraduatedFuture } = options;
+
+    return createConfigLoader({
+        ...(mode !== undefined && { mode }),
+        ...(configFile !== undefined && { configFile }),
+        ...(shouldWarnGraduatedFuture !== undefined && { shouldWarnGraduatedFuture }),
+    });
+};
+
 const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
     const {
         applicationId,
         buildManifest,
-        configFile,
         entryPath,
+        loadConfig = createPluginConfigLoader(options),
         mode,
         onCatalogsWritten,
         shouldPreserveI18nMetadata = true,
-        shouldWarnGraduatedFuture,
         staging = createProjectStaging(),
         localeDir,
     } = options;
-
-    const loadConfig =
-        options.loadConfig ??
-        createConfigLoader({
-            ...(mode !== undefined && { mode }),
-            ...(configFile !== undefined && { configFile }),
-            ...(shouldWarnGraduatedFuture !== undefined && { shouldWarnGraduatedFuture }),
-        });
 
     return [
         createConfigPlugin({

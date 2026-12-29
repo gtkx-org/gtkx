@@ -26,29 +26,33 @@ const results = [];
 const wakeups = [];
 let turns = 0;
 
+const pollMaskFor = (events: number): number => {
+    let mask = 0;
+
+    if (events & 1) {
+        mask |= 1;
+    }
+
+    if (events & 4) {
+        mask |= 2;
+    }
+
+    if (events & (8 | 16)) {
+        mask |= 4;
+    }
+
+    if (events & 2) {
+        mask |= 8;
+    }
+
+    return mask;
+};
+
 const policy = ({ fds, timeout, ready }: Snapshot): Updates => {
     const desired = new Map<number, number>();
 
     for (const { fd, events } of fds) {
-        let mask = 0;
-
-        if (events & 1) {
-            mask |= 1;
-        }
-
-        if (events & 4) {
-            mask |= 2;
-        }
-
-        if (events & (8 | 16)) {
-            mask |= 4;
-        }
-
-        if (events & 2) {
-            mask |= 8;
-        }
-
-        desired.set(fd, (desired.get(fd) ?? 0) | mask);
+        desired.set(fd, (desired.get(fd) ?? 0) | pollMaskFor(events));
     }
 
     return {

@@ -15,6 +15,46 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 import { flushSync } from "@gtkx/react";
 import { type ReactNode, useMemo, useState } from "react";
 
+const ClockPages = (): ReactNode => (
+    <>
+        <AdwViewStackPage name="page1" title="_World" iconName="clock-world-symbolic" useUnderline>
+            <AdwStatusPage
+                iconName="clock-world-symbolic"
+                title="World"
+                description="View the time in cities around the world"
+            />
+        </AdwViewStackPage>
+        <AdwViewStackPage name="page2" title="_Alarm" iconName="clock-alarm-symbolic" useUnderline>
+            <AdwStatusPage
+                iconName="clock-alarm-symbolic"
+                title="Alarm"
+                description="Set customizable alarms to go off on specific days"
+            />
+        </AdwViewStackPage>
+        <AdwViewStackPage
+            name="page3"
+            title="_Stopwatch"
+            iconName="clock-stopwatch-symbolic"
+            badgeNumber={3}
+            needsAttention
+            useUnderline
+        >
+            <AdwStatusPage
+                iconName="clock-stopwatch-symbolic"
+                title="Stopwatch"
+                description="Use the stopwatch to time how long something takes"
+            />
+        </AdwViewStackPage>
+        <AdwViewStackPage name="page4" title="Tim_er" iconName="clock-timer-symbolic" useUnderline>
+            <AdwStatusPage
+                iconName="clock-timer-symbolic"
+                title="Timer"
+                description="Set a countdown in seconds, minutes or hours"
+            />
+        </AdwViewStackPage>
+    </>
+);
+
 const ViewSwitcherDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
     const [narrow, setNarrow] = useState(false);
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
@@ -53,41 +93,7 @@ const ViewSwitcherDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
                 bottom={<AdwViewSwitcherBar stack={stack ?? undefined} reveal={narrow} />}
             >
                 <AdwViewStack ref={setStack}>
-                    <AdwViewStackPage name="page1" title="_World" iconName="clock-world-symbolic" useUnderline>
-                        <AdwStatusPage
-                            iconName="clock-world-symbolic"
-                            title="World"
-                            description="View the time in cities around the world"
-                        />
-                    </AdwViewStackPage>
-                    <AdwViewStackPage name="page2" title="_Alarm" iconName="clock-alarm-symbolic" useUnderline>
-                        <AdwStatusPage
-                            iconName="clock-alarm-symbolic"
-                            title="Alarm"
-                            description="Set customizable alarms to go off on specific days"
-                        />
-                    </AdwViewStackPage>
-                    <AdwViewStackPage
-                        name="page3"
-                        title="_Stopwatch"
-                        iconName="clock-stopwatch-symbolic"
-                        badgeNumber={3}
-                        needsAttention
-                        useUnderline
-                    >
-                        <AdwStatusPage
-                            iconName="clock-stopwatch-symbolic"
-                            title="Stopwatch"
-                            description="Use the stopwatch to time how long something takes"
-                        />
-                    </AdwViewStackPage>
-                    <AdwViewStackPage name="page4" title="Tim_er" iconName="clock-timer-symbolic" useUnderline>
-                        <AdwStatusPage
-                            iconName="clock-timer-symbolic"
-                            title="Timer"
-                            description="Set a countdown in seconds, minutes or hours"
-                        />
-                    </AdwViewStackPage>
+                    <ClockPages />
                 </AdwViewStack>
             </AdwToolbarView>
         </AdwDialog>

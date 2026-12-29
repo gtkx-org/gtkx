@@ -54,7 +54,7 @@ const noComments: Rule.RuleModule = {
 
             const statement = file.statements.find((candidate) => hasPosition(candidate, position));
 
-            if (statement === undefined || (/@internal\b/.test(text) && position < statement.getStart())) {
+            if (statement === undefined || isInternalJsDoc(statement, text, position)) {
                 return false;
             }
 
@@ -68,10 +68,12 @@ const noComments: Rule.RuleModule = {
             Program() {
                 const { text } = context.sourceCode;
 
-                for (const { type, value, loc, range } of context.sourceCode.getAllComments() as LocatedComment[]) {
-                    if (text.startsWith("#!", range[0]) || ALLOWED_PATTERNS.some((pattern) => pattern.test(value))) {
+                for (const comment of context.sourceCode.getAllComments() as LocatedComment[]) {
+                    if (isAllowedComment(comment, text)) {
                         continue;
                     }
+
+                    const { type, value, loc, range } = comment;
 
                     if (type !== "Block" || !value.startsWith("*")) {
                         context.report({ loc, messageId: "prohibitedComment" });
@@ -83,6 +85,12 @@ const noComments: Rule.RuleModule = {
         };
     },
 };
+
+const isAllowedComment = ({ value, range }: LocatedComment, text: string): boolean =>
+    text.startsWith("#!", range[0]) || ALLOWED_PATTERNS.some((pattern) => pattern.test(value));
+
+const isInternalJsDoc = (statement: ts.Statement, text: string, position: number): boolean =>
+    /@internal\b/.test(text) && position < statement.getStart();
 
 const resolveDeclarations = (checker: ts.TypeChecker, symbol: ts.Symbol | undefined): ts.Declaration[] => {
     const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;

@@ -2,15 +2,14 @@ import type * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
 import type { ItemKey } from "../types.js";
 import type { Announce } from "./announcer.js";
-import { boundedSplices, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
+import { boundedSplices, type KeyedRows, type KeyedSplice, keyedSplices } from "./keyed-splice.js";
 
-type SectionList<S> = {
+type SectionList<S> = KeyedRows & {
     sections: readonly S[];
-    keys: readonly ItemKey[];
-    positions: ReadonlyMap<ItemKey, number>;
 };
 
-type SectionRows<S> = {
+type SectionStore<S> = {
+    store: Gio.ListStore;
     getModel: (section: S) => GObject.Object;
     getSize: (section: S) => number;
     sync: (index: number, announce: Announce) => void;
@@ -23,16 +22,15 @@ function findSection<S>({ sections, positions }: SectionList<S>, key: ItemKey): 
 }
 
 function spliceSections<S>(
-    store: Gio.ListStore,
     previous: SectionList<S>,
     next: SectionList<S>,
     announce: Announce,
-    { getModel, getSize, sync }: SectionRows<S>,
+    { store, getModel, getSize, sync }: SectionStore<S>,
 ): void {
     const countRows = (sections: readonly S[]) => sections.reduce((rows, section) => rows + getSize(section), 0);
     const addedSections = ({ start, added }: KeyedSplice) => next.sections.slice(start, start + added);
     const addedRows = (splice: KeyedSplice) => countRows(addedSections(splice));
-    const splices = keyedSplices(previous.keys, next.keys, previous.positions, next.positions, false);
+    const splices = keyedSplices(previous, next, false);
     let index = 0;
     let start = 0;
 

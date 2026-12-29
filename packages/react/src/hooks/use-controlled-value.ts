@@ -16,6 +16,8 @@ type ControlledValue<P extends GObject.Object, V> = {
     observe?: (object: P) => Gio.ListModel | null;
 };
 
+type RenderedValue<V> = { prop: string; value: V | undefined; handlerName: string | undefined };
+
 const applyControlledValue = <P extends GObject.Object, V>(
     object: P | null,
     value: V | undefined,
@@ -36,7 +38,7 @@ const applyControlledValue = <P extends GObject.Object, V>(
         if (hidesChildNamed(object, value)) {
             settleQueuedNotifies(object, prop);
         } else if (process.env.NODE_ENV !== "production" && operations.namedChildType !== undefined) {
-            warnMissingChild(object, {}, prop, value, `<${operations.namedChildType}>`);
+            warnMissingChild({ object, props: {} }, prop, value, `<${operations.namedChildType}>`);
         }
 
         return false;
@@ -90,15 +92,30 @@ const useCurrentSignal = (find: () => GObject.Object | null, signal: string, han
     );
 };
 
+const useAfterRender = (run: () => void): (() => void) => {
+    const isScheduled = useRef(false);
+
+    return useCallback(() => {
+        if (isScheduled.current) {
+            return;
+        }
+
+        isScheduled.current = true;
+
+        queueMicrotask(() => {
+            isScheduled.current = false;
+            reconciler.flushSyncWork();
+            run();
+        });
+    }, [run]);
+};
+
 const useControlledValue = <P extends GObject.Object, V>(
     objectRef: RefObject<P | null>,
-    value: V | undefined,
-    prop: string,
+    { prop, value, handlerName }: RenderedValue<V>,
     operations: ControlledValue<P, V>,
-    dismissedThrough: string | undefined,
 ): (() => void) => {
     const valueRef = useLatestRef(value);
-    const scheduled = useRef(false);
     const isUserChange = useRef(false);
     const isControlled = value !== undefined;
 
@@ -113,25 +130,13 @@ const useControlledValue = <P extends GObject.Object, V>(
             isApplied &&
             isRestore &&
             object !== null &&
-            dismissedThrough !== undefined
+            handlerName !== undefined
         ) {
-            warnRestored(object, prop, valueRef.current, dismissedThrough);
+            warnRestored(object, prop, valueRef.current, handlerName);
         }
-    }, [objectRef, valueRef, prop, operations, dismissedThrough]);
+    }, [objectRef, valueRef, prop, operations, handlerName]);
 
-    const schedule = useCallback(() => {
-        if (scheduled.current) {
-            return;
-        }
-
-        scheduled.current = true;
-
-        queueMicrotask(() => {
-            scheduled.current = false;
-            reconciler.flushSyncWork();
-            settle();
-        });
-    }, [settle]);
+    const schedule = useAfterRender(settle);
 
     const onChange = useCallback(() => {
         if (process.env.NODE_ENV !== "production" && !isApplyingWrite()) {

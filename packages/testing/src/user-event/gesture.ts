@@ -170,6 +170,8 @@ type StylusOptions = {
 };
 
 type StylusAxis = Exclude<keyof StylusSample, "x" | "y">;
+type DragRoute = { from: DragOffset; offsets: DragOffset[]; button: number };
+type DragEnds = { dragged: Gtk.Accessible; destination: Gtk.Accessible };
 type TouchGesture = Gtk.GestureRotate | Gtk.GestureZoom;
 
 const STYLUS_AXES: [StylusAxis, Gdk.AxisUse, Gdk.AxisFlags][] = [
@@ -287,12 +289,13 @@ const zoom = (target: Gtk.Accessible, scale: number, options?: PointerOptions): 
     );
 
 const runPointerSequence = (
-    widget: Gtk.Widget,
     type: ControllerConstructor<Gtk.GestureSingle>,
     sequence: PointerSequence,
     steps: (() => void)[],
     isHandledBy: (target: Gtk.Widget) => boolean = () => false,
 ): Promise<void> => {
+    const { widget } = sequence;
+
     const requireGesture = (): void => {
         if (!mappedPath(pressTargetFor(widget, sequence.point)).some(isHandledBy)) {
             findControllerOwner(widget, type);
@@ -333,7 +336,7 @@ const swipe = async (
         velocity: { x: velocityX, y: velocityY },
     });
 
-    await runPointerSequence(widget, Gtk.GestureSwipe, sequence, [
+    await runPointerSequence(Gtk.GestureSwipe, sequence, [
         () => {
             movePointer(sequence, { x: velocityX * SWIPE_SECONDS, y: velocityY * SWIPE_SECONDS });
         },
@@ -345,7 +348,6 @@ const longPress = async (state: UserEventState, target: Gtk.Accessible, x?: numb
     const sequence = createHeldSequence(state, widget, { point: { x: at.x ?? 0, y: at.y ?? 0 } });
 
     await runPointerSequence(
-        widget,
         Gtk.GestureLongPress,
         sequence,
         [
@@ -357,16 +359,16 @@ const longPress = async (state: UserEventState, target: Gtk.Accessible, x?: numb
     );
 };
 
-const resolveDragUpdates = (dx: number, dy: number, options: DragOptions): DragOffset[] => {
+const resolveDragUpdates = ({ x, y }: DragOffset, options: DragOptions): DragOffset[] => {
     if (options.offsets) {
-        return [...options.offsets, { x: dx, y: dy }];
+        return [...options.offsets, { x, y }];
     }
 
     const steps = Math.max(1, Math.floor(options.steps ?? 2));
     const updates: DragOffset[] = [];
 
     for (let i = 1; i <= steps; i++) {
-        updates.push({ x: (dx * i) / steps, y: (dy * i) / steps });
+        updates.push({ x: (x * i) / steps, y: (y * i) / steps });
     }
 
     return updates;
@@ -411,9 +413,7 @@ const reachesLibraryDrag = (widget: Gtk.Widget, from: DragOffset, button: number
 const dragOnDisplay = async (
     state: UserEventState,
     widget: Gtk.Widget,
-    from: DragOffset,
-    button: number,
-    offsets: DragOffset[],
+    { from, offsets, button }: DragRoute,
 ): Promise<void> => {
     const native = widget.getNative();
     const last = offsets.at(-1) ?? { x: 0, y: 0 };
@@ -462,8 +462,7 @@ const dragOnDisplay = async (
 const drag = async (
     state: UserEventState,
     target: Gtk.Accessible,
-    dx: number,
-    dy: number,
+    offset: DragOffset,
     options: DragOptions = {},
 ): Promise<void> => {
     const { widget, at } = await locateTarget(target, { x: options.startX, y: options.startY });
@@ -479,12 +478,12 @@ const drag = async (
     }
 
     const from = { x: at.x ?? 0, y: at.y ?? 0 };
-    const offsets = resolveDragUpdates(dx, dy, options);
+    const offsets = resolveDragUpdates(offset, options);
     const button = options.button ?? Gdk.BUTTON_PRIMARY;
     await waitForPointer(widget);
 
     if (reachesLibraryDrag(widget, from, button) && canUseDisplayPointer(state, widget, from)) {
-        await dragOnDisplay(state, widget, from, button, offsets);
+        await dragOnDisplay(state, widget, { from, offsets, button });
 
         return;
     }
@@ -492,11 +491,10 @@ const drag = async (
     const sequence = createHeldSequence(state, widget, { button, point: from });
 
     await runPointerSequence(
-        widget,
         Gtk.GestureDrag,
         sequence,
-        offsets.map((offset) => () => {
-            movePointer(sequence, offset);
+        offsets.map((update) => () => {
+            movePointer(sequence, update);
         }),
     );
 };
@@ -545,7 +543,6 @@ const stylus = async (
     reportAxes(sequence, first);
 
     await runPointerSequence(
-        widget,
         Gtk.GestureStylus,
         sequence,
         rest.map((sample) => () => {
@@ -706,8 +703,7 @@ const drop = async (
 
 const dragAndDrop = async (
     state: UserEventState,
-    dragged: Gtk.Accessible,
-    destination: Gtk.Accessible,
+    { dragged, destination }: DragEnds,
     content?: DropContent,
     { whileOver, ...options }: DropOptions = {},
 ): Promise<boolean> => {

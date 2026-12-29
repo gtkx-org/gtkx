@@ -213,22 +213,6 @@ const resolveCallableMember = (
     return { cIdentifier, name };
 };
 
-const runtimeOverrideMember = (
-    context: ModuleContext,
-    callable: GirFunction,
-    name: string,
-    doc: string,
-    canUseRuntimeOverride: boolean | undefined,
-): string | undefined => {
-    if (canUseRuntimeOverride !== true) {
-        return undefined;
-    }
-
-    const override = renderRuntimeOverride(context, callable, name);
-
-    return override === undefined ? undefined : `${doc}${override}`;
-};
-
 const renderCallableMember = (
     context: ModuleContext,
     callable: GirFunction,
@@ -245,10 +229,10 @@ const renderCallableMember = (
     const renames = canUseRuntimeOverride ? runtimeOverrideRenames(callable) : undefined;
     const paramDocs = canUseRuntimeOverride ? runtimeOverrideParamDocs(callable) : undefined;
     const doc = callableDoc(context, callable, { renames, paramDocs });
-    const override = runtimeOverrideMember(context, callable, name, doc, options.canUseRuntimeOverride);
+    const override = canUseRuntimeOverride ? renderRuntimeOverride(context, callable, name) : undefined;
 
     if (override !== undefined) {
-        return override;
+        return `${doc}${override}`;
     }
 
     const signature = renderMethodSignature(context, callable);
@@ -448,8 +432,10 @@ const renderPromisifiedCallable = (
         context,
         callable,
         { fn: finishFn, expression: finishCallExpression(callable, finishFn, member.ownerName) },
-        nativeBindingName(cIdentifier),
-        (signature, returnType) => `${prefix}(${signature}): ${returnType}`,
+        {
+            bindingName: nativeBindingName(cIdentifier),
+            header: (signature, returnType) => `${prefix}(${signature}): ${returnType}`,
+        },
     );
 
     return `${memberDoc(context, callable, finishFn)}${definition}`;

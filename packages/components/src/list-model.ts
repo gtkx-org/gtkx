@@ -128,7 +128,12 @@ function applyItems<T>(
 
     const next = { items, keys: items.map(key) };
     const positions = toPositions(next.keys);
-    const splices = keyedSplices(previous.keys, next.keys, model.positions, positions, model.shouldSplitMoves);
+
+    const splices = keyedSplices(
+        { keys: previous.keys, positions: model.positions },
+        { keys: next.keys, positions },
+        model.shouldSplitMoves,
+    );
 
     for (const run of spliceRuns(boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT))) {
         announce(run.span, () => {

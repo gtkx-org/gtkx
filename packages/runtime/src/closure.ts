@@ -113,15 +113,7 @@ function marshalFor(
     };
 }
 
-function createClosure(
-    callback: ClosureCallback,
-    kind: ClosureKind,
-    staticScopes: readonly boolean[],
-    owner: string | undefined,
-    isFloating = false,
-): ExternalObject<Handle> {
-    const marshal = marshalFor(callback, kind, staticScopes, owner);
-
+function createClosure(marshal: ReturnType<typeof marshalFor>, isFloating: boolean): ExternalObject<Handle> {
     return createFunction(marshalPlan.abi.signature, marshalPlan.encode(marshal), {
         kind: "closure",
         genericMarshal: false,
@@ -130,7 +122,7 @@ function createClosure(
 }
 
 function newClosure(callback: ClosureCallback, isFloating = false): ExternalObject<Handle> {
-    return createClosure(callback, "callback", [], undefined, isFloating);
+    return createClosure(marshalFor(callback, "callback", [], undefined), isFloating);
 }
 
 function newSignalClosure(
@@ -138,7 +130,7 @@ function newSignalClosure(
     owner: string,
     staticScopes: readonly boolean[],
 ): ExternalObject<Handle> {
-    return createClosure(callback, "signal", staticScopes, owner);
+    return createClosure(marshalFor(callback, "signal", staticScopes, owner), false);
 }
 
 function newCCallbackClosure(callback: CallbackDescriptor, fn: unknown, owner?: string): ExternalObject<Handle> {

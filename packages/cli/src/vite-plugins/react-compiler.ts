@@ -2,7 +2,7 @@ import type { PluginObj, types } from "@babel/core";
 import type { ConfigLoader } from "@gtkx/config";
 import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import type { LoggerEvent } from "babel-plugin-react-compiler";
-import type { Plugin, ResolvedConfig, UserConfig } from "vite";
+import type { Plugin, ResolvedConfig, Rollup, UserConfig } from "vite";
 import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
 import { applicationSourcePackages } from "../internal/linked-packages.js";
 import {
@@ -219,6 +219,43 @@ const cachedSource = async (
     return compiled;
 };
 
+const compileModule = async (
+    ctx: Pick<Rollup.PluginContext, "warn">,
+    state: ReactCompilerState,
+    code: string,
+    id: string,
+): Promise<Omit<CompilerOutput, "warnings"> | undefined> => {
+    const { cache, options } = state;
+    const path = stripQuery(id);
+
+    if (
+        options === null ||
+        !isProjectSource(state.sourceRoots, id) ||
+        state.isTestFile(path) ||
+        !isMemoizable(code, id, options)
+    ) {
+        return;
+    }
+
+    const isReported = state.reported.has(path);
+    state.reported.add(path);
+    const output = await (cache === null ? compileSource(code, id, options) : cachedSource(cache, code, id, options));
+
+    if (output === undefined) {
+        return;
+    }
+
+    const { warnings, ...result } = output;
+
+    if (!isReported) {
+        for (const warning of warnings) {
+            ctx.warn(warning);
+        }
+    }
+
+    return result;
+};
+
 function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plugin {
     const state: ReactCompilerState = {
         cache: null,
@@ -257,40 +294,8 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
         transform: {
             filter: { id: { include: SOURCE_ID_RE, exclude: NODE_MODULES } },
 
-            async handler(code, id) {
-                const options = state.options;
-                const path = stripQuery(id);
-
-                if (
-                    options === null ||
-                    !isProjectSource(state.sourceRoots, id) ||
-                    state.isTestFile(path) ||
-                    !isMemoizable(code, id, options)
-                ) {
-                    return;
-                }
-
-                const isReported = state.reported.has(path);
-                state.reported.add(path);
-                const cache = state.cache;
-
-                const output = await (cache === null
-                    ? compileSource(code, id, options)
-                    : cachedSource(cache, code, id, options));
-
-                if (output === undefined) {
-                    return;
-                }
-
-                const { warnings, ...result } = output;
-
-                if (!isReported) {
-                    for (const warning of warnings) {
-                        this.warn(warning);
-                    }
-                }
-
-                return result;
+            handler(code, id) {
+                return compileModule(this, state, code, id);
             },
         },
     };

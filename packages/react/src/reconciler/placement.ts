@@ -8,7 +8,7 @@ import type { DetachInfo, ElementBehavior, Props } from "./registry.js";
 import { getTypeName } from "../utils/dismissal.js";
 import { recordSvgWidget } from "../utils/svg-playback.js";
 import {
-    applyAdoptedProps,
+    adoptProps,
     discardAccessible,
     hidesThroughVisible,
     isReplacedByChild,
@@ -134,9 +134,7 @@ const findPrecedingHeld = (
 };
 
 const placeInfo = (
-    parent: ElementNode,
-    entry: PlacedChild,
-    index: number,
+    { parent, entry, index }: AttachContext,
     behavior: ElementBehavior,
     previous: number = index,
 ): SlotMoveInfo => {
@@ -262,8 +260,24 @@ const applyLazyProps = (entry: PlacedChild): void => {
     }
 
     replaceAdopted(entry.node, entry.adopted);
-    applyAdoptedProps(entry.node, entry.adopted, {}, entry.node.props, true);
+    adoptProps(entry.node, entry.adopted);
     notifyAdoption(entry.node);
+};
+
+const fillPropertyHost = (host: ElementNode, node: LazyNode): void => {
+    for (const prop of node.propChildren) {
+        for (const child of prop.children) {
+            placeChild(host, prop.slot, child, null);
+        }
+    }
+
+    if (!node.isParentOwned) {
+        return;
+    }
+
+    for (const child of node.children) {
+        placeChild(host, DEFAULT_SLOT, child, null);
+    }
 };
 
 const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => {
@@ -288,24 +302,9 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
 
     node.propertyHost = object === null ? null : createElementNode(node.typeName, object, node.dispatch, null);
 
-    if (node.propertyHost === null) {
-        return;
-    }
-
-    setFiber(node.propertyHost, getFiber(node));
-
-    for (const prop of node.propChildren) {
-        for (const child of prop.children) {
-            placeChild(node.propertyHost, prop.slot, child, null);
-        }
-    }
-
-    if (!node.isParentOwned) {
-        return;
-    }
-
-    for (const child of node.children) {
-        placeChild(node.propertyHost, DEFAULT_SLOT, child, null);
+    if (node.propertyHost !== null) {
+        setFiber(node.propertyHost, getFiber(node));
+        fillPropertyHost(node.propertyHost, node);
     }
 };
 
@@ -666,7 +665,7 @@ const didAttach = (ctx: AttachContext, behavior: ElementBehavior): boolean => {
         return false;
     }
 
-    const claim = attach(ctx.parent.object, ctx.entry.object, placeInfo(ctx.parent, ctx.entry, ctx.index, behavior));
+    const claim = attach(ctx.parent.object, ctx.entry.object, placeInfo(ctx, behavior));
 
     if (claim === undefined) {
         return false;
@@ -764,6 +763,24 @@ const unsupportedChildError = (parent: ElementNode, entry: PlacedChild): Error =
             "and its library crashes the process or logs criticals when it is given a child.",
     );
 
+const didAttachOrDefer = (ctx: AttachContext, behavior: ElementBehavior, behaviors: ElementBehavior[]): boolean => {
+    const { parent, entry } = ctx;
+
+    const claiming =
+        slotAccepting(behavior, parent.object, entry.object) === entry.slot
+            ? claimingSlot(behaviors, entry.slot, parent.object, entry.object)
+            : undefined;
+
+    if (claiming !== undefined && attachesOnCommit(claiming) && isUncommitted(parent)) {
+        entry.behavior = claiming;
+        uncommittedAttaches.getOrInsertComputed(parent, () => new Map()).set(entry, claiming);
+
+        return true;
+    }
+
+    return didAttach(ctx, claiming ?? behavior);
+};
+
 const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void => {
     const ctx: AttachContext = { parent, entry, index };
     const info = typeInfoFor(parent.typeName);
@@ -777,19 +794,7 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
     refusePresentedChild(parent, entry);
 
     for (const behavior of behaviors) {
-        const claiming =
-            slotAccepting(behavior, parent.object, entry.object) === entry.slot
-                ? claimingSlot(behaviors, entry.slot, parent.object, entry.object)
-                : undefined;
-
-        if (claiming !== undefined && attachesOnCommit(claiming) && isUncommitted(parent)) {
-            entry.behavior = claiming;
-            uncommittedAttaches.getOrInsertComputed(parent, () => new Map()).set(entry, claiming);
-
-            return;
-        }
-
-        if (didAttach(ctx, claiming ?? behavior)) {
+        if (didAttachOrDefer(ctx, behavior, behaviors)) {
             return;
         }
     }
@@ -865,6 +870,14 @@ const detachInfo = (
     isParentRemoved,
 });
 
+const queueSlotClear = (parent: ElementNode, slot: string): void => {
+    if (isConstructOnlySlot(parent, slot)) {
+        throw propChangeError(parent.typeName, slot);
+    }
+
+    pendingSlotClears.getOrInsertComputed(parent, () => new Set()).add(slot);
+};
+
 const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
     const behavior = entry.behavior;
 
@@ -873,15 +886,9 @@ const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): v
     }
 
     if (behavior === null) {
-        if (info.isParentRemoved) {
-            return;
+        if (!info.isParentRemoved) {
+            queueSlotClear(parent, entry.slot);
         }
-
-        if (isConstructOnlySlot(parent, entry.slot)) {
-            throw propChangeError(parent.typeName, entry.slot);
-        }
-
-        pendingSlotClears.getOrInsertComputed(parent, () => new Set()).add(entry.slot);
 
         return;
     }
@@ -896,20 +903,12 @@ const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): v
     }
 };
 
-const detachEntry = (
-    parent: ElementNode,
-    entry: PlacedChild,
-    index: number,
-    remaining: () => readonly PlacedChild[],
-    isParentRemoved: boolean,
-): void => {
-    const info = detachInfo(entry, index, remaining, isParentRemoved);
-
+const detachEntry = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
     applyPlacement(parent, () => {
         runDetach(parent, entry, info);
     });
 
-    if (entry.object instanceof Gtk.LayoutManager && !isParentRemoved) {
+    if (entry.object instanceof Gtk.LayoutManager && !info.isParentRemoved) {
         readoptLayoutChildren(parent);
     }
 
@@ -935,7 +934,7 @@ const reattach = (
             [...held.slice(0, start), ...held.slice(start + offset + 1)].map(([, other]) => other);
 
         runCommitWork(cause, () => {
-            detachEntry(parent, entry, start, remaining, false);
+            detachEntry(parent, entry, detachInfo(entry, start, remaining, false));
         });
     }
 
@@ -1017,18 +1016,12 @@ const placeNew = (parent: ElementNode, entry: PlacedChild, entries: PlacedChild[
     }
 };
 
-const moveEntry = (
-    parent: ElementNode,
-    entry: PlacedChild,
-    entries: PlacedChild[],
-    index: number,
-    previous: number,
-): void => {
+const moveEntry = (parent: ElementNode, entry: PlacedChild, index: number, previous: number): void => {
     const behavior = entry.behavior;
     const reorder = behavior?.reorder;
 
     if (behavior === null) {
-        rebuildFrom(parent, entries, entry, entry.node);
+        rebuildFrom(parent, parent.placements.get(entry.slot) ?? [], entry, entry.node);
 
         return;
     }
@@ -1040,7 +1033,7 @@ const moveEntry = (
     }
 
     const claim = applyPlacement(parent, () =>
-        reorder(parent.object, entry.object, placeInfo(parent, entry, index, behavior, previous)),
+        reorder(parent.object, entry.object, placeInfo({ parent, entry, index }, behavior, previous)),
     );
 
     adoptedFrom(parent, entry, behavior, claim);
@@ -1176,7 +1169,7 @@ const placeChild = (parent: ElementNode, slot: string, node: PlaceableNode, befo
     placedEntries.set(node, entry);
 
     if (isMove) {
-        moveEntry(parent, entry, entries, index, existing);
+        moveEntry(parent, entry, index, existing);
     } else {
         placeNew(parent, entry, entries, index);
     }
@@ -1202,7 +1195,8 @@ const unplaceChild = (parent: ElementNode, slot: string, node: PlaceableNode): v
     placedEntries.delete(node);
 
     if (entry !== undefined) {
-        detachEntry(parent, entry, index, () => entries, false);
+        const info = detachInfo(entry, index, () => entries, false);
+        detachEntry(parent, entry, info);
         queueCommittedHooks(parent, typeInfoFor(parent.typeName));
     }
 };
@@ -1215,7 +1209,8 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
             if (parent.externalChildren.has(entry.node)) {
                 retained.push(entry);
             } else {
-                detachEntry(parent, entry, 0, () => [...retained, ...entries.slice(index + 1)], isParentRemoved);
+                const remaining = (): PlacedChild[] => [...retained, ...entries.slice(index + 1)];
+                detachEntry(parent, entry, detachInfo(entry, 0, remaining, isParentRemoved));
                 placedEntries.delete(entry.node);
             }
         }

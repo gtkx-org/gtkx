@@ -907,6 +907,38 @@ function toCountedArrayValue(
     return { value, count: count ?? 0 };
 }
 
+const setPointerForDescriptor = (
+    value: ExternalObject<Handle>,
+    descriptor: Descriptor,
+    jsValue: unknown,
+    isCallScoped: boolean,
+): void => {
+    if (jsValue == null) {
+        pointerValueType.set(value, null);
+
+        return;
+    }
+
+    if (descriptor.kind === "biguint64" || descriptor.kind === "pointerValue") {
+        pointerNumberValueType.set(value, compileDescriptor(descriptor).encode(jsValue));
+
+        return;
+    }
+
+    const borrowed = borrowDescriptor(descriptor);
+    const plan = compileDescriptor(borrowed);
+
+    const encoded = plan.encode(
+        borrowed.kind === "callback" ? wrapCallbackValue(borrowed, jsValue) : toNative(borrowed, jsValue),
+    );
+
+    setValuePointer(value, plan.compiled, encoded, isCallScoped);
+};
+
+const isContainerDescriptor = (descriptor: Descriptor): boolean =>
+    descriptor.kind === "hashtable" ||
+    (descriptor.kind === "array" && (descriptor.arrayKind === "glist" || descriptor.arrayKind === "gslist"));
+
 function toValueForType(
     descriptor: Descriptor,
     jsValue: unknown,
@@ -917,27 +949,11 @@ function toValueForType(
     const fundamental = typeFundamental(type);
 
     if (fundamental === TYPE_POINTER && type !== TYPE_GTYPE) {
-        if (jsValue == null) {
-            pointerValueType.set(value, null);
-        } else if (descriptor.kind === "biguint64" || descriptor.kind === "pointerValue") {
-            pointerNumberValueType.set(value, compileDescriptor(descriptor).encode(jsValue));
-        } else {
-            const borrowed = borrowDescriptor(descriptor);
-            const plan = compileDescriptor(borrowed);
-
-            const encoded = plan.encode(
-                borrowed.kind === "callback" ? wrapCallbackValue(borrowed, jsValue) : toNative(borrowed, jsValue),
-            );
-
-            setValuePointer(value, plan.compiled, encoded, isCallScoped);
-        }
-    } else if (fundamental === TYPE_BOXED && (descriptor.kind === "array" || descriptor.kind === "hashtable")) {
-        const target =
-            descriptor.kind === "hashtable" || descriptor.arrayKind === "glist" || descriptor.arrayKind === "gslist"
-                ? containerValueType(descriptor)
-                : resolveValueType(descriptor);
-
-        target.set(value, toNative(descriptor, jsValue));
+        setPointerForDescriptor(value, descriptor, jsValue, isCallScoped);
+    } else if (fundamental === TYPE_BOXED && isContainerDescriptor(descriptor)) {
+        containerValueType(descriptor).set(value, toNative(descriptor, jsValue));
+    } else if (fundamental === TYPE_BOXED && descriptor.kind === "array") {
+        resolveValueType(descriptor).set(value, toNative(descriptor, jsValue));
     } else if (descriptor.kind === "boxed" || descriptor.kind === "matchInfo" || descriptor.kind === "fundamental") {
         resolveValueType(descriptor).set(value, resolveNativeValue(descriptor, jsValue));
     } else {
@@ -1023,29 +1039,29 @@ const fromArrayValueForDescriptor = (descriptor: ArrayDescriptor, value: Externa
     return get === undefined ? fromValue(value) : get(value);
 };
 
+const fromPointerForDescriptor = (descriptor: Descriptor, value: ExternalObject<Handle>): unknown => {
+    if (pointerValueType.get(value) === null) {
+        return null;
+    }
+
+    if (descriptor.kind === "biguint64") {
+        return pointerNumberValueType.get(value);
+    }
+
+    const get = bind(LIB, "g_value_get_pointer", [CONST_VALUE_T], borrowDescriptor(descriptor));
+
+    return fromNative(descriptor, get(value));
+};
+
 const fromValueForDescriptor = (descriptor: Descriptor, value: ExternalObject<Handle>): unknown => {
     const type = getValueType(value);
     const fundamental = typeFundamental(type);
 
     if (fundamental === TYPE_POINTER && type !== TYPE_GTYPE) {
-        if (pointerValueType.get(value) === null) {
-            return null;
-        }
-
-        if (descriptor.kind === "biguint64") {
-            return pointerNumberValueType.get(value);
-        }
-
-        const get = bind(LIB, "g_value_get_pointer", [CONST_VALUE_T], borrowDescriptor(descriptor));
-
-        return fromNative(descriptor, get(value));
+        return fromPointerForDescriptor(descriptor, value);
     }
 
-    if (
-        fundamental === TYPE_BOXED &&
-        (descriptor.kind === "hashtable" ||
-            (descriptor.kind === "array" && (descriptor.arrayKind === "glist" || descriptor.arrayKind === "gslist")))
-    ) {
+    if (fundamental === TYPE_BOXED && isContainerDescriptor(descriptor)) {
         return fromNative(descriptor, containerValueType(descriptor).get(value));
     }
 

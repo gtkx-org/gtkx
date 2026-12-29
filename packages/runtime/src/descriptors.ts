@@ -57,6 +57,9 @@ type TypeDescriptor = BigUint64Descriptor & {
     type: true;
 };
 
+type EnumOptions = Pick<EnumDescriptor, "name" | "members">;
+type FlagsOptions = Pick<FlagsDescriptor, "name" | "refusedBits">;
+
 type BoxedOptions = {
     isCallerAllocated?: boolean;
     isInline?: boolean;
@@ -240,51 +243,15 @@ const enumT = (
     sharedLibrary: string,
     typeFnName: string,
     isSigned: boolean,
-    name?: string,
-    members?: number[],
-): EnumDescriptor => {
-    const result: EnumDescriptor = {
-        kind: "enum",
-        sharedLibrary,
-        getTypeFnName: typeFnName,
-        isSigned,
-    };
-
-    if (name !== undefined) {
-        result.name = name;
-    }
-
-    if (members !== undefined) {
-        result.members = members;
-    }
-
-    return result;
-};
+    options?: EnumOptions,
+): EnumDescriptor => ({ kind: "enum", sharedLibrary, getTypeFnName: typeFnName, isSigned, ...options });
 
 const flagsT = (
     sharedLibrary: string,
     typeFnName: string,
     isSigned: boolean,
-    name?: string,
-    refusedBits?: number,
-): FlagsDescriptor => {
-    const result: FlagsDescriptor = {
-        kind: "flags",
-        sharedLibrary,
-        getTypeFnName: typeFnName,
-        isSigned,
-    };
-
-    if (name !== undefined) {
-        result.name = name;
-    }
-
-    if (refusedBits !== undefined) {
-        result.refusedBits = refusedBits;
-    }
-
-    return result;
-};
+    options?: FlagsOptions,
+): FlagsDescriptor => ({ kind: "flags", sharedLibrary, getTypeFnName: typeFnName, isSigned, ...options });
 
 const applyBoxedNames = (result: BoxedDescriptor, options: BoxedOptions): void => {
     if (options.sharedLibrary !== undefined) {
@@ -559,84 +526,21 @@ const fixedArrayT = (
     options: ArrayOptions = {},
 ): ArrayDescriptor => arrayT(itemDescriptor, "fixed", ownership, { ...options, fixedSize });
 
-const applyClosureLifetimeOptions = (result: CallbackDescriptor, options: CallbackOptions): void => {
-    if (options.hasDestroy !== undefined) {
-        result.hasDestroy = options.hasDestroy;
-    }
-
-    if (options.destroyKind !== undefined) {
-        result.destroyKind = options.destroyKind;
-    }
-
-    if (options.scope !== undefined) {
-        result.scope = options.scope;
-    }
-};
-
-const applyClosureOptions = (result: CallbackDescriptor, options: CallbackOptions): void => {
-    applyClosureLifetimeOptions(result, options);
-
-    if (options.name !== undefined) {
-        result.name = options.name;
-    }
-
-    if (options.hasUserData !== undefined) {
-        result.hasUserData = options.hasUserData;
-    }
-
-    if (options.userDataIndex !== undefined) {
-        result.userDataIndex = options.userDataIndex;
-    }
-
-    if (options.userDataArgIndex !== undefined) {
-        result.userDataArgIndex = options.userDataArgIndex;
-    }
-
-    if (options.destroyArgIndex !== undefined) {
-        result.destroyArgIndex = options.destroyArgIndex;
-    }
-
-    if (options.canThrow !== undefined) {
-        result.canThrow = options.canThrow;
-    }
-
-    if (options.fallbackReturn !== undefined) {
-        result.fallbackReturn = options.fallbackReturn;
-    }
-
-    if (options.fallbackArgIndex !== undefined) {
-        result.fallbackArgIndex = options.fallbackArgIndex;
-    }
-
-    if (options.emissionValuesIndex !== undefined) {
-        result.emissionValuesIndex = options.emissionValuesIndex;
-    }
-
-    if (options.sharedLibrary !== undefined) {
-        result.sharedLibrary = options.sharedLibrary;
-    }
-
-    if (options.fallbackFnName !== undefined) {
-        result.fallbackFnName = options.fallbackFnName;
-    }
-
-    if (options.errorReturn !== undefined) {
-        result.errorReturn = options.errorReturn;
-    }
-};
-
 const callbackT = (
     argDescriptors: Descriptor[],
     returnDescriptor: Descriptor,
-    options?: CallbackOptions,
+    options: CallbackOptions = {},
 ): CallbackDescriptor => {
-    const result: CallbackDescriptor = { kind: "callback", argDescriptors, returnDescriptor };
+    const { destroyKind, scope, ...declared } = options;
+    const result: CallbackDescriptor = { kind: "callback", argDescriptors, returnDescriptor, ...declared };
 
-    if (options === undefined) {
-        return result;
+    if (destroyKind !== undefined) {
+        result.destroyKind = destroyKind;
     }
 
-    applyClosureOptions(result, options);
+    if (scope !== undefined) {
+        result.scope = scope;
+    }
 
     return result;
 };

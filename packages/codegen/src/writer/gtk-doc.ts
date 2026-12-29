@@ -185,6 +185,12 @@ const stripHtmlComments = (text: string): string => {
     return current;
 };
 
+const restoreProtected = (text: string, stash: string[]): string =>
+    stash.reduceRight(
+        (restored, value, index) => restored.replaceAll(`${SENTINEL}${String(index)}${SENTINEL}`, () => value),
+        text,
+    );
+
 const gtkDocToMarkdown = (
     raw: string,
     links: DocLinks,
@@ -242,14 +248,7 @@ const gtkDocToMarkdown = (
         protectNamed(`\`${name}()\``, `\`${links.callable("id", name)}()\``),
     );
 
-    text = stripHtmlComments(text);
-
-    for (let index = stash.length - 1; index >= 0; index -= 1) {
-        const value = stash[index] ?? "";
-        text = text.replaceAll(`${SENTINEL}${String(index)}${SENTINEL}`, () => value);
-    }
-
-    text = sanitize(text);
+    text = sanitize(restoreProtected(stripHtmlComments(text), stash));
 
     for (const [spelled, name] of names) {
         text = text.replaceAll(spelled, () => name);

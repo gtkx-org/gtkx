@@ -140,6 +140,17 @@ const describeKeyEvent = (controller: Gtk.EventControllerKey): string => {
     ].join(" ");
 };
 
+const describeLegacyKeyEvent = (event: Gdk.KeyEvent, controller: Gtk.EventControllerLegacy): string =>
+    [
+        event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release",
+        Gdk.keyvalName(event.getKeyval()),
+        event.getKeycode(),
+        event.getModifierState(),
+        event.isModifier() ? "modifier" : "key",
+        controller.getCurrentEvent() === event ? "current" : "not current",
+        controller.getCurrentEventState(),
+    ].join(" ");
+
 class WordProposalBase extends GObject.Object implements GtkSource.CompletionProposalImpl {
     word = "";
 
@@ -909,18 +920,7 @@ describe("keyboard event delivery", () => {
                 propagationPhase={propagationPhase}
                 onEvent={(event, self) => {
                     if (event instanceof Gdk.KeyEvent) {
-                        events.push(
-                            [
-                                name,
-                                event.getEventType() === Gdk.EventType.KEY_PRESS ? "press" : "release",
-                                Gdk.keyvalName(event.getKeyval()),
-                                event.getKeycode(),
-                                event.getModifierState(),
-                                event.isModifier() ? "modifier" : "key",
-                                self.getCurrentEvent() === event ? "current" : "not current",
-                                self.getCurrentEventState(),
-                            ].join(" "),
-                        );
+                        events.push(`${name} ${describeLegacyKeyEvent(event, self)}`);
                     }
 
                     return false;

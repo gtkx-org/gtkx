@@ -149,13 +149,26 @@ type SignalConnectSpec = {
     hasUnpackedArguments?: boolean;
 };
 
+type EmitValue = {
+    value: ExternalObject<Handle>;
+    read?: () => unknown;
+};
+
 type EmitValues = {
     values: ExternalObject<Handle>[];
     reads: (() => unknown)[];
 };
 
+type StringLength = NonNullable<Extract<Descriptor, { kind: "string" }>["lengths"]>[number];
+
 type EmitArg = Arg & {
     value?: unknown;
+};
+
+type TypedEmitArg = {
+    arg: EmitArg;
+    type: bigint;
+    array: ExternalObject<Handle> | undefined;
 };
 
 const connectionTable: WeakMap<object, Map<SignalHandlerId, TrackedSignalConnection>> = new WeakMap();
@@ -510,11 +523,7 @@ function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSig
     return fromValue(returnValue);
 }
 
-const createEmitValue = (
-    arg: EmitArg,
-    type: bigint,
-    isStaticScope: boolean,
-): { value: ExternalObject<Handle>; read?: () => unknown } => {
+const createEmitValue = (arg: EmitArg, type: bigint, isStaticScope: boolean): EmitValue => {
     if (!isOutputArg(arg)) {
         const value = toEmitted(type, arg.value);
 
@@ -540,27 +549,41 @@ const createEmitValue = (
 
 const integerValue = (value: unknown): number => (typeof value === "number" ? value : Number.NaN);
 
+const isWholeStringLength = ({ wholeString }: StringLength, length: number): boolean =>
+    wholeString === "negative" || (wholeString === "minusOne" && length === -1);
+
+const assertStringLength = (
+    lengthArg: StringLength,
+    text: string,
+    args: EmitArg[],
+    rejectArgument: ArgumentRejection,
+): void => {
+    const { index, unit, offsetIndex } = lengthArg;
+    const extent = unit === "characters" ? [...text].length : encoder.encode(text).length;
+    const length = integerValue(args[index]?.value);
+    const offset = offsetIndex == null ? 0 : integerValue(args[offsetIndex]?.value);
+    const fits = length < 0 ? isWholeStringLength(lengthArg, length) && offset <= extent : offset + length <= extent;
+
+    if (!(offset >= 0 && fits)) {
+        throw rejectArgument(
+            index,
+            new RangeError(
+                `a length of ${String(length)} from ${String(offset)} runs past a string of ${String(extent)}`,
+            ),
+        );
+    }
+};
+
 const assertStringLengths = (args: EmitArg[], rejectArgument: ArgumentRejection): void => {
     for (const { type, value } of args) {
+        if (type.kind !== "string" || type.lengths === undefined) {
+            continue;
+        }
+
         const text = typeof value === "string" ? value : "";
 
-        for (const { index, unit, wholeString, offsetIndex } of type.kind === "string" ? (type.lengths ?? []) : []) {
-            const extent = unit === "characters" ? [...text].length : encoder.encode(text).length;
-            const length = integerValue(args[index]?.value);
-            const offset = offsetIndex == null ? 0 : integerValue(args[offsetIndex]?.value);
-            const isWhole = wholeString === "negative" || (wholeString === "minusOne" && length === -1);
-
-            const fits =
-                length < 0 ? isWhole && offset >= 0 && offset <= extent : offset >= 0 && offset + length <= extent;
-
-            if (!fits) {
-                throw rejectArgument(
-                    index,
-                    new RangeError(
-                        `a length of ${String(length)} from ${String(offset)} runs past a string of ${String(extent)}`,
-                    ),
-                );
-            }
+        for (const lengthArg of type.lengths) {
+            assertStringLength(lengthArg, text, args, rejectArgument);
         }
     }
 };
@@ -609,25 +632,13 @@ const createEmitArrayValue = (
     return value;
 };
 
-const collectEmitValues = (
-    instance: object,
+const typedEmitArgs = (
     args: EmitArg[],
     paramTypes: bigint[],
-    staticScopes: boolean[],
+    counts: Map<number, number>,
     rejectArgument: ArgumentRejection,
-): EmitValues => {
-    const collected: EmitValues = { values: [toValue(objectT("full"), instance)], reads: [] };
-
-    if (args.length !== paramTypes.length) {
-        throw new TypeError(`emit: signal takes ${String(paramTypes.length)} arguments, got ${String(args.length)}`);
-    }
-
-    assertRequiredArgs(args, rejectArgument);
-    assertStringLengths(args, rejectArgument);
-    const lengthIndices = new Set(args.map(sizedInputLength));
-    const counts = new Map<number, number>();
-
-    const typedArgs = args.map((arg, index) => {
+): TypedEmitArg[] =>
+    args.map((arg, index) => {
         const type = paramTypes[index];
 
         if (type === undefined) {
@@ -641,21 +652,49 @@ const collectEmitValues = (
         }
     });
 
-    for (const [index, { arg, type, array }] of typedArgs.entries()) {
+const emitValueFor = (
+    { arg, type }: TypedEmitArg,
+    index: number,
+    isStaticScope: boolean,
+    rejectArgument: ArgumentRejection,
+): EmitValue => {
+    try {
+        return createEmitValue(arg, type, isStaticScope);
+    } catch (error) {
+        throw rejectArgument(index, error);
+    }
+};
+
+const collectEmitValues = (
+    instance: object,
+    args: EmitArg[],
+    { paramTypes, staticScopes }: SignalTypes,
+    rejectArgument: ArgumentRejection,
+): EmitValues => {
+    const collected: EmitValues = { values: [toValue(objectT("full"), instance)], reads: [] };
+
+    if (args.length !== paramTypes.length) {
+        throw new TypeError(`emit: signal takes ${String(paramTypes.length)} arguments, got ${String(args.length)}`);
+    }
+
+    assertRequiredArgs(args, rejectArgument);
+    assertStringLengths(args, rejectArgument);
+    const lengthIndices = new Set(args.map(sizedInputLength));
+    const counts = new Map<number, number>();
+
+    for (const [index, typedArg] of typedEmitArgs(args, paramTypes, counts, rejectArgument).entries()) {
+        const { arg, type, array } = typedArg;
+
         if (array !== undefined) {
             collected.values.push(array);
         } else if (lengthIndices.has(index)) {
             collected.values.push(toValueForType(arg.type, counts.get(index) ?? 0, type));
         } else {
-            try {
-                const { value, read } = createEmitValue(arg, type, staticScopes[index] === true);
-                collected.values.push(value);
+            const { value, read } = emitValueFor(typedArg, index, staticScopes[index] === true, rejectArgument);
+            collected.values.push(value);
 
-                if (read) {
-                    collected.reads.push(read);
-                }
-            } catch (error) {
-                throw rejectArgument(index, error);
+            if (read) {
+                collected.reads.push(read);
             }
         }
     }
@@ -668,15 +707,8 @@ const readEmitOutputs = (reads: (() => unknown)[]): unknown[] => reads.map((read
 function emitSignal(instance: object, signal: string, args: EmitArg[], returns?: Descriptor): unknown {
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
-    const { paramTypes, staticScopes, returnType } = signalTypes(signalId);
-
-    const { values, reads } = collectEmitValues(
-        instance,
-        args,
-        paramTypes,
-        staticScopes,
-        emitRejection(signal, args, emitSignal),
-    );
+    const types = signalTypes(signalId);
+    const { values, reads } = collectEmitValues(instance, args, types, emitRejection(signal, args, emitSignal));
 
     if (returns === undefined) {
         gSignalEmitv(values, signalId, detail, undefined);
@@ -684,7 +716,7 @@ function emitSignal(instance: object, signal: string, args: EmitArg[], returns?:
         return packTupleResult(readEmitOutputs(reads), undefined, false);
     }
 
-    const returnValue = newValueForType(returnType);
+    const returnValue = newValueForType(types.returnType);
     gSignalEmitv(values, signalId, detail, returnValue);
     const result = fromValueForDescriptor(returns, returnValue);
 

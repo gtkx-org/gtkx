@@ -68,7 +68,6 @@ type NumberView =
     | Float64Array;
 
 type ResultEncoder = (returned: unknown, values: unknown[], decoded: unknown[]) => unknown;
-type NestedDescriptor = Extract<Descriptor, { kind: "array" | "hashtable" | "ref" | "callback" }>;
 
 const compilingDescriptors = new WeakSet<Descriptor>();
 const enumClasses: Map<bigint, ExternalObject<Handle>> = new Map();
@@ -145,20 +144,22 @@ const encodeByteArray: Conversion = (value) => {
 };
 
 const registeredTypeName = (gtype: bigint): string => {
-    const nameCall = nativeBind(
-        LIB,
-        "g_type_name",
-        [compileNativeDescriptor(typeT)],
-        compileDescriptor({ kind: "bytes", ownership: "borrowed" }).compiled,
-        { argOrder: [0] },
-    );
+    const nameCall = nativeBind(LIB, "g_type_name", {
+        argDescriptors: [compileNativeDescriptor(typeT)],
+        returnDescriptor: compileDescriptor({ kind: "bytes", ownership: "borrowed" }).compiled,
+        layout: { argOrder: [0] },
+    });
 
     return decoder.decode(nativeCall(nameCall, [gtype]) as Uint8Array);
 };
 
 const resolveEnumType = ({ sharedLibrary, getTypeFnName }: EnumDescriptor): bigint =>
     nativeCall(
-        nativeBind(sharedLibrary, getTypeFnName, [], compileNativeDescriptor(typeT), { argOrder: [] }),
+        nativeBind(sharedLibrary, getTypeFnName, {
+            argDescriptors: [],
+            returnDescriptor: compileNativeDescriptor(typeT),
+            layout: { argOrder: [] },
+        }),
         [],
     ) as bigint;
 
@@ -168,7 +169,12 @@ const enumTypeName = (descriptor: EnumDescriptor): string =>
 const enumClassFor = (gtype: bigint): ExternalObject<Handle> =>
     enumClasses.getOrInsertComputed(gtype, () => {
         const type = compileNativeDescriptor(typeT);
-        const fundamentalCall = nativeBind(LIB, "g_type_fundamental", [type], type, { argOrder: [0] });
+
+        const fundamentalCall = nativeBind(LIB, "g_type_fundamental", {
+            argDescriptors: [type],
+            returnDescriptor: type,
+            layout: { argOrder: [0] },
+        });
 
         if (registeredTypeName(nativeCall(fundamentalCall, [gtype]) as bigint) !== "GEnum") {
             throw new TypeError("Expected a registered enum type");
@@ -181,8 +187,10 @@ const registeredMembership = (gtype: bigint): ((value: number) => boolean) => {
     const handle = enumClassFor(gtype);
     const pointer = compileDescriptor(pointerT).compiled;
 
-    const valueCall = nativeBind(LIB, "g_enum_get_value", [pointer, compileNativeDescriptor(integerT)], pointer, {
-        argOrder: [0, 1],
+    const valueCall = nativeBind(LIB, "g_enum_get_value", {
+        argDescriptors: [pointer, compileNativeDescriptor(integerT)],
+        returnDescriptor: pointer,
+        layout: { argOrder: [0, 1] },
     });
 
     const declared = new Set<number>();
@@ -279,6 +287,12 @@ const encodeUnichar: Conversion = (value) => {
     }
 
     return codepoint(point);
+};
+
+const unicharPlan: PlanDefinition = {
+    abi: unsignedT,
+    encode: encodeUnichar,
+    decode: (value) => String.fromCodePoint(codepoint(value as number)),
 };
 
 const mapCollection = (convert: Conversion): Conversion => {
@@ -579,34 +593,6 @@ const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition =>
     };
 };
 
-const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
-    switch (descriptor.kind) {
-        case "array": {
-            return arrayPlan(descriptor);
-        }
-        case "hashtable": {
-            if (isGtypeDescriptor(descriptor.valueDescriptor)) {
-                throw new TypeError("GType hash-table values are not supported");
-            }
-
-            const key = compileDescriptor(descriptor.keyDescriptor);
-            const item = compileDescriptor(descriptor.valueDescriptor);
-
-            return {
-                abi: { ...descriptor, keyDescriptor: key.abi, valueDescriptor: item.abi },
-                encode: mapEntries(key.encode, item.encode),
-                decode: mapEntries(key.decode, item.decode),
-            };
-        }
-        case "ref": {
-            return referencePlan(descriptor);
-        }
-        case "callback": {
-            return callbackPlan(descriptor);
-        }
-    }
-};
-
 const indirectPlan = (descriptor: Extract<Descriptor, { kind: "indirect" }>): PlanDefinition => {
     const inner = compileDescriptor(descriptor.innerDescriptor);
 
@@ -677,148 +663,129 @@ const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue"
     };
 };
 
+const hashTablePlan = (descriptor: Extract<Descriptor, { kind: "hashtable" }>): PlanDefinition => {
+    if (isGtypeDescriptor(descriptor.valueDescriptor)) {
+        throw new TypeError("GType hash-table values are not supported");
+    }
+
+    const key = compileDescriptor(descriptor.keyDescriptor);
+    const item = compileDescriptor(descriptor.valueDescriptor);
+
+    return {
+        abi: { ...descriptor, keyDescriptor: key.abi, valueDescriptor: item.abi },
+        encode: mapEntries(key.encode, item.encode),
+        decode: mapEntries(key.decode, item.decode),
+    };
+};
+
+const identityPlan = (abi: NativeDescriptor): PlanDefinition => ({ abi, encode: identity, decode: identity });
+
+const objectPlan = ({ typeName, ...layout }: Extract<Descriptor, { kind: "object" }>): PlanDefinition =>
+    identityPlan({
+        ...layout,
+        isCallScoped: layout.isCallScoped ?? false,
+        ...(typeName === undefined ? {} : { typeResolver: typeResolver(typeName) }),
+    });
+
+const boxedPlan = (descriptor: Extract<Descriptor, { kind: "boxed" }>): PlanDefinition => {
+    const { abiFields, sharedLibrary, getTypeFnName, freeFnName, ...layout } = descriptor;
+
+    return identityPlan({
+        ...layout,
+        typeResolver: typeResolver(descriptor.typeName, sharedLibrary, getTypeFnName),
+        hasTypeGetter: sharedLibrary !== undefined && getTypeFnName !== undefined,
+        ...(freeFnName === undefined
+            ? {}
+            : { freeResolver: functionResolver(sharedLibrary ?? "(no library)", freeFnName) }),
+        isCallerAllocated: descriptor.isCallerAllocated ?? false,
+        isInline: descriptor.isInline ?? false,
+        isValueSafe: descriptor.isValueSafe ?? false,
+        ...(abiFields === undefined ? {} : { abiFields: abiFields.map(toAbi) }),
+    });
+};
+
+const structPlan = (descriptor: Extract<Descriptor, { kind: "struct" }>): PlanDefinition => {
+    const { abiFields, sharedLibrary, copyFnName, freeFnName, copyStrategy, ...layout } = descriptor;
+
+    if (copyStrategy !== undefined && copyStrategy !== "cairo-path") {
+        throw new TypeError(`Unsupported foreign record copy strategy '${copyStrategy}'`);
+    }
+
+    return identityPlan({
+        ...layout,
+        ...(sharedLibrary === undefined || freeFnName === undefined
+            ? {}
+            : {
+                  freeResolver: functionResolver(sharedLibrary, freeFnName),
+                  ...(copyFnName === undefined ? {} : { copyResolver: functionResolver(sharedLibrary, copyFnName) }),
+              }),
+        ...(copyStrategy === undefined ? {} : { copyConverter: cairoPathConverter(sharedLibrary ?? "(no library)") }),
+        isCallerAllocated: descriptor.isCallerAllocated ?? false,
+        isInline: descriptor.isInline ?? false,
+        isValueSafe: descriptor.isValueSafe ?? false,
+        ...(abiFields === undefined ? {} : { abiFields: abiFields.map(toAbi) }),
+    });
+};
+
+const fundamentalPlan = (descriptor: Extract<Descriptor, { kind: "fundamental" }>): PlanDefinition => {
+    const { sharedLibrary, refFnName, unrefFnName, typeName, ...layout } = descriptor;
+
+    return identityPlan({
+        ...layout,
+        ...(typeName === undefined ? {} : { typeResolver: typeResolver(typeName) }),
+        unrefLabel: unrefFnName,
+        ...(refFnName === "" ? {} : { refResolver: functionResolver(sharedLibrary, refFnName) }),
+        ...(unrefFnName === "" ? {} : { unrefResolver: functionResolver(sharedLibrary, unrefFnName) }),
+        isCallerAllocated: descriptor.isCallerAllocated ?? false,
+        isInline: descriptor.isInline ?? false,
+        isValueSafe: descriptor.isValueSafe ?? false,
+    });
+};
+
+const bufferPlan = ({ name, ownership = "borrowed" }: Extract<Descriptor, { kind: "buffer" }>): PlanDefinition =>
+    identityPlan(
+        name === undefined ? { kind: "buffer", ownership } : { kind: "buffer", ownership, name: opaqueTypeName(name) },
+    );
+
 const buildPlan = (descriptor: Descriptor): PlanDefinition => {
     switch (descriptor.kind) {
         case "indirect":
             return indirectPlan(descriptor);
         case "pointerValue":
             return pointerValuePlan(descriptor);
-        case "boolean": {
+        case "boolean":
             return booleanPlan;
-        }
-        case "unichar": {
-            return {
-                abi: unsignedT,
-                encode: encodeUnichar,
-                decode: (value) => String.fromCodePoint(codepoint(value as number)),
-            };
-        }
+        case "unichar":
+            return unicharPlan;
         case "enum":
-        case "flags": {
+        case "flags":
             return enumPlan(descriptor);
-        }
         case "array":
+            return arrayPlan(descriptor);
         case "hashtable":
+            return hashTablePlan(descriptor);
         case "ref":
-        case "callback": {
-            return nestedPlan(descriptor);
-        }
-        case "string": {
+            return referencePlan(descriptor);
+        case "callback":
+            return callbackPlan(descriptor);
+        case "string":
             return stringPlan(descriptor);
-        }
-        case "bigint64":
-        case "biguint64":
-        case "int8":
-        case "uint8":
-        case "int16":
-        case "uint16":
-        case "int32":
-        case "uint32":
-        case "int64":
-        case "uint64":
-        case "float32":
-        case "float64":
-            return numericPlan(descriptor);
-        case "bytes": {
-            return { abi: descriptor, encode: identity, decode: identity };
-        }
-        case "object": {
-            const { typeName, ...layout } = descriptor;
-
-            return {
-                abi: {
-                    ...layout,
-                    isCallScoped: descriptor.isCallScoped ?? false,
-                    ...(typeName === undefined ? {} : { typeResolver: typeResolver(typeName) }),
-                },
-                encode: identity,
-                decode: identity,
-            };
-        }
-        case "boxed": {
-            const { abiFields, sharedLibrary, getTypeFnName, freeFnName, ...layout } = descriptor;
-
-            return {
-                abi: {
-                    ...layout,
-                    typeResolver: typeResolver(descriptor.typeName, sharedLibrary, getTypeFnName),
-                    hasTypeGetter: sharedLibrary !== undefined && getTypeFnName !== undefined,
-                    ...(freeFnName === undefined
-                        ? {}
-                        : { freeResolver: functionResolver(sharedLibrary ?? "(no library)", freeFnName) }),
-                    isCallerAllocated: descriptor.isCallerAllocated ?? false,
-                    isInline: descriptor.isInline ?? false,
-                    isValueSafe: descriptor.isValueSafe ?? false,
-                    ...(abiFields === undefined ? {} : { abiFields: abiFields.map(toAbi) }),
-                },
-                encode: identity,
-                decode: identity,
-            };
-        }
-        case "struct": {
-            const { abiFields, sharedLibrary, copyFnName, freeFnName, copyStrategy, ...layout } = descriptor;
-
-            if (copyStrategy !== undefined && copyStrategy !== "cairo-path") {
-                throw new TypeError(`Unsupported foreign record copy strategy '${copyStrategy}'`);
-            }
-
-            return {
-                abi: {
-                    ...layout,
-                    ...(sharedLibrary === undefined || freeFnName === undefined
-                        ? {}
-                        : {
-                              freeResolver: functionResolver(sharedLibrary, freeFnName),
-                              ...(copyFnName === undefined
-                                  ? {}
-                                  : { copyResolver: functionResolver(sharedLibrary, copyFnName) }),
-                          }),
-                    ...(copyStrategy === undefined
-                        ? {}
-                        : { copyConverter: cairoPathConverter(sharedLibrary ?? "(no library)") }),
-                    isCallerAllocated: descriptor.isCallerAllocated ?? false,
-                    isInline: descriptor.isInline ?? false,
-                    isValueSafe: descriptor.isValueSafe ?? false,
-                    ...(abiFields === undefined ? {} : { abiFields: abiFields.map(toAbi) }),
-                },
-                encode: identity,
-                decode: identity,
-            };
-        }
-        case "fundamental": {
-            const { sharedLibrary, refFnName, unrefFnName, typeName, ...layout } = descriptor;
-
-            return {
-                abi: {
-                    ...layout,
-                    ...(typeName === undefined ? {} : { typeResolver: typeResolver(typeName) }),
-                    unrefLabel: unrefFnName,
-                    ...(refFnName === "" ? {} : { refResolver: functionResolver(sharedLibrary, refFnName) }),
-                    ...(unrefFnName === "" ? {} : { unrefResolver: functionResolver(sharedLibrary, unrefFnName) }),
-                    isCallerAllocated: descriptor.isCallerAllocated ?? false,
-                    isInline: descriptor.isInline ?? false,
-                    isValueSafe: descriptor.isValueSafe ?? false,
-                },
-                encode: identity,
-                decode: identity,
-            };
-        }
-        case "buffer": {
-            const ownership = descriptor.ownership ?? "borrowed";
-
-            return {
-                abi:
-                    descriptor.name === undefined
-                        ? { kind: "buffer", ownership }
-                        : { kind: "buffer", ownership, name: opaqueTypeName(descriptor.name) },
-                encode: identity,
-                decode: identity,
-            };
-        }
+        case "object":
+            return objectPlan(descriptor);
+        case "boxed":
+            return boxedPlan(descriptor);
+        case "struct":
+            return structPlan(descriptor);
+        case "fundamental":
+            return fundamentalPlan(descriptor);
+        case "buffer":
+            return bufferPlan(descriptor);
+        case "bytes":
         case "matchInfo":
-        case "void": {
-            return { abi: descriptor, encode: identity, decode: identity };
-        }
+        case "void":
+            return identityPlan(descriptor);
+        default:
+            return numericPlan(descriptor);
     }
 };
 
@@ -869,4 +836,4 @@ export {
     signalDefaultReturn,
     toAbi,
 };
-export type { DescriptorPlans };
+export type { DescriptorPlans, ScalarPlan };

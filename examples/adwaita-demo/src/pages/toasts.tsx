@@ -12,8 +12,8 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 import { useRef, useState } from "react";
 import { useDemo } from "../context.js";
 
-const ToastsPage = () => {
-    const { toastOverlay, showToast, dismissToasts } = useDemo();
+const useUndoToast = () => {
+    const { toastOverlay, showToast } = useDemo();
     const undo = useRef<{ toast: Adw.Toast; items: number } | null>(null);
     const [canDismiss, setCanDismiss] = useState(false);
 
@@ -50,6 +50,19 @@ const ToastsPage = () => {
         setCanDismiss(true);
     };
 
+    const dismissUndo = () => undo.current?.toast.dismiss();
+
+    return { canDismiss, showUndo, dismissUndo };
+};
+
+const ShowButton = ({ onClicked }: { onClicked: () => void }) => (
+    <GtkButton valign={Gtk.Align.CENTER} label="Show" onClicked={onClicked} />
+);
+
+const ToastsPage = () => {
+    const { showToast, dismissToasts } = useDemo();
+    const { canDismiss, showUndo, dismissUndo } = useUndoToast();
+
     return (
         <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
             <AdwStatusPage iconName="widget-toast-symbolic" title="Toasts" description="Transient in-app notifications">
@@ -57,13 +70,7 @@ const ToastsPage = () => {
                     <AdwPreferencesGroup>
                         <AdwActionRow
                             title="Simple Toast"
-                            suffix={
-                                <GtkButton
-                                    valign={Gtk.Align.CENTER}
-                                    label="Show"
-                                    onClicked={() => showToast({ title: "Simple Toast" })}
-                                />
-                            }
+                            suffix={<ShowButton onClicked={() => showToast({ title: "Simple Toast" })} />}
                         />
                         <AdwActionRow
                             title="Toast With an Action"
@@ -75,18 +82,16 @@ const ToastsPage = () => {
                                         accessibleLabel="Dismiss action toast"
                                         cssClasses={["flat"]}
                                         sensitive={canDismiss}
-                                        onClicked={() => undo.current?.toast.dismiss()}
+                                        onClicked={dismissUndo}
                                     />
-                                    <GtkButton valign={Gtk.Align.CENTER} label="Show" onClicked={showUndo} />
+                                    <ShowButton onClicked={showUndo} />
                                 </>
                             }
                         />
                         <AdwActionRow
                             title="Toast With a Long Title"
                             suffix={
-                                <GtkButton
-                                    valign={Gtk.Align.CENTER}
-                                    label="Show"
+                                <ShowButton
                                     onClicked={() =>
                                         showToast({
                                             title: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magnam aliquam quaerat voluptatem.",

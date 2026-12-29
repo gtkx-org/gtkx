@@ -94,47 +94,65 @@ const bigInteger = (value: unknown, signed: boolean): bigint => {
     return encoded;
 };
 
-const numericPlan = (descriptor: NumericDescriptor): NumericPlan => {
+const floatPlan = (descriptor: Extract<Descriptor, { kind: "float32" | "float64" }>): NumericPlan => {
     const { kind } = descriptor;
 
-    if (kind === "int64" || kind === "uint64") {
-        const range = isSizeOrAllDescriptor(descriptor) ? "sizeOrAll" : kind;
+    return {
+        abi: descriptor,
+        encode(value: unknown) {
+            if (typeof value !== "number") {
+                throw new TypeError(`Expected a Number for ${kind}`);
+            }
 
-        const abi: NativeDescriptor = {
-            kind: kind === "int64" ? "bigint64" : "biguint64",
-            isDirectWord: true,
-        };
+            if (kind === "float32" && Number.isFinite(value) && Math.abs(value) > float32Maximum) {
+                throw new RangeError(`Value ${value} is out of range for ${kind}`);
+            }
 
-        return { abi, encode: (value: unknown) => BigInt(integer(value, range)), decode: exactNumber };
-    }
+            return value;
+        },
+        decode: identity,
+    };
+};
 
-    if (kind === "bigint64" || kind === "biguint64") {
-        const abi: NativeDescriptor = isGtypeDescriptor(descriptor)
+const wholeNumberPlan = (descriptor: Extract<Descriptor, { kind: "int64" | "uint64" }>): NumericPlan => {
+    const range = isSizeOrAllDescriptor(descriptor) ? "sizeOrAll" : descriptor.kind;
+
+    return {
+        abi: { kind: descriptor.kind === "int64" ? "bigint64" : "biguint64", isDirectWord: true },
+        encode: (value: unknown) => BigInt(integer(value, range)),
+        decode: exactNumber,
+    };
+};
+
+const bigIntegerPlan = (descriptor: Extract<Descriptor, { kind: "bigint64" | "biguint64" }>): NumericPlan => {
+    const { kind } = descriptor;
+
+    return {
+        abi: isGtypeDescriptor(descriptor)
             ? { kind: "biguint64", isDirectWord: false, isType: true }
-            : { kind, isDirectWord: false };
+            : { kind, isDirectWord: false },
+        encode: (value: unknown) => bigInteger(value, kind === "bigint64"),
+        decode: identity,
+    };
+};
 
-        return { abi, encode: (value: unknown) => bigInteger(value, kind === "bigint64"), decode: identity };
+const numericPlan = (descriptor: NumericDescriptor): NumericPlan => {
+    switch (descriptor.kind) {
+        case "int64":
+        case "uint64":
+            return wholeNumberPlan(descriptor);
+        case "bigint64":
+        case "biguint64":
+            return bigIntegerPlan(descriptor);
+        case "float32":
+        case "float64":
+            return floatPlan(descriptor);
+        default: {
+            const { kind } = descriptor;
+
+            return { abi: descriptor, encode: (value: unknown) => integer(value, kind), decode: identity };
+        }
     }
-
-    if (kind === "float32" || kind === "float64") {
-        return {
-            abi: descriptor,
-            encode(value: unknown) {
-                if (typeof value !== "number") {
-                    throw new TypeError(`Expected a Number for ${kind}`);
-                }
-
-                if (kind === "float32" && Number.isFinite(value) && Math.abs(value) > float32Maximum) {
-                    throw new RangeError(`Value ${value} is out of range for ${kind}`);
-                }
-
-                return value;
-            },
-            decode: identity,
-        };
-    }
-
-    return { abi: descriptor, encode: (value: unknown) => integer(value, kind), decode: identity };
 };
 
 export { identity, numericPlan };

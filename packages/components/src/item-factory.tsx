@@ -618,11 +618,11 @@ function followModel<H extends CellHost>(store: CellStore<H>, view: ItemView): v
     });
 }
 
-function followItems<H extends CellHost>(
+function shiftRecords<H extends CellHost>(
     store: CellStore<H>,
     view: ItemView,
-    { model, position, removed, added }: ModelChange,
-): void {
+    { position, removed, added }: ModelChange,
+): Set<CellRecord<H>> {
     const lost: Set<CellRecord<H>> = new Set();
 
     for (const record of store.aside.values()) {
@@ -637,15 +637,18 @@ function followItems<H extends CellHost>(
         }
     }
 
-    const [sample] = lost;
+    return lost;
+}
 
-    if (sample === undefined) {
-        return;
-    }
-
+function rebindRecords<H extends CellHost>(
+    store: CellStore<H>,
+    lost: Set<CellRecord<H>>,
+    host: H,
+    { model, position, added }: ModelChange,
+): void {
     for (let index = position; lost.size > 0 && index <= position + added; index++) {
         const item = model.getItem(index);
-        const bound = item === null ? null : toBoundItem(item, sample.host);
+        const bound = item === null ? null : toBoundItem(item, host);
         const record = bound === null ? undefined : store.aside.get(keyFor(bound));
 
         if (record !== undefined && lost.delete(record)) {
@@ -654,6 +657,17 @@ function followItems<H extends CellHost>(
             touch(store, record);
         }
     }
+}
+
+function followItems<H extends CellHost>(store: CellStore<H>, view: ItemView, change: ModelChange): void {
+    const lost = shiftRecords(store, view, change);
+    const [sample] = lost;
+
+    if (sample === undefined) {
+        return;
+    }
+
+    rebindRecords(store, lost, sample.host, change);
 
     for (const { bound } of lost) {
         if (bound !== null) {
@@ -1035,6 +1049,7 @@ export {
     watchRoot,
     type BoundItem,
     type CellRecord,
+    type CellRender,
     type CellStore,
     type CellStoreOptions,
 };

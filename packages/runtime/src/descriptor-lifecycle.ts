@@ -23,13 +23,11 @@ const lookupType = (name: string): bigint => {
         throw new TypeError("Native type names must not contain NUL bytes");
     }
 
-    typeFromName ??= bind(
-        LIB,
-        "g_type_from_name",
-        [compileDescriptor({ kind: "bytes", ownership: "borrowed" })],
-        compileDescriptor({ kind: "biguint64", isDirectWord: false }),
-        { argOrder: [0] },
-    );
+    typeFromName ??= bind(LIB, "g_type_from_name", {
+        argDescriptors: [compileDescriptor({ kind: "bytes", ownership: "borrowed" })],
+        returnDescriptor: compileDescriptor({ kind: "biguint64", isDirectWord: false }),
+        layout: { argOrder: [0] },
+    });
 
     return call(typeFromName, [encoder.encode(name)]) as bigint;
 };
@@ -38,8 +36,10 @@ const invokeTypeGetter = (sharedLibrary: string, symbol: string): bigint => {
     const key = JSON.stringify([sharedLibrary, symbol]);
 
     const getter = getters.getOrInsertComputed(key, () =>
-        bind(sharedLibrary, symbol, [], compileDescriptor({ kind: "biguint64", isDirectWord: false }), {
-            argOrder: [],
+        bind(sharedLibrary, symbol, {
+            argDescriptors: [],
+            returnDescriptor: compileDescriptor({ kind: "biguint64", isDirectWord: false }),
+            layout: { argOrder: [] },
         }),
     );
 

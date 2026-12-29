@@ -100,6 +100,8 @@ type SourceMask = SourceSpan;
 type SourceComment = SourceSpan & { value: string };
 type TranslationKeyword = { key: string; start: number };
 type SourcePoint = { column: number; line: number };
+type SourceErrors = { collected: SourceExtractionError[]; path: string; root: string };
+type TranslationScan = { emptyContainers: SourceSpan[]; expressions: TranslationExpression[] };
 type TranslationCallKind = "alias" | "canonical";
 
 type ImportedBinding = {
@@ -225,16 +227,14 @@ const errorSourcePoint = (error: unknown): SourcePoint | null => {
 };
 
 const collectAtSourceNode = (
-    errors: SourceExtractionError[],
-    root: string,
-    path: string,
+    { root, path, collected }: SourceErrors,
     node: LocatableNode,
     operation: () => void,
 ): void => {
     try {
         operation();
     } catch (error) {
-        errors.push(sourceExtractionError(root, path, locatablePoint(node), error));
+        collected.push(sourceExtractionError(root, path, locatablePoint(node), error));
     }
 };
 
@@ -1327,13 +1327,12 @@ const commentRunStart = (source: string, tokens: SourceSpan[], keyword: Translat
         (token) => token.end <= keyword.start && LINE_TERMINATOR.test(source.slice(token.end, keyword.start)),
     )?.end ?? 0;
 
-const registerTranslatorComments = (
+const translatorComments = (
     file: types.File,
     source: string,
-    expressions: TranslationExpression[],
-    emptyContainers: SourceSpan[],
-    references: TranslationReferences,
-): void => {
+    { emptyContainers, expressions }: TranslationScan,
+): Map<string, string[]> => {
+    const translatorRuns: Map<string, string[]> = new Map();
     const comments = sourceComments(file);
     const tokens = codeTokens(file, source, comments, emptyContainers);
 
@@ -1350,12 +1349,14 @@ const registerTranslatorComments = (
         consumed = keyword.start;
 
         if (run.some((comment) => comment.value.includes(TRANSLATOR_COMMENT_TAG))) {
-            references.comments.set(
+            translatorRuns.set(
                 keyword.key,
                 run.map((comment) => source.slice(comment.start, comment.end)),
             );
         }
     }
+
+    return translatorRuns;
 };
 
 const emptyReferences = (): TranslationReferences => ({
@@ -1367,6 +1368,72 @@ const emptyReferences = (): TranslationReferences => ({
     readsDeclarations: false,
     writtenPluralLocations: new Set(),
 });
+
+const scanTranslations = (
+    parsed: types.File,
+    errors: SourceErrors,
+    references: TranslationReferences,
+): TranslationScan => {
+    const scan: TranslationScan = { emptyContainers: [], expressions: [] };
+
+    traverse(parsed, {
+        CallExpression(callPath) {
+            collectAtSourceNode(errors, callPath.node, () => {
+                if (registerTranslationCall(callPath, references)) {
+                    scan.expressions.push(callPath.node);
+                }
+            });
+
+            references.readsDeclarations ||= hasDeclaredHookNamespace(callPath);
+        },
+        JSXExpressionContainer(containerPath) {
+            const span = sourceSpan(containerPath.node);
+
+            if (span !== null && types.isJSXEmptyExpression(containerPath.node.expression)) {
+                scan.emptyContainers.push(span);
+            }
+        },
+        JSXOpeningElement(elementPath) {
+            collectAtSourceNode(errors, elementPath.node, () => {
+                if (registerTranslationElement(elementPath, references)) {
+                    scan.expressions.push(elementPath.node);
+                }
+            });
+        },
+        OptionalCallExpression(callPath) {
+            collectAtSourceNode(errors, callPath.node, () => {
+                assertSupportedOptionalCall(callPath);
+            });
+        },
+        TaggedTemplateExpression(tagPath) {
+            collectAtSourceNode(errors, tagPath.node, () => {
+                assertUnsupportedTranslationTag(tagPath);
+            });
+        },
+    });
+
+    return scan;
+};
+
+const registerDeclarationUses = (
+    expressions: TranslationExpression[],
+    errors: SourceErrors,
+    references: TranslationReferences,
+): void => {
+    for (const expression of expressions) {
+        const location = types.isCallExpression(expression) ? (expression.arguments[0] ?? expression) : expression;
+
+        collectAtSourceNode(errors, location, () => {
+            if (types.isCallExpression(expression)) {
+                assertSupportedTranslationCall(expression);
+            } else {
+                assertSupportedTransElement(expression);
+            }
+
+            registerDeclarationUse(expression, locatablePoint(location), references);
+        });
+    }
+};
 
 const translationReferences = (root: string, path: string, source: string): TranslationReferences => {
     const references = emptyReferences();
@@ -1382,62 +1449,11 @@ const translationReferences = (root: string, path: string, source: string): Tran
         throw new Error(`Translation extraction could not parse ${path}`);
     }
 
-    const expressions: TranslationExpression[] = [];
-    const emptyContainers: SourceSpan[] = [];
-    const errors: SourceExtractionError[] = [];
-
-    traverse(parsed, {
-        CallExpression(callPath) {
-            collectAtSourceNode(errors, root, path, callPath.node, () => {
-                if (registerTranslationCall(callPath, references)) {
-                    expressions.push(callPath.node);
-                }
-            });
-
-            references.readsDeclarations ||= hasDeclaredHookNamespace(callPath);
-        },
-        JSXExpressionContainer(containerPath) {
-            const span = sourceSpan(containerPath.node);
-
-            if (span !== null && types.isJSXEmptyExpression(containerPath.node.expression)) {
-                emptyContainers.push(span);
-            }
-        },
-        JSXOpeningElement(elementPath) {
-            collectAtSourceNode(errors, root, path, elementPath.node, () => {
-                if (registerTranslationElement(elementPath, references)) {
-                    expressions.push(elementPath.node);
-                }
-            });
-        },
-        OptionalCallExpression(callPath) {
-            collectAtSourceNode(errors, root, path, callPath.node, () => {
-                assertSupportedOptionalCall(callPath);
-            });
-        },
-        TaggedTemplateExpression(tagPath) {
-            collectAtSourceNode(errors, root, path, tagPath.node, () => {
-                assertUnsupportedTranslationTag(tagPath);
-            });
-        },
-    });
-
-    for (const expression of expressions) {
-        const location = types.isCallExpression(expression) ? (expression.arguments[0] ?? expression) : expression;
-
-        collectAtSourceNode(errors, root, path, location, () => {
-            if (types.isCallExpression(expression)) {
-                assertSupportedTranslationCall(expression);
-            } else {
-                assertSupportedTransElement(expression);
-            }
-
-            registerDeclarationUse(expression, locatablePoint(location), references);
-        });
-    }
-
-    throwCollectedErrors(errors);
-    registerTranslatorComments(parsed, source, expressions, emptyContainers, references);
+    const errors: SourceErrors = { collected: [], path, root };
+    const scan = scanTranslations(parsed, errors, references);
+    registerDeclarationUses(scan.expressions, errors, references);
+    throwCollectedErrors(errors.collected);
+    references.comments = translatorComments(parsed, source, scan);
 
     return references;
 };

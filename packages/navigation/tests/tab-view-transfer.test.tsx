@@ -1019,15 +1019,16 @@ describe("TabViewScreenOwner", () => {
     ])("still shows a tab that %s", async (_, isMovedIn) => {
         const [owned, other] = createViews();
         const [source, target] = isMovedIn ? [other, owned] : [owned, other];
+        const [ownedTitles, otherTitles] = isMovedIn ? [["C"], ["A", "B"]] : [["A", "B"], ["C"]];
 
         const windows = (hasOwned: boolean, hasOther: boolean) => (
             <>
                 {hasOwned ? (
                     <TabViewScreenOwner key="owned">
-                        <DocumentWindow view={owned} titles={isMovedIn ? ["C"] : ["A", "B"]} />
+                        <DocumentWindow view={owned} titles={ownedTitles} />
                     </TabViewScreenOwner>
                 ) : null}
-                {hasOther ? <DocumentWindow key="other" view={other} titles={isMovedIn ? ["A", "B"] : ["C"]} /> : null}
+                {hasOther ? <DocumentWindow key="other" view={other} titles={otherTitles} /> : null}
             </>
         );
 

@@ -14,6 +14,7 @@ import type {
 import {
     type BoundItem,
     type CellRecord,
+    type CellRender,
     type CellStore,
     createCellFactory,
     getPosition,
@@ -182,6 +183,36 @@ function useRowResolver<H extends RowHost>(
     );
 }
 
+function useExpanderRenderer(
+    { store, state, onToggle }: CellContext<Gtk.ListItem>,
+    descriptions: ExpanderDescriptions | null | undefined,
+): CellRender<Gtk.ListItem> {
+    return useCallback(
+        (record, bound) => {
+            const object = getItemObject(bound);
+
+            if (object === null || bound.row === null) {
+                return null;
+            }
+
+            trackExpanded(store, record, onToggle);
+            const item = object.value;
+            const args = renderArgs({ store, state, onToggle }, record, object, bound.row);
+
+            return (
+                <GtkTreeExpander
+                    listRow={bound.row}
+                    hideExpander={item.shouldHideExpander ?? false}
+                    indentForDepth={item.shouldIndentForDepth ?? true}
+                    indentForIcon={item.shouldIndentForIcon ?? true}
+                    accessibleDescription={expanderDescription(args, descriptions)}
+                />
+            );
+        },
+        [store, state, onToggle, descriptions],
+    );
+}
+
 function useCollectionCells(options: CollectionCellsOptions): Cells {
     const { state, render, hasExpander, expanderDescriptions, shouldRecycle = false, isFiltered = false } = options;
     const { store, factory } = useSizedCells((setup) => createCellFactory(isListItem, setup), options);
@@ -202,30 +233,7 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
         [store, state, onToggle, render],
     );
 
-    const renderExpander = useCallback(
-        (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
-            const object = getItemObject(bound);
-
-            if (object === null || bound.row === null) {
-                return null;
-            }
-
-            trackExpanded(store, record, onToggle);
-            const item = object.value;
-            const args = renderArgs({ store, state, onToggle }, record, object, bound.row);
-
-            return (
-                <GtkTreeExpander
-                    listRow={bound.row}
-                    hideExpander={item.shouldHideExpander ?? false}
-                    indentForDepth={item.shouldIndentForDepth ?? true}
-                    indentForIcon={item.shouldIndentForIcon ?? true}
-                    accessibleDescription={expanderDescription(args, expanderDescriptions)}
-                />
-            );
-        },
-        [store, state, onToggle, expanderDescriptions],
-    );
+    const renderExpander = useExpanderRenderer({ store, state, onToggle }, expanderDescriptions);
 
     useLayoutEffect(
         () =>

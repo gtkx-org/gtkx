@@ -1,5 +1,5 @@
 import type { Library } from "./library.js";
-import type { GirCallable } from "./parameter.js";
+import type { GirCallable, GirParameter } from "./parameter.js";
 import type { GirType } from "./type.js";
 import { isScalarRef } from "../analysis/type-shape.js";
 import { getCallables, type GirNamespace } from "./namespace.js";
@@ -30,21 +30,25 @@ const getParameterizedCallables = (library: Library, namespace: GirNamespace): G
     ];
 };
 
+const normalizeCallerAllocation = (library: Library, parameter: GirParameter): void => {
+    const type =
+        parameter.callerAllocates && parameter.type !== undefined ? library.typeFor(parameter.type) : undefined;
+
+    if (isCallerCreatedRecord(type)) {
+        parameter.direction = "in";
+        parameter.callerAllocates = false;
+        parameter.transferOwnership = "none";
+        parameter.nullable ||= parameter.optional;
+    }
+
+    if (isCalleeAllocatedContainer(type, parameter.cType) || isPointerRecord(type)) {
+        parameter.callerAllocates = false;
+    }
+};
+
 const normalizeCallerAllocations = (library: Library, namespace: GirNamespace): void => {
     for (const parameter of getCallables(namespace).flatMap((callable) => callable.parameters)) {
-        const type =
-            parameter.callerAllocates && parameter.type !== undefined ? library.typeFor(parameter.type) : undefined;
-
-        if (isCallerCreatedRecord(type)) {
-            parameter.direction = "in";
-            parameter.callerAllocates = false;
-            parameter.transferOwnership = "none";
-            parameter.nullable ||= parameter.optional;
-        }
-
-        if (isCalleeAllocatedContainer(type, parameter.cType) || isPointerRecord(type)) {
-            parameter.callerAllocates = false;
-        }
+        normalizeCallerAllocation(library, parameter);
     }
 
     for (const parameter of getParameterizedCallables(library, namespace).flatMap((callable) => callable.parameters)) {

@@ -83,6 +83,19 @@ const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOption
     });
 };
 
+const declareEmbeddedRecords = (context: ModuleContext, className: string, embedded: string[]): void => {
+    if (embedded.length === 0) {
+        return;
+    }
+
+    context.addRuntimeInternalImport("embeddedRecords");
+
+    context.declare({
+        name: className,
+        code: `export interface ${className} {\n    readonly [embeddedRecords]?: ${embedded.join(" | ")};\n}`,
+    });
+};
+
 const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     if (!isEmittableEntity(record) || !isAdmittedRecord(context.library, record)) {
         return;
@@ -127,14 +140,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
         });
     }
 
-    if (embedded.length > 0) {
-        context.addRuntimeInternalImport("embeddedRecords");
-
-        context.declare({
-            name: className,
-            code: `export interface ${className} {\n    readonly [embeddedRecords]?: ${embedded.join(" | ")};\n}`,
-        });
-    }
+    declareEmbeddedRecords(context, className, embedded);
 
     if (isConstructible) {
         context.declare({

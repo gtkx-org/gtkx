@@ -51,28 +51,7 @@ type TabViewTypeBag<
 const createTabViewScreen: StaticScreenFactory<TabViewTypeBag> = createScreenFactory<TabViewTypeBag>();
 
 /** Renders each open route of a {@link createTabViewNavigator} as a page of an `Adw.TabView`. */
-function TabViewNavigator({
-    view: providedView,
-    tabBarVisible,
-    tabBarAutohide,
-    tabBarExpand,
-    tabBarInverted,
-    topBarStyle,
-    extendContentToTopEdge,
-    revealTopBars,
-    overview,
-    menuModel,
-    renderMenu,
-    extraDropTarget,
-    extraDragPreload,
-    onExtraDragValue,
-    onExtraDragDrop,
-    onCreateWindow,
-    onSetupMenu,
-    shortcuts,
-    defaultIcon,
-    ...options
-}: TabViewNavigatorProps): ReactNode {
+function TabViewNavigator({ view: providedView, ...props }: TabViewNavigatorProps): ReactNode {
     const [view] = useState(() => providedView ?? new Adw.TabView());
     const owner = useScreenOwner();
     const [store] = useState(() => createPageStore(owner));
@@ -91,34 +70,17 @@ function TabViewNavigator({
         TabViewActionHelpers<ParamListBase>,
         TabViewNavigationOptions,
         TabViewEmittedEventMap
-    >(router, options);
+    >(router, props);
 
     return render(
         <TabViewHost
+            {...props}
             view={view}
             store={store}
             state={state}
             navigation={navigation}
             descriptors={descriptors}
-            tabBarVisible={tabBarVisible}
-            tabBarAutohide={tabBarAutohide}
-            tabBarExpand={tabBarExpand}
-            tabBarInverted={tabBarInverted}
-            topBarStyle={topBarStyle}
-            extendContentToTopEdge={extendContentToTopEdge}
-            revealTopBars={revealTopBars}
-            overview={overview}
-            menuModel={menuModel}
-            renderMenu={renderMenu}
-            extraDropTarget={extraDropTarget}
-            extraDragPreload={extraDragPreload}
-            onExtraDragValue={onExtraDragValue}
-            onExtraDragDrop={onExtraDragDrop}
-            onCreateWindow={onCreateWindow}
-            onSetupMenu={onSetupMenu}
-            shortcuts={shortcuts}
-            defaultIcon={defaultIcon}
-            replaceLastTab={options.replaceLastTab === true}
+            replaceLastTab={props.replaceLastTab === true}
         />,
     );
 }

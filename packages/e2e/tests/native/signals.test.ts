@@ -34,8 +34,7 @@ const connectedHandler = (
     findNativeSignalHandler(
         getHandle(object),
         GObject.SignalMatchType.ID,
-        GObject.signalLookup(signal, owner),
-        0,
+        { id: GObject.signalLookup(signal, owner), detail: 0 },
         null,
     );
 
@@ -245,8 +244,7 @@ test.each(["on", "once"] as const)("%s releases its callback after native discon
     const handlerId = findNativeSignalHandler(
         getHandle(obj),
         GObject.SignalMatchType.ID,
-        GObject.signalLookup("test", Regress.TestObj),
-        0,
+        { id: GObject.signalLookup("test", Regress.TestObj), detail: 0 },
         null,
     );
 

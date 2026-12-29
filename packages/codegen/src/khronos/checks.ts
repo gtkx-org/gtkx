@@ -103,8 +103,9 @@ const imageExpression = (view: string, args: string[], transfer: GlPixelTransfer
 
     if (transfer === "unpack") {
         const [width, height = "1", depth = "1"] = dimensions;
+        const size = `{ width: ${width}, height: ${height}, depth: ${depth} }`;
 
-        return `unpackedImageBytes(${view}, ${String(dimensions.length)}, format, type, ${width}, ${height}, ${depth})`;
+        return `unpackedImageBytes(${view}, ${String(dimensions.length)}, format, type, ${size})`;
     }
 
     return transfer === "pack" && dimensions.length === 2

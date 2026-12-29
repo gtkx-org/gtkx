@@ -1,4 +1,5 @@
 import type { AnyClass } from "@gtkx/utils";
+import type { Descriptor } from "./descriptor-types.js";
 import { type Arg } from "./arg.js";
 import { bind } from "./bind.js";
 import {
@@ -47,6 +48,17 @@ type RegexBindings<MatchInfo extends object> = {
 const encoder = new TextEncoder();
 const memcpy = bind("libc.so.6", "memcpy", [bufferT, bufferT, uint64T], bufferT);
 
+const SUBJECT_ARGS: readonly Arg[] = [
+    {
+        type: boxedT("GRegex", { ownership: "borrowed", sharedLibrary: LIB, getTypeFnName: "g_regex_get_type" }),
+        isRequired: true,
+    },
+    { type: bufferT },
+    { type: int64T },
+    { type: int32T },
+    { type: uint32T },
+];
+
 const isTextParts = (subject: MatchParams["subject"]): subject is readonly string[] =>
     Array.isArray(subject) && subject.every((part) => typeof part === "string");
 
@@ -84,21 +96,25 @@ const matchWithSubject =
         return boundFn(regex, input.data, input.length, startPosition, matchOptions) as [boolean, MatchInfo];
     };
 
+const evaluatorDescriptor = (matchInfoClass: () => AnyClass): Descriptor =>
+    callbackT(
+        [
+            matchInfoT("borrowed", 1, matchInfoClass),
+            boxedT("GString", {
+                ownership: "borrowed",
+                sharedLibrary: LIB,
+                getTypeFnName: "g_gstring_get_type",
+                size: 24,
+            }),
+            bufferT,
+        ],
+        booleanT,
+        { hasUserData: true, userDataIndex: 2, scope: "call" },
+    );
+
 function createRegexBindings<MatchInfo extends object>(cls: AnyClass<MatchInfo>): RegexBindings<MatchInfo> {
     const fallbackClass = (): AnyClass<MatchInfo> => cls;
-
-    const matchArgs: Arg[] = [
-        {
-            type: boxedT("GRegex", { ownership: "borrowed", sharedLibrary: LIB, getTypeFnName: "g_regex_get_type" }),
-            isRequired: true,
-        },
-        { type: bufferT },
-        { type: int64T },
-        { type: int32T },
-        { type: uint32T },
-        { type: matchInfoT("full", 1, fallbackClass), direction: "out" },
-    ];
-
+    const matchArgs: Arg[] = [...SUBJECT_ARGS, { type: matchInfoT("full", 1, fallbackClass), direction: "out" }];
     const gRegexMatchFull = fn(LIB, "g_regex_match_full", { args: matchArgs, returns: booleanT, canThrow: true });
 
     const gRegexMatchAllFull = fn(LIB, "g_regex_match_all_full", {
@@ -108,26 +124,7 @@ function createRegexBindings<MatchInfo extends object>(cls: AnyClass<MatchInfo>)
     });
 
     const gRegexReplaceEval = fn(LIB, "g_regex_replace_eval", {
-        args: [
-            ...matchArgs.slice(0, 5),
-            {
-                type: callbackT(
-                    [
-                        matchInfoT("borrowed", 1, fallbackClass),
-                        boxedT("GString", {
-                            ownership: "borrowed",
-                            sharedLibrary: LIB,
-                            getTypeFnName: "g_gstring_get_type",
-                            size: 24,
-                        }),
-                        bufferT,
-                    ],
-                    booleanT,
-                    { hasUserData: true, userDataIndex: 2, scope: "call" },
-                ),
-                isRequired: true,
-            },
-        ],
+        args: [...SUBJECT_ARGS, { type: evaluatorDescriptor(fallbackClass), isRequired: true }],
         returns: stringT("full"),
         canThrow: true,
     });

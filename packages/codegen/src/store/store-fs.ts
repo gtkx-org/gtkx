@@ -322,6 +322,24 @@ const pinGiStore = (jsxStoreDir: string): void => {
     }
 };
 
+const listObsoleteJsxStores = (root: string, giLink: StoreOptions): string[] => {
+    if (basename(giLink.storeDir) !== "gi") {
+        return [];
+    }
+
+    return [join(dirname(root), "jsx"), join(dirname(giLink.linkDir), "jsx")].filter(
+        (path) =>
+            path !== giLink.storeDir &&
+            path !== giLink.linkDir &&
+            jsxManifestSchema.safeParse(readJsonFile(join(path, "package.json"))).success,
+    );
+};
+
+const linkPublishedStore = (link: StoreOptions, published: string): void => {
+    replaceStoreLink(link.storeDir, published);
+    replaceStoreLink(link.linkDir, link.storeDir);
+};
+
 const publishStores = (input: {
     gi: PreparedStore | undefined;
     giLink: StoreOptions;
@@ -331,18 +349,7 @@ const publishStores = (input: {
     const { giLink, jsxLink } = input;
     const root = storeRoot(giLink, jsxLink);
     const current = join(root, "current");
-    const legacyJsx = basename(giLink.storeDir) === "gi" ? join(dirname(root), "jsx") : undefined;
-
-    const obsoleteJsx =
-        jsxLink === undefined && legacyJsx !== undefined
-            ? [legacyJsx, join(dirname(giLink.linkDir), "jsx")].filter(
-                  (path) =>
-                      path !== giLink.storeDir &&
-                      path !== giLink.linkDir &&
-                      jsxManifestSchema.safeParse(readJsonFile(join(path, "package.json"))).success,
-              )
-            : [];
-
+    const obsoleteJsx = jsxLink === undefined ? listObsoleteJsxStores(root, giLink) : [];
     const staged = createTempStore(join(root, GENERATION_STAGING_NAME));
 
     try {
@@ -354,15 +361,10 @@ const publishStores = (input: {
         }
 
         const generation = adoptGeneration(root, staged);
+        linkPublishedStore(giLink, join(current, "gi"));
 
-        for (const [name, link] of [
-            ["gi", giLink],
-            ["jsx", jsxLink],
-        ] as const) {
-            if (link !== undefined) {
-                replaceStoreLink(link.storeDir, join(current, name));
-                replaceStoreLink(link.linkDir, link.storeDir);
-            }
+        if (jsxLink !== undefined) {
+            linkPublishedStore(jsxLink, join(current, "jsx"));
         }
 
         symlinkRelative(current, generation);

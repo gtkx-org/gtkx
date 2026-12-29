@@ -515,7 +515,11 @@ describe("gtkx dev restarts", () => {
         );
 
         vi.stubEnv("EXAMPLE_PROFILE", "home");
-        await withSession("dev", project.root, readyPath, () => Promise.resolve(), [], ["--gapplication-service"]);
+
+        await withSession({ name: "dev", applicationArgs: ["--gapplication-service"] }, project.root, readyPath, () =>
+            Promise.resolve(),
+        );
+
         expect(readFileSync(readyPath, "utf8")).toBe("--gapplication-service");
     });
 });

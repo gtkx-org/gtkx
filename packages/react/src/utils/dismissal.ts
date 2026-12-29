@@ -4,6 +4,8 @@ import { createLogger, type Logger } from "@gtkx/utils";
 import type { Props } from "../reconciler/registry.js";
 import { isApplyingWrite } from "../reconciler/signals.js";
 
+type DescribedElement = { object: GObject.Object; props: Props };
+
 const log: Logger = createLogger("react");
 const warned: Set<string> = new Set();
 const appHandlerNames: WeakMap<WeakKey, string> = new WeakMap();
@@ -36,7 +38,7 @@ const describeElement = (object: GObject.Object, props: Props): string => {
         : `<${getTypeName(object)}>`;
 };
 
-const warnMissingChild = (object: GObject.Object, props: Props, prop: string, value: unknown, child: string): void => {
+const warnMissingChild = ({ object, props }: DescribedElement, prop: string, value: unknown, child: string): void => {
     const name = String(value);
 
     warnDismissal(

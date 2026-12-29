@@ -3,6 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
+import type { Splice } from "./internal/keyed-splice.js";
 import type { StickToEndProps, StickToStartProps } from "./types.js";
 import { useContentFollower } from "./internal/content-follower.js";
 import { findList, isPastFirstHeader, isSectionHeader } from "./internal/first-header.js";
@@ -225,16 +226,16 @@ function follow(follower: Follower, view: ItemView): void {
     scrollToEdgeItem(follower, view);
 }
 
-function observeItems(follower: Follower, view: ItemView, position: number, removed: number, added: number): void {
+function observeItems(follower: Follower, view: ItemView, { start, removed, added }: Splice): void {
     const { place } = follower;
     const adjustment = view.getVadjustment();
     follower.hasNewItems = true;
 
-    if (!follower.isFollowing || adjustment === null || (place !== null && position > place.position)) {
+    if (!follower.isFollowing || adjustment === null || (place !== null && start > place.position)) {
         return;
     }
 
-    if (place !== null && position + removed <= place.position) {
+    if (place !== null && start + removed <= place.position) {
         follower.place = { ...place, position: place.position + added - removed };
     } else if (place === null || isAtEdge(follower.edge, adjustment)) {
         follow(follower, view);
@@ -332,9 +333,9 @@ function useFollower(view: ItemView | null, edge: Edge): Follower {
         return () => detach(follower);
     }, [follower, view, edge]);
 
-    useSignal(model, "items-changed", (position, removed, added) => {
+    useSignal(model, "items-changed", (start, removed, added) => {
         if (view !== null) {
-            observeItems(follower, view, position, removed, added);
+            observeItems(follower, view, { start, removed, added });
         }
     });
 

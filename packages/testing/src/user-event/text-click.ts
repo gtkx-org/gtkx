@@ -25,6 +25,29 @@ const selectTextWord = (text: Gtk.Text): void => {
     text.selectRegion(Math.max(start, 0), end === -1 ? length : end);
 };
 
+const didAcceptPress = (text: Gtk.Text): boolean => {
+    if (!text.hasFocus()) {
+        if (!text.getFocusOnClick()) {
+            return false;
+        }
+
+        text.grabFocusWithoutSelecting();
+    }
+
+    return true;
+};
+
+const didPressSelection = (text: Gtk.Text, x: number): boolean => {
+    const position = textPositionAt(text, x);
+    const isInSelection = isInRange(text.getSelectionBounds(), position);
+
+    if (!isInSelection) {
+        text.selectRegion(position, position);
+    }
+
+    return isInSelection;
+};
+
 const textClickGesture = (text: Gtk.Text, gesture: Gtk.GestureClick): NativeGesture => {
     let pressedInSelectionAt: number | null = null;
 
@@ -33,32 +56,18 @@ const textClickGesture = (text: Gtk.Text, gesture: Gtk.GestureClick): NativeGest
         pressed: (nPress, x) => {
             pressedInSelectionAt = null;
 
-            if (!text.hasFocus()) {
-                if (!text.getFocusOnClick()) {
-                    return;
-                }
-
-                text.grabFocusWithoutSelecting();
+            if (!didAcceptPress(text)) {
+                return;
             }
 
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
 
-            if (nPress === 2) {
+            if (nPress === 1) {
+                pressedInSelectionAt = didPressSelection(text, x) ? x : null;
+            } else if (nPress === 2) {
                 selectTextWord(text);
             } else if (nPress === 3) {
                 text.selectRegion(0, -1);
-            }
-
-            if (nPress !== 1) {
-                return;
-            }
-
-            const position = textPositionAt(text, x);
-
-            if (isInRange(text.getSelectionBounds(), position)) {
-                pressedInSelectionAt = x;
-            } else {
-                text.selectRegion(position, position);
             }
         },
         released: () => {

@@ -12,7 +12,7 @@ import type { ProjectStaging } from "../internal/project-staging.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import type { WatchedChange } from "./change-queue.js";
 import type { LoadedCatalogs } from "./loaded-catalogs.js";
-import type { ApplicationState, DevRunnerDeps } from "./runner.js";
+import type { ApplicationState, DevRunnerDeps, LoadAppModule } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
 import { writeWorkerEnv } from "../internal/worker-env.js";
 import { type WorkerSource, workerSourcesPath } from "../internal/worker-files.js";
@@ -21,6 +21,7 @@ import {
     cacheTestingModule,
     mergeTestingModule,
     type TestingInternalModule,
+    type TestingModule,
     type TestingPublicModule,
 } from "../mcp/testing-loader.js";
 import { incompatibleExportName, isRefreshBoundary, performRefresh, staleExportName } from "../refresh-runtime.js";
@@ -322,6 +323,42 @@ const createExitWhenIdle = (): ((code: number) => void) => {
     };
 };
 
+const loadTestingModule = async (loadAppModule: LoadAppModule): Promise<TestingModule> => {
+    const [publicApi, internals] = await Promise.all([
+        loadAppModule("@gtkx/testing") as Promise<TestingPublicModule>,
+        loadAppModule("@gtkx/testing/internal") as Promise<TestingInternalModule>,
+    ]);
+
+    return mergeTestingModule(publicApi, internals);
+};
+
+const mcpClientStarter =
+    ({ headless, mcpSocketPath }: DevRunnerDepsOptions): DevRunnerDeps["startMcpClient"] =>
+    (applicationId, loadAppModule, reportUncaughtError) =>
+        startMcpClient({
+            applicationId,
+            loadTesting: cacheTestingModule(() => loadTestingModule(loadAppModule)),
+            reportUncaughtError,
+            isHeadless: headless === true,
+            ...(mcpSocketPath !== undefined && { socketPath: mcpSocketPath }),
+        });
+
+const installShutdownHandlers = (startupSignals: Disposable, onSignal: (signal: NodeJS.Signals) => void): void => {
+    startupSignals[Symbol.dispose]();
+
+    for (const signal of TERMINATION_SIGNALS) {
+        process.on(signal, onSignal);
+    }
+};
+
+const quitDefaultApplication = (): void => {
+    const application = Gio.Application.getDefault();
+
+    if (application) {
+        application.quit();
+    }
+};
+
 const defaultDevRunnerDeps = (
     configFile: string,
     deployOutDir: string | undefined,
@@ -332,24 +369,7 @@ const defaultDevRunnerDeps = (
         waitForApplicationId(options.applicationId, timeoutMs, shouldKeepWaiting),
     translationDomain: options.translationDomain,
     mcpApplicationId: options.applicationId,
-    startMcpClient: (applicationId, loadAppModule, reportUncaughtError) => {
-        const loadTesting = cacheTestingModule(async () => {
-            const [publicApi, internals] = await Promise.all([
-                loadAppModule("@gtkx/testing") as Promise<TestingPublicModule>,
-                loadAppModule("@gtkx/testing/internal") as Promise<TestingInternalModule>,
-            ]);
-
-            return mergeTestingModule(publicApi, internals);
-        });
-
-        return startMcpClient(
-            applicationId,
-            loadTesting,
-            reportUncaughtError,
-            options.headless === true,
-            options.mcpSocketPath,
-        );
-    },
+    startMcpClient: mcpClientStarter(options),
     stopMcpClient,
     disconnectDevTools,
     reportApplicationError: reportMcpApplicationError,
@@ -366,20 +386,10 @@ const defaultDevRunnerDeps = (
     startedAt: options.startedAt,
     hasStoreChanged: options.hasStoreChanged,
     installShutdownHandlers: (onSignal) => {
-        options.startupSignals[Symbol.dispose]();
-
-        for (const signal of TERMINATION_SIGNALS) {
-            process.on(signal, onSignal);
-        }
+        installShutdownHandlers(options.startupSignals, onSignal);
     },
     hasApplicationSignalHandler: (signal) => getSignalHandlerCount(signal) > 1,
-    quitDefaultApplication: () => {
-        const application = Gio.Application.getDefault();
-
-        if (application) {
-            application.quit();
-        }
-    },
+    quitDefaultApplication,
     performRefresh,
     isRefreshBoundary,
     incompatibleExportName,

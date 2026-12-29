@@ -11,7 +11,14 @@ import type { Props } from "./registry.js";
 import { applyAccessibleProps } from "../utils/accessible-props.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node.js";
-import { applyMutation, applyPlacement, applyWrite, connectHandler, moveSignalTarget } from "./signals.js";
+import {
+    applyMutation,
+    applyPlacement,
+    applyWrite,
+    connectHandler,
+    connectInternalHandler,
+    moveSignalTarget,
+} from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 type InlineText = { text: string; objects: Map<number, InlineObject> };
@@ -734,6 +741,23 @@ const heldLines = (span: Span): Map<string, number | null> => {
     return lines;
 };
 
+const findTailIndex = (tails: readonly SharedLine[], heldFrom: number): number => {
+    let low = 0;
+    let high = tails.length;
+
+    while (low < high) {
+        const middle = (low + high) >>> 1;
+
+        if ((tails[middle]?.heldFrom ?? heldFrom) < heldFrom) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+
+    return low;
+};
+
 const sharedLines = (span: Span): SharedLine[] => {
     const lines = heldLines(span);
     const { text } = span.content;
@@ -745,20 +769,8 @@ const sharedLines = (span: Span): SharedLine[] => {
         const heldFrom = lines.get(text.slice(from, to)) ?? null;
 
         if (heldFrom !== null) {
-            let low = 0;
-            let high = tails.length;
-
-            while (low < high) {
-                const middle = (low + high) >>> 1;
-
-                if ((tails[middle]?.heldFrom ?? heldFrom) < heldFrom) {
-                    low = middle + 1;
-                } else {
-                    high = middle;
-                }
-            }
-
-            tails[low] = { heldFrom, heldTo: heldFrom + to - from, from, to, link: tails[low - 1] ?? null };
+            const index = findTailIndex(tails, heldFrom);
+            tails[index] = { heldFrom, heldTo: heldFrom + to - from, from, to, link: tails[index - 1] ?? null };
         }
 
         from = to;
@@ -856,41 +868,23 @@ const watchHistory = (node: ElementNode): void => {
         return;
     }
 
-    connectHandler(
-        node,
-        "history:end-user-action",
-        "end-user-action",
-        () => {
-            if (rendersText(node.props)) {
-                editedBuffers.add(buffer);
-                keepUserAction(buffer);
-            }
-        },
-        true,
-    );
+    connectHandler(node, "history:end-user-action", "end-user-action", () => {
+        if (rendersText(node.props)) {
+            editedBuffers.add(buffer);
+            keepUserAction(buffer);
+        }
+    });
 
-    connectHandler(
-        node,
-        "history:enable-undo",
-        "notify::enable-undo",
-        () => {
-            endUserAction(buffer);
-        },
-        false,
-    );
+    connectInternalHandler(node, "history:enable-undo", "notify::enable-undo", () => {
+        endUserAction(buffer);
+    });
 
     for (const signal of ["undo", "redo"]) {
-        connectHandler(
-            node,
-            `history:${signal}`,
-            signal,
-            () => {
-                if (node.props[TEXT_PROP] === undefined || !future.v3ControlledRestore) {
-                    undoneBuffers.add(buffer);
-                }
-            },
-            false,
-        );
+        connectInternalHandler(node, `history:${signal}`, signal, () => {
+            if (node.props[TEXT_PROP] === undefined || !future.v3ControlledRestore) {
+                undoneBuffers.add(buffer);
+            }
+        });
     }
 };
 
@@ -1072,6 +1066,12 @@ const addRange = <R extends CharRange>(ranges: R[], range: R): void => {
     }
 };
 
+const pushRange = (ranges: CharRange[], start: number, end: number): void => {
+    if (start < end) {
+        ranges.push({ start, end });
+    }
+};
+
 const rangesOutside = (ranges: readonly CharRange[], others: readonly CharRange[]): CharRange[] => {
     const outside: CharRange[] = [];
     let index = 0;
@@ -1081,10 +1081,7 @@ const rangesOutside = (ranges: readonly CharRange[], others: readonly CharRange[
         let other = others[index];
 
         while (other !== undefined && other.start < end) {
-            if (from < other.start) {
-                outside.push({ start: from, end: other.start });
-            }
-
+            pushRange(outside, from, other.start);
             from = Math.max(from, other.end);
 
             if (other.end > end) {
@@ -1095,9 +1092,7 @@ const rangesOutside = (ranges: readonly CharRange[], others: readonly CharRange[
             other = others[index];
         }
 
-        if (from < end) {
-            outside.push({ start: from, end });
-        }
+        pushRange(outside, from, end);
     }
 
     return outside;

@@ -76,18 +76,23 @@ const applyReturnOverrides = (
             (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
 };
 
+const applyDirectionOverride = (key: string, parameter: GirParameter, context: ParseContext): void => {
+    const direction =
+        PARAMETER_DIRECTION_OVERRIDES.get(key) ??
+        (context.hasExactOutputs ? V3_PARAMETER_DIRECTION_OVERRIDES.get(key) : undefined);
+
+    if (direction !== undefined) {
+        parameter.direction = OVERRIDDEN_DIRECTIONS[direction];
+        parameter.callerAllocates ||= direction.endsWith(" caller-allocates");
+    }
+};
+
 const applyParameterOverrides = (owner: string, parameters: GirParameter[], context: ParseContext): void => {
     for (const [index, parameter] of parameters.entries()) {
         const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.cType = PARAMETER_C_TYPE_OVERRIDES.get(key) ?? parameter.cType;
-
-        const direction =
-            PARAMETER_DIRECTION_OVERRIDES.get(key) ??
-            (context.hasExactOutputs ? V3_PARAMETER_DIRECTION_OVERRIDES.get(key) : undefined);
-
-        parameter.direction = direction === undefined ? parameter.direction : OVERRIDDEN_DIRECTIONS[direction];
-        parameter.callerAllocates ||= direction?.endsWith(" caller-allocates") === true;
+        applyDirectionOverride(key, parameter, context);
         parameter.isNeverNull = NULLABILITY_OVERRIDES.get(key) === false;
 
         parameter.nullable =
@@ -240,6 +245,9 @@ const annotationsFor = (cIdentifier: string | undefined, declared: GirAnnotation
           };
 };
 
+const getCapacityDirection = (cType: string): GirParameter["direction"] =>
+    /\*|g(?:const)?pointer/.test(cType) ? "inout" : "in";
+
 const normalizeCallerArrayLengths = (fn: GirFunction, node: RawNode): void => {
     const parameters = getChildren(getChild(node, "parameters"), "parameter");
 
@@ -252,7 +260,7 @@ const normalizeCallerArrayLengths = (fn: GirFunction, node: RawNode): void => {
         const capacity = length === undefined ? undefined : fn.parameters[length];
 
         if (capacity?.direction === "out" && capacity.cType !== undefined) {
-            capacity.direction = /\*|g(?:const)?pointer/.test(capacity.cType) ? "inout" : "in";
+            capacity.direction = getCapacityDirection(capacity.cType);
         }
     }
 };

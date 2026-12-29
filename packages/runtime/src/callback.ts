@@ -246,8 +246,7 @@ const applyCallback = (
     plan: CallbackPlan,
     fn: Callback,
     thisArg: unknown,
-    inputs: unknown[],
-    outParams: OutParam[],
+    { inputs, outParams }: PartitionedArgs,
 ): unknown => {
     if (!plan.hasRefOutParams) {
         return fn.apply(thisArg, inputs);
@@ -306,8 +305,9 @@ const runCallback = (plan: CallbackPlan, fn: Callback, rawArgs: unknown[]): unkn
         return runCallbackWithoutOutputs(plan, fn, thisArg, rawArgs);
     }
 
-    const { inputs, outParams } = partitionCallbackArgs(plan, rawArgs);
-    const result = applyCallback(plan, fn, thisArg, inputs, outParams);
+    const partitioned = partitionCallbackArgs(plan, rawArgs);
+    const { outParams } = partitioned;
+    const result = applyCallback(plan, fn, thisArg, partitioned);
 
     if (result === undefined && plan.isSignal) {
         return signalDefaultReturn;

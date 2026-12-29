@@ -46,4 +46,4 @@ export {
     resolveFunction,
     resolveFunctionOptional,
 } from "./native-bindings.js";
-export type { BoundCall, BindVfuncOptions } from "./native-bindings.js";
+export type { BoundCall, BindVfuncOptions, CallSignature } from "./native-bindings.js";

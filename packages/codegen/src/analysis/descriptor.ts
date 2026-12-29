@@ -34,6 +34,8 @@ type RuntimeFundamentalOptions = NonNullable<Parameters<RuntimeDescriptors["fund
 type FundamentalOptions = SourceOptions<RuntimeFundamentalOptions, "wrapperClass" | "fallbackClass"> &
     Required<Pick<RuntimeFundamentalOptions, "ownership">>;
 
+type EnumOptions = { name?: string; members?: number[] };
+type FlagsOptions = { name?: string; refusedBits?: number };
 type ListDescriptorName = Extract<DescriptorName, "list" | "slist" | "ptrArray" | "gArray">;
 type RuntimeArrayOptions = NonNullable<Parameters<RuntimeDescriptors["array"]>[3]>;
 
@@ -176,22 +178,31 @@ const tRef = (inner: string, isInout = false): string => call("ref", [inner, isI
 const tHashTable = (key: string, value: string, ownership: Ownership): string =>
     call("hashTable", [key, value, sourceStringLiteral(ownership)]);
 
-const tEnum = (lib: string, typeFnName: string, isSigned: boolean, name?: string, members?: number[]): string =>
+const tEnum = (lib: string, typeFnName: string, isSigned: boolean, { name, members }: EnumOptions = {}): string =>
     call("enum", [
         sourceStringLiteral(lib),
         sourceStringLiteral(typeFnName),
         String(isSigned),
-        name === undefined ? undefined : sourceStringLiteral(name),
-        members === undefined ? undefined : `[${members.join(", ")}]`,
+        optionsObject([
+            optionalLiteralEntry("name", name),
+            members === undefined ? undefined : `members: [${members.join(", ")}]`,
+        ]),
     ]);
 
-const tFlags = (lib: string, typeFnName: string, isSigned: boolean, name?: string, refusedBits = 0): string =>
+const tFlags = (
+    lib: string,
+    typeFnName: string,
+    isSigned: boolean,
+    { name, refusedBits = 0 }: FlagsOptions = {},
+): string =>
     call("flags", [
         sourceStringLiteral(lib),
         sourceStringLiteral(typeFnName),
         String(isSigned),
-        name === undefined ? undefined : sourceStringLiteral(name),
-        refusedBits === 0 ? undefined : `0x${refusedBits.toString(16)}`,
+        optionsObject([
+            optionalLiteralEntry("name", name),
+            refusedBits === 0 ? undefined : `refusedBits: 0x${refusedBits.toString(16)}`,
+        ]),
     ]);
 
 const tByteArray = (ownership: Ownership): string => call("byteArray", [sourceStringLiteral(ownership)]);

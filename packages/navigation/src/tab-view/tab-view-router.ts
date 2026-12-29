@@ -13,6 +13,7 @@ type State = TabViewNavigationState<ParamListBase>;
 type Route = State["routes"][number];
 type DropLeftTabsAction = { type: "DROP_LEFT_TABS" };
 type Action = TabViewActionType | DropLeftTabsAction | CommonNavigationAction;
+type ArrangeAction = Exclude<Action, { type: "OPEN_TAB" | "CLOSE_TAB" | "NAVIGATE" }>;
 type Result = State | PartialState<State> | null;
 type OpenTabAction = Extract<TabViewActionType, { type: "OPEN_TAB" }>;
 type OpenPayload = OpenTabAction["payload"] & Pick<Route, "state">;
@@ -233,13 +234,46 @@ const focusRoute = (state: State, route: Route, params: object | undefined, sele
     return routes === state.routes && index === state.index ? state : { ...state, routes, index };
 };
 
+const insertionIndex = (
+    state: State,
+    { position, pinned = false }: OpenPayload,
+    parent: string | undefined,
+): number => {
+    const pinnedCount = state.pinnedKeys.length;
+
+    if (pinned) {
+        return clamp(position ?? pinnedCount, 0, pinnedCount);
+    }
+
+    if (position !== undefined) {
+        return clamp(position, pinnedCount, state.routes.length);
+    }
+
+    return parent === undefined ? state.routes.length : childPosition(state, parent);
+};
+
+const insertRoute = (state: State, route: Route, payload: OpenPayload): State => {
+    const { select, pinned = false } = payload;
+    const parent = indexOfKey(state.routes, payload.parent) === -1 ? undefined : payload.parent;
+    const index = insertionIndex(state, payload, parent);
+    const routes = [...state.routes.slice(0, index), route, ...state.routes.slice(index)];
+
+    return {
+        ...withRoutes(state, routes, select === false ? focusedKey(state) : route.key),
+        pinnedKeys: pinned
+            ? [...state.pinnedKeys.slice(0, index), route.key, ...state.pinnedKeys.slice(index)]
+            : state.pinnedKeys,
+        parents: parent === undefined ? state.parents : { ...state.parents, [route.key]: parent },
+    };
+};
+
 const openTab = (
     state: State,
     present: readonly Route[],
     payload: OpenPayload,
     config: RouterConfigOptions,
 ): Result => {
-    const { name, key, select, position, pinned = false } = payload;
+    const { name, key, select } = payload;
     const { routeNames, routeParamList } = config;
 
     if (!routeNames.includes(name)) {
@@ -267,28 +301,7 @@ const openTab = (
         ...(payload.state === undefined ? {} : { state: payload.state }),
     };
 
-    const parent =
-        payload.parent !== undefined && indexOfKey(state.routes, payload.parent) !== -1 ? payload.parent : undefined;
-
-    const pinnedCount = state.pinnedKeys.length;
-
-    const index = pinned
-        ? clamp(position ?? pinnedCount, 0, pinnedCount)
-        : position !== undefined
-          ? clamp(position, pinnedCount, state.routes.length)
-          : parent !== undefined
-            ? childPosition(state, parent)
-            : state.routes.length;
-
-    const routes = [...state.routes.slice(0, index), route, ...state.routes.slice(index)];
-
-    return {
-        ...withRoutes(state, routes, select === false ? focusedKey(state) : route.key),
-        pinnedKeys: pinned
-            ? [...state.pinnedKeys.slice(0, index), route.key, ...state.pinnedKeys.slice(index)]
-            : state.pinnedKeys,
-        parents: parent === undefined ? state.parents : { ...state.parents, [route.key]: parent },
-    };
+    return insertRoute(state, route, payload);
 };
 
 const selectTab = (state: State, key: string): State | null => {
@@ -441,6 +454,109 @@ const withoutLeftTabs = (state: State, hasLeft: NativeTabs["hasLeft"], replaceme
         .filter((route) => hasLeft(route.key))
         .reduce((next, { key }) => closeOne(next, key, replacement) ?? next, state);
 
+const rehydrate = (
+    partialState: PartialState<State> | State,
+    options: TabViewRouterOptions,
+    config: RouterConfigOptions,
+): State => {
+    if (partialState.stale === false) {
+        return partialState;
+    }
+
+    const { routeNames, routeParamList } = config;
+
+    const known = partialState.routes
+        .filter((route) => routeNames.includes(route.name))
+        .map((route) => ({
+            ...route,
+            key: route.key ?? createRouteKey(route.name),
+            params: mergeParams(routeParamList[route.name], route.params),
+        }));
+
+    const pinned = new Set(partialState.pinnedKeys ?? []);
+    const pinnedRoutes = known.filter((route) => pinned.has(route.key));
+    const routes = [...pinnedRoutes, ...known.filter((route) => !pinned.has(route.key))];
+
+    if (routes.length === 0) {
+        return freshState(initialPlacement(options, config), routeNames);
+    }
+
+    const focused = known[clamp(partialState.index ?? 0, 0, known.length - 1)]?.key;
+
+    return freshState(
+        {
+            routes,
+            index: Math.max(indexOfKey(routes, focused), 0),
+            pinnedKeys: pinnedRoutes.map((route) => route.key),
+            parents: pruneParents(routes, partialState.parents ?? {}),
+        },
+        routeNames,
+    );
+};
+
+const changeRouteNames = (
+    state: State,
+    options: TabViewRouterOptions,
+    config: RouterConfigOptions & { routeKeyChanges: string[] },
+    hasLeft: NativeTabs["hasLeft"],
+): State => {
+    const { routeNames, routeKeyChanges } = config;
+    const present = withoutLeftTabs(state, hasLeft, replacementTab(options, config));
+
+    const routes = present.routes.filter(
+        (route) => routeNames.includes(route.name) && !routeKeyChanges.includes(route.name),
+    );
+
+    if (routes.length === 0) {
+        return { ...state, routeNames, ...initialPlacement(options, config) };
+    }
+
+    const keys = new Set(routes.map((route) => route.key));
+
+    return {
+        ...withRoutes(present, routes, focusedKey(present)),
+        routeNames,
+        pinnedKeys: present.pinnedKeys.filter((key) => keys.has(key)),
+        parents: pruneParents(routes, present.parents),
+    };
+};
+
+const closeTab = (
+    state: State,
+    key: string | undefined,
+    replacement: Route | undefined,
+    hasLeft: NativeTabs["hasLeft"],
+): State | null => {
+    const isLeft = replacement === undefined && state.routes.every((route) => hasLeft(route.key));
+
+    return key === undefined || isLeft ? null : closeOne(state, key, replacement);
+};
+
+const closeTabs = (state: State, range: CloseRange, key: string | undefined): State | null => {
+    const target = indexOfKey(state.routes, key);
+
+    return target === -1 ? state : closeMany(state, unpinnedKeys(state, target, closeRanges[range]));
+};
+
+const arrangeTabs = (state: State, action: ArrangeAction): Result => {
+    switch (action.type) {
+        case "CLOSE_OTHER_TABS":
+        case "CLOSE_TABS_BEFORE":
+        case "CLOSE_TABS_AFTER":
+            return closeTabs(state, action.type, action.payload.key ?? focusedKey(state));
+        case "SELECT_TAB":
+            return selectTab(state, action.payload.key);
+        case "REORDER_TAB":
+            return reorderTab(state, action.payload.key, action.payload.position);
+        case "PIN_TAB":
+            return pinTab(state, action.payload.key, action.payload.pinned);
+        case "DROP_LEFT_TABS":
+            return { ...state, routeNames: UNSETTLED_ROUTE_NAMES };
+        default:
+            return BaseRouter.getStateForAction(state, action);
+    }
+};
+
 const createTabViewRouter =
     ({ readExistingTabs, hasLeft, forgetTab }: NativeTabs): TabViewRouterFactory =>
     (options) => ({
@@ -456,61 +572,11 @@ const createTabViewRouter =
         },
 
         getRehydratedState(partialState, config) {
-            if (partialState.stale === false) {
-                return partialState;
-            }
-
-            const { routeNames, routeParamList } = config;
-
-            const known = partialState.routes
-                .filter((route) => routeNames.includes(route.name))
-                .map((route) => ({
-                    ...route,
-                    key: route.key ?? createRouteKey(route.name),
-                    params: mergeParams(routeParamList[route.name], route.params),
-                }));
-
-            const pinned = new Set(partialState.pinnedKeys ?? []);
-            const pinnedRoutes = known.filter((route) => pinned.has(route.key));
-            const routes = [...pinnedRoutes, ...known.filter((route) => !pinned.has(route.key))];
-
-            if (routes.length === 0) {
-                return freshState(initialPlacement(options, config), routeNames);
-            }
-
-            const focused = known[clamp(partialState.index ?? 0, 0, known.length - 1)]?.key;
-
-            return freshState(
-                {
-                    routes,
-                    index: Math.max(indexOfKey(routes, focused), 0),
-                    pinnedKeys: pinnedRoutes.map((route) => route.key),
-                    parents: pruneParents(routes, partialState.parents ?? {}),
-                },
-                routeNames,
-            );
+            return rehydrate(partialState, options, config);
         },
 
         getStateForRouteNamesChange(state, config) {
-            const { routeNames, routeKeyChanges } = config;
-            const present = withoutLeftTabs(state, hasLeft, replacementTab(options, config));
-
-            const routes = present.routes.filter(
-                (route) => routeNames.includes(route.name) && !routeKeyChanges.includes(route.name),
-            );
-
-            if (routes.length === 0) {
-                return { ...state, routeNames, ...initialPlacement(options, config) };
-            }
-
-            const keys = new Set(routes.map((route) => route.key));
-
-            return {
-                ...withRoutes(present, routes, focusedKey(present)),
-                routeNames,
-                pinnedKeys: present.pinnedKeys.filter((key) => keys.has(key)),
-                parents: pruneParents(routes, present.parents),
-            };
+            return changeRouteNames(state, options, config, hasLeft);
         },
 
         getStateForRouteFocus(state, key) {
@@ -533,33 +599,14 @@ const createTabViewRouter =
                     return openTab(removeRoute(state, key, focusedKey(state)), present, action.payload, config);
                 }
                 case "CLOSE_TAB": {
-                    const key = action.payload.key ?? focusedKey(state);
                     const replacement = replacementTab(options, config);
-                    const isLeft = replacement === undefined && state.routes.every((route) => hasLeft(route.key));
 
-                    return key === undefined || isLeft ? null : closeOne(state, key, replacement);
+                    return closeTab(state, action.payload.key ?? focusedKey(state), replacement, hasLeft);
                 }
-                case "CLOSE_OTHER_TABS":
-                case "CLOSE_TABS_BEFORE":
-                case "CLOSE_TABS_AFTER": {
-                    const target = indexOfKey(state.routes, action.payload.key ?? focusedKey(state));
-
-                    return target === -1
-                        ? state
-                        : closeMany(state, unpinnedKeys(state, target, closeRanges[action.type]));
-                }
-                case "SELECT_TAB":
-                    return selectTab(state, action.payload.key);
-                case "REORDER_TAB":
-                    return reorderTab(state, action.payload.key, action.payload.position);
-                case "PIN_TAB":
-                    return pinTab(state, action.payload.key, action.payload.pinned);
-                case "DROP_LEFT_TABS":
-                    return { ...state, routeNames: UNSETTLED_ROUTE_NAMES };
                 case "NAVIGATE":
                     return navigate(state, present, action.payload, config);
                 default:
-                    return BaseRouter.getStateForAction(state, action);
+                    return arrangeTabs(state, action);
             }
         },
 

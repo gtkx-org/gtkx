@@ -1,10 +1,11 @@
+import type { ConfigLoader, LoadedConfig } from "@gtkx/config";
 import { ensureStoreLinks } from "@gtkx/codegen/internal";
 import { createConfigLoader, LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { error } from "@gtkx/utils";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
-import { createProjectStaging } from "../internal/project-staging.js";
+import { createProjectStaging, type ProjectStaging } from "../internal/project-staging.js";
 import { projectViteOptions } from "../internal/project-vite-options.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
 import { writeWorkerConfig } from "../internal/worker-config.js";
@@ -15,10 +16,45 @@ import { announceDevRunnerFailed, type DevRunnerBootstrap, receiveDevRunnerBoots
 import { connectDevTools } from "./devtools.js";
 import { prepareDevFontDir } from "./font-dir.js";
 import { prepareDevIconDir } from "./icon-dir.js";
-import { createLoadedCatalogs } from "./loaded-catalogs.js";
+import { createLoadedCatalogs, type LoadedCatalogs } from "./loaded-catalogs.js";
 import { prepareDevLocaleDir } from "./locale-dir.js";
 import { createDevRunner, STOPPED_FAILURE } from "./runner.js";
 import { prepareDevSchemaDir } from "./schema-dir.js";
+
+const createDevConfigLoader = (configFile: string, isStorybook: boolean): ConfigLoader =>
+    createConfigLoader({
+        mode: "development",
+        configFile,
+        shouldWarnGraduatedFuture: false,
+        defaultApplicationId: isStorybook ? LIBRARY_APPLICATION_ID : undefined,
+    });
+
+const trackStoreChanges = (root: string): (() => boolean) => {
+    ensureStoreLinks(root);
+    const linkDirs = storeLinkDirs(root);
+    const generation = storeGeneration(linkDirs);
+
+    return () => storeGeneration(linkDirs) !== generation;
+};
+
+const stageProjectFiles = async (
+    { config, root, translationDomain }: LoadedConfig,
+    staging: ProjectStaging,
+    loadedCatalogs: LoadedCatalogs,
+    isStorybook: boolean,
+): Promise<string | null> => {
+    const localeDir = await prepareDevLocaleDir(root, translationDomain, loadedCatalogs);
+    prepareDevSchemaDir(root, staging.schemas);
+    prepareDevIconDir(root, config.applicationId, config.applicationIcon);
+
+    if (isStorybook) {
+        prepareExplorerIconDir(root, config);
+    }
+
+    prepareDevFontDir(root, staging.fonts);
+
+    return localeDir;
+};
 
 const startRunner = async (
     {
@@ -34,36 +70,18 @@ const startRunner = async (
 ): Promise<void> => {
     const startedAt = Date.now();
     const cwd = process.cwd();
-
-    const loadConfig = createConfigLoader({
-        mode: "development",
-        configFile,
-        shouldWarnGraduatedFuture: false,
-        defaultApplicationId: storybookConfig === undefined ? undefined : LIBRARY_APPLICATION_ID,
-    });
-
-    const { config, root, translationDomain } = await loadConfig.load(cwd);
-
-    const applicationId =
-        storybookConfig === undefined ? config.applicationId : storybookApplicationId(config.applicationId);
-
+    const isStorybook = storybookConfig !== undefined;
+    const loadConfig = createDevConfigLoader(configFile, isStorybook);
+    const loaded = await loadConfig.load(cwd);
+    const { config, root, translationDomain } = loaded;
+    const applicationId = isStorybook ? storybookApplicationId(config.applicationId) : config.applicationId;
     const staging = createProjectStaging();
     const loadedCatalogs = createLoadedCatalogs();
-    const localeDir = await prepareDevLocaleDir(root, translationDomain, loadedCatalogs);
-    prepareDevSchemaDir(root, staging.schemas);
-    prepareDevIconDir(root, config.applicationId, config.applicationIcon);
-
-    if (storybookConfig !== undefined) {
-        prepareExplorerIconDir(root, config);
-    }
-
-    prepareDevFontDir(root, staging.fonts);
-    await writeWorkerConfig(workerDir, root, loadConfig, localeDir, applicationId);
+    const localeDir = await stageProjectFiles(loaded, staging, loadedCatalogs, isStorybook);
+    await writeWorkerConfig(workerDir, root, loadConfig, { localeDir, applicationId });
     writeFileSync(workerSourcesPath(workerDir), "");
     const entryPath = resolve(cwd, entryArg);
-    ensureStoreLinks(root);
-    const linkDirs = storeLinkDirs(root);
-    const generation = storeGeneration(linkDirs);
+    const hasStoreChanged = trackStoreChanges(root);
 
     if (devtools) {
         connectDevTools();
@@ -85,7 +103,7 @@ const startRunner = async (
             startupSignals,
             startedAt,
             loadedCatalogs,
-            hasStoreChanged: () => storeGeneration(linkDirs) !== generation,
+            hasStoreChanged,
         }),
         { storybookConfig },
     );

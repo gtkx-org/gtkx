@@ -25,6 +25,7 @@ type PointerOptions = {
 };
 
 type SequenceEvent = "press" | "motion" | "release";
+type GestureEvent = { kind: SequenceEvent; point: Point; surfacePoint: () => Point };
 type GestureSignal = "begin" | "update" | "end" | "cancel" | "sequence-state-changed";
 type PointerGesture = Gtk.GestureClick | Gtk.GestureDrag | Gtk.GestureLongPress | Gtk.GestureStylus | Gtk.GestureSwipe;
 
@@ -96,6 +97,7 @@ type PointerSequence = {
 
 type PointerTool = Pick<PointerSequence, "tool" | "axes">;
 type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gtk.Widget; target: Gtk.Widget };
+type Hover = { location: PressLocation; modifiers: Gdk.ModifierType; pointer: PointerTool };
 type PointerFocus = { isPointer: boolean; point: Point };
 
 const TOP_LEFT: Point = { x: 0, y: 0 };
@@ -352,9 +354,16 @@ const cancelGesture = (sequence: PointerSequence, tracked: TrackedGesture): void
     }
 };
 
-const propagateState = (sequence: PointerSequence, emitter: TrackedGesture, state: Gtk.EventSequenceState): void => {
+const yieldToClaim = (sequence: PointerSequence, tracked: TrackedGesture, isReached: boolean): void => {
+    if (isReached) {
+        setSequenceState(sequence, tracked, Gtk.EventSequenceState.DENIED);
+    } else {
+        cancelGesture(sequence, tracked);
+    }
+};
+
+const propagateOnOwner = (sequence: PointerSequence, emitter: TrackedGesture, state: Gtk.EventSequenceState): void => {
     const group = emitter.gesture.getGroup();
-    const isClaim = state === Gtk.EventSequenceState.CLAIMED;
 
     for (const tracked of trackedOn(sequence, emitter.owner)) {
         if (tracked === emitter) {
@@ -363,17 +372,13 @@ const propagateState = (sequence: PointerSequence, emitter: TrackedGesture, stat
 
         if (group.includes(tracked.gesture)) {
             setSequenceState(sequence, tracked, state);
-        } else if (isClaim && isPhaseBefore(tracked.gesture, emitter.gesture)) {
-            setSequenceState(sequence, tracked, Gtk.EventSequenceState.DENIED);
-        } else if (isClaim) {
-            cancelGesture(sequence, tracked);
+        } else if (state === Gtk.EventSequenceState.CLAIMED) {
+            yieldToClaim(sequence, tracked, isPhaseBefore(tracked.gesture, emitter.gesture));
         }
     }
+};
 
-    if (!isClaim) {
-        return;
-    }
-
+const propagateClaim = (sequence: PointerSequence, emitter: TrackedGesture): void => {
     const isCapture = emitter.gesture.getPropagationPhase() === Gtk.PropagationPhase.CAPTURE;
     let isBelow = true;
 
@@ -381,12 +386,17 @@ const propagateState = (sequence: PointerSequence, emitter: TrackedGesture, stat
         isBelow &&= widget !== emitter.owner;
 
         for (const tracked of widget === emitter.owner ? [] : trackedOn(sequence, widget)) {
-            if (isBelow ? isCapture : !isPhaseBefore(tracked.gesture, emitter.gesture)) {
-                cancelGesture(sequence, tracked);
-            } else {
-                setSequenceState(sequence, tracked, Gtk.EventSequenceState.DENIED);
-            }
+            const isReached = isBelow ? !isCapture : isPhaseBefore(tracked.gesture, emitter.gesture);
+            yieldToClaim(sequence, tracked, isReached);
         }
+    }
+};
+
+const propagateState = (sequence: PointerSequence, emitter: TrackedGesture, state: Gtk.EventSequenceState): void => {
+    propagateOnOwner(sequence, emitter, state);
+
+    if (state === Gtk.EventSequenceState.CLAIMED) {
+        propagateClaim(sequence, emitter);
     }
 };
 
@@ -487,10 +497,9 @@ const handleEvent = (
     sequence: PointerSequence,
     gesture: PointerGesture,
     owner: Gtk.Widget,
-    event: SequenceEvent,
-    point: Point,
+    { kind, point }: GestureEvent,
 ): boolean => {
-    if (event === "press") {
+    if (kind === "press") {
         return pressGesture(sequence, gesture, owner, point);
     }
 
@@ -503,7 +512,7 @@ const handleEvent = (
     const wasRecognized = tracked.isRecognized;
     tracked.last = point;
 
-    if (wasRecognized && event === "motion") {
+    if (wasRecognized && kind === "motion") {
         updateGesture(tracked);
     } else if (wasRecognized) {
         endGesture(sequence, tracked);
@@ -511,7 +520,7 @@ const handleEvent = (
 
     const isClaimed = tracked.state === Gtk.EventSequenceState.CLAIMED;
 
-    if (event === "motion") {
+    if (kind === "motion") {
         return isClaimed && tracked.isRecognized;
     }
 
@@ -565,18 +574,16 @@ const handleStylusEvent = (
     sequence: PointerSequence,
     gesture: Gtk.GestureStylus,
     owner: Gtk.Widget,
-    event: SequenceEvent,
-    point: Point,
-    surfacePoint: () => Point,
+    event: GestureEvent,
 ): boolean =>
-    handleStylus(gesture, sequence, surfacePoint, () => {
-        handleEvent(sequence, gesture, owner, event, point);
+    handleStylus(gesture, sequence, event.surfacePoint, () => {
+        handleEvent(sequence, gesture, owner, event);
 
         if (gesture.getStylusOnly() && sequence.tool === null) {
             return false;
         }
 
-        gesture.emit(stylusSignalFor(sequence, event), point.x, point.y);
+        gesture.emit(stylusSignalFor(sequence, event.kind), event.point.x, event.point.y);
 
         return true;
     });
@@ -614,39 +621,44 @@ const visitStops = (sequence: PointerSequence, widget: Gtk.Widget, event: Sequen
     return sequence.stops.some((stop) => stop.claimsAt === widget);
 };
 
-const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
+const deliver = (sequence: PointerSequence, kind: SequenceEvent): void => {
     const native = getNativeWidget(sequence.target);
 
     if (native === null || sequence.isGrabbed) {
         return;
     }
 
-    sequence.eventState = eventStateFor(sequence, event);
+    sequence.eventState = eventStateFor(sequence, kind);
     const path = mappedPath(sequence.target);
     const pointIn = (widget: Gtk.Widget): Point => pointInWidget(sequence.widget, getHeldPoint(sequence), widget);
     const surfacePoint = (): Point => toSurfacePoint(native, pointIn(native));
 
-    const handle = (gesture: PointerGesture, widget: Gtk.Widget): boolean =>
-        gesture instanceof Gtk.GestureStylus
-            ? handleStylusEvent(sequence, gesture, widget, event, pointIn(widget), surfacePoint)
-            : handleEvent(sequence, gesture, widget, event, pointIn(widget));
+    const handle = (controller: Gtk.EventController, widget: Gtk.Widget): boolean => {
+        if (isDrivenGesture(sequence, controller, widget)) {
+            const event = { kind, point: pointIn(widget), surfacePoint };
+
+            return controller instanceof Gtk.GestureStylus
+                ? handleStylusEvent(sequence, controller, widget, event)
+                : handleEvent(sequence, controller, widget, event);
+        }
+
+        if (
+            kind === "motion" &&
+            takesEmulatedMotion(controller, widget) &&
+            receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
+        ) {
+            emitMotion(controller, widget, pointIn(widget), sequence.eventState);
+        }
+
+        return false;
+    };
 
     const visit = (widget: Gtk.Widget, phase: Gtk.PropagationPhase): boolean => {
         let isConsumed = false;
 
         for (const controller of controllersOn(widget)) {
-            if (controller.getPropagationPhase() !== phase || !widget.isSensitive()) {
-                continue;
-            }
-
-            if (isDrivenGesture(sequence, controller, widget)) {
+            if (controller.getPropagationPhase() === phase && widget.isSensitive()) {
                 isConsumed = handle(controller, widget) || isConsumed;
-            } else if (
-                event === "motion" &&
-                takesEmulatedMotion(controller, widget) &&
-                receivesEventsFor(widget, controller.getPropagationLimit(), sequence.target)
-            ) {
-                emitMotion(controller, widget, pointIn(widget), sequence.eventState);
             }
         }
 
@@ -662,7 +674,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
             !widget.isSensitive() ||
             (widget === sequence.target && visit(widget, Gtk.PropagationPhase.TARGET)) ||
             visit(widget, Gtk.PropagationPhase.BUBBLE) ||
-            visitStops(sequence, widget, event),
+            visitStops(sequence, widget, kind),
     );
 };
 
@@ -835,14 +847,40 @@ const emulatePointerFocus = (controller: Gtk.EventControllerMotion, isPointer: b
         ]),
     });
 
+const notifyPointerFocus = (
+    controller: Gtk.EventControllerMotion,
+    previous: { containsPointer: boolean; isPointer: boolean },
+): void => {
+    controller.freezeNotify();
+
+    if (controller.isPointer() !== previous.isPointer) {
+        controller.notify("is-pointer");
+    }
+
+    if (controller.containsPointer() !== previous.containsPointer) {
+        controller.notify("contains-pointer");
+    }
+
+    controller.thawNotify();
+};
+
+const enterController = (controller: Gtk.EventControllerMotion, point: Point): void => {
+    const owner = controller.getWidget();
+
+    if (owner !== null && isMenuItem(owner)) {
+        enterMenuItem(owner);
+    }
+
+    controller.emit("enter", point.x, point.y);
+};
+
 const updatePointerFocus = (
     state: UserEventState,
     controller: Gtk.EventControllerMotion,
     focus: PointerFocus | null,
 ): void => {
     const isHeld = state.pointerFocus.has(controller);
-    const wasContaining = controller.containsPointer();
-    const wasPointer = controller.isPointer();
+    const previous = { containsPointer: controller.containsPointer(), isPointer: controller.isPointer() };
 
     if (focus === null && isHeld) {
         controller.emit("leave");
@@ -856,27 +894,11 @@ const updatePointerFocus = (
     }
 
     if (focus === null || hasSignalListener(controller)) {
-        controller.freezeNotify();
-
-        if (controller.isPointer() !== wasPointer) {
-            controller.notify("is-pointer");
-        }
-
-        if (controller.containsPointer() !== wasContaining) {
-            controller.notify("contains-pointer");
-        }
-
-        controller.thawNotify();
+        notifyPointerFocus(controller, previous);
     }
 
     if (focus !== null && !isHeld) {
-        const owner = controller.getWidget();
-
-        if (owner !== null && isMenuItem(owner)) {
-            enterMenuItem(owner);
-        }
-
-        controller.emit("enter", focus.point.x, focus.point.y);
+        enterController(controller, focus.point);
     }
 };
 
@@ -905,16 +927,8 @@ const forgetPointer = (state: UserEventState): void => {
     state.unwatchTarget = null;
 };
 
-const crossPaths = (state: UserEventState, location: PressLocation | null): void => {
-    const previous = state.hovered;
-    const next = location === null ? [] : mappedPath(location.target);
-    const targets = [previous[0], next[0]];
-
-    if (targets[0] === targets[1]) {
-        return;
-    }
-
-    for (const owner of previous) {
+const leavePath = (state: UserEventState, next: Gtk.Widget[], targets: (Gtk.Widget | undefined)[]): void => {
+    for (const owner of state.hovered) {
         for (const controller of next.includes(owner) ? [] : crossedControllersFor(owner, targets)) {
             updatePointerFocus(state, controller, null);
         }
@@ -923,14 +937,10 @@ const crossPaths = (state: UserEventState, location: PressLocation | null): void
             owner.unsetStateFlags(Gtk.StateFlags.PRELIGHT);
         }
     }
+};
 
-    state.hovered = next;
-
-    if (location === null) {
-        return;
-    }
-
-    for (const owner of next.toReversed()) {
+const enterPath = (state: UserEventState, location: PressLocation, targets: (Gtk.Widget | undefined)[]): void => {
+    for (const owner of state.hovered.toReversed()) {
         const point = pointInWidget(location.widget, location.point, owner);
 
         for (const controller of crossedControllersFor(owner, targets)) {
@@ -940,6 +950,22 @@ const crossPaths = (state: UserEventState, location: PressLocation | null): void
         if (future.v3PointerCrossings) {
             owner.setStateFlags(Gtk.StateFlags.PRELIGHT, false);
         }
+    }
+};
+
+const crossPaths = (state: UserEventState, location: PressLocation | null): void => {
+    const next = location === null ? [] : mappedPath(location.target);
+    const targets = [state.hovered[0], next[0]];
+
+    if (targets[0] === targets[1]) {
+        return;
+    }
+
+    leavePath(state, next, targets);
+    state.hovered = next;
+
+    if (location !== null) {
+        enterPath(state, location, targets);
     }
 };
 
@@ -1010,11 +1036,9 @@ const isPointerAt = ({ hovered, position }: UserEventState, location: PressLocat
 };
 
 const hoverPhase = (
-    location: PressLocation,
+    { location, modifiers, pointer }: Hover,
     owner: Gtk.Widget,
     phase: Gtk.PropagationPhase,
-    modifiers: Gdk.ModifierType,
-    pointer: PointerTool,
 ): boolean => {
     const { x, y } = pointInWidget(location.widget, location.point, owner);
 
@@ -1054,7 +1078,7 @@ const hoverAt = (state: UserEventState, location: PressLocation, pointer: Pointe
     const path = mappedPath(location.target);
 
     const visit = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean =>
-        hoverPhase(location, owner, phase, state.modifierState, pointer);
+        hoverPhase({ location, modifiers: state.modifierState, pointer }, owner, phase);
 
     if (path.toReversed().some((owner) => visit(owner, Gtk.PropagationPhase.CAPTURE))) {
         return;
@@ -1083,15 +1107,19 @@ const hoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOpt
     }
 };
 
+const moveHeldOffWindow = (state: UserEventState, widget: Gtk.Widget): void => {
+    for (const held of state.heldButtons.values()) {
+        const native = getNativeWidget(held.target);
+
+        if (native !== null && native.getRoot() === widget.getRoot()) {
+            movePointerOnto(held, native, OFF_WINDOW);
+        }
+    }
+};
+
 const unhoverPointer = (state: UserEventState, widget: Gtk.Widget, at?: PointerOptions): void => {
     if (future.v3PointerCrossings && state.heldButtons.size > 0) {
-        for (const held of state.heldButtons.values()) {
-            const native = getNativeWidget(held.target);
-
-            if (native !== null && native.getRoot() === widget.getRoot()) {
-                movePointerOnto(held, native, OFF_WINDOW);
-            }
-        }
+        moveHeldOffWindow(state, widget);
 
         return;
     }
@@ -1271,6 +1299,17 @@ const movePointer = (sequence: PointerSequence, offset: Point): void => {
     });
 };
 
+const holdGesture = (tracked: TrackedGesture): void => {
+    if (tracked.isTimerPending && tracked.gesture instanceof Gtk.GestureLongPress) {
+        tracked.isTimerPending = false;
+        tracked.gesture.emit("pressed", tracked.last.x, tracked.last.y);
+    }
+
+    if (tracked.hasPoint) {
+        tracked.native?.held?.();
+    }
+};
+
 const holdPointer = (sequence: PointerSequence): void => {
     runStep(sequence, () => {
         const held = [...sequence.tracked.values()].filter(handlesSequence);
@@ -1279,16 +1318,7 @@ const holdPointer = (sequence: PointerSequence): void => {
             stopCounting(tracked);
         }
 
-        for (const tracked of held) {
-            if (tracked.isTimerPending && tracked.gesture instanceof Gtk.GestureLongPress) {
-                tracked.isTimerPending = false;
-                tracked.gesture.emit("pressed", tracked.last.x, tracked.last.y);
-            }
-
-            if (tracked.hasPoint) {
-                tracked.native?.held?.();
-            }
-        }
+        held.forEach(holdGesture);
     });
 };
 

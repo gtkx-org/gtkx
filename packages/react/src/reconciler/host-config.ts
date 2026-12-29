@@ -56,6 +56,7 @@ import {
     type AnyNode,
     childNodes,
     createElementNode,
+    createLazyNode,
     createPropNode,
     createTextNode,
     countCommit,
@@ -668,38 +669,42 @@ const insertSubtree = (child: AnyNode, attach: () => void): void => {
     );
 };
 
-const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Props): void => {
-    if (instance.kind === ELEMENT_KIND) {
-        assertPropsCanChange(instance.typeName, prev, next);
+const updateElement = (node: ElementNode, prev: Props, next: Props): void => {
+    assertPropsCanChange(node.typeName, prev, next);
 
-        if (getMenus(instance.object).length > 0) {
-            flushMenus();
-        }
-
-        applyElementProps(instance, prev, next);
-
-        if (prev.layoutManager !== next.layoutManager) {
-            readoptLayoutChildren(instance);
-        }
-
-        if (prev.visible === false && next.visible !== false) {
-            queueDroppedCheck(instance.object);
-        }
-
-        return;
+    if (getMenus(node.object).length > 0) {
+        flushMenus();
     }
 
-    if (instance.kind === LAZY_KIND) {
-        if (!instance.isParentOwned) {
-            refuseUnknownLazyProps(instance.typeName, givenPropNames(next));
-        }
+    applyElementProps(node, prev, next);
 
-        assertPropsCanChange(instance.typeName, prev, next);
-        instance.props = next;
+    if (prev.layoutManager !== next.layoutManager) {
+        readoptLayoutChildren(node);
+    }
 
-        if (instance.adopted !== null) {
-            applyAdoptedProps(instance, instance.adopted, prev, next);
-        }
+    if (prev.visible === false && next.visible !== false) {
+        queueDroppedCheck(node.object);
+    }
+};
+
+const updateLazy = (node: LazyNode, prev: Props, next: Props): void => {
+    if (!node.isParentOwned) {
+        refuseUnknownLazyProps(node.typeName, givenPropNames(next));
+    }
+
+    assertPropsCanChange(node.typeName, prev, next);
+    node.props = next;
+
+    if (node.adopted !== null) {
+        applyAdoptedProps(node, node.adopted, prev, next);
+    }
+};
+
+const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Props): void => {
+    if (instance.kind === ELEMENT_KIND) {
+        updateElement(instance, prev, next);
+    } else {
+        updateLazy(instance, prev, next);
     }
 };
 
@@ -808,10 +813,14 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
         return propNode;
     }
 
-    const routedObjects = constructOnlyRoutedObjects(type, props);
-    const node = resolveElementNode(type, props, dispatchEvent, routedObjects, isParentOwned);
+    if (isParentOwned) {
+        return createLazyNode(type, props, dispatchEvent, true);
+    }
 
-    if (node.kind === LAZY_KIND && !isParentOwned) {
+    const routedObjects = constructOnlyRoutedObjects(type, props);
+    const node = resolveElementNode(type, props, dispatchEvent, routedObjects);
+
+    if (node.kind === LAZY_KIND) {
         refuseUnknownLazyProps(type, givenPropNames(props));
         markUncommitted(node);
     }

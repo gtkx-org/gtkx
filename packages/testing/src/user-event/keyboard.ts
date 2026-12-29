@@ -23,7 +23,7 @@ type TabOptions = {
     isShiftHeld?: boolean;
 };
 
-type KeyAction = { keyval: number; isPress: boolean };
+type KeyAction = { keyval: number; isPress: boolean; time?: number };
 type TypedStep = { text: string } | { actions: KeyAction[] };
 type ParseStep = { step: TypedStep; next: number };
 type KeyEventController = Gtk.EventControllerKey | Gtk.EventControllerLegacy;
@@ -580,6 +580,18 @@ const keyPropagationPath = (window: Gtk.Root, grab: Gtk.Widget | null): KeyPath 
     return path;
 };
 
+const findTreeSearchText = (tree: Gtk.TreeView): Gtk.Widget | null => {
+    const entry = tree.getSearchEntry();
+
+    return entry && getEditableDelegate(entry);
+};
+
+const addFound = (widgets: Set<Gtk.Widget>, found: Gtk.Widget | null): void => {
+    if (found !== null) {
+        widgets.add(found);
+    }
+};
+
 const keyRouteThrough = (window: Gtk.Root): KeyRoute => {
     const captureWidgets = new Set<Gtk.Widget>();
     const treeSearchTexts = new Set<Gtk.Widget>();
@@ -589,18 +601,9 @@ const keyRouteThrough = (window: Gtk.Root): KeyRoute => {
         if (isGrabbingPopover(widget)) {
             grab = widget;
         } else if (widget instanceof Gtk.SearchEntry) {
-            const captureWidget = widget.getKeyCaptureWidget();
-
-            if (captureWidget !== null) {
-                captureWidgets.add(captureWidget);
-            }
+            addFound(captureWidgets, widget.getKeyCaptureWidget());
         } else if (widget instanceof Gtk.TreeView) {
-            const entry = widget.getSearchEntry();
-            const text = entry && getEditableDelegate(entry);
-
-            if (text !== null) {
-                treeSearchTexts.add(text);
-            }
+            addFound(treeSearchTexts, findTreeSearchText(widget));
         }
     }
 
@@ -654,7 +657,6 @@ const didInputMethodFilter = (
     widget: Gtk.Widget,
     action: KeyAction,
     modifiers: Gdk.ModifierType,
-    time: number = Gdk.CURRENT_TIME,
 ): boolean => {
     const key = findLayoutKey(widget.getDisplay(), action.keyval);
 
@@ -669,21 +671,16 @@ const didInputMethodFilter = (
         action.isPress,
         surface,
         keyboard,
-        time,
+        action.time ?? Gdk.CURRENT_TIME,
         key.keycode,
         modifiers | levelModifiers,
         key.group,
     );
 };
 
-const createKeyEvent = (
-    widget: Gtk.Widget,
-    action: KeyAction,
-    modifiers: Gdk.ModifierType,
-    time?: number,
-): Gdk.KeyEvent | null => {
+const createKeyEvent = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.ModifierType): Gdk.KeyEvent | null => {
     const source = new KeyEventSourceClass();
-    didInputMethodFilter(source, widget, action, modifiers, time);
+    didInputMethodFilter(source, widget, action, modifiers);
     const { event } = source;
 
     if (event !== null) {
@@ -945,7 +942,7 @@ const didGtkHandleKey = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.M
         return false;
     }
 
-    const event = createKeyEvent(window, action, modifiers, Math.trunc(now()));
+    const event = createKeyEvent(window, { ...action, time: Math.trunc(now()) }, modifiers);
 
     if (event === null) {
         return action.isPress && didCommitToFocus(window, action.keyval, modifiers);

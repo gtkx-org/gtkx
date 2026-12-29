@@ -60,7 +60,8 @@ function applySections<S, T>(
     const list = { sections, keys, positions };
 
     announcingSplices(state.announcer, (announce) => {
-        spliceSections(state.store, previous, list, announce, {
+        spliceSections(previous, list, announce, {
+            store: state.store,
             getModel: ({ model }) => model,
             getSize: ({ model }) => model.current.keys.length,
             sync: (index, announceRows) => {

@@ -15,9 +15,16 @@ import { GtkBox, GtkButton, GtkToggleButton } from "@gtkx/jsx/gtk";
 import { flushSync } from "@gtkx/react";
 import { type ReactNode, useMemo, useState } from "react";
 
-const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
-    const [collapsed, setCollapsed] = useState(false);
+type SplitViewDialogProps = {
+    title: string;
+    children: ReactNode;
+    onClosed: () => void;
+    onCollapse: (collapsed: boolean) => void;
+};
 
+type SidebarPositionButtonsProps = { start: boolean; onStartChange: (start: boolean) => void };
+
+const SplitViewDialog = ({ title, children, onClosed, onCollapse }: SplitViewDialogProps): ReactNode => {
     const condition = useMemo(
         () => Adw.BreakpointCondition.newLength(Adw.BreakpointConditionLengthType.MAX_WIDTH, 400, Adw.LengthUnit.SP),
         [],
@@ -25,7 +32,7 @@ const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNod
 
     return (
         <AdwDialog
-            title="Navigation Split View"
+            title={title}
             widthRequest={360}
             heightRequest={200}
             contentWidth={640}
@@ -34,11 +41,45 @@ const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNod
             breakpoints={
                 <AdwBreakpoint
                     condition={condition}
-                    onApply={() => flushSync(() => setCollapsed(true))}
-                    onUnapply={() => flushSync(() => setCollapsed(false))}
+                    onApply={() => flushSync(() => onCollapse(true))}
+                    onUnapply={() => flushSync(() => onCollapse(false))}
                 />
             }
         >
+            {children}
+        </AdwDialog>
+    );
+};
+
+const SidebarPositionButtons = ({ start, onStartChange }: SidebarPositionButtonsProps): ReactNode => {
+    const [startButton, setStartButton] = useState<Gtk.ToggleButton | null>(null);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={18} halign={Gtk.Align.CENTER}>
+            <GtkToggleButton
+                ref={setStartButton}
+                label="Start"
+                canShrink
+                active={start}
+                onNotifyActive={(value) => onStartChange(value === true)}
+                cssClasses={["pill"]}
+            />
+            <GtkToggleButton
+                label="End"
+                canShrink
+                group={startButton ?? undefined}
+                active={!start}
+                cssClasses={["pill"]}
+            />
+        </GtkBox>
+    );
+};
+
+const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
+    const [collapsed, setCollapsed] = useState(false);
+
+    return (
+        <SplitViewDialog title="Navigation Split View" onClosed={onClosed} onCollapse={setCollapsed}>
             <AdwNavigationSplitView
                 collapsed={collapsed}
                 sidebar={
@@ -65,7 +106,7 @@ const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNod
                     </AdwToolbarView>
                 </AdwNavigationPage>
             </AdwNavigationSplitView>
-        </AdwDialog>
+        </SplitViewDialog>
     );
 };
 
@@ -73,29 +114,9 @@ const OverlaySplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
     const [collapsed, setCollapsed] = useState(false);
     const [showSidebar, setShowSidebar] = useState(true);
     const [start, setStart] = useState(true);
-    const [startButton, setStartButton] = useState<Gtk.ToggleButton | null>(null);
-
-    const condition = useMemo(
-        () => Adw.BreakpointCondition.newLength(Adw.BreakpointConditionLengthType.MAX_WIDTH, 400, Adw.LengthUnit.SP),
-        [],
-    );
 
     return (
-        <AdwDialog
-            title="Overlay Split View"
-            widthRequest={360}
-            heightRequest={200}
-            contentWidth={640}
-            contentHeight={480}
-            onClosed={onClosed}
-            breakpoints={
-                <AdwBreakpoint
-                    condition={condition}
-                    onApply={() => flushSync(() => setCollapsed(true))}
-                    onUnapply={() => flushSync(() => setCollapsed(false))}
-                />
-            }
-        >
+        <SplitViewDialog title="Overlay Split View" onClosed={onClosed} onCollapse={setCollapsed}>
             <AdwToolbarView
                 topBarStyle={Adw.ToolbarStyle.RAISED}
                 top={
@@ -128,30 +149,14 @@ const OverlaySplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
                     sidebarPosition={start ? Gtk.PackType.START : Gtk.PackType.END}
                     sidebar={
                         <AdwStatusPage title="Sidebar">
-                            <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={18} halign={Gtk.Align.CENTER}>
-                                <GtkToggleButton
-                                    ref={setStartButton}
-                                    label="Start"
-                                    canShrink
-                                    active={start}
-                                    onNotifyActive={(value) => setStart(value === true)}
-                                    cssClasses={["pill"]}
-                                />
-                                <GtkToggleButton
-                                    label="End"
-                                    canShrink
-                                    group={startButton ?? undefined}
-                                    active={!start}
-                                    cssClasses={["pill"]}
-                                />
-                            </GtkBox>
+                            <SidebarPositionButtons start={start} onStartChange={setStart} />
                         </AdwStatusPage>
                     }
                 >
                     <AdwStatusPage title="Content" />
                 </AdwOverlaySplitView>
             </AdwToolbarView>
-        </AdwDialog>
+        </SplitViewDialog>
     );
 };
 

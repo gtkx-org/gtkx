@@ -12,7 +12,7 @@ import {
 import { quit } from "@gtkx/react";
 import { DefaultApplicationIdContext } from "@gtkx/react/internal";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
-import type { StoryCatalog } from "./catalog.js";
+import type { StoryCatalog, StoryEntry } from "./catalog.js";
 import { StoryNavigator } from "./explorer-navigator.js";
 import { StorybookPreview } from "./explorer-preview.js";
 
@@ -37,18 +37,13 @@ type StorybookViewProps = Pick<StorybookProps, "catalog" | "title" | "initialSto
 
 const storyCount = (count: number): string => (count === 1 ? "1 story" : `${String(count)} stories`);
 
-const StorybookView = ({
-    catalog,
-    title = "GTKX Storybook",
-    initialStoryId,
-    onStorySelected,
-}: StorybookViewProps): ReactNode => {
-    const subscribe = useCallback((listener: () => void) => catalog.subscribe(listener), [catalog]);
-    const getSnapshot = useCallback(() => catalog.getSnapshot(), [catalog]);
-    const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+const useStorySelection = (
+    stories: readonly StoryEntry[],
+    initialStoryId: string | undefined,
+    onStorySelected: ((id: string) => void) | undefined,
+): [shown: StoryEntry | undefined, select: (id: string) => void] => {
     const [selectedId, setSelectedId] = useState(initialStoryId);
-    const [firstStory] = snapshot.stories;
-    const shown = snapshot.stories.find((entry) => entry.id === selectedId) ?? firstStory;
+    const [firstStory] = stories;
 
     if (selectedId === undefined && firstStory !== undefined) {
         setSelectedId(firstStory.id);
@@ -63,6 +58,20 @@ const StorybookView = ({
             reportSelection(selectedId);
         }
     }, [selectedId]);
+
+    return [stories.find((entry) => entry.id === selectedId) ?? firstStory, setSelectedId];
+};
+
+const StorybookView = ({
+    catalog,
+    title = "GTKX Storybook",
+    initialStoryId,
+    onStorySelected,
+}: StorybookViewProps): ReactNode => {
+    const subscribe = useCallback((listener: () => void) => catalog.subscribe(listener), [catalog]);
+    const getSnapshot = useCallback(() => catalog.getSnapshot(), [catalog]);
+    const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+    const [shown, select] = useStorySelection(snapshot.stories, initialStoryId, onStorySelected);
 
     return (
         <AdwOverlaySplitView
@@ -82,7 +91,7 @@ const StorybookView = ({
                         stories={snapshot.stories}
                         errors={snapshot.errors}
                         selectedId={shown?.id}
-                        onSelect={setSelectedId}
+                        onSelect={select}
                     />
                 </AdwToolbarView>
             }

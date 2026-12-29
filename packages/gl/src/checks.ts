@@ -311,32 +311,43 @@ const packStore = (api: ContextApi): PixelStore => {
     };
 };
 
-const transferBytes = (api: ContextApi, buffer: PixelBuffer, pixels: PixelData, bytes: () => number): number => {
-    if (typeof pixels === "number" && !(Number.isSafeInteger(pixels) && pixels >= 0)) {
+const boundPixelBuffer = (api: ContextApi, buffer: PixelBuffer): number =>
+    api === "gles2" ? 0 : readInteger(buffer.binding);
+
+const requireBufferRange = (api: ContextApi, buffer: PixelBuffer, offset: number, bytes: () => number): void => {
+    if (!(Number.isSafeInteger(offset) && offset >= 0)) {
         throw new RangeError(`Offsets into ${buffer.name} must be non-negative safe integers`);
     }
 
-    const bound = api === "gles2" ? 0 : readInteger(buffer.binding);
-
-    if (typeof pixels !== "number") {
-        if (bound !== 0 && pixels !== null) {
-            throw new RangeError(buffer.viewRefusal);
-        }
-
-        return bound === 0 ? bytes() : 0;
-    }
+    const bound = boundPixelBuffer(api, buffer);
 
     if (bound === 0) {
         throw new RangeError(buffer.offsetRefusal);
     }
 
     const size = readSize(buffer.target, bound);
-    const end = pixels + bytes();
+    const end = offset + bytes();
 
     if (!(size >= end)) {
         throw new RangeError(
             `The buffer bound to ${buffer.name} holds ${String(size)} bytes, but the call accesses ${String(end)}`,
         );
+    }
+};
+
+const transferBytes = (api: ContextApi, buffer: PixelBuffer, pixels: PixelData, bytes: () => number): number => {
+    if (typeof pixels === "number") {
+        requireBufferRange(api, buffer, pixels, bytes);
+
+        return 0;
+    }
+
+    if (boundPixelBuffer(api, buffer) === 0) {
+        return bytes();
+    }
+
+    if (pixels !== null) {
+        throw new RangeError(buffer.viewRefusal);
     }
 
     return 0;
@@ -389,12 +400,9 @@ const unpackedImageBytes = (
     dimensions: number,
     format: number,
     type: number,
-    width: number,
-    height: number,
-    depth: number,
+    size: ImageSize,
 ): number => {
     const api = contextApi();
-    const size = { width, height, depth };
 
     return transferBytes(api, UNPACK_BUFFER, pixels, () =>
         isEmpty(size) ? 0 : imageBytes(unpackStore(api, dimensions), pixelBytes(format, type), size),

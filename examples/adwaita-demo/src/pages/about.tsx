@@ -11,6 +11,48 @@ const releaseNotes =
     "<li>Bug fixes and performance improvements.</li>" +
     "<li>Translation updates.</li></ul>";
 
+const TypesetAboutDialog = ({ onClosed }: { onClosed: () => void }) => (
+    <AdwAboutDialog
+        links={[
+            {
+                title: "_Documentation",
+                url: "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.AboutDialog.html",
+            },
+        ]}
+        legalSections={[
+            {
+                title: "Fonts",
+                licenseType: Gtk.License.CUSTOM,
+                license: "This application uses font data from <a href='https://example.org'>somewhere</a>.",
+            },
+        ]}
+        acknowledgementSections={[{ name: "Special thanks to", people: ["My cat"] }]}
+        otherApps={[
+            {
+                appid: "org.gnome.Adwaita1.Demo",
+                name: "Adwaita Demo",
+                summary: "Tour of the features in Libadwaita",
+            },
+        ]}
+        applicationIcon="org.example.Typeset"
+        applicationName="Typeset"
+        developerName="Angela Avery"
+        version="1.2.3"
+        releaseNotesVersion="1.2.0"
+        releaseNotes={releaseNotes}
+        comments="Typeset is an app that doesn’t exist and is used as an example content for this about dialog."
+        website="https://example.org"
+        issueUrl="https://example.org"
+        supportUrl="https://example.org"
+        copyright="© 2022 Angela Avery"
+        licenseType={Gtk.License.LGPL_2_1}
+        developers={["Angela Avery <angela@example.org>"]}
+        artists={["GNOME Design Team"]}
+        translatorCredits="translator-credits"
+        onClosed={onClosed}
+    />
+);
+
 const AboutPage = () => {
     const [open, setOpen] = useState(false);
 
@@ -24,48 +66,7 @@ const AboutPage = () => {
                     onClicked={() => setOpen(true)}
                 />
             </AdwStatusPage>
-            {open && (
-                <AdwAboutDialog
-                    links={[
-                        {
-                            title: "_Documentation",
-                            url: "https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.AboutDialog.html",
-                        },
-                    ]}
-                    legalSections={[
-                        {
-                            title: "Fonts",
-                            licenseType: Gtk.License.CUSTOM,
-                            license:
-                                "This application uses font data from <a href='https://example.org'>somewhere</a>.",
-                        },
-                    ]}
-                    acknowledgementSections={[{ name: "Special thanks to", people: ["My cat"] }]}
-                    otherApps={[
-                        {
-                            appid: "org.gnome.Adwaita1.Demo",
-                            name: "Adwaita Demo",
-                            summary: "Tour of the features in Libadwaita",
-                        },
-                    ]}
-                    applicationIcon="org.example.Typeset"
-                    applicationName="Typeset"
-                    developerName="Angela Avery"
-                    version="1.2.3"
-                    releaseNotesVersion="1.2.0"
-                    releaseNotes={releaseNotes}
-                    comments="Typeset is an app that doesn’t exist and is used as an example content for this about dialog."
-                    website="https://example.org"
-                    issueUrl="https://example.org"
-                    supportUrl="https://example.org"
-                    copyright="© 2022 Angela Avery"
-                    licenseType={Gtk.License.LGPL_2_1}
-                    developers={["Angela Avery <angela@example.org>"]}
-                    artists={["GNOME Design Team"]}
-                    translatorCredits="translator-credits"
-                    onClosed={() => setOpen(false)}
-                />
-            )}
+            {open && <TypesetAboutDialog onClosed={() => setOpen(false)} />}
         </AdwToolbarView>
     );
 };

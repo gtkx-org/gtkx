@@ -148,7 +148,7 @@ describe("gtkx dev sessions", () => {
             await client.connect(clientTransport);
 
             const output = await withSession(
-                "dev",
+                { name: "dev", args: ["--config", "custom.config.ts"], applicationArgs },
                 project.root,
                 readyPath,
                 async () => {
@@ -186,8 +186,6 @@ describe("gtkx dev sessions", () => {
                         .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
                         .toContain("org.gtkx.reloaded");
                 },
-                ["--config", "custom.config.ts"],
-                applicationArgs,
             );
 
             expect(output).toContain("custom.config.ts changed");
@@ -378,7 +376,7 @@ describe("gtkx dev sessions", () => {
         };
 
         await withSession("dev", project.root, textPath, readText);
-        await withSession("dev", project.root, textPath, readText, ["--devtools"]);
+        await withSession({ name: "dev", args: ["--devtools"] }, project.root, textPath, readText);
         await invoke(["build", "--cwd", project.root]);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
 
@@ -843,7 +841,7 @@ describe("gtkx dev sessions", () => {
             await client.connect(clientTransport);
 
             await withSession(
-                "dev",
+                { name: "dev", args: ["--config", "custom.config.ts"] },
                 project.root,
                 readyPath,
                 async () => {
@@ -862,7 +860,6 @@ describe("gtkx dev sessions", () => {
                         .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
                         .toContain("org.gtkx.repaired.Runtime");
                 },
-                ["--config", "custom.config.ts"],
             );
         } finally {
             await client.close();

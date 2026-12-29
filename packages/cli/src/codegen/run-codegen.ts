@@ -85,10 +85,7 @@ const disabledCodegenResult = (configFile: string): RunCodegenResult => ({
     libraries: [],
 });
 
-const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult> => {
-    const { cwd } = options;
-    const { config, configFile, isApplication, translationDomain } = options.resolved;
-    await syncI18n(cwd, translationDomain, options);
+const emitSchemaTypes = (cwd: string, config: Config): void => {
     const { schemaFiles, errors } = createSchemaEnv(cwd, config.settingsSchemas ?? []).emit();
 
     for (const error of errors) {
@@ -98,7 +95,13 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     if (schemaFiles.length > 0) {
         warnMissingSchemaTypesOption(cwd);
     }
+};
 
+const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult> => {
+    const { cwd } = options;
+    const { config, configFile, isApplication, translationDomain } = options.resolved;
+    await syncI18n(cwd, translationDomain, options);
+    emitSchemaTypes(cwd, config);
     removeShadowingStores(cwd, config);
 
     if (config.codegen === false) {

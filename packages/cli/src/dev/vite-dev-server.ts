@@ -20,6 +20,7 @@ import { createWatchIgnore, type WatchIgnore } from "./watch-ignore.js";
 type DevServerWatchEvent = "add" | "change" | "unlink";
 
 type ProjectWatch = {
+    root: string;
     ignored: WatchIgnore;
     plugin: Plugin;
 };
@@ -131,6 +132,7 @@ const createProjectWatch = (root: string, deployOutDir: string | undefined, onWa
         isPathWithin(root, path) && lstatSync(path, { throwIfNoEntry: false }) === undefined;
 
     return {
+        root,
         ignored: (path, stats) => isIgnored(path, stats) || (!isWatching && isAbsent(path)),
         plugin: {
             name: "gtkx:dev-watch",
@@ -149,14 +151,13 @@ const createProjectWatch = (root: string, deployOutDir: string | undefined, onWa
 };
 
 const createDevServerConfig = (
-    root: string,
     projectOptions: ProjectViteOptions,
     plugins: Plugin[],
     logger: Logger,
     watch: ProjectWatch,
 ): InlineConfig => ({
     ...projectOptions,
-    root,
+    root: watch.root,
     appType: "custom",
     customLogger: logger,
     plugins: [projectOptions.plugins, gtkxRendererLibraries(), watch.plugin, ...plugins, runnerUpdatesPlugin()],

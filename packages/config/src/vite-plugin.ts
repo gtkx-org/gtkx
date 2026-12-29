@@ -22,6 +22,11 @@ type PluginState = {
     root: string;
 };
 
+type VirtualModuleOptions = Pick<
+    Parameters<typeof createConfigPlugin>[0],
+    "localeDir" | "namespaceDomains" | "applicationId"
+>;
+
 const VIRTUAL_IDS: Record<string, string> = {
     [GTKX_CONFIG_VIRTUAL_ID]: RESOLVED_GTKX_CONFIG_VIRTUAL_ID,
     [GTKX_ELEMENTS_VIRTUAL_ID]: RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID,
@@ -39,9 +44,7 @@ const loadVirtualModule = async (
     id: string,
     loadConfig: ConfigLoader,
     state: PluginState,
-    localeDir: string | null | undefined,
-    namespaceDomains: ((root: string, config: ResolvedConfig) => Record<string, string>) | undefined,
-    applicationId: string | undefined,
+    { localeDir, namespaceDomains, applicationId }: VirtualModuleOptions,
 ): Promise<string | undefined> => {
     if (id === RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID) {
         return renderElementsModule(await loadConfig.resolve(state.root));
@@ -101,15 +104,7 @@ const createConfigPlugin = (options: {
         },
         load: {
             filter: { id: RESOLVED_VIRTUAL_ID_RE },
-            handler: (id: string) =>
-                loadVirtualModule(
-                    id,
-                    loadConfig,
-                    state,
-                    options.localeDir,
-                    options.namespaceDomains,
-                    options.applicationId,
-                ),
+            handler: (id: string) => loadVirtualModule(id, loadConfig, state, options),
         },
     };
 };

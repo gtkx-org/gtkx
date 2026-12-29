@@ -336,10 +336,14 @@ const handleSchemaHotUpdate = async (
     return undefined;
 };
 
+const releaseSchemas = (state: PluginState): void => {
+    cancelSchemaEnvSync(state);
+    state.schemaDir.release();
+};
+
 const watchSchemaFiles = (state: PluginState, server: ViteDevServer): void => {
     const onClose = (): void => {
-        cancelSchemaEnvSync(state);
-        state.schemaDir.release();
+        releaseSchemas(state);
     };
 
     server.httpServer?.once("close", onClose);
@@ -357,51 +361,48 @@ const watchSchemaFiles = (state: PluginState, server: ViteDevServer): void => {
     server.watcher.on("unlink", refreshSchemaTypes);
 };
 
-function gtkxSettings(
-    loadConfig: ConfigLoader,
-    { buildManifest, entryPath, schemaDir }: SettingsPluginOptions,
-): Plugin {
-    const state: PluginState = {
-        schemaDir,
-        rootDir: process.cwd(),
-        entryPath,
-        entrySchemas: null,
-        settingsSchemas: [],
-        isSchemaSourceOnly: false,
-        isBuild: false,
-        schemaEnv: null,
-        schemaEnvTimer: null,
-        schemaImporters: new Map(),
-        loadedSchemas: new Set(),
-        compiledReferenceId: null,
-    };
+const createPluginState = ({ entryPath, schemaDir }: SettingsPluginOptions): PluginState => ({
+    schemaDir,
+    rootDir: process.cwd(),
+    entryPath,
+    entrySchemas: null,
+    settingsSchemas: [],
+    isSchemaSourceOnly: false,
+    isBuild: false,
+    schemaEnv: null,
+    schemaEnvTimer: null,
+    schemaImporters: new Map(),
+    loadedSchemas: new Set(),
+    compiledReferenceId: null,
+});
+
+function gtkxSettings(loadConfig: ConfigLoader, options: SettingsPluginOptions): Plugin {
+    const state = createPluginState(options);
 
     return {
         name: "gtkx:settings",
         enforce: "pre",
 
-        configResolved(config) {
-            return applyResolvedConfig(state, config, loadConfig);
-        },
+        configResolved: (config) => applyResolvedConfig(state, config, loadConfig),
 
         async configureServer(server) {
             watchSchemaFiles(state, server);
             await compileEntrySchemas(state, server.environments.ssr);
         },
 
-        outputOptions(options) {
+        outputOptions(output) {
             if (!state.isBuild || state.isSchemaSourceOnly) {
                 return;
             }
 
-            return prependBanner(options, schemaEnvBanner);
+            return prependBanner(output, schemaEnvBanner);
         },
 
         resolveId: {
             filter: { id: { include: [SCHEMA_ID_RE, VIRTUAL_SOURCE_RE, INSTALLED_SCHEMA_RE] } },
 
-            handler(source, importer, options) {
-                return resolveSchemaId(this, state, { source, importer, options });
+            handler(source, importer, resolveOptions) {
+                return resolveSchemaId(this, state, { source, importer, options: resolveOptions });
             },
         },
 
@@ -424,7 +425,7 @@ function gtkxSettings(
         },
 
         buildEnd() {
-            emitBuildSchemas(this, state, buildManifest);
+            emitBuildSchemas(this, state, options.buildManifest);
         },
 
         generateBundle(_options, bundle) {
@@ -432,13 +433,10 @@ function gtkxSettings(
         },
 
         closeBundle() {
-            cancelSchemaEnvSync(state);
-            state.schemaDir.release();
+            releaseSchemas(state);
         },
 
-        handleHotUpdate({ file, server }) {
-            return handleSchemaHotUpdate(state, file, server);
-        },
+        handleHotUpdate: ({ file, server }) => handleSchemaHotUpdate(state, file, server),
     };
 }
 
