@@ -59,6 +59,7 @@ export type {
     GtkOverlayLayoutChildProps,
     GtkTextViewProps,
     GtkTextTagProps,
+    GtkTextTagTableProps,
     GtkTextChildAnchorProps,
     GtkConstraintLayoutProps,
     GtkHeaderBarProps,

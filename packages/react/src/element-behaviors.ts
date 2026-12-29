@@ -90,7 +90,7 @@ import {
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
-import { charLength } from "./reconciler/text.js";
+import { addTableTag, charLength } from "./reconciler/text.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
@@ -967,6 +967,17 @@ const orderColumns = (view: Gtk.ColumnView, children: readonly GObject.Object[])
     }
 };
 
+const rankTagAfter = (tag: Gtk.TextTag, sibling: GObject.Object | null): void => {
+    const current = tag.getPriority();
+    const below = sibling instanceof Gtk.TextTag ? sibling.getPriority() : -1;
+    const priority = current < below ? below : below + 1;
+
+    if (priority !== current) {
+        tag.setPriority(priority);
+        tag.changed(true);
+    }
+};
+
 const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPlaceInfo): Adw.ViewStackPage => {
     const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
 
@@ -1796,6 +1807,22 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     return trigger;
                 },
             },
+        ],
+    },
+    GtkTextTagTable: {
+        behaviors: [
+            slot<Gtk.TextTagTable, Gtk.TextTag>("children", Gtk.TextTag, {
+                attach: (table, tag, info) => {
+                    addTableTag(table, tag);
+                    rankTagAfter(tag, info.sibling);
+                },
+                reorder: (_table, tag, info) => {
+                    rankTagAfter(tag, info.sibling);
+                },
+                detach: (table, tag) => {
+                    table.remove(tag);
+                },
+            }),
         ],
     },
     GtkTextChildAnchor: {

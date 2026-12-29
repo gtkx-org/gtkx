@@ -544,6 +544,10 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     GtkTextTag: {
         props: internal("GtkTextTagProps"),
     },
+    GtkTextTagTable: {
+        acceptedChildTypes: ["GtkTextTag"],
+        props: internal("GtkTextTagTableProps"),
+    },
     GtkTextChildAnchor: {
         props: { ...internal("GtkTextChildAnchorProps"), constructOnly: ["replacement"] },
     },

@@ -66,7 +66,21 @@ In a short editable field, keep the text in state from the buffer's `onChanged` 
 </GtkTextBuffer>
 ```
 
-In an [editor](#choose-who-owns-the-text), add the tags to the buffer's tag table and style ranges with its `applyTag` method instead.
+In an [editor](#choose-who-owns-the-text), declare the tags in the buffer's tag table and style ranges with its `applyTagByName` method instead:
+
+```tsx
+<GtkTextBuffer
+    ref={bufferRef}
+    tagTable={
+        <GtkTextTagTable>
+            <GtkTextTag name="heading" weight={Pango.Weight.BOLD} />
+            <GtkTextTag name="typo" underline={Pango.Underline.ERROR} />
+        </GtkTextTagTable>
+    }
+/>
+```
+
+For a buffer your app creates, add the tags to its `tagTable` with `add`.
 
 ## Widgets over text
 

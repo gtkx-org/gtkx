@@ -683,6 +683,16 @@ type GtkTextTagProps = {
     children?: ReactNode;
 };
 
+/** Props of a `Gtk.TextTagTable` element. */
+type GtkTextTagTableProps = {
+    /**
+     * `Gtk.TextTag` elements, without text of their own, that a buffer applies by `name`. The style of a later tag wins
+     * over the style of an earlier one. A `name` must differ from those of the other tags in the table and of the tags
+     * around the text of its buffers.
+     */
+    children?: ReactNode;
+};
+
 /** Props of a `Gtk.ConstraintLayout` element. */
 type GtkConstraintLayoutProps = {
     /** `Gtk.Constraint` elements added to the layout. */
@@ -1211,6 +1221,7 @@ export {
     type GtkTextViewOverlayChildProps,
     type TextViewOverlayPosition,
     type GtkTextTagProps,
+    type GtkTextTagTableProps,
     type GtkTextChildAnchorProps,
     type GtkConstraintLayoutProps,
     type GtkHeaderBarProps,

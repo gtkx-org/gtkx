@@ -60,6 +60,7 @@ const dirtyHosts: Set<ElementNode> = new Set();
 const anchorMoveHosts: Set<ElementNode> = new Set();
 const refusedHosts: Set<ElementNode> = new Set();
 const heldTags: WeakMap<GObject.Object, HeldTag> = new WeakMap();
+const tableTags: WeakSet<Gtk.TextTag> = new WeakSet();
 const changedTags: Set<HeldTag> = new Set();
 const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
 const writtenContents: WeakMap<Gtk.TextBuffer, WrittenContent> = new WeakMap();
@@ -508,6 +509,17 @@ const validateContentMix = (node: ElementNode, props: Props): void => {
     }
 };
 
+const tagNameError = (name: string | null): Error =>
+    new Error(`<GtkTextTag> cannot be named ${JSON.stringify(name)}: the tag table already has a tag with that name`);
+
+const addTableTag = (table: Gtk.TextTagTable, tag: Gtk.TextTag): void => {
+    if (!table.add(tag)) {
+        throw tagNameError(tag.name);
+    }
+
+    tableTags.add(tag);
+};
+
 const holdTag = (table: Gtk.TextTagTable, node: ElementNode, tag: Gtk.TextTag): HeldTag => {
     const { name } = node.props;
     const existing = typeof name === "string" ? table.lookup(name) : null;
@@ -517,6 +529,10 @@ const holdTag = (table: Gtk.TextTagTable, node: ElementNode, tag: Gtk.TextTag): 
         moveSignalTarget(node, shared.tag);
 
         return shared;
+    }
+
+    if (existing !== null && tableTags.has(existing)) {
+        throw tagNameError(existing.name);
     }
 
     if (existing !== null) {
@@ -1394,6 +1410,7 @@ export {
     enclosingHost,
     addContent,
     removeContent,
+    addTableTag,
     releaseTextResource,
     syncContentVisibility,
     deferTagProps,
