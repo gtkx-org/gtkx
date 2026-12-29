@@ -34,15 +34,12 @@ const ShortcutLabel = ({ name, accelerator, children, onActivate }: ShortcutLabe
     <GtkLabel
         name={name}
         controllers={
-            <GtkShortcutController
-                scope={Gtk.ShortcutScope.GLOBAL}
-                shortcuts={
-                    <GtkShortcut
-                        trigger={<GtkShortcutTrigger accelerator={accelerator} />}
-                        action={<GtkCallbackAction callback={onActivate} />}
-                    />
-                }
-            />
+            <GtkShortcutController scope={Gtk.ShortcutScope.GLOBAL}>
+                <GtkShortcut
+                    trigger={<GtkShortcutTrigger accelerator={accelerator} />}
+                    action={<GtkCallbackAction callback={onActivate} />}
+                />
+            </GtkShortcutController>
         }
     >
         {children}

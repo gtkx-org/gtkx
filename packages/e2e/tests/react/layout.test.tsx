@@ -30,6 +30,7 @@ import {
     GtkOverlayLayoutChild,
     type GtkOverlayLayoutChildProps,
     type GtkOverlayProps,
+    GtkPopover,
     GtkSizeGroup,
     GtkSwitch,
 } from "@gtkx/jsx/gtk";
@@ -482,10 +483,11 @@ const buildView = (ref: RefObject<Adw.MultiLayoutView | null>, layoutName: strin
     <AdwMultiLayoutView
         ref={ref}
         layoutName={layoutName}
-        layouts={LAYOUTS}
         sidebarSlot={<GtkLabel>Side</GtkLabel>}
         contentSlot={<GtkLabel>Main</GtkLabel>}
-    />
+    >
+        {LAYOUTS}
+    </AdwMultiLayoutView>
 );
 
 const renderView = async (layoutName: string): Promise<RenderedView> => {
@@ -1665,19 +1667,14 @@ describe("render - AdwMultiLayoutView", () => {
         const ref = createRef<Adw.MultiLayoutView>();
 
         const view = (name: string) => (
-            <AdwMultiLayoutView
-                ref={ref}
-                layouts={
-                    <>
-                        <AdwLayout name="wide">
-                            <GtkLabel>Wide</GtkLabel>
-                        </AdwLayout>
-                        <AdwLayout name="narrow">
-                            <GtkLabel key={name}>{name}</GtkLabel>
-                        </AdwLayout>
-                    </>
-                }
-            />
+            <AdwMultiLayoutView ref={ref}>
+                <AdwLayout name="wide">
+                    <GtkLabel>Wide</GtkLabel>
+                </AdwLayout>
+                <AdwLayout name="narrow">
+                    <GtkLabel key={name}>{name}</GtkLabel>
+                </AdwLayout>
+            </AdwMultiLayoutView>
         );
 
         const { rerender } = await render(view("First"));
@@ -1692,20 +1689,61 @@ describe("render - AdwMultiLayoutView", () => {
         expect(screen.getByText("Second")).toBeRooted();
     });
 
+    it("takes its layouts from the deprecated layouts prop", async () => {
+        const ref = createRef<Adw.MultiLayoutView>();
+        await render(<AdwMultiLayoutView ref={ref} layoutName="narrow" layouts={LAYOUTS} />);
+        expect(ref.current?.getLayoutName()).toBe("narrow");
+    });
+
+    it("keeps a popover child out of its layouts", async () => {
+        const ref = createRef<Adw.MultiLayoutView>();
+        const popover = createRef<Gtk.Popover>();
+
+        await render(
+            <AdwMultiLayoutView ref={ref} layoutName="wide">
+                {LAYOUTS}
+                <GtkPopover ref={popover} />
+            </AdwMultiLayoutView>,
+        );
+
+        expect(popover.current?.getParent()).toBe(ref.current);
+        expect(ref.current?.getLayoutName()).toBe("wide");
+    });
+
     it("takes a slot child back out of the view when its prop is dropped", async () => {
         const ref = createRef<Adw.MultiLayoutView>();
         const sidebar = <GtkLabel>Side</GtkLabel>;
 
         const { rerender } = await render(
-            <AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} sidebarSlot={sidebar} />,
+            <AdwMultiLayoutView ref={ref} layoutName="wide" sidebarSlot={sidebar}>
+                {LAYOUTS}
+            </AdwMultiLayoutView>,
         );
 
         expect(await screen.findByText("Side")).toBeRooted();
-        await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} />);
+
+        await rerender(
+            <AdwMultiLayoutView ref={ref} layoutName="wide">
+                {LAYOUTS}
+            </AdwMultiLayoutView>,
+        );
+
         expect(screen.queryByText("Side")).toBeNull();
-        await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} sidebarSlot={sidebar} />);
+
+        await rerender(
+            <AdwMultiLayoutView ref={ref} layoutName="wide" sidebarSlot={sidebar}>
+                {LAYOUTS}
+            </AdwMultiLayoutView>,
+        );
+
         expect(screen.getByText("Side")).toBeRooted();
-        await rerender(<AdwMultiLayoutView ref={ref} layoutName="wide" layouts={LAYOUTS} sidebarSlot={false} />);
+
+        await rerender(
+            <AdwMultiLayoutView ref={ref} layoutName="wide" sidebarSlot={false}>
+                {LAYOUTS}
+            </AdwMultiLayoutView>,
+        );
+
         expect(screen.queryByText("Side")).toBeNull();
     });
 
@@ -1715,19 +1753,12 @@ describe("render - AdwMultiLayoutView", () => {
         ["the layout changes with it", "wide", "mainOnly"],
     ])("keeps a slot child away that is removed while %s", async (_when, before, after) => {
         const view = (layoutName: string, sidebar: ReactNode) => (
-            <AdwMultiLayoutView
-                layoutName={layoutName}
-                layouts={
-                    <>
-                        {LAYOUTS}
-                        <AdwLayout name="mainOnly">
-                            <AdwLayoutSlot id="content" />
-                        </AdwLayout>
-                    </>
-                }
-                sidebarSlot={sidebar}
-                contentSlot={<GtkLabel>Main</GtkLabel>}
-            />
+            <AdwMultiLayoutView layoutName={layoutName} sidebarSlot={sidebar} contentSlot={<GtkLabel>Main</GtkLabel>}>
+                {LAYOUTS}
+                <AdwLayout name="mainOnly">
+                    <AdwLayoutSlot id="content" />
+                </AdwLayout>
+            </AdwMultiLayoutView>
         );
 
         const { rerender } = await render(view(before, <GtkLabel>Side</GtkLabel>));

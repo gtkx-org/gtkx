@@ -355,17 +355,12 @@ const DemoActionGroups = ({ view, tabs }: TabActionsProps) => (
 );
 
 const DemoShortcuts = ({ tabs, onOverviewToggle }: { tabs: DemoTabs; onOverviewToggle: () => void }) => (
-    <GtkShortcutController
-        scope={Gtk.ShortcutScope.MANAGED}
-        shortcuts={
-            <>
-                <Shortcut trigger="<Control>n" onActivate={openPopulatedWindow} />
-                <Shortcut trigger="<Control>t" onActivate={tabs.createTab} />
-                <Shortcut trigger="<Control>w" onActivate={() => tabs.dispatchToMenuTab(closeTab)} />
-                <Shortcut trigger="<Control><Shift>o" onActivate={onOverviewToggle} />
-            </>
-        }
-    />
+    <GtkShortcutController scope={Gtk.ShortcutScope.MANAGED}>
+        <Shortcut trigger="<Control>n" onActivate={openPopulatedWindow} />
+        <Shortcut trigger="<Control>t" onActivate={tabs.createTab} />
+        <Shortcut trigger="<Control>w" onActivate={() => tabs.dispatchToMenuTab(closeTab)} />
+        <Shortcut trigger="<Control><Shift>o" onActivate={onOverviewToggle} />
+    </GtkShortcutController>
 );
 
 const TabMenu = ({ ref, isPinned }: { ref: Ref<Gio.Menu>; isPinned: boolean }) => (

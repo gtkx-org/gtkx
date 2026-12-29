@@ -1005,13 +1005,11 @@ describe("an element whose library supports the place it is given", () => {
         {
             name: "a layout in the layouts of a multi-layout view",
             tree: () => (
-                <AdwMultiLayoutView
-                    layouts={
-                        <AdwLayout name="name">
-                            <GtkLabel label="Shown" />
-                        </AdwLayout>
-                    }
-                />
+                <AdwMultiLayoutView>
+                    <AdwLayout name="name">
+                        <GtkLabel label="Shown" />
+                    </AdwLayout>
+                </AdwMultiLayoutView>
             ),
         },
     ])("renders $name without a critical or a warning", async ({ tree }) => {

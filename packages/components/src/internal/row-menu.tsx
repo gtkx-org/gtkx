@@ -109,14 +109,12 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
                 onPressed={(_count, x, y, gesture) => openAtPointer(x, y, gesture)}
             />
             <GtkGestureLongPress touchOnly onPressed={openAtPointer} />
-            <GtkShortcutController
-                shortcuts={
-                    <GtkShortcut
-                        trigger={<GtkShortcutTrigger accelerator={MENU_KEYS} />}
-                        action={<GtkCallbackAction callback={() => openAtFocus(view, open)} />}
-                    />
-                }
-            />
+            <GtkShortcutController>
+                <GtkShortcut
+                    trigger={<GtkShortcutTrigger accelerator={MENU_KEYS} />}
+                    action={<GtkCallbackAction callback={() => openAtFocus(view, open)} />}
+                />
+            </GtkShortcutController>
             {createPortal(
                 <GtkPopoverMenu
                     menuModel={rowMenu}

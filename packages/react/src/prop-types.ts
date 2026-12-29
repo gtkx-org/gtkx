@@ -488,6 +488,8 @@ type AdwToggleGroupProps = ChildrenProps &
 /** Props of a `Gtk.ShortcutController` element. */
 type GtkShortcutControllerProps = {
     /** `Gtk.Shortcut` elements the controller watches for. */
+    children?: ReactNode;
+    /** @deprecated Since 2.14. Pass the shortcuts as `children`. It will be removed in 3.0. */
     shortcuts?: SlotNode | null | undefined;
 };
 
@@ -1166,6 +1168,8 @@ type AdwPreferencesDialogProps = {
 /** Props of an `Adw.MultiLayoutView` element. */
 type AdwMultiLayoutViewProps = {
     /** `Adw.Layout` elements added to the view, each holding the content it lays out. */
+    children?: ReactNode;
+    /** @deprecated Since 2.14. Pass the layouts as `children`. It will be removed in 3.0. */
     layouts?: SlotNode | null | undefined;
     /**
      * Widget the view places in the `Adw.LayoutSlot` whose `id` is the prop name without its `Slot`

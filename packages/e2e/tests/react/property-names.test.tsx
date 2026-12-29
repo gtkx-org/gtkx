@@ -164,9 +164,9 @@ describe("unknown props", () => {
         {
             name: "an element as the content of a layout",
             tree: () => (
-                <AdwMultiLayoutView
-                    layouts={<AdwLayout name="wide" {...{ content: <GtkLabel label="First step" /> }} />}
-                />
+                <AdwMultiLayoutView>
+                    <AdwLayout name="wide" {...{ content: <GtkLabel label="First step" /> }} />
+                </AdwMultiLayoutView>
             ),
         },
         {

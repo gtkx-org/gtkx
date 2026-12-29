@@ -151,23 +151,21 @@ describe("a dialog that fades out", () => {
                             onUnmap={() => events.push("unmap")}
                             onUnrealize={() => events.push("unrealize")}
                             controllers={
-                                <GtkShortcutController
-                                    shortcuts={
-                                        <GtkShortcut
-                                            ref={shortcut}
-                                            trigger={<GtkShortcutTrigger accelerator="F5" />}
-                                            action={
-                                                <GtkCallbackAction
-                                                    callback={() => {
-                                                        events.push("shortcut");
+                                <GtkShortcutController>
+                                    <GtkShortcut
+                                        ref={shortcut}
+                                        trigger={<GtkShortcutTrigger accelerator="F5" />}
+                                        action={
+                                            <GtkCallbackAction
+                                                callback={() => {
+                                                    events.push("shortcut");
 
-                                                        return true;
-                                                    }}
-                                                />
-                                            }
-                                        />
-                                    }
-                                />
+                                                    return true;
+                                                }}
+                                            />
+                                        }
+                                    />
+                                </GtkShortcutController>
                             }
                         />
                     </AdwDialog>
@@ -302,14 +300,12 @@ it("calls no shortcut callback of an element React removed", async () => {
     const action = createRef<Gtk.CallbackAction>();
 
     const Shortcut = () => (
-        <GtkShortcutController
-            shortcuts={
-                <GtkShortcut
-                    trigger={<GtkShortcutTrigger accelerator="F5" />}
-                    action={<GtkCallbackAction ref={action} callback={callback} />}
-                />
-            }
-        />
+        <GtkShortcutController>
+            <GtkShortcut
+                trigger={<GtkShortcutTrigger accelerator="F5" />}
+                action={<GtkCallbackAction ref={action} callback={callback} />}
+            />
+        </GtkShortcutController>
     );
 
     const { rerender } = await render(<GtkLabel controllers={<Shortcut />}>Shortcut</GtkLabel>);

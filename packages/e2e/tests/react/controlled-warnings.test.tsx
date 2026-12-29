@@ -107,14 +107,11 @@ const NAMED_CHILD_CASES: [string, (name: string) => ReactNode][] = [
     [
         "AdwMultiLayoutView",
         (name) => (
-            <AdwMultiLayoutView
-                layoutName={name}
-                layouts={
-                    <AdwLayout name="known">
-                        <GtkLabel>Known</GtkLabel>
-                    </AdwLayout>
-                }
-            />
+            <AdwMultiLayoutView layoutName={name}>
+                <AdwLayout name="known">
+                    <GtkLabel>Known</GtkLabel>
+                </AdwLayout>
+            </AdwMultiLayoutView>
         ),
     ],
 ];

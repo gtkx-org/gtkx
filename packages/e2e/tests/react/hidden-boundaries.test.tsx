@@ -323,13 +323,13 @@ const KINDS: Kind[] = [
     {
         name: "the content of a layout",
         build: (wrap) => (
-            <AdwMultiLayoutView
-                layouts={wrap(
+            <AdwMultiLayoutView>
+                {wrap(
                     <AdwLayout name="wide">
                         <GtkLabel label="Wide" />
                     </AdwLayout>,
                 )}
-            />
+            </AdwMultiLayoutView>
         ),
         read: isMapped("Wide"),
         shown: true,
@@ -426,15 +426,14 @@ const KINDS: Kind[] = [
         build: (wrap) => (
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        ref={shortcuts}
-                        shortcuts={wrap(
+                    <GtkShortcutController ref={shortcuts}>
+                        {wrap(
                             <GtkShortcut
                                 trigger={Gtk.ShortcutTrigger.parseString("<Control>k")}
                                 action={Gtk.ShortcutAction.parseString("activate")}
                             />,
                         )}
-                    />
+                    </GtkShortcutController>
                 }
             />
         ),

@@ -194,7 +194,11 @@ const shortcutsLevels: {
 const pageContainers: { name: string; wrap: (child: ReactNode) => ReactNode }[] = [
     {
         name: "AdwLayout",
-        wrap: (child) => <AdwMultiLayoutView layouts={<AdwLayout name="layout">{child}</AdwLayout>} />,
+        wrap: (child) => (
+            <AdwMultiLayoutView>
+                <AdwLayout name="layout">{child}</AdwLayout>
+            </AdwMultiLayoutView>
+        ),
     },
     {
         name: "AdwTabPage",

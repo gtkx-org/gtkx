@@ -304,9 +304,9 @@ describe("props that elements.config declares construct-only", () => {
         await render(
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        shortcuts={<GtkShortcut trigger={<GtkShortcutTrigger ref={trigger} accelerator="F5" />} />}
-                    />
+                    <GtkShortcutController>
+                        <GtkShortcut trigger={<GtkShortcutTrigger ref={trigger} accelerator="F5" />} />
+                    </GtkShortcutController>
                 }
             />,
         );

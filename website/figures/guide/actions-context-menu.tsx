@@ -45,25 +45,21 @@ export const NoteButton = ({
                             )
                         }
                     />
-                    <GtkShortcutController
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={
-                                    <GtkShortcutTrigger
-                                        accelerator={menuKeys}
-                                    />
-                                }
-                                action={
-                                    <GtkCallbackAction
-                                        callback={() => {
-                                            openMenu(null);
-                                            return true;
-                                        }}
-                                    />
-                                }
-                            />
-                        }
-                    />
+                    <GtkShortcutController>
+                        <GtkShortcut
+                            trigger={
+                                <GtkShortcutTrigger accelerator={menuKeys} />
+                            }
+                            action={
+                                <GtkCallbackAction
+                                    callback={() => {
+                                        openMenu(null);
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkShortcutController>
                 </>
             }
         >

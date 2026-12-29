@@ -4555,15 +4555,12 @@ describe("userEvent.keyboard: shortcuts", () => {
                     title="Main"
                     actions={<GSimpleAction name="statistics" onActivate={statistics.callback} />}
                     controllers={
-                        <GtkShortcutController
-                            scope={Gtk.ShortcutScope.GLOBAL}
-                            shortcuts={
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
-                                    action={<GtkCallbackAction callback={searches.callback} />}
-                                />
-                            }
-                        />
+                        <GtkShortcutController scope={Gtk.ShortcutScope.GLOBAL}>
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
+                                action={<GtkCallbackAction callback={searches.callback} />}
+                            />
+                        </GtkShortcutController>
                     }
                 >
                     {isDialogOpen && (
@@ -4652,7 +4649,9 @@ describe("userEvent.keyboard: shortcuts", () => {
                 <GtkBox
                     orientation={Gtk.Orientation.VERTICAL}
                     controllers={
-                        <GtkShortcutController shortcuts={<GtkShortcut trigger={enter} action={activateDefault} />} />
+                        <GtkShortcutController>
+                            <GtkShortcut trigger={enter} action={activateDefault} />
+                        </GtkShortcutController>
                     }
                 >
                     <AdwSidebar ref={sidebarRef} mode={Adw.SidebarMode.PAGE} selected={0} onActivated={onActivated}>

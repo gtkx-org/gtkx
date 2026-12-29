@@ -424,23 +424,20 @@ describe("keyboard event delivery", () => {
                                     return Gdk.EVENT_PROPAGATE;
                                 }}
                             />
-                            <GtkShortcutController
-                                propagationPhase={Gtk.PropagationPhase.CAPTURE}
-                                shortcuts={
-                                    <GtkShortcut
-                                        trigger={<GtkShortcutTrigger accelerator="<Control>j" />}
-                                        action={
-                                            <GtkCallbackAction
-                                                callback={() => {
-                                                    order.push("local shortcut");
+                            <GtkShortcutController propagationPhase={Gtk.PropagationPhase.CAPTURE}>
+                                <GtkShortcut
+                                    trigger={<GtkShortcutTrigger accelerator="<Control>j" />}
+                                    action={
+                                        <GtkCallbackAction
+                                            callback={() => {
+                                                order.push("local shortcut");
 
-                                                    return false;
-                                                }}
-                                            />
-                                        }
-                                    />
-                                }
-                            />
+                                                return false;
+                                            }}
+                                        />
+                                    }
+                                />
+                            </GtkShortcutController>
                         </>
                     }
                 >
@@ -530,23 +527,20 @@ describe("keyboard event delivery", () => {
                                 record(`released ${Gdk.keyvalName(keyval) ?? ""}`, state, self);
                             }}
                         />
-                        <GtkShortcutController
-                            ref={shortcuts}
-                            shortcuts={
-                                <GtkShortcut
-                                    trigger={<GtkShortcutTrigger accelerator="<Control>b" />}
-                                    action={
-                                        <GtkCallbackAction
-                                            callback={() => {
-                                                record("shortcut", Gdk.ModifierType.CONTROL_MASK, shortcuts.current);
+                        <GtkShortcutController ref={shortcuts}>
+                            <GtkShortcut
+                                trigger={<GtkShortcutTrigger accelerator="<Control>b" />}
+                                action={
+                                    <GtkCallbackAction
+                                        callback={() => {
+                                            record("shortcut", Gdk.ModifierType.CONTROL_MASK, shortcuts.current);
 
-                                                return true;
-                                            }}
-                                        />
-                                    }
-                                />
-                            }
-                        />
+                                            return true;
+                                        }}
+                                    />
+                                }
+                            />
+                        </GtkShortcutController>
                     </>
                 }
             />,
@@ -857,23 +851,20 @@ describe("keyboard event delivery", () => {
         await render(
             <GtkBox
                 controllers={
-                    <GtkShortcutController
-                        propagationPhase={Gtk.PropagationPhase.CAPTURE}
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={<GtkShortcutTrigger accelerator="<Control>a" />}
-                                action={
-                                    <GtkCallbackAction
-                                        callback={() => {
-                                            events.push("shortcut");
+                    <GtkShortcutController propagationPhase={Gtk.PropagationPhase.CAPTURE}>
+                        <GtkShortcut
+                            trigger={<GtkShortcutTrigger accelerator="<Control>a" />}
+                            action={
+                                <GtkCallbackAction
+                                    callback={() => {
+                                        events.push("shortcut");
 
-                                            return true;
-                                        }}
-                                    />
-                                }
-                            />
-                        }
-                    />
+                                        return true;
+                                    }}
+                                />
+                            }
+                        />
+                    </GtkShortcutController>
                 }
             >
                 <GtkDrawingArea
@@ -1187,15 +1178,12 @@ describe("keyboard mnemonics", () => {
                 name="remember"
                 label="Remember"
                 controllers={
-                    <GtkShortcutController
-                        mnemonicModifiers={Gdk.ModifierType.CONTROL_MASK}
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={new Gtk.MnemonicTrigger({ keyval: Gdk.KEY_r })}
-                                action={Gtk.MnemonicAction.get()}
-                            />
-                        }
-                    />
+                    <GtkShortcutController mnemonicModifiers={Gdk.ModifierType.CONTROL_MASK}>
+                        <GtkShortcut
+                            trigger={new Gtk.MnemonicTrigger({ keyval: Gdk.KEY_r })}
+                            action={Gtk.MnemonicAction.get()}
+                        />
+                    </GtkShortcutController>
                 }
             />,
         );
@@ -1282,23 +1270,20 @@ describe("keyboard focus movement", () => {
             await render(
                 <GtkBox
                     controllers={
-                        <GtkShortcutController
-                            scope={Gtk.ShortcutScope.MANAGED}
-                            shortcuts={
-                                <GtkShortcut
-                                    trigger={Gtk.ShortcutTrigger.parseString("<Control>n")}
-                                    action={
-                                        <GtkCallbackAction
-                                            callback={() => {
-                                                created++;
+                        <GtkShortcutController scope={Gtk.ShortcutScope.MANAGED}>
+                            <GtkShortcut
+                                trigger={Gtk.ShortcutTrigger.parseString("<Control>n")}
+                                action={
+                                    <GtkCallbackAction
+                                        callback={() => {
+                                            created++;
 
-                                                return true;
-                                            }}
-                                        />
-                                    }
-                                />
-                            }
-                        />
+                                            return true;
+                                        }}
+                                    />
+                                }
+                            />
+                        </GtkShortcutController>
                     }
                 >
                     <GtkStack>

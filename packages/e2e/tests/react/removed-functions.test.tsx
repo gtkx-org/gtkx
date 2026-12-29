@@ -79,14 +79,12 @@ it.each<{ name: string; elements: Elements }>([
         elements: (object, setObject) => (
             <GtkLabel
                 controllers={
-                    <GtkShortcutController
-                        shortcuts={
-                            <GtkShortcut
-                                trigger={<GtkShortcutTrigger accelerator="F5" />}
-                                action={<GtkCallbackAction ref={setObject} callback={() => object !== null} />}
-                            />
-                        }
-                    />
+                    <GtkShortcutController>
+                        <GtkShortcut
+                            trigger={<GtkShortcutTrigger accelerator="F5" />}
+                            action={<GtkCallbackAction ref={setObject} callback={() => object !== null} />}
+                        />
+                    </GtkShortcutController>
                 }
             />
         ),

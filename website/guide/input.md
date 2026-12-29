@@ -31,15 +31,12 @@ import {
 } from "@gtkx/jsx/gtk";
 
 const LockShortcut = () => (
-    <GtkShortcutController
-        propagationLimit={Gtk.PropagationLimit.NONE}
-        shortcuts={
-            <GtkShortcut
-                trigger={<GtkShortcutTrigger accelerator="<Control>l" />}
-                action={<GtkNamedAction actionName="win.lock" />}
-            />
-        }
-    />
+    <GtkShortcutController propagationLimit={Gtk.PropagationLimit.NONE}>
+        <GtkShortcut
+            trigger={<GtkShortcutTrigger accelerator="<Control>l" />}
+            action={<GtkNamedAction actionName="win.lock" />}
+        />
+    </GtkShortcutController>
 );
 ```
 

@@ -1160,28 +1160,32 @@ const overlaySlot = (name: string) =>
         reorder: insertInOrder,
     });
 
-const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.Widget, {
-    attach: (view, content, info) => {
-        const layout = new Adw.Layout({ content });
-        view.addLayout(layout);
+const controllerShortcuts = (name: string) =>
+    methodSlot<Gtk.ShortcutController, Gtk.Shortcut>(name, Gtk.Shortcut, "addShortcut", "removeShortcut");
 
-        if (shownReplacedLayouts.delete(info.props)) {
-            view.setLayout(layout);
-        }
+const multiLayoutLayouts = (name: string) =>
+    slot<Adw.MultiLayoutView, Gtk.Widget>(name, Gtk.Widget, {
+        attach: (view, content, info) => {
+            const layout = new Adw.Layout({ content });
+            view.addLayout(layout);
 
-        return layout;
-    },
-    reorder: (_view, _content, info) => info.adopted,
-    detach: (view, _content, info) => {
-        if (info.adopted instanceof Adw.Layout) {
-            if (view.getLayout() === info.adopted) {
-                shownReplacedLayouts.add(info.props);
+            if (shownReplacedLayouts.delete(info.props)) {
+                view.setLayout(layout);
             }
 
-            view.removeLayout(info.adopted);
-        }
-    },
-});
+            return layout;
+        },
+        reorder: (_view, _content, info) => info.adopted,
+        detach: (view, _content, info) => {
+            if (info.adopted instanceof Adw.Layout) {
+                if (view.getLayout() === info.adopted) {
+                    shownReplacedLayouts.add(info.props);
+                }
+
+                view.removeLayout(info.adopted);
+            }
+        },
+    });
 
 const menuAttributeValue = (value: MenuAttribute): GLib.Variant | null => {
     if (value instanceof Gio.Icon) {
@@ -1766,14 +1770,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [keyControllerInputMethod, { committed: followClientWidget }],
     },
     GtkShortcutController: {
-        behaviors: [
-            methodSlot<Gtk.ShortcutController, Gtk.Shortcut>(
-                "shortcuts",
-                Gtk.Shortcut,
-                "addShortcut",
-                "removeShortcut",
-            ),
-        ],
+        behaviors: [controllerShortcuts("children"), controllerShortcuts("shortcuts")],
     },
     GtkCallbackAction: {
         behaviors: [
@@ -2298,7 +2295,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [sidebarItems],
     },
     AdwMultiLayoutView: {
-        behaviors: [multiLayoutLayouts, multiLayoutSlots],
+        behaviors: [multiLayoutLayouts("children"), multiLayoutLayouts("layouts"), multiLayoutSlots],
     },
     AdwClampScrollable: {
         behaviors: [
