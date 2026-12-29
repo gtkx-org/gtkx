@@ -9,6 +9,16 @@ interface WidgetClass extends GeneratedWidgetClass {}
 
 const peek = (type: bigint | AnyClass): WidgetClass => peekTypeClass(type, Widget) as WidgetClass;
 
+registerClassOption("cssName", (klass, name) => {
+    if (!(klass.prototype instanceof Widget)) {
+        throw new TypeError("cssName requires a GtkWidget parent");
+    }
+
+    return (handle) => {
+        wrapHandle(handle, GeneratedWidgetClass).setCssName(name as string);
+    };
+});
+
 /**
  * The class structure for the GtkWidget type, with a static `peek` that returns the class
  * struct of any widget type so class-level introspection such as `getCssName` works outside a
@@ -26,15 +36,5 @@ const WidgetClass: WrapperClass<typeof GeneratedWidgetClass, WidgetClass> & {
      */
     peek: typeof peek;
 } = Object.assign(GeneratedWidgetClass, { peek });
-
-registerClassOption("cssName", (klass, name) => {
-    if (!(klass.prototype instanceof Widget)) {
-        throw new TypeError("cssName requires a GtkWidget parent");
-    }
-
-    return (handle) => {
-        wrapHandle(handle, GeneratedWidgetClass).setCssName(name as string);
-    };
-});
 
 export { WidgetClass };

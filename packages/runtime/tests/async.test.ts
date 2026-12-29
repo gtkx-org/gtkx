@@ -14,16 +14,6 @@ const operation = (...args: unknown[]): void => {
     queueMicrotask(() => complete(null, { value: args[0] }));
 };
 
-class NativeError extends Error {
-    get domain(): number {
-        return readPointerField(getHandle(this), t.uint32, 0) as number;
-    }
-
-    get code(): number {
-        return readPointerField(getHandle(this), t.int32, 4) as number;
-    }
-}
-
 test("asynchronous completion passes leading arguments through the finish function", async () => {
     const result = promisify(operation, (value: { value: number }) => value.value * 2, null, 21);
     await expect(result).resolves.toBe(42);
@@ -43,6 +33,16 @@ test("finish failures reject the operation without losing the original error", a
 
     await expect(result).rejects.toBe(error);
 });
+
+class NativeError extends Error {
+    get domain(): number {
+        return readPointerField(getHandle(this), t.uint32, 0) as number;
+    }
+
+    get code(): number {
+        return readPointerField(getHandle(this), t.int32, 4) as number;
+    }
+}
 
 test("finish failures reject with the native GError and its domain", async () => {
     registerWrapperClass(NativeError, resolveType("libgobject-2.0.so.0", "g_error_get_type"));

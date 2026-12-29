@@ -22,6 +22,45 @@ const labels = new Map([
     ["3", "3"],
 ]);
 
+const see = (...values: number[]): void => {
+    seen.push(...values);
+};
+
+const receive = <T extends object>(value: T): T => {
+    received.push(value);
+
+    return value;
+};
+
+const readValues = (values: Value[]) => values.map((value) => receive(value).getValue());
+const readFields = (fields: Field[]) => fields.map((field) => receive(field).value);
+
+const sumEntries = (entries: Iterable<[string, string]>) =>
+    [...entries].reduce((sum, [key, value]) => sum + Number(key) + Number(value), 0);
+
+const collectCriticals = async (run: () => Promise<void>): Promise<string[]> => {
+    const criticals: string[] = [];
+
+    const handler = GLib.logSetHandler("GLib", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
+        criticals.push(message);
+    });
+
+    try {
+        await run();
+    } finally {
+        GLib.logRemoveHandler("GLib", handler);
+    }
+
+    return criticals;
+};
+
+const sendTo = <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => {
+    const sender = receive(Shapes.Sender.new());
+    sender.connect(signal, handler);
+
+    return sender;
+};
+
 const Receiver = registerClass(
     class extends GObject.Object {
         vfuncCountedNone(counted: Value) {
@@ -146,45 +185,6 @@ const Receiver = registerClass(
     },
     { typeName: "GtkxShapesJsReceiver", implements: [Shapes.Receiver] },
 );
-
-const see = (...values: number[]): void => {
-    seen.push(...values);
-};
-
-const receive = <T extends object>(value: T): T => {
-    received.push(value);
-
-    return value;
-};
-
-const readValues = (values: Value[]) => values.map((value) => receive(value).getValue());
-const readFields = (fields: Field[]) => fields.map((field) => receive(field).value);
-
-const sumEntries = (entries: Iterable<[string, string]>) =>
-    [...entries].reduce((sum, [key, value]) => sum + Number(key) + Number(value), 0);
-
-const collectCriticals = async (run: () => Promise<void>): Promise<string[]> => {
-    const criticals: string[] = [];
-
-    const handler = GLib.logSetHandler("GLib", GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
-        criticals.push(message);
-    });
-
-    try {
-        await run();
-    } finally {
-        GLib.logRemoveHandler("GLib", handler);
-    }
-
-    return criticals;
-};
-
-const sendTo = <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => {
-    const sender = receive(Shapes.Sender.new());
-    sender.connect(signal, handler);
-
-    return sender;
-};
 
 test.each([
     { cell: "boxed-refcounted none", hand: Shapes.handCountedNone, read: [51], result: 51 },

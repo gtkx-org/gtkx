@@ -140,38 +140,6 @@ const POINTER_CLICKS = [
     ["pointer", (widget: Gtk.Widget) => userEvent.pointer(widget, "[MouseLeft]")],
 ] as const;
 
-const PRESS_CASES: PressCase[] = [
-    ["an entry", <GtkEntry text="Name" />, () => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX), [], []],
-    ["a selectable label", <GtkLabel label="Selectable" selectable />, () => screen.getByText("Selectable"), [], []],
-    ["an editable label", <GtkEditableLabel text="Draft" />, () => screen.getByText("Draft"), [], []],
-    [
-        "a spin button's button",
-        <GtkSpinButton adjustment={<GtkAdjustment upper={50} stepIncrement={1} />} />,
-        () => spinButtonPart("up"),
-        [],
-        [],
-    ],
-    [
-        "a button",
-        <GtkButton label="Open" />,
-        () => screen.getByRole(Gtk.AccessibleRole.BUTTON),
-        ["begin", "cancel", "end"],
-        ["held", "cancel"],
-    ],
-    [
-        "a list box row",
-        <GtkListBox>
-            <GtkListBoxRow>
-                <GtkLabel label="Row" />
-            </GtkListBoxRow>
-        </GtkListBox>,
-        () => screen.getByText("Row"),
-        ["begin", "end"],
-        ["held"],
-    ],
-    ["a label", <GtkLabel label="Plain" />, () => screen.getByText("Plain"), ["begin", "end"], ["held"]],
-];
-
 const approximately = (...values: unknown[]): unknown[] =>
     values.map((value): unknown => (typeof value === "number" ? expect.closeTo(value) : value));
 
@@ -2734,6 +2702,38 @@ describe("userEvent gestures", () => {
         await expect(userEvent.drop(label, "x")).rejects.toThrow();
     });
 });
+
+const PRESS_CASES: PressCase[] = [
+    ["an entry", <GtkEntry text="Name" />, () => screen.getByRole(Gtk.AccessibleRole.TEXT_BOX), [], []],
+    ["a selectable label", <GtkLabel label="Selectable" selectable />, () => screen.getByText("Selectable"), [], []],
+    ["an editable label", <GtkEditableLabel text="Draft" />, () => screen.getByText("Draft"), [], []],
+    [
+        "a spin button's button",
+        <GtkSpinButton adjustment={<GtkAdjustment upper={50} stepIncrement={1} />} />,
+        () => spinButtonPart("up"),
+        [],
+        [],
+    ],
+    [
+        "a button",
+        <GtkButton label="Open" />,
+        () => screen.getByRole(Gtk.AccessibleRole.BUTTON),
+        ["begin", "cancel", "end"],
+        ["held", "cancel"],
+    ],
+    [
+        "a list box row",
+        <GtkListBox>
+            <GtkListBoxRow>
+                <GtkLabel label="Row" />
+            </GtkListBoxRow>
+        </GtkListBox>,
+        () => screen.getByText("Row"),
+        ["begin", "end"],
+        ["held"],
+    ],
+    ["a label", <GtkLabel label="Plain" />, () => screen.getByText("Plain"), ["begin", "end"], ["held"]],
+];
 
 describe("userEvent.drag", () => {
     it.each(PRESS_CASES)(

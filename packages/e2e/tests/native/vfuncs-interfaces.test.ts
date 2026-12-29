@@ -34,24 +34,6 @@ const held = <T>(holder: Holder<T>): T => {
 
 const outputVector = (): Gio.OutputVector => wrapHandle(alloc(OUTPUT_VECTOR_SIZE), Gio.OutputVector);
 
-class Forwarding extends Gio.MemoryOutputStream {
-    writeVectorsSync(vectors: Gio.OutputVector[]): [boolean, number] {
-        return super.vfuncWritevFn(vectors, null);
-    }
-
-    startWritingVectors(vectors: Gio.OutputVector[], callback: Gio.AsyncReadyCallback | null): void {
-        super.vfuncWritevAsync(vectors, GLib.PRIORITY_DEFAULT, null, callback);
-    }
-
-    finishWritingVectors(result: Gio.AsyncResult): [boolean, number] {
-        return super.vfuncWritevFinish(result);
-    }
-
-    startWritingBytes(bytes: Uint8Array<ArrayBuffer>, callback: Gio.AsyncReadyCallback | null): void {
-        super.vfuncWriteAsync(bytes, GLib.PRIORITY_DEFAULT, null, callback);
-    }
-}
-
 test("a registered subclass fills the int8 vtable slots the C callers dispatch to", () => {
     const seen: number[] = [];
 
@@ -452,6 +434,24 @@ test("a vfunc that returns a count and throws reports failure to a C caller that
     assert(error instanceof Gio.IOErrorEnum);
     expect(error.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
 });
+
+class Forwarding extends Gio.MemoryOutputStream {
+    writeVectorsSync(vectors: Gio.OutputVector[]): [boolean, number] {
+        return super.vfuncWritevFn(vectors, null);
+    }
+
+    startWritingVectors(vectors: Gio.OutputVector[], callback: Gio.AsyncReadyCallback | null): void {
+        super.vfuncWritevAsync(vectors, GLib.PRIORITY_DEFAULT, null, callback);
+    }
+
+    finishWritingVectors(result: Gio.AsyncResult): [boolean, number] {
+        return super.vfuncWritevFinish(result);
+    }
+
+    startWritingBytes(bytes: Uint8Array<ArrayBuffer>, callback: Gio.AsyncReadyCallback | null): void {
+        super.vfuncWriteAsync(bytes, GLib.PRIORITY_DEFAULT, null, callback);
+    }
+}
 
 const ForwardingStream = registerClass(Forwarding, { typeName: uniqueName("GtkxForwardingStream") });
 

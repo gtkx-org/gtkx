@@ -60,34 +60,7 @@ const referencePath = `/${REFERENCE_ROOT.replace(/\/$/, "")}`;
 const sectionDirectories = ["guide", "tutorial"];
 const configPage = `${REFERENCE_ROOT}@gtkx/config/index/type-aliases/Config`;
 const codeTitlePattern = /^\s*(?:`{3,}|~{3,}|<<<).*\[([^\]]+)\]/gm;
-const canonicalRoutesByVersion = new Map(versions.map((version) => [version.id, canonicalRoutes(version)]));
-
-const routesByVersion: Map<string, Set<string>> = new Map(
-    versions.map((version): [string, Set<string>] => [version.id, versionRoutes(version)]),
-);
-
-const referenceSidebars = new Map(versions.map((version) => [version.id, referenceSidebar(version)]));
-const packageGroups = new Map(versions.map((version) => [version.id, referencePackageGroups(version)]));
 const largestBrowsableReferenceTree = 500;
-
-const unlistedReferencePackages = versions.flatMap((version) =>
-    versionReferenceSidebar(version).flatMap((item) => (item.link && !isBrowsablePackage(item) ? [item.link] : [])),
-);
-
-const contributingSidebar = contributingGroups.map((group) => ({
-    text: group.text,
-    items: group.items.map((item) => ({ text: item.text, link: `/${item.path}` })),
-}));
-
-const contributingLinks = contributingSidebar.flatMap((group) => group.items);
-
-const blogSidebar: DefaultTheme.SidebarItem[] = [
-    {
-        text: "Blog",
-        items: readBlogPosts(websiteRoot).map((post) => ({ text: post.label, link: post.url })),
-    },
-];
-
 const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[ \t]*$/gm;
 const markdownInclude = /<!--@include: @\/(.+?)-->/g;
 const currentIndex = `${url}${currentVersion.prefix}/llms.txt`;
@@ -162,8 +135,14 @@ const canonicalRoutes = (version: DocumentationVersion): Set<string> => {
     return new Set(sections.flatMap((section) => sectionRoutes(version, section)));
 };
 
+const canonicalRoutesByVersion = new Map(versions.map((version) => [version.id, canonicalRoutes(version)]));
+
 const hasCanonicalPage = (version: DocumentationVersion, path: string): boolean =>
     canonicalRoutesByVersion.get(version.id)?.has(path) ?? false;
+
+const routesByVersion: Map<string, Set<string>> = new Map(
+    versions.map((version): [string, Set<string>] => [version.id, versionRoutes(version)]),
+);
 
 const hasPage = (version: DocumentationVersion, path: string): boolean =>
     routesByVersion.get(version.id)?.has(path) ?? false;
@@ -205,6 +184,8 @@ const referenceSidebar = (version: DocumentationVersion): DefaultTheme.SidebarIt
     return rewriteReferenceSidebar(version, parseSidebar(readFileSync(manifest, "utf8")));
 };
 
+const referenceSidebars = new Map(versions.map((version) => [version.id, referenceSidebar(version)]));
+
 const parsePackageGroups = (source: string): [string, string[]][] => {
     const parsed: unknown = JSON.parse(source);
 
@@ -226,6 +207,8 @@ const referencePackageGroups = (version: DocumentationVersion): [string, string[
 
     return existsSync(manifest) ? parsePackageGroups(readFileSync(manifest, "utf8")) : [];
 };
+
+const packageGroups = new Map(versions.map((version) => [version.id, referencePackageGroups(version)]));
 
 const groupReferencePackages = (
     version: DocumentationVersion,
@@ -295,6 +278,10 @@ const referenceSidebarEntries = (version: DocumentationVersion): [string, Defaul
     ),
 ];
 
+const unlistedReferencePackages = versions.flatMap((version) =>
+    versionReferenceSidebar(version).flatMap((item) => (item.link && !isBrowsablePackage(item) ? [item.link] : [])),
+);
+
 const isUnlistedReferencePage = (path: string): boolean =>
     unlistedReferencePackages.some((link) => path !== link && path.startsWith(link));
 
@@ -311,6 +298,20 @@ const guideSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[]
 
 const tutorialSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[] =>
     versionTutorialGroups(version).map((group) => ({ text: group.text, items: sidebarItems(version, group.items) }));
+
+const contributingSidebar = contributingGroups.map((group) => ({
+    text: group.text,
+    items: group.items.map((item) => ({ text: item.text, link: `/${item.path}` })),
+}));
+
+const contributingLinks = contributingSidebar.flatMap((group) => group.items);
+
+const blogSidebar: DefaultTheme.SidebarItem[] = [
+    {
+        text: "Blog",
+        items: readBlogPosts(websiteRoot).map((post) => ({ text: post.label, link: post.url })),
+    },
+];
 
 const navigation = (version: DocumentationVersion): DefaultTheme.NavItem[] => [
     { text: "Guide", link: documentationLink(version, GUIDE_ROOT), activeMatch: `${version.prefix}/guide/` },

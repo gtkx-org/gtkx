@@ -559,12 +559,6 @@ const NotebookPages = ({ onPage, renderPage }: PagesProps) => (
     </GtkNotebook>
 );
 
-const TABS: Tabs[] = [
-    { name: "GtkStack", Pages: StackPages },
-    { name: "AdwViewStack", Pages: ViewStackPages },
-    { name: "GtkNotebook", Pages: NotebookPages },
-];
-
 const openPage = async (name: string): Promise<void> => {
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB, { name }));
 };
@@ -597,6 +591,12 @@ describe("inside an Activity that mounts hidden", () => {
         expect(read()).toEqual(shown);
     });
 });
+
+const TABS: Tabs[] = [
+    { name: "GtkStack", Pages: StackPages },
+    { name: "AdwViewStack", Pages: ViewStackPages },
+    { name: "GtkNotebook", Pages: NotebookPages },
+];
 
 describe.each(TABS)("a page of $name", ({ Pages }) => {
     it.each([

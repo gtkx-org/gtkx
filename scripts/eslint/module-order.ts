@@ -5,11 +5,13 @@ type Statement = SourceCode["ast"]["body"][number];
 type Binding = Scope.Variable | string;
 type Reference = { binding: Binding; isEager: boolean };
 type Needs = { statements: Set<number>; bindings: Set<Binding> };
+type Call = { node: Rule.Node; isBuiltIn: boolean };
 
 type Module = {
     body: Statement[];
     references: Reference[][];
     declarations: Map<Binding, number[]>;
+    calls: Set<number>;
     runs: Set<number>;
 };
 
@@ -47,12 +49,12 @@ const moduleOrder: Rule.RuleModule = {
     },
     create(context) {
         const { sourceCode } = context;
-        const calls: Rule.Node[] = [];
+        const calls: Call[] = [];
 
         return {
             ":matches(CallExpression, NewExpression, TaggedTemplateExpression, AwaitExpression)"(node: Rule.Node) {
-                if (isLoadTime(sourceCode.getScope(node)) && !isBuiltInCall(sourceCode, node)) {
-                    calls.push(node);
+                if (isLoadTime(sourceCode.getScope(node))) {
+                    calls.push({ node, isBuiltIn: isBuiltInCall(sourceCode, node) });
                 }
             },
             "Program:exit"() {
@@ -131,7 +133,7 @@ const readReferences = ({ ast: { body }, scopeManager }: SourceCode, moduleScope
     return references;
 };
 
-const readModule = (sourceCode: SourceCode, calls: Rule.Node[]): Module => {
+const readModule = (sourceCode: SourceCode, calls: Call[]): Module => {
     const { body } = sourceCode.ast;
     const moduleScopes = sourceCode.scopeManager.scopes.filter(({ type }) => type === "global" || type === "module");
     const variables = moduleScopes.flatMap((scope) => scope.variables);
@@ -142,16 +144,18 @@ const readModule = (sourceCode: SourceCode, calls: Rule.Node[]): Module => {
         declarations: new Map(
             variables.map((variable) => [variable, variable.defs.map(({ name }) => findStatement(body, name))]),
         ),
-        runs: new Set(calls.map((node) => findStatement(body, node))),
+        calls: new Set(calls.map(({ node }) => findStatement(body, node))),
+        runs: new Set(calls.filter(({ isBuiltIn }) => !isBuiltIn).map(({ node }) => findStatement(body, node))),
     };
 };
 
-const collectNeeds = ({ body, references, declarations }: Module, root: number): Needs => {
+const collectNeeds = ({ body, references, declarations, calls }: Module, root: number): Needs => {
     const statements = new Set([root]);
     const bindings = new Set<Binding>();
+    const isCalling = calls.has(root);
 
     for (const index of statements) {
-        const used = references[index]?.filter(({ isEager }) => isEager || index !== root) ?? [];
+        const used = references[index]?.filter(({ isEager }) => isEager || isCalling || index !== root) ?? [];
 
         for (const { binding } of used) {
             bindings.add(binding);

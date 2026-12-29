@@ -173,11 +173,6 @@ const MenuBar = ({ menuModel }: { menuModel: ReactElement }) => (
     />
 );
 
-const nestedHosts = [
-    { host: "a nested menu", Host: NestedMenu, open: ["Columns"] },
-    { host: "a menu bar", Host: MenuBar, open: ["File", "Columns"] },
-];
-
 describe("a menu with custom children whose entries change after a query", () => {
     it("shows a submenu added after a custom child", async () => {
         const criticals = await collectCriticals(async () => {
@@ -259,6 +254,11 @@ describe("an application's menu that changes while it is not shown", () => {
         expect(criticals).toEqual([]);
     });
 });
+
+const nestedHosts = [
+    { host: "a nested menu", Host: NestedMenu, open: ["Columns"] },
+    { host: "a menu bar", Host: MenuBar, open: ["File", "Columns"] },
+];
 
 describe("an open menu whose entries change", () => {
     it.each([

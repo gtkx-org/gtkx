@@ -63,7 +63,6 @@ const FILES: Record<string, string[]> = {
 };
 
 const TAGGED_LENGTH = 4;
-const NOTE_LINES = Array.from({ length: 60 }, (_line, index) => `line ${String(index)}`);
 
 const renderTextBuffer = async <P,>(
     initialProps: NoInfer<P>,
@@ -2041,6 +2040,8 @@ describe("render - TextBuffer tags with the same name", () => {
         expect(table.getSize()).toBe(0);
     });
 });
+
+const NOTE_LINES = Array.from({ length: 60 }, (_line, index) => `line ${String(index)}`);
 
 describe("render - TextView overlay", () => {
     it("shows each widget at its place over the text, which scrolls with it", async () => {

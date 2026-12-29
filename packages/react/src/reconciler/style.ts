@@ -23,11 +23,6 @@ const pool: StyleSlot[] = [];
 const counter: { next: number } = { next: 0 };
 const flush: { isScheduled: boolean } = { isScheduled: false };
 
-const reclaimed: FinalizationRegistry<StyleSlot> = new FinalizationRegistry((slot) => {
-    setSlotCss(slot, "");
-    pool.push(slot);
-});
-
 const flushStyles = (): void => {
     drain(dirtySheets, (sheet) => {
         sheet.load ??= createRuleLoader(log, "a style prop", { priority: STYLE_PRIORITY, followsPreferences: false });
@@ -57,6 +52,11 @@ const setSlotCss = (slot: StyleSlot, css: string): void => {
     dirtySheets.add(slot.sheet);
     scheduleStylesFlush();
 };
+
+const reclaimed: FinalizationRegistry<StyleSlot> = new FinalizationRegistry((slot) => {
+    setSlotCss(slot, "");
+    pool.push(slot);
+});
 
 const openSheet = (): StyleSheet => {
     const last = sheets.at(-1);

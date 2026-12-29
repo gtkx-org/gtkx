@@ -4,6 +4,9 @@ import { expectFixtureReleased, GObject, Shapes } from "./helpers/shape-matrix.j
 
 const labels = ["1", "2", "3"];
 
+const items = (values: number[]) => values.map((value) => Shapes.Item.new(value));
+const plains = (values: number[]) => values.map((value) => new Shapes.Plain({ value }));
+
 const Provider = registerClass(
     class extends GObject.Object {
         vfuncCountedFull() {
@@ -176,9 +179,6 @@ const Provider = registerClass(
     },
     { typeName: "GtkxShapesJsProvider", implements: [Shapes.Provider] },
 );
-
-const items = (values: number[]) => values.map((value) => Shapes.Item.new(value));
-const plains = (values: number[]) => values.map((value) => new Shapes.Plain({ value }));
 
 test.each([
     { cell: "return boxed-refcounted full", use: Shapes.useCountedFull, result: 11 },

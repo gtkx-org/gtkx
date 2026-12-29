@@ -39,13 +39,6 @@ const APP_PACKAGES = ["cairo", "cli", "config", "css", "mcp", "react", "runtime"
 const LINKED_PACKAGES: Set<string> = new Set(["@gtkx/native"]);
 const GENERATED_PACKAGES: Set<string> = new Set(["@gtkx/gi", "@gtkx/jsx"]);
 
-const PUBLISHED_PACKAGES: Map<string, string> = new Map(
-    readdirSync(join(workspace, "packages"))
-        .map((entry) => join(workspace, "packages", entry))
-        .filter((source) => existsSync(join(source, "package.json")) && readManifest(source).private !== true)
-        .map((source) => [readManifest(source).name, source]),
-);
-
 const readManifest = (directory: string): Manifest =>
     JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as Manifest;
 
@@ -62,6 +55,13 @@ const installedEntries = (modules: string): string[] =>
                   entry.startsWith("@") ? readdirSync(join(modules, entry)).map((name) => `${entry}/${name}`) : [entry],
               )
         : [];
+
+const PUBLISHED_PACKAGES: Map<string, string> = new Map(
+    readdirSync(join(workspace, "packages"))
+        .map((entry) => join(workspace, "packages", entry))
+        .filter((source) => existsSync(join(source, "package.json")) && readManifest(source).private !== true)
+        .map((source) => [readManifest(source).name, source]),
+);
 
 const virtualPath = (root: string, name: string) =>
     join(root, "node_modules/.pnpm", `${name.replace("/", "+")}@0.0.0`, "node_modules", name);
