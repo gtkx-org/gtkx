@@ -109,6 +109,7 @@ const MANIFEST_PREFIX = "/";
 const DEV_STAGING_PREFIX = "resources-dev";
 const MANIFEST_FILENAME = "package.json";
 const DATA_PREFIX = "#data/";
+const RESOLVED_ID_PREFIX = "\0";
 const BUNDLED_QUERY_MENTION_RE = /[?&](?:icon|resource)(?:[=&]|$)/;
 const WEB_WORKER_QUERY_RE = /[?&](?:shared)?worker(?:&|$)/;
 const ICON_EXTENSIONS: Set<string> = new Set([".png", ".svg", ".xpm"]);
@@ -799,6 +800,10 @@ const resolveResourceId = (
 ): Promise<ResourceModuleId | undefined> => {
     if (request.source === VIRTUAL_INIT) {
         return Promise.resolve(VIRTUAL_INIT);
+    }
+
+    if (request.source.startsWith(RESOLVED_ID_PREFIX)) {
+        return Promise.resolve(undefined);
     }
 
     return resolveBundledResourceId(ctx, state, request);

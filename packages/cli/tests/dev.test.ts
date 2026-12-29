@@ -685,6 +685,54 @@ describe("gtkx dev", () => {
         expect(await run("second")).toEqual(["passed"]);
     });
 
+    it("loads the assets that a cached test module imports", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("data/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+        project.write("data/probe.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>');
+        project.write("data/notes.txt", "notes");
+        project.write(
+            "tests/assets.test.ts",
+            `import { FontMap } from "@gtkx/gi/pangocairo";
+            import { readFileSync } from "node:fs";
+            import { expect, test } from "vitest";
+            import family from "../data/probe.ttf?font";
+            import iconName from "../data/probe.svg?icon=gtkx-cached-probe";
+            import resourcePath from "../data/notes.txt?resource";
+            import notesPath from "../data/notes.txt?url";
+            test("loads the assets", () => {
+                expect(FontMap.getDefault().listFamilies().map((item) => item.getName())).toContain(family);
+                expect(iconName).toBe("gtkx-cached-probe");
+                expect(resourcePath).toBe("/org/gtkx/example/data/notes.txt");
+                expect(readFileSync(notesPath, "utf8")).toBe("notes");
+            });`,
+        );
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default {
+                plugins: [gtkx({ root: import.meta.dirname })],
+                test: { include: ["tests/*.test.ts"], fsModuleCache: true },
+            };`,
+        );
+        const run = async () => {
+            const runner = await createVitest({
+                root: project.root,
+                config: join(project.root, "vitest.config.mjs"),
+                watch: false,
+                reporters: [],
+            });
+            try {
+                const results = await runner.start();
+                return results.testModules.map((module) => module.state());
+            } finally {
+                await runner.close();
+            }
+        };
+        expect(await run()).toEqual(["passed"]);
+        expect(await run()).toEqual(["passed"]);
+    });
+
     it.each([
         { name: "merges and reports", future: {}, expected: "merged", isReported: true },
         { name: "ignores", future: { v3IgnoredViteConfig: true }, expected: "ignored", isReported: false },
