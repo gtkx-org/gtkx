@@ -17,13 +17,7 @@ import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 
 type ModeWrite = (sidebar: Adw.Sidebar, mode: Adw.SidebarMode) => void;
-const modeValue = (mode: Adw.SidebarMode): GObject.Value => {
-    const value = new GObject.Value();
-    value.init(typeFromName("AdwSidebarMode"));
-    value.setEnum(mode);
 
-    return value;
-};
 const WRITES: { name: string; write: ModeWrite }[] = [
     {
         name: "method",
@@ -58,10 +52,19 @@ const WRITES: { name: string; write: ModeWrite }[] = [
     },
 ];
 
+const modeValue = (mode: Adw.SidebarMode): GObject.Value => {
+    const value = new GObject.Value();
+    value.init(typeFromName("AdwSidebarMode"));
+    value.setEnum(mode);
+
+    return value;
+};
+
 const sidebarFixture = (mode: Adw.SidebarMode = Adw.SidebarMode.SIDEBAR) => {
     const sidebarRef = createRef<Adw.Sidebar>();
     const itemRef = createRef<Adw.SidebarItem>();
     const suffixRef = createRef<Adw.Spinner>();
+
     const Fixture = ({ hasSuffix = false }: { hasSuffix?: boolean }) => (
         <AdwSidebar ref={sidebarRef} mode={mode} placeholder={<GtkLabel>Empty</GtkLabel>}>
             <AdwSidebarSection title="Places">
@@ -129,16 +132,20 @@ describe("Sidebar native mode compatibility", () => {
         }
 
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.SIDEBAR);
+
         await act(() => {
             write(sidebar, Adw.SidebarMode.PAGE);
         });
+
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.PAGE);
         await rerender(<Fixture hasSuffix={true} />);
         expect(sidebarRef.current).toBe(sidebar);
         expectSuffix(itemRef.current, suffixRef.current);
+
         await act(() => {
             write(sidebar, Adw.SidebarMode.SIDEBAR);
         });
+
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.SIDEBAR);
         await rerender(<Fixture />);
         expect(itemRef.current?.getSuffix()).toBeNull();
@@ -158,10 +165,13 @@ describe("Sidebar native mode compatibility", () => {
         expect(() => {
             Reflect.apply(write, undefined, [sidebar, "invalid"]);
         }).toThrow();
+
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.SIDEBAR);
+
         await act(() => {
             write(sidebar, Adw.SidebarMode.PAGE);
         });
+
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.PAGE);
         await rerender(<Fixture hasSuffix={true} />);
         expect(sidebarRef.current).toBe(sidebar);
@@ -179,6 +189,7 @@ describe("Sidebar native mode compatibility", () => {
         const breakpointRef = createRef<Adw.Breakpoint>();
         const { sidebarRef, itemRef, suffixRef, Fixture } = sidebarFixture();
         const inactiveCondition = Adw.BreakpointCondition.parse("max-width: 1px");
+
         const Bin = ({ hasSuffix = false }: { hasSuffix?: boolean }) => (
             <AdwBreakpointBin
                 widthRequest={400}
@@ -188,6 +199,7 @@ describe("Sidebar native mode compatibility", () => {
                 <Fixture hasSuffix={hasSuffix} />
             </AdwBreakpointBin>
         );
+
         const { rerender } = await render(<Bin />);
         const sidebar = sidebarRef.current;
         const breakpoint = breakpointRef.current;
@@ -198,12 +210,15 @@ describe("Sidebar native mode compatibility", () => {
 
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.SIDEBAR);
         breakpoint.addSetter(sidebar, "mode", modeValue(Adw.SidebarMode.PAGE));
+
         await act(() => {
             breakpoint.setCondition(Adw.BreakpointCondition.parse("max-width: 10000px"));
         });
+
         await waitFor(() => {
             expect(sidebar.getMode()).toBe(Adw.SidebarMode.PAGE);
         });
+
         await rerender(<Bin hasSuffix={true} />);
         expect(sidebar.getMode()).toBe(Adw.SidebarMode.PAGE);
         expect(sidebarRef.current).toBe(sidebar);

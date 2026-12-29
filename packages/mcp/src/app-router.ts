@@ -269,11 +269,14 @@ class AppRouter extends EventTarget {
     private async waitForRegistration(matches: AppMatcher, timeout: number): Promise<AppInfo | undefined> {
         const controller = new AbortController();
         const { promise, reject, resolve } = Promise.withResolvers<AppInfo | undefined>();
+
         const rejectWait = (error: Error): void => {
             controller.abort();
             reject(error);
         };
+
         const pendingWait: PendingAppWait = { reject: rejectWait };
+
         const timeoutId = setTimeout(() => {
             resolve(undefined);
         }, timeout);
@@ -289,6 +292,7 @@ class AppRouter extends EventTarget {
             },
             { signal: controller.signal },
         );
+
         this.pendingAppWaits.add(pendingWait);
 
         try {

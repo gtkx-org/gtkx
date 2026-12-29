@@ -78,6 +78,7 @@ const useCurrentSignal = (find: () => GObject.Object | null, signal: string, han
 
         connected.current = object;
     });
+
     useLayoutEffect(
         () => () => {
             if (connected.current !== null) {
@@ -100,6 +101,7 @@ const useControlledValue = <P extends GObject.Object, V>(
     const scheduled = useRef(false);
     const isUserChange = useRef(false);
     const isControlled = value !== undefined;
+
     const settle = useCallback(() => {
         const object = objectRef.current;
         const isRestore = isUserChange.current;
@@ -116,18 +118,21 @@ const useControlledValue = <P extends GObject.Object, V>(
             warnRestored(object, prop, valueRef.current, dismissedThrough);
         }
     }, [objectRef, valueRef, prop, operations, dismissedThrough]);
+
     const schedule = useCallback(() => {
         if (scheduled.current) {
             return;
         }
 
         scheduled.current = true;
+
         queueMicrotask(() => {
             scheduled.current = false;
             reconciler.flushSyncWork();
             settle();
         });
     }, [settle]);
+
     const onChange = useCallback(() => {
         if (process.env.NODE_ENV !== "production" && !isApplyingWrite()) {
             isUserChange.current = true;
@@ -139,6 +144,7 @@ const useControlledValue = <P extends GObject.Object, V>(
     useLayoutEffect(settle);
     const controlled = () => (isControlled ? objectRef.current : null);
     useCurrentSignal(controlled, operations.signal, onChange);
+
     useCurrentSignal(
         () => {
             const instance = controlled();

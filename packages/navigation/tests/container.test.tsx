@@ -31,6 +31,9 @@ import {
     TabsWithStack,
 } from "./helpers/container-fixtures.js";
 
+type FocusedRouteProps = { navigationRef: NavigationContainerRefWithCurrent<RootParams> };
+type KeyedContainerProps = FocusedRouteProps & { containerKey: string | null };
+
 const nestedInitialState = {
     index: 0,
     routes: [
@@ -41,8 +44,6 @@ const nestedInitialState = {
         { name: "Second" },
     ],
 };
-
-type FocusedRouteProps = { navigationRef: NavigationContainerRefWithCurrent<RootParams> };
 
 const FocusedRoute = ({ navigationRef }: FocusedRouteProps): ReactNode => {
     const name = useRootNavigationState(navigationRef, (state) => state.routes[state.index]?.name);
@@ -56,12 +57,11 @@ const OpenDetails = ({ navigationRef }: FocusedRouteProps): ReactNode => {
 
         return route?.name === "Details" ? route.params?.id : undefined;
     });
+
     expectTypeOf(id).toEqualTypeOf<string | undefined>();
 
     return <GtkLabel label={`Open: ${id ?? "none"}`} />;
 };
-
-type KeyedContainerProps = FocusedRouteProps & { containerKey: string | null };
 
 const KeyedContainer = ({ navigationRef, containerKey }: KeyedContainerProps): ReactNode => (
     <GtkBox orientation={Gtk.Orientation.VERTICAL}>
@@ -295,6 +295,7 @@ describe("container - ref", () => {
     it("follows a ref the container receives after it is ready", async () => {
         const first = createNavigationContainerRef<RootParams>();
         const second = createNavigationContainerRef<RootParams>();
+
         const draw = (ref: NavigationContainerRefWithCurrent<RootParams>): ReactNode => (
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <FocusedRoute navigationRef={second} />
@@ -303,6 +304,7 @@ describe("container - ref", () => {
                 </NavigationContainer>
             </GtkBox>
         );
+
         const { rerender } = await render(draw(first));
         expect(await screen.findByText("Home Content")).toBeVisible();
         expect(screen.getByText("Focused: none")).toBeVisible();
@@ -320,6 +322,7 @@ describe("container - ref", () => {
 
     it("reads a root state restored with a nested state in a tab that is not loaded", async () => {
         const ref = createNavigationContainerRef<RootParams>();
+
         const restored = {
             index: 1,
             routes: [
@@ -346,6 +349,7 @@ describe("container - ref", () => {
     it("notifies state listeners until they unsubscribe", async () => {
         const ref = createNavigationContainerRef<RootParams>();
         const stateEvents: Parameters<EventListenerCallback<NavigationContainerEventMap, "state">>[0][] = [];
+
         const listener: EventListenerCallback<NavigationContainerEventMap, "state"> = (event) => {
             stateEvents.push(event);
         };

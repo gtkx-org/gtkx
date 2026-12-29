@@ -1,7 +1,7 @@
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync, spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
 import { rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { nativeCoverage as COVERAGE, nativeTests as NATIVE_TESTS } from "./test-paths.js";
 
@@ -12,6 +12,22 @@ const VITEST_ARGS = process.argv.slice(2);
 const FULL_SUITE = VITEST_ARGS.length === 0;
 const OUTPUT = join(NATIVE_ROOT, "build", "asan");
 const nightlyEnvironment = { ...process.env };
+
+const asanRuntime = (): string => {
+    const gcc = resolveExecutable("gcc");
+    const printed = execFileSync(gcc, ["-print-file-name=libasan.so.8"], { encoding: "utf8" }).trim();
+
+    if (printed === "libasan.so.8") {
+        throw new Error("The AddressSanitizer runtime is missing; install libasan");
+    }
+
+    return printed;
+};
+
+const run = (command: string, args: string[], env: NodeJS.ProcessEnv): void => {
+    execFileSync(resolveExecutable(command), args, { stdio: "inherit", env, cwd: NATIVE_ROOT });
+};
+
 delete nightlyEnvironment.RUSTUP_TOOLCHAIN;
 
 const nightly = execFileSync(resolveExecutable("rustup"), ["show", "active-toolchain"], {
@@ -31,21 +47,6 @@ const architecture = process.arch === "x64" ? "x86_64" : process.arch === "arm64
 if (architecture === undefined) {
     throw new Error(`Unsupported sanitizer architecture: ${process.arch}`);
 }
-
-const asanRuntime = (): string => {
-    const gcc = resolveExecutable("gcc");
-    const printed = execFileSync(gcc, ["-print-file-name=libasan.so.8"], { encoding: "utf8" }).trim();
-
-    if (printed === "libasan.so.8") {
-        throw new Error("The AddressSanitizer runtime is missing; install libasan");
-    }
-
-    return printed;
-};
-
-const run = (command: string, args: string[], env: NodeJS.ProcessEnv): void => {
-    execFileSync(resolveExecutable(command), args, { stdio: "inherit", env, cwd: NATIVE_ROOT });
-};
 
 const runtime = asanRuntime();
 
@@ -78,7 +79,9 @@ run(
     },
 );
 
-if (FULL_SUITE) rmSync(COVERAGE, { recursive: true, force: true });
+if (FULL_SUITE) {
+    rmSync(COVERAGE, { recursive: true, force: true });
+}
 
 const testEnvironment = {
     ...process.env,
@@ -111,6 +114,7 @@ for (const config of CONFIGS) {
             timeout: 120_000,
         },
     );
+
     const probeOutput = `${probe.stdout ?? ""}${probe.stderr ?? ""}`;
 
     if (
@@ -121,6 +125,7 @@ for (const config of CONFIGS) {
     }
 
     console.info("The per-test LeakSanitizer canary rejected its deliberate leak.");
+
     run(
         "pnpm",
         [

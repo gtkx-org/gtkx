@@ -12,6 +12,13 @@ import { useState } from "react";
 import type { Demo } from "../types.js";
 import sourceCode from "./shortcut-triggers.tsx?raw";
 
+type ShortcutLabelProps = {
+    name: string;
+    accelerator: string;
+    children: string;
+    onActivate: () => boolean;
+};
+
 const shortcutTriggersDemo: Demo = {
     id: "shortcut-triggers",
     title: "Shortcuts",
@@ -21,13 +28,6 @@ const shortcutTriggersDemo: Demo = {
     sourceCode,
     defaultWidth: 200,
     isResizable: false,
-};
-
-type ShortcutLabelProps = {
-    name: string;
-    accelerator: string;
-    children: string;
-    onActivate: () => boolean;
 };
 
 const ShortcutLabel = ({ name, accelerator, children, onActivate }: ShortcutLabelProps) => (
@@ -51,6 +51,7 @@ const ShortcutLabel = ({ name, accelerator, children, onActivate }: ShortcutLabe
 
 function ShortcutTriggersDemo() {
     const [status, setStatus] = useState("No shortcut activated");
+
     const activate = (message: string) => (): boolean => {
         setStatus(message);
 

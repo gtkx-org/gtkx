@@ -23,10 +23,12 @@ import {
 } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
 import { queryAllControllers, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
-import { future } from "virtual:gtkx-config";
 import { createRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { withHostWindow } from "./widget-fixtures.js";
+
+type LayersProps = { events: string[]; isOverVisible?: boolean; isParentVisible?: boolean; isParentShown?: boolean };
 
 const tracked = (events: string[], name: string): ReactNode => (
     <GtkEventControllerMotion
@@ -45,6 +47,7 @@ const hoverStateFor = (widget: Gtk.Widget): { hasHoverState: boolean; containsPo
 
 const renderButtons = async () => {
     const events: string[] = [];
+
     const { container } = await render(
         <GtkBox name="board" orientation={Gtk.Orientation.VERTICAL} controllers={tracked(events, "board")}>
             <GtkButton
@@ -61,6 +64,7 @@ const renderButtons = async () => {
             />
         </GtkBox>,
     );
+
     const { findByName } = within(container);
 
     return { events, first: await findByName("first"), second: await findByName("second") };
@@ -68,6 +72,7 @@ const renderButtons = async () => {
 
 const renderPads = async () => {
     const events: string[] = [];
+
     const { container } = await render(
         <GtkBox name="board" halign={Gtk.Align.START} controllers={tracked(events, "board")}>
             <GtkDrawingArea
@@ -87,12 +92,11 @@ const renderPads = async () => {
             <GtkDrawingArea name="other" contentWidth={120} contentHeight={80} controllers={tracked(events, "other")} />
         </GtkBox>,
     );
+
     const { findByName } = within(container);
 
     return { events, pad: await findByName("pad"), other: await findByName("other") };
 };
-
-type LayersProps = { events: string[]; isOverVisible?: boolean; isParentVisible?: boolean; isParentShown?: boolean };
 
 const Layers = ({ events, isOverVisible = true, isParentVisible = true, isParentShown = true }: LayersProps) => (
     <GtkBox controllers={tracked(events, "board")}>
@@ -121,9 +125,11 @@ const withElsewhere = (body: (elsewhere: Gtk.Widget) => Promise<void>): Promise<
         const elsewhere = new Gtk.Button({ label: "Elsewhere" });
         content.append(elsewhere);
         host.present();
+
         await waitFor(() => {
             expect(elsewhere.getMapped()).toBe(true);
         });
+
         await body(elsewhere);
     });
 
@@ -139,31 +145,33 @@ const notifying = (events: string[], name: string): ReactNode => (
 describe("the pointer properties of motion controllers", () => {
     it("notify as the pointer enters a widget and as it leaves", async () => {
         const values: boolean[] = [];
+
         await render(
             <GtkButton
                 label="Save"
                 controllers={<GtkEventControllerMotion onNotifyContainsPointer={(value) => values.push(value)} />}
             />,
         );
-        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
 
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
         await userEvent.hover(button);
         await userEvent.unhover(button);
-
         expect(values).toEqual([true, false]);
     });
 
     it("notify after leave and before enter as the pointer moves between a widget and its child", async () => {
         const events: string[] = [];
+
         await render(
             <GtkBox name="board" spacing={40} controllers={notifying(events, "board")}>
                 <GtkLabel label="Left" controllers={notifying(events, "left")} />
                 <GtkLabel label="Right" />
             </GtkBox>,
         );
-        const left = screen.getByText("Left", { as: Gtk.Label });
 
+        const left = screen.getByText("Left", { as: Gtk.Label });
         await userEvent.hover(left);
+
         expect(events.splice(0)).toEqual([
             "board contains true",
             "board enter",
@@ -174,7 +182,6 @@ describe("the pointer properties of motion controllers", () => {
 
         await userEvent.hover(screen.getByName("board"), { x: left.getWidth() + 20, y: 1 });
         expect(events.splice(0)).toEqual(["left leave", "left contains false", "left is false", "board is true"]);
-
         await userEvent.hover(left);
         expect(events).toEqual(["board is false", "left contains true", "left is true", "left enter"]);
     });
@@ -192,12 +199,11 @@ describe("the pointer properties of motion controllers", () => {
                 />
             );
         };
+
         await render(<Status />);
         const status = screen.getByName("status");
-
         await userEvent.hover(status);
         expect(status).toHaveTextContent("Hovered");
-
         await userEvent.unhover(status);
         expect(status).toHaveTextContent("Idle");
     });
@@ -208,16 +214,13 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 
     it("enters a button before clicking it", async () => {
         const onEnter = vi.fn();
-
         await render(<GtkButton label="Save" controllers={<GtkEventControllerMotion onEnter={onEnter} />} />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
-
         expect(onEnter).toHaveBeenCalledTimes(1);
     });
 
     it("leaves the widget under the pointer, enters the target and moves to the press point before pressing", async () => {
         const { events, first, second } = await renderButtons();
-
         await userEvent.click(first);
         await userEvent.click(second);
 
@@ -237,16 +240,15 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 
     it("leaves the pointer over the widget it clicked, which takes the :hover state", async () => {
         const { first, second } = await renderButtons();
-
         await userEvent.click(first);
         await userEvent.click(second);
-
         expect(hoverStateFor(first)).toEqual({ hasHoverState: false, containsPointer: false });
         expect(hoverStateFor(second)).toEqual({ hasHoverState: true, containsPointer: true });
     });
 
     it("moves the pointer to the point it scrolls at, so a map can zoom about it", async () => {
         const events: string[] = [];
+
         await render(
             <GtkDrawingArea
                 name="map"
@@ -269,13 +271,11 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         );
 
         await userEvent.scroll(screen.getByName("map"), { y: -1 }, { x: 20, y: 30 });
-
         expect(events).toEqual(["motion 20,30", "scroll"]);
     });
 
     it("enters once when it clicks where hover moved the pointer, and presses again without moving", async () => {
         const { events, first } = await renderButtons();
-
         await userEvent.hover(first);
         await userEvent.click(first);
         await userEvent.dblClick(first);
@@ -293,7 +293,6 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 
     it("crosses onto the widget under the pointer when a drag ends over it, before the drag ends", async () => {
         const { events, pad, other } = await renderPads();
-
         await userEvent.drag(pad, 120, 0);
 
         expect(events).toEqual([
@@ -310,13 +309,13 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
             "other enter",
             "pad drag-end 120,0",
         ]);
+
         expect(hoverStateFor(pad)).toEqual({ hasHoverState: false, containsPointer: false });
         expect(hoverStateFor(other)).toEqual({ hasHoverState: true, containsPointer: true });
     });
 
     it("moves the held pointer onto the widget a release token names before releasing it there", async () => {
         const { events, pad, other } = await renderPads();
-
         await userEvent.pointer(pad, "[MouseLeft>]");
         await userEvent.pointer(other, "[/MouseLeft]");
 
@@ -336,6 +335,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 
     it("leaves the window's widgets when it moves onto a widget in a popover", async () => {
         const events: string[] = [];
+
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL} controllers={tracked(events, "board")}>
                 <GtkMenuButton
@@ -363,6 +363,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
             "board leave",
             "item clicked",
         ]);
+
         expect(hoverStateFor(item).hasHoverState).toBe(true);
     });
 
@@ -380,7 +381,6 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
             hosted.connect("clicked", () => events.push("hosted clicked"));
             content.append(hosted);
             host.present();
-
             await userEvent.hover(main);
             await userEvent.click(hosted);
 
@@ -392,6 +392,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
                 "hosted motion",
                 "hosted clicked",
             ]);
+
             expect(hoverStateFor(main)).toEqual({ hasHoverState: false, containsPointer: false });
             expect(hoverStateFor(hosted)).toEqual({ hasHoverState: true, containsPointer: true });
         });
@@ -470,6 +471,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         },
     ])("moves the pointer onto the widget before $helper", async ({ controller, run, signal }) => {
         helperEvents.length = 0;
+
         await render(
             <GtkDrawingArea
                 accessibleRole={Gtk.AccessibleRole.IMG}
@@ -486,28 +488,24 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         );
 
         await run(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" }));
-
         expect(helperEvents[0]).toBe("canvas enter");
         expect(helperEvents.indexOf("canvas motion")).toBeLessThan(helperEvents.indexOf(signal));
     });
 
     it("moves a held pointer onto the widget hover names without crossing until the release", async () => {
         const { events, pad, other } = await renderPads();
-
         await userEvent.pointer(pad, "[MouseLeft>]");
         events.length = 0;
         await userEvent.hover(other);
-
         expect(events).toEqual(["pad motion", "board motion"]);
         expect(hoverStateFor(other)).toEqual({ hasHoverState: false, containsPointer: false });
-
         await userEvent.pointer(other, "[/MouseLeft]");
-
         expect(events).toEqual(["pad motion", "board motion", "pad leave", "other enter", "pad drag-end 120,0"]);
     });
 
     it("leaves a held pointer where hover moved it when the pressed widget follows it", async () => {
         const offsets: number[] = [];
+
         const Handle = () => {
             const [start, setStart] = useState(0);
 
@@ -529,31 +527,28 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
                 />
             );
         };
+
         await render(
             <GtkBox name="track" orientation={Gtk.Orientation.VERTICAL}>
                 <Handle />
             </GtkBox>,
         );
-        const track = screen.getByName("track");
 
+        const track = screen.getByName("track");
         await userEvent.pointer(screen.getByName("handle"), "[MouseLeft>]", { x: 10, y: 10 });
         await userEvent.hover(track, { x: 90, y: 10 });
         await userEvent.hover(track, { x: 90, y: 10 });
         await userEvent.pointer(track, "[/MouseLeft]", { x: 90, y: 10 });
-
         expect(offsets).toEqual([80]);
     });
 
     it("moves a held pointer off the window on unhover without leaving the widget that took the press", async () => {
         const { events, pad, other } = await renderPads();
-
         await userEvent.pointer(pad, "[MouseLeft>]");
         events.length = 0;
         await userEvent.unhover(pad);
-
         expect(events).toEqual(["pad motion", "board motion"]);
         expect(hoverStateFor(pad)).toEqual({ hasHoverState: true, containsPointer: true });
-
         await userEvent.pointer(other, "[/MouseLeft]");
 
         expect(events.slice(2)).toEqual([
@@ -571,10 +566,8 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         await withElsewhere(async (elsewhere) => {
             await userEvent.pointer(pad, "[MouseLeft>]");
             events.length = 0;
-
             await userEvent.hover(elsewhere);
             await userEvent.pointer(elsewhere, "[/MouseLeft]");
-
             expect(events.slice(0, 4)).toEqual(["pad motion", "board motion", "pad leave", "board leave"]);
         });
     });
@@ -585,9 +578,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         await withElsewhere(async (elsewhere) => {
             await userEvent.pointer(pad, "[MouseLeft>]");
             events.length = 0;
-
             await userEvent.unhover(elsewhere);
-
             expect(events).toEqual([]);
         });
     });
@@ -606,9 +597,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
         const under = screen.getByName("under");
         await userEvent.hover(screen.getByName("over"));
         events.length = 0;
-
         await rerender(<Layers events={events} {...props} />);
-
         expect(events).toEqual(expected);
         expect(hoverStateFor(under).containsPointer).toBe(expected.includes("under enter"));
     });
@@ -616,6 +605,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
     it("leaves the widgets of a popover that closes under the pointer", async () => {
         const events: string[] = [];
         const popover = createRef<Gtk.Popover>();
+
         await render(
             <GtkMenuButton
                 label="Menu"
@@ -626,17 +616,17 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
                 }
             />,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
         await userEvent.hover(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Item" }));
         events.length = 0;
-
         popover.current?.popdown();
-
         expect(events).toEqual(["item leave", "popover leave"]);
     });
 
     it("takes the pointer off the widget hover moved it onto before drop moves the display's pointer", async () => {
         const events: string[] = [];
+
         await render(
             <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                 <GtkButton label="Near" controllers={tracked(events, "near")} />
@@ -659,12 +649,12 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 
         await userEvent.hover(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Near" }));
         await userEvent.drop(screen.getByText("Drop here"), "payload");
-
         expect(events).toEqual(["near enter", "near motion", "near leave", "dropped"]);
     });
 
     it("drags a row by the handle it shows on hover, and leaves the row once the drag has begun", async () => {
         const events: string[] = [];
+
         const Row = () => {
             const [isHovered, setIsHovered] = useState(false);
 
@@ -700,6 +690,7 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
                 </GtkBox>
             );
         };
+
         await render(
             <GtkBox>
                 <Row />
@@ -737,19 +728,15 @@ describe.runIf(future.v3PointerCrossings)("pointer helpers under future.v3Pointe
 describe.skipIf(future.v3PointerCrossings)("pointer helpers without future.v3PointerCrossings", () => {
     it("clicks a button without entering it", async () => {
         const onEnter = vi.fn();
-
         await render(<GtkButton label="Save" controllers={<GtkEventControllerMotion onEnter={onEnter} />} />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
-
         expect(onEnter).not.toHaveBeenCalled();
     });
 
     it("presses where it is asked while the pointer stays where hover moved it", async () => {
         const { events, first, second } = await renderButtons();
-
         await userEvent.hover(first);
         await userEvent.click(second);
-
         expect(events).toEqual(["board enter", "first enter", "first motion", "board motion", "second clicked"]);
         expect(hoverStateFor(first)).toEqual({ hasHoverState: false, containsPointer: true });
         expect(hoverStateFor(second)).toEqual({ hasHoverState: false, containsPointer: false });
@@ -757,7 +744,6 @@ describe.skipIf(future.v3PointerCrossings)("pointer helpers without future.v3Poi
 
     it("ends a drag over another widget without crossing onto it", async () => {
         const { events, pad, other } = await renderPads();
-
         await userEvent.drag(pad, 120, 0);
 
         expect(events).toEqual([
@@ -768,6 +754,7 @@ describe.skipIf(future.v3PointerCrossings)("pointer helpers without future.v3Poi
             "board motion",
             "pad drag-end 120,0",
         ]);
+
         expect(hoverStateFor(other)).toEqual({ hasHoverState: false, containsPointer: false });
     });
 });

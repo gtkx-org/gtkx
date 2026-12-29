@@ -24,7 +24,11 @@ const withErrorBoundary = <T extends ArgsDef>(
     onError?: (cause: unknown) => never,
 ): CommandDef<T> => {
     const { setup, run } = command;
-    if (onError === undefined) return command;
+
+    if (onError === undefined) {
+        return command;
+    }
+
     return {
         ...command,
         ...(setup !== undefined && {

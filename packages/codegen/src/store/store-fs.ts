@@ -76,7 +76,6 @@ type WriteStoreParams = Pick<StoreOptions, "storeDir" | "linkDir" | "shouldKeepS
 type PreparedStore = { dir: string; keepAt: string };
 
 const jsxManifestSchema = z.object({ name: z.literal("@gtkx/jsx") });
-
 const STORE_DIR_MODE = 0o755;
 const FAILED_STORE_SUFFIX = ".failed";
 const RETAINED_GENERATIONS = 3;
@@ -138,6 +137,7 @@ const buildTempStore = (tmp: string, params: WriteStoreParams): void => {
         packageName: params.manifest.name,
         shouldKeepSources: params.shouldKeepSources === true,
     });
+
     const rawFiles = params.rawFiles ?? [];
 
     for (const raw of rawFiles) {
@@ -239,6 +239,7 @@ const listGenerationEntries = (directory: string): { path: string; isLink: boole
 
 const digestGeneration = (generation: string): string => {
     const hash = createHash("sha256");
+
     const entries = listGenerationEntries(generation).toSorted((left, right) =>
         compareCodeUnits(left.path, right.path),
     );
@@ -295,10 +296,12 @@ const reclaimStoreArtifacts = (gi: StoreLink): void => {
     }
 
     const entries = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+
     const previous = entries
         .filter((entry) => entry.name.startsWith(GENERATION_PREFIX) && join(root, entry.name) !== current)
         .map((entry) => ({ path: join(root, entry.name), modifiedAt: statSync(join(root, entry.name)).mtimeMs }))
         .toSorted((left, right) => right.modifiedAt - left.modifiedAt);
+
     for (const entry of previous.slice(RETAINED_GENERATIONS - 1)) {
         rmSync(entry.path, { recursive: true, force: true });
     }
@@ -329,6 +332,7 @@ const publishStores = (input: {
     const root = storeRoot(giLink, jsxLink);
     const current = join(root, "current");
     const legacyJsx = basename(giLink.storeDir) === "gi" ? join(dirname(root), "jsx") : undefined;
+
     const obsoleteJsx =
         jsxLink === undefined && legacyJsx !== undefined
             ? [legacyJsx, join(dirname(giLink.linkDir), "jsx")].filter(

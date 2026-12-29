@@ -36,6 +36,7 @@ describe("rejected declarations", () => {
         const owner = "gtkx-css-rejected";
         const rejected = ".gtkx-rejected { gtkx-unknown: 1px; }";
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
@@ -44,11 +45,9 @@ describe("rejected declarations", () => {
         css({ gtkxUnknown: "2px" });
         await probeMinWidth([]);
         expect(stderr).toHaveBeenCalledTimes(2);
-
         expect(await probeMinWidth([css({ minWidth: "173px" })])).toBe(173);
         expect(await probeMinWidth([css({ minWidth: "175px" })])).toBe(175);
         expect(stderr).toHaveBeenCalledTimes(2);
-
         injectGlobalFor(owner)(".gtkx-rejected { min-width: 177px; }");
         expect(await probeMinWidth(["gtkx-rejected"])).toBe(177);
         injectGlobalFor(owner)(rejected);
@@ -239,7 +238,6 @@ describe("injectGlobal", () => {
         [".gtkx-global\\&literal &", "gtkx-global&literal"],
     ])("resolves the root nesting selector in %s", async (selector, className) => {
         injectGlobal(`& { color: rgb(255, 0, 0); } ${selector} { color: rgb(0, 0, 255); }`);
-
         expect(await probeColor([className])).toEqual(BLUE);
     });
 
@@ -258,11 +256,13 @@ describe("injectGlobal", () => {
 
     it("replaces the rules an owner injected before in their original place", async () => {
         const owner = "gtkx-css-owner";
+
         injectGlobalFor(owner)(`
             .gtkx-owned-kept { color: rgb(255, 0, 0); }
             .gtkx-owned-removed { min-width: 171px; }
             .gtkx-owned-overridden { color: rgb(255, 0, 0); }
         `);
+
         injectGlobal(".gtkx-owned-overridden { color: rgb(0, 0, 255); }");
         expect(await probeMinWidth(["gtkx-owned-removed"])).toBeGreaterThanOrEqual(171);
 
@@ -270,6 +270,7 @@ describe("injectGlobal", () => {
             .gtkx-owned-kept { color: rgb(255, 0, 0); }
             .gtkx-owned-overridden { color: rgb(0, 255, 0); }
         `);
+
         expect(await probeMinWidth(["gtkx-owned-removed"])).toBeLessThan(171);
         expect(await probeColor(["gtkx-owned-kept"])).toEqual(RED);
         expect(await probeColor(["gtkx-owned-overridden"])).toEqual(BLUE);

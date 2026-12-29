@@ -23,6 +23,12 @@ import gtkx from "../dist/vitest-plugin.js";
 import { installedTool } from "./invoke.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
+const CLI_PATH = fileURLToPath(new URL("../bin/gtkx.js", import.meta.url));
+const GETTEXT_TOOLS = ["msgcat", "msginit", "msgmerge"];
+const TRACKED_PO_ENTRY = /^(LINGUAS|POTFILES\.in|[^.].*\.pot?)$/;
+const T_IMPORT = 'import { t } from "@gtkx/i18n";';
+const TRANS_IMPORT = 'import { Trans } from "@gtkx/i18n";';
+
 const extract = async (root: string): Promise<void> => {
     await runCommand(createCommand(), { rawArgs: ["codegen", "--cwd", root] });
 };
@@ -32,15 +38,12 @@ const readMessages = (root: string) =>
         .flatMap((context) => Object.values(context))
         .filter((message) => message.msgid.length > 0);
 
-const CLI_PATH = fileURLToPath(new URL("../bin/gtkx.js", import.meta.url));
-const GETTEXT_TOOLS = ["msgcat", "msginit", "msgmerge"];
-const TRACKED_PO_ENTRY = /^(LINGUAS|POTFILES\.in|[^.].*\.pot?)$/;
-
 const untrackedPoEntries = (entries: string[]): string[] => entries.filter((entry) => !TRACKED_PO_ENTRY.test(entry));
 
 const saveDuringMerge = (directory: string, path: string, content: string) => {
     const saved = join(directory, "saved.po");
     writeFileSync(saved, content);
+
     writeFileSync(
         join(directory, "msgmerge"),
         [
@@ -53,6 +56,7 @@ const saveDuringMerge = (directory: string, path: string, content: string) => {
         ].join("\n"),
         { mode: 0o755 },
     );
+
     vi.stubEnv("PATH", `${directory}:${process.env.PATH ?? ""}`);
 };
 
@@ -80,6 +84,7 @@ const interceptGettext = (root: string, directory: string) => {
         run: async (args: string[], interruptAt = 0): Promise<number> => {
             writeFileSync(calls, "0");
             writeFileSync(interruptedCall, String(interruptAt));
+
             await promisify(execFile)(process.execPath, [CLI_PATH, ...args], {
                 env: { ...process.env, PATH: `${directory}:${process.env.PATH ?? ""}` },
             });
@@ -90,9 +95,6 @@ const interceptGettext = (root: string, directory: string) => {
     };
 };
 
-const T_IMPORT = 'import { t } from "@gtkx/i18n";';
-const TRANS_IMPORT = 'import { Trans } from "@gtkx/i18n";';
-
 afterEach(() => {
     vi.unstubAllEnvs();
 });
@@ -101,10 +103,12 @@ describe("translation extraction", () => {
     it("merges repeated messages and preserves references to filenames containing spaces", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
+
         project.write(
             "src/a.ts",
             `${T_IMPORT}\nt("first", "Shared text");\nt("button", "Open", { context: "button" });\nt("%s files");`,
         );
+
         project.write(
             "src/z space.ts",
             `${T_IMPORT}\nt("second", "Shared text");\nt("first", "Shared text");\nt("%s files");`,
@@ -129,9 +133,7 @@ describe("translation extraction", () => {
         const previous = readFileSync(path, "utf8");
         const timestamp = new Date("2000-01-01T00:00:00Z");
         utimesSync(path, timestamp, timestamp);
-
         await extract(project.root);
-
         expect(readFileSync(path, "utf8")).toBe(previous);
         expect(statSync(path).mtimeMs).toBe(timestamp.getTime());
     });
@@ -140,6 +142,7 @@ describe("translation extraction", () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Source text");\nt("Metadata title");`);
+
         project.write(
             "po/org.gtkx.example.pot",
             `msgid ""
@@ -171,16 +174,16 @@ msgstr ""
         ]);
 
         const path = join(project.root, "po/org.gtkx.example.pot");
+
         const previous = readFileSync(path, "utf8").replace(
             /^"POT-Creation-Date: .*\\n"$/m,
             '"POT-Creation-Date: 2000-01-01 00:00+0000\\n"',
         );
+
         project.write("po/org.gtkx.example.pot", previous);
         const timestamp = new Date("2000-01-01T00:00:00Z");
         utimesSync(path, timestamp, timestamp);
-
         await extract(project.root);
-
         expect(readFileSync(path, "utf8")).toBe(previous);
         expect(statSync(path).mtimeMs).toBe(timestamp.getTime());
     });
@@ -189,6 +192,7 @@ msgstr ""
         using project = createProject();
         project.write("po/LINGUAS", "fr\n");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Open “{{name}}”…", { name: "notes" });`);
+
         project.write(
             "po/org.gtkx.example.pot",
             `msgid ""
@@ -207,6 +211,7 @@ msgstr ""
             "Open “{{name}}”…",
             "Metadata title",
         ]);
+
         expect(po.parse(readFileSync(join(project.root, "po/fr.po"))).translations[""]).toHaveProperty(
             "Open “{{name}}”…",
         );
@@ -226,24 +231,31 @@ msgstr ""
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
         );
+
         project.write("po/LINGUAS", "");
+
         project.write(
             "org.gtkx.example.gschema.xml",
             `<schemalist gettext-domain="org.gtkx.example"><schema id="org.gtkx.example" path="/org/gtkx/example/">
                 <key name="count" type="u"><default>1</default><summary>Example count</summary></key>
             </schema></schemalist>`,
         );
+
         project.write(
             "src/messages.ts",
             `${T_IMPORT}\nimport "../org.gtkx.example.gschema.xml";\nt("Example");\nt("A source message long enough that GNU gettext wraps it across several lines of the template");`,
         );
+
         const path = join(project.root, "po/org.gtkx.example.pot");
+
         const deploy = () =>
             runCommand(createCommand(), {
                 rawArgs: ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"],
@@ -251,17 +263,17 @@ msgstr ""
 
         await deploy();
         expect(readFileSync(path, "utf8")).toMatch(/^#: org\.gtkx\.example\.gschema\.xml:2\nmsgid "Example count"$/m);
+
         const template = readFileSync(path, "utf8").replace(
             /^"POT-Creation-Date: .*\\n"$/m,
             '"POT-Creation-Date: 2000-01-01 00:00+0000\\n"',
         );
+
         project.write("po/org.gtkx.example.pot", template);
         const timestamp = new Date("2000-01-01T00:00:00Z");
         utimesSync(path, timestamp, timestamp);
-
         await extract(project.root);
         await deploy();
-
         expect(readFileSync(path, "utf8")).toBe(template);
         expect(statSync(path).mtimeMs).toBe(timestamp.getTime());
     });
@@ -269,6 +281,7 @@ msgstr ""
     it("preserves source strings, contexts, plurals, references, and native format flags", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
+
         project.write(
             "src/messages.tsx",
             [
@@ -302,6 +315,7 @@ msgstr ""
             ["", "satisfied", "", "src/messages.tsx:8", ""],
             ["button", "Open", "", "src/messages.tsx:4", ""],
         ]);
+
         expect(po.parse(readFileSync(join(project.root, "po/org.gtkx.example.pot"))).headers).toMatchObject({
             "Project-Id-Version": "org.gtkx.example",
         });
@@ -310,6 +324,7 @@ msgstr ""
     it("gives translators the Translators: comments that precede each message", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "fr\n");
+
         project.write(
             "src/messages.tsx",
             `import { t, useTranslation, Trans } from "@gtkx/i18n";
@@ -362,6 +377,7 @@ t("Yesterday");`,
             ["", "Renamed", "Translators: the recording's file name follows"],
             ["menu", "Open", "Translators: a menu command"],
         ]);
+
         expect(
             po.parse(readFileSync(join(project.root, "po/fr.po"))).translations[""]?.["translator-credits"]?.comments
                 ?.extracted,
@@ -371,9 +387,7 @@ t("Yesterday");`,
         const previous = readFileSync(path, "utf8");
         const timestamp = new Date("2000-01-01T00:00:00Z");
         utimesSync(path, timestamp, timestamp);
-
         await extract(project.root);
-
         expect(readFileSync(path, "utf8")).toBe(previous);
         expect(statSync(path).mtimeMs).toBe(timestamp.getTime());
     });
@@ -381,27 +395,33 @@ t("Yesterday");`,
     it("keeps the messages of Storybook stories out of the catalogs", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "fr\n");
+
         project.write(
             ".storybook/main.ts",
             'export default { stories: ["src/**/*.stories.tsx", "src/demos/*.tsx", "../ui/src/**/*.stories.tsx"] };',
         );
+
         project.write("src/button.tsx", `${T_IMPORT}\nexport const label = t("Save");`);
+
         project.write(
             "src/button.stories.tsx",
             `${T_IMPORT}\nexport default { args: { label: t("Save"), document: t("Story fixture document") } };`,
         );
-        project.write("src/demos/gallery.tsx", `${T_IMPORT}\nexport const title = t("Demo gallery");`);
 
+        project.write("src/demos/gallery.tsx", `${T_IMPORT}\nexport const title = t("Demo gallery");`);
         await extract(project.root);
 
         expect(readMessages(project.root).map((message) => [message.msgid, message.comments?.reference])).toEqual([
             ["Save", "src/button.tsx:2"],
         ]);
+
         expect(Object.keys(po.parse(readFileSync(join(project.root, "po/fr.po"))).translations[""] ?? {})).toEqual([
             "",
             "Save",
         ]);
+
         expect(readFileSync(join(project.root, "po/POTFILES.in"), "utf8")).toBe("src/button.tsx\nsrc/index.ts\n");
+
         expect(readFileSync(join(project.root, "node_modules/.gtkx/i18n-resources.d.ts"), "utf8")).toContain(
             "Story fixture document",
         );
@@ -410,6 +430,7 @@ t("Yesterday");`,
     it("extracts the summaries and descriptions of imported GSettings schemas", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "fr\n");
+
         project.write(
             "po/fr.po",
             `msgid ""
@@ -424,6 +445,7 @@ msgid "Lap length"
 msgstr "Durée d’un tour"
 `,
         );
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             `<?xml version="1.0" encoding="UTF-8"?>
@@ -439,6 +461,7 @@ msgstr "Durée d’un tour"
 </schemalist>
 `,
         );
+
         project.write(
             "src/index.ts",
             `${T_IMPORT}\nimport settings from "../data/org.gtkx.example.gschema.xml";\nexport default [settings, t("Start")];`,
@@ -457,10 +480,13 @@ msgstr "Durée d’un tour"
             ["Lap length", "data/org.gtkx.example.gschema.xml:7", "Translators: a lap is one work session"],
             ["The length of a work lap in minutes.", "data/org.gtkx.example.gschema.xml:8", undefined],
         ]);
+
         expect(po.parse(readFileSync(join(project.root, "po/fr.po"))).translations[""]?.["Lap length"]?.msgstr).toEqual(
             ["Durée d’un tour"],
         );
+
         expect(readFileSync(join(project.root, "po/fr.po"), "utf8")).not.toContain("#~");
+
         expect(readFileSync(join(project.root, "po/POTFILES.in"), "utf8")).toBe(
             "data/org.gtkx.example.gschema.xml\nsrc/index.ts\n",
         );
@@ -469,6 +495,7 @@ msgstr "Durée d’un tour"
     it("extracts the messages, asset imports and schemas of workspace packages the application uses", async () => {
         using project = createProject();
         const app = join(project.root, "workspace/apps/recipes");
+
         project.write(
             "workspace/apps/recipes/package.json",
             JSON.stringify({
@@ -477,10 +504,12 @@ msgstr "Durée d’un tour"
                 dependencies: { "@lib/kit": "*", "@studio/ui": "*" },
             }),
         );
+
         project.write(
             "workspace/apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
         );
+
         project.write(
             "workspace/apps/recipes/tsconfig.json",
             JSON.stringify({
@@ -496,13 +525,17 @@ msgstr "Durée d’un tour"
                 include: ["src"],
             }),
         );
+
         project.write("workspace/apps/recipes/po/LINGUAS", "");
+
         project.write(
             "workspace/apps/recipes/src/index.ts",
             `${T_IMPORT}\nimport { confirmation } from "@studio/ui";\nexport const labels: string[] = [t("Recipes"), ...confirmation("Pasta")];`,
         );
+
         const packageManifest = (name: string, manifest: Record<string, unknown>) =>
             JSON.stringify({ name, version: "0.1.0", type: "module", exports: "./src/index.ts", ...manifest });
+
         project.write(
             "workspace/packages/ui/package.json",
             packageManifest("@studio/ui", {
@@ -510,6 +543,7 @@ msgstr "Durée d’un tour"
                 peerDependencies: { "@gtkx/i18n": "*", "@gtkx/react": "*" },
             }),
         );
+
         project.write(
             "workspace/packages/ui/src/index.ts",
             `${T_IMPORT}
@@ -519,10 +553,12 @@ import settings from "../data/org.studio.ui.gschema.xml";
 export { settings };
 export const confirmation = (name: string): string[] => [t("Delete {{name}}?", { name }), accent, starIcon];`,
         );
+
         project.write(
             "workspace/packages/ui/src/index.stories.ts",
             `${T_IMPORT}\nexport default { title: t("Story fixture") };`,
         );
+
         project.write(
             "workspace/packages/ui/data/org.studio.ui.gschema.xml",
             `<schemalist gettext-domain="org.gtkx.example">
@@ -532,28 +568,34 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
 </schemalist>
 `,
         );
+
         project.write(
             "workspace/packages/tokens/package.json",
             packageManifest("@studio/tokens", { peerDependencies: { "@gtkx/react": "*" } }),
         );
+
         project.write(
             "workspace/packages/tokens/src/index.ts",
             `${T_IMPORT}\nexport const accent: string = t("Accent");`,
         );
+
         project.write(
             "workspace/node_modules/@lib/kit/package.json",
             packageManifest("@lib/kit", { peerDependencies: { "@gtkx/i18n": "*" } }),
         );
+
         project.write(
             "workspace/node_modules/@lib/kit/src/index.ts",
             `${T_IMPORT}\nexport const kit = t("Published");`,
         );
+
         mkdirSync(join(project.root, "workspace/node_modules/@studio"));
+
         for (const name of ["tokens", "ui"]) {
             symlinkSync(`../../packages/${name}`, join(project.root, "workspace/node_modules/@studio", name), "dir");
         }
-        const tsc = fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url));
 
+        const tsc = fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url));
         await extract(app);
 
         expect(readMessages(app).map((message) => [message.msgid, message.comments?.reference])).toEqual([
@@ -562,6 +604,7 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
             ["Recipes", "src/index.ts:3"],
             ["Show ratings", "../../packages/ui/data/org.studio.ui.gschema.xml:3"],
         ]);
+
         expect(readFileSync(join(app, "po/POTFILES.in"), "utf8")).toBe(
             [
                 "../../packages/tokens/src/index.ts",
@@ -571,6 +614,7 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
                 "",
             ].join("\n"),
         );
+
         await expect(
             promisify(execFile)(tsc, ["-p", ".", "--pretty", "false"], { cwd: app, timeout: 180_000 }),
         ).resolves.toMatchObject({ stdout: "" });
@@ -580,19 +624,24 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
         using project = createProject();
         const app = join(project.root, "workspace/apps/recipes");
         const charts = join(project.root, "workspace/packages/charts");
+
         project.write(
             "workspace/apps/recipes/package.json",
             JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/charts": "*" } }),
         );
+
         project.write(
             "workspace/apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
         );
+
         project.write("workspace/apps/recipes/po/LINGUAS", "");
+
         project.write(
             "workspace/apps/recipes/src/index.ts",
             `${T_IMPORT}\nimport { chart } from "@studio/charts";\nexport const labels: string[] = [t("Recipes"), chart()];`,
         );
+
         project.write(
             "workspace/packages/charts/package.json",
             JSON.stringify({
@@ -604,11 +653,14 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
                 peerDependencies: { "@gtkx/i18n": "*" },
             }),
         );
+
         project.write(
             "workspace/packages/charts/gtkx.config.ts",
             "export default { codegen: false, agents: { reference: false, rules: false } };",
         );
+
         project.write("workspace/packages/charts/po/LINGUAS", "fr\n");
+
         project.write(
             "workspace/packages/charts/src/index.ts",
             `${T_IMPORT}
@@ -620,12 +672,11 @@ export const useLegend = (): string => {
     return t("Legend");
 };`,
         );
+
         mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/charts", join(project.root, "workspace/node_modules/@studio/charts"), "dir");
-
         await extract(app);
         await extract(charts);
-
         expect(readMessages(app).map((message) => message.msgid)).toEqual(["Close", "Recipes"]);
         const chartMessages = po.parse(readFileSync(join(charts, "po/studio-charts.pot"))).translations[""] ?? {};
         expect(Object.keys(chartMessages).filter((msgid) => msgid.length > 0)).toEqual(["No data", "Close", "Legend"]);
@@ -635,6 +686,7 @@ export const useLegend = (): string => {
     it("extracts imported hooks and components while ignoring shadowed bindings", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
+
         project.write(
             "src/messages.tsx",
             `import { t, useTranslation, Trans, TransWithoutContext } from "@gtkx/i18n";
@@ -710,17 +762,18 @@ function Local(t, Trans) {
         using project = createProject();
         project.write("po/LINGUAS", "");
         project.write("src/messages.tsx", source);
-
         await expect(extract(project.root)).rejects.toThrow();
     });
 
     it("extracts every message of a key typed as a union, also when another file declares it", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
+
         project.write(
             "src/alerts.ts",
             'export const ALERTS = { full: "Disk full", offline: "Offline" } as const;\nexport type Level = "Low" | "High";',
         );
+
         project.write(
             "src/titles.tsx",
             `import { t, Trans } from "@gtkx/i18n";
@@ -740,6 +793,7 @@ export const Title = ({ code }: { code: keyof typeof TITLES }) => <Trans i18nKey
             message.msgid,
             message.comments?.reference?.replaceAll("\n", " "),
         ]);
+
         expect(messages.toSorted((left, right) => String(left[1]).localeCompare(String(right[1])))).toEqual([
             ["", "Close", "src/titles.tsx:7"],
             ["alert", "Disk full", "src/titles.tsx:5"],
@@ -757,7 +811,6 @@ export const Title = ({ code }: { code: keyof typeof TITLES }) => <Trans i18nKey
         project.write("po/LINGUAS", "");
         project.write("src/pages/[id].ts", `${T_IMPORT}\nt("Details");`);
         project.write("src/(shared)/{a,b}.ts", `${T_IMPORT}\nt("Shared");`);
-
         await extract(project.root);
 
         expect(
@@ -772,9 +825,11 @@ export const Title = ({ code }: { code: keyof typeof TITLES }) => <Trans i18nKey
         const progress = { isExtracting: true };
         project.write("po/LINGUAS", "");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Hello");`);
+
         const extraction = extract(project.root).finally(() => {
             progress.isExtracting = false;
         });
+
         const save = async () => {
             for (let line = 1; progress.isExtracting; line += 1) {
                 project.write("src/messages.ts", `${"\n".repeat(line)}${T_IMPORT}\nt("Hello");`);
@@ -783,19 +838,20 @@ export const Title = ({ code }: { code: keyof typeof TITLES }) => <Trans i18nKey
         };
 
         await Promise.all([extraction, save()]);
-
         expect(readMessages(project.root).map((message) => message.msgid)).toEqual(["Hello"]);
     });
 
     it("gives the source lines in xgettext's warnings", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "");
+
         project.write(
             "data/org.gtkx.example.gschema.xml",
             `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
                 <key name="value" type="b"><default>true</default><summary>Delete List</summary></key>
             </schema></schemalist>`,
         );
+
         project.write(
             "src/labels.ts",
             `${T_IMPORT}
@@ -822,10 +878,12 @@ export const deleteLists = (count: number) =>
     it("keeps written-out plural forms that read the same in English for languages that need two", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "it\n");
+
         project.write(
             "src/messages.ts",
             `${T_IMPORT}\nt("{{count}} installed", { count, defaultValue_one: "{{count}} installed", defaultValue_other: "{{count}} installed" });`,
         );
+
         project.write(
             "src/selection.tsx",
             `${TRANS_IMPORT}\nexport const Selection = ({ count }) => <Trans i18nKey="{{count}} selected" count={count} tOptions={{ defaultValue_one: "{{count}} selected", defaultValue_other: "{{count}} selected" }} />;`,
@@ -837,8 +895,10 @@ export const deleteLists = (count: number) =>
             ["{{count}} installed", "{{count}} installed"],
             ["{{count}} selected", "{{count}} selected"],
         ]);
+
         const italian = po.parse(readFileSync(join(project.root, "po/it.po")));
         expect(italian.headers["Plural-Forms"]).toMatch(/nplurals=2/);
+
         expect(italian.translations[""]?.["{{count}} installed"]).toMatchObject({
             msgid_plural: "{{count}} installed",
             msgstr: ["", ""],
@@ -849,14 +909,14 @@ export const deleteLists = (count: number) =>
         using project = createProject();
         project.write("po/LINGUAS", "ar\n");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Inbox");`);
-
         await extract(project.root);
+
         project.write(
             "src/messages.ts",
             `${T_IMPORT}\nt("Inbox");\nt("{{count}} unread", { count, defaultValue_one: "{{count}} unread", defaultValue_other: "{{count}} unread" });`,
         );
-        await extract(project.root);
 
+        await extract(project.root);
         const arabic = po.parse(readFileSync(join(project.root, "po/ar.po")));
         expect(arabic.headers["Plural-Forms"]).toBe("nplurals=INTEGER; plural=EXPRESSION;");
         expect(arabic.translations[""]?.["{{count}} unread"]?.msgid_plural).toBe("{{count}} unread");
@@ -865,28 +925,32 @@ export const deleteLists = (count: number) =>
     it("adds the plural rule of its locale to an existing catalog without one before merging", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "ar\nit\n");
+
         for (const locale of ["ar", "it"]) {
             project.write(
                 `po/${locale}.po`,
                 `msgid ""\nmsgstr ""\n"Language: ${locale}\\n"\n"Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "Inbox"\nmsgstr "${locale}: Inbox"\n`,
             );
         }
+
         project.write(
             "src/messages.ts",
             `${T_IMPORT}\nt("Inbox");\nt("{{count}} unread", { count, defaultValue_one: "{{count}} unread", defaultValue_other: "{{count}} unread" });`,
         );
 
         await extract(project.root);
-
         const catalogs = ["ar", "it"].map((locale) => po.parse(readFileSync(join(project.root, `po/${locale}.po`))));
+
         expect(catalogs.map((catalog) => catalog.headers["Plural-Forms"])).toEqual([
             "nplurals=INTEGER; plural=EXPRESSION;",
             "nplurals=2; plural=(n != 1);",
         ]);
+
         expect(catalogs.map((catalog) => catalog.translations[""]?.["Inbox"]?.msgstr)).toEqual([
             ["ar: Inbox"],
             ["it: Inbox"],
         ]);
+
         expect(() =>
             execFileSync("msgfmt", ["--check", "--output-file=/dev/null", join(project.root, "po/it.po")], {
                 stdio: "pipe",
@@ -901,9 +965,9 @@ export const deleteLists = (count: number) =>
         project.write("src/a.ts", `${T_IMPORT}\nt("Shared text");`);
         const gettext = interceptGettext(project.root, tools.path);
         const codegen = ["codegen", "--cwd", project.root];
-
         await gettext.run(codegen);
         const calls = await gettext.run(codegen);
+
         for (const call of [1, calls]) {
             await expect(gettext.run(codegen, call)).rejects.toThrow();
         }
@@ -925,21 +989,22 @@ export const deleteLists = (count: number) =>
                 node: { source: "host", shouldStrip: false },
             },
         });
+
         linkWorkspaceBindings(project.root);
         using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-gettext-tools-"));
         project.write("LICENSE", "MIT License\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
         );
+
         project.write("po/LINGUAS", "de\n");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Example");`);
         const gettext = interceptGettext(project.root, tools.path);
         const deploy = ["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"];
-
         const calls = await gettext.run(deploy);
         await expect(gettext.run(deploy, calls)).rejects.toThrow();
-
         expect(untrackedPoEntries(gettext.poEntriesDuringRuns())).toEqual([]);
         expect(untrackedPoEntries(readdirSync(join(project.root, "po")))).toEqual([]);
     });
@@ -961,9 +1026,10 @@ export const deleteLists = (count: number) =>
             server: { middlewareMode: true, ws: false },
             appType: "custom",
         });
-        await server.close();
 
+        await server.close();
         expect(contents()).toEqual(previous);
+
         expect(readFileSync(join(project.root, "node_modules/.gtkx/i18n-resources.d.ts"), "utf8")).toContain(
             '"Second text"',
         );
@@ -973,6 +1039,7 @@ export const deleteLists = (count: number) =>
         using project = createProject();
         project.write("po/LINGUAS", "it\n");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Source text");`);
+
         project.write(
             "slow-writes.mjs",
             `import fs from "node:fs";
@@ -987,6 +1054,7 @@ export const deleteLists = (count: number) =>
             };
             syncBuiltinESMExports();`,
         );
+
         const start = () =>
             promisify(execFile)(process.execPath, [
                 "--import",
@@ -1007,10 +1075,8 @@ export const deleteLists = (count: number) =>
     it("keeps a locale's catalog before the application has any messages", async () => {
         using project = createProject();
         project.write("po/LINGUAS", "fr\n");
-
         await extract(project.root);
         await extract(project.root);
-
         expect(po.parse(readFileSync(join(project.root, "po/fr.po"))).headers.Language).toBe("fr");
     });
 
@@ -1018,20 +1084,18 @@ export const deleteLists = (count: number) =>
         using project = createProject();
         project.write("po/LINGUAS", "fr\n");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Source text");`);
-
         await extract(project.root);
-
         const path = join(project.root, "po/fr.po");
+
         const previous = readFileSync(path, "utf8").replace(
             /^"POT-Creation-Date: .*\\n"$/m,
             '"POT-Creation-Date: 2000-01-01 00:00+0000\\n"',
         );
+
         project.write("po/fr.po", previous);
         const timestamp = new Date("2000-01-01T00:00:00Z");
         utimesSync(path, timestamp, timestamp);
-
         await extract(project.root);
-
         expect(readFileSync(path, "utf8")).toBe(previous);
         expect(statSync(path).mtimeMs).toBe(timestamp.getTime());
     });
@@ -1043,16 +1107,16 @@ export const deleteLists = (count: number) =>
         project.write("src/messages.ts", `${T_IMPORT}\nt("First text");`);
         await extract(project.root);
         const path = join(project.root, "po/fr.po");
+
         const saved = readFileSync(path, "utf8").replace(
             'msgid "First text"\nmsgstr ""',
             'msgid "First text"\nmsgstr "Premier texte"',
         );
-        project.write("src/messages.ts", `${T_IMPORT}\nt("First text");\nt("Second text");`);
 
+        project.write("src/messages.ts", `${T_IMPORT}\nt("First text");\nt("Second text");`);
         saveDuringMerge(tools.path, path, saved);
         await extract(project.root);
         expect(readFileSync(path, "utf8")).toBe(saved);
-
         vi.unstubAllEnvs();
         await extract(project.root);
         const messages = po.parse(readFileSync(path)).translations[""];
@@ -1065,7 +1129,6 @@ export const deleteLists = (count: number) =>
         project.write("po/LINGUAS", "fr\n");
         project.write("po/fr.po", "");
         project.write("src/messages.ts", `${T_IMPORT}\nt("Source text");`);
-
         await expect(extract(project.root)).rejects.not.toBeInstanceOf(TypeError);
         expect(readFileSync(join(project.root, "po/fr.po"), "utf8")).toBe("");
     });
@@ -1074,7 +1137,6 @@ export const deleteLists = (count: number) =>
         using project = createProject();
         project.write("po/LINGUAS", "");
         project.write("src/messages.ts", `${T_IMPORT}\nt(<string>"key");`);
-
         await expect(extract(project.root)).rejects.toThrow();
     });
 });

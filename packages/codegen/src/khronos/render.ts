@@ -185,6 +185,7 @@ const renderCommand = (
     const transferArg = args.find((arg, index): arg is InArg => !arg.isOut && isTransferPlan(plan.params[index]));
     const offsetName = `${bindingName}AtOffset`;
     const offsetDescriptors = args.map((arg) => (arg === transferArg ? tUint64 : arg.descriptor));
+
     const callee =
         transferArg === undefined
             ? bindingName

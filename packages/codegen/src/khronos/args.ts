@@ -59,7 +59,6 @@ const scalarAliasOrGroup = (scalar: GlScalar, group: string | undefined): string
     group !== undefined && scalar.isGroupBearing === true ? group : scalar.tsAlias;
 
 const scalarZero = (scalar: GlScalar): string => (scalar.tsPrimitive === "bigint" ? "0n" : "0");
-
 const scalarPrimitive = (scalar: GlScalar): string => scalar.tsPrimitive ?? "number";
 
 const scalarArraySeed = (scalar: GlScalar, length: string): string =>
@@ -135,7 +134,6 @@ const buildInArg = (options: BuildArgOptions, name: string, track: (alias: strin
         case "array-in": {
             track(scalarAliasOrGroup(plan.scalar, param.group));
             const descriptor = tArray(plan.scalar.descriptor, undefined, NUMERIC_LAYOUT);
-
             const tsType = arrayInTsType(plan.scalar, param.group);
 
             return inArg(name, plan.isNullable ? `${tsType} | null` : tsType, descriptor);

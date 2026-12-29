@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
     ColumnView,
     GridView,
@@ -11,20 +12,20 @@ import {
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { render } from "@gtkx/testing";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { frames } from "./helpers/frames.js";
 
 type View = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 type ViewProps = { items: ListItem<string>[]; onView: (view: View | null) => void };
-
 type Row = ListItem<string>;
 type Group = { id: string; value: string; data: Row[] };
 
 const COUNT = 10_000;
 const rows = Array.from({ length: COUNT }, (_, index) => ({ id: String(index), value: `Row ${String(index)}` }));
 const kept = rows.filter((_, index) => index % 200 === 7);
+
 const renderText = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
+
 const columns = [{ id: "name", title: "Name", renderCell: renderText }];
 
 const toGroups = (items: Row[], size: number): Group[] =>
@@ -38,7 +39,9 @@ const toBranches = (items: Row[]): Row[] =>
     toGroups(items, 200).map(({ id, value, data }) => ({ id, value, children: data }));
 
 const toParent = (row: Row): Row => ({ ...row, children: [{ id: `${row.id} child`, value: `${row.value} child` }] });
+
 const branchIds = toBranches(rows).map(({ id }) => id);
+
 const getId = ({ id }: { id: string }): string => id;
 const getData = ({ data }: Group): Row[] => data;
 const getChildren = ({ children }: Row): readonly Row[] | null => children ?? null;
@@ -108,6 +111,7 @@ const countBinds = (view: View): { binds: number } => {
     }
 
     const count = { binds: 0 };
+
     factory.connect("bind", () => {
         count.binds += 1;
     });
@@ -132,6 +136,7 @@ describe.each(views)("a %s of 10,000 rows", (_name, View) => {
         "binds only the rows around the %s when a filter leaves few rows and when it is cleared",
         async (_at, position) => {
             const shown: { view: View | null } = { view: null };
+
             const page = (items: ListItem<string>[]): ReactNode => (
                 <GtkScrolledWindow minContentHeight={400}>
                     <View
@@ -142,6 +147,7 @@ describe.each(views)("a %s of 10,000 rows", (_name, View) => {
                     />
                 </GtkScrolledWindow>
             );
+
             const { rerender } = await render(page(rows));
             const { view } = shown;
 
@@ -152,11 +158,9 @@ describe.each(views)("a %s of 10,000 rows", (_name, View) => {
             scrollTo(view, position);
             await frames(view, 3);
             const count = countBinds(view);
-
             await rerender(page(kept));
             expect(count.binds).toBeLessThanOrEqual(view.getModel()?.getNItems() ?? 0);
             await frames(view, 3);
-
             count.binds = 0;
             await rerender(page(rows));
             expect(count.binds).toBeLessThan(2000);
@@ -173,6 +177,7 @@ describe("a ListView of 100 expanded branches", () => {
         ["every branch collapses", { items: branches, expandedIds: [] }],
     ])("binds only the rows in view when %s and when the others return", async (_name, change) => {
         const shown: { view: Gtk.ListView | null } = { view: null };
+
         const page = (props: { items: Row[]; expandedIds: string[] }): ReactNode => (
             <GtkScrolledWindow minContentHeight={400}>
                 <ListView
@@ -184,6 +189,7 @@ describe("a ListView of 100 expanded branches", () => {
                 />
             </GtkScrolledWindow>
         );
+
         const { rerender } = await render(page({ items: branches, expandedIds: ids }));
         const { view } = shown;
 
@@ -194,11 +200,9 @@ describe("a ListView of 100 expanded branches", () => {
         scrollTo(view, COUNT);
         await frames(view, 3);
         const count = countBinds(view);
-
         await rerender(page(change));
         expect(count.binds).toBeLessThan(2000);
         await frames(view, 3);
-
         count.binds = 0;
         await rerender(page({ items: branches, expandedIds: ids }));
         expect(count.binds).toBeLessThan(2000);

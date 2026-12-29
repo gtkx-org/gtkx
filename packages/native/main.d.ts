@@ -1,3 +1,27 @@
+declare module "./index.js" {
+    export type Handle = { _opaque: "Handle" };
+    export type CompiledDescriptor = { _opaque: "CompiledDescriptor" };
+    export type CompiledFields = { _opaque: "CompiledFields" };
+    export type FunctionSignature = { _opaque: "FunctionSignature" };
+    export type LibraryHandle = { _opaque: "LibraryHandle" };
+    export type Ref = { value: unknown };
+    export type CallOptions = {
+        produce?: ((index: number) => unknown) | undefined;
+        rejectArgument?: ((index: number, error: Error) => unknown) | undefined;
+    };
+    export type Collector = (result: unknown, ...outputs: unknown[]) => unknown;
+    export type BoundFunction = (
+        options: CallOptions | undefined,
+        collect: Collector | undefined,
+        ...values: unknown[]
+    ) => unknown;
+    export type CallbackFailure = {
+        nativeError: ExternalObject<Handle>;
+        thrown: unknown;
+        onStored?: (() => void) | undefined;
+    };
+}
+
 export {
     addWrapperHandler,
     alloc,
@@ -66,27 +90,3 @@ export type {
     RegisterClassVfunc,
     TypeClassOptions,
 } from "./index.js";
-
-declare module "./index.js" {
-    export type Handle = { _opaque: "Handle" };
-    export type CompiledDescriptor = { _opaque: "CompiledDescriptor" };
-    export type CompiledFields = { _opaque: "CompiledFields" };
-    export type FunctionSignature = { _opaque: "FunctionSignature" };
-    export type LibraryHandle = { _opaque: "LibraryHandle" };
-    export type Ref = { value: unknown };
-    export type CallOptions = {
-        produce?: ((index: number) => unknown) | undefined;
-        rejectArgument?: ((index: number, error: Error) => unknown) | undefined;
-    };
-    export type Collector = (result: unknown, ...outputs: unknown[]) => unknown;
-    export type BoundFunction = (
-        options: CallOptions | undefined,
-        collect: Collector | undefined,
-        ...values: unknown[]
-    ) => unknown;
-    export type CallbackFailure = {
-        nativeError: ExternalObject<Handle>;
-        thrown: unknown;
-        onStored?: (() => void) | undefined;
-    };
-}

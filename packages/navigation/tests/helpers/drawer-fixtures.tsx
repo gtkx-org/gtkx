@@ -12,7 +12,6 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { createDrawerNavigator, createStackNavigator, DrawerActions, useNavigation } from "@gtkx/navigation";
 import { screen, within } from "@gtkx/testing";
-
 import { getAncestor } from "./widget-ancestors.js";
 
 type StateHistory = (NavigationState | undefined)[];

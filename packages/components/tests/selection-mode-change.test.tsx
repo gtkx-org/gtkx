@@ -15,14 +15,17 @@ type SelectionPropsUnderTest = {
 };
 
 type ViewDraw = (ref: (view: View | null) => void, props: SelectionPropsUnderTest) => ReactNode;
+type NotesProps = SelectionPropsUnderTest & { visible?: boolean };
 
 const ids = Array.from({ length: 30 }, (_, index) => String(index));
 const items: ListItem<string>[] = ids.map((id) => ({ id, value: `note ${id}` }));
+
 const tree: ListItem<string>[] = ids.map((id) => ({
     id,
     value: `note ${id}`,
     children: [{ id: `${id}/child`, value: `child of ${id}` }],
 }));
+
 const sections: ListSection<string, string>[] = [0, 1, 2].map((section) => ({
     id: `section ${String(section)}`,
     value: `Section ${String(section)}`,
@@ -30,7 +33,6 @@ const sections: ListSection<string, string>[] = [0, 1, 2].map((section) => ({
 }));
 
 const renderNote = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={40} />;
-
 const drawList: ViewDraw = (ref, props) => <ListView ref={ref} items={items} renderItem={renderNote} {...props} />;
 
 const views: [string, ViewDraw][] = [
@@ -66,8 +68,6 @@ const views: [string, ViewDraw][] = [
         ),
     ],
 ];
-
-type NotesProps = SelectionPropsUnderTest & { visible?: boolean };
 
 const Notes = ({
     draw,
@@ -142,9 +142,11 @@ const getAdjustment = (view: View): Gtk.Adjustment => {
 
 const renderFocused = async (draw: ViewDraw, position: number, props: SelectionPropsUnderTest) => {
     const shown: { view: View | null } = { view: null };
+
     const setView = (view: View | null): void => {
         shown.view = view;
     };
+
     const entryRef = createRef<Gtk.Entry>();
     const { rerender } = await render(<Notes draw={draw} setView={setView} entryRef={entryRef} {...props} />);
     const { view } = shown;
@@ -164,13 +166,15 @@ const renderFocused = async (draw: ViewDraw, position: number, props: SelectionP
 
         view.grabFocus();
     });
+
     await frames(view, 3);
     const adjustment = getAdjustment(view);
+
     await act(() => {
         adjustment.setValue(adjustment.getValue() + 60);
     });
-    await frames(view, 3);
 
+    await frames(view, 3);
     const entry = mounted(entryRef);
 
     return {
@@ -190,12 +194,12 @@ describe("a view whose selectionMode changes", () => {
             selectionMode: Gtk.SelectionMode.SINGLE,
             defaultSelectedIds: [],
         });
+
         const value = adjustment.getValue();
         expect(getFocusedText(view)).toBe("note 15");
 
         for (const selectionMode of [Gtk.SelectionMode.MULTIPLE, Gtk.SelectionMode.NONE, Gtk.SelectionMode.SINGLE]) {
             await change({ selectionMode, defaultSelectedIds: [] });
-
             expect(adjustment.getValue()).toBe(value);
             expect(getFocusedText(view)).toBe("note 15");
         }
@@ -203,26 +207,26 @@ describe("a view whose selectionMode changes", () => {
 
     it("keeps the focus on a row the user scrolled out of view", async () => {
         const { view, adjustment, change } = await renderFocused(drawList, 29, { defaultSelectedIds: [] });
+
         await act(() => {
             adjustment.setValue(0);
         });
+
         await frames(view, 3);
-
         await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, defaultSelectedIds: [] });
-
         expect(adjustment.getValue()).toBe(0);
         expect(getFocusedText(view)).toBe("note 29");
     });
 
     it("keeps the scroll position and leaves the focus outside the view where it is", async () => {
         const { view, entry, adjustment, change } = await renderFocused(drawList, 15, { defaultSelectedIds: [] });
+
         await act(() => {
             entry.grabFocus();
         });
+
         const value = adjustment.getValue();
-
         await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, defaultSelectedIds: [] });
-
         expect(adjustment.getValue()).toBe(value);
         expect(entry.getStateFlags() & Gtk.StateFlags.FOCUS_WITHIN).toBe(Gtk.StateFlags.FOCUS_WITHIN);
         expect(getFocusedText(view)).toBeNull();
@@ -231,34 +235,30 @@ describe("a view whose selectionMode changes", () => {
     it("keeps the scroll position of a view whose mode changes while it is hidden", async () => {
         const { view, adjustment, change } = await renderFocused(drawList, 15, { defaultSelectedIds: [] });
         const value = adjustment.getValue();
-
         await change({ defaultSelectedIds: [], visible: false });
         await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, defaultSelectedIds: [], visible: false });
         expect(view.getMapped()).toBe(false);
         await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, defaultSelectedIds: [] });
-
         expect(adjustment.getValue()).toBe(value);
     });
 
     it("keeps the selection when SINGLE becomes MULTIPLE, and the first selected row when MULTIPLE becomes SINGLE", async () => {
         const onSelectionChanged = vi.fn();
+
         const { view, adjustment, change } = await renderFocused(drawList, 15, {
             selectionMode: Gtk.SelectionMode.MULTIPLE,
             defaultSelectedIds: ["14", "12"],
             onSelectionChanged,
         });
+
         const value = adjustment.getValue();
         expect(getSelectedPositions(view)).toEqual([12, 14]);
-
         await change({ selectionMode: Gtk.SelectionMode.SINGLE, onSelectionChanged });
-
         expect(getSelectedPositions(view)).toEqual([12]);
         expect(onSelectionChanged).toHaveBeenCalledExactlyOnceWith(["12"]);
         expect(adjustment.getValue()).toBe(value);
         expect(getFocusedText(view)).toBe("note 15");
-
         await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, onSelectionChanged });
-
         expect(getSelectedPositions(view)).toEqual([12]);
         expect(onSelectionChanged).toHaveBeenCalledOnce();
         expect(adjustment.getValue()).toBe(value);
@@ -269,9 +269,7 @@ describe("a view whose selectionMode changes", () => {
         const onSelectionChanged = vi.fn();
         const { view, adjustment, change } = await renderFocused(drawList, 15, {});
         const value = adjustment.getValue();
-
         await change({ onSelectionChanged });
-
         expect(adjustment.getValue()).toBe(value);
         expect(getFocusedText(view)).toBe("note 15");
         expect(onSelectionChanged).not.toHaveBeenCalled();

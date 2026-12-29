@@ -89,7 +89,6 @@ const DECLARATION_OPTIONS = ts.convertCompilerOptionsFromJson(
 ).options;
 
 const MODULE_OPTIONS = ts.convertCompilerOptionsFromJson({ ...BASE_COMPILER_OPTIONS, ...MODULE_EMIT }, ".").options;
-
 const TS_EXTENSION_PATTERN = /\.tsx?$/;
 const DECLARATION_EXTENSION = ".d.ts";
 const JAVASCRIPT_EXTENSION = ".js";
@@ -252,6 +251,7 @@ const projectCompilerPaths = (params: CompileProjectParams): ts.MapLike<string[]
             },
         },
     );
+
     if (config?.options.paths === undefined) {
         return undefined;
     }

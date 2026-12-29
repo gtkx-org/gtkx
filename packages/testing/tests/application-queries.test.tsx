@@ -39,6 +39,7 @@ describe("queries scoped to an application", () => {
     it("tracks owned windows, excludes foreign windows and handles an empty application", async () => {
         const appRef = createRef<Adw.Application>();
         const applicationId = "org.gtkx.applicationqueries";
+
         const view = (hasOwnedWindows: boolean): ReactNode => (
             <ApplicationWindows appRef={appRef} applicationId={applicationId} hasOwnedWindows={hasOwnedWindows} />
         );
@@ -62,7 +63,6 @@ describe("queries scoped to an application", () => {
             expect(() => scope.getByName("foreign-button")).toThrow();
             expect(prettyWidget(application)).toContain("owned-first");
             expect(prettyWidget(application)).not.toContain("foreign-button");
-
             application.hold();
 
             try {
@@ -74,7 +74,6 @@ describe("queries scoped to an application", () => {
                 expect(prettyWidget(application)).toBe("");
                 expect(() => scope.getByName("owned-first")).toThrow();
                 expect(screen.getByName("foreign-button")).toBeRooted();
-
                 await rerender(view(true));
                 expect(appRef.current).toBe(application);
                 expect(scope.getAllByRole(Gtk.AccessibleRole.BUTTON, { name: "Shared action" })).toHaveLength(2);

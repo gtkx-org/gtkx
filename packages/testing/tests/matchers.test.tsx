@@ -55,6 +55,13 @@ import {
     withStolenActivation,
 } from "./widget-fixtures.js";
 
+type DescribedEntryProps = {
+    name: string;
+    accessibleLabel?: string;
+    accessibleDescription?: string;
+    describer: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
+};
+
 const containing = (text: string): TextExpectation => expect.stringContaining(text) as TextExpectation;
 const lacking = (text: string): TextExpectation => expect.not.stringContaining(text) as TextExpectation;
 const matching = (pattern: RegExp): TextExpectation => expect.stringMatching(pattern) as TextExpectation;
@@ -74,13 +81,6 @@ const InvalidField = (): ReactNode => {
             />
         </GtkBox>
     );
-};
-
-type DescribedEntryProps = {
-    name: string;
-    accessibleLabel?: string;
-    accessibleDescription?: string;
-    describer: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
 };
 
 const DescribedEntry = ({
@@ -331,9 +331,11 @@ describe("text and value matchers", () => {
         expect(field).not.toHaveTextContent("Title");
         expect(field).toHaveTextContent("");
         expect(screen.getByName("form")).toHaveTextContent("");
+
         await act(() => {
             field.setText("Draft");
         });
+
         expect(field).toHaveTextContent("Draft");
         expect(screen.getByName("form")).not.toHaveTextContent("Title");
     });
@@ -412,12 +414,11 @@ describe("state matchers", () => {
                 </GtkBox>
             </GtkRevealer>
         );
+
         const { rerender } = await render(<Collapsible isRevealed />);
         const details = await screen.findByText("Details");
         expect(details).toBeVisible();
-
         await rerender(<Collapsible isRevealed={false} />);
-
         expect(details).not.toBeVisible();
     });
 
@@ -425,12 +426,11 @@ describe("state matchers", () => {
         const Dismissible = ({ isShown }: { isShown: boolean }) => (
             <GtkBox>{isShown ? <GtkLabel>Connection not secure</GtkLabel> : null}</GtkBox>
         );
+
         const { rerender } = await render(<Dismissible isShown />);
         const warning = screen.getByText("Connection not secure");
         expect(warning).toBeVisible();
-
         await rerender(<Dismissible isShown={false} />);
-
         expect(warning).not.toBeVisible();
         await render(<GtkWindow title="Preferences" />);
         const preferences = screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Preferences", as: Gtk.Window });
@@ -537,6 +537,7 @@ describe("state matchers", () => {
         expect(() => {
             expect(toggle).toBeChecked();
         }).toThrow();
+
         expect(() => {
             expect(check).toBePressed();
         }).toThrow();
@@ -550,6 +551,7 @@ describe("toHaveClass", () => {
                 Styled
             </GtkLabel>,
         );
+
         const widget = screen.getByName("styled");
         expect(widget).toHaveClass(pattern);
         expect(widget).toHaveClass(pattern);
@@ -592,16 +594,15 @@ describe("toHaveStyle", () => {
         const { rerender } = await render(
             <GtkLabel style={{ backgroundColor: "rgba(53, 132, 228, 0.8)", opacity: 0.5 }}>80 %</GtkLabel>,
         );
+
         const label = screen.getByText("80 %");
         expect(label).toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.8)" });
         expect(label).toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.8)", opacity: 0.5 });
         expect(label).not.toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.4)" });
         expect(label).not.toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.8)", color: "red" });
-
         await rerender(<GtkLabel style={{ backgroundColor: "rgba(53, 132, 228, 0.4)" }}>80 %</GtkLabel>);
         expect(label).toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.4)" });
         expect(label).not.toHaveStyle({ opacity: 0.5 });
-
         await rerender(<GtkLabel>80 %</GtkLabel>);
         expect(label).not.toHaveStyle({ backgroundColor: "rgba(53, 132, 228, 0.4)" });
     });
@@ -610,6 +611,7 @@ describe("toHaveStyle", () => {
         await render(
             <GtkLabel style={{ color: "#ff0000", padding: 4, paddingTop: 8, "--gap": "2px" }}>Styled</GtkLabel>,
         );
+
         const label = screen.getByText("Styled");
         expect(label).toHaveStyle({ color: "rgb(255, 0, 0)" });
         expect(label).toHaveStyle({ paddingLeft: "4px", paddingTop: 8 });
@@ -879,13 +881,13 @@ describe("accessible state and property matchers", () => {
 
     it("read the texts of targets in several windows in the order of the relation", async () => {
         await render(<SplitLabelledEntry />);
-
         expect(screen.getByName("field")).toHaveAccessibleName("Search terms");
         expect(screen.getByName("field")).toHaveAccessibleErrorMessage("Search terms");
     });
 
     it("read a name from every labelled-by target, however many there are", async () => {
         const labels = Array.from({ length: 12 }, (_, index) => `Part ${String(index)}`);
+
         const buildForm = (targets?: Gtk.Widget[]): ReactNode => (
             <VBox>
                 {labels.map((label) => (
@@ -894,28 +896,25 @@ describe("accessible state and property matchers", () => {
                 <GtkEntry name="field" accessibleLabelledBy={targets} />
             </VBox>
         );
+
         const { rerender } = await render(buildForm());
         await rerender(buildForm(screen.getAllByText(/^Part/)));
-
         expect(screen.getByName("field")).toHaveAccessibleName(labels.join(" "));
     });
 
     it("read the name of an entry labelled by itself from its accessibleLabel and its other targets", async () => {
         await render(<SelfLabelledEntry accessibleLabel="own" />);
-
         expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "own First" })).toHaveAccessibleName("own First");
         expect(screen.getByName("field")).not.toHaveAccessibleDescription();
     });
 
     it("read the label text of an entry labelled by itself once", async () => {
         await render(<SelfLabelledEntry />);
-
         expect(screen.getByLabelText("First")).toHaveAccessibleName("First");
     });
 
     it("read the names of entries labelled by each other from the other's accessibleLabel", async () => {
         await render(<MutuallyLabelledEntries />);
-
         expect(screen.getByName("street")).toHaveAccessibleName("City");
         expect(screen.getByName("city")).toHaveAccessibleName("Street");
     });
@@ -981,10 +980,13 @@ describe("toHaveAccessibleDescription", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Account" })).toHaveAccessibleDescription(
             "Signed in",
         );
+
         expect(screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Plain row" })).not.toHaveAccessibleDescription();
+
         expect(
             screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Sync", as: Adw.SwitchRow }),
         ).toHaveAccessibleDescription("Keeps devices in step");
+
         expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).toHaveAccessibleDescription(
             "Applies everywhere",
         );
@@ -1005,6 +1007,7 @@ describe("toHaveAccessibleDescription", () => {
         expect(
             screen.getByRole(Gtk.AccessibleRole.SWITCH, { name: "Accept the terms", as: Adw.SwitchRow }),
         ).toHaveAccessibleDescription(future.v3UseGlitter ? "Accept the terms to continue" : "");
+
         expect(screen.getByRole(Gtk.AccessibleRole.COMBO_BOX, { name: "Theme" })).toHaveAccessibleDescription(
             future.v3UseGlitter ? "Choose a theme" : "",
         );
@@ -1143,6 +1146,7 @@ describe("toHaveAccessibleDescription", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).not.toHaveAccessibleDescription();
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Find" })).not.toHaveAccessibleDescription();
         expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Entry tip" })).not.toHaveAccessibleDescription();
+
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Export" })).toHaveAccessibleDescription(
             "Export the file",
         );

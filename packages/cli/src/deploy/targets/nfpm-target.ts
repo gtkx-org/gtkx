@@ -26,6 +26,7 @@ const warnUncoveredLibraries = (
     }
 
     const listed = uncovered.map(({ name, sharedLibraries }) => `${name} (${sharedLibraries.join(", ")})`).join(", ");
+
     warn(
         `The ${packager} package depends on no package that provides the shared libraries of ${listed}, so ` +
             `${settings.name} fails to load them where those shared libraries are missing. List the packages that ` +

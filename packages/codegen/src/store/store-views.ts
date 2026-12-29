@@ -9,11 +9,9 @@ import { readSharedProject, type SharedProject } from "./shared-store.js";
 import { realpathOrNull, type StoreOptions, symlinkRelative, writeFileIfChanged } from "./store-fs.js";
 
 type ViewedStore = Pick<StoreOptions, "storeDir" | "linkDir">;
-
 type NamespaceView = { storeDir: string; viewDir: string; namespaces: Set<string> };
 
 const storeManifestSchema = z.looseObject({ name: z.string(), exports: z.record(z.string(), z.unknown()) });
-
 const SCOPE = "@gtkx";
 const VIEW_DIR = ".gtkx";
 const MANIFEST_FILENAME = "package.json";
@@ -21,7 +19,6 @@ const MANIFEST_EXPORT = `./${MANIFEST_FILENAME}`;
 const STUB_FILENAME = "index.d.ts";
 
 const canonicalPath = (path: string): string => realpathOrNull(path) ?? resolve(path);
-
 const projectNodeModules = (projectRoot: string): string => canonicalPath(join(projectRoot, "node_modules"));
 
 const viewDirIn = (nodeModules: string, store: ViewedStore): string | null => {
@@ -143,9 +140,11 @@ const writeNamespaceView = (view: NamespaceView): void => {
     }
 
     mkdirSync(view.viewDir, { recursive: true });
+
     const exports = Object.fromEntries(
         Object.entries(manifest.exports).map(([key, target]) => [key, viewExport(view, manifest.name, key, target)]),
     );
+
     writeFileIfChanged(join(view.viewDir, MANIFEST_FILENAME), `${JSON.stringify({ ...manifest, exports }, null, 2)}\n`);
     removeStaleEntries(view.viewDir, exports);
 };
@@ -185,11 +184,13 @@ const writeSharedStoreViews = (gi: ViewedStore, jsx: ViewedStore | null, project
 
 const ensureStoreViews = (owner: string, gi: ViewedStore, jsx: ViewedStore | null): void => {
     const nodeModules = projectNodeModules(owner);
+
     const views = (jsx === null ? [gi] : [gi, jsx]).flatMap((store) => {
         const viewDir = viewDirIn(nodeModules, store);
 
         return viewDir === null ? [] : [{ viewDir, linkDir: viewLinkDir(nodeModules, store) }];
     });
+
     const isMissing = views.some(({ viewDir }) => !existsSync(join(viewDir, MANIFEST_FILENAME)));
     const project = isMissing ? readSharedProject(gi.storeDir, owner) : undefined;
 

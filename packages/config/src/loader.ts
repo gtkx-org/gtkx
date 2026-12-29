@@ -188,16 +188,20 @@ const loadConfig = async (cwd: string, options: LoadConfigOptions = {}): Promise
             ...(c12ConfigFile !== undefined && { configFile: c12ConfigFile }),
         }),
     );
-    const result = captured.value;
 
+    const result = captured.value;
     const configFile = result.configFile;
     const root = result.cwd ?? searched;
+
     const layerFiles = (result.layers ?? []).flatMap((layer) =>
         layer.configFile === undefined ? [] : [resolve(layer.cwd ?? root, layer.configFile)],
     );
+
     const dependencies = [...(configFile === undefined ? [] : [configFile]), ...layerFiles, ...captured.dependencies];
+
     const foundConfigFile =
         configFile !== undefined && existsSync(resolve(searched, configFile)) ? configFile : undefined;
+
     const isConfigFileOptional =
         options.defaultApplicationId !== undefined &&
         (requestedConfigFile === undefined || requestedConfigFile === DEFAULT_CONFIG_FILE_NAME);
@@ -212,6 +216,7 @@ const loadConfig = async (cwd: string, options: LoadConfigOptions = {}): Promise
         const config = withDefaultApplicationId(authored, options.defaultApplicationId);
         const loadedConfigFile = foundConfigFile ?? resolve(searched, DEFAULT_CONFIG_FILE_NAME);
         validateConfig(config, loadedConfigFile);
+
         if (options.shouldWarnGraduatedFuture !== false) {
             warnGraduatedFuture(config, root);
         }
@@ -223,6 +228,7 @@ const loadConfig = async (cwd: string, options: LoadConfigOptions = {}): Promise
             root,
             translationDomain: declaredTranslationDomain(root) ?? productionApplicationId(layers, config),
         };
+
         setConfigDependencies(loaded, dependencies);
 
         return loaded;

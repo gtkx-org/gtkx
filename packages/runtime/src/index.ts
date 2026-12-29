@@ -17,7 +17,6 @@ import { valueIsA as valueIsAImpl } from "./type.js";
  * @deprecated Since 2.6. Use `coerceProperty`. It will be removed in 3.0.
  */
 const coerceObjectProperty: (obj: object, propertyName: string, value: unknown) => unknown = coerceProperty;
-
 /**
  * Returns the wrapper class registered for a GType, walking up to ancestor types, and throws if none is registered.
  *
@@ -55,7 +54,6 @@ const trimFinish: <R extends object, T extends readonly [boolean, unknown, ...un
 const valueIsA: (value: unknown, gtype: bigint) => boolean = valueIsAImpl;
 
 export { coerceObjectProperty, getWrapperClass, installMixins, trimFinish, valueIsA };
-
 export { CallbackMarshalError } from "./callback.js";
 export { type ClosureCallback, ClosureMarshalError } from "./closure.js";
 export { createErrorDomain, type ErrorDomain } from "./error.js";

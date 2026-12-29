@@ -19,8 +19,8 @@ import {
 } from "@gtkx/jsx/gtk";
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { render, screen, userEvent } from "@gtkx/testing";
-import { future } from "virtual:gtkx-config";
 import { createRef } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 
 const describeKey = (keyval: number, state: Gdk.ModifierType): string =>
@@ -53,7 +53,6 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
     it.each(["{Shift>}a{/Shift}", "A"])("presses %s as Shift and the Shift level of the a key", async (input) => {
         const events: string[] = [];
         const pad = await renderKeyPad(events);
-
         await userEvent.keyboard(pad, `${input}b`);
 
         expect(events).toEqual([
@@ -69,7 +68,6 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
     it("leaves Shift held by a Shift key pressed while a key that needs Shift is down", async () => {
         const events: string[] = [];
         const pad = await renderKeyPad(events);
-
         await userEvent.keyboard(pad, "{A>}{Shift>}{/A}b{/Shift}");
 
         expect(events).toEqual([
@@ -86,7 +84,6 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
     it("presses Tab held with Shift as the Shift level of the Tab key", async () => {
         const events: string[] = [];
         const pad = await renderKeyPad(events);
-
         await userEvent.keyboard(pad, "{Shift>}{Tab}{/Shift}");
 
         expect(events).toEqual([
@@ -100,9 +97,7 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
     it("types the Shift level of a key pressed while Shift is held", async () => {
         await render(<GtkEntry name="field" />);
         const field = screen.getByName("field", { as: Gtk.Entry });
-
         await userEvent.keyboard(field, "{Shift>}a{/Shift}b");
-
         expect(field.getText()).toBe("Ab");
     });
 
@@ -111,7 +106,6 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
         async (input) => {
             const events: string[] = [];
             const pad = await renderKeyPad(events);
-
             await expect(userEvent.keyboard(pad, input)).rejects.toThrow();
             expect(events).toEqual([]);
         },
@@ -120,18 +114,14 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
     it("commits a character the keyboard layout lacks to the input method", async () => {
         await render(<GtkEntry name="field" />);
         const field = screen.getByName("field", { as: Gtk.Entry });
-
         await userEvent.keyboard(field, "aλ");
-
         expect(field.getText()).toBe("aλ");
     });
 
     it("rejects a character the keyboard layout lacks when the focus widget has no input method", async () => {
         const events: string[] = [];
         const pad = await renderKeyPad(events);
-
         await expect(userEvent.keyboard(pad, "λ")).rejects.toThrow();
-
         expect(events).toEqual([]);
     });
 
@@ -155,7 +145,6 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
         );
 
         await userEvent.keyboard(screen.getByName("pad"), "a");
-
         expect(keys).toEqual([[true, true]]);
     });
 
@@ -200,7 +189,6 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
         );
 
         await userEvent.keyboard(screen.getByName("source"), "q");
-
         expect(forwarded).toEqual([true]);
         expect(received).toEqual(["q 0"]);
     });
@@ -212,20 +200,17 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
                 <GtkButton name="other" label="Other" />
             </GtkBox>,
         );
+
         const search = screen.getByName("search", { as: Gtk.SearchEntry });
         search.setKeyCaptureWidget(screen.getByName("page", { as: Gtk.Box }));
-
         await userEvent.keyboard(screen.getByName("other"), "x");
-
         expect(search.getText()).toBe("x");
     });
 
     it("indents a new line in a source view with auto-indent", async () => {
         await render(<GtkSourceView name="code" autoIndent />);
         const code = screen.getByName("code", { as: GtkSource.View });
-
         await userEvent.keyboard(code, "    x{Enter}");
-
         const buffer = code.getBuffer();
         expect(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), true)).toBe("    x\n    ");
     });
@@ -266,12 +251,15 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
                 </GtkStack>
             </GtkBox>,
         );
+
         const closed = closedRef.current;
         const window = closed?.getRoot();
-        if (window instanceof Gtk.Window) window.setFocus(closed ?? null);
+
+        if (window instanceof Gtk.Window) {
+            window.setFocus(closed ?? null);
+        }
 
         await userEvent.keyboard("{Control>}n{/Control}");
-
         expect(created).toBe(0);
     });
 
@@ -310,8 +298,10 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
                 <GtkButton ref={buttonRef} label="Run" />
             </GtkBox>,
         );
+
         const row = await screen.findByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Navigate", as: Gtk.ListBoxRow });
         const controller = new Gtk.ShortcutController();
+
         controller.addShortcut(
             Gtk.Shortcut.new(
                 Gtk.ShortcutTrigger.parseString("Return"),
@@ -323,11 +313,10 @@ describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", 
                 }),
             ),
         );
+
         row.addController(controller);
         row.grabFocus();
-
         await userEvent.keyboard(row, "{Enter}");
-
         expect(boxShortcuts).toBe(1);
     });
 });

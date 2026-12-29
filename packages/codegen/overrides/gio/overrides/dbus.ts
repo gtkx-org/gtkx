@@ -1,6 +1,6 @@
 import type { FutureTypes } from "@gtkx/runtime";
-import { areReplyDescriptorsClosed } from "@gtkx/runtime/internal";
 import { close, Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
+import { areReplyDescriptorsClosed } from "@gtkx/runtime/internal";
 import {
     type Cancellable,
     DBusAnnotationInfo,
@@ -142,11 +142,13 @@ type Described<Xml extends string, Name extends string> = Interfaces<Xml>[Name &
 type Tuple<Value> = Value extends readonly unknown[] ? Value : unknown[];
 type Unpacked<Signature extends string> = Tuple<VariantValue<`(${Signature})`>>;
 type Packed<Signature extends string, Flags = "v3WiderPropTypes"> = Tuple<VariantInput<`(${Signature})`, Flags>>;
+
 type Single<Values extends readonly unknown[]> = Values extends readonly []
     ? void
     : Values extends readonly [infer Only]
       ? Only
       : Values;
+
 type WithFileDescriptors<Signature extends string, Value, Flags = never> = Signature extends `${string}h${string}`
     ? "v3WiderPropTypes" extends Flags
         ? readonly [value: Value, fdList: UnixFDList | null]
@@ -157,6 +159,7 @@ type Readable<Description extends InterfaceDescription> = {
     [Name in keyof Description["properties"]]: Description["properties"][Name]["access"] extends "write" ? never : Name;
 }[keyof Description["properties"]] &
     string;
+
 type Writable<Description extends InterfaceDescription> = {
     [Name in keyof Description["properties"]]: Description["properties"][Name]["access"] extends "read" ? never : Name;
 }[keyof Description["properties"]] &
@@ -347,10 +350,6 @@ type DBusInterfaceProxy<Xml extends string = string, Name extends string = strin
           ProxyMembers<Described<Xml, Name>> &
           RemoteProperties<Described<Xml, Name>, CachedProperties<Described<Xml, Name>>>;
 
-const PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
-const EMITS_CHANGED_SIGNAL = "org.freedesktop.DBus.Property.EmitsChangedSignal";
-const FAILED = "org.freedesktop.DBus.Error.Failed";
-
 type Arguments = { signature: string; count: number };
 
 type Introspected = {
@@ -360,6 +359,17 @@ type Introspected = {
     signals: { name: string; args: Arguments }[];
     properties: { name: string; signature: string; flags: DBusPropertyInfoFlags; emitsChangedSignal: string }[];
 };
+
+const PROPERTIES_INTERFACE = "org.freedesktop.DBus.Properties";
+const EMITS_CHANGED_SIGNAL = "org.freedesktop.DBus.Property.EmitsChangedSignal";
+const FAILED = "org.freedesktop.DBus.Error.Failed";
+const introspections: Map<string, WeakRef<Introspected>> = new Map();
+
+const finalizers = new FinalizationRegistry<string>((key) => {
+    if (introspections.get(key)?.deref() === undefined) {
+        introspections.delete(key);
+    }
+});
 
 const parsed = <Value>(value: Value | null, field: string): Value => {
     if (value === null) {
@@ -405,13 +415,6 @@ const readInterface = (xml: string, interfaceName: string): Introspected => {
         })),
     };
 };
-
-const introspections: Map<string, WeakRef<Introspected>> = new Map();
-const finalizers = new FinalizationRegistry<string>((key) => {
-    if (introspections.get(key)?.deref() === undefined) {
-        introspections.delete(key);
-    }
-});
 
 const introspect = (xml: string, interfaceName: string): Introspected => {
     const key = `${interfaceName} ${xml}`;
@@ -520,6 +523,7 @@ const replyTo = (invocation: DBusMethodInvocation, outArgs: Arguments, result: u
 const replyWithError = (invocation: DBusMethodInvocation, error: unknown): void => {
     if (!(error instanceof GLibError)) {
         invocation.returnDbusError(FAILED, error instanceof Error ? error.message : String(error));
+
         return;
     }
 
@@ -527,6 +531,7 @@ const replyWithError = (invocation: DBusMethodInvocation, error: unknown): void 
 
     if (remoteName === null) {
         invocation.returnGerror(error);
+
         return;
     }
 
@@ -646,6 +651,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
                 replyWithError(invocation, error);
             }
         };
+
         let result: unknown;
 
         try {
@@ -653,6 +659,7 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
             result = method.apply(current, [...(parameters.deepUnpack() as unknown[]), invocation]);
         } catch (error) {
             replyWithError(invocation, error);
+
             return;
         }
 
@@ -762,6 +769,7 @@ const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
                 }
 
                 checkTimeout(timeoutMsec);
+
                 const [reply, replyFdList] = await proxy.callWithUnixFdList(
                     name,
                     new Variant(inSignature, args),
@@ -770,6 +778,7 @@ const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
                     fdList ?? null,
                     cancellable,
                 );
+
                 const values = reply.deepUnpack() as unknown[];
                 const value = outArgs.count === 1 ? values[0] : outArgs.count === 0 ? undefined : values;
 
@@ -794,6 +803,7 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
         ): Promise<void> => {
             const { signature } = declared(iface, iface.properties, "property", name);
             checkTimeout(timeoutMsec);
+
             await proxy.call(
                 `${PROPERTIES_INTERFACE}.Set`,
                 new Variant("(ssv)", [iface.name, name, new Variant(signature, value)]),
@@ -870,6 +880,7 @@ async function createDBusProxy<Xml extends string, Name extends DBusInterfaceNam
     checkObjectPath(objectPath);
     checkInterfaceName(interfaceName);
     const iface = introspect(xml, interfaceName);
+
     const proxy = await DBusProxy.new(
         connection,
         options.flags ?? DBusProxyFlags.NONE,
@@ -879,6 +890,7 @@ async function createDBusProxy<Xml extends string, Name extends DBusInterfaceNam
         interfaceName,
         options.cancellable,
     );
+
     defineMethods(proxy, iface);
     defineProperties(proxy, iface);
 

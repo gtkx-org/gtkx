@@ -11,12 +11,14 @@ type MediaFileProps = GtkMediaFileElementProps & { ref?: Ref<Gtk.MediaFile> | un
 const createMediaFileComponent = (Component: NamedComponent<Props>): NamedComponent<MediaFileProps> => {
     const MediaFile = ({ ref, ...props }: MediaFileProps): ReactNode => {
         const shown = useRef<Gtk.MediaFile | null>(null);
+
         const closeReplaced = useCallback((media: Gtk.MediaFile | null) => {
             if (media !== null && media !== shown.current) {
                 shown.current?.clear();
                 shown.current = media;
             }
         }, []);
+
         const mergedRef = useMergedRef(ref, closeReplaced);
 
         useInsertionEffect(

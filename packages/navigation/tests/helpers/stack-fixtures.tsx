@@ -31,14 +31,17 @@ type RootParams = {
 };
 
 type StackEvent = { type: string; route: string; isClosing?: boolean };
+
 type StateLog = {
     states: (NavigationState | undefined)[];
     record: (state: NavigationState | undefined) => void;
 };
+
 type EventLog = {
     events: StackEvent[];
     record: (event: StackEvent) => void;
 };
+
 type PreventLog = {
     actions: NavigationAction[];
     record: (data: { action: NavigationAction }) => void;
@@ -383,6 +386,7 @@ const getHeaderBar = (): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.GROUP
 const queryHeaderBar = (): Gtk.Widget | null => screen.queryByRole(Gtk.AccessibleRole.GROUP, { as: Adw.HeaderBar });
 const queryBackButton = (): Gtk.Widget | null => screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Back" });
 const getRouteNames = (state: NavigationState | undefined): string[] => state?.routes.map((route) => route.name) ?? [];
+
 const expectRouteNames = (stateLog: StateLog, names: string[]): void => {
     expect(getRouteNames(stateLog.states.at(-1))).toEqual(names);
 };

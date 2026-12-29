@@ -29,6 +29,7 @@ function useObjectValue<T extends object, V>(
                     cacheRef.current.isStale = true;
                 }
             };
+
             const handler: SignalHandler = () => {
                 markStale();
                 onStoreChange();

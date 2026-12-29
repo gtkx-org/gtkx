@@ -11,6 +11,16 @@ import { createVirtualNamespace } from "./virtual-module.js";
 type CssResolveContext = Parameters<typeof resolveToVirtual>[0];
 type CssResolveRequest = Parameters<typeof resolveToVirtual>[1];
 type CssLoadContext = { addWatchFile: (file: string) => void; warn: (message: string) => void };
+type LibraryModuleTest = (path: string) => boolean;
+
+type BundledStylesheet = {
+    imports: string[];
+    urls: string[];
+    absolutePaths: string[];
+    root: Root;
+};
+
+type CssPluginState = { isLibraryModule: LibraryModuleTest; isServing: boolean };
 
 const STYLESHEET_RE = /\.(?:css|less|pcss|postcss|sass|scss|sss|styl|stylus)$/i;
 const PLAIN_CSS_RE = /(?<!\.module)\.css$/i;
@@ -28,17 +38,6 @@ const ABSOLUTE_PATH_RE = /^\//;
 const SOURCE_MAP_OPTIONS: SourceMapOptions = { inline: true, sourcesContent: false, absolute: true };
 const URL_PLACEHOLDER_RE = /\0gtkx-css-url:(\d+)\0/;
 const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
-
-type LibraryModuleTest = (path: string) => boolean;
-
-type BundledStylesheet = {
-    imports: string[];
-    urls: string[];
-    absolutePaths: string[];
-    root: Root;
-};
-
-type CssPluginState = { isLibraryModule: LibraryModuleTest; isServing: boolean };
 
 const injectedCssId = (filePath: string): string => toVirtualId(filePath) + INJECT_SUFFIX;
 const injectedCssPath = (id: string): string => fromVirtualId(id.slice(0, -INJECT_SUFFIX.length));
@@ -73,6 +72,7 @@ const bundleStylesheet = (filePath: string, content: string): BundledStylesheet 
     const imports: string[] = [];
     const urls: string[] = [];
     const absolutePaths: string[] = [];
+
     const resolveTarget = (target: string): string | null => {
         if (ABSOLUTE_PATH_RE.test(target)) {
             absolutePaths.push(target);

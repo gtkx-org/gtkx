@@ -19,13 +19,8 @@ const { values } = parseArgs({
         releases: { type: "string" },
     },
 });
-const { sha, repository, pulls, releases } = values;
 
-if (sha === undefined || repository === undefined || pulls === undefined || releases === undefined) {
-    throw new Error(
-        "Usage: resolve-release.ts --sha <commit> --repository <owner/name> --pulls <file> --releases <file>",
-    );
-}
+const { sha, repository, pulls, releases } = values;
 
 const readPages = <T>(path: string): T[] => (JSON.parse(readFileSync(path, "utf8")) as T[][]).flat();
 
@@ -35,8 +30,34 @@ const show = (revision: string, path: string): string =>
 const versionAt = (revision: string): string =>
     (JSON.parse(show(revision, "packages/create-gtkx/package.json")) as { version: string }).version;
 
+const hasChangelogEntry = (revision: string, version: string): boolean =>
+    show(revision, "CHANGELOG.md")
+        .split("\n")
+        .some((line) => /^##? (\S+)/.exec(line)?.[1] === version);
+
+const releaseState = (revision: string, version: string, published: Release[]): string => {
+    if (!hasChangelogEntry(revision, version)) {
+        throw new Error(`CHANGELOG.md has no entry for ${version}`);
+    }
+
+    const release = published.find(({ tag_name }) => tag_name === `v${version}`);
+
+    if (release === undefined) {
+        return "missing";
+    }
+
+    return release.draft ? "draft" : "published";
+};
+
+if (sha === undefined || repository === undefined || pulls === undefined || releases === undefined) {
+    throw new Error(
+        "Usage: resolve-release.ts --sha <commit> --repository <owner/name> --pulls <file> --releases <file>",
+    );
+}
+
 const version = versionAt(sha);
 const changesVersion = version !== versionAt(`${sha}^`);
+
 const mergesReleasePullRequest = readPages<PullRequest>(pulls).some(
     (pull) =>
         pull.merged_at !== null &&
@@ -54,27 +75,6 @@ if (changesVersion !== mergesReleasePullRequest) {
     );
 }
 
-const hasChangelogEntry = (): boolean =>
-    show(sha, "CHANGELOG.md")
-        .split("\n")
-        .some((line) => /^##? (\S+)/.exec(line)?.[1] === version);
+const state = changesVersion ? releaseState(sha, version, readPages<Release>(releases)) : "unprepared";
 
-const releaseState = (): string => {
-    if (!changesVersion) {
-        return "unprepared";
-    }
-
-    if (!hasChangelogEntry()) {
-        throw new Error(`CHANGELOG.md has no entry for ${version}`);
-    }
-
-    const release = readPages<Release>(releases).find(({ tag_name }) => tag_name === `v${version}`);
-
-    if (release === undefined) {
-        return "missing";
-    }
-
-    return release.draft ? "draft" : "published";
-};
-
-console.log(`version=${version}\nstate=${releaseState()}`);
+console.log(`version=${version}\nstate=${state}`);

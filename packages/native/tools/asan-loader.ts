@@ -14,7 +14,11 @@ registerHooks({
         if (resolved.url.startsWith("file:") && fileURLToPath(resolved.url) === binding) {
             if (globalThis.gtkxNativeShapes === undefined) {
                 const native: unknown = require(instrumented);
-                if (!isBinding(native)) throw new Error(`${instrumented} is not GTKX's native binding`);
+
+                if (!isBinding(native)) {
+                    throw new Error(`${instrumented} is not GTKX's native binding`);
+                }
+
                 Object.assign(native, recordShapes(native));
             }
 

@@ -2,9 +2,9 @@ import { loadConfig } from "@gtkx/config";
 import { configCandidatePaths, isGlitterEnabled, LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { errorMessage, findGlitterPackage, GLITTER_PACKAGE, warn } from "@gtkx/utils";
 import { existsSync } from "node:fs";
+import type { Workspace } from "./workspace.js";
 import { ALL_FIELDS } from "../internal/linked-packages.js";
 import { dependencyNames, readManifest } from "./manifest.js";
-import type { Workspace } from "./workspace.js";
 
 const usesGlitter = async (directory: string): Promise<boolean> => {
     if (!configCandidatePaths(directory).some(existsSync)) {

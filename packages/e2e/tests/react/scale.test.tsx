@@ -51,7 +51,6 @@ describe("the marks of a scale", () => {
         const { rerender } = await render(<Scales adjustment={<GtkAdjustment upper={1} />} />);
         await expectMarksOutOfRange();
         await rerender(<Scales adjustment={<GtkAdjustment upper={10} />} />);
-
         await expectMarksInRange();
     });
 
@@ -60,7 +59,6 @@ describe("the marks of a scale", () => {
         await render(<Scales adjustment={range} />);
         await expectMarksOutOfRange();
         range.setUpper(10);
-
         await expectMarksInRange();
     });
 
@@ -73,20 +71,20 @@ describe("the marks of a scale", () => {
         await rerender(<Scales adjustment={range} />);
         await expectMarksOutOfRange();
         range.setUpper(10);
-
         await expectMarksInRange();
     });
 
     it("follow the range of a scale that was on screen before a render added them", async () => {
         const range = createRange(1);
         const { rerender } = await render(<Scales adjustment={range} marks={[]} />);
+
         await waitFor(() => {
             expect(getScale("Changed").getWidth()).toBeGreaterThan(0);
         });
+
         await rerender(<Scales adjustment={range} />);
         await expectMarksOutOfRange();
         range.setUpper(10);
-
         await expectMarksInRange();
     });
 
@@ -97,7 +95,6 @@ describe("the marks of a scale", () => {
         await rerender(<Scales adjustment={range} visible={false} />);
         range.setUpper(10);
         await rerender(<Scales adjustment={range} visible />);
-
         await expectMarksInRange();
     });
 
@@ -107,7 +104,6 @@ describe("the marks of a scale", () => {
         const witness = finalizationWitness(getScale("Changed"));
         await rerender(null);
         await gcUntil(() => !isNativeHandleAlive(witness));
-
         expect(isNativeHandleAlive(witness)).toBe(false);
         expect(range.getUpper()).toBe(1);
     });
@@ -130,21 +126,18 @@ describe("the formatValueFunc of a scale", () => {
         await render(<Gain formatValueFunc={(_scale, value) => `+${value} dB`} />);
         expect(getValueText()).toBe("+6 dB");
         getScale("Gain").setValue(3);
-
         expect(getValueText()).toBe("+3 dB");
     });
 
     it("writes the value again when a render changes it", async () => {
         const { rerender } = await render(<Gain formatValueFunc={(_scale, value) => `${value} dB`} />);
         await rerender(<Gain formatValueFunc={(_scale, value) => `${value}×`} />);
-
         expect(getValueText()).toBe("6×");
     });
 
     it.each([null, undefined])("gives way to GTK's format when changed to %s", async (formatValueFunc) => {
         const { rerender } = await render(<Gain formatValueFunc={(_scale, value) => `${value} dB`} />);
         await rerender(<Gain formatValueFunc={formatValueFunc} />);
-
         expect(getValueText()).toBe("6.0");
     });
 });

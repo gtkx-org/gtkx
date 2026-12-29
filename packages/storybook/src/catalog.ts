@@ -119,6 +119,7 @@ const composeSource = (source: StorySource, module: unknown, preview: Preview): 
         ...module,
         default: { ...module.default, title },
     } as Record<string, StoryAnnotations<Args>> & { default: ComponentMeta<Args> };
+
     const stories = composeStories(annotations, preview);
 
     return Object.entries(stories)
@@ -182,6 +183,7 @@ const loadSource = async (
     try {
         const module = await source.load();
         const previous = getCache().get(source.id);
+
         const cached =
             previous !== undefined &&
             previous.module === module &&
@@ -249,6 +251,7 @@ class StoryCatalog {
                 errors.map(({ error }) => error),
                 "Some stories could not be loaded",
             );
+
             this.loadFailures.add(failure);
             throw failure;
         }
@@ -266,6 +269,7 @@ class StoryCatalog {
         this.revision++;
         const errors = this.snapshot.errors.filter((entry) => entry !== this.sessionError);
         this.sessionError = { source: "Storybook", error: normalizeError(cause) };
+
         this.publish({
             ...this.snapshot,
             isLoading: false,

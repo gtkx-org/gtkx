@@ -1,6 +1,6 @@
 import * as Gdk from "@gtkx/gi/gdk";
-import * as Gtk from "@gtkx/gi/gtk";
 import * as GLib from "@gtkx/gi/glib";
+import * as Gtk from "@gtkx/gi/gtk";
 import { once } from "@gtkx/utils";
 import { cancelTimeout, scheduleTimeout } from "./timers.js";
 
@@ -40,10 +40,13 @@ const scheduleNextFrame = (widget: Gtk.Widget): Promise<void> =>
         }
 
         let isFlushed = false;
+
         const flushId = clock.connect("flush-events", () => {
             isFlushed = true;
         });
+
         clock.requestPhase(Gdk.FrameClockPhase.FLUSH_EVENTS);
+
         runUntilReady(
             widget,
             () => isFlushed,

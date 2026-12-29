@@ -10,6 +10,9 @@ import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { useStickyEdge } from "./use-stick-to-end.js";
 
+/** Call signature of {@link GridView}, generic in the item value and item id types. */
+type GridViewComponent = <T = unknown, I extends string = string>(props: GridViewProps<T, I>) => ReactNode;
+
 const GRID_VIEW_PROPS = [
     "items",
     "renderItem",
@@ -33,9 +36,6 @@ const GRID_VIEW_PROPS = [
     "ref",
 ] as const satisfies (keyof GridViewProps)[];
 
-/** Call signature of {@link GridView}, generic in the item value and item id types. */
-type GridViewComponent = <T = unknown, I extends string = string>(props: GridViewProps<T, I>) => ReactNode;
-
 /**
  * Renders a Gtk.GridView of uniform cells from declarative items, with per-cell
  * rendering and controlled selection.
@@ -48,6 +48,7 @@ const GridView: GridViewComponent = function GridView(props: GridViewProps): Rea
     const rest = omit(props, GRID_VIEW_PROPS);
     const [view, refCallback] = useWidgetRef<Gtk.GridView>(ref);
     const { collection, selection } = useCollection({ ...props, componentName: "GridView", view, isFlat: true });
+
     const [factory, cells] = useCollectionCells({
         state: collection.state,
         render: renderItem,
@@ -58,6 +59,7 @@ const GridView: GridViewComponent = function GridView(props: GridViewProps): Rea
         isRow: true,
         rowProps,
     });
+
     useStickyEdge(view, props);
 
     return (

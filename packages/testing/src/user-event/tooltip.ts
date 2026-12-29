@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { locatePress, mappedPath, pointInWidget, type PointerOptions, type PressLocation } from "./pointer-sequence.js";
 import type { UserEventState } from "./state.js";
+import { locatePress, mappedPath, pointInWidget, type PointerOptions, type PressLocation } from "./pointer-sequence.js";
 
 const queryTooltip = (location: PressLocation, tooltip: Gtk.Tooltip): Gtk.Widget | null => {
     const path = mappedPath(location.target);
@@ -50,12 +50,15 @@ const showTooltip = (state: UserEventState, widget: Gtk.Widget, at: PointerOptio
         cssName: "tooltip",
         hasArrow: false,
     });
+
     const { x, y } = pointInWidget(location.widget, location.point, location.native);
     popover.setParent(location.native);
     popover.setPointingTo(new Gdk.Rectangle({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 }));
+
     const handlerId = owner.connect("unmap", () => {
         state.hideTooltip?.();
     });
+
     state.hideTooltip = () => {
         state.hideTooltip = null;
         owner.disconnect(handlerId);
@@ -63,6 +66,7 @@ const showTooltip = (state: UserEventState, widget: Gtk.Widget, at: PointerOptio
         tooltip.setCustom(null);
         popover.unparent();
     };
+
     popover.popup();
 };
 

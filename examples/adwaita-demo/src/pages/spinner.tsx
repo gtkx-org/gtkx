@@ -2,7 +2,7 @@ import type * as Gtk from "@gtkx/gi/gtk";
 import { AdwHeaderBar, AdwSpinnerPaintable, AdwStatusPage, AdwToolbarView } from "@gtkx/jsx/adw";
 import { useState } from "react";
 
-export const SpinnerPage = () => {
+const SpinnerPage = () => {
     const [widget, setWidget] = useState<Gtk.Widget | null>(null);
 
     return (
@@ -15,3 +15,5 @@ export const SpinnerPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { SpinnerPage };

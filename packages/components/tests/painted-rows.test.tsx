@@ -91,6 +91,7 @@ const paintedAfter = <T,>(widget: Gtk.Widget, act: () => void, read: () => T): P
             clock.once("after-paint", () => {
                 resolve(read());
             });
+
             act();
 
             return false;
@@ -101,6 +102,25 @@ const readLastRow = (view: View): string | null => {
     const label = view.pick(view.getWidth() / 2, view.getHeight() - 20, Gtk.PickFlags.DEFAULT);
 
     return label instanceof Gtk.Label ? label.getLabel() : null;
+};
+
+const ScrollReader = (): ReactNode => {
+    const [adjustment, setAdjustment] = useState<Gtk.Adjustment | null>(null);
+    const value = useProperty(adjustment, "value") ?? 0;
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkLabel name="value" label={String(value)} />
+            <GtkScrolledWindow
+                ref={(window) => {
+                    setAdjustment(window?.getVadjustment() ?? null);
+                }}
+                minContentHeight={200}
+            >
+                <ListView name="view" items={items} renderItem={renderMessage} />
+            </GtkScrolledWindow>
+        </GtkBox>
+    );
 };
 
 it.each(views)("paints the row that a %s scrolls to in the frame that scrolls", async (_name, view) => {
@@ -123,25 +143,6 @@ it.each(views)("paints the row that a %s scrolls to in the frame that scrolls", 
 
     expect(painted).toEqual(["message 500", "message 1200", "message 1999"]);
 });
-
-const ScrollReader = (): ReactNode => {
-    const [adjustment, setAdjustment] = useState<Gtk.Adjustment | null>(null);
-    const value = useProperty(adjustment, "value") ?? 0;
-
-    return (
-        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-            <GtkLabel name="value" label={String(value)} />
-            <GtkScrolledWindow
-                ref={(window) => {
-                    setAdjustment(window?.getVadjustment() ?? null);
-                }}
-                minContentHeight={200}
-            >
-                <ListView name="view" items={items} renderItem={renderMessage} />
-            </GtkScrolledWindow>
-        </GtkBox>
-    );
-};
 
 it("commits the other updates of a frame with the cells that GTK binds in it", async () => {
     await render(<ScrollReader />);

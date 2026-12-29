@@ -67,6 +67,7 @@ const collectStoreSources = (
 
     for (const namespace of namespaces) {
         const { directory, rawSource, rawBootstrapSource, girFile } = namespace;
+
         collected.push(
             { fileName: `${directory}/${directory}.ts`, source: rawSource, origin: girFile },
             ...overrideFiles(directory),

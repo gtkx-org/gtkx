@@ -5,6 +5,7 @@ const methods: {
     getBuffer: TextView["getBuffer"];
     setBuffer: TextView["setBuffer"];
 } = TextView.prototype;
+
 const { getBuffer, setBuffer } = methods;
 
 function completePropertyWrite(this: TextView, propertyName: string): void {
@@ -23,4 +24,5 @@ TextView.prototype.setBuffer = function (buffer): void {
         getBuffer.call(this);
     }
 };
+
 Object.defineProperty(TextView.prototype, propertyWriteComplete, { value: completePropertyWrite });

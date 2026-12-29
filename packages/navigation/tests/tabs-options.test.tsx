@@ -90,9 +90,11 @@ describe("tabs - options", () => {
 
     it("mounts a lazy tab on first focus", async () => {
         let mounts = 0;
+
         const onMount = (): void => {
             mounts += 1;
         };
+
         const renderSecond = (): ReactNode => <MountProbe text="Second Content" onMount={onMount} />;
         await render(<TabsApp renderers={{ Second: renderSecond }} />);
         await screen.findByText("First Content");
@@ -104,9 +106,11 @@ describe("tabs - options", () => {
 
     it("mounts a non-lazy tab at startup", async () => {
         let mounts = 0;
+
         const onMount = (): void => {
             mounts += 1;
         };
+
         const renderSecond = (): ReactNode => <MountProbe text="Second Content" onMount={onMount} />;
         await render(<TabsApp renderers={{ Second: renderSecond }} options={{ Second: { lazy: false } }} />);
         await screen.findByText("First Content");

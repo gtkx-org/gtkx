@@ -1,13 +1,13 @@
-import * as Adw from "@gtkx/gi/adw";
 import type * as Gtk from "@gtkx/gi/gtk";
+import * as Adw from "@gtkx/gi/adw";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { ancestorFor } from "../traversal.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 
+type TabViewTab = { view: Adw.TabView; page: Adw.TabPage; isThumbnail: boolean };
+
 const TAB_TYPE_NAME = "AdwTab";
 const THUMBNAIL_TYPE_NAME = "AdwTabThumbnail";
-
-type TabViewTab = { view: Adw.TabView; page: Adw.TabPage; isThumbnail: boolean };
 
 const tabViewTabFor = (widget: Gtk.Widget): TabViewTab | null => {
     const type = getWidgetTypeName(widget);

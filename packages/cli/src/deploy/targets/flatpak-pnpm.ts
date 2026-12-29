@@ -96,11 +96,11 @@ const resolvePnpmPin = (settings: DeploySettings): PnpmPin => {
 };
 
 const pnpmPathFor = (moduleDir: string): string => `${moduleDir}/${PNPM_DIR}`;
-
 const hasNativeBinary = (pin: PnpmPin): boolean => pin.major >= NATIVE_PNPM_MAJOR;
 
 const nativeBinarySource = async (pin: PnpmPin, arch: DeployArch): Promise<FlatpakModule> => {
     const name = `${NATIVE_PNPM_PACKAGE}${arch.node}`;
+
     const tarball = await publishedTarball({
         registry: DEFAULT_REGISTRY,
         name,

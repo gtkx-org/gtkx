@@ -53,11 +53,13 @@ const installCodegen = (projectRoot: string): string[] => {
     }
 
     const unbuiltPackages = new Set(["@gtkx/react", "@gtkx/runtime", "@gtkx/native", "@gtkx/cairo"]);
+
     for (const name of new Set([...readDependencies(packageRoot), "@gtkx/react", "react"])) {
         const destination = join(modules, name);
 
         if (unbuiltPackages.has(name)) {
             mkdirSync(destination, { recursive: true });
+
             copyFileSync(
                 join(workspace, "packages", name.slice("@gtkx/".length), "package.json"),
                 join(destination, "package.json"),
@@ -80,26 +82,30 @@ it("generates and reuses bindings before renderer and native artifacts exist", a
     const modules = join(directory.path, "node_modules");
     const args = installCodegen(directory.path);
     await execute(process.execPath, args, { signal });
-
     const bindingFiles = [join(modules, "@gtkx/gi/gio/index.d.ts"), join(modules, "@gtkx/jsx/gtk/index.d.ts")];
+
     const bindingIdentities = () =>
         bindingFiles.map((file) => {
             const { ino, mtimeNs } = statSync(file, { bigint: true });
 
             return { ino, mtimeNs };
         });
+
     const initialBindings = bindingIdentities();
     expect(existsSync(join(directory.path, ".gtkx/reference"))).toBe(false);
     expect(existsSync(join(directory.path, "AGENTS.md"))).toBe(false);
     await execute(process.execPath, args, { signal });
     expect(bindingIdentities()).toEqual(initialBindings);
+
     const forcedRuns = await Promise.all([
         execute(process.execPath, [...args, "--force"], { signal }),
         execute(process.execPath, [...args, "--force"], { signal }),
     ]);
+
     for (const { stdout, stderr } of forcedRuns) {
         expect(`${stdout}${stderr}`).toContain("regenerated bindings");
     }
+
     expect(bindingIdentities()).toEqual(initialBindings);
     await execute(process.execPath, args, { signal });
     expect(bindingIdentities()).toEqual(initialBindings);
@@ -109,14 +115,16 @@ it("regenerates the bindings when an element table of the config package changes
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-bindings-cli-"));
     const modules = join(directory.path, "node_modules");
     const args = installCodegen(directory.path);
+
     const readPropsBase = () =>
         /GtkCustomFilterPropsBase(?:<Self>)?(?=, GtkFilterProps)/.exec(
             readFileSync(join(modules, "@gtkx/jsx/gtk/gtk.d.ts"), "utf8"),
         )?.[0];
+
     await execute(process.execPath, args, { signal });
     expect(readPropsBase()).toBe("GtkCustomFilterPropsBase");
-
     const tables = join(modules, "@gtkx/config/dist/builtin-elements.js");
+
     writeFileSync(
         tables,
         readFileSync(tables, "utf8").replace(
@@ -124,7 +132,7 @@ it("regenerates the bindings when an element table of the config package changes
             'const SELF_TYPED_PROPS = [internal("GtkCustomFilterProps"), ',
         ),
     );
-    await execute(process.execPath, args, { signal });
 
+    await execute(process.execPath, args, { signal });
     expect(readPropsBase()).toBe("GtkCustomFilterPropsBase<Self>");
 });

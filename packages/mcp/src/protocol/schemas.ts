@@ -31,7 +31,6 @@ type SerializedProperty = {
 };
 
 type AppInfo = z.output<typeof RegisterParamsSchema>;
-
 type AppTarget = { applicationId?: string | undefined; pid?: number | undefined };
 
 type ServerRequestParams<Method extends keyof typeof ServerRequestParamsSchemas> = z.infer<

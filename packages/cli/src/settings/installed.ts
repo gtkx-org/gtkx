@@ -28,6 +28,7 @@ const mentions = (path: string, name: string): boolean => {
 const parseDeclarations = (paths: string[], id: string): RawSchemaFile[] => {
     const files: Map<string, RawSchemaFile> = new Map();
     const visited: Set<string> = new Set();
+
     const visit = (name: string): void => {
         if (visited.has(name)) {
             return;

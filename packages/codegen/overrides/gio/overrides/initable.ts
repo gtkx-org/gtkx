@@ -1,6 +1,15 @@
 import type { AnyClass } from "@gtkx/runtime";
 import { awaitInitialization, runInitialization } from "@gtkx/runtime/internal";
 
+const INITIALIZERS = {
+    init: runInitialization,
+    initAsync: awaitInitialization,
+    initFinish: runInitialization,
+    newFinish: runInitialization,
+    vfuncInit: runInitialization,
+    vfuncInitFinish: runInitialization,
+};
+
 const awaitVfuncInit = async (instance: object, initialize: () => unknown): Promise<unknown> => {
     const [outcome] = await Promise.allSettled([awaitInitialization(instance, initialize)]);
 
@@ -11,15 +20,6 @@ const awaitVfuncInit = async (instance: object, initialize: () => unknown): Prom
 
         return outcome.value;
     });
-};
-
-const INITIALIZERS = {
-    init: runInitialization,
-    initAsync: awaitInitialization,
-    initFinish: runInitialization,
-    newFinish: runInitialization,
-    vfuncInit: runInitialization,
-    vfuncInitFinish: runInitialization,
 };
 
 function extendInitable<T extends AnyClass>(layer: T): T {

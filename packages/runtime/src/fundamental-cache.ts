@@ -1,4 +1,5 @@
 const wrappers = new Map<number, WeakRef<object>>();
+
 const finalizers = new FinalizationRegistry<number>((key) => {
     if (wrappers.get(key)?.deref() === undefined) {
         wrappers.delete(key);

@@ -1,5 +1,6 @@
 type TestingPublicModule = typeof import("@gtkx/testing");
 type TestingInternalModule = typeof import("@gtkx/testing/internal");
+
 type TestingModule = TestingPublicModule &
     Pick<
         TestingInternalModule,
@@ -14,6 +15,7 @@ type TestingModule = TestingPublicModule &
         | "owningWidget"
         | "userEventReports"
     >;
+
 type TestingModuleLoader = () => Promise<TestingModule>;
 
 function mergeTestingModule(publicApi: TestingPublicModule, internals: TestingInternalModule): TestingModule {

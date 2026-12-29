@@ -6,7 +6,6 @@ import type { ModuleContext } from "../writer/context.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import type { DocComment } from "./doc-comment.js";
 import type { HandwrittenProp, HandwrittenProps, PropTypeShape } from "./handwritten-props.js";
-import { type MemberSection, withMembers } from "./symbol-page.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableProperty } from "../analysis/property-admission.js";
 import { isEmittableSignal } from "../analysis/signal-admission.js";
@@ -41,6 +40,8 @@ import {
     isParentOwnedProp,
     isReactElementProp,
 } from "../store/jsx/props.js";
+import { bindingMembersFor } from "./binding-members.js";
+import { type OverrideMembers, overrideMembersFor } from "./override-members.js";
 import {
     annotationNotes,
     deprecationMeta,
@@ -66,8 +67,7 @@ import {
     specNotes,
     staticSection,
 } from "./render.js";
-import { bindingMembersFor } from "./binding-members.js";
-import { type OverrideMembers, overrideMembersFor } from "./override-members.js";
+import { type MemberSection, withMembers } from "./symbol-page.js";
 
 type ElementPageContext = {
     library: Library;
@@ -83,9 +83,6 @@ type MemberOwner = {
     origin: string | undefined;
     glibName: string | undefined;
 };
-
-const ownerLinks = (context: ElementPageContext, owner: MemberOwner): DocLinks =>
-    elementDocLinksFor(context.library, owner.namespace);
 
 type PropertyAccessorSetup = {
     context: ModuleContext;
@@ -124,6 +121,15 @@ const CHILD_PLACEMENTS: ChildPlacement[] = [
     { container: "GtkOverlay", slot: "overlay", element: "GtkOverlayLayoutChild", props: "measure" },
     { container: "GtkStack", element: "GtkStackPage", props: 'name="notes" title="Notes"' },
 ];
+
+const LAZY_CHILDREN_ENTRY: MetaDocEntry = {
+    name: LAZY_CHILDREN_PROP.name,
+    meta: `\`${LAZY_CHILDREN_PROP.type}\``,
+    doc: LAZY_CHILDREN_PROP.doc,
+};
+
+const ownerLinks = (context: ElementPageContext, owner: MemberOwner): DocLinks =>
+    elementDocLinksFor(context.library, owner.namespace);
 
 const frontmatter = (entry: GlibNamedClass, links: DocLinks): string => {
     const sentence = firstSentence(links, entry.klass.doc);
@@ -258,6 +264,7 @@ const propertyAccessorSetup = (context: ElementPageContext, owner: MemberOwner):
 
 const hiddenPropertyAccessor = (setup: PropertyAccessorSetup, property: GirProperty): ResolvedAccessor | undefined => {
     const metadata = resolvePropertyMetadata(setup.context, property);
+
     const field = resolveAccessor({
         context: setup.context,
         property,
@@ -288,6 +295,7 @@ const acceptedChildTypesDoc = (context: ElementPageContext, owner: MemberOwner):
     }
 
     const labels = accepted.map((name) => glibLabel(context, name));
+
     const typeList =
         labels.length === 1 ? (labels[0] ?? "") : `${labels.slice(0, -1).join(", ")} or ${labels.at(-1) ?? ""}`;
 
@@ -323,6 +331,7 @@ const handwrittenPropEntry = (
     constructOnly: readonly string[],
 ): MetaDocEntry => {
     const childTypesDoc = prop.name === "children" ? acceptedChildTypesDoc(context, owner) : "";
+
     const doc = [prop.doc, childTypesDoc, ...prop.shapes.map(propTypeShapeDoc)]
         .filter((part) => part.length > 0)
         .join("\n\n");
@@ -348,6 +357,7 @@ const handwrittenPropEntries = (
     }
 
     const entries: MetaDocEntry[] = [];
+
     const props = (context.handwrittenProps.get(declared.type)?.props ?? []).filter(
         (prop) => !omitted.includes(prop.name),
     );
@@ -478,12 +488,6 @@ const lazyPropsNotes = (lazyOmitted: string[]): string[] => {
     return [`The parent container creates this object, so its construct-only props are not accepted: ${names}.`];
 };
 
-const LAZY_CHILDREN_ENTRY: MetaDocEntry = {
-    name: LAZY_CHILDREN_PROP.name,
-    meta: `\`${LAZY_CHILDREN_PROP.type}\``,
-    doc: LAZY_CHILDREN_PROP.doc,
-};
-
 const propsTypeBlocks = (entry: GlibNamedClass, context: ElementPageContext): string[] =>
     memberOwners(entry, context).flatMap(({ glibName }) => {
         const declared = glibName === undefined ? undefined : context.handwrittenProps.get(glibName);
@@ -496,8 +500,8 @@ const propsSection = (entry: GlibNamedClass, context: ElementPageContext, selfTy
     const seen: Set<string> = new Set(lazyOmitted === undefined ? [] : [...lazyOmitted, LAZY_CHILDREN_PROP.name]);
     const lazyEntries = lazyOmitted === undefined ? [] : [LAZY_CHILDREN_ENTRY];
     const entries = [...lazyEntries, ...propertyEntries(entry, context, seen)];
-
     const omitted = omittedPropNamesFor(entry.glibName).map((name) => `\`${name}\``);
+
     const omissionNote = [
         ...(omitted.length === 0
             ? []
@@ -507,6 +511,7 @@ const propsSection = (entry: GlibNamedClass, context: ElementPageContext, selfTy
               ]),
         ...lazyPropsNotes(lazyOmitted ?? []),
     ];
+
     const intro = [
         `\`ref\` receives the \`${selfType}\` instance.`,
         "Every readable property also has an `onNotify<Prop>` handler prop called with the new value " +
@@ -641,6 +646,7 @@ const indented = (lines: string[]): string[] => lines.map((line) => `    ${line}
 
 const placementExample = ({ container, slot, element, props }: ChildPlacement): string => {
     const child = [`<${element} ${props}>`, ...indented(["<GtkLabel>Text</GtkLabel>"]), `</${element}>`];
+
     const lines =
         slot === undefined
             ? [`<${container}>`, ...indented(child), `</${container}>`]

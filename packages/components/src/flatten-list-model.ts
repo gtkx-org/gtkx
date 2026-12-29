@@ -1,5 +1,5 @@
-import * as Gio from "@gtkx/gi/gio";
 import type * as GObject from "@gtkx/gi/gobject";
+import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
@@ -52,9 +52,11 @@ function applySections<S, T>(
     const changed: Set<GObject.Object> = new Set();
     const keys = source.map((section, index) => options.key(section, index));
     const positions = toPositions(keys);
+
     const sections = keys.map(
         (key, index) => findSection(previous, key) ?? createSection(key, source[index] as S, options),
     );
+
     const list = { sections, keys, positions };
 
     announcingSplices(state.announcer, (announce) => {
@@ -82,6 +84,7 @@ function applySections<S, T>(
 function createFlatten<S, T>(source: readonly S[], options: FlattenListModelOptions<S, T>): FlattenState<S, T> {
     const store = Gio.ListStore.new(Gio.ListModel);
     const model = Gtk.FlattenListModel.new(store);
+
     const state: FlattenState<S, T> = {
         store,
         model,
@@ -89,6 +92,7 @@ function createFlatten<S, T>(source: readonly S[], options: FlattenListModelOpti
         source: [],
         list: { sections: [], keys: [], positions: new Map() },
     };
+
     announceWholeSections(model);
     applySections(state, source, options);
 

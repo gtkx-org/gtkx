@@ -1,7 +1,5 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
 
 const UTF8 = "const ♥ utf8";
@@ -106,22 +104,27 @@ test("string arguments reject values of the wrong type", () => {
         // @ts-expect-error a number is not a string
         GIMarshallingTests.utf8NoneIn(42);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not a string
         GIMarshallingTests.utf8NoneIn(Symbol("nope"));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a string
         GIMarshallingTests.utf8NoneIn({});
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a string
         GIMarshallingTests.utf8FullIn(42);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a string
         Regress.testUtf8ConstIn({});
     }).toThrow();
+
     // @ts-expect-error a number is not a filename
     expect(() => GIMarshallingTests.filenameExists(7)).toThrow();
 });
@@ -131,10 +134,12 @@ test("a non-nullable string parameter rejects null instead of marshalling NULL",
         // @ts-expect-error the parameter is not nullable
         GIMarshallingTests.utf8NoneIn(null);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error the parameter is not optional
         GIMarshallingTests.utf8NoneIn();
     }).toThrow();
+
     // @ts-expect-error the string parameter is not nullable
     expect(() => Regress.TestBoxedD.new(null, 1)).toThrow();
 });

@@ -1,7 +1,5 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
 
 const SMALLEST_NORMAL_DOUBLE = 2 ** -1022;
@@ -108,12 +106,15 @@ test("long and ulong use BigInt end to end", () => {
     GIMarshallingTests.ulongIn(2n ** 64n - 1n);
     expect(GIMarshallingTests.ulongOut()).toBe(2n ** 64n - 1n);
     expect(GIMarshallingTests.ulongInout(2n ** 64n - 1n)).toBe(0n);
+
     expect(() => {
         GIMarshallingTests.longInMax(2n ** 63n);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ulongIn(-1n);
     }).toThrow();
+
     expect(() => Regress.testUlong(2n ** 64n)).toThrow();
     expect(() => Regress.testLong(2n ** 63n)).toThrow();
 });
@@ -130,19 +131,24 @@ test("size and ssize enforce the 2^53 precision guard", () => {
     expect(() => GIMarshallingTests.ssizeOutMin()).toThrow();
     expect(() => GIMarshallingTests.sizeReturn()).toThrow();
     expect(() => GIMarshallingTests.sizeOut()).toThrow();
+
     expect(() => {
         // @ts-expect-error a bigint is not an ssize argument
         GIMarshallingTests.ssizeInMax(2n ** 63n - 1n);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ssizeInMax(1.5);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ssizeInMax(Number(2n ** 63n));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.sizeIn(-1);
     }).toThrow();
+
     expect(() => Regress.testSize(2 ** 53 + 2)).toThrow();
     expect(() => Regress.testSsize(2 ** 53 + 2)).toThrow();
 });
@@ -175,7 +181,6 @@ test("uninitialized out params come back as false with a zero value", () => {
 
 test("booleans round trip and reject non-boolean input", () => {
     const booleanInTrue: (isSet: boolean) => unknown = GIMarshallingTests.booleanInTrue;
-
     expect(GIMarshallingTests.booleanReturnTrue()).toBe(true);
     expect(GIMarshallingTests.booleanReturnFalse()).toBe(false);
     expect(booleanInTrue(true)).toBeUndefined();
@@ -186,10 +191,12 @@ test("booleans round trip and reject non-boolean input", () => {
     expect(GIMarshallingTests.booleanInoutFalseTrue(false)).toBe(true);
     expect(Regress.testBoolean(true)).toBe(true);
     expect(Regress.testBoolean(false)).toBe(false);
+
     expect(() => {
         // @ts-expect-error a number is not a boolean
         GIMarshallingTests.booleanInTrue(1);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not a boolean
         GIMarshallingTests.booleanInTrue("true");
@@ -270,7 +277,6 @@ test("void returns give undefined", () => {
     const longInMin: (value: bigint) => unknown = GIMarshallingTests.longInMin;
     const timeTIn: (value: bigint) => unknown = GIMarshallingTests.timeTIn;
     const booleanInFalse: (isSet: boolean) => unknown = GIMarshallingTests.booleanInFalse;
-
     expect(intInMax(2_147_483_647)).toBeUndefined();
     expect(uint16In(65_535)).toBeUndefined();
     expect(longInMin(-(2n ** 63n))).toBeUndefined();
@@ -283,9 +289,11 @@ test("nullish numeric arguments throw", () => {
         expect(() => {
             Reflect.apply(Regress.testInt, null, [value]);
         }).toThrow();
+
         expect(() => {
             Reflect.apply(Regress.testInt64, null, [value]);
         }).toThrow();
+
         expect(() => {
             Reflect.apply(Regress.testUnichar, null, [value]);
         }).toThrow();
@@ -294,9 +302,11 @@ test("nullish numeric arguments throw", () => {
     expect(() => {
         Reflect.apply(Regress.testInt, null, []);
     }).toThrow();
+
     expect(() => {
         Reflect.apply(Regress.testInt64, null, []);
     }).toThrow();
+
     expect(() => {
         Reflect.apply(Regress.testUnichar, null, []);
     }).toThrow();
@@ -306,18 +316,23 @@ test("integer arguments reject fractional and out-of-range values", () => {
     expect(() => {
         GIMarshallingTests.int8InMax(1.5);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.int8InMax(128);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint8In(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.intInMax(2 ** 53);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.int64InMax(2n ** 63n);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint64In(-1n);
     }).toThrow();
@@ -330,18 +345,21 @@ test("a rejected argument throws an error of the same kind caused by the convers
         } catch (error) {
             return error;
         }
+
         return undefined;
     };
 
     const fractional = rejection(() => {
         GIMarshallingTests.int8InMax(1.5);
     });
+
     expect(fractional).toBeInstanceOf(RangeError);
     expect(fractional).toHaveProperty("cause", expect.any(RangeError));
 
     const mistyped = rejection(() => {
         Reflect.apply(GIMarshallingTests.int8InMax, null, ["1"]);
     });
+
     expect(mistyped).toBeInstanceOf(TypeError);
     expect(mistyped).toHaveProperty("cause", expect.any(TypeError));
 });
@@ -350,48 +368,63 @@ test("each width rejects values outside its range", () => {
     expect(() => {
         GIMarshallingTests.int16InMax(32_768);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.int16InMin(-32_769);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint16In(65_536);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint16In(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.int32InMax(2_147_483_648);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint32In(4_294_967_296);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint32In(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.shortInMax(32_768);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ushortIn(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ushortIn(65_536);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.intInMax(2_147_483_648);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uintIn(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uintIn(4_294_967_296);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint16In(1.5);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.uint32In(2.5);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.shortInMax(1.5);
     }).toThrow();
@@ -402,24 +435,29 @@ test("integer arguments reject values of the wrong type", () => {
         // @ts-expect-error a string is not an int8
         GIMarshallingTests.int8InMax("127");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an int64
         GIMarshallingTests.int64InMax("big");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not an int
         GIMarshallingTests.intInMax(Symbol("nope"));
     }).toThrow();
+
     // @ts-expect-error a bigint is not an int
     expect(() => Regress.testInt(42n)).toThrow();
     // @ts-expect-error a boolean is not an int
     expect(() => Regress.testInt(true)).toThrow();
     expect(() => Regress.testInt(NaN)).toThrow();
     expect(() => Regress.testInt(Infinity)).toThrow();
+
     expect(() => {
         // @ts-expect-error a bigint is not a size
         GIMarshallingTests.sizeIn(1n);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a uint32
         GIMarshallingTests.uint32In({});

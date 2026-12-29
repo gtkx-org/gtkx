@@ -61,6 +61,12 @@ const parsePath = (pathHandle: PathBuffer): PathData[] => {
     return segments;
 };
 
+const wrapPath = (pathHandle: PathBuffer): Path => {
+    checkStatus(INT.read(pathHandle, 0) as Status, "path");
+
+    return wrapHandle(pathHandle, Path);
+};
+
 /**
  * A cairo path (`cairo_path_t`). `Context.copyPath()` and `Context.copyPathFlat()` return one, and
  * `Context.appendPath` and bindings that take one, such as `Gsk.PathBuilder.addCairoPath`, accept it as is.
@@ -71,11 +77,5 @@ abstract class Path {
         return parsePath(getHandle(this));
     }
 }
-
-const wrapPath = (pathHandle: PathBuffer): Path => {
-    checkStatus(INT.read(pathHandle, 0) as Status, "path");
-
-    return wrapHandle(pathHandle, Path);
-};
 
 export { parsePath, Path, wrapPath };

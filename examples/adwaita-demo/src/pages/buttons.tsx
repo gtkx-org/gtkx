@@ -7,7 +7,7 @@ const SampleMenu = () => (
     <GMenu items={[{ section: [{ label: "Item 1" }, { label: "Item 2" }, { label: "Item 3" }] }]} />
 );
 
-export const ButtonsPage = () => (
+const ButtonsPage = () => (
     <AdwToolbarView top={<AdwHeaderBar showTitle={false} />}>
         <AdwStatusPage title="Buttons" description="Button helper widgets" iconName="widget-buttons-symbolic">
             <AdwClamp maximumSize={400} tighteningThreshold={300}>
@@ -50,3 +50,5 @@ export const ButtonsPage = () => (
         </AdwStatusPage>
     </AdwToolbarView>
 );
+
+export { ButtonsPage };

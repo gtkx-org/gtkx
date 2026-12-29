@@ -393,9 +393,11 @@ describe("forms - edge cases", () => {
 
     it("clears the mark of a row when an edit reaches the value the form holds", async () => {
         const refs = createFormRefs();
+
         const { rerender } = await render(
             <WideningForm entryRef={refs.entryRef} spinRef={refs.spinRef} isWide={false} />,
         );
+
         const spin = requireRef(refs.spinRef);
         const entry = requireRef(refs.entryRef);
         expect(spin).toBeInvalid();

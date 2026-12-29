@@ -173,6 +173,7 @@ function VideoPlayerProvider({ window, children }: DemoProviderProps) {
 function VideoPlayerTitlebar() {
     const { isFullscreen, logoPaintable, bbbPaintable, handleOpen, handleLogo, handleBBB, handleToggleFullscreen } =
         useVideoPlayerContext();
+
     const fullscreenLabel = isFullscreen ? "Exit fullscreen" : "Fullscreen";
 
     return (

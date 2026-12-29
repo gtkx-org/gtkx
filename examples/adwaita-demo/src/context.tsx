@@ -11,11 +11,11 @@ type DemoContextValue = {
     setDevel: (value: boolean) => void;
 };
 
-const DemoContext = createContext<DemoContextValue | null>(null);
-
 type DemoProviderProps = Pick<DemoContextValue, "toastOverlay" | "devel" | "setDevel"> & {
     children: ReactNode;
 };
+
+const DemoContext = createContext<DemoContextValue | null>(null);
 
 const DemoProvider = ({ children, ...state }: DemoProviderProps) => {
     const toasts = useToast();
@@ -29,12 +29,16 @@ const DemoProvider = ({ children, ...state }: DemoProviderProps) => {
                 options.onDismissed?.(dismissed);
             },
         });
+
         activeToasts.current.add(toast);
+
         return toast;
     };
 
     const dismissToasts = () => {
-        for (const toast of [...activeToasts.current]) toast.dismiss();
+        for (const toast of [...activeToasts.current]) {
+            toast.dismiss();
+        }
     };
 
     return (
@@ -46,9 +50,11 @@ const DemoProvider = ({ children, ...state }: DemoProviderProps) => {
 
 const useDemo = (): DemoContextValue => {
     const context = use(DemoContext);
+
     if (!context) {
         throw new Error("Demo pages require the application context");
     }
+
     return context;
 };
 

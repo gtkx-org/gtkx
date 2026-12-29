@@ -11,10 +11,6 @@ import { treeBranch, treeLeaf } from "./helpers/trees.js";
 
 type View = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 
-const renderName = ({ item }: { item: { name: string } }): ReactNode => <GtkLabel>{item.name}</GtkLabel>;
-const rows = (count: number): ListItem<{ name: string }>[] =>
-    Array.from({ length: count }, (_, index) => treeLeaf(`row ${String(index)}`));
-
 const views: [string, (ref: (view: View | null) => void, items: ListItem<{ name: string }>[]) => ReactNode][] = [
     ["ListView", (ref, items) => <ListView ref={ref} items={items} renderItem={renderName} />],
     ["GridView", (ref, items) => <GridView ref={ref} items={items} renderItem={renderName} maxColumns={1} />],
@@ -26,9 +22,15 @@ const views: [string, (ref: (view: View | null) => void, items: ListItem<{ name:
     ],
 ];
 
+const renderName = ({ item }: { item: { name: string } }): ReactNode => <GtkLabel>{item.name}</GtkLabel>;
+
+const rows = (count: number): ListItem<{ name: string }>[] =>
+    Array.from({ length: count }, (_, index) => treeLeaf(`row ${String(index)}`));
+
 describe("findPosition", () => {
     it.each(views)("finds the row of an id in a %s, for its view to scroll to", async (_name, draw) => {
         const shown: { view: View | null } = { view: null };
+
         await render(
             <ScrollWrapper minContentHeight={300} maxContentHeight={300}>
                 {draw((view) => {
@@ -36,6 +38,7 @@ describe("findPosition", () => {
                 }, rows(2000))}
             </ScrollWrapper>,
         );
+
         const { view } = shown;
 
         if (view === null) {
@@ -58,18 +61,22 @@ describe("findPosition", () => {
 
     it("counts the rows a tree shows and the rows of the sections before", async () => {
         const ref = createRef<Gtk.ListView>();
+
         const tree = [
             treeBranch("a", [treeLeaf("a0"), treeLeaf("a1")]),
             treeBranch("b", [treeLeaf("b0")]),
             treeLeaf("c"),
         ];
+
         const sections: ListSection<string, { name: string }>[] = [
             { id: "first", value: "First", data: [treeLeaf("x"), treeLeaf("y")] },
             { id: "second", value: "Second", data: [treeLeaf("z")] },
         ];
+
         const { rerender } = await render(
             <ListView ref={ref} items={tree} expandedIds={["a"]} renderItem={renderName} />,
         );
+
         const view = ref.current;
 
         if (view === null) {

@@ -1,14 +1,15 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { hasSignalListener } from "@gtkx/runtime/internal";
-import { queryAllControllers } from "./controller.js";
 import type { NativeGesture, Point } from "./pointer-sequence.js";
+import { queryAllControllers } from "./controller.js";
 
 const UTF8 = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
 
 const labelOffsetAt = (label: Gtk.Label, x: number, y: number): number => {
     const [layoutX, layoutY] = label.getLayoutOffsets();
+
     const [, index, trailing] = label
         .getLayout()
         .xyToIndex((Math.trunc(x) - layoutX) * Pango.SCALE, (Math.trunc(y) - layoutY) * Pango.SCALE);

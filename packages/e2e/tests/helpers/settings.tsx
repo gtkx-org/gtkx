@@ -10,12 +10,14 @@ import { expect } from "vitest";
 
 const renderSettings = async (schemaId: string, path?: string | null): Promise<Gio.Settings> => {
     const ref = createRef<Gio.Settings>();
+
     await render(
         <GtkBox>
             {createPortal(<GSettings ref={ref} schemaId={schemaId} path={path ?? undefined} />, rootElement)}
             <GtkLabel label="Settings" />
         </GtkBox>,
     );
+
     if (ref.current === null) {
         throw new Error("Settings did not mount");
     }
@@ -33,7 +35,6 @@ const settingsWrapper =
 
 const resetSettingsKey = async (schemaId: string, key: string): Promise<void> => {
     const settings = await renderSettings(schemaId);
-
     settings.reset(key);
 };
 
@@ -48,6 +49,7 @@ const renderHookWithSettings = async <Result,>(
     callback: () => Result,
 ): Promise<RenderHookResult<Result, undefined> & { settings: Gio.Settings }> => {
     const ref = createRef<Gio.Settings>();
+
     const rendered = await renderHook(callback, {
         wrapper: ({ children }: { children: ReactNode }) => (
             <SettingsProvider schema={schema} ref={ref}>

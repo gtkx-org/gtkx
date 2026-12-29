@@ -23,13 +23,13 @@ type DocumentedNode = { doc: string | undefined; annotations: GirAnnotations };
 const WHITESPACE_RUN_PATTERN = /\s+/g;
 const SELF_PARAM_DOC = "The instance the signal was emitted on.";
 const THROWS_TEXT = "A `GLib.Error` with the failing operation's domain, code, and message.";
+
 const UNREADABLE_NOTIFY_DEPRECATION = {
     since: "2.5",
     doc: "GObject never emits `notify` for this property, because it cannot be read. It will be removed in 3.0.",
 };
 
 const KEPT_VALUE_NOTE = "The property keeps its last value when the prop is removed or set to `null`.";
-
 const REMOVED_PROP_NOTE = "The property keeps its last value when the prop is removed.";
 
 const KEPT_CURSOR_NOTE =
@@ -164,6 +164,7 @@ const returnsDoc = (primary: GirReturnValue | undefined, outputs: InputParameter
 const handlerReturnsDoc = (options: HandlerOutputOptions): string | undefined => {
     const { library, signal, isSuccessPrimary } = options;
     const outputs = handlerOutputParameters(options).map((parameter, index) => ({ parameter, index }));
+
     const isPrimaryOmitted =
         isVoidPrimaryReturn(library, signal.returnValue) || (isSuccessPrimary === true && outputs.length > 0);
 

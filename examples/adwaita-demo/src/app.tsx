@@ -61,6 +61,7 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
                     onNotifyAdaptivePreview={(value) => setPreview(value ?? false)}
                     onCloseRequest={() => {
                         onClose();
+
                         return true;
                     }}
                     breakpoints={
@@ -179,6 +180,7 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
                                             onActivated={(index, self) => {
                                                 const title = self.getItem(index)?.getTitle();
                                                 const page = pages.find((candidate) => candidate.title === title);
+
                                                 if (page) {
                                                     setActiveId(page.id);
                                                     setShowContent(true);
@@ -222,12 +224,15 @@ const MainWindow = ({ onClose }: { onClose: () => void }) => {
 const App = () => {
     const [open, setOpen] = useState(true);
     const mounted = useRef(true);
+
     useEffect(() => {
         mounted.current = true;
+
         return () => {
             mounted.current = false;
         };
     }, []);
+
     return (
         <AdwApplication
             applicationId="org.gtkx.AdwaitaDemo"
@@ -241,7 +246,9 @@ const App = () => {
             actions={<GSimpleAction name="quit" onActivate={quit} />}
             onWindowRemoved={(_window, application) => {
                 queueMicrotask(() => {
-                    if (mounted.current && application.getWindows().length === 0) quit();
+                    if (mounted.current && application.getWindows().length === 0) {
+                        quit();
+                    }
                 });
             }}
         >

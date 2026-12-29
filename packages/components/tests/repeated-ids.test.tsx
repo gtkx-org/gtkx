@@ -1,17 +1,12 @@
+import type { ReactNode } from "react";
 import { ColumnView, ComboRow, DropDown, GridView, type ListItem, type ListSection, ListView } from "@gtkx/components";
 import { GtkLabel, GtkListBox } from "@gtkx/jsx/gtk";
 import { render, userEvent } from "@gtkx/testing";
-import type { ReactNode } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { expanderNamed } from "./helpers/expanders.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
 type ViewProps = { items: ListItem<string>[] };
-
-const leaves = (...ids: string[]): ListItem<string>[] =>
-    ids.map((id, index) => ({ id, value: `${id} ${String(index)}` }));
-
-const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 const views: [string, (props: ViewProps) => ReactNode][] = [
     ["ListView", (props) => <ListView {...props} renderItem={renderItem} />],
@@ -28,8 +23,14 @@ const views: [string, (props: ViewProps) => ReactNode][] = [
     ],
 ];
 
+const leaves = (...ids: string[]): ListItem<string>[] =>
+    ids.map((id, index) => ({ id, value: `${id} ${String(index)}` }));
+
+const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
+
 const observeStderr = () => {
     const stderr = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         stderr.mockRestore();
     });
@@ -48,13 +49,11 @@ describe.each(views)("a %s given two items with one id", (name, View) => {
         const stderr = observeStderr();
         const { rerender } = await render(draw(leaves("groceries", "ideas")));
         expect(stderr).not.toHaveBeenCalled();
-
         await rerender(draw(leaves("groceries", "groceries", "ideas")));
         expect(stderr).toHaveBeenCalledOnce();
         const warning = String(stderr.mock.calls[0]?.[0]);
         expect(warning).toContain(name);
         expect(warning).toContain("groceries");
-
         await rerender(draw(leaves("groceries", "ideas", "groceries", "groceries")));
         expect(stderr).toHaveBeenCalledOnce();
         await rerender(draw(leaves("groceries", "ideas", "groceries", "ideas")));
@@ -81,9 +80,11 @@ describe("an id repeated across a view", () => {
     it("warns for two tree branches once `expandedIds` expands both", async () => {
         const stderr = observeStderr();
         const items = [branch("work", "ideas"), branch("home", "ideas")];
+
         const draw = (expandedIds: string[]): ReactNode => (
             <ListView items={items} expandedIds={expandedIds} renderItem={renderItem} />
         );
+
         const { rerender } = await render(draw(["work"]));
         expect(stderr).not.toHaveBeenCalled();
         await rerender(draw(["home"]));

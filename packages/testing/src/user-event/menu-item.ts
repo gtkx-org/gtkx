@@ -4,7 +4,6 @@ import { ancestorFor, children, descendants } from "../traversal.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 
 const REST_DELAY_MS = 80;
-
 let lastRest: Promise<void> = Promise.resolve();
 
 const isMenuItem = (widget: Gtk.Widget): boolean => getWidgetTypeName(widget) === "GtkModelButton";

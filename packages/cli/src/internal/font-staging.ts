@@ -2,6 +2,7 @@ import { sortStrings } from "@gtkx/utils";
 import { lstatSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import type { RetainedStagingDir } from "./staging-dir.js";
 import { ASSET_RE } from "../vite-plugins/asset-extensions.js";
 import { parseFontSpecifier } from "../vite-plugins/asset-specifier.js";
 import { fontFileName, FONTS_DIR } from "./font-path.js";
@@ -13,7 +14,6 @@ import {
     type SourceImport,
     sourceLanguage,
 } from "./source-imports.js";
-import type { RetainedStagingDir } from "./staging-dir.js";
 
 type FontStagingStatus = "absent" | "staged" | "unmanaged";
 

@@ -133,7 +133,6 @@ describe("act", () => {
         ["asynchronously", async () => Promise.resolve().then(failingCallback)],
     ])("keeps rendering updates made outside act after a callback throws %s", async (_mode, callback) => {
         await render(<DebouncedLabel />);
-
         await expect(Promise.try(() => act(callback))).rejects.toThrow();
         await expect(screen.findByText("Settled")).resolves.toBeDefined();
     });
@@ -169,6 +168,7 @@ describe("waitFor", () => {
 
     it("times out a pending callback before that callback is released", async () => {
         const callback = Promise.withResolvers<string>();
+
         const release = schedule(() => {
             callback.resolve("late");
         }, 150);
@@ -260,6 +260,7 @@ describe("waitFor", () => {
         };
 
         await expect(waitFor(() => "ready", { timeout: 0 })).resolves.toBe("ready");
+
         await expect(
             waitFor(
                 () => {
@@ -305,7 +306,6 @@ describe("waitFor", () => {
         await expect(waitFor(failingCallback, { timeout: 100, onTimeout })).rejects.toThrow();
         expect(timeoutCalls).toBe(1);
         const { container } = await render(<GtkLabel>Present</GtkLabel>);
-
         await expect(findByText(container, "Missing", { timeout: 100, onTimeout })).rejects.toThrow();
         expect(timeoutCalls).toBe(2);
     });
@@ -322,13 +322,17 @@ describe("waitFor", () => {
 
         await render(<DebouncedLabel />);
         await expect(screen.findByText("Settled", undefined, { timeout: TEST_TIMEOUT })).resolves.toBeDefined();
+
         await expect(
             screen.findAllByRole(Gtk.AccessibleRole.LABEL, { name: "Settled" }, { interval: 10 }),
         ).resolves.toHaveLength(1);
+
         await expect(screen.findByText("Missing", { onTimeout }, { timeout: 100 })).rejects.toBe(custom);
+
         await expect(
             screen.findAllByText("Missing", { timeout: TEST_TIMEOUT }, { timeout: 100, onTimeout }),
         ).rejects.toBe(custom);
+
         expect(timeoutCalls).toBe(2);
     });
 });

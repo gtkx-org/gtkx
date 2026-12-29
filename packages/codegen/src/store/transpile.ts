@@ -1,9 +1,9 @@
+import type { parseSync } from "oxc-parser";
+import type { OxcError, transformSync } from "oxc-transform";
 import { errorMessage } from "@gtkx/utils";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import type { parseSync } from "oxc-parser";
-import type { OxcError, transformSync } from "oxc-transform";
 import type { DiagnosedFile, SourceModule } from "../compile.js";
 
 type NativeTranspiler = { transform: typeof transformSync; parse: typeof parseSync };
@@ -38,12 +38,14 @@ const diagnose = (
     offsetEncoding: "utf8" | "utf16",
 ): DiagnosedFile => {
     const offset = error.labels[0]?.start;
+
     const prefix =
         offset === undefined
             ? undefined
             : offsetEncoding === "utf8"
               ? Buffer.from(module.source).subarray(0, offset).toString()
               : module.source.slice(0, offset);
+
     const lines = prefix?.split(/\r\n|[\r\n\u2028\u2029]/u);
     const location = lines === undefined ? "" : `:${String(lines.length)}:${String((lines.at(-1)?.length ?? 0) + 1)}`;
     const help = error.helpMessage === null ? "" : `\n${error.helpMessage}`;
@@ -101,16 +103,19 @@ const transpileModules = (params: { projectDir: string; files: SourceModule[] })
 
         if (parsed.errors.length > 0) {
             writeFileSync(join(params.projectDir, javascript.fileName), transformed.code);
+
             diagnosed.push(
                 ...parsed.errors.map((error) => ({
                     ...diagnose(javascript, error, "utf16"),
                     fileName: module.fileName,
                 })),
             );
+
             continue;
         }
 
         writeFileSync(join(params.projectDir, extension(module.fileName, ".d.ts")), transformed.declaration);
+
         writeFileSync(
             join(params.projectDir, javascript.fileName),
             javascriptWithoutComments(transformed.code, parsed.comments),

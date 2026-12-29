@@ -30,11 +30,14 @@ const SOURCE_LANGUAGES: Map<string, SourceLanguage> = new Map([
 const SOURCE_ID_RE = /\.(?:[jt]sx?|m[jt]s)(?:\?.*)?$/i;
 const DECLARATION_FILE_RE = /\.d(?:\.[^./]+)?\.m?ts$/;
 const PROJECT_FILES = "**/{*,.*}";
+
 const PROJECT_FILE_EXCLUDES = [
     "**/{build,coverage,dist,node_modules,out-tsc}/**",
     "**/.gtkx/output-*/**",
     "**/.git/**",
 ];
+
+const SOURCE_DIR = "src";
 
 const sourceLanguage = (path: string): SourceLanguage | undefined => {
     if (DECLARATION_FILE_RE.test(path)) {
@@ -43,8 +46,6 @@ const sourceLanguage = (path: string): SourceLanguage | undefined => {
 
     return SOURCE_LANGUAGES.get(extname(path).toLowerCase());
 };
-
-const SOURCE_DIR = "src";
 
 const sourceDirFor = (root: string): string => {
     const sourceDir = join(root, SOURCE_DIR);
@@ -194,6 +195,7 @@ const parseImportsIn = (path: string): SourceImport[] | null => parseImportsInWi
 
 const parseRuntimeImportsIn = (path: string): RuntimeImports | null => {
     const effects: Set<string> = new Set();
+
     const imports = parseImportsInWith(path, (module) => {
         for (const statement of module.staticImports) {
             if (statement.entries.length === 0) {
@@ -212,6 +214,7 @@ const importsIn = (path: string): SourceImport[] => parseImportsIn(path) ?? [];
 const declarationImportsIn = (path: string): SourceImport[] => {
     const parsed = parseSync(path, readFileSync(path, "utf8"), { lang: "dts" });
     const sources = staticImportSources(parsed.module);
+
     new Visitor({
         TSImportType: (node) => {
             sources.push(node.source.value);
@@ -225,7 +228,6 @@ const importSourcesIn = (path: string, code: string): string[] | null =>
     parseSourceWith(path, code, staticImportSources)?.map((entry) => entry.source) ?? null;
 
 const importKey = (entry: SourceImport): string => `${entry.importer}\0${entry.source}`;
-
 const sortSourceImports = (imports: SourceImport[]): SourceImport[] => sortStringsBy(imports, importKey);
 
 export {

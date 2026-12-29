@@ -1,15 +1,13 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import type { ApiMemberKind } from "./api-reference.js";
+import type { SignatureEntry } from "./render.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { namespaceOverrides, overrideModulePath } from "../store/gi/overrides.js";
 import { nodeDocComment } from "./doc-comment.js";
-import type { SignatureEntry } from "./render.js";
 
 type PageMember = SignatureEntry & { kind: ApiMemberKind };
-
 type OverrideMembers = ReadonlyMap<string, PageMember[]>;
-
 type DeclaredMember = { owner: string; member: PageMember };
 
 const PRINTER = ts.createPrinter({ removeComments: true });
@@ -55,6 +53,7 @@ const localFunction = (source: ts.SourceFile, name: string): ts.SignatureDeclara
         (statement): statement is ts.FunctionDeclaration =>
             ts.isFunctionDeclaration(statement) && statement.name?.text === name,
     );
+
     const initializer = valueDeclarations(source, [name])[0]?.initializer;
 
     return declared ?? (initializer !== undefined && ts.isFunctionLike(initializer) ? initializer : undefined);

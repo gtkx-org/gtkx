@@ -157,7 +157,6 @@ describe("GtkDragIcon elements", () => {
 
     it.each(icons)("refuses one $name added on update", async ({ icon }) => {
         const { rerender } = await render(<GtkBox />);
-
         await expect(rerender(<GtkBox>{icon}</GtkBox>)).rejects.toThrow();
     });
 });
@@ -194,9 +193,11 @@ describe("elements of objects only their library creates", () => {
 describe("elements of objects that a prop of their parent holds", () => {
     it("configure the annotations a source view creates, without a warning", async () => {
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         const view = createRef<GtkSource.View>();
         const annotations = createRef<GtkSource.Annotations>();
         await render(<GtkSourceView ref={view} annotations={<GtkSourceAnnotations ref={annotations} />} />);
@@ -209,9 +210,11 @@ describe("elements of objects that a prop of their parent holds", () => {
 describe.skipIf(future.v3ProvidedObjectErrors)("elements of objects that have an effect only in their library", () => {
     it.each(FLAGGED)("constructs %s elements and warns once", async (_name, element) => {
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         await render(createPortal(element, rootElement));
         await render(createPortal(element, rootElement));
         expect(stderr).toHaveBeenCalledTimes(1);
@@ -219,9 +222,11 @@ describe.skipIf(future.v3ProvidedObjectErrors)("elements of objects that have an
 
     it("refuses a GtkPrintContext element without a warning that it has no effect", async () => {
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         await expect(render(createPortal(<GtkPrintContext />, rootElement))).rejects.toThrow();
         expect(stderr).not.toHaveBeenCalled();
     });
@@ -244,7 +249,6 @@ describe("constructors of objects that crash the process when they are used", ()
         const context = new Gtk.Label().createPangoContext();
         // @ts-expect-error Pango.Layout is abstract
         const Layout: new (context: Pango.Context) => object = Pango.Layout;
-
         expect(() => new Layout(context)).toThrow(Error);
         expect(Pango.Layout.new(context).getLineCount()).toBe(1);
     });
@@ -254,10 +258,8 @@ describe("constructors of objects that crash the process when they are used", ()
         const FileInputStream: new () => object = Gio.FileInputStream;
         // @ts-expect-error Gio.FileOutputStream is abstract
         const FileOutputStream: new () => object = Gio.FileOutputStream;
-
         expect(() => new FileInputStream()).toThrow(Error);
         expect(() => new FileOutputStream()).toThrow(Error);
-
         const [file, created] = Gio.File.newTmp("gtkx-stream-XXXXXX");
         created.close(null);
         const output = await file.replaceAsync(null, false, Gio.FileCreateFlags.NONE, GLib.PRIORITY_DEFAULT);
@@ -267,7 +269,6 @@ describe("constructors of objects that crash the process when they are used", ()
         const bytes = await input.readBytesAsync(8, GLib.PRIORITY_DEFAULT);
         input.close(null);
         file.delete(null);
-
         expect(output).toBeInstanceOf(Gio.FileOutputStream);
         expect(input).toBeInstanceOf(Gio.FileInputStream);
         expect(bytes.getSize()).toBe(3);
@@ -277,9 +278,9 @@ describe("constructors of objects that crash the process when they are used", ()
         const Subclass = registerClass(class extends GdkPixbuf.PixbufAnimation {}, {
             typeName: "GtkxPixbufAnimationSubclass",
         });
+
         // @ts-expect-error GdkPixbuf.PixbufAnimation is abstract
         const PixbufAnimation: new () => object = GdkPixbuf.PixbufAnimation;
-
         expect(() => new PixbufAnimation()).toThrow(Error);
         expect(new Subclass()).toBeInstanceOf(GdkPixbuf.PixbufAnimation);
         expect(new GdkPixbuf.PixbufSimpleAnim().getWidth()).toBe(0);

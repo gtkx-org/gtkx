@@ -26,11 +26,8 @@ const VIRTUAL_ID_RE = /^\0/;
 const URL_MENTION_RE = /[?&]url\b/;
 const DEFAULT_BINDING = "default";
 const RESOURCE_BINDING = JSON.stringify(RESOURCE_PATH_EXPORT);
-
 const RESOURCE_ADVICE = `A resource asset exports only its default GResource path and ${RESOURCE_BINDING}, and nothing else.`;
-
 const ICON_ADVICE = "An icon asset exports only its default icon-theme name, and nothing else.";
-
 const FONT_ADVICE = "A font asset exports only its default font family name, and nothing else.";
 
 const RELATIVE_ADVICE =

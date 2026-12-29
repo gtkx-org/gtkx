@@ -2,14 +2,6 @@ import { type ExternalObject, type Handle, newObject, registerClass as nativeReg
 import { getHandle, registerWrapper } from "./registry.js";
 import { TYPE_OBJECT } from "./type.js";
 
-class JsObject {
-    readonly value: unknown;
-
-    constructor(value: unknown) {
-        this.value = value;
-    }
-}
-
 const registration: { type?: bigint } = {};
 
 const getJsObjectType = (): bigint =>
@@ -22,6 +14,14 @@ function newJsObject(value: unknown): ExternalObject<Handle> {
     newObject(getJsObjectType(), [], [], wrapper, registerWrapper);
 
     return getHandle(wrapper);
+}
+
+class JsObject {
+    readonly value: unknown;
+
+    constructor(value: unknown) {
+        this.value = value;
+    }
 }
 
 export { getJsObjectType, isJsObjectType, JsObject, newJsObject };

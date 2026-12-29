@@ -33,20 +33,38 @@ import {
     versionTutorialItems,
 } from "./versioning.js";
 
+type LinkedDocumentationItem = {
+    text: string;
+    link: string;
+};
+
+type LocaleEntry = {
+    label: string;
+    lang: string;
+    link?: string;
+    themeConfig?: { nav: DefaultTheme.NavItem[] };
+};
+
+type DocumentationSources = Awaited<ReturnType<typeof loadDocumentationSources>>;
+type LoadedDocumentationVersion = Awaited<ReturnType<typeof loadDocumentationVersion>>;
+
 const title = "GTKX";
+
 const description =
     "The React framework for Linux. Build native Adwaita and GTK apps with the workflow of modern web development.";
+
 const url = "https://gtkx.dev";
 const ogImage = `${url}/og.png`;
 const websiteRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const referencePath = `/${REFERENCE_ROOT.replace(/\/$/, "")}`;
 const sectionDirectories = ["guide", "tutorial"];
 const configPage = `${REFERENCE_ROOT}@gtkx/config/index/type-aliases/Config`;
-
-type LinkedDocumentationItem = {
-    text: string;
-    link: string;
-};
+const codeTitlePattern = /^\s*(?:`{3,}|~{3,}|<<<).*\[([^\]]+)\]/gm;
+const largestBrowsableReferenceTree = 500;
+const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[ \t]*$/gm;
+const markdownInclude = /<!--@include: @\/(.+?)-->/g;
+const currentIndex = `${url}${currentVersion.prefix}/llms.txt`;
+const currentNote = `The current release is GTKX ${currentVersion.label}, documented at ${currentIndex}.`;
 
 const versionDirectory = (version: DocumentationVersion): string =>
     join(websiteRoot, version.prefix.replace(/^\//, ""));
@@ -72,8 +90,6 @@ const sectionRoutes = (version: DocumentationVersion, section: string): string[]
     return existsSync(directory) ? markdownRoutes(directory, `${section}/`) : [];
 };
 
-const codeTitlePattern = /^\s*(?:`{3,}|~{3,}|<<<).*\[([^\]]+)\]/gm;
-
 const codeBlockTitles = (): string[] =>
     versions.flatMap((version) =>
         sectionDirectories.flatMap((section) => {
@@ -92,16 +108,17 @@ const codeBlockTitles = (): string[] =>
 
 const versionRoutes = (version: DocumentationVersion): Set<string> => {
     const routes = sectionDirectories.flatMap((section) => sectionRoutes(version, section));
+
     const known = new Set([
         ...versionDocumentationItems(version).map((item) => item.path),
         ...tutorialPointerPaths,
         ...guidePointerPaths,
     ]);
+
     const unlisted = routes.filter((route) => !known.has(route));
 
     if (unlisted.length > 0) {
         const missing = unlisted.join(", ");
-
         throw new Error(`GTKX ${version.label} has pages missing from the lists in versioning.ts: ${missing}.`);
     }
 
@@ -224,8 +241,6 @@ const groupReferencePackages = (
 const versionReferenceSidebar = (version: DocumentationVersion): DefaultTheme.SidebarItem[] =>
     referenceSidebars.get(version.id) ?? [];
 
-const largestBrowsableReferenceTree = 500;
-
 const sidebarSize = (items: DefaultTheme.SidebarItem[] = []): number =>
     items.reduce((total, item) => total + 1 + sidebarSize(item.items), 0);
 
@@ -337,13 +352,6 @@ const sidebar: DefaultTheme.Sidebar = {
     "/blog/": blogSidebar,
 };
 
-type LocaleEntry = {
-    label: string;
-    lang: string;
-    link?: string;
-    themeConfig?: { nav: DefaultTheme.NavItem[] };
-};
-
 const prefixedLocale = (version: DocumentationVersion): [string, LocaleEntry] => [
     version.prefix.slice(1),
     {
@@ -411,10 +419,9 @@ const isGuidePointer = (route: string): boolean => {
 const isPointer = (route: string): boolean =>
     isTutorialPointer(route) || isGuidePointer(route) || contributingPointerPaths.includes(route);
 
-const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[ \t]*$/gm;
-
 const inlineSnippets = async (sourceDirectory: string, source: string): Promise<string> => {
     const imports = [...source.matchAll(snippetImport)];
+
     const files = await Promise.all(
         imports.map(([, , path = ""]) => readFile(join(sourceDirectory, path.trim()), "utf8")),
     );
@@ -429,8 +436,6 @@ const inlineSnippets = async (sourceDirectory: string, source: string): Promise<
         return result.replace(line, () => block.join("\n"));
     }, source);
 };
-
-const markdownInclude = /<!--@include: @\/(.+?)-->/g;
 
 const inlineIncludes = async (sourceDirectory: string, source: string): Promise<string> => {
     const includes = [...source.matchAll(markdownInclude)];
@@ -501,8 +506,6 @@ const loadDocumentationSources = async (
         }),
     );
 
-type DocumentationSources = Awaited<ReturnType<typeof loadDocumentationSources>>;
-
 const loadDocumentationVersion = async (
     sourceDirectory: string,
     outputDirectory: string,
@@ -515,12 +518,6 @@ const loadDocumentationVersion = async (
         sidebarItems(version, versionDocumentationItems(version)),
     ),
 });
-
-type LoadedDocumentationVersion = Awaited<ReturnType<typeof loadDocumentationVersion>>;
-
-const currentIndex = `${url}${currentVersion.prefix}/llms.txt`;
-
-const currentNote = `The current release is GTKX ${currentVersion.label}, documented at ${currentIndex}.`;
 
 const statusNote = (version: DocumentationVersion): string => {
     if (version.status === "prerelease") {
@@ -563,9 +560,11 @@ const llmsHeader = (version: DocumentationVersion): string =>
 
 const llmsIndex = (loaded: LoadedDocumentationVersion, contributing: DocumentationSources): string => {
     const pages = loaded.sources.map((source) => `- [${source.text}](${url}/${source.file})`).join("\n");
+
     const references = versionReferenceSidebar(loaded.version)
         .flatMap((entry) => (entry.link ? [`- [${entry.text ?? "API"}](${url}${entry.link})`] : []))
         .join("\n");
+
     const referenceHome = `${url}${documentationLink(loaded.version, REFERENCE_ROOT)}`;
     const referenceIndex = `- [API Reference](${referenceHome})\n${references}`;
 
@@ -613,6 +612,7 @@ const writeAliasPage = async (
     const file = route.endsWith("/") ? `${route}index.html` : `${route}.html`;
     const target = join(outputDirectory, alias.slice(1), file);
     await mkdir(dirname(target), { recursive: true });
+
     await writeFile(
         target,
         `<!doctype html>
@@ -758,6 +758,7 @@ export default defineConfig({
     async buildEnd(siteConfig) {
         await writeFile(join(siteConfig.outDir, BLOG_FEED), readBlogFeed(siteConfig.srcDir, url));
         const contributing = await loadDocumentationSources(siteConfig.srcDir, siteConfig.outDir, contributingLinks);
+
         const loaded = await Promise.all(
             versions.map((version) => loadDocumentationVersion(siteConfig.srcDir, siteConfig.outDir, version)),
         );

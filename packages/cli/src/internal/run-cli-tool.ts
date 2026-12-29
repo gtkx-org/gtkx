@@ -48,6 +48,7 @@ const runLongCliTool = async ({
         ...options,
         stdio: shouldStream === true ? "inherit" : ["ignore", "pipe", "pipe"],
     });
+
     const release = stopBeforeExit((signal) => {
         child.removeAllListeners("close");
         child.kill(signal);

@@ -16,6 +16,7 @@ const SHARED_LIBRARY_OFFSET = 52;
 const TYPELIB_DIRECTORY = "girepository-1.0";
 const PREFIX_LIBRARY_DIRECTORIES = ["lib64", "lib"];
 const SHARED_LIBRARY_SEPARATOR = ",";
+
 const SYSTEM_LIBRARY_DIRECTORIES = new Set([
     "/app/lib",
     "/lib",
@@ -30,8 +31,10 @@ const SYSTEM_LIBRARY_DIRECTORIES = new Set([
 
 const readTypelibSharedLibrary = (path: string): string | undefined => {
     const typelib = readFileSync(path);
+
     const readOffset = (position: number): number =>
         endianness() === "LE" ? typelib.readUInt32LE(position) : typelib.readUInt32BE(position);
+
     const invalid = (reason: string): Error =>
         new Error(`${path} is not a usable GObject Introspection typelib: ${reason}.`);
 

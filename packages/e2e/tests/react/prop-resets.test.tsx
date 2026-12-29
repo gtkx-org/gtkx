@@ -32,26 +32,32 @@ import { createRef, type ReactNode } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 
-const menu = new Gio.Menu();
-menu.append("Settings", "app.settings");
+type FontProps = Pick<GtkTextTagProps, "font" | "size" | "sizePoints" | "weight">;
+type FontRef = (object: Gtk.TextTag | Gtk.CellRendererText | null) => void;
 
+const menu = new Gio.Menu();
 const icon = <GtkImage iconName="emblem-ok-symbolic" />;
+
 const popover = (
     <GtkPopover>
         <GtkLabel label="Your menu" />
     </GtkPopover>
 );
 
+menu.append("Settings", "app.settings");
+
 describe("a prop whose place a child takes", () => {
     it("gives way to the child that replaces a button's label", async () => {
         const button = createRef<Gtk.Button>();
         const child = createRef<Gtk.Label>();
         const { rerender } = await render(<GtkButton ref={button} label="Aa" />);
+
         await rerender(
             <GtkButton ref={button}>
                 <GtkLabel ref={child} label="Match Case" />
             </GtkButton>,
         );
+
         expect(button.current?.getChild()).toBe(child.current);
     });
 
@@ -59,11 +65,13 @@ describe("a prop whose place a child takes", () => {
         const button = createRef<Gtk.CheckButton>();
         const child = createRef<Gtk.Label>();
         const { rerender } = await render(<GtkCheckButton ref={button} label="Aa" />);
+
         await rerender(
             <GtkCheckButton ref={button}>
                 <GtkLabel ref={child} label="Match Case" />
             </GtkCheckButton>,
         );
+
         expect(button.current?.getChild()).toBe(child.current);
     });
 
@@ -72,11 +80,13 @@ describe("a prop whose place a child takes", () => {
         ["iconName", { iconName: "document-save-symbolic" }],
     ])("returns a button's %s once the child has gone", async (name, props) => {
         const button = createRef<Gtk.Button>();
+
         const app = (child: ReactNode) => (
             <GtkButton ref={button} {...props}>
                 {child}
             </GtkButton>
         );
+
         const { rerender } = await render(app(null));
         await rerender(app(icon));
         expect(button.current?.getChild()).toBeInstanceOf(Gtk.Image);
@@ -87,11 +97,13 @@ describe("a prop whose place a child takes", () => {
 
     it("returns a check button's label once the child has gone", async () => {
         const button = createRef<Gtk.CheckButton>();
+
         const app = (child: ReactNode) => (
             <GtkCheckButton ref={button} label="Wrap">
                 {child}
             </GtkCheckButton>
         );
+
         const { rerender } = await render(app(icon));
         expect(button.current?.getChild()).toBeInstanceOf(Gtk.Image);
         await rerender(app(null));
@@ -100,11 +112,13 @@ describe("a prop whose place a child takes", () => {
 
     it("returns a split button's label once the child has gone", async () => {
         const button = createRef<Adw.SplitButton>();
+
         const app = (child: ReactNode) => (
             <AdwSplitButton ref={button} label="Open">
                 {child}
             </AdwSplitButton>
         );
+
         const { rerender } = await render(app(icon));
         expect(button.current?.getChild()).toBeInstanceOf(Gtk.Image);
         await rerender(app(null));
@@ -116,11 +130,13 @@ describe("a prop whose place a child takes", () => {
         ["iconName", { iconName: "open-menu-symbolic" }],
     ])("returns a menu button's %s once the child has gone", async (name, props) => {
         const button = createRef<Gtk.MenuButton>();
+
         const app = (child: ReactNode) => (
             <GtkMenuButton ref={button} {...props}>
                 {child}
             </GtkMenuButton>
         );
+
         const { rerender } = await render(app(null));
         await rerender(app(icon));
         expect(button.current?.getChild()).toBeInstanceOf(Gtk.Image);
@@ -138,11 +154,13 @@ describe("a prop whose place a child takes", () => {
         ],
     ])("shows a popover child instead of %s until the child has gone", async (_name, menuModel) => {
         const button = createRef<Gtk.MenuButton>();
+
         const app = (child: ReactNode) => (
             <GtkMenuButton ref={button} menuModel={menuModel}>
                 {child}
             </GtkMenuButton>
         );
+
         const { rerender } = await render(app(popover));
         expect(button.current?.getPopover()).not.toBeInstanceOf(Gtk.PopoverMenu);
         await rerender(app(null));
@@ -156,11 +174,13 @@ describe("a prop whose place a child takes", () => {
 
     it("keeps the child when the prop changes, and shows the new value once the child has gone", async () => {
         const button = createRef<Gtk.Button>();
+
         const app = (label: string | undefined, child: ReactNode) => (
             <GtkButton ref={button} label={label}>
                 {child}
             </GtkButton>
         );
+
         const { rerender } = await render(app("Save", icon));
         await rerender(app("Saved", icon));
         expect(button.current?.getChild()).toBeInstanceOf(Gtk.Image);
@@ -176,11 +196,13 @@ describe("a prop whose place a child takes", () => {
     it("keeps showing a child that another one replaces", async () => {
         const button = createRef<Gtk.Button>();
         const child = createRef<Gtk.Label>();
+
         const app = (version: number) => (
             <GtkButton ref={button} label="Save">
                 <GtkLabel key={version} ref={child} label={`Version ${String(version)}`} />
             </GtkButton>
         );
+
         const { rerender } = await render(app(1));
         await rerender(app(2));
         expect(button.current?.getChild()).toBe(child.current);
@@ -190,11 +212,13 @@ describe("a prop whose place a child takes", () => {
     it("leaves a child's place to it when the button mounts with both", async () => {
         const button = createRef<Gtk.Button>();
         const onNotifyLabel = vi.fn();
+
         const app = (child: ReactNode) => (
             <GtkButton ref={button} label="Save" onNotifyLabel={onNotifyLabel}>
                 {child}
             </GtkButton>
         );
+
         const { rerender } = await render(app(icon));
         expect(button.current?.getChild()).toBeInstanceOf(Gtk.Image);
         onNotifyLabel.mockClear();
@@ -258,9 +282,11 @@ describe("a prop that replaces another", () => {
 
     it("returns an entry's icon name once its paintable has gone", async () => {
         const entry = createRef<Gtk.Entry>();
+
         const app = (shown?: Gdk.Paintable) => (
             <GtkEntry ref={entry} primaryIconName="edit-find" primaryIconPaintable={shown} />
         );
+
         const { rerender } = await render(app());
         await rerender(app(paintable));
         await rerender(app());
@@ -282,9 +308,11 @@ describe("a prop that replaces another", () => {
     it("returns a menu button's popover once its menu has gone", async () => {
         const button = createRef<Gtk.MenuButton>();
         const own = createRef<Gtk.Popover>();
+
         const app = (menuModel?: Gio.MenuModel) => (
             <GtkMenuButton ref={button} menuModel={menuModel} popover={<GtkPopover ref={own} />} />
         );
+
         const { rerender } = await render(app(menu));
         expect(button.current?.getMenuModel()).toBe(menu);
         await rerender(app());
@@ -313,9 +341,6 @@ describe("a prop that replaces another", () => {
     });
 });
 
-type FontProps = Pick<GtkTextTagProps, "font" | "size" | "sizePoints" | "weight">;
-type FontRef = (object: Gtk.TextTag | Gtk.CellRendererText | null) => void;
-
 describe("a font that sets what other props name", () => {
     const elements: [string, (props: FontProps, ref: FontRef) => ReactNode][] = [
         ["text tag", (props, ref) => <GtkTextTag ref={ref} {...props} />],
@@ -324,6 +349,7 @@ describe("a font that sets what other props name", () => {
 
     const renderFont = async (element: (props: FontProps, ref: FontRef) => ReactNode, given: FontProps) => {
         const ref = createRef<Gtk.TextTag | Gtk.CellRendererText>();
+
         const app = (props: FontProps) =>
             createPortal(
                 element(props, (object) => {
@@ -331,6 +357,7 @@ describe("a font that sets what other props name", () => {
                 }),
                 rootElement,
             );
+
         const { rerender } = await render(app(given));
 
         return { ref, rerender: (props: FontProps) => rerender(app(props)) };
@@ -375,11 +402,13 @@ describe("a removed prop that GTK marks as set", () => {
     it.each(["hexpand", "vexpand"] as const)("follows a child's expansion again once %s is removed", async (name) => {
         const box = createRef<Gtk.Box>();
         const orientation = name === "hexpand" ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL;
+
         const app = (props: { hexpand?: boolean; vexpand?: boolean }) => (
             <GtkBox ref={box} {...props}>
                 <GtkEntry hexpand vexpand />
             </GtkBox>
         );
+
         const { rerender } = await render(app({}));
         expect(box.current?.computeExpand(orientation)).toBe(true);
         await rerender(app({ [name]: false }));
@@ -443,6 +472,7 @@ describe("a removed prop that GTK marks as set", () => {
 
     it.skipIf(future.v3ControlledRestore)("leaves the position of a divider to GTK again", async () => {
         const paned = createRef<Gtk.Paned>();
+
         const app = (position?: number) => (
             <GtkPaned
                 ref={paned}
@@ -452,6 +482,7 @@ describe("a removed prop that GTK marks as set", () => {
                 endChild={<GtkLabel label="No recipe" />}
             />
         );
+
         const { rerender } = await render(app(200));
         await rerender(app());
         expect(paned.current?.positionSet).toBe(false);
@@ -485,11 +516,13 @@ describe("an equal boxed value", () => {
 
 describe("the state of a switch", () => {
     const app = (props: GtkSwitchProps) => <GtkSwitch {...props} />;
+
     const shown = () => {
         const self = screen.getByRole<Gtk.Switch>(Gtk.AccessibleRole.SWITCH);
 
         return { active: self.getActive(), state: self.getState() };
     };
+
     const values = [true, false];
     const pairs = values.flatMap((active) => values.map((state) => ({ active, state })));
     const changes = pairs.flatMap((before) => pairs.map((after) => ({ before, after })));

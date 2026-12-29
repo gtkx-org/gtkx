@@ -12,6 +12,15 @@ import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type DefaultWrite = (window: Gtk.Window, widget: Gtk.Widget | null) => void;
+type PagesOwner = Adw.Leaflet | Adw.Squeezer | Adw.ViewStack | Gtk.Assistant | Gtk.Notebook | Gtk.Stack;
+type PagesRead = (owner: PagesOwner) => GObject.Object | null | Promise<GObject.Object | null>;
+type PagesReadCase = { name: string; read: PagesRead };
+
+type PagesOwnerCase = {
+    owner: string;
+    create: (page: Gtk.Widget) => PagesOwner;
+    finalizedReads?: PagesReadCase[];
+};
 
 const writes: { name: string; write: DefaultWrite }[] = [
     {
@@ -36,77 +45,6 @@ const writes: { name: string; write: DefaultWrite }[] = [
         },
     },
 ];
-
-const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-
-function collectGarbage(): void {
-    if (globalThis.gc === undefined) {
-        throw new Error("Window lifetime tests require --expose-gc");
-    }
-
-    globalThis.gc();
-}
-
-async function collect(rounds: number): Promise<void> {
-    for (let round = 0; round < rounds; round++) {
-        await settle();
-        collectGarbage();
-        await settle();
-    }
-}
-
-async function collectUntilReleased(...references: WeakRef<object>[]): Promise<void> {
-    for (let round = 0; round < 30; round++) {
-        await collect(1);
-        if (references.every((reference) => reference.deref() === undefined)) {
-            return;
-        }
-    }
-}
-
-async function closeAfterFocusedBreakpoint(): Promise<{
-    binWitness: NativeHandle;
-    focusedWitness: NativeHandle;
-    focused: WeakRef<Gtk.Button>;
-    retained: Set<Gtk.Button>;
-    released: WeakRef<object>[];
-}> {
-    const focused = new Gtk.Button({ label: "Focused" });
-    const breakpoint = new Adw.Breakpoint({ condition: Adw.BreakpointCondition.parse("max-width: 1px") });
-    const window = new Adw.Window({ content: focused, defaultWidth: 400, defaultHeight: 300 });
-    window.addBreakpoint(breakpoint);
-    window.present();
-    await waitFor(() => {
-        expect(focused.getWidth()).toBeGreaterThan(0);
-    });
-
-    focused.grabFocus();
-    breakpoint.setCondition(Adw.BreakpointCondition.parse("max-width: 10000px"));
-    await waitFor(() => {
-        expect(window.getCurrentBreakpoint()).toBe(breakpoint);
-    });
-
-    const bin = focused.getParent();
-    expect(bin).toBeInstanceOf(Adw.BreakpointBin);
-    window.destroy();
-
-    return {
-        binWitness: finalizationWitness(bin as GObject.Object),
-        focusedWitness: finalizationWitness(focused),
-        focused: new WeakRef(focused),
-        retained: new Set([focused]),
-        released: [new WeakRef(window), new WeakRef(bin as object)],
-    };
-}
-
-type PagesOwner = Adw.Leaflet | Adw.Squeezer | Adw.ViewStack | Gtk.Assistant | Gtk.Notebook | Gtk.Stack;
-type PagesRead = (owner: PagesOwner) => GObject.Object | null | Promise<GObject.Object | null>;
-type PagesReadCase = { name: string; read: PagesRead };
-type PagesOwnerCase = {
-    owner: string;
-    create: (page: Gtk.Widget) => PagesOwner;
-    finalizedReads?: PagesReadCase[];
-};
 
 const getterRead: PagesReadCase = { name: "getPages()", read: (owner) => owner.getPages() };
 
@@ -193,34 +131,6 @@ const pagesOwners: PagesOwnerCase[] = [
     },
 ];
 
-async function readPagesOfReleasedOwner(
-    create: (page: Gtk.Widget) => PagesOwner,
-    read: PagesRead,
-): Promise<{
-    ownerWitness: NativeHandle;
-    pagesWitness: NativeHandle;
-    owner: WeakRef<PagesOwner>;
-    pages: Gio.ListModel;
-}> {
-    const owner = create(new Gtk.Label({ label: "Page" }));
-    const pages = await read(owner);
-    if (!(pages instanceof Gio.ListModel)) {
-        throw new Error("The widget returned no pages model");
-    }
-    expect(pages.getNItems()).toBe(1);
-
-    if (owner instanceof Gtk.Window) {
-        owner.destroy();
-    }
-
-    return {
-        ownerWitness: finalizationWitness(owner),
-        pagesWitness: finalizationWitness(pages),
-        owner: new WeakRef(owner),
-        pages,
-    };
-}
-
 const webViewReads: { name: string; read: (operation: WebKit.PrintOperation) => GObject.Object | null }[] = [
     { name: "the webView property", read: (operation) => operation.webView },
     { name: "GObject.getProperty", read: (operation) => GObject.getProperty(operation, "webView") },
@@ -236,11 +146,119 @@ const webViewReads: { name: string; read: (operation: WebKit.PrintOperation) => 
     { name: "getv", read: (operation) => operation.getv(["web-view"])[0]?.getObject() ?? null },
 ];
 
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+function collectGarbage(): void {
+    if (globalThis.gc === undefined) {
+        throw new Error("Window lifetime tests require --expose-gc");
+    }
+
+    globalThis.gc();
+}
+
+async function collect(rounds: number): Promise<void> {
+    for (let round = 0; round < rounds; round++) {
+        await settle();
+        collectGarbage();
+        await settle();
+    }
+}
+
+async function collectUntilReleased(...references: WeakRef<object>[]): Promise<void> {
+    for (let round = 0; round < 30; round++) {
+        await collect(1);
+
+        if (references.every((reference) => reference.deref() === undefined)) {
+            return;
+        }
+    }
+}
+
+async function closeAfterFocusedBreakpoint(): Promise<{
+    binWitness: NativeHandle;
+    focusedWitness: NativeHandle;
+    focused: WeakRef<Gtk.Button>;
+    retained: Set<Gtk.Button>;
+    released: WeakRef<object>[];
+}> {
+    const focused = new Gtk.Button({ label: "Focused" });
+    const breakpoint = new Adw.Breakpoint({ condition: Adw.BreakpointCondition.parse("max-width: 1px") });
+    const window = new Adw.Window({ content: focused, defaultWidth: 400, defaultHeight: 300 });
+    window.addBreakpoint(breakpoint);
+    window.present();
+
+    await waitFor(() => {
+        expect(focused.getWidth()).toBeGreaterThan(0);
+    });
+
+    focused.grabFocus();
+    breakpoint.setCondition(Adw.BreakpointCondition.parse("max-width: 10000px"));
+
+    await waitFor(() => {
+        expect(window.getCurrentBreakpoint()).toBe(breakpoint);
+    });
+
+    const bin = focused.getParent();
+    expect(bin).toBeInstanceOf(Adw.BreakpointBin);
+    window.destroy();
+
+    return {
+        binWitness: finalizationWitness(bin as GObject.Object),
+        focusedWitness: finalizationWitness(focused),
+        focused: new WeakRef(focused),
+        retained: new Set([focused]),
+        released: [new WeakRef(window), new WeakRef(bin as object)],
+    };
+}
+
+async function readPagesOfReleasedOwner(
+    create: (page: Gtk.Widget) => PagesOwner,
+    read: PagesRead,
+): Promise<{
+    ownerWitness: NativeHandle;
+    pagesWitness: NativeHandle;
+    owner: WeakRef<PagesOwner>;
+    pages: Gio.ListModel;
+}> {
+    const owner = create(new Gtk.Label({ label: "Page" }));
+    const pages = await read(owner);
+
+    if (!(pages instanceof Gio.ListModel)) {
+        throw new Error("The widget returned no pages model");
+    }
+
+    expect(pages.getNItems()).toBe(1);
+
+    if (owner instanceof Gtk.Window) {
+        owner.destroy();
+    }
+
+    return {
+        ownerWitness: finalizationWitness(owner),
+        pagesWitness: finalizationWitness(pages),
+        owner: new WeakRef(owner),
+        pages,
+    };
+}
+
 function setDefault(window: Gtk.Window, write: DefaultWrite, label: string): WeakRef<Gtk.Button> {
     const widget = new Gtk.Button({ label });
     write(window, widget);
 
     return new WeakRef(widget);
+}
+
+function detachButtonLabel(): { handle: NativeHandle; held: Set<Gtk.Widget>; wrapper: WeakRef<Gtk.Widget> } {
+    const button = new Gtk.Button({ label: "Released" });
+    const label = button.getChild();
+
+    if (label === null) {
+        throw new Error("A button given a label has a label child");
+    }
+
+    button.setChild(null);
+
+    return { handle: getHandle(label), held: new Set([label]), wrapper: new WeakRef(label) };
 }
 
 it.each(writes)("retains only the current default widget through $name writes", async ({ write }) => {
@@ -249,20 +267,15 @@ it.each(writes)("retains only the current default widget through $name writes", 
     try {
         const first = setDefault(window, write, "First");
         await collect(3);
-
         expect(first.deref()).toBeInstanceOf(Gtk.Button);
         expect(window.getDefaultWidget()).toBe(first.deref());
-
         const second = setDefault(window, write, "Second");
         await collectUntilReleased(first);
-
         expect(first.deref()).toBeUndefined();
         expect(second.deref()).toBeInstanceOf(Gtk.Button);
         expect(window.getDefaultWidget()).toBe(second.deref());
-
         write(window, null);
         await collectUntilReleased(second);
-
         expect(second.deref()).toBeUndefined();
         expect(window.getDefaultWidget()).toBeNull();
     } finally {
@@ -282,7 +295,6 @@ it("collects a destroyed window and a default widget that refers back to it", as
     })();
 
     await collectUntilReleased(references.window, references.widget);
-
     expect(references.window.deref()).toBeUndefined();
     expect(references.widget.deref()).toBeUndefined();
 });
@@ -291,14 +303,11 @@ it("keeps a breakpoint bin allocated until the widget focused across its breakpo
     const { binWitness, focusedWitness, focused, retained, released } = await closeAfterFocusedBreakpoint();
     await collectUntilReleased(...released);
     await collect(5);
-
     expect(released.map((reference) => reference.deref())).toEqual([undefined, undefined]);
     expect(isNativeHandleAlive(binWitness)).toBe(true);
-
     retained.clear();
     await collectUntilReleased(focused);
     await collect(5);
-
     expect(isNativeHandleAlive(focusedWitness)).toBe(false);
     expect(isNativeHandleAlive(binWitness)).toBe(false);
 });
@@ -309,7 +318,6 @@ describe.each(pagesOwners)("the pages model of $owner", ({ create, finalizedRead
             const { ownerWitness, owner, pages } = await readPagesOfReleasedOwner(create, read);
             await collectUntilReleased(owner);
             await collect(5);
-
             expect(owner.deref()).toBeUndefined();
             expect(isNativeHandleAlive(ownerWitness)).toBe(true);
             expect(pages.getNItems()).toBe(0);
@@ -321,7 +329,6 @@ describe.each(pagesOwners)("the pages model of $owner", ({ create, finalizedRead
     it.each(finalizedReads)("releases its owner with it when read through $name", async ({ read }) => {
         const { ownerWitness, pagesWitness } = await readPagesOfReleasedOwner(create, read);
         await gcUntil(() => !isNativeHandleAlive(ownerWitness));
-
         expect(isNativeHandleAlive(pagesWitness)).toBe(false);
         expect(isNativeHandleAlive(ownerWitness)).toBe(false);
     });
@@ -337,8 +344,8 @@ it.each(webViewReads)(
         for (let reads = 0; reads < 5; reads++) {
             expect(read(operation)).toBe(webView);
         }
-        await collect(5);
 
+        await collect(5);
         expect(window.getChild()).toBe(webView);
         webView.setZoomLevel(2);
         expect(webView.getZoomLevel()).toBe(2);
@@ -346,21 +353,9 @@ it.each(webViewReads)(
     },
 );
 
-function detachButtonLabel(): { handle: NativeHandle; held: Set<Gtk.Widget>; wrapper: WeakRef<Gtk.Widget> } {
-    const button = new Gtk.Button({ label: "Released" });
-    const label = button.getChild();
-    if (label === null) {
-        throw new Error("A button given a label has a label child");
-    }
-    button.setChild(null);
-
-    return { handle: getHandle(label), held: new Set([label]), wrapper: new WeakRef(label) };
-}
-
 it("runs the idle callbacks queued before a release was queued ahead of that release", async () => {
     const { handle, held, wrapper } = detachButtonLabel();
     await collect(3);
-
     const earlier = new WeakRef(new GObject.Object());
     let isAliveInIdle: boolean | undefined;
     let isIdleHeld = true;
@@ -371,18 +366,18 @@ it("runs the idle callbacks queued before a release was queued ahead of that rel
 
     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
         isAliveInIdle = isNativeHandleAlive(handle);
+
         return false;
     });
+
     GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, 0, () => isIdleHeld);
     held.clear();
     collectGarbage();
     await settle();
     expect(wrapper.deref()).toBeUndefined();
     expect(isAliveInIdle).toBeUndefined();
-
     isIdleHeld = false;
     await collect(3);
-
     expect(isAliveInIdle).toBe(true);
     expect(isNativeHandleAlive(handle)).toBe(false);
 });
@@ -408,6 +403,7 @@ it("releases a collected object while a callback spends the dispatch budget on e
 
             return GLib.SOURCE_REMOVE;
         });
+
         await settle();
         collectGarbage();
     }
@@ -424,17 +420,20 @@ it("gives an idle callback turns while it releases a large batch of collected ob
     labels.length = 0;
     await collect(3);
     expect(countAlive()).toBe(handles.length);
-
     const aliveWhileReleasing = new Set<number>();
+
     GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
         const alive = countAlive();
+
         if (alive > 0 && alive < handles.length) {
             aliveWhileReleasing.add(alive);
         }
 
         return alive > 0;
     });
+
     isIdleHeld = false;
+
     await waitFor(() => {
         expect(countAlive()).toBe(0);
     });

@@ -1,7 +1,7 @@
-import { bind as nativeBind } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
-import { compileCallPlan, createCall } from "./call.js";
 import { callLayout } from "./call-layout.js";
+import { compileCallPlan, createCall } from "./call.js";
+import { bind as nativeBind } from "./native.js";
 
 function bind(
     sharedLibrary: string,
@@ -10,6 +10,7 @@ function bind(
     returnDescriptor: Descriptor,
 ): (...values: unknown[]) => unknown {
     const plans = compileCallPlan(argDescriptors, returnDescriptor);
+
     const descriptor = nativeBind(
         sharedLibrary,
         symbol,

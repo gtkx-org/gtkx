@@ -1,10 +1,10 @@
-declare const undeclaredName: unique symbol;
-
 /**
  * A property or signal name that no generated type declares, made with {@link undeclared}. The typed property and
  * signal functions accept it beside the names a type declares.
  */
 type UndeclaredName = string & { readonly [undeclaredName]: true };
+
+declare const undeclaredName: unique symbol;
 
 /**
  * Marks a property or signal name that no GIR declares, such as one a GStreamer plugin registers for its element at

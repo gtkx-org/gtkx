@@ -5,6 +5,7 @@ import { joinArgs, pure } from "../writer/emit.js";
 
 type RuntimeDescriptors = typeof t;
 type DescriptorName = keyof RuntimeDescriptors;
+
 type ScalarDescriptorName = {
     [K in DescriptorName]: RuntimeDescriptors[K] extends Descriptor
         ? keyof RuntimeDescriptors[K] extends "kind"
@@ -18,21 +19,24 @@ type SourceOptions<TOptions, TExpressions extends keyof TOptions = never> = {
 };
 
 type RuntimeBoxedOptions = NonNullable<Parameters<RuntimeDescriptors["boxed"]>[1]>;
+
 type BoxedOptions = SourceOptions<RuntimeBoxedOptions, "fallbackClass"> &
     Required<Pick<RuntimeBoxedOptions, "ownership" | "getTypeFnName" | "isCallerAllocated">>;
 
 type RuntimeStructOptions = NonNullable<Parameters<RuntimeDescriptors["struct"]>[1]>;
+
 type StructOptions = SourceOptions<Omit<RuntimeStructOptions, "size">, "wrapperClass"> & {
     size?: RuntimeStructOptions["size"] | string;
 };
 
 type RuntimeFundamentalOptions = NonNullable<Parameters<RuntimeDescriptors["fundamental"]>[3]>;
+
 type FundamentalOptions = SourceOptions<RuntimeFundamentalOptions, "wrapperClass" | "fallbackClass"> &
     Required<Pick<RuntimeFundamentalOptions, "ownership">>;
 
 type ListDescriptorName = Extract<DescriptorName, "list" | "slist" | "ptrArray" | "gArray">;
-
 type RuntimeArrayOptions = NonNullable<Parameters<RuntimeDescriptors["array"]>[3]>;
+
 type ArrayLayout = Pick<RuntimeArrayOptions, "elementSize" | "isCallerAllocated" | "isZeroTerminated"> &
     Required<Pick<RuntimeArrayOptions, "isBytes">>;
 
@@ -44,6 +48,7 @@ type BindArgs = {
 };
 
 type RuntimeFnSpec = Extract<Parameters<RuntimeDescriptors["fn"]>[2], { args: unknown }>;
+
 type FnSpecParts = {
     args: string;
     returns: string;
@@ -62,6 +67,7 @@ type CallbackSpecParts = {
 
 const SKIPPED_RETURN_ENTRY = "isReturnSkipped: true";
 const UNPACKED_RETURN_ENTRY = "isReturnUnpacked: true";
+const ARRAY_LAYOUT_FLAGS = ["isBytes", "isCallerAllocated", "isZeroTerminated"] as const;
 
 const descriptorName = <TName extends DescriptorName>(name: TName): `t.${TName}` => `t.${name}`;
 
@@ -165,7 +171,6 @@ const tFundamental = (lib: string, refFunc: string, unrefFunc: string, options: 
     ]);
 
 const tPointerValue = (inner: string): string => call("pointerValue", [inner]);
-
 const tRef = (inner: string, isInout = false): string => call("ref", [inner, isInout ? "true" : undefined]);
 
 const tHashTable = (key: string, value: string, ownership: Ownership): string =>
@@ -190,8 +195,6 @@ const tFlags = (lib: string, typeFnName: string, isSigned: boolean, name?: strin
     ]);
 
 const tByteArray = (ownership: Ownership): string => call("byteArray", [sourceStringLiteral(ownership)]);
-
-const ARRAY_LAYOUT_FLAGS = ["isBytes", "isCallerAllocated", "isZeroTerminated"] as const;
 
 const arrayLayoutArg = (ownership: Ownership | undefined, layout: ArrayLayout): string | undefined => {
     if (ownership === undefined) {
@@ -297,5 +300,4 @@ export {
     type ScalarDescriptorName,
     type ListDescriptorName,
 };
-
 export type { Ownership } from "@gtkx/native";

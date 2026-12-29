@@ -5,6 +5,7 @@ import { keepWrapper } from "@gtkx/runtime/internal";
 
 const CELL_TYPE_NAME = "GtkColumnViewCellWidget";
 const ACTIVATE_KEYS = "Return|ISO_Enter|KP_Enter";
+
 const SELECT_KEYS = ["space", "KP_Space"]
     .flatMap((key) => ["", "<Control>", "<Shift>", "<Control><Shift>"].map((modifiers) => `${modifiers}${key}`))
     .join("|");
@@ -12,7 +13,6 @@ const SELECT_KEYS = ["space", "KP_Space"]
 const passingCells: WeakSet<Gtk.Widget> = new WeakSet();
 
 const isCell = (widget: Gtk.Widget): boolean => typeName(getInstanceType(widget)) === CELL_TYPE_NAME;
-
 const activateRow = (cell: Gtk.Widget): boolean => cell.getParent()?.activate() ?? false;
 
 const selectRow = (cell: Gtk.Widget): boolean =>

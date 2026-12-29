@@ -13,6 +13,8 @@ import appSchema, {
 import { renderHookWithSettings, renderSettings, resetSettingsKey, settingsWrapper } from "../helpers/settings.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
+type KeyProps<P extends string, V> = { schema: TypedSettingsSchema<Record<P, V>>; settingKey: P };
+
 const SCHEMA_ID = "com.gtkx.test.useSetting";
 
 const SCHEMA: SettingsSchema<{ enabled: "b"; ratio: "d"; label: "s" }> = {
@@ -20,6 +22,15 @@ const SCHEMA: SettingsSchema<{ enabled: "b"; ratio: "d"; label: "s" }> = {
     path: null,
     keys: { enabled: "b", ratio: "d", label: "s" },
 };
+
+const uniqueName = createTypeNameFactory("_");
+
+const Captioned = registerClass(class Captioned extends GObject.Object {}, {
+    typeName: uniqueName("GtkxBindSettingCaptioned"),
+    properties: {
+        caption: GObject.paramSpecString("caption", null, null, "none", GObject.ParamFlags.READWRITE),
+    },
+});
 
 const useMisspelledProperty = (toggle: Gtk.Switch) =>
     // @ts-expect-error "activ" is not a property of Gtk.Switch
@@ -37,8 +48,6 @@ const useEnumKeyForInteger = (view: Gtk.TextView) =>
     // @ts-expect-error an enum key does not bind to an integer property
     useBindSetting({ schema: appSchema, key: "wrap-mode", object: view, property: "leftMargin" });
 
-type KeyProps<P extends string, V> = { schema: TypedSettingsSchema<Record<P, V>>; settingKey: P };
-
 const useStringPropertyForBoolean = <P extends string>({ schema, settingKey }: KeyProps<P, boolean>, row: Gtk.Label) =>
     // @ts-expect-error a boolean key does not bind to a string property
     useBindSetting({ schema, key: settingKey, object: row, property: "label" });
@@ -50,18 +59,10 @@ const SwitchSetting = <P extends string>({ schema, settingKey }: KeyProps<P, boo
     return <GtkSwitch ref={setToggle} />;
 };
 
-const uniqueName = createTypeNameFactory("_");
-
-const Captioned = registerClass(class Captioned extends GObject.Object {}, {
-    typeName: uniqueName("GtkxBindSettingCaptioned"),
-    properties: {
-        caption: GObject.paramSpecString("caption", null, null, "none", GObject.ParamFlags.READWRITE),
-    },
-});
-
 const renderSwitch = async (): Promise<Gtk.Switch> => {
     const ref = createRef<Gtk.Switch>();
     await render(<GtkSwitch ref={ref} />);
+
     if (ref.current === null) {
         throw new Error("Switch did not mount");
     }
@@ -75,9 +76,11 @@ describe("useBindSetting", () => {
         const ref = createRef<Gtk.Switch>();
         await render(<GtkSwitch ref={ref} />);
         const toggle = ref.current;
+
         if (toggle === null) {
             throw new Error("Switch did not mount");
         }
+
         const { settings } = await renderHookWithSettings(SCHEMA, () => {
             useBindSetting({ schema: SCHEMA, key: "enabled", object: toggle, property: "active" });
         });
@@ -93,6 +96,7 @@ describe("useBindSetting", () => {
         await act(() => {
             toggle.setActive(false);
         });
+
         expect(settings.getBoolean("enabled")).toBe(false);
         await resetSettingsKey(SCHEMA_ID, "enabled");
     });
@@ -102,9 +106,11 @@ describe("useBindSetting", () => {
         const ref = createRef<Gtk.Switch>();
         await render(<GtkSwitch ref={ref} />);
         const toggle = ref.current;
+
         if (toggle === null) {
             throw new Error("Switch did not mount");
         }
+
         const { settings, unmount } = await renderHookWithSettings(SCHEMA, () => {
             useBindSetting({ schema: SCHEMA, key: "enabled", object: toggle, property: "active" });
         });
@@ -124,6 +130,7 @@ describe("useBindSetting", () => {
         const ref = createRef<Gtk.Switch>();
         await render(<GtkSwitch ref={ref} />);
         const toggle = ref.current;
+
         if (toggle === null) {
             throw new Error("Switch did not mount");
         }
@@ -137,15 +144,18 @@ describe("useBindSetting", () => {
                 flags: Gio.SettingsBindFlags.GET,
             });
         });
+
         await act(() => {
             toggle.setActive(true);
         });
 
         expect(settings.getBoolean("enabled")).toBe(false);
+
         await act(() => {
             settings.setBoolean("enabled", true);
             settings.setBoolean("enabled", false);
         });
+
         expect(toggle.getActive()).toBe(false);
     });
 
@@ -153,6 +163,7 @@ describe("useBindSetting", () => {
         await resetSettingsKey(SCHEMA_ID, "label");
         const captioned = new Captioned({});
         const caption = (): unknown => GObject.getProperty(captioned, GObject.undeclared("caption"));
+
         const { settings } = await renderHookWithSettings(SCHEMA, () => {
             useBindSetting({
                 schema: SCHEMA,
@@ -163,13 +174,17 @@ describe("useBindSetting", () => {
         });
 
         expect(caption()).toBe("initial");
+
         await act(() => {
             settings.setString("label", "from settings");
         });
+
         expect(caption()).toBe("from settings");
+
         await act(() => {
             captioned.setProperty("caption", "from the object");
         });
+
         expect(settings.getString("label")).toBe("from the object");
         await resetSettingsKey(SCHEMA_ID, "label");
     });
@@ -190,12 +205,12 @@ describe("useBindSetting", () => {
     it("binds a key a component receives with its schema", async () => {
         await resetSettingsKey(SCHEMA_ID, "enabled");
         const settings = await renderSettings(SCHEMA_ID);
+
         await render(<SwitchSetting schema={appSchema} settingKey="enabled" />, {
             wrapper: settingsWrapper(appSchema),
         });
 
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.SWITCH));
-
         expect(settings.getBoolean("enabled")).toBe(true);
     });
 
@@ -224,6 +239,7 @@ describe("useBindSetting", () => {
                 useBindSetting({ schema: SCHEMA, key: "ratio", object: ref.current, property: "xalign" });
             }),
         ).rejects.toThrow();
+
         expect(ref.current?.getXalign()).toBe(0.5);
     });
 
@@ -272,6 +288,7 @@ describe("useBindSetting", () => {
         const ref = createRef<Gtk.Label>();
         await render(<GtkLabel ref={ref} />);
         const label = ref.current;
+
         if (label === null) {
             throw new Error("Label did not mount");
         }

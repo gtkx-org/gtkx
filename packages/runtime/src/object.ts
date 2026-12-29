@@ -1,10 +1,11 @@
-import { type ExternalObject, getObjectProperty as readObjectProperty, type Handle, newObject } from "./native.js";
 import { type AnyClass, getParentClass, toCamelIdentifier } from "@gtkx/utils";
 import type { Descriptor } from "./descriptor-types.js";
 import type { ReadableProperties, WritableProperties } from "./property-types.js";
+import type { UndeclaredName } from "./undeclared.js";
 import { preserveArrayNull } from "./descriptors.js";
 import { assertInitializedForRead, expectInitialization, registerConstructedWrapper } from "./initialization.js";
 import { fromNative } from "./native-value.js";
+import { type ExternalObject, getObjectProperty as readObjectProperty, type Handle, newObject } from "./native.js";
 import {
     assertReadableWithoutDescriptor,
     type ConstructProperty,
@@ -26,7 +27,6 @@ import {
 } from "./property-brand.js";
 import { getHandle, getInstanceType, unregisteredLabel } from "./registry.js";
 import { TYPE_INVALID } from "./type.js";
-import type { UndeclaredName } from "./undeclared.js";
 import {
     fromObjectPropertyValue,
     fromValue,
@@ -43,8 +43,41 @@ type ConstructBinding = [
     constructorRefusesNull?: boolean,
     required?: string[],
 ];
+
 type ConstructBindings = Record<string, ConstructBinding>;
 type ResolvedBindings = { bindings: ConstructBindings; required: string[][] };
+
+type PropertyReader = {
+    /**
+     * Reads a GObject property no generated type declares, named with `GObject.undeclared`, such as the `paintable` of
+     * GStreamer's `gtk4paintablesink`. The value is converted as the property's `GObject.ParamSpec` says, as
+     * `GObject.Value` reads it: an object arrives wrapped in its class, so narrow it with `instanceof`.
+     *
+     * @param obj The object to read from.
+     * @param propertyName The GLib or camelCase property name, marked with `GObject.undeclared`.
+     * @throws {TypeError} When the object has no such property, the property is write-only, or it holds a `GPtrArray`,
+     * `GArray`, `GHashTable` or `gpointer`, whose elements GObject does not record the type of.
+     */
+    (obj: object, propertyName: UndeclaredName): unknown;
+
+    /**
+     * Reads a GObject property using the object's generated property types. On a registered class, the names are the
+     * declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value
+     * type is the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a
+     * `Gdk.RGBA` boxed spec.
+     *
+     * @param obj The object to read from.
+     * @param propertyName The camelCase property name.
+     */
+    <
+        TObject extends { __properties__: object },
+        TPropertyMap extends object = Extract<ReadableProperties<TObject>, object>,
+        TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
+    >(
+        obj: TObject,
+        propertyName: TName,
+    ): NoInfer<TPropertyMap>[TName];
+};
 
 const constructFactories: WeakMap<object, () => object> = new WeakMap();
 const fittedProps: WeakSet<object> = new WeakSet();
@@ -53,6 +86,30 @@ const readableBindings: WeakMap<AnyClass, ConstructBindings> = new WeakMap();
 const resolvedBindings: WeakMap<AnyClass, ResolvedBindings & { generation: number }> = new WeakMap();
 const declarations = { generation: 0 };
 const NO_BINDINGS: ResolvedBindings = { bindings: Object.create(null) as ConstructBindings, required: [] };
+
+/**
+ * Writes a GObject property using the object's generated writable property types. On a registered class, the names are
+ * the declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value
+ * type is the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a `Gdk.RGBA`
+ * boxed spec.
+ *
+ * @param obj The object to write to.
+ * @param propertyName The camelCase property name.
+ * @param jsValue The value to set.
+ * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range,
+ * or its ParamSpec rejects the value.
+ * @throws {TypeError} When the property is read-only or construct-only, cannot hold the value's type, or does not take
+ * `null` and `jsValue` is `null`.
+ */
+const setPropertyByName: <
+    TObject extends { __writableProperties__: object },
+    TPropertyMap extends object = Extract<WritableProperties<TObject>, object>,
+    TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
+>(
+    obj: TObject,
+    propertyName: TName,
+    jsValue: NoInfer<TPropertyMap>[TName],
+) => void = setObjectProperty;
 
 function collectDeclaredBindings(cls: AnyClass): ConstructBindings[] {
     const declared: ConstructBindings[] = [];
@@ -206,11 +263,13 @@ function newObjectWithProperties<T extends object>(gtype: bigint, props: object,
     }
 
     expectInitialization(wrapper, given);
+
     const existing =
         constructFactories.get(wrapper.constructor)?.() ??
         newObject(gtype, names, values, wrapper, registerConstructedWrapper);
 
     const result = existing === null ? wrapper : (existing as T);
+
     return result;
 }
 
@@ -224,37 +283,6 @@ function constructFitted<P extends object, T>(cls: new (props: P) => T, props: P
     }
 }
 
-type PropertyReader = {
-    /**
-     * Reads a GObject property no generated type declares, named with `GObject.undeclared`, such as the `paintable` of
-     * GStreamer's `gtk4paintablesink`. The value is converted as the property's `GObject.ParamSpec` says, as
-     * `GObject.Value` reads it: an object arrives wrapped in its class, so narrow it with `instanceof`.
-     *
-     * @param obj The object to read from.
-     * @param propertyName The GLib or camelCase property name, marked with `GObject.undeclared`.
-     * @throws {TypeError} When the object has no such property, the property is write-only, or it holds a `GPtrArray`,
-     * `GArray`, `GHashTable` or `gpointer`, whose elements GObject does not record the type of.
-     */
-    (obj: object, propertyName: UndeclaredName): unknown;
-    /**
-     * Reads a GObject property using the object's generated property types. On a registered class, the names are the
-     * declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value
-     * type is the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a
-     * `Gdk.RGBA` boxed spec.
-     *
-     * @param obj The object to read from.
-     * @param propertyName The camelCase property name.
-     */
-    <
-        TObject extends { __properties__: object },
-        TPropertyMap extends object = Extract<ReadableProperties<TObject>, object>,
-        TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
-    >(
-        obj: TObject,
-        propertyName: TName,
-    ): NoInfer<TPropertyMap>[TName];
-};
-
 function getProperty(obj: object, propertyName: string, descriptor: Descriptor): unknown {
     const value = newValueForType(propertyValueType(getInstanceType(obj), propertyName));
     const retained = readObjectProperty(getHandle(obj), propertyName, value);
@@ -263,10 +291,12 @@ function getProperty(obj: object, propertyName: string, descriptor: Descriptor):
         retained !== undefined && descriptor.kind === "callback"
             ? fromNative(descriptor, retained)
             : fromValueForDescriptor(descriptor, value);
+
     (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
         propertyName,
         result,
     );
+
     return typeof result === "function" ? result.bind(obj) : result;
 }
 
@@ -292,16 +322,19 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
     }
 
     const retained = readObjectProperty(getHandle(obj), property.name, property.value);
+
     const result =
         retained !== undefined && descriptor?.kind === "callback"
             ? fromNative(descriptor, retained)
             : descriptor === undefined
               ? fromObjectPropertyValue(property.value)
               : fromValueForDescriptor(descriptor, property.value);
+
     (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
         property.name,
         result,
     );
+
     return typeof result === "function" && descriptor !== undefined ? result.bind(obj) : result;
 }
 
@@ -323,33 +356,10 @@ function setObjectProperty(obj: object, propertyName: string, jsValue: unknown):
         property.name,
         jsValue,
     );
+
     writePropertyValue(obj, property.name, jsValue, property.value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(property.name);
 }
-
-/**
- * Writes a GObject property using the object's generated writable property types. On a registered class, the names are
- * the declared `properties` whose class field is declared and whose ParamSpec comes from a typed factory; the value
- * type is the field's declared type, unchecked against the ParamSpec, so declare `color: Gdk.RGBA` for a `Gdk.RGBA`
- * boxed spec.
- *
- * @param obj The object to write to.
- * @param propertyName The camelCase property name.
- * @param jsValue The value to set.
- * @throws {RangeError} When an integer property is given a fractional number or one outside its type's range,
- * or its ParamSpec rejects the value.
- * @throws {TypeError} When the property is read-only or construct-only, cannot hold the value's type, or does not take
- * `null` and `jsValue` is `null`.
- */
-const setPropertyByName: <
-    TObject extends { __writableProperties__: object },
-    TPropertyMap extends object = Extract<WritableProperties<TObject>, object>,
-    TName extends Extract<keyof NoInfer<TPropertyMap>, string> = Extract<keyof NoInfer<TPropertyMap>, string>,
->(
-    obj: TObject,
-    propertyName: TName,
-    jsValue: NoInfer<TPropertyMap>[TName],
-) => void = setObjectProperty;
 
 const refusesNullWrite = (obj: object, propertyName: string): boolean =>
     constructBindingsFor(obj.constructor as AnyClass)[toCamelIdentifier(propertyName)]?.[2] === true;
@@ -360,9 +370,11 @@ function setProperty(obj: object, propertyName: string, descriptor: Descriptor, 
     }
 
     const gtype = getInstanceType(obj);
+
     const value = convertPropertyValue(obj, gtype, propertyName, jsValue, () =>
         toValueForType(descriptor, jsValue, propertyValueType(gtype, propertyName)),
     );
+
     writePropertyValue(obj, propertyName, jsValue, value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(propertyName);
 }

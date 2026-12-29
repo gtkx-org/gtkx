@@ -1,6 +1,6 @@
+import type * as Gtk from "@gtkx/gi/gtk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
-import type * as Gtk from "@gtkx/gi/gtk";
 import { defineBehavior, defineElements, mergeElementConfigs } from "@gtkx/react/config";
 import { adaptAdjustment } from "./tests/fixtures/adjustment-adapter.js";
 

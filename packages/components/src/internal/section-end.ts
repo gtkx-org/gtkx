@@ -1,5 +1,5 @@
-import * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
+import * as GObject from "@gtkx/gi/gobject";
 
 function announceWholeSections(model: Gtk.FlattenListModel): void {
     const owner = new WeakRef(model);

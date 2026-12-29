@@ -1,7 +1,7 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "@gtkx/mcp/server";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
@@ -21,7 +21,6 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 import {
     installedTool,
     invoke,
@@ -32,10 +31,9 @@ import {
     startDevSession,
     stopWhenTestEnds,
 } from "./invoke.js";
+import { createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 
-afterEach(() => {
-    vi.unstubAllEnvs();
-});
+const SCHEMA_PATH = "data/org.gtkx.example.gschema.xml";
 
 const watchedInodes = (pid: string): Set<string> =>
     new Set(
@@ -59,6 +57,7 @@ const writeFrenchApp = (project: ReturnType<typeof createProject>, launchesPath:
     vi.stubEnv("LANGUAGE", "fr");
     project.write("po/LINGUAS", "fr\n");
     project.write("po/fr.po", frenchCatalog("Bonjour"));
+
     project.write(
         "src/index.ts",
         `import { Application } from "@gtkx/gi/gio";
@@ -77,6 +76,7 @@ const saveAfterCompile = (directory: string, path: string, content: string, call
     const calls = join(directory, "calls");
     const saved = join(directory, "saved.po");
     writeFileSync(saved, content);
+
     writeFileSync(
         join(directory, "msgfmt"),
         [
@@ -89,15 +89,18 @@ const saveAfterCompile = (directory: string, path: string, content: string, call
         ].join("\n"),
         { mode: 0o755 },
     );
+
     vi.stubEnv("PATH", `${directory}:${process.env.PATH ?? ""}`);
 };
-
-const SCHEMA_PATH = "data/org.gtkx.example.gschema.xml";
 
 const schemaWithDefault = (value: string) =>
     `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
         <key name="value" type="s"><default>'${value}'</default></key>
     </schema></schemalist>`;
+
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
 
 describe("gtkx dev sessions", () => {
     it("preserves arguments, configuration, translations and MCP across headless dev restarts", async () => {
@@ -112,6 +115,7 @@ describe("gtkx dev sessions", () => {
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
+
         const application = (revision: string) => `import { Application } from "@gtkx/gi/gio";
             import { t } from "@gtkx/i18n";
             import { applicationId } from "virtual:gtkx-config";
@@ -123,21 +127,26 @@ describe("gtkx dev sessions", () => {
             writeFileSync(${JSON.stringify(argumentsPath)}, JSON.stringify(process.argv.slice(2)));
             writeFileSync(${JSON.stringify(resourcesPath)}, JSON.stringify(process.getActiveResourcesInfo()));
             writeFileSync(${JSON.stringify(readyPath)}, ${JSON.stringify(revision)} + ":" + applicationId + ":" + t("Hello, {{name}}!", { name: "Ada" }));`;
+
         project.write("src/index.ts", application("initial"));
         project.write("custom.config.ts", readFileSync(join(project.root, "gtkx.config.ts"), "utf8"));
         project.write("gtkx.config.ts", 'export default { applicationId: "org.gtkx.unselected", codegen: false };');
         vi.stubEnv("GTKX_MCP_SOCKET_PATH", undefined);
         vi.stubEnv("XDG_RUNTIME_DIR", project.root);
         const [clientTransport, transport] = InMemoryTransport.createLinkedPair();
+
         const server = createMcpServer({
             transport,
             socketPath: join(project.root, "gtkx-mcp.sock"),
             version: "1.0.0",
         });
+
         const client = new Client({ name: "dev-session-test", version: "1.0.0" });
+
         try {
             await server.start();
             await client.connect(clientTransport);
+
             const output = await withSession(
                 "dev",
                 project.root,
@@ -147,24 +156,32 @@ describe("gtkx dev sessions", () => {
                     expect(JSON.parse(readFileSync(argumentsPath, "utf8"))).toEqual(applicationArgs);
                     expect(process.env.GTKX_MCP_SOCKET_PATH).toBeUndefined();
                     expect(JSON.parse(readFileSync(resourcesPath, "utf8"))).not.toContain("TCPServerWrap");
+
                     const apps = await client.callTool({
                         name: "gtkx_list_apps",
                         arguments: { waitForApps: true, timeout: 30_000 },
                     });
+
                     expect(JSON.stringify(apps)).toContain("org.gtkx.example");
                     project.write("src/index.ts", application("updated"));
+
                     await expect
                         .poll(() => readFileSync(readyPath, "utf8"))
                         .toBe("updated:org.gtkx.example:Bonjour, Ada !");
+
                     const configPath = join(project.root, "custom.config.ts");
+
                     project.write(
                         "custom.config.ts",
                         readFileSync(configPath, "utf8").replace("org.gtkx.example", "org.gtkx.reloaded"),
                     );
+
                     await expect
                         .poll(() => readFileSync(readyPath, "utf8"))
                         .toBe("updated:org.gtkx.reloaded:Bonjour, Ada !");
+
                     expect(JSON.parse(readFileSync(argumentsPath, "utf8"))).toEqual(applicationArgs);
+
                     await expect
                         .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
                         .toContain("org.gtkx.reloaded");
@@ -172,6 +189,7 @@ describe("gtkx dev sessions", () => {
                 ["--config", "custom.config.ts"],
                 applicationArgs,
             );
+
             expect(output).toContain("custom.config.ts changed");
             expect(output).not.toContain("regenerating bindings");
         } finally {
@@ -188,6 +206,7 @@ describe("gtkx dev sessions", () => {
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
+
         project.write(
             "src/index.ts",
             `import { Application } from "@gtkx/gi/gio";
@@ -201,8 +220,10 @@ describe("gtkx dev sessions", () => {
             application.hold();
             writeFileSync(${JSON.stringify(readyPath)}, [applicationId, getPrgname(), t("Hello, {{name}}!", { name: "Ada" })].join(":"));`,
         );
+
         await withSession("dev", project.root, readyPath, () => Promise.resolve());
         expect(readFileSync(readyPath, "utf8")).toBe("org.gtkx.example.Devel:example:Bonjour, Ada !");
+
         expect(readdirSync(join(project.root, "po")).toSorted()).toEqual([
             "LINGUAS",
             "POTFILES.in",
@@ -225,21 +246,27 @@ describe("gtkx dev sessions", () => {
         const app = join(project.root, "workspace/apps/recipes");
         const readyPath = join(project.root, "ready.txt");
         const greeting = "workspace/packages/ui/src/index.ts";
+
         const greet = (message: string) =>
             `import { t } from "@gtkx/i18n";\nexport const greet = (name: string): string => t(${JSON.stringify(message)}, { name });`;
+
         project.write(
             "workspace/apps/recipes/package.json",
             JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
         );
+
         project.write(
             "workspace/apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
         );
+
         project.write("workspace/apps/recipes/po/LINGUAS", "fr\n");
+
         project.write(
             "workspace/apps/recipes/po/fr.po",
             readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"),
         );
+
         project.write(
             "workspace/packages/ui/package.json",
             JSON.stringify({
@@ -249,9 +276,11 @@ describe("gtkx dev sessions", () => {
                 peerDependencies: { "@gtkx/i18n": "*", "@gtkx/react": "*" },
             }),
         );
+
         project.write(greeting, greet("Hello, {{name}}!"));
         mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "workspace/node_modules/@studio/ui"), "dir");
+
         project.write(
             "workspace/apps/recipes/src/index.ts",
             `import { Application } from "@gtkx/gi/gio";
@@ -264,6 +293,7 @@ describe("gtkx dev sessions", () => {
             application.hold();
             writeFileSync(${JSON.stringify(readyPath)}, greet("Ada"));`,
         );
+
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
@@ -271,6 +301,7 @@ describe("gtkx dev sessions", () => {
         await withSession("dev", app, readyPath, async () => {
             expect(readFileSync(readyPath, "utf8")).toBe("Bonjour, Ada !");
             project.write(greeting, greet("Goodbye, {{name}}!"));
+
             await expect
                 .poll(() => readFileSync(join(app, "po/org.gtkx.example.pot"), "utf8"))
                 .toContain('#: ../../packages/ui/src/index.ts:2\nmsgid "Goodbye, {{name}}!"');
@@ -280,11 +311,14 @@ describe("gtkx dev sessions", () => {
     it("shows a library's translations only in the languages that the application lists, as the built app does", async () => {
         using project = createProject();
         const textPath = join(project.root, "text.txt");
+
         const catalog = (translation: string) =>
             `msgid ""\nmsgstr "Content-Type: text/plain; charset=UTF-8\\n"\n\nmsgid "No data"\nmsgstr "${translation}"\n`;
+
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
+
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -301,12 +335,15 @@ describe("gtkx dev sessions", () => {
                 />
             );`,
         );
+
         project.write(
             "package.json",
             JSON.stringify({ name: "cli-example", type: "module", dependencies: { "example-charts": "1.0.0" } }),
         );
+
         project.write("po/LINGUAS", "de\n");
         project.write("po/de.po", catalog("Keine Daten"));
+
         project.write(
             "node_modules/example-charts/package.json",
             JSON.stringify({
@@ -318,8 +355,10 @@ describe("gtkx dev sessions", () => {
                 peerDependencies: { "@gtkx/i18n": "*" },
             }),
         );
+
         project.write("node_modules/example-charts/po/LINGUAS", "fr\n");
         project.write("node_modules/example-charts/po/fr.po", catalog("Aucune donnée"));
+
         project.write(
             "node_modules/example-charts/index.js",
             `import { useTranslation } from "@gtkx/i18n";
@@ -328,10 +367,13 @@ describe("gtkx dev sessions", () => {
                 return t("No data");
             };`,
         );
+
         const texts: string[] = [];
+
         const readText = () => {
             texts.push(readFileSync(textPath, "utf8"));
             rmSync(textPath);
+
             return Promise.resolve();
         };
 
@@ -339,6 +381,7 @@ describe("gtkx dev sessions", () => {
         await withSession("dev", project.root, textPath, readText, ["--devtools"]);
         await invoke(["build", "--cwd", project.root]);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
         try {
             await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
             await readText();
@@ -355,20 +398,24 @@ describe("gtkx dev sessions", () => {
         const schemaPath = "data/org.gtkx.example.gschema.xml";
         const launchesPath = join(project.root, "launches.txt");
         const readyPath = join(project.root, "ready.txt");
+
         const schema = (value: string) =>
             `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
                 <key name="value" type="s"><default>'${value}'</default></key>
             </schema></schemalist>`;
+
         const launches = () => readFileSync(launchesPath, "utf8").length;
         vi.stubEnv("GSETTINGS_BACKEND", "memory");
         project.write(schemaPath, schema("first"));
         project.write("src/broken.ts", "function broken( {");
         project.write("data/malformed.gschema.xml", "<schemalist><schema");
         project.write("data/org.gtkx.backup.gschema.xml", schema("backup"));
+
         project.write(
             "src/unused.ts",
             'import "../data/malformed.gschema.xml";\nimport "../data/org.gtkx.backup.gschema.xml";',
         );
+
         project.write(
             "src/launch.ts",
             `import { SettingsSchemaSource } from "@gtkx/gi/gio";
@@ -376,6 +423,7 @@ describe("gtkx dev sessions", () => {
             SettingsSchemaSource.getDefault();
             appendFileSync(${JSON.stringify(launchesPath)}, ".");`,
         );
+
         project.write(
             "src/index.ts",
             `import "./launch.ts";
@@ -389,6 +437,7 @@ describe("gtkx dev sessions", () => {
             application.hold();
             writeFileSync(${JSON.stringify(readyPath)}, new Settings({ schemaId: schema.id }).getString("value"));`,
         );
+
         await withSession("dev", project.root, readyPath, async () => {
             expect(readFileSync(readyPath, "utf8")).toBe("first");
             project.write(schemaPath, schema("second"));
@@ -411,6 +460,7 @@ describe("gtkx dev sessions", () => {
         project.write(SCHEMA_PATH, schemaWithDefault("first"));
         project.write(addedPath, '<schemalist><schema id="org.gtkx.added" path="/org/gtkx/added/"/></schemalist>');
         project.write("src/schemas.ts", `import "../${SCHEMA_PATH}";`);
+
         project.write(
             "src/index.ts",
             `import "./schemas.ts";
@@ -423,6 +473,7 @@ describe("gtkx dev sessions", () => {
             application.hold();
             appendFileSync(${JSON.stringify(launchesPath)}, ".");`,
         );
+
         const session = startDevSession(project.root);
         await expect.poll(launches).toBe(1);
         project.write(SCHEMA_PATH, schemaWithDefault("second"));
@@ -443,11 +494,14 @@ describe("gtkx dev sessions", () => {
         linkWorkspaceBindings(project.root);
         const app = join(project.root, "workspace/apps/recipes");
         const readyPath = join(project.root, "ready.txt");
+
         const schema = (value: string) =>
             `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
                 <key name="value" type="s"><default>'${value}'</default></key>
             </schema></schemalist>`;
+
         vi.stubEnv("GSETTINGS_BACKEND", "memory");
+
         project.write(
             "workspace/apps/recipes/package.json",
             JSON.stringify({
@@ -457,10 +511,12 @@ describe("gtkx dev sessions", () => {
                 dependencies: { "@studio/ui": "*" },
             }),
         );
+
         project.write(
             "workspace/apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
         );
+
         project.write(
             "workspace/packages/ui/package.json",
             JSON.stringify({
@@ -470,17 +526,21 @@ describe("gtkx dev sessions", () => {
                 peerDependencies: { "@gtkx/react": "*" },
             }),
         );
+
         project.write("workspace/packages/ui/src/app.gschema.xml", schema("app"));
         project.write("workspace/packages/ui/src/index.ts", 'export { default } from "./app.gschema.xml";');
         mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "workspace/node_modules/@studio/ui"), "dir");
         project.write("workspace/apps/recipes/src/a.gschema.xml", schema("unused"));
         project.write("workspace/apps/recipes/src/unused.ts", 'import "./a.gschema.xml";');
+
         project.write(
             "workspace/apps/recipes/src/early.ts",
             'import { SettingsSchemaSource } from "@gtkx/gi/gio";\nSettingsSchemaSource.getDefault();',
         );
+
         project.write("workspace/apps/recipes/src/settings.ts", 'export { default } from "@studio/ui";');
+
         project.write(
             "workspace/apps/recipes/src/index.ts",
             `import "./early.ts";
@@ -494,6 +554,7 @@ describe("gtkx dev sessions", () => {
             application.hold();
             writeFileSync(${JSON.stringify(readyPath)}, new Settings({ schemaId: schema.id }).getString("value"));`,
         );
+
         await withSession("dev", app, readyPath, () => Promise.resolve());
         expect(readFileSync(readyPath, "utf8")).toBe("app");
     });
@@ -505,6 +566,7 @@ describe("gtkx dev sessions", () => {
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
+
         project.write(
             "src/index.ts",
             `import { Application } from "@gtkx/gi/gio";
@@ -517,6 +579,7 @@ describe("gtkx dev sessions", () => {
             application.hold();
             writeFileSync(${JSON.stringify(readyPath)}, t("Hello, {{name}}!", { name: "Ada" }));`,
         );
+
         await withSession("dev", project.root, readyPath, async () => {
             expect(readFileSync(readyPath, "utf8")).toBe("Hello, Ada!");
             project.write("po/fr.po", `${catalog}\nmsgid "Unterminated\n`);
@@ -540,6 +603,7 @@ describe("gtkx dev sessions", () => {
             project.write("po/LINGUAS", "fr\n");
             project.write("po/fr.po", frenchCatalog("Bonjour"));
             project.write(SCHEMA_PATH, schemaWithDefault("first"));
+
             project.write(
                 "src/index.ts",
                 `import "../${SCHEMA_PATH}";
@@ -552,14 +616,17 @@ describe("gtkx dev sessions", () => {
                 application.hold();
                 appendFileSync(${JSON.stringify(launchesPath)}, process.pid + "\\n");`,
             );
+
             const session = startDevSession(project.root);
             await expect.poll(launches).toHaveLength(1);
             project.write(path, broken);
             await expect.poll(session.output).toContain("keeping the current application");
             project.write(".env", "EXAMPLE=1");
+
             await expect
                 .poll(() => session.output().split("Server config changed")[1])
                 .toContain(join(project.root, path));
+
             expect(existsSync(`/proc/${launches().join()}`)).toBe(true);
             project.write(path, repaired);
             await expect.poll(launches).toHaveLength(2);
@@ -626,6 +693,7 @@ describe("gtkx dev sessions", () => {
         project.write("src/value.ts", "export default undefined;");
         project.write(SCHEMA_PATH, schemaWithDefault("first"));
         project.write(path, content("first"));
+
         project.write(
             "gtkx.config.ts",
             `import { existsSync, writeFileSync } from "node:fs";
@@ -644,10 +712,12 @@ describe("gtkx dev sessions", () => {
                 vite: { plugins: [saveOnce] },
             };`,
         );
+
         project.write(
             "src/launch.ts",
             'import { SettingsSchemaSource } from "@gtkx/gi/gio";\nSettingsSchemaSource.getDefault();',
         );
+
         project.write(
             "src/index.ts",
             `import "./launch.ts";
@@ -662,6 +732,7 @@ describe("gtkx dev sessions", () => {
             application.hold();
             appendFileSync(${JSON.stringify(launchesPath)}, ${read} + "\\n");`,
         );
+
         const session = startDevSession(project.root);
         await expect.poll(() => readIfWritten(launchesPath)).toMatch(/second\n$/);
         await session.stop();
@@ -670,6 +741,7 @@ describe("gtkx dev sessions", () => {
     it("reconnects without an error when the MCP server closes during registration", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
+
         project.write(
             "src/index.ts",
             `import { Application } from "@gtkx/gi/gio";
@@ -681,17 +753,24 @@ describe("gtkx dev sessions", () => {
             application.hold();
             writeFileSync(${JSON.stringify(readyPath)}, applicationId);`,
         );
+
         const socketPath = join(project.root, "mcp.sock");
         const connections: Socket[] = [];
+
         const server = createServer((socket) => {
             connections.push(socket);
             const isFirst = connections.length === 1;
+
             socket.on("data", (data) => {
-                if (isFirst && data.toString().includes("app.register")) socket.destroy();
+                if (isFirst && data.toString().includes("app.register")) {
+                    socket.destroy();
+                }
             });
         });
+
         server.listen(socketPath);
         await once(server, "listening");
+
         const session = spawn(
             process.execPath,
             [join(project.root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"],
@@ -707,17 +786,24 @@ describe("gtkx dev sessions", () => {
                 },
             },
         );
+
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
         const stop = stopWhenTestEnds(session);
+
         try {
             await expect.poll(() => connections.length).toBeGreaterThan(1);
         } finally {
             await stop();
-            for (const socket of connections) socket.destroy();
+
+            for (const socket of connections) {
+                socket.destroy();
+            }
+
             server.close();
         }
+
         expect(output).toContain("Disconnected from MCP server");
         expect(output).not.toContain("Failed to register");
     });
@@ -729,6 +815,7 @@ describe("gtkx dev sessions", () => {
         const configPath = join(project.root, "custom.config.ts");
         const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
         project.write("custom.config.ts", config);
+
         project.write(
             "src/index.ts",
             `import { Application } from "@gtkx/gi/gio";
@@ -744,27 +831,33 @@ describe("gtkx dev sessions", () => {
             }
             writeFileSync(${JSON.stringify(readyPath)}, application.applicationId);`,
         );
+
         const socketPath = join(project.root, "mcp.sock");
         vi.stubEnv("GTKX_MCP_SOCKET_PATH", socketPath);
         const [clientTransport, transport] = InMemoryTransport.createLinkedPair();
         const server = createMcpServer({ transport, socketPath, version: "1.0.0" });
         const client = new Client({ name: "config-edit-test", version: "1.0.0" });
+
         try {
             await server.start();
             await client.connect(clientTransport);
+
             await withSession(
                 "dev",
                 project.root,
                 readyPath,
                 async () => {
                     expect(readFileSync(readyPath, "utf8")).toBe("org.gtkx.example.Runtime");
+
                     const apps = await client.callTool({
                         name: "gtkx_list_apps",
                         arguments: { waitForApps: true, timeout: 10_000 },
                     });
+
                     expect(JSON.stringify(apps)).toContain("org.gtkx.example.Runtime");
                     project.write("custom.config.ts", config.replace("org.gtkx.example", "org.gtkx.repaired"));
                     await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("org.gtkx.repaired.Runtime");
+
                     await expect
                         .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_list_apps" })))
                         .toContain("org.gtkx.repaired.Runtime");
@@ -781,6 +874,7 @@ describe("gtkx dev sessions", () => {
         using project = createProject({ codegen: true });
         const failedPath = join(project.root, "failed.txt");
         const readyPath = join(project.root, "ready.txt");
+
         const entry = (activate: string) => `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
             import { createRoot } from "@gtkx/react";
             import { writeFileSync } from "node:fs";
@@ -789,15 +883,18 @@ describe("gtkx dev sessions", () => {
                     <AdwApplicationWindow />
                 </AdwApplication>
             );`;
+
         project.write(
             "src/index.tsx",
             entry(`writeFileSync(${JSON.stringify(failedPath)}, "failed"); throw new Error("Activation failed");`),
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, failedPath, async () => {
                 await expect
                     .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text)
                     .toContain("Activation failed");
+
                 project.write("src/index.tsx", entry(`writeFileSync(${JSON.stringify(readyPath)}, "ready");`));
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
             });
@@ -807,6 +904,7 @@ describe("gtkx dev sessions", () => {
     it("waits once for a change after the application fails while starting", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -814,6 +912,7 @@ describe("gtkx dev sessions", () => {
                 throw new Error("Rendering the card failed");
             };`,
         );
+
         await withMcpClient(project.root, async (client) => {
             const session = spawn(
                 process.execPath,
@@ -827,25 +926,30 @@ describe("gtkx dev sessions", () => {
                     ),
                 },
             );
+
             let output = "";
             session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
             const stop = stopWhenTestEnds(session);
+
             try {
                 await expect
                     .poll(async () => (await callTool(client, "gtkx_get_widget_tree", { appTimeout: 1000 })).text)
                     .toContain("Rendering the card failed");
+
                 project.write("src/content.tsx", "export const Content = () => null;");
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
             } finally {
                 await stop();
             }
+
             expect(output.match(/Waiting for a change/g)).toHaveLength(1);
         });
     });
 
     it("points application errors in development at the source line that threw", async () => {
         using project = createProject();
+
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -859,6 +963,7 @@ describe("gtkx dev sessions", () => {
                 `};`,
             ].join("\n"),
         );
+
         const session = spawn(
             process.execPath,
             [join(project.root, "node_modules/@gtkx/cli/bin/gtkx.js"), "dev", "--headless", "--size", "640x480"],
@@ -869,10 +974,12 @@ describe("gtkx dev sessions", () => {
                 ),
             },
         );
+
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
         const stop = stopWhenTestEnds(session);
+
         try {
             await expect.poll(() => output).toContain("Waiting for a change");
             expect(output).toMatch(/at Content \(.*\/src\/content\.tsx:5:\d+\)/);
@@ -886,6 +993,7 @@ describe("gtkx dev sessions", () => {
         ["a module", "load(); export const Content = () => null;"],
     ])("prints the cause of an error that %s throws, at the source line that threw it", async (_thrower, content) => {
         using project = createProject();
+
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -903,6 +1011,7 @@ describe("gtkx dev sessions", () => {
                 content,
             ].join("\n"),
         );
+
         const session = startDevSession(project.root);
         await expect.poll(session.output).toContain("Waiting for a change");
         await session.stop();
@@ -914,6 +1023,7 @@ describe("gtkx dev sessions", () => {
 
     it("names source lines in the stacks an application reads, traces and handles in development", async () => {
         using project = createProject();
+
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -946,9 +1056,12 @@ describe("gtkx dev sessions", () => {
                 `};`,
             ].join("\n"),
         );
+
         const session = startDevSession(project.root);
+
         const lineBelow = (message: string) =>
             new RegExp(String.raw`${message}\n.*/src/content\.tsx:(\d+):\d+`).exec(session.output())?.[1];
+
         await expect.poll(() => lineBelow("Traced by a timer")).toBe("21");
         await session.stop();
         await expect.poll(() => lineBelow("Read at exit")).toBe("15");
@@ -961,6 +1074,7 @@ describe("gtkx dev sessions", () => {
     it("keeps the stack trace limit of an application whose messages and components it compiles", async () => {
         using project = createProject();
         const limitPath = join(project.root, "limit.txt");
+
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -974,6 +1088,7 @@ describe("gtkx dev sessions", () => {
                 return <GtkLabel label={t("Hello, {{name}}!", { name })} />;
             };`,
         );
+
         project.write("po/LINGUAS", "fr\n");
         project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
         await withSession("dev", project.root, limitPath, async () => {});
@@ -983,6 +1098,7 @@ describe("gtkx dev sessions", () => {
     it("reports each function the React Compiler skips by name, where it stopped, after each save and in a build", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         const content = (label: string) =>
             [
                 `import { GtkLabel } from "@gtkx/jsx/gtk";`,
@@ -992,7 +1108,9 @@ describe("gtkx dev sessions", () => {
                 `};`,
                 `export const Caption = ({ text }: { text: string }) => <GtkLabel label={text} />;`,
             ].join("\n");
+
         writeWidgetApp(project, readyPath, content("rendered"));
+
         project.write(
             "src/index.tsx",
             [
@@ -1013,21 +1131,27 @@ describe("gtkx dev sessions", () => {
                 `);`,
             ].join("\n"),
         );
+
         project.write("po/LINGUAS", "fr\n");
         project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+
         const reports = (output: string, location: string) =>
             output.split("\n").filter((line) => line.includes(location));
+
         const contentReport: unknown = expect.stringMatching(/\bContent\b.*:4:44\b/);
         const readyReport: unknown = expect.stringMatching(/\bReady\b.*:9:36\b/);
         const session = startDevSession(project.root);
+
         try {
             await expect.poll(() => existsSync(readyPath)).toBe(true);
             await expect.poll(() => reports(session.output(), "src/content.tsx:")).toEqual([contentReport]);
             await expect.poll(() => reports(session.output(), "src/index.tsx:")).toEqual([readyReport]);
             project.write("src/content.tsx", content("drawn"));
+
             await expect
                 .poll(() => reports(session.output(), "src/content.tsx:"))
                 .toEqual([contentReport, contentReport]);
+
             expect(reports(session.output(), "src/index.tsx:")).toEqual([readyReport]);
         } finally {
             await session.stop();
@@ -1042,6 +1166,7 @@ describe("gtkx dev sessions", () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
         const failPath = join(project.root, ".gtkx", "fail");
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -1064,17 +1189,21 @@ describe("gtkx dev sessions", () => {
                 </AdwApplication>
             );`,
         );
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const apps = await client.callTool({
                     name: "gtkx_list_apps",
                     arguments: { waitForApps: true, timeout: 30_000 },
                 });
+
                 expect(JSON.stringify(apps)).toContain("org.gtkx.example");
                 project.write(".gtkx/fail", "fail");
+
                 await expect
                     .poll(async () => JSON.stringify(await client.callTool({ name: "gtkx_get_widget_tree" })))
                     .toContain("Rendering the preview failed");
+
                 const listed = await callTool(client, "gtkx_list_apps");
                 const [app] = JSON.parse(listed.text) as { applicationId: string; windows?: unknown; error?: string }[];
                 expect(app).toMatchObject({ applicationId: "org.gtkx.example" });
@@ -1089,6 +1218,7 @@ describe("gtkx dev sessions", () => {
         const readyPath = join(project.root, "ready.txt");
         const failPath = join(project.root, ".gtkx", "fail");
         const handledPath = join(project.root, "handled.txt");
+
         const content = (setup: string) =>
             `import * as GLib from "@gtkx/gi/glib";
             import { existsSync, rmSync, writeFileSync } from "node:fs";
@@ -1112,6 +1242,7 @@ describe("gtkx dev sessions", () => {
                 }, []);
                 return null;
             };`;
+
         const listedApp = async (client: Client) =>
             (
                 JSON.parse((await callTool(client, "gtkx_list_apps")).text) as {
@@ -1119,18 +1250,22 @@ describe("gtkx dev sessions", () => {
                     error?: string;
                 }[]
             )[0];
+
         writeWidgetApp(project, readyPath, content(""));
+
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 project.write(".gtkx/fail", "fail");
                 await expect.poll(async () => (await listedApp(client))?.error).toContain("Saving the draft failed");
                 rmSync(readyPath);
+
                 project.write(
                     "src/content.tsx",
                     content(
                         `process.on("uncaughtException", (error) => writeFileSync(${JSON.stringify(handledPath)}, String(error)));`,
                     ),
                 );
+
                 await expect.poll(() => existsSync(readyPath)).toBe(true);
                 project.write(".gtkx/fail", "fail");
                 await expect.poll(() => existsSync(handledPath)).toBe(true);
@@ -1142,11 +1277,13 @@ describe("gtkx dev sessions", () => {
     it("prints each file watch error once", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(readyPath)}, "ready");`,
         );
+
         symlinkSync("loop", join(project.root, "src/loop"));
         const session = startDevSession(project.root);
         await expect.poll(() => existsSync(readyPath)).toBe(true);
@@ -1160,14 +1297,17 @@ describe("gtkx dev sessions", () => {
         linkWorkspaceBindings(project.root);
         using outside = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-outside-"));
         const readyPath = join(project.root, "ready.json");
+
         const write = (path: string, content: string) => {
             mkdirSync(join(outside.path, path, ".."), { recursive: true });
             writeFileSync(join(outside.path, path), content);
         };
+
         const link = (target: string, path: string) => {
             mkdirSync(join(project.root, path, ".."), { recursive: true });
             symlinkSync(join(outside.path, target), join(project.root, path));
         };
+
         const ready = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: string; names: string[] };
         write("run/mounted.txt", "mounted");
         write("shared/package.json", JSON.stringify({ name: "shared", type: "module", exports: "./index.ts" }));
@@ -1181,6 +1321,7 @@ describe("gtkx dev sessions", () => {
         link("brand", "src/brand");
         link("notes.txt", "build-dir/var/notes.txt");
         link("po", "po");
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
@@ -1191,13 +1332,17 @@ describe("gtkx dev sessions", () => {
                 JSON.stringify({ pid: String(process.pid), names: [shared, brand] }),
             );`,
         );
+
         await withSession("dev", project.root, readyPath, async () => {
             const followed = ["notes.txt", "po/LINGUAS", "shared/index.ts", "brand/index.ts", "brand/unused.ts"];
             const linked = [...followed, "run", "run/mounted.txt"];
+
             const watched = () => {
                 const inodes = watchedInodes(ready().pid);
+
                 return linked.filter((path) => inodes.has(statSync(join(outside.path, path)).ino.toString(16)));
             };
+
             await expect.poll(watched).toEqual(followed);
             write("shared/index.ts", 'export const shared = "edited package";');
             await expect.poll(() => ready().names).toEqual(["edited package", "brand"]);
@@ -1210,12 +1355,14 @@ describe("gtkx dev sessions", () => {
         using project = createProject();
         using outside = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-outside-"));
         const readyPath = join(project.root, "ready.txt");
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
             import { color } from "./brand/color.ts";
             writeFileSync(${JSON.stringify(readyPath)}, color);`,
         );
+
         symlinkSync(outside.path, join(project.root, "src/brand"));
         const session = startDevSession(project.root);
         await expect.poll(session.output).toContain("Waiting for a change");
@@ -1227,13 +1374,16 @@ describe("gtkx dev sessions", () => {
     it("restarts without an evaluation error when a module that registers a GObject type changes", async () => {
         using project = createProject();
         const pidPath = join(project.root, "pid.txt");
+
         const plot = (bound: number) => `import * as Gtk from "@gtkx/gi/gtk";
             import { registerClass } from "@gtkx/runtime";
             class PlotBase extends Gtk.DrawingArea {
                 bound = ${String(bound)};
             }
             export const Plot = registerClass(PlotBase, { typeName: "ExamplePlot" });`;
+
         project.write("src/plot.ts", plot(1));
+
         writeWidgetApp(
             project,
             join(project.root, "ready.txt"),
@@ -1245,6 +1395,7 @@ describe("gtkx dev sessions", () => {
                 return null;
             };`,
         );
+
         const session = startDevSession(project.root);
         await expect.poll(() => readFileSync(pidPath, "utf8")).not.toBe("");
         const initial = readFileSync(pidPath, "utf8");

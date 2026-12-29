@@ -159,9 +159,11 @@ const downloadFile = async (request: DownloadRequest): Promise<string> => {
 
     info(`Downloading ${label}`);
     const expected = request.freshDigest === undefined ? digest : await request.freshDigest();
+
     const contents = await fetchBytes(url).catch((error: unknown) => {
         throw new Error(`${errorMessage(error)}\n  To work offline, place the file at ${dest}`, { cause: error });
     });
+
     assertDigest(url, contents, expected, algorithm);
     writeAtomically(dest, contents, mode);
 

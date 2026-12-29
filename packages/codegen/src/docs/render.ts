@@ -1,7 +1,6 @@
 import { sanitizeTypeIdentifier, sortStringsBy } from "@gtkx/utils";
 import type { GirAnnotations } from "../gir/annotations.js";
 import type { GirClass } from "../gir/class.js";
-import { enumMemberKey } from "../gir/enum.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirNamespace } from "../gir/namespace.js";
@@ -15,6 +14,7 @@ import {
     signalHandlerCallable,
 } from "../analysis/param-structure.js";
 import { recordTypeTarget, renderBaseType, renderReadonlyView, type TsTypeTarget } from "../analysis/ts-type.js";
+import { enumMemberKey } from "../gir/enum.js";
 import { callableDescription, callableNote, callableSpec } from "../store/gi/callable-doc.js";
 import {
     dedupeCallables,
@@ -100,22 +100,6 @@ const HEADING_LINE = /^#{1,5}\s/;
 const LEADING_NAMESPACES = ["Adw", "Gtk"];
 const WHITESPACE_RUN = /\s+/g;
 
-class DocsSignatureContext extends ModuleContext {
-    override qualify(namespaceName: string, name: string): string {
-        return `${namespaceName}.${name}`;
-    }
-
-    override qualifyType(namespaceName: string, name: string): string {
-        return this.qualify(namespaceName, name);
-    }
-}
-
-class ElementSignatureContext extends DocsSignatureContext {
-    override get docLinks(): DocLinks {
-        return elementDocLinksFor(this.library, this.namespace);
-    }
-}
-
 const docsTarget = (library: Library): TsTypeTarget =>
     recordTypeTarget(
         library,
@@ -150,6 +134,7 @@ const renderDocsHandlerParameters = (library: Library, signal: GirCallable, hasR
 
 const renderDocsSignalSignature = (library: Library, signal: GirCallable, selfType: string): string => {
     const handler = signalHandlerCallable(library, signal);
+
     const params = [
         ...renderDocsHandlerParameters(library, handler, library.future.v3ExactPropTypes),
         `self: ${selfType}`,
@@ -172,6 +157,7 @@ const enumDefaultValue = (library: Library, property: GirProperty, value: string
     }
 
     const typeName = renderDocsType(library, property.type, false);
+
     const members = value
         .split("|")
         .map((identifier) => resolved.value.members.find((member) => member.cIdentifier === identifier.trim()));
@@ -239,8 +225,10 @@ const stripMarkdown = (markdown: string): string =>
 
 const inlineMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
     docMarkdown(links, doc, identifiers).replaceAll(WHITESPACE_RUN, " ").trim();
+
 const inlineValueMarkdown = (links: DocLinks, doc: string | undefined, identifiers?: Map<string, string>): string =>
     valueDocMarkdown(links, doc, identifiers).replaceAll(WHITESPACE_RUN, " ").trim();
+
 const plainText = (links: DocLinks, doc: string | undefined): string => stripMarkdown(docMarkdown(links, doc));
 
 const docWithNote = (tags: JsDocSpec, doc: string | undefined, note: string | undefined): string =>
@@ -524,6 +512,22 @@ const signatureText = (rendered: string): string => {
 
     return rendered.slice(start).trim().replace(/;$/, "");
 };
+
+class DocsSignatureContext extends ModuleContext {
+    override qualify(namespaceName: string, name: string): string {
+        return `${namespaceName}.${name}`;
+    }
+
+    override qualifyType(namespaceName: string, name: string): string {
+        return this.qualify(namespaceName, name);
+    }
+}
+
+class ElementSignatureContext extends DocsSignatureContext {
+    override get docLinks(): DocLinks {
+        return elementDocLinksFor(this.library, this.namespace);
+    }
+}
 
 export {
     renderDocsType,

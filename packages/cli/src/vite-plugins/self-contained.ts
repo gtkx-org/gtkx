@@ -17,9 +17,7 @@ import { isAddon } from "./is-addon.js";
 import { addonAdvice, bundledAddonMessage } from "./native.js";
 
 type BindingKind = "factory" | "require";
-
 type Scope = NodePath["scope"];
-
 type ResolvedBinding = NonNullable<ReturnType<Scope["getBinding"]>>;
 
 type Load = {
@@ -238,9 +236,11 @@ const scanLoads = (chunk: Rollup.OutputChunk, text: ChunkText): LoadScan => {
 const runtimeLoads = (chunk: Rollup.OutputChunk, requireNames: string[] = []): LoadScan => {
     const mentions = requireNames.map((name) => String.raw`(?<![\w$])${RegExp.escape(name)}(?![\w$])`);
     const canLoad = new RegExp([RUNTIME_LOAD, ...mentions].join("|"));
+
     const modules = Object.entries(chunk.modules).filter(
         ([id, { code }]) => URL_QUERY_RE.test(id) || canLoad.test(code ?? ""),
     );
+
     const scan = scanLoads(chunk, joinModules(modules));
 
     return scan.requireNames.length > requireNames.length ? runtimeLoads(chunk, scan.requireNames) : scan;
@@ -385,6 +385,7 @@ const templatePath = (path: NodePath<types.TemplateLiteral>, file: string): Loca
 
 const scanLocations = (id: string, code: string): LocationScan => {
     const scan: LocationScan = { files: [], computed: [] };
+
     const collect = (path: NodePath, located: LocatedPath | null): void => {
         if (located === null) {
             return;
@@ -557,6 +558,7 @@ const checkChunk = async (check: Check): Promise<void> => {
     const { chunk, emitted } = check;
     const directory = posix.dirname(chunk.fileName);
     const { loads, computed } = runtimeLoads(chunk);
+
     const outside = [...loads, ...unbundledImports(check, loads), ...(await addonLoads(check))].filter(
         ({ specifier }) => !isReachable(specifier, directory, emitted),
     );

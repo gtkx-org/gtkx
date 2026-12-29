@@ -7,15 +7,6 @@ import { applyMutation, disconnectAllHandlers } from "./signals.js";
 /** What a tree is rendered into: any GObject, or the {@link RootElement} marker to render at the top level. */
 type Container = RootElement | GObject.Object;
 
-class RenderRoot {
-    readonly container: Container;
-    readonly uncommittedWindows: Map<ElementNode, Gtk.Window> = new Map();
-
-    constructor(container: Container) {
-        this.container = container;
-    }
-}
-
 const rendering: { root: RenderRoot | null } = { root: null };
 
 const destroyWindow = (window: Gtk.Window, target: SignalTarget): void => {
@@ -23,6 +14,7 @@ const destroyWindow = (window: Gtk.Window, target: SignalTarget): void => {
         applyMutation(() => {
             window.destroy();
         });
+
         disconnectAllHandlers(target);
     });
 };
@@ -45,5 +37,14 @@ const startRender = (root: RenderRoot): void => {
 const trackWindow = (node: ElementNode, window: Gtk.Window): void => {
     rendering.root?.uncommittedWindows.set(node, window);
 };
+
+class RenderRoot {
+    readonly container: Container;
+    readonly uncommittedWindows: Map<ElementNode, Gtk.Window> = new Map();
+
+    constructor(container: Container) {
+        this.container = container;
+    }
+}
 
 export { type Container, destroyDiscardedWindows, destroyWindow, RenderRoot, startRender, trackWindow };

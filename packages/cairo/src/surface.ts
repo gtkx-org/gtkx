@@ -130,7 +130,6 @@ const cairoSurfaceSetMimeData = bindCairo(
 
 const memdup = t.bind(GLIB_LIBRARY, "g_memdup2", [t.buffer, t.uint64], t.buffer);
 const free = resolveFunction(GLIB_LIBRARY, "g_free");
-
 const cairoImageSurfaceCreate = bindCairo("cairo_image_surface_create", [t.int32, t.int32, t.int32], SURFACE_FULL_T);
 
 const cairoImageSurfaceCreateFromPng = bindCairo(
@@ -164,9 +163,7 @@ const ENUM_ARGS = [SURFACE_T, t.int32];
 const TEXT_ARGS = [SURFACE_T, t.string("borrowed")];
 const ENUM_LIST_OUT_ARGS = [t.ref(t.sizedArray(t.int32, 1, "borrowed")), t.ref(t.int32)];
 const cairoPdfSurfaceCreate = bindCairo("cairo_pdf_surface_create", FILE_ARGS, SURFACE_FULL_T);
-
 const cairoPdfSurfaceCreateForStream = bindCairo("cairo_pdf_surface_create_for_stream", STREAM_ARGS, SURFACE_FULL_T);
-
 const cairoPdfGetVersions = bindCairo("cairo_pdf_get_versions", ENUM_LIST_OUT_ARGS, t.void);
 const cairoPdfVersionToString = bindCairo("cairo_pdf_version_to_string", [t.int32], t.string("borrowed"));
 const cairoPdfSurfaceRestrictToVersion = bindCairo("cairo_pdf_surface_restrict_to_version", ENUM_ARGS, t.void);
@@ -198,9 +195,7 @@ const cairoPdfSurfaceSetCustomMetadata = bindCairo(
 );
 
 const cairoPsSurfaceCreate = bindCairo("cairo_ps_surface_create", FILE_ARGS, SURFACE_FULL_T);
-
 const cairoPsSurfaceCreateForStream = bindCairo("cairo_ps_surface_create_for_stream", STREAM_ARGS, SURFACE_FULL_T);
-
 const cairoPsGetLevels = bindCairo("cairo_ps_get_levels", ENUM_LIST_OUT_ARGS, t.void);
 const cairoPsLevelToString = bindCairo("cairo_ps_level_to_string", [t.int32], t.string("borrowed"));
 const cairoPsSurfaceRestrictToLevel = bindCairo("cairo_ps_surface_restrict_to_level", ENUM_ARGS, t.void);
@@ -211,14 +206,14 @@ const cairoPsSurfaceDscComment = bindCairo("cairo_ps_surface_dsc_comment", TEXT_
 const cairoPsSurfaceDscBeginSetup = bindCairo("cairo_ps_surface_dsc_begin_setup", [SURFACE_T], t.void);
 const cairoPsSurfaceDscBeginPageSetup = bindCairo("cairo_ps_surface_dsc_begin_page_setup", [SURFACE_T], t.void);
 const cairoSvgSurfaceCreate = bindCairo("cairo_svg_surface_create", FILE_ARGS, SURFACE_FULL_T);
-
 const cairoSvgSurfaceCreateForStream = bindCairo("cairo_svg_surface_create_for_stream", STREAM_ARGS, SURFACE_FULL_T);
-
 const cairoSvgGetVersions = bindCairo("cairo_svg_get_versions", ENUM_LIST_OUT_ARGS, t.void);
 const cairoSvgVersionToString = bindCairo("cairo_svg_version_to_string", [t.int32], t.string("borrowed"));
 const cairoSvgSurfaceRestrictToVersion = bindCairo("cairo_svg_surface_restrict_to_version", ENUM_ARGS, t.void);
 const cairoSvgSurfaceSetDocumentUnit = bindCairo("cairo_svg_surface_set_document_unit", ENUM_ARGS, t.void);
 const cairoSvgSurfaceGetDocumentUnit = bindCairo("cairo_svg_surface_get_document_unit", [SURFACE_T], t.int32);
+/** The `parentId` that makes an entry passed to `PdfSurface.addOutline` a top-level entry. */
+const PDF_OUTLINE_ROOT = 0;
 
 const wrapSurface = (handle: unknown): Surface => wrapHandle(handle as ExternalObject<Handle>, Surface);
 
@@ -571,6 +566,7 @@ class ImageSurface extends Surface {
         const handle = getHandle(this);
         checkUnfinished(handle);
         cairoSurfaceFlush(handle);
+
         const totalBytes =
             (cairoImageSurfaceGetStride(handle) as number) * (cairoImageSurfaceGetHeight(handle) as number);
 
@@ -600,6 +596,7 @@ class ImageSurface extends Surface {
         const handle = getHandle(this);
         checkUnfinished(handle);
         cairoSurfaceFlush(handle);
+
         const totalBytes =
             (cairoImageSurfaceGetStride(handle) as number) * (cairoImageSurfaceGetHeight(handle) as number);
 
@@ -647,9 +644,6 @@ class RecordingSurface extends Surface {
         return isBounded ? readRectangle(buffer) : null;
     }
 }
-
-/** The `parentId` that makes an entry passed to `PdfSurface.addOutline` a top-level entry. */
-const PDF_OUTLINE_ROOT = 0;
 
 /**
  * A surface that writes the pages drawn on it to a PDF file. Draw a page through a context, call `showPage()` to

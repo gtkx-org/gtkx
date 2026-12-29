@@ -94,6 +94,16 @@ type UriRowProps = {
     onLaunchUri: () => Promise<void>;
 };
 
+type SelectedFile = { file: Gio.File; isPdf: boolean };
+
+type FileMetadataProps = {
+    file: Gio.File;
+    onSelected: (selection: SelectedFile) => void;
+    onError: (error: unknown) => void;
+};
+
+const gfileType = Gio.File.prototype.__type__;
+
 const reportPickerError = (failure: unknown, receive: (message: string) => void): void => {
     if (isCancellation(failure)) {
         return;
@@ -101,8 +111,6 @@ const reportPickerError = (failure: unknown, receive: (message: string) => void)
 
     receive(failure instanceof Error ? failure.message : String(failure));
 };
-
-const gfileType = Gio.File.prototype.__type__;
 
 const pickersDemo: Demo = {
     id: "pickers",
@@ -129,6 +137,7 @@ const launchFile = async (
     onError: (error: unknown) => void,
 ) => {
     const { cancellable } = handle;
+
     if (launcher === null || cancellable === null) {
         return;
     }
@@ -245,20 +254,14 @@ const launchUri = async (
     }
 };
 
-type SelectedFile = { file: Gio.File; isPdf: boolean };
-
-type FileMetadataProps = {
-    file: Gio.File;
-    onSelected: (selection: SelectedFile) => void;
-    onError: (error: unknown) => void;
-};
-
 function FileMetadata({ file, onSelected, onError }: FileMetadataProps) {
     const { cancellable, element } = useCancellable();
+
     const reportResult = useEffectEvent((info: Gio.FileInfo) => {
         const contentType = info.getContentType();
         onSelected({ file, isPdf: contentType !== null && Gio.contentTypeIsA(contentType, "application/pdf") });
     });
+
     const reportError = useEffectEvent(onError);
 
     useEffect(() => {
@@ -267,6 +270,7 @@ function FileMetadata({ file, onSelected, onError }: FileMetadataProps) {
         }
 
         const flags = Gio.FileQueryInfoFlags.NONE;
+
         void file
             .queryInfoAsync("standard::content-type", flags, GLib.PRIORITY_DEFAULT, cancellable)
             .then((info) => {
@@ -290,9 +294,11 @@ function useFilePickerState() {
     const [selection, setSelection] = useState<SelectedFile | null>(null);
     const [pending, setPending] = useState<{ file: Gio.File; id: string } | null>(null);
     const [error, setError] = useState<string | null>(null);
+
     const reportError = (failure: unknown) => {
         reportPickerError(failure, setError);
     };
+
     const element = (
         <>
             {pending !== null && (

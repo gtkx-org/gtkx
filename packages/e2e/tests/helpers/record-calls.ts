@@ -2,6 +2,7 @@ type RecordedCalls<Args extends unknown[] = unknown[]> = ((...args: Args) => voi
 
 const recordCalls = <Args extends unknown[] = unknown[]>(): RecordedCalls<Args> => {
     const calls: Args[] = [];
+
     const handler = (...args: Args): void => {
         calls.push(args);
     };

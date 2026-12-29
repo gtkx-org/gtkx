@@ -25,30 +25,6 @@ type ReturningCallCounter<Result> = {
     callback: () => Result;
 };
 
-const callCounter = (): CallCounter => {
-    const counter: CallCounter = {
-        count: 0,
-        callback: () => {
-            counter.count += 1;
-        },
-    };
-
-    return counter;
-};
-
-const returningCallCounter = <Result,>(result: Result): ReturningCallCounter<Result> => {
-    const counter: ReturningCallCounter<Result> = {
-        count: 0,
-        callback: () => {
-            counter.count += 1;
-
-            return result;
-        },
-    };
-
-    return counter;
-};
-
 type RenderedClickButton = {
     clicks: CallCounter;
     button: Gtk.Widget;
@@ -89,6 +65,30 @@ type RenderedShortcutHost = {
     host: Gtk.Widget;
     findByName: BoundQueries["findByName"];
     activations: ReturningCallCounter<boolean>;
+};
+
+const callCounter = (): CallCounter => {
+    const counter: CallCounter = {
+        count: 0,
+        callback: () => {
+            counter.count += 1;
+        },
+    };
+
+    return counter;
+};
+
+const returningCallCounter = <Result,>(result: Result): ReturningCallCounter<Result> => {
+    const counter: ReturningCallCounter<Result> = {
+        count: 0,
+        callback: () => {
+            counter.count += 1;
+
+            return result;
+        },
+    };
+
+    return counter;
 };
 
 async function renderClickButton(label = "Click me"): Promise<RenderedClickButton> {

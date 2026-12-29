@@ -91,6 +91,7 @@ describe("drawer - sidebar", () => {
 
     it("passes state, navigation and descriptors to a custom drawerContent", async () => {
         let contentProps: DrawerContentProps | undefined;
+
         const drawerContent = (props: DrawerContentProps): ReactNode => {
             contentProps = props;
 
@@ -104,9 +105,11 @@ describe("drawer - sidebar", () => {
         );
 
         await screen.findByText("Routes: 2");
+
         expect(Object.keys(contentProps?.descriptors ?? {})).toEqual(
             contentProps?.state.routes.map((route) => route.key),
         );
+
         expect(contentProps?.navigation.getState().routeNames).toEqual(["Inbox", "Settings"]);
         await userEvent.click(sidebarRow("Settings"));
         await screen.findByText("Settings Content");

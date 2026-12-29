@@ -86,10 +86,12 @@ describe("useListModelItems", () => {
     it("follows a model as it appears and clears", async () => {
         const model = Gtk.StringList.new(["Ada"]);
         const initialProps: ModelTargetProps = { model: null };
+
         const { result, rerender } = await renderHook(
             ({ model: target }: ModelTargetProps) => useListModelItems(target, Gtk.StringObject),
             { initialProps },
         );
+
         expect(result.current).toBeUndefined();
         await rerender({ model });
         expect(result.current?.map((item) => item.getString())).toEqual(["Ada"]);

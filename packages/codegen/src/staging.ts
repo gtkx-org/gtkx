@@ -130,7 +130,6 @@ const sweepStagingDirs = (target: string): void => {
 const createStagingDir = (target: string): string => {
     mkdirSync(dirname(target), { recursive: true });
     sweepStagingDirs(target);
-
     const identity = processIdentityToken(process.pid) ?? "unknown";
 
     return mkdtempSync(`${target}${STAGING_SUFFIX}${String(process.pid)}-${identity}-`);
@@ -163,6 +162,7 @@ const waitForLockHolder = (child: ChildProcess, root: string, timeout: number): 
         child.once("error", (error) => {
             reject(new Error(`Cannot lock ${root} to generate stores`, { cause: error }));
         });
+
         child.once("exit", (code) => {
             if (code === 0) {
                 resolve();
@@ -174,6 +174,7 @@ const waitForLockHolder = (child: ChildProcess, root: string, timeout: number): 
                 code === LOCK_CONFLICT_EXIT_CODE
                     ? lockTimeoutMessage(root, timeout, Date.now() - startedAt)
                     : lockFailureMessage(root, code);
+
             reject(new Error(message));
         });
     });
@@ -187,7 +188,9 @@ const acquireLock = async (root: string, timeout: number): Promise<number> => {
         const child = spawn(executable, lockHolderArgs(timeout), {
             stdio: ["ignore", "ignore", "ignore", lockFd],
         });
+
         await waitForLockHolder(child, root, timeout);
+
         return lockFd;
     } catch (error) {
         closeSync(lockFd);

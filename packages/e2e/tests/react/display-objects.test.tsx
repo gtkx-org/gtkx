@@ -11,6 +11,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -35,6 +36,7 @@ describe("elements of objects the display provides", () => {
 
     it("configures the application's style manager without a warning", async () => {
         const stderr = observeStderr();
+
         await render(
             <AdwApplication
                 flags={Gio.ApplicationFlags.NON_UNIQUE}
@@ -44,6 +46,7 @@ describe("elements of objects the display provides", () => {
             </AdwApplication>,
             { container: rootElement },
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 });

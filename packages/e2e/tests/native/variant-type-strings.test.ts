@@ -3,7 +3,6 @@ import * as GLib from "@gtkx/gi/glib";
 import { expect, test } from "vitest";
 
 const INVALID_TYPE_STRINGS = ["(", ")", "{", "a(", "zz", "a", "{vs}", ""];
-
 const VALID_TYPES = { inArg: "s", outArg: "a{sv}", signalArg: "u", property: "u", childProperty: "as" };
 
 const introspection = (types: typeof VALID_TYPES): string => `<node>
@@ -29,7 +28,6 @@ test.each(INVALID_TYPE_STRINGS)("variant types refuse the invalid type string %j
 
 test("D-Bus introspection data parses when every argument and property type is valid", () => {
     const node = Gio.DBusNodeInfo.newForXml(introspection(VALID_TYPES));
-
     expect(node.lookupInterface("org.gtkx.Probe")?.lookupMethod("Run")?.outArgs?.[0]?.signature).toBe("a{sv}");
     expect(node.nodes?.[0]?.lookupInterface("org.gtkx.Child")?.lookupProperty("Value")?.signature).toBe("as");
 });

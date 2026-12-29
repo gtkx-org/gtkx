@@ -9,7 +9,6 @@ type RowInListBox = { row: Gtk.ListBoxRow; listBox: Gtk.ListBox };
 type ChildInFlowBox = { child: Gtk.FlowBoxChild; flowBox: Gtk.FlowBox };
 type SelectionBox = Gtk.ListBox | Gtk.FlowBox;
 type BoxChild = Gtk.ListBoxRow | Gtk.FlowBoxChild;
-
 type BoxSelection = { change: "replace" | "toggle" | "extend"; selected: BoxChild[]; anchor: BoxChild | null };
 
 const modifiedSelections: WeakMap<SelectionBox, BoxSelection> = new WeakMap();
@@ -137,6 +136,7 @@ const selectListBoxRow = ({ row, listBox }: RowInListBox, modifiers: Gdk.Modifie
     }
 
     const selection = selectionAfterClick(listBox, row, modifiers);
+
     changeSilently(listBox, ["row-selected", "selected-rows-changed"], () => {
         applySelection(listBox, selection);
     });
@@ -151,6 +151,7 @@ const selectListBoxRow = ({ row, listBox }: RowInListBox, modifiers: Gdk.Modifie
 const selectFlowBoxChild = ({ child, flowBox }: ChildInFlowBox, modifiers: Gdk.ModifierType): void => {
     const isSelecting = flowBox.getSelectionMode() !== Gtk.SelectionMode.NONE;
     const selection = selectionAfterClick(flowBox, child, modifiers);
+
     changeSilently(flowBox, ["selected-children-changed"], () => {
         focusFlowBoxChild(child);
 

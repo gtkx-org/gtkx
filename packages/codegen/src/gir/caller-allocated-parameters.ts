@@ -1,7 +1,7 @@
-import { isScalarRef } from "../analysis/type-shape.js";
-import type { GirCallable } from "./parameter.js";
 import type { Library } from "./library.js";
+import type { GirCallable } from "./parameter.js";
 import type { GirType } from "./type.js";
+import { isScalarRef } from "../analysis/type-shape.js";
 import { getCallables, type GirNamespace } from "./namespace.js";
 import { isBoxedRecord } from "./record.js";
 
@@ -15,6 +15,7 @@ const isPointerRecord = (type: GirType | undefined): boolean => type?.kind === "
 
 const getParameterizedCallables = (library: Library, namespace: GirNamespace): GirCallable[] => {
     const owners = [...namespace.classes, ...namespace.interfaces, ...namespace.records];
+
     const fieldCallbacks = owners
         .flatMap((owner) => owner.fields)
         .map((field) => (field.type === undefined ? undefined : library.typeFor(field.type)))

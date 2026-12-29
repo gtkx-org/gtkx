@@ -31,6 +31,7 @@ const licenseTextIn = (dir: string, license: string | null = null): string | nul
     const explicitFile = license?.startsWith(EXPLICIT_LICENSE_PREFIX)
         ? license.slice(EXPLICIT_LICENSE_PREFIX.length)
         : null;
+
     const texts = licenseFilesIn(dir, explicitFile)
         .map((name) => readLicenseText(join(dir, name)))
         .filter((text) => text !== null);

@@ -4,8 +4,8 @@ import type { PrimitiveCategory } from "../../gir/primitives.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { type GirRecord, isBoxedRecord } from "../../gir/record.js";
 import { cTypePointerDepth } from "../../analysis/type-shape.js";
+import { type GirRecord, isBoxedRecord } from "../../gir/record.js";
 
 type ValueMarshalContext = Pick<ModuleContext, "library">;
 type Scope = { context: ValueMarshalContext; seen: Set<string>; requiresWritableFields: boolean };

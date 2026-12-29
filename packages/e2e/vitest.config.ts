@@ -21,21 +21,13 @@ const COLLECT_WRAPPERS_TESTS = [
 ];
 
 const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
-
 const CONFIGURED_CONTROLLED_PROPS_TEST = "tests/react/configured-controlled-props.test.tsx";
-
 const DBUS_TEST = "tests/react/dbus.test.tsx";
-
 const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
-
 const INVALID_TEXT_TEST = "tests/react/invalid-text.test.tsx";
-
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
-
 const POPOVER_LAYOUT_MANAGER_TEST = "tests/react/popover-layout-manager.test.tsx";
-
 const PROVIDED_OBJECTS_TEST = "tests/react/provided-objects.test.tsx";
-
 const VIM_INPUT_METHOD_TEST = "tests/react/vim-input-method.test.tsx";
 
 const project = (name: string, include: string[], configFile?: string, exclude: string[] = []) =>

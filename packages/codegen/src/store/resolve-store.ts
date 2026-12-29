@@ -21,6 +21,7 @@ type ResolvedStore = {
 
 type ResolvedPackage = { nodeModules: string; directory: string; version: string };
 type StoreConsumer = { name: string; directory: string };
+type SharedDependency = { name: string; ours: string; theirs: string };
 
 const STORE_DIR = ".gtkx";
 const SCOPE = "@gtkx";
@@ -42,6 +43,7 @@ const STORE_CONSUMERS: string[] = [
 const EXTERNAL_PACKAGES: string[] = EXTERNAL_NAMESPACES.map(({ packageName }) => packageName);
 const GI_DEPENDENCIES: string[] = ["@gtkx/runtime", ...EXTERNAL_PACKAGES];
 const JSX_DEPENDENCIES: string[] = ["@gtkx/react", "react", "@types/react"];
+const ownRequire = createRequire(import.meta.url);
 
 const readManifest = (path: string): { version?: string } =>
     JSON.parse(readFileSync(path, "utf8")) as { version?: string };
@@ -90,8 +92,6 @@ const resolveDependencies = (projectRoot: string, names: string[]): Record<strin
             return found === null ? [] : [[name, found.directory]];
         }),
     );
-
-const ownRequire = createRequire(import.meta.url);
 
 const ownDependency = (packageName: string): string => dirname(ownRequire.resolve(`${packageName}/package.json`));
 
@@ -199,8 +199,6 @@ const readImportedLibraries = (projectRoot: string): GeneratedLibraries | null =
     getGiStoreDirs(projectRoot)
         .map(readGeneratedLibraries)
         .find((generated) => generated !== null) ?? null;
-
-type SharedDependency = { name: string; ours: string; theirs: string };
 
 const sharedDependencyMessage = (nodeModules: string, other: string, dependency: SharedDependency): string =>
     `Cannot share the generated store in ${nodeModules} with ${other}: this project resolves ${dependency.name} ` +

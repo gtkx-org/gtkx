@@ -9,8 +9,8 @@ import {
     useStickToEnd,
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { createPortal, useAfterLayout } from "@gtkx/react";
 import { GtkLabel, GtkListView, GtkNoSelection, GtkPopover, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { createPortal, useAfterLayout } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -22,6 +22,26 @@ type ViewProps = { messages: Message[]; viewRef: RefObject<Gtk.ListView | null>;
 type View = (props: ViewProps) => ReactNode;
 type Position = { value: number; end: number };
 type Grow = (messages: Message[]) => void;
+
+const sectionedViews: [string, (props: { sections: ListSection<string, string>[] }) => ReactNode][] = [
+    [
+        "ListView",
+        ({ sections }) => (
+            <ListView sections={sections} renderHeader={renderSection} renderItem={renderMessage} shouldStickToEnd />
+        ),
+    ],
+    [
+        "ColumnView",
+        ({ sections }) => (
+            <ColumnView
+                sections={sections}
+                renderHeader={renderSection}
+                columns={[{ id: "text", title: "Text", renderCell: renderMessage }]}
+                shouldStickToEnd
+            />
+        ),
+    ],
+];
 
 const messagesUpTo = (count: number, prefix = "message"): Message[] =>
     Array.from({ length: count }, (_, index) => ({
@@ -70,9 +90,11 @@ const NativeList: View = ({ messages, follows = true }) => {
 
 const LabelList = ({ model }: { model: Gtk.SelectionModel }): ReactNode => {
     const [view, setView] = useState<Gtk.ListView | null>(null);
+
     const [factory, cells] = useItemFactory(({ item }) => renderMessage({ item: item.getString() }), {
         itemClass: Gtk.StringObject,
     });
+
     useStickToEnd(view);
 
     return (
@@ -135,6 +157,7 @@ const Chat = ({
 
 const ChatOpenedAtRow = ({ View, position }: { View: View; position: number }): ReactNode => {
     const [scrolled, setScrolled] = useState<Gtk.ScrolledWindow | null>(null);
+
     useAfterLayout(scrolled, (window) => {
         scrollTo(window.getChild(), position, Gtk.ListScrollFlags.NONE);
     });
@@ -147,26 +170,6 @@ const ChatOpenedAtRow = ({ View, position }: { View: View; position: number }): 
 };
 
 const renderSection = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} heightRequest={40} />;
-
-const sectionedViews: [string, (props: { sections: ListSection<string, string>[] }) => ReactNode][] = [
-    [
-        "ListView",
-        ({ sections }) => (
-            <ListView sections={sections} renderHeader={renderSection} renderItem={renderMessage} shouldStickToEnd />
-        ),
-    ],
-    [
-        "ColumnView",
-        ({ sections }) => (
-            <ColumnView
-                sections={sections}
-                renderHeader={renderSection}
-                columns={[{ id: "text", title: "Text", renderCell: renderMessage }]}
-                shouldStickToEnd
-            />
-        ),
-    ],
-];
 
 const GrowingChat = ({
     messages: initial,
@@ -195,6 +198,7 @@ const getPosition = (adjustment: Gtk.Adjustment): Position => ({
 const countLayouts = async (window: Gtk.ScrolledWindow): Promise<number> => {
     const surface = window.getNative()?.getSurface();
     let layouts = 0;
+
     const onLayout = (): void => {
         layouts++;
     };
@@ -209,9 +213,11 @@ const countLayouts = async (window: Gtk.ScrolledWindow): Promise<number> => {
 const renderChat = async (View: View, messages: Message[], initialHeight = 200, initiallyFollows = true) => {
     const scrolled = createRef<Gtk.ScrolledWindow>();
     const viewRef = createRef<Gtk.ListView>();
+
     const draw = (next: Message[], height: number, follows: boolean): ReactNode => (
         <Chat View={View} messages={next} viewRef={viewRef} scrolled={scrolled} height={height} follows={follows} />
     );
+
     const { rerender } = await render(draw(messages, initialHeight, initiallyFollows));
     const window = mounted(scrolled);
     await frames(window, 3);
@@ -260,6 +266,7 @@ const focusRow = async (window: Gtk.ScrolledWindow, view: Gtk.Widget, position: 
     await act(() => {
         moveFocus(view, position);
     });
+
     await frames(window, 3);
 };
 
@@ -275,7 +282,6 @@ describe("shouldStickToEnd", () => {
     it.each(views)("keeps a %s at its end in every frame while items arrive", async (_name, View) => {
         const { window, adjustment, rerender } = await renderChat(View, messagesUpTo(10));
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
-
         const paints = recordPaints(window, () => getPosition(adjustment));
 
         for (let count = 11; count <= 16; count++) {
@@ -303,13 +309,11 @@ describe("shouldStickToEnd", () => {
 
     it("stops following once the user scrolls up, and follows again once the user scrolls back to the end", async () => {
         const { window, adjustment, rerender } = await renderChat(ChatList, messagesUpTo(10));
-
         await userEvent.scroll(window, { y: -100 });
         const scrolledTo = adjustment.getValue();
         await rerender(messagesUpTo(12));
         expect(adjustment.getValue()).toBe(scrolledTo);
         expect(getPosition(adjustment).end).toBeGreaterThan(scrolledTo + 100);
-
         await userEvent.scroll(window, { y: 10_000 });
         await rerender(messagesUpTo(14));
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
@@ -319,6 +323,7 @@ describe("shouldStickToEnd", () => {
     it("stays where the user scrolled while a popover of the app opens in the view", async () => {
         const popover = createRef<Gtk.Popover>();
         const { window, viewRef, adjustment } = await renderChat(ChatList, messagesUpTo(20));
+
         await render(
             createPortal(
                 <GtkPopover ref={popover}>
@@ -327,14 +332,15 @@ describe("shouldStickToEnd", () => {
                 mounted(viewRef),
             ),
         );
+
         await userEvent.scroll(window, { y: -100 });
         const scrolledTo = adjustment.getValue();
 
         await act(() => {
             mounted(popover).popup();
         });
-        await frames(window, 3);
 
+        await frames(window, 3);
         expect(screen.getByText("Details")).toBeVisible();
         expect(adjustment.getValue()).toBe(scrolledTo);
         expect(getPosition(adjustment).end).toBeGreaterThan(scrolledTo);
@@ -347,6 +353,7 @@ describe("shouldStickToEnd", () => {
         await act(() => {
             view.scrollTo(1000, Gtk.ListScrollFlags.NONE, null);
         });
+
         await frames(window, 3);
         const scrolledTo = adjustment.getValue();
         await rerender(notesUpTo(2001));
@@ -356,9 +363,11 @@ describe("shouldStickToEnd", () => {
         await act(() => {
             view.scrollTo(2000, Gtk.ListScrollFlags.NONE, null);
         });
+
         await waitFor(() => {
             expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
         });
+
         await rerender(notesUpTo(2002));
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
     });
@@ -381,11 +390,9 @@ describe("shouldStickToEnd", () => {
 
     it("stays at its end when an update replaces its last item, and when its viewport shrinks", async () => {
         const { adjustment, rerender } = await renderChat(ChatList, messagesUpTo(20));
-
         await rerender([...messagesUpTo(20), ...messagesUpTo(1, "pending")]);
         await rerender([...messagesUpTo(20), ...messagesUpTo(1, "sent")]);
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
-
         await rerender([...messagesUpTo(20), ...messagesUpTo(1, "sent")], 120);
         await rerender([...messagesUpTo(20), ...messagesUpTo(2, "sent")], 120);
         expect(adjustment.getPageSize()).toBe(120);
@@ -396,6 +403,7 @@ describe("shouldStickToEnd", () => {
     it("stays at its end when its viewport narrows and widens, and its rows wrap to other heights", async () => {
         const scrolled = createRef<Gtk.ScrolledWindow>();
         const viewRef = createRef<Gtk.ListView>();
+
         const draw = (width: number): ReactNode => (
             <GtkScrolledWindow
                 ref={scrolled}
@@ -408,6 +416,7 @@ describe("shouldStickToEnd", () => {
                 <NoteList messages={notesUpTo(60)} viewRef={viewRef} />
             </GtkScrolledWindow>
         );
+
         const { rerender } = await render(draw(200));
         const window = mounted(scrolled);
         await frames(window, 3);
@@ -428,15 +437,15 @@ describe("shouldStickToEnd", () => {
         const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(2000));
         await focusRow(window, view, 0);
         expect(adjustment.getValue()).toBe(0);
-
         const paints = recordPaints(window, () => getPosition(adjustment));
         await pressAsMessagesArrive("{End}", grow, messagesUpTo(2001));
         await frames(window, 3);
+
         await act(() => {
             grow(messagesUpTo(2002));
         });
-        await frames(window, 3);
 
+        await frames(window, 3);
         expect(adjustment.getUpper()).toBeGreaterThanOrEqual(2002 * 40);
         expect(paints.length).toBeGreaterThan(0);
         expect(paints.filter(({ value, end }) => value !== end)).toEqual([]);
@@ -451,6 +460,7 @@ describe("shouldStickToEnd", () => {
             await act(() => {
                 grow(messagesUpTo(first + 100).slice(first));
             });
+
             moveFocus(view, 99);
             await frames(window, 3);
             const { value, end } = getPosition(adjustment);
@@ -464,7 +474,6 @@ describe("shouldStickToEnd", () => {
     it("follows a list to its end when End is pressed and GTK underestimates its last row's height", async () => {
         const { window, view, adjustment, grow } = await renderGrowingChat(SizedList, rowsOfVaryingHeights(2000));
         await focusRow(window, view, 0);
-
         await userEvent.keyboard("{End}");
         await frames(window, 3);
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
@@ -472,6 +481,7 @@ describe("shouldStickToEnd", () => {
         await act(() => {
             grow(rowsOfVaryingHeights(2001));
         });
+
         await frames(window, 3);
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
     });
@@ -479,7 +489,6 @@ describe("shouldStickToEnd", () => {
     it("keeps a reader who moves to the top with the keyboard as an item arrives where they are", async () => {
         const { window, view, adjustment, grow } = await renderGrowingChat(ChatList, messagesUpTo(2000));
         await focusRow(window, view, 1999);
-
         await pressAsMessagesArrive("{Home}", grow, messagesUpTo(2001));
         await frames(window, 3);
         expect(adjustment.getValue()).toBe(0);
@@ -488,6 +497,7 @@ describe("shouldStickToEnd", () => {
             await act(() => {
                 grow(messagesUpTo(count));
             });
+
             await frames(window, 3);
         }
 
@@ -502,6 +512,7 @@ describe("shouldStickToEnd", () => {
             moveFocus(view, 1000);
             grow(messagesUpTo(2001));
         });
+
         await frames(window, 3);
         const movedTo = adjustment.getValue();
         expect(getPosition(adjustment).end - movedTo).toBeGreaterThan(1000);
@@ -509,6 +520,7 @@ describe("shouldStickToEnd", () => {
         await act(() => {
             grow(messagesUpTo(2002));
         });
+
         await frames(window, 3);
         expect(adjustment.getValue()).toBe(movedTo);
     });
@@ -524,16 +536,19 @@ describe("shouldStickToEnd", () => {
             }
 
             await focusRow(window, view, 1500);
+
             await act(() => {
                 adjustment.setValue(0);
                 root.setFocus(null);
             });
+
             await frames(window, 3);
 
             await act(() => {
                 view.grabFocus();
                 grow(messagesUpTo(2001));
             });
+
             await frames(window, 3);
             expect(adjustment.getValue()).toBe(0);
         },
@@ -557,12 +572,11 @@ describe("shouldStickToEnd", () => {
     it.each(sizedViews)("keeps a %s at its end when its last row grows as another shrinks", async (_name, View) => {
         const heightsWithTall = (tall: number, count: number): number[] =>
             Array.from({ length: count }, (_, index) => (index === tall ? 90 : 40));
+
         const { adjustment, rerender } = await renderChat(View, rowsOfHeights(heightsWithTall(57, 60)));
         const { end } = getPosition(adjustment);
-
         await rerender(rowsOfHeights(heightsWithTall(59, 60)));
         expect(getPosition(adjustment)).toEqual({ value: end, end });
-
         await rerender(rowsOfHeights(heightsWithTall(59, 70)));
         expect(getPosition(adjustment).end).toBeGreaterThan(end);
         expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
@@ -570,6 +584,7 @@ describe("shouldStickToEnd", () => {
 
     it.each(sectionedViews)("opens a %s with sections at its end and lets the user go", async (_name, View) => {
         const edges: Gtk.PositionType[] = [];
+
         const draw = (count: number): ReactNode => (
             <GtkScrolledWindow
                 name="chat"
@@ -585,6 +600,7 @@ describe("shouldStickToEnd", () => {
                 />
             </GtkScrolledWindow>
         );
+
         const { rerender } = await render(draw(5));
         const window = screen.getByName("chat", { as: Gtk.ScrolledWindow });
         const adjustment = window.getVadjustment();
@@ -596,6 +612,7 @@ describe("shouldStickToEnd", () => {
         await act(() => {
             adjustment.setValue(0);
         });
+
         await rerender(draw(8));
         await frames(window, 3);
         expect(adjustment.getValue()).toBe(0);
@@ -605,7 +622,6 @@ describe("shouldStickToEnd", () => {
         await render(<ChatOpenedAtRow View={View} position={10} />);
         const window = screen.getByName("chat", { as: Gtk.ScrolledWindow });
         await frames(window, 5);
-
         const { value, end } = getPosition(window.getVadjustment());
         const rowHeight = window.getVadjustment().getUpper() / 40;
         expect(value).toBeGreaterThan(0);
@@ -615,17 +631,20 @@ describe("shouldStickToEnd", () => {
 
     it.each(views)("follows a %s once turned on, only when it is at its end", async (_name, View) => {
         const { adjustment, rerender } = await renderChat(View, messagesUpTo(100), 200, false);
+
         await act(() => {
             adjustment.setValue(1000);
         });
+
         await rerender(messagesUpTo(100), 200, true);
         await rerender(messagesUpTo(101), 200, true);
         expect(adjustment.getValue()).toBe(1000);
-
         await rerender(messagesUpTo(101), 200, false);
+
         await act(() => {
             adjustment.setValue(adjustment.getUpper());
         });
+
         await rerender(messagesUpTo(101), 200, true);
         await rerender(messagesUpTo(110), 200, true);
         expect(getPosition(adjustment).end).toBeGreaterThan(1000);
@@ -635,15 +654,18 @@ describe("shouldStickToEnd", () => {
     it.each(views)("keeps a %s at its end as its focused row leaves with the oldest ones", async (_name, View) => {
         const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(100));
         await focusRow(window, view, 97);
+
         await act(() => {
             adjustment.setValue(adjustment.getUpper());
         });
+
         const offsets: number[] = [];
 
         for (const first of [40, 98, 110, 300]) {
             await act(() => {
                 grow(messagesUpTo(first + 100).slice(first));
             });
+
             await frames(window, 3);
             const { value, end } = getPosition(adjustment);
             offsets.push(end - value);
@@ -656,15 +678,18 @@ describe("shouldStickToEnd", () => {
     it.each(views)("keeps a reader of a %s where they are when its focused last row leaves", async (_name, View) => {
         const { window, view, adjustment, grow } = await renderGrowingChat(View, messagesUpTo(100));
         await focusRow(window, view, 99);
+
         await act(() => {
             adjustment.setValue(1000);
         });
+
         await frames(window, 3);
 
         for (const last of ["sent", "read"]) {
             await act(() => {
                 grow([...messagesUpTo(99), ...messagesUpTo(1, last)]);
             });
+
             await frames(window, 3);
         }
 
@@ -674,11 +699,13 @@ describe("shouldStickToEnd", () => {
     it("leaves a reader above the end when the focused last item of the app's own model is replaced", async () => {
         const items = Gtk.StringList.new(messagesUpTo(100).map(({ value }) => value));
         const scrolled = createRef<Gtk.ScrolledWindow>();
+
         await render(
             <GtkScrolledWindow ref={scrolled} minContentHeight={200} maxContentHeight={200}>
                 <LabelList model={new Gtk.NoSelection({ model: items })} />
             </GtkScrolledWindow>,
         );
+
         const window = mounted(scrolled);
         const view = window.getChild();
         const adjustment = window.getVadjustment();
@@ -689,15 +716,18 @@ describe("shouldStickToEnd", () => {
 
         await frames(window, 3);
         await focusRow(window, view, 99);
+
         await act(() => {
             adjustment.setValue(1000);
         });
+
         await frames(window, 3);
 
         for (const last of ["sent", "read"]) {
             await act(() => {
                 items.splice(99, 1, [last]);
             });
+
             await frames(window, 3);
         }
 
@@ -713,6 +743,7 @@ describe("shouldStickToEnd", () => {
             await act(() => {
                 adjustment.setValue(0);
             });
+
             await frames(window, 3);
             await rerender(messagesUpTo(left));
             await rerender(messagesUpTo(100));

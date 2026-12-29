@@ -30,7 +30,6 @@ const ReactApiProbe = (): ReactNode => {
 
 const expectDirectApi = (): void => {
     expect(t("Hello, {{name}}!", { name: "Ada" })).toBe("Bonjour, Ada !");
-
     expect(t("greeting", { defaultValue: "Welcome, {{name}}!", name: "Ada" })).toBe("Bienvenue, Ada !");
 };
 
@@ -85,6 +84,7 @@ describe("react-i18next gettext backend", () => {
                 </GtkLabel>
             </GtkBox>,
         );
+
         expect(screen.getByText("Open")).toBeDefined();
         expect(screen.getByText("2 items")).toBeDefined();
     });

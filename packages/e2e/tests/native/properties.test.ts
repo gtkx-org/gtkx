@@ -1,18 +1,11 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { type JsValue, registerClass } from "@gtkx/runtime";
 import { constructFitted, toClosure, wrapHandle } from "@gtkx/runtime/internal";
-
 import { expect, expectTypeOf, test } from "vitest";
-
 import { expectReleased } from "./helpers/memory.js";
 
 const intGvalue = (contents: number): GObject.Value => {
@@ -54,6 +47,7 @@ test("PropertiesObject sets every supported property at construct time", () => {
     const held = intGvalue(11);
     const boxed = GIMarshallingTests.BoxedStruct.returnv();
     boxed.long = 6n;
+
     const po = new GIMarshallingTests.PropertiesObject({
         someBoolean: true,
         someChar: -66,
@@ -77,6 +71,7 @@ test("PropertiesObject sets every supported property at construct time", () => {
         someGvalue: held,
         someDeprecatedInt: 3,
     });
+
     expect(po.someBoolean).toBe(true);
     expect(po.someChar).toBe(-66);
     expect(po.someUchar).toBe(200);
@@ -199,6 +194,7 @@ test("variant object gvalue enum and flags properties round trip, and the values
         expect(po.someEnum).toBe(GIMarshallingTests.GEnum.VALUE2);
         po.someFlags = GIMarshallingTests.Flags.VALUE2 | GIMarshallingTests.Flags.VALUE3;
         expect(po.someFlags).toBe(6);
+
         return [po, variant, readVariant, owned, held];
     });
 });
@@ -211,6 +207,7 @@ test("nullable properties accept null and clear their value", () => {
         someVariant: GLib.Variant.newString("v"),
         someObject: new GObject.Object({}),
     });
+
     po.someString = null;
     expect(po.someString).toBeNull();
     po.someStrv = null;
@@ -254,11 +251,13 @@ test("setProperty clears every property kind that holds null", () => {
         someByteArray: new Uint8Array([1]),
         someGvalue: intGvalue(1),
     });
+
     const holder = new Holder({
         menu: new Gio.Menu(),
         model: Gio.ListStore.new(GObject.Object),
         spec: GObject.paramSpecBoolean("flag", null, null, false, GObject.ParamFlags.READWRITE),
     });
+
     for (const name of [
         "some-string",
         "some-strv",
@@ -270,9 +269,11 @@ test("setProperty clears every property kind that holds null", () => {
     ]) {
         po.setProperty(name, null);
     }
+
     for (const name of ["menu", "model", "spec"]) {
         holder.setProperty(name, null);
     }
+
     for (const value of [
         po.someString,
         po.someStrv,
@@ -297,6 +298,7 @@ test("setProperty builds a value of the property's own type", () => {
     po.setProperty("some-enum", GIMarshallingTests.GEnum.VALUE3);
     po.setProperty("some-strv", ["a", "b"]);
     holder.setProperty("model", model);
+
     expect([po.someDouble, po.someEnum, po.someStrv, holder.model]).toEqual([
         2,
         GIMarshallingTests.GEnum.VALUE3,
@@ -309,6 +311,7 @@ test("setProperty refuses a value the property's type cannot hold", () => {
     const po = new GIMarshallingTests.PropertiesObject({ someBoolean: true, someString: "s" });
     const menu = new Gio.Menu();
     const holder = new Holder({ menu });
+
     const writes: [GObject.Object, string, JsValue][] = [
         [po, "some-object", 42],
         [po, "some-int", new GObject.Object({})],
@@ -321,11 +324,13 @@ test("setProperty refuses a value the property's type cannot hold", () => {
         [holder, "model", new GObject.Object({})],
         [holder, "spec", new GObject.Object({})],
     ];
+
     for (const [object, name, value] of writes) {
         expect(() => {
             object.setProperty(name, value);
         }).toThrow(TypeError);
     }
+
     expect([po.someObject, po.someInt, po.someBoolean, po.someString, holder.menu]).toEqual([null, 0, true, "s", menu]);
 });
 
@@ -336,21 +341,26 @@ test("setProperty converts a GObject.Value to the property's type or refuses it"
     text.setString("x");
     po.setProperty("some-double", intGvalue(4));
     expect(po.someDouble).toBe(4);
+
     expect(() => {
         po.setProperty("some-int", text);
     }).toThrow(TypeError);
+
     expect(po.someInt).toBe(0);
 });
 
 test("object property writes refuse an instance of another type", () => {
     const po = new GIMarshallingTests.PropertiesObject({});
     const boxed = new GIMarshallingTests.BoxedStruct({ long: 1n });
+
     expect(() => {
         Reflect.set(po, "someObject", boxed);
     }).toThrow(TypeError);
+
     expect(() => {
         Reflect.construct(GIMarshallingTests.PropertiesObject, [{ someObject: boxed }]);
     }).toThrow(TypeError);
+
     expect(po.someObject).toBeNull();
 });
 
@@ -359,10 +369,12 @@ test("notify fires for the changed property and disconnect stops it, and the par
         const po = new GIMarshallingTests.PropertiesObject({});
         const seen: string[] = [];
         const specs: GObject.ParamSpec[] = [];
+
         const id = po.connect("notify::some-int", (pspec) => {
             specs.push(pspec);
             seen.push(pspec.getName());
         });
+
         expect(typeof id).toBe("bigint");
         po.someInt = 7;
         expect(seen).toEqual(["some-int"]);
@@ -374,6 +386,7 @@ test("notify fires for the changed property and disconnect stops it, and the par
         po.someInt = 9;
         expect(seen).toEqual(["some-int", "some-int"]);
         expect(po.someInt).toBe(9);
+
         return [po, ...specs];
     });
 });
@@ -382,16 +395,20 @@ test("readonly property reads its value and writes throw", () => {
     const po = new GIMarshallingTests.PropertiesObject({});
     expect(po.someReadonly).toBe(42);
     expect(GObject.getProperty(po, "someReadonly")).toBe(42);
+
     expect(() => {
         // @ts-expect-error someReadonly is read-only
         po.someReadonly = 5;
     }).toThrow();
+
     expect(() => {
         Reflect.apply(GObject.setProperty, undefined, [po, "someReadonly", 5]);
     }).toThrow();
+
     expect(po.someReadonly).toBe(42);
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
     expect(ao.someReadonly).toBe(42);
+
     expect(() => {
         // @ts-expect-error someReadonly is read-only
         ao.someReadonly = 5;
@@ -400,64 +417,81 @@ test("readonly property reads its value and writes throw", () => {
 
 test("property writes reject wrong types", () => {
     const po = new GIMarshallingTests.PropertiesObject({});
+
     expect(() => {
         Reflect.apply(GObject.setProperty, undefined, [po, "someInt", "42"]);
     }).toThrow();
+
     expect(() => {
         Reflect.apply(GObject.getProperty, undefined, [po, "missing"]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an int property value
         po.someInt = "42";
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not an int property value
         po.someInt = Symbol("nope");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a boolean is not an int property value
         po.someInt = true;
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a BoxedStruct
         po.someBoxedStruct = {};
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an object property value
         po.someObject = "str";
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a function is not an object property value
         po.someObject = () => null;
     }).toThrow(TypeError);
+
     expect(() => {
         // @ts-expect-error a plain object is not a Variant
         po.someVariant = {};
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a strv element
         po.someStrv = ["a", 1];
     }).toThrow();
+
     expect(po.someInt).toBe(0);
 });
 
 test("property writes reject out-of-range integers", () => {
     const po = new GIMarshallingTests.PropertiesObject({});
+
     expect(() => {
         po.someInt = 2 ** 31;
     }).toThrow();
+
     expect(() => {
         po.someUint = -1;
     }).toThrow();
+
     expect(() => {
         po.someInt64 = 2n ** 63n;
     }).toThrow();
+
     expect(() => {
         po.someUint64 = -1n;
     }).toThrow();
+
     expect(() => {
         po.someUlong = -1n;
     }).toThrow();
+
     expect(po.someInt).toBe(0);
 });
 
@@ -469,6 +503,7 @@ test.each([
 ])("every write path rejects $name, which the property's ParamSpec rejects: $key", ({ key, value }) => {
     const po = new GIMarshallingTests.PropertiesObject({});
     const before: unknown = Reflect.get(po, key);
+
     const writes = [
         () => {
             Reflect.set(po, key, value);
@@ -485,6 +520,7 @@ test.each([
     ];
 
     const criticals: string[] = [];
+
     const handler = GLib.logSetHandler(
         "GLib-GObject",
         GLib.LogLevelFlags.LEVEL_CRITICAL,
@@ -508,21 +544,27 @@ test.each([
 test("integer property writes reject fractional numbers", () => {
     const po = new GIMarshallingTests.PropertiesObject({});
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
+
     expect(() => {
         po.someInt = 1.5;
     }).toThrow();
+
     expect(() => {
         po.someUchar = 0.5;
     }).toThrow();
+
     expect(() => {
         po.someInt64 = 2.5;
     }).toThrow();
+
     expect(() => {
         ao.someInt = 1.5;
     }).toThrow();
+
     expect(() => {
         ao.someUint = 2.5;
     }).toThrow();
+
     expect(po.someInt).toBe(0);
     expect(ao.someInt).toBe(0);
 });
@@ -590,16 +632,17 @@ test("construction refuses a missing property the library cannot construct witho
     expect(() => new Gio.DBusObjectManagerServer({ objectPath: undefined })).toThrow(TypeError);
     // @ts-expect-error the object path is required
     expect(() => new Subclass()).toThrow(TypeError);
+
     expect(new Gio.DBusObjectManagerServer({ objectPath: "/org/gtkx/Manager" }).getObjectPath()).toBe(
         "/org/gtkx/Manager",
     );
+
     expect(new Subclass({ objectPath: "/org/gtkx/Subclass" }).getObjectPath()).toBe("/org/gtkx/Subclass");
 });
 
 test("construction refuses a class whose instances only its library's functions create", () => {
     // @ts-expect-error InetAddress is abstract
     const InetAddress: new () => object = Gio.InetAddress;
-
     expect(() => new InetAddress()).toThrow(Error);
     expect(Gio.InetAddress.newLoopback(Gio.SocketFamily.IPV4).toString()).toBe("127.0.0.1");
 });
@@ -622,7 +665,6 @@ test("construction refuses props that lack every alternative the library needs o
 test("construction refuses a class that crashes when released unless its library's functions create it", () => {
     // @ts-expect-error DBusMenuModel is abstract
     const DBusMenuModel: new () => object = Gio.DBusMenuModel;
-
     expect(() => new DBusMenuModel()).toThrow(Error);
 });
 
@@ -646,13 +688,11 @@ test("construction refuses a class that only a subclass implementing its virtual
     const FileEnumerator: new () => object = Gio.FileEnumerator;
     // @ts-expect-error FileIOStream is abstract
     const FileIOStream: new () => object = Gio.FileIOStream;
-
     expect(() => new FileEnumerator()).toThrow(Error);
     expect(() => new FileIOStream()).toThrow(Error);
 
     await expectReleased(() => {
         const enumerator = new Subclass();
-
         expect(enumerator.nextFile(null)?.getName()).toBe("entry");
         expect(enumerator.nextFile(null)).toBeNull();
 
@@ -665,7 +705,6 @@ test("construction refuses a class its library's functions initialize, but not a
     const Subclass = registerClass(class extends Gio.Socket {}, { typeName });
     // @ts-expect-error Socket is abstract
     const Socket: new () => object = Gio.Socket;
-
     expect(() => new Socket()).toThrow(Error);
 
     await expectReleased(() => {
@@ -685,7 +724,6 @@ test("construction refuses a class its library's functions initialize, but not a
 test("construction of a registered subclass refuses a missing property an initialized class needs", () => {
     const typeName = `GtkxObjectManagerClientSubclass${String(process.pid)}`;
     const Subclass = registerClass(class extends Gio.DBusObjectManagerClient {}, { typeName });
-
     // @ts-expect-error the object path is required
     expect(() => new Subclass()).toThrow(TypeError);
     expect(new Subclass({ objectPath: "/org/gtkx/Client" }).objectPath).toBe("/org/gtkx/Client");
@@ -734,18 +772,21 @@ test("PropertiesAccessorsObject accessor methods round trip boxed container and 
     expect(ao.getBoxedGlist()).toEqual([-1, 0, 1, 2]);
     ao.setByteArray(new Uint8Array([9, 8]));
     expect(ao.getByteArray()).toEqual(new Uint8Array([9, 8]));
+
     ao.setHashTable(
         new Map([
             [3, "three"],
             [-4, "minus four"],
         ]),
     );
+
     expect(ao.getHashTable()).toEqual(
         new Map([
             [3, "three"],
             [-4, "minus four"],
         ]),
     );
+
     ao.setBoxedStruct(new GIMarshallingTests.BoxedStruct({ long: 77n }));
     expect(ao.getBoxedStruct().long).toBe(77n);
     ao.setVariant(GLib.Variant.newInt32(31));
@@ -766,9 +807,11 @@ test("PropertiesAccessorsObject accessor methods round trip boxed container and 
 test("PropertiesAccessorsObject property accessors set values and notify", () => {
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
     const seen: string[] = [];
+
     const id = ao.connect("notify::some-int", (pspec) => {
         seen.push(pspec.getName());
     });
+
     ao.someInt = 3;
     expect(ao.someInt).toBe(3);
     expect(ao.getInt()).toBe(3);
@@ -791,6 +834,7 @@ test("a property write runs the declaring class's setter rather than a subclass 
             super.setTestbool(!v);
         }
     }
+
     const Registered = registerClass(Inverting, { typeName: `GtkxInvertingAccessors${String(process.pid)}` });
     const object = new Registered();
     object.testbool = true;
@@ -801,46 +845,58 @@ test("a property write runs the declaring class's setter rather than a subclass 
 
 test("PropertiesAccessorsObject accessor methods reject invalid values", () => {
     const ao = GIMarshallingTests.PropertiesAccessorsObject.new();
+
     expect(() => {
         ao.setInt(1.5);
     }).toThrow();
+
     expect(() => {
         ao.setInt(2 ** 31);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an int
         ao.setInt("5");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not an int
         ao.setInt(Symbol("nope"));
     }).toThrow();
+
     expect(() => {
         ao.setUint(-1);
     }).toThrow();
+
     expect(() => {
         ao.setChar(128);
     }).toThrow();
+
     expect(() => {
         ao.setUchar(256);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a string
         ao.setString(5);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error 999 is not a GEnum member
         ao.setEnum(999);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error -1 is not a Flags member
         ao.setFlags(-1);
     }).toThrow();
+
     expect(ao.getInt()).toBe(0);
 });
 
 test("TestObj properties are set at construct time", () => {
     const bare = new GObject.Object({});
+
     const obj = new Regress.TestObj({
         string: "hello",
         int: 42,
@@ -849,6 +905,7 @@ test("TestObj properties are set at construct time", () => {
         unichar: 0x10_ff_ff,
         bare,
     });
+
     expect(obj.string).toBe("hello");
     expect(obj.getString()).toBe("hello");
     expect(obj.int).toBe(42);
@@ -893,6 +950,7 @@ test("TestObj write-only property resets int and reads as undefined", () => {
     expect(obj.writeOnly).toBeUndefined();
     GObject.setProperty(obj, "writeOnly", true);
     expect(obj.int).toBe(0);
+
     expect(() => {
         Reflect.apply(GObject.getProperty, undefined, [obj, "writeOnly"]);
     }).toThrow();
@@ -911,9 +969,11 @@ test("TestObj name-conflict property remains available through the property help
 test("TestObj string property notifies and matches its accessor methods", () => {
     const obj = new Regress.TestObj({});
     const seen: string[] = [];
+
     const id = obj.connect("notify::string", (pspec) => {
         seen.push(pspec.getName());
     });
+
     obj.string = "abc";
     expect(obj.string).toBe("abc");
     expect(obj.getString()).toBe("abc");
@@ -926,24 +986,29 @@ test("TestObj string property notifies and matches its accessor methods", () => 
 
 test("TestObj property writes reject wrong types", () => {
     const obj = new Regress.TestObj({});
+
     expect(() => {
         // @ts-expect-error a string is not an int property value
         obj.int = "x";
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an object property value
         obj.bare = "x";
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not a float property value
         obj.float = "x";
     }).toThrow();
+
     expect(obj.int).toBe(0);
 });
 
 test("bindPropertyFull passes values through GJS-style transforms in both directions", () => {
     const source = new GIMarshallingTests.PropertiesObject({ someInt: 3 });
     const target = new GIMarshallingTests.PropertiesObject({});
+
     const binding = source.bindPropertyFull(
         "some-int",
         target,
@@ -960,6 +1025,7 @@ test("bindPropertyFull passes values through GJS-style transforms in both direct
             return text?.startsWith("#") === true ? [true, Number(text.slice(1))] : [false, null];
         },
     );
+
     expect(target.someString).toBe("#3");
     source.someInt = 5;
     expect(target.someString).toBe("#5");
@@ -973,6 +1039,7 @@ test("bindPropertyFull passes values through GJS-style transforms in both direct
 test("bindPropertyFull and BindingGroup.bindFull convert by default when a transform is null", () => {
     const source = new GIMarshallingTests.PropertiesObject({ someBoolean: true, someInt: 4 });
     const target = new GIMarshallingTests.PropertiesObject({});
+
     const binding = source.bindPropertyFull(
         "some-boolean",
         target,
@@ -981,13 +1048,16 @@ test("bindPropertyFull and BindingGroup.bindFull convert by default when a trans
         null,
         null,
     );
+
     expect(target.someBoolean).toBe(false);
     const group = new GObject.BindingGroup();
     group.bindFull("some-int", target, "some-double", GObject.BindingFlags.DEFAULT, null, null);
+
     group.bindFull("some-int", target, "some-string", GObject.BindingFlags.DEFAULT, (_binding, value: number) => [
         true,
         `${value * 2}`,
     ]);
+
     group.setSource(source);
     expect(target.someDouble).toBe(4);
     expect(target.someString).toBe("8");
@@ -1000,6 +1070,7 @@ test("bindPropertyFull and BindingGroup.bindFull convert by default when a trans
 test("bindPropertyFull still runs a GObject.Closure with the native transform arguments", () => {
     const source = new GIMarshallingTests.PropertiesObject({ someInt: 7 });
     const target = new GIMarshallingTests.PropertiesObject({});
+
     const closure = wrapHandle(
         toClosure((_binding: GObject.Binding, from: GObject.Value, to: GObject.Value) => {
             to.setString(`closure ${from.getInt()}`);
@@ -1008,6 +1079,7 @@ test("bindPropertyFull still runs a GObject.Closure with the native transform ar
         }),
         GObject.Closure,
     );
+
     const binding = source.bindPropertyFull(
         "some-int",
         target,
@@ -1016,6 +1088,7 @@ test("bindPropertyFull still runs a GObject.Closure with the native transform ar
         closure,
         null,
     );
+
     expect(target.someString).toBe("closure 7");
     binding.unbind();
 });
@@ -1024,6 +1097,7 @@ test("the GObject.Value arguments a GObject.Closure receives are valid only whil
     const source = new GIMarshallingTests.PropertiesObject({ someInt: 7 });
     const target = new GIMarshallingTests.PropertiesObject({});
     const kept: GObject.Value[] = [];
+
     const closure = wrapHandle(
         toClosure((_binding: GObject.Binding, from: GObject.Value, to: GObject.Value) => {
             kept.push(from, to);
@@ -1033,6 +1107,7 @@ test("the GObject.Value arguments a GObject.Closure receives are valid only whil
         }),
         GObject.Closure,
     );
+
     const binding = source.bindPropertyFull(
         "some-int",
         target,
@@ -1041,10 +1116,11 @@ test("the GObject.Value arguments a GObject.Closure receives are valid only whil
         closure,
         null,
     );
-    binding.unbind();
 
+    binding.unbind();
     expect(target.someString).toBe("closure 7");
     expect(kept).toHaveLength(2);
+
     for (const value of kept) {
         expect(() => value.getInt()).toThrow();
     }

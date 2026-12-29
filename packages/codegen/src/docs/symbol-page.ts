@@ -1,19 +1,19 @@
 import { sanitizeTypeIdentifier, sortStringsBy, upperFirst } from "@gtkx/utils";
-import type { ApiMemberKind } from "./api-reference.js";
 import type { GirAnnotations } from "../gir/annotations.js";
-import { callbackAsFunction, type GirCallback } from "../gir/callback.js";
 import type { GirClass } from "../gir/class.js";
-import { type EnumMember, enumMemberKey, type GirEnum } from "../gir/enum.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirRecord } from "../gir/record.js";
-import { ModuleContext } from "../writer/context.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
+import type { ApiMemberKind } from "./api-reference.js";
+import type { DocComment } from "./doc-comment.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isOpaquePointerAlias } from "../analysis/scalar-pointer.js";
 import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { renderAliasTargetTsType, renderTsType } from "../analysis/ts-type.js";
 import { ancestorChain } from "../gir/ancestry.js";
+import { callbackAsFunction, type GirCallback } from "../gir/callback.js";
+import { type EnumMember, enumMemberKey, type GirEnum } from "../gir/enum.js";
 import { type GirAlias, type GirConstant, type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { callableDescription, callableNote, callableSpec, docIdentifiers } from "../store/gi/callable-doc.js";
 import {
@@ -24,11 +24,12 @@ import {
     renderStaticSignature,
 } from "../store/gi/callables.js";
 import { callbackSignature } from "../store/gi/callback.js";
-import { enumStaticFunctions } from "../store/gi/function.js";
+import { instanceFieldOwner, instanceFieldSlots } from "../store/gi/class.js";
 import { constantLiteral } from "../store/gi/constant.js";
 import { isSubclassOnly, requiresFactoryInitialization } from "../store/gi/constructor-props.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { annotationSpec } from "../store/gi/doc-spec.js";
+import { enumStaticFunctions } from "../store/gi/function.js";
 import {
     LOOKED_UP_CALLBACK_DEPRECATION,
     lookedUpCallbackSignature,
@@ -45,13 +46,12 @@ import {
     type ResolvedAccessor,
     resolvePropertyMetadata,
 } from "../store/gi/property-accessor.js";
-import { instanceFieldOwner, instanceFieldSlots } from "../store/gi/class.js";
 import { type FieldOwner, recordFieldOwner, resolveRecordFieldEntry } from "../store/gi/record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "../store/gi/record-layout.js";
 import { vfuncEntries } from "../store/gi/vtable.js";
 import { implementedInterfaces, newlyImplementedInterfaces } from "../store/jsx/intrinsic-elements.js";
+import { ModuleContext } from "../writer/context.js";
 import { type BindingMemberOwner, bindingMembersFor } from "./binding-members.js";
-import type { DocComment } from "./doc-comment.js";
 import { isStaticKind, type OverrideMembers, overrideMembersFor, type PageMember } from "./override-members.js";
 import {
     annotationNotes,
@@ -121,12 +121,10 @@ type GiSymbolEntry =
       });
 
 type DeclaredSymbolEntry = GiSymbolBase & DocComment & { kind: "alias" | "constant" | "function"; declaration: string };
-
 type ClassSymbol = GiSymbolBase & { klass: GirClass };
 type ClassPageSymbol = ClassSymbol & { kind: "class" | "interface" };
 type RecordPageSymbol = GiSymbolBase & { kind: "record"; record: GirRecord };
 type EnumPageSymbol = GiSymbolBase & { kind: "enum"; enumeration: GirEnum };
-
 type MemberSection = PageSection & { kind: ApiMemberKind };
 
 type SymbolPageOptions = {
@@ -148,6 +146,41 @@ type PropertyAccessorSetup = {
 };
 
 type ResolvedRecordField = NonNullable<ReturnType<typeof resolveRecordFieldEntry>>;
+
+type StaticSectionsOptions = {
+    entry: GiSymbolBase;
+    context: ModuleContext;
+    constructors: GirFunction[];
+    functions: GirFunction[];
+};
+
+type MemberPageOptions = {
+    owner: GiSymbolEntry;
+    section: MemberSection;
+    member: SectionMember;
+    requestedOwner: string | undefined;
+};
+
+type FunctionSignatureOptions = {
+    context: ModuleContext;
+    name: string;
+    fn: GirFunction;
+    siblings: GirFunction[];
+    keyword: "" | "function ";
+};
+
+const MEMBER_KIND_LABELS: Record<ApiMemberKind, string> = {
+    constructor: "constructor",
+    staticMethod: "static method",
+    property: "property",
+    signal: "signal",
+    method: "method",
+    field: "field",
+    vfunc: "virtual method",
+    value: "value",
+};
+
+const ENUM_PROPERTY_SECTION: MemberSection = { kind: "property", title: "## Properties", intro: "", members: [] };
 
 const qualifiedName = (entry: GiSymbolBase): string => `${entry.namespace.name}.${entry.name}`;
 const pageNotes = (notes: DocNotes): string[] => noteBlocks({ ...notes, deprecated: undefined, since: undefined });
@@ -364,6 +397,7 @@ const propertyAccessorSetup = (
     isUseClassRenames: boolean,
 ): PropertyAccessorSetup => {
     const context = docsSignatureContext(owner.namespace, library);
+
     const claimedNames = new Set(
         isUseClassRenames
             ? classMethodEntries(library, owner.namespace, owner.klass).map((item) => item.name)
@@ -408,6 +442,7 @@ const ownerPropertyEntries = (owner: MemberOwner, setup: PropertyAccessorSetup, 
             claimedNames: setup.claimedNames,
             inheritedNames: setup.inheritedNames,
         });
+
         const accessor = fieldAccessor ?? resolvePropertyMetadata(setup.context, property);
 
         if (accessor === undefined || seen.has(accessor.jsName)) {
@@ -504,13 +539,6 @@ const classMethodsSection = (entry: ClassSymbol, library: Library): MemberSectio
     members: signatureMembers(classMethodEntries(library, entry.namespace, entry.klass)),
 });
 
-type StaticSectionsOptions = {
-    entry: GiSymbolBase;
-    context: ModuleContext;
-    constructors: GirFunction[];
-    functions: GirFunction[];
-};
-
 const constructorsIntro = (qualified: string, members: SectionMember[], isNewRejected: boolean): string => {
     const names = members.map((member) => member.name);
     const statics = names.filter((name) => name !== "constructor");
@@ -601,6 +629,7 @@ const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSe
         const replacements = signatureMembers(
             members.filter((member) => sectionKindFor(sections, member) === section.kind),
         );
+
         const replaced = new Set(replacements.map((member) => member.name));
 
         return {
@@ -611,17 +640,6 @@ const withMembers = (sections: MemberSection[], members: PageMember[]): MemberSe
             ),
         };
     });
-
-const MEMBER_KIND_LABELS: Record<ApiMemberKind, string> = {
-    constructor: "constructor",
-    staticMethod: "static method",
-    property: "property",
-    signal: "signal",
-    method: "method",
-    field: "field",
-    vfunc: "virtual method",
-    value: "value",
-};
 
 const withBindingMembers = (
     entry: GiSymbolBase & BindingMemberOwner,
@@ -661,6 +679,7 @@ const rejectsNew = (entry: GiSymbolEntry, library: Library): boolean =>
 
 const memberSections = (entry: GiSymbolEntry, options: SymbolPageOptions): MemberSection[] => {
     const overrides = overrideMembersFor(options.overrideMembers, entry.namespace.name, entry.name);
+
     const isNewRejected =
         !overrides.some((member) => member.name === "constructor") && rejectsNew(entry, options.library);
 
@@ -683,13 +702,6 @@ const ownerKindLabel = (entry: GiSymbolEntry): string => {
             return entry.kind;
         }
     }
-};
-
-type MemberPageOptions = {
-    owner: GiSymbolEntry;
-    section: MemberSection;
-    member: SectionMember;
-    requestedOwner: string | undefined;
 };
 
 const renderMemberPage = ({ owner, section, member, requestedOwner }: MemberPageOptions): string => {
@@ -848,6 +860,7 @@ const enumFunctionSections = (
     }
 
     const namespaceName = entry.namespace.name;
+
     const rows = statics.map(
         ({ name, exportName }) => `| \`${qualified}.${name}()\` | \`${namespaceName}.${exportName}()\` |`,
     );
@@ -866,7 +879,6 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
     enumStaticFunctions(context, entry.enumeration.name).map(({ name, fn }) => {
         const siblings = entry.namespace.functions;
         const finishFn = matchStaticFinishFunction(context, fn, siblings);
-
         const tags = callableSpec(context, fn, { finishFn });
 
         return {
@@ -876,8 +888,6 @@ const enumStaticEntries = (entry: EnumPageSymbol, context: ModuleContext): Signa
             notes: specNotes(tags),
         };
     });
-
-const ENUM_PROPERTY_SECTION: MemberSection = { kind: "property", title: "## Properties", intro: "", members: [] };
 
 const enumStaticSection = (entry: EnumPageSymbol, members: SectionMember[]): MemberSection => ({
     kind: "staticMethod",
@@ -970,14 +980,6 @@ const aliasPage = (entry: GiSymbolBase & { kind: "alias"; alias: GirAlias }, lib
     return joinSections([...pageHeader(entry, "alias", library), `\`\`\`ts\ntype ${entry.name} = ${target}\n\`\`\``]);
 };
 
-type FunctionSignatureOptions = {
-    context: ModuleContext;
-    name: string;
-    fn: GirFunction;
-    siblings: GirFunction[];
-    keyword: "" | "function ";
-};
-
 const functionSignature = ({ context, name, fn, siblings, keyword }: FunctionSignatureOptions): string => {
     const finishFn = matchStaticFinishFunction(context, fn, siblings);
 
@@ -1004,6 +1006,7 @@ const functionSignature = ({ context, name, fn, siblings, keyword }: FunctionSig
 const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction }, library: Library): string => {
     const docsContext = docsSignatureContext(entry.namespace, library);
     const siblings = entry.namespace.functions;
+
     const signature = functionSignature({
         context: docsContext,
         name: entry.name,
@@ -1011,6 +1014,7 @@ const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction 
         siblings,
         keyword: "function ",
     });
+
     const finishFn = matchStaticFinishFunction(docsContext, entry.fn, siblings);
     const spec = callableSpec(docsContext, entry.fn, { finishFn });
     const note = callableNote(docsContext, entry.fn, finishFn) ?? "";
@@ -1025,6 +1029,7 @@ const functionPage = (entry: GiSymbolBase & { kind: "function"; fn: GirFunction 
 
 const constantPage = (entry: GiSymbolBase & { kind: "constant"; constant: GirConstant }, library: Library): string => {
     const docsContext = docsSignatureContext(entry.namespace, library);
+
     const type = isOpaquePointerAlias(library, entry.constant.type)
         ? renderTsType(docsContext, entry.constant.type, true)
         : renderDocsType(library, entry.constant.type, false);

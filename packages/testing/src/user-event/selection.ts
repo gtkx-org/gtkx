@@ -1,5 +1,6 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { formatRoleList } from "../role-helpers.js";
+import { usageError } from "../usage-error.js";
 import { getCallableMethod } from "../widget-getters.js";
 import { requireWidget } from "../widget-target.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
@@ -10,7 +11,6 @@ import {
     selectContainerChild,
     unselectContainerChild,
 } from "./indexed-children.js";
-import { usageError } from "../usage-error.js";
 
 type CollectionWidget = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 type IndexedChildAction = (container: Gtk.Widget, child: Gtk.Widget) => void;

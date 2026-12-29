@@ -63,6 +63,7 @@ describe("property notify values", () => {
                 ref={webViewRef}
                 onNotifyIsLoading={(value) => {
                     values.push(value);
+
                     if (!value && values.includes(true)) {
                         loaded.resolve();
                     }
@@ -79,8 +80,8 @@ describe("property notify values", () => {
         await act(() => {
             webViewRef.current?.loadUri("data:text/html,<title>Loaded</title>");
         });
-        await Promise.all([loaded.promise, titled.promise]);
 
+        await Promise.all([loaded.promise, titled.promise]);
         expect(values).toContain(true);
         expect(values.at(-1)).toBe(false);
         expect(webViewRef.current?.getTitle()).toBe("Loaded");
@@ -232,6 +233,7 @@ describe("unknown props", () => {
 
     it("accepts a notify handler for a property the element can only write", async () => {
         const tag = createRef<Gtk.TextTag>();
+
         await render(
             <GtkTextView
                 buffer={
@@ -263,8 +265,8 @@ describe("unknown props", () => {
                 <GtkStackPage title="Welcome" {...props} />
             </GtkStack>
         );
-        const { rerender } = await render(page({}));
 
+        const { rerender } = await render(page({}));
         await expect(rerender(page({ bogus: 1 }))).rejects.toThrow();
     });
 
@@ -274,8 +276,8 @@ describe("unknown props", () => {
                 <GtkStackPage title="Welcome" {...props} />
             </GtkStack>
         );
-        const { rerender } = await render(page({}));
 
+        const { rerender } = await render(page({}));
         await expect(rerender(page({ child: <GtkLabel label="First step" /> }))).rejects.toThrow();
     });
 });

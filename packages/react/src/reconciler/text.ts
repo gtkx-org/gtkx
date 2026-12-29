@@ -1,5 +1,5 @@
-import { defaultPropName } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
+import { defaultPropName } from "@gtkx/config/elements";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getObjectProperty } from "@gtkx/runtime/internal";
@@ -14,27 +14,16 @@ import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node
 import { applyMutation, applyPlacement, applyWrite, connectHandler, moveSignalTarget } from "./signals.js";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
-
 type InlineText = { text: string; objects: Map<number, InlineObject> };
-
 type CharRange = { start: number; end: number };
-
 type TextChange = CharRange & { length: number };
-
 type TextEdit = TextChange & { removed: string; inserted: string };
-
 type CursorPlace = { text: string; offset: number };
-
 type BufferRun = InlineText & CharRange & { anchor: Gtk.TextChildAnchor | null };
-
 type LaidOutTag = CharRange & { node: ElementNode; tag: Gtk.TextTag };
-
 type HeldRange = CharRange & { isExact: boolean };
-
 type HeldTag = { tag: Gtk.TextTag; table: Gtk.TextTagTable; holders: Set<ElementNode>; props: Props };
-
 type PropsWriter = (node: ElementNode, prev: Props) => void;
-
 type NestedTag = { tag: Gtk.TextTag; around: Gtk.TextTag };
 
 type BufferLayout = {
@@ -56,11 +45,8 @@ type Span = CharRange & {
 };
 
 type ContentEdit = Span & TextEdit;
-
 type SharedLine = Pick<Span, "heldFrom" | "heldTo" | "from" | "to"> & { link: SharedLine | null };
-
 type Match = { units: number; chars: number };
-
 type WrittenContent = { length: number; tagRanges: Map<Gtk.TextTag, CharRange[] | null>; head: number; tail: number };
 
 const dirtyHosts: Set<ElementNode> = new Set();
@@ -105,7 +91,6 @@ const CONTENT_MIX_RULES: { kind: ContentKind; props: string[]; message: string }
 ];
 
 const isHighSurrogate = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
-
 const isLowSurrogate = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
 
 const charsIn = (text: string, from: number, to: number): number => {
@@ -177,7 +162,6 @@ const textEdit = (before: string, after: string): TextEdit => {
     }
 
     tail -= isLowSurrogate(before.charCodeAt(before.length - tail)) ? 1 : 0;
-
     const start = charsIn(before, 0, head);
     const removed = before.slice(head, before.length - tail);
     const inserted = after.slice(head, after.length - tail);
@@ -277,6 +261,7 @@ const movingCursor = (object: GObject.Object, props: readonly string[], move: ()
     }
 
     const before = getObjectProperty(object, prop);
+
     applyWrite(prop, () => {
         movingCursor(object, rest, move);
     });
@@ -335,6 +320,7 @@ const keepingBufferSelection = (buffer: Gtk.TextBuffer, edits: readonly TextEdit
 
     movingCursor(buffer, BUFFER_CURSOR_PROPS, () => {
         write();
+
         const moved =
             before === null
                 ? edits.reduceRight(movedCursor, cursor)
@@ -586,8 +572,10 @@ const addObject = (layout: BufferLayout, object: InlineObject): void => {
 
 const addText = (layout: BufferLayout, text: string): void => {
     const { run } = layout;
+
     const completesPair =
         isLowSurrogate(text.charCodeAt(0)) && isHighSurrogate(run.text.charCodeAt(run.text.length - 1));
+
     run.text += text;
     layout.offset += charLength(text) - (completesPair ? 1 : 0);
 };
@@ -788,6 +776,7 @@ const sharedLines = (span: Span): SharedLine[] => {
 const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, written: InlineText): ContentEdit[] => {
     const content = { ...written, text: written.text.toWellFormed() };
     const held = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
+
     const span = trimSpan(buffer, {
         start,
         end,
@@ -809,6 +798,7 @@ const diffContent = (buffer: Gtk.TextBuffer, start: number, end: number, written
     for (const line of sharedLines(span)) {
         const lineStart = rest.start + charsIn(held, rest.heldFrom, line.heldFrom);
         stretches.push({ ...rest, end: lineStart, heldTo: line.heldFrom, to: line.from });
+
         rest = {
             ...rest,
             start: lineStart + charsIn(held, line.heldFrom, line.heldTo),
@@ -846,6 +836,7 @@ const endUserAction = (buffer: Gtk.TextBuffer): void => {
 const keepUserAction = (buffer: Gtk.TextBuffer): void => {
     if (buffer.getEnableUndo()) {
         openActions.add(buffer);
+
         applyWrite(TEXT_PROP, () => {
             buffer.beginUserAction();
         });
@@ -877,6 +868,7 @@ const watchHistory = (node: ElementNode): void => {
         },
         true,
     );
+
     connectHandler(
         node,
         "history:enable-undo",
@@ -990,6 +982,7 @@ const writeEdits = (node: ElementNode, buffer: Gtk.TextBuffer, edits: ContentEdi
     const write = (): void => {
         applyEdits(buffer, edits);
     };
+
     const isEmpty = buffer.getCharCount() === 0;
 
     applyPlacement(node, () => {
@@ -1013,6 +1006,7 @@ const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
     keepingBufferSelection(buffer, edits, () => {
         applyEdits(buffer, edits);
     });
+
     holdText(buffer, text);
 };
 
@@ -1047,6 +1041,7 @@ const trackContent = (buffer: Gtk.TextBuffer): WrittenContent => {
     buffer.connect("insert-text", recordInsertion);
     buffer.connect("insert-paintable", recordInsertion);
     buffer.connect("insert-child-anchor", recordInsertion);
+
     buffer.connect("delete-range", (start, end) => {
         recordEdit(start.getOffset(), end.getOffset());
     });
@@ -1259,9 +1254,11 @@ const settleTag = (held: HeldTag, writeProps: PropsWriter): void => {
         applyMutation(() => {
             table.remove(tag);
         });
+
         heldTags.delete(tag);
     } else if (last.props !== props) {
         held.props = last.props;
+
         runCommitWork(last, (node) => {
             writeProps(node, props);
         });
@@ -1295,7 +1292,6 @@ const syncBuffer = (node: ElementNode): void => {
     const layout: BufferLayout = { runs: [run], run, offset: 0, anchors: [], tags: [], marks: [] };
     layOutContent(layout, node.content);
     layout.run.end = layout.offset;
-
     const placed = layout.runs.flatMap(({ anchor }) => (anchor === null ? [] : [anchor]));
 
     if (!isInBufferOrder(buffer, placed)) {
@@ -1351,11 +1347,13 @@ const rebuildLabel = (node: ElementNode): void => {
     const text = node.content
         .map((child) => (child.kind === TEXT_KIND && !isBoundaryHidden(child) ? child.text : ""))
         .join("");
+
     runPropWrite(label, "label", text, () => {
         applyWrite("label", () => {
             label.setLabel(text);
         });
     });
+
     applyAccessibleProps(label, null, node.props);
 };
 
@@ -1373,8 +1371,10 @@ const flushTextHosts = (writeProps: PropsWriter): void => {
             runCommitWork(host, syncTextHost);
         }
     });
+
     refusedHosts.clear();
     anchorMoveHosts.clear();
+
     drain(changedTags, (held) => {
         settleTag(held, writeProps);
     });

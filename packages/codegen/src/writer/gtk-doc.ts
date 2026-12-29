@@ -9,7 +9,6 @@ type DocLinks = {
 };
 
 const CONSTANT_MAP: Record<string, string> = { TRUE: "true", FALSE: "false", NULL: "null" };
-
 const CALLABLE_LINK_KINDS: Set<string> = new Set(["method", "func", "ctor", "vfunc", "id"]);
 const MEMBER_LINK_KINDS: Set<string> = new Set(["enum", "flags", "error"]);
 const SENTINEL = String.fromCodePoint(0xe0_00);
@@ -212,20 +211,25 @@ const gtkDocToMarkdown = (
     text = text.replaceAll(FENCED_BLOCK_PATTERN, protect);
     text = text.replaceAll(FUNCTION_CODE_PATTERN, "$1");
     text = text.replaceAll(INLINE_CODE_PATTERN, protect);
+
     text = text.replaceAll(LINK_PATTERN, (_match, kind: string, target: string) =>
         kind === "signal"
             ? protectNamed(renderSignal(target), nameSignal(target, links))
             : protect(renderLink(kind, target, links)),
     );
+
     text = text.replaceAll(MARKDOWN_LINK_PATTERN, (_match, image: string, label: string, href: string) =>
         renderMarkdownLink(image, label, href, links.manual),
     );
+
     text = text.replaceAll(URL_PATTERN, protect);
+
     text = text.replaceAll(CONSTANT_PATTERN, (_match, name: string) => {
         const spelled = CONSTANT_MAP[name] ?? name;
 
         return protectNamed(`\`${spelled}\``, `\`${links.symbol(spelled) ?? spelled}\``);
     });
+
     text = text.replaceAll(ESCAPED_CONSTANT_PATTERN, "%");
 
     text = text.replaceAll(TYPE_REF_PATTERN, (_match, name: string, member: string | undefined) =>
@@ -233,9 +237,11 @@ const gtkDocToMarkdown = (
     );
 
     text = text.replaceAll(PARAM_REF_PATTERN, (_match, name: string) => protect(renderParamRef(name, identifiers)));
+
     text = text.replaceAll(FUNCTION_REF_PATTERN, (_match, name: string) =>
         protectNamed(`\`${name}()\``, `\`${links.callable("id", name)}()\``),
     );
+
     text = stripHtmlComments(text);
 
     for (let index = stash.length - 1; index >= 0; index -= 1) {

@@ -103,12 +103,11 @@ type MainWindowContentProps = {
     onSearchChanged: (query: string) => void;
 };
 
-const gtkVersion = [Gtk.getMajorVersion(), Gtk.getMinorVersion(), Gtk.getMicroVersion()].join(".");
-
 type AppProps = {
     applicationId?: string;
 };
 
+const gtkVersion = [Gtk.getMajorVersion(), Gtk.getMinorVersion(), Gtk.getMicroVersion()].join(".");
 const applicationIconName = path.basename(logoResourcePath, path.extname(logoResourcePath));
 const iconResourceDir = path.dirname(logoResourcePath);
 const displaysWithIconPath: WeakSet<Gdk.Display> = new WeakSet();
@@ -301,6 +300,7 @@ const useDemoWindows = () => {
     const openWindow = (demo: DemoDefinition) => {
         const id = nextWindowId.current;
         nextWindowId.current += 1;
+
         const onClose = () => {
             closeWindow(id);
         };

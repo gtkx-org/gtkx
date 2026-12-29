@@ -1,4 +1,5 @@
 import { t } from "@gtkx/runtime/internal";
+import type { GLenum, GLuint } from "./generated/types.js";
 import { requireCurrentContext } from "./checks.js";
 import {
     ACTIVE_TEXTURE,
@@ -382,7 +383,6 @@ import {
     VIEWPORT_SUBPIXEL_BITS,
 } from "./generated/enums.js";
 import { LIB } from "./generated/lib.js";
-import type { GLenum, GLuint } from "./generated/types.js";
 
 /**
  * The value {@link getParameter} returns for each name it reads.
@@ -799,10 +799,8 @@ type IndexedParameterValues = Record<typeof BLEND | typeof IMAGE_BINDING_LAYERED
 
 /** A value {@link getParameter} returns. */
 type ParameterValue = ParameterValues[keyof ParameterValues];
-
 /** A value {@link getIndexedParameter} returns. */
 type IndexedParameterValue = IndexedParameterValues[keyof IndexedParameterValues];
-
 type Read<T> = (pname: GLenum) => T;
 type ReadAt<T> = (pname: GLenum, index: GLuint) => T;
 
@@ -812,38 +810,47 @@ const glGetBooleanv = /* @__PURE__ */ t.fn(LIB, "glGetBooleanv", () => ({
     args: [{ type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetIntegerv = /* @__PURE__ */ t.fn(LIB, "glGetIntegerv", () => ({
     args: [{ type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetInteger64v = /* @__PURE__ */ t.fn(LIB, "glGetInteger64v", () => ({
     args: [{ type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetFloatv = /* @__PURE__ */ t.fn(LIB, "glGetFloatv", () => ({
     args: [{ type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetString = /* @__PURE__ */ t.fn(LIB, "glGetString", () => ({
     args: [{ type: t.uint32 }],
     returns: t.string("borrowed"),
 }));
+
 const glIsEnabledi = /* @__PURE__ */ t.fn(LIB, "glIsEnabledi", () => ({
     args: [{ type: t.uint32 }, { type: t.uint32 }],
     returns: t.uint8,
 }));
+
 const glGetBooleani_v = /* @__PURE__ */ t.fn(LIB, "glGetBooleani_v", () => ({
     args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetIntegeri_v = /* @__PURE__ */ t.fn(LIB, "glGetIntegeri_v", () => ({
     args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetInteger64i_v = /* @__PURE__ */ t.fn(LIB, "glGetInteger64i_v", () => ({
     args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
 }));
+
 const glGetFloati_v = /* @__PURE__ */ t.fn(LIB, "glGetFloati_v", () => ({
     args: [{ type: t.uint32 }, { type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
@@ -853,6 +860,8 @@ const booleanCells = new Uint8Array(MAX_STATE_VALUES);
 const integerCells = new Int32Array(MAX_STATE_VALUES);
 const int64Cells = new BigInt64Array(MAX_STATE_VALUES);
 const floatCells = new Float32Array(MAX_STATE_VALUES);
+let readers: ReadonlyMap<number, Read<ParameterValue>> | undefined;
+let indexedReaders: ReadonlyMap<number, ReadAt<IndexedParameterValue>> | undefined;
 
 const readBooleans = (count: number): boolean[] => Array.from(booleanCells.subarray(0, count), (value) => value !== 0);
 
@@ -880,7 +889,6 @@ const readInt64: Read<bigint> = (pname) => {
 };
 
 const readInteger: Read<number> = (pname) => Number(readInt64(pname));
-
 const readUnsigned: Read<number> = (pname) => readInteger(pname) >>> 0;
 
 const integers =
@@ -921,7 +929,6 @@ const formats =
     };
 
 const readString: Read<string> = (pname) => glGetString(pname) as string;
-
 const readEnabledAt: ReadAt<boolean> = (pname, index) => glIsEnabledi(pname, index) !== 0;
 
 const readBooleanAt: ReadAt<boolean> = (pname, index) => {
@@ -1367,9 +1374,6 @@ const indexedParameterReaders = (): { [P in keyof IndexedParameterValues]: ReadA
     [VERTEX_BINDING_STRIDE]: readIntegerAt,
     [VIEWPORT]: floatsAt(4),
 });
-
-let readers: ReadonlyMap<number, Read<ParameterValue>> | undefined;
-let indexedReaders: ReadonlyMap<number, ReadAt<IndexedParameterValue>> | undefined;
 
 /**
  * Reads a state value or implementation limit of the current context, as WebGL's `getParameter` does.

@@ -10,6 +10,7 @@ test("annotation no-op properties retain the values returned by native getters",
         stringProperty: "initial",
         tabProperty: "initial",
     });
+
     object.stringProperty = "updated";
     object.tabProperty = "updated";
     expect(object.stringProperty).toBeNull();
@@ -38,19 +39,23 @@ test("hash table property aliases read no table until one is set, and take write
     expect(object.hashTable).toBeNull();
     expect(object.hashTableOld).toBeNull();
     expect(GObject.getProperty(object, "hashTable")).toBeNull();
+
     object.hashTable = new Map([
         ["negative", -12],
         ["positive", 37],
     ]);
+
     object.hashTableOld = new Map([["replacement", 42]]);
 });
 
 test("the annotation-only pointer array property has no native implementation", () => {
     const object = new Regress.TestObj({});
+
     const warnings = collectLogMessages("", GLib.LogLevelFlags.LEVEL_WARNING, () => {
         object.pptrarray = ["first", "second"];
         expect(object.pptrarray).toBeNull();
     });
+
     expect(warnings).toHaveLength(2);
 });
 

@@ -22,8 +22,33 @@ import { createAppIdFactory } from "../helpers/unique-name.js";
 
 const RegisteredListBox = registerClass(class extends Gtk.ListBox {}, { typeName: "GtkxNamedListBox" });
 const RegisteredWindow = registerClass(class extends Gtk.Window {}, { typeName: "GtkxNamedWindow" });
-
 const nextAppId = createAppIdFactory("com.gtkx.test.elementcomponents");
+
+const Broken = (): ReactNode => {
+    throw new Error("Broken");
+};
+
+const reportedAncestors = async (element: ElementType): Promise<string[]> => {
+    const stacks: string[] = [];
+
+    await render(
+        <AdwApplication applicationId={nextAppId()}>
+            <AdwApplicationWindow />
+            <Boundary>{createElement(element, null, <Broken />)}</Boundary>
+        </AdwApplication>,
+        {
+            onCaughtError: (_error, { componentStack }) => {
+                stacks.push(componentStack ?? "");
+            },
+        },
+    );
+
+    await waitFor(() => {
+        expect(stacks).toHaveLength(1);
+    });
+
+    return stacks.flatMap((stack) => stack.trim().split("\n"));
+};
 
 class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
     static getDerivedStateFromError(): { hasFailed: boolean } {
@@ -36,30 +61,6 @@ class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }
         return this.state.hasFailed ? null : this.props.children;
     }
 }
-
-const Broken = (): ReactNode => {
-    throw new Error("Broken");
-};
-
-const reportedAncestors = async (element: ElementType): Promise<string[]> => {
-    const stacks: string[] = [];
-    await render(
-        <AdwApplication applicationId={nextAppId()}>
-            <AdwApplicationWindow />
-            <Boundary>{createElement(element, null, <Broken />)}</Boundary>
-        </AdwApplication>,
-        {
-            onCaughtError: (_error, { componentStack }) => {
-                stacks.push(componentStack ?? "");
-            },
-        },
-    );
-    await waitFor(() => {
-        expect(stacks).toHaveLength(1);
-    });
-
-    return stacks.flatMap((stack) => stack.trim().split("\n"));
-};
 
 describe("the component of an element that does more than its GObject", () => {
     it.each(

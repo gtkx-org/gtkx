@@ -9,6 +9,7 @@ const createPipe = (): { input: number; output: number } => {
     const descriptors = new Int32Array(2);
     expect(pipe(descriptors)).toBe(0);
     const [input, output] = descriptors;
+
     if (input === undefined || output === undefined) {
         throw new Error("pipe() filled no descriptors");
     }
@@ -20,6 +21,7 @@ test("dispatches every ready descriptor while an idle source stays ready", async
     const pipes = Array.from({ length: 24 }, createPipe);
     const read = new Set<number>();
     let idleCalls = 0;
+
     const idle = GLib.idleAdd(GLib.PRIORITY_LOW, () => {
         idleCalls += 1;
 
@@ -34,6 +36,7 @@ test("dispatches every ready descriptor while an idle source stays ready", async
             return GLib.SOURCE_REMOVE;
         });
     }
+
     for (const { output } of pipes) {
         writeSync(output, "a");
     }
@@ -41,6 +44,7 @@ test("dispatches every ready descriptor while an idle source stays ready", async
     await expect.poll(() => read.size, { timeout: 5_000 }).toBe(pipes.length);
     await expect.poll(() => idleCalls, { timeout: 5_000 }).toBeGreaterThan(0);
     GLib.sourceRemove(idle);
+
     for (const { input, output } of pipes) {
         closeSync(input);
         closeSync(output);

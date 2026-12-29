@@ -40,70 +40,24 @@ type SwitchProps = { labelRef: RefObject<Gtk.Label | null>; mode: "first" | "sec
 type ForwardingProps = { ref?: Ref<Gtk.Label | null>; opacity?: number; renders: number[] };
 type OpaqueProps = { opacity?: number; renders: number[] };
 type ForwardingTextProps = { ref?: Ref<Gtk.Label | null>; children?: ReactNode; renders: number[] };
+
 type PulseProps = {
     labelRef: RefObject<Gtk.Label | null>;
     loop?: object;
     onRest?: () => void;
     onSpring?: (opacity: SpringValue<number>) => void;
 };
+
 type PanelProps = { meterRef: RefObject<Meter | null>; level: number; width?: number; title?: string };
 type Writes = { level: number[]; peak: number[] };
-
-class MeterBase extends Gtk.Widget {
-    declare private storedLevel: number | undefined;
-    declare private storedPeak: number | undefined;
-
-    get level(): number {
-        return this.storedLevel ?? 0;
-    }
-
-    set level(value: number) {
-        this.storedLevel = value;
-        this.notify("level");
-    }
-
-    get peak(): number {
-        return this.storedPeak ?? 0;
-    }
-
-    set peak(value: number) {
-        this.storedPeak = value;
-        this.notify("peak");
-    }
-}
-
-const Meter = registerClass(MeterBase, {
-    typeName: "AnimatedTestMeter",
-    properties: {
-        level: paramSpecDouble("level", null, null, 0, 1, 0, ParamFlags.READWRITE),
-        peak: paramSpecDouble("peak", null, null, 0, 1, 0, ParamFlags.READWRITE),
-    },
-});
-
 type Meter = InstanceType<typeof Meter>;
 
 const ANIMATED = { areAnimationsEnabled: true };
-const AnimatedAdjustment = animated(GtkAdjustment);
-const AnimatedBox = animated(GtkBox);
-const AnimatedButton = animated(GtkButton);
-const AnimatedFixedLayoutChild = animated(GtkFixedLayoutChild);
-const AnimatedLabel: AnimatedElementMap["GtkLabel"] = animated(GtkLabel);
-const AnimatedSpinButton = animated(GtkSpinButton);
-const AnimatedStringList = animated(GtkStringList);
 const SLOW = { duration: 400 };
 const LONG = { duration: 1500 };
 const SETTLE = { timeout: 3000 };
-const AnimatedForwarding = animated(Forwarding);
-const AnimatedOpaque = animated(Opaque);
-const AnimatedReading = animated(Reading);
-const AnimatedAppearing = animated(Appearing);
-const AnimatedForwardingText = animated(ForwardingText);
 const NARROW = 100;
 const WIDE = 200;
-
-const AnimatedMeter = animated(
-    createElementComponent<GtkWidgetProps<Meter> & { level?: number; peak?: number }>("AnimatedTestMeter", Meter),
-);
 
 const translate = (x: number): Gsk.Transform | null => Gsk.Transform.new().translate(new Graphene.Point({ x, y: 0 }));
 
@@ -332,6 +286,7 @@ const recordWrites = ({ current: meter }: RefObject<Meter | null>): Writes => {
     meter.connect("notify::level", () => {
         writes.level.push(meter.level);
     });
+
     meter.connect("notify::peak", () => {
         writes.peak.push(meter.peak);
     });
@@ -356,10 +311,59 @@ const expectInFlight = (label: Gtk.Label | null): Promise<void> =>
         expect(opacity).toBeLessThan(1);
     });
 
+class MeterBase extends Gtk.Widget {
+    declare private storedLevel: number | undefined;
+    declare private storedPeak: number | undefined;
+
+    get level(): number {
+        return this.storedLevel ?? 0;
+    }
+
+    set level(value: number) {
+        this.storedLevel = value;
+        this.notify("level");
+    }
+
+    get peak(): number {
+        return this.storedPeak ?? 0;
+    }
+
+    set peak(value: number) {
+        this.storedPeak = value;
+        this.notify("peak");
+    }
+}
+
+const Meter = registerClass(MeterBase, {
+    typeName: "AnimatedTestMeter",
+    properties: {
+        level: paramSpecDouble("level", null, null, 0, 1, 0, ParamFlags.READWRITE),
+        peak: paramSpecDouble("peak", null, null, 0, 1, 0, ParamFlags.READWRITE),
+    },
+});
+
+const AnimatedAdjustment = animated(GtkAdjustment);
+const AnimatedBox = animated(GtkBox);
+const AnimatedButton = animated(GtkButton);
+const AnimatedFixedLayoutChild = animated(GtkFixedLayoutChild);
+const AnimatedLabel: AnimatedElementMap["GtkLabel"] = animated(GtkLabel);
+const AnimatedSpinButton = animated(GtkSpinButton);
+const AnimatedStringList = animated(GtkStringList);
+const AnimatedForwarding = animated(Forwarding);
+const AnimatedOpaque = animated(Opaque);
+const AnimatedReading = animated(Reading);
+const AnimatedAppearing = animated(Appearing);
+const AnimatedForwardingText = animated(ForwardingText);
+
+const AnimatedMeter = animated(
+    createElementComponent<GtkWidgetProps<Meter> & { level?: number; peak?: number }>("AnimatedTestMeter", Meter),
+);
+
 describe("animated - spring values on widgets", () => {
     it("jumps to the target when desktop animations are disabled", async () => {
         const labelRef = createRef<Gtk.Label>();
         await render(<Fade labelRef={labelRef} to={1} duration={10000} />);
+
         await waitFor(() => {
             expect(labelRef.current).toHaveObjectProperty("opacity", 1);
         });
@@ -374,6 +378,7 @@ describe("animated - spring values on widgets", () => {
     it("ends a running loop when desktop animations are turned off", async () => {
         const labelRef = createRef<Gtk.Label>();
         const springs: { opacity?: SpringValue<number> } = {};
+
         await render(
             <Pulse
                 labelRef={labelRef}
@@ -383,8 +388,10 @@ describe("animated - spring values on widgets", () => {
             />,
             ANIMATED,
         );
+
         await expectInFlight(labelRef.current);
         defaultSettings().gtkEnableAnimations = false;
+
         await waitFor(() => {
             expect(springs.opacity?.idle).toBe(true);
         }, SETTLE);
@@ -394,6 +401,7 @@ describe("animated - spring values on widgets", () => {
         const labelRef = createRef<Gtk.Label>();
         const springs: { opacity?: SpringValue<number> } = {};
         let passes = 0;
+
         await render(
             <Pulse
                 labelRef={labelRef}
@@ -407,10 +415,13 @@ describe("animated - spring values on widgets", () => {
             />,
             ANIMATED,
         );
+
         await waitFor(() => {
             expect(passes).toBeGreaterThan(1);
         }, SETTLE);
+
         defaultSettings().gtkEnableAnimations = false;
+
         await waitFor(() => {
             expect(springs.opacity?.idle).toBe(true);
         }, SETTLE);
@@ -420,6 +431,7 @@ describe("animated - spring values on widgets", () => {
         const labelRef = createRef<Gtk.Label>();
         const settings = defaultSettings();
         const { rerender } = await render(<Fade labelRef={labelRef} to={0} />, ANIMATED);
+
         onTestFinished(() => {
             settings.gtkInterfaceReducedMotion = Gtk.ReducedMotion.NO_PREFERENCE;
             Globals.assign({ skipAnimation: false });
@@ -429,7 +441,6 @@ describe("animated - spring values on widgets", () => {
         settings.gtkInterfaceReducedMotion = Gtk.ReducedMotion.REDUCE;
         settings.gtkInterfaceReducedMotion = Gtk.ReducedMotion.NO_PREFERENCE;
         await rerender(<Fade labelRef={labelRef} to={1} duration={10000} />);
-
         await expectOpacity(labelRef.current, 1);
     });
 
@@ -494,6 +505,7 @@ describe("animated - frames", () => {
         const failure = new Error("the handler failed");
         const onUncaught = vi.fn<(error: unknown) => void>();
         process.setUncaughtExceptionCaptureCallback(onUncaught);
+
         onTestFinished(() => {
             process.setUncaughtExceptionCaptureCallback(null);
         });
@@ -509,6 +521,7 @@ describe("animated - frames", () => {
             </GtkBox>,
             ANIMATED,
         );
+
         x.set(1);
 
         await waitFor(() => {
@@ -557,7 +570,6 @@ describe("animated - property writes", () => {
         const writes = recordWrites(meterRef);
         await rerender(<Panel meterRef={meterRef} level={1} />);
         await expectLastWrite(writes.level, 1);
-
         expect(writes.peak).toEqual([]);
         expect(new Set(writes.level).size).toBe(writes.level.length);
     });
@@ -574,7 +586,6 @@ describe("animated - property writes", () => {
 
         await rerender(<Panel meterRef={meterRef} level={0.25} />);
         await expectLastWrite(writes.level, 0.25);
-
         expect(writes.level).not.toContain(1);
         expect(writes.level.filter((value) => value === 0.25)).toHaveLength(1);
         expect(writes.peak).toEqual([]);
@@ -670,9 +681,11 @@ describe("animated - transforms and wrappers", () => {
 describe("animated - signal handlers", () => {
     it("does not echo animated writes through user-event handlers", async () => {
         let changeCount = 0;
+
         const onValueChanged = (): void => {
             changeCount += 1;
         };
+
         await render(<Controlled onValueChanged={onValueChanged} />, ANIMATED);
 
         await waitFor(() => {
@@ -741,16 +754,17 @@ describe("animated - generated prop contracts", () => {
         type Keyval = AnimatedProps<GtkKeyvalTriggerProps>["keyval"];
         type Opacity = ComponentProps<typeof AnimatedLabel>["opacity"];
         const listRef = createRef<Gtk.StringList>();
-
         expectTypeOf<FluidValue<string[]>>().not.toExtend<Strings>();
         expectTypeOf<FluidValue<string[]>>().not.toExtend<NamedStrings>();
         expectTypeOf<FluidValue<string>>().not.toExtend<InheritedCssName>();
         expectTypeOf<FluidValue<number>>().not.toExtend<Keyval>();
         expectTypeOf<FluidValue<number>>().toExtend<Opacity>();
+
         await render(
             <GtkDropDown model={<AnimatedStringList ref={listRef} strings={["First", "Second"]} />} />,
             ANIMATED,
         );
+
         expect(listRef.current?.getString(1)).toBe("Second");
     });
 });

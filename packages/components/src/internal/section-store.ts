@@ -41,6 +41,7 @@ function spliceSections<S>(
             sync(index, (rows, splice) => {
                 announce({ ...rows, start: start + rows.start }, splice);
             });
+
             start += getSize(section);
             index += 1;
         }
@@ -51,9 +52,11 @@ function spliceSections<S>(
         const { previousStart } = splice;
         const removed = countRows(previous.sections.slice(previousStart, previousStart + splice.removed));
         const added = addedRows(splice);
+
         announce({ start, removed, added }, () => {
             store.splice(splice.start, splice.removed, addedSections(splice).map(getModel));
         });
+
         start += added;
         index += splice.added;
     }

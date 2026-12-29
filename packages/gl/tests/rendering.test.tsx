@@ -184,9 +184,11 @@ describe("a GL area rendered from React", () => {
             const status = gl.clientWaitSync(sync, gl.SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000n);
             const isOtherName = t.bind(gl.LIB, "glIsSync", [opaquePointerT("GLsyncOther")], t.uint8);
             const otherName = errorFrom(() => isOtherName(sync));
+
             const unlabeled = errorFrom(() => {
                 gl.objectPtrLabel(alloc(16), -1, "not a fence");
             });
+
             gl.deleteSync(sync);
 
             return { label, status, otherName, unlabeled, error: gl.getError() };

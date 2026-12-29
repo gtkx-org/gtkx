@@ -16,11 +16,10 @@ type Workspace = {
 
 const packageRoot = join(import.meta.dirname, "..");
 const workspaceRoot = join(packageRoot, "../..");
+const workspace = parse(readFileSync(join(workspaceRoot, "pnpm-workspace.yaml"), "utf8")) as Workspace;
 
 const readManifest = (directory: string): Manifest =>
     JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as Manifest;
-
-const workspace = parse(readFileSync(join(workspaceRoot, "pnpm-workspace.yaml"), "utf8")) as Workspace;
 
 const declared = (ranges: Record<string, string> | undefined, name: string, owner: string): string => {
     const range = ranges?.[name];
@@ -34,8 +33,10 @@ const declared = (ranges: Record<string, string> | undefined, name: string, owne
     }
 
     const catalogName = range.slice("catalog:".length);
+
     const catalog =
         catalogName === "" || catalogName === "default" ? workspace.catalog : workspace.catalogs?.[catalogName];
+
     const resolved = catalog?.[name];
 
     if (resolved === undefined) {

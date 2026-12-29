@@ -23,6 +23,7 @@ const resolveGirDirs = (configGirPath: string[] | undefined, root: string, usesG
         SYSTEM_GIR_PATH,
         ...queryPkgConfigGirDirs(usesGlitter),
     ];
+
     paths.push(...systemPaths.filter(existsSync));
 
     return [...new Set(paths)];
@@ -83,6 +84,7 @@ const queryPkgConfigGirDirs = (usesGlitter: boolean): string[] => {
 const resolveTypelibPath = (usesGlitter: boolean): string[] => {
     const envPath = searchPath(process.env.GI_TYPELIB_PATH);
     const pkgConfig = resolvePkgConfig();
+
     const typelibDir =
         pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", usesGlitter);
 

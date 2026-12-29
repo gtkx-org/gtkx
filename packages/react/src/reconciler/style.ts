@@ -7,9 +7,7 @@ import { isUncommitted, type SignalTarget } from "./node.js";
 import { applyWrite, connectHandler, disconnectHandler } from "./signals.js";
 
 type StyleState = SignalTarget & { ownedClasses: Set<string> };
-
 type StyleSheet = { load: ((rules: string[]) => void) | null; slots: StyleSlot[] };
-
 type StyleSlot = { className: string; css: string; renderedCss: string; sheet: StyleSheet };
 
 const CLASS_PREFIX = "gtkx-s";
@@ -38,6 +36,7 @@ const scheduleStylesFlush = (): void => {
     }
 
     flush.isScheduled = true;
+
     queueMicrotask(() => {
         flush.isScheduled = false;
         flushStyles();
@@ -82,7 +81,6 @@ const createSlot = (): StyleSlot => {
 };
 
 const styleClass = (widget: Gtk.Widget): string | null => styles.get(widget)?.className ?? null;
-
 const styleRuleFor = (widget: Gtk.Widget): Pick<StyleSlot, "className" | "css"> | undefined => styles.get(widget);
 
 const releaseStyle = (widget: Gtk.Widget): void => {

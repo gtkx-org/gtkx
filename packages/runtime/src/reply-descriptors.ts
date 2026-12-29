@@ -12,10 +12,12 @@ const warnReturnedAgain = (fdList: object): void => {
 
     if (!returnedLists.has(fdList)) {
         returnedLists.add(fdList);
+
         return;
     }
 
     hasWarned = true;
+
     log.warn(
         "An exported D-Bus method returned a Gio.UnixFDList it had returned before. GTKX 3 will close the " +
             "descriptors in a list once the reply is sent, so return a new list from each call; set " +

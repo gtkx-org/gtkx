@@ -11,11 +11,22 @@ import { expectReleased } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-const-outputs-"));
 const library = join(directory, "libgtkx-const-outputs.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const getter = (name: string, type: string, count = "") => `
+    <function name="get_${name}" c:identifier="gtkx_const_outputs_get_${name}">
+      <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+      <parameters>
+        <parameter name="value" direction="out" caller-allocates="0" transfer-ownership="full">${type}</parameter>
+        ${count}
+      </parameters>
+    </function>`;
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -28,14 +39,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
-const getter = (name: string, type: string, count = "") => `
-    <function name="get_${name}" c:identifier="gtkx_const_outputs_get_${name}">
-      <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
-      <parameters>
-        <parameter name="value" direction="out" caller-allocates="0" transfer-ownership="full">${type}</parameter>
-        ${count}
-      </parameters>
-    </function>`;
+
 writeFileSync(
     join(directory, "ConstOutputs-1.0.gir"),
     `<?xml version="1.0"?>
@@ -56,17 +60,21 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["ConstOutputs-1.0"],
     girPath: resolveGirPath([directory], directory),
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
+
 const ConstOutputs = (await import(join(linkDir, "constoutputs", "index.js"))) as {
     getMarks: () => number[];
     getName: () => string;
     getDate: () => GLib.Date;
 };
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 test("reads a const array and a const string a library keeps as often as it is asked", () => {
@@ -74,6 +82,7 @@ test("reads a const array and a const string a library keeps as often as it is a
         [3, 5, 8],
         [3, 5, 8],
     ]);
+
     expect([ConstOutputs.getName(), ConstOutputs.getName()]).toEqual(["studio-monitors", "studio-monitors"]);
 });
 

@@ -10,7 +10,9 @@ type Library = { pkg: string; filename: string; version: Query; libdir: Query };
 
 const hash = createHash("sha256");
 const mode = process.argv[2];
+
 const compare = (left: string, right: string): number => left.localeCompare(right, "en");
+
 const add = (value: unknown): void => {
     hash.update(JSON.stringify(value));
     hash.update("\n");
@@ -46,6 +48,7 @@ const addEnvironment = (variables: string[], prefixes: string[]): void => {
     const names = Object.keys(process.env)
         .filter((name) => variables.includes(name) || prefixes.some((prefix) => name.startsWith(prefix)))
         .toSorted(compare);
+
     add(names.map((name) => [name, process.env[name]]));
 };
 
@@ -93,6 +96,7 @@ const glib = (): Library[] => [
 
 const addRuntime = async (): Promise<void> => {
     addEnvironment(["GTKX_GIR_PATH", "GI_TYPELIB_PATH", "LD_LIBRARY_PATH", "PKG_CONFIG"], ["PKG_CONFIG_"]);
+
     const libraries = [
         ...glib(),
         library("cairo", "libcairo.so.2"),
@@ -104,6 +108,7 @@ const addRuntime = async (): Promise<void> => {
         library("gtksourceview-5", "libgtksourceview-5.so.0"),
         library("webkitgtk-6.0", "libwebkitgtk-6.0.so.4"),
     ];
+
     const girdir = query("pkg-config", ["--variable=girdir", "gobject-introspection-1.0"]);
     const libdir = query("pkg-config", ["--variable=libdir", "gobject-introspection-1.0"]);
     const typelibdir = query("pkg-config", ["--variable=typelibdir", "gobject-introspection-1.0"]);
@@ -111,6 +116,7 @@ const addRuntime = async (): Promise<void> => {
     const pkgConfigGirPath = await read(girdir);
     const pkgConfigLibPath = await read(libdir);
     const pkgConfigTypelibPath = await read(typelibdir);
+
     const paths = [
         ...(process.env.GTKX_GIR_PATH ?? "").split(":"),
         "/usr/share/gir-1.0",
@@ -119,6 +125,7 @@ const addRuntime = async (): Promise<void> => {
     ];
 
     const directories = new Set(paths.filter(Boolean).map((entry) => resolve(process.cwd(), entry)));
+
     const typelibDirectories = new Set(
         [
             ...directories,
@@ -178,16 +185,19 @@ const addNative = async (): Promise<void> => {
             "GIO_",
         ],
     );
+
     const commands = new Set(
         ["cc", "c++", "ar", "ld", process.env.CC, process.env.CXX].filter(
             (value): value is string => value !== undefined,
         ),
     );
+
     const versions = [
         query(process.env.RUSTC ?? "rustc", ["-vV"]),
         query("cargo", ["--version"]),
         ...[...commands].map((command) => query(command, ["--version"])),
     ];
+
     const libraries = glib();
     const libffi = query("pkg-config", ["--modversion", "libffi"]);
     const flags = query("pkg-config", ["--cflags", "--libs", "glib-2.0", "gobject-2.0", "gio-2.0"]);

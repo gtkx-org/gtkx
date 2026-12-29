@@ -90,6 +90,7 @@ const glareaDemo: Demo = {
 
 const initGL = (api: Gdk.GLAPI): GLState => {
     const isGles = api === Gdk.GLAPI.GLES;
+
     const program = createShaderProgram(
         isGles ? VERTEX_SHADER_GLES : VERTEX_SHADER_GL,
         isGles ? FRAGMENT_SHADER_GLES : FRAGMENT_SHADER_GL,
@@ -98,6 +99,7 @@ const initGL = (api: Gdk.GLAPI): GLState => {
             [1, "in_color"],
         ],
     );
+
     const { vao, vbo } = createVertexBuffer(VERTEX_DATA);
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 8 * 4, 0);
     gl.enableVertexAttribArray(0);
@@ -156,6 +158,7 @@ const renderGLArea = ({ glStateRef, rotationX, rotationY, rotationZ }: RenderGLA
     const mvp = rotationMatrix(rotationX, 1, 0, 0)
         .multiply(rotationMatrix(rotationY, 0, 1, 0))
         .multiply(rotationMatrix(rotationZ, 0, 0, 1));
+
     gl.clearColor(0.5, 0.5, 0.5, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(state.program);

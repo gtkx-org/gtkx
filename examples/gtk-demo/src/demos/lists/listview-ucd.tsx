@@ -311,7 +311,6 @@ function parseUcdData(): UcdEntry[] {
         const record = data.getChildValue(index);
         const cp = record.getChildValue(0).getUint32();
         const [name] = record.getChildValue(1).getString();
-
         appendUcdEntry(entries, cp, name);
     }
 

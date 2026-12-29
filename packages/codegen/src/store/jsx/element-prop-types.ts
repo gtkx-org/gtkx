@@ -1,7 +1,7 @@
 import type { GirAnnotations } from "../../gir/annotations.js";
-import { getChain, type GirIndex, type GirTypeEntry } from "./gir-index.js";
 import { girConstructOnlyPropNames } from "./element-construct-only.js";
 import { configuredConstructOnlyPropsFor } from "./element-prop-imports.js";
+import { getChain, type GirIndex, type GirTypeEntry } from "./gir-index.js";
 import { getGlibName } from "./intrinsic-elements.js";
 import { isOmittedProp } from "./omitted-props.js";
 
@@ -17,6 +17,12 @@ type LazyElementSpec = {
 
 const lazyElementNames: Set<string> = new Set();
 
+const LAZY_CHILDREN_PROP = {
+    name: "children",
+    type: "ReactNode",
+    doc: "The widget the parent container attaches, creating this element's object for it.",
+};
+
 const setLazyElements = (names: string[]): void => {
     lazyElementNames.clear();
 
@@ -27,12 +33,6 @@ const setLazyElements = (names: string[]): void => {
 
 const isLazyElement = (glibName: string | undefined): boolean =>
     glibName !== undefined && lazyElementNames.has(glibName);
-
-const LAZY_CHILDREN_PROP = {
-    name: "children",
-    type: "ReactNode",
-    doc: "The widget the parent container attaches, creating this element's object for it.",
-};
 
 const lazyOmittedPropNames = (context: GirIndex, element: string, entry: GirTypeEntry): string[] => {
     const supported = new Set(configuredConstructOnlyPropsFor(element, [element]));

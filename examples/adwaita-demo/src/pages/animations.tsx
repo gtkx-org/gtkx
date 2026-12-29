@@ -21,6 +21,17 @@ import { GtkAdjustment, GtkBox, GtkButton, GtkCustomLayout, GtkLabel, GtkScrolle
 import { createPortal, rootElement } from "@gtkx/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+type NumberRowProps = {
+    title: string;
+    value: number;
+    lower: number;
+    upper: number;
+    step?: number;
+    page?: number;
+    digits?: number;
+    onChange: (value: number) => void;
+};
+
 const easingLabels = [
     "Linear",
     "Ease-in (Quadratic)",
@@ -59,17 +70,6 @@ const easingLabels = [
     "Ease-in-out",
 ];
 
-type NumberRowProps = {
-    title: string;
-    value: number;
-    lower: number;
-    upper: number;
-    step?: number;
-    page?: number;
-    digits?: number;
-    onChange: (value: number) => void;
-};
-
 const NumberRow = ({ title, value, lower, upper, step = 1, page = 10, digits = 0, onChange }: NumberRowProps) => (
     <AdwSpinRow
         title={title}
@@ -77,7 +77,9 @@ const NumberRow = ({ title, value, lower, upper, step = 1, page = 10, digits = 0
         digits={digits}
         value={value}
         onNotifyValue={(next) => {
-            if (next !== null) onChange(next);
+            if (next !== null) {
+                onChange(next);
+            }
         }}
         adjustment={
             <GtkAdjustment value={value} lower={lower} upper={upper} stepIncrement={step} pageIncrement={page} />
@@ -108,8 +110,10 @@ const AnimationsPage = () => {
     const [easingModel] = useState(() => Gtk.StringList.new(easingLabels));
     const progress = useRef(0);
     const params = useMemo(() => Adw.SpringParams.newFull(damping, mass, stiffness), [damping, mass, stiffness]);
+
     const attachSample = useCallback((widget: Adw.Bin | null) => {
         setSample(widget);
+
         setTarget(
             widget === null
                 ? null
@@ -132,9 +136,12 @@ const AnimationsPage = () => {
         timed.current?.reset();
         spring.current?.reset();
     };
+
     const playing = timedState === Adw.AnimationState.PLAYING || springState === Adw.AnimationState.PLAYING;
+
     const playPause = () => {
         const animation = kind === "Timed" ? timed.current : spring.current;
+
         if (animation?.getState() === Adw.AnimationState.PLAYING) {
             animation.pause();
         } else if (animation?.getState() === Adw.AnimationState.PAUSED) {
@@ -199,11 +206,17 @@ const AnimationsPage = () => {
                                             }
                                             allocate={(widget, width, height, baseline) => {
                                                 const child = widget.getFirstChild();
-                                                if (child === null) return;
+
+                                                if (child === null) {
+                                                    return;
+                                                }
+
                                                 const [childWidth] = child.measure(Gtk.Orientation.HORIZONTAL, -1);
+
                                                 const offset = Math.trunc(
                                                     (width - childWidth) * (progress.current - 0.5),
                                                 );
+
                                                 child.allocate(
                                                     width,
                                                     height,
@@ -304,7 +317,9 @@ const AnimationsPage = () => {
                                             model={easingModel}
                                             selected={easing}
                                             onNotifySelected={(next) => {
-                                                if (next !== null) setEasing(next);
+                                                if (next !== null) {
+                                                    setEasing(next);
+                                                }
                                             }}
                                         />
                                         <NumberRow

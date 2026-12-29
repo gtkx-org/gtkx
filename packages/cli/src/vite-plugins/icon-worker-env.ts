@@ -1,6 +1,6 @@
+import type { ConfigLoader } from "@gtkx/config";
 import type { UserConfig } from "vite";
 import type { Plugin } from "vitest/config";
-import type { ConfigLoader } from "@gtkx/config";
 import { viteProjectRoot } from "@gtkx/config/internal";
 import { stageProjectIcons } from "../internal/icon-staging.js";
 import { prependXdgDataDir } from "../internal/xdg-data-dirs.js";
@@ -12,7 +12,6 @@ function gtkxIconWorkerEnv(loadConfig: ConfigLoader): Plugin {
 
         async config(config: UserConfig) {
             const loaded = await loadConfig.load(viteProjectRoot(config));
-
             const shareDir = stageProjectIcons(loaded.root, loaded.config.applicationId, loaded.config.applicationIcon);
 
             if (shareDir === null) {

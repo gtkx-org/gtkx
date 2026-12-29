@@ -3,7 +3,6 @@ import { quit as nativeQuit } from "./native.js";
 import { getFieldHandles } from "./registry.js";
 
 const shutdownCallbacks: (() => void)[] = [];
-
 /**
  * Runs every registered exit callback, disposes the objects that only JavaScript
  * still references while their JavaScript vfuncs and signal handlers can still
@@ -24,6 +23,7 @@ function createQuit(): () => void {
 
         hasQuit = true;
         const errors: unknown[] = [];
+
         const runCleanup = (cleanup: () => void): void => {
             try {
                 cleanup();
@@ -37,6 +37,7 @@ function createQuit(): () => void {
         }
 
         runCleanup(stopKeepingAlive);
+
         runCleanup(() => {
             nativeQuit(getFieldHandles);
         });

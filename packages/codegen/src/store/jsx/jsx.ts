@@ -276,7 +276,6 @@ const hasIntersectionProps = (klass: GirClass, namespace: GirNamespace, library:
 const renderPropsDeclaration = (name: string, parents: string[], body: string, isIntersection: boolean): string => {
     if (isIntersection) {
         const bases = parents.length === 0 ? "" : `${parents.join(" & ")} & `;
-
         const signature = `export type ${name} = ${bases}`;
 
         return `${renderBlock(signature, body)};`;
@@ -320,11 +319,13 @@ const renderInterfacePropsBlock = (
     }
 
     const ownerLines = dedupePropLines(propLines);
+
     const prerequisiteExtends = omitInheritedProps(
         interfacePrerequisiteExtends(iface, context),
         omittedPropKeysFor(glib),
         imports,
     );
+
     const declared = elementBasePropTypeFor(glib);
 
     if (declared !== undefined) {
@@ -335,6 +336,7 @@ const renderInterfacePropsBlock = (
 
     addGiNamespace(imports, iface.namespace.name, giNamespaceAlias(iface.namespace.name));
     const selfDefault = `${giNamespaceAlias(iface.namespace.name)}.${sanitizeTypeIdentifier(iface.klass.name)}`;
+
     const block = `${getDoc(elementDocLinksFor(library, iface.namespace), iface.klass)}${renderPropsDeclaration(
         `${glib}Props<Self = ${selfDefault}>`,
         prerequisiteExtends,
@@ -402,6 +404,7 @@ const renderPropBlock = (
     if (constructOnly.length > 0) {
         context.imports.addNamed("@gtkx/react/internal", "ConstructOnlyMetadata", true);
         context.imports.addNamed("@gtkx/react/internal", "constructOnlyProps", true);
+
         ownerLines.push(
             `readonly [constructOnlyProps]?: ConstructOnlyMetadata<${renderConstructOnlyUnion(constructOnly)}>;`,
         );
@@ -416,6 +419,7 @@ const renderPropBlock = (
         ownerLines.join("\n"),
         hasIntersectionProps(entry.klass, entry.namespace, library),
     );
+
     const block = renderNamedProps(entry, inherited, selfDefault, context);
 
     return { block, objectPropNames };
@@ -468,6 +472,7 @@ const resolveElementExtends = (library: Library, entry: GlibNamedClass, context:
         [...omittedPropKeysFor(entry.glibName), ...shadowedParentOwnedProps(library, entry.klass, entry.namespace)],
         context.imports,
     );
+
     const declared = elementBasePropTypeFor(entry.glibName);
 
     if (declared !== undefined) {

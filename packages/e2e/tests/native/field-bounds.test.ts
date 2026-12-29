@@ -81,7 +81,6 @@ const valueAccessOutcomes = (handle: ExternalObject<Handle>): boolean[] => {
 
 test("an allocated record is read and written up to its last byte and no further", () => {
     const record = alloc(16);
-
     write(record, t.uint32, 12, 7);
     expect(read(record, t.uint32, 12)).toBe(7);
     expect(boundsOutcomes(record, 16)).toEqual([true, true, true, true]);
@@ -100,6 +99,7 @@ test("read, write and fields refuse memory that may hold a pointer or a GType", 
             valueAccessOutcomes(getTypeClass(typeFromName("GEnum"))),
             valueAccessOutcomes(getHandle(GObject.signalQuery(GObject.signalLookup("notify", GObject.Object)))),
         );
+
         GIMarshallingTests.callbackOwnedBoxed((box) => {
             outcomes.push(valueAccessOutcomes(getHandle(box)));
         });
@@ -112,7 +112,6 @@ test("read, write and fields refuse memory that may hold a pointer or a GType", 
 
 test("read and write reach a record from C whose layout holds plain values only", () => {
     const record = getHandle(GIMarshallingTests.SimpleStruct.returnv());
-
     write(record, t.int8, 8, -5);
     expect(read(record, t.int8, 8)).toBe(-5);
 });
@@ -140,24 +139,22 @@ test("a boxed value converted from a GValue is bounded by its record size, or re
     const object = new GIMarshallingTests.PropertiesObject({
         someBoxedStruct: new GIMarshallingTests.BoxedStruct({ long: 6n }),
     });
+
     const boxed = object.someBoxedStruct;
     assert(boxed !== null);
     const bytes = fromValue(toValueHandle(GIMarshallingTests.gbytesFullReturn())) as object;
-
     expect(boundsOutcomes(getHandle(boxed), 24)).toEqual([true, true, true, true]);
     expect(() => readPointerField(getHandle(bytes), t.uint8, 0)).toThrow();
 });
 
 test("a boxed value with no known layout refuses field access", () => {
     const bytes = getHandle(GIMarshallingTests.gbytesFullReturn());
-
     expect(() => readPointerField(bytes, t.uint8, 0)).toThrow();
     expect(() => writePointerField(bytes, t.uint8, 0, 0)).toThrow();
 });
 
 test("a GObject instance refuses field access", () => {
     const object = getHandle(new GIMarshallingTests.Object({ int: 42 }));
-
     expect(() => readPointerField(object, t.int32, 0)).toThrow();
     expect(() => writePointerField(object, t.int32, 0, 0)).toThrow();
 });
@@ -191,10 +188,13 @@ test("the user data of a callback a C caller passes refuses field access", () =>
         scope: "call",
         releaseWithCompletion: false,
     };
+
     const signature = bindFunction([compileDescriptor(callback)], compileDescriptor({ kind: "void" }), "receiver", {
         argOrder: [0, 1],
     });
+
     const outcomes: boolean[] = [];
+
     const receiver = createFunction(
         signature,
         ({ userData }: DecodedCallback) => {
@@ -209,7 +209,6 @@ test("the user data of a callback a C caller passes refuses field access", () =>
     );
 
     bindCall(signature, receiver)(undefined, undefined, () => 0);
-
     expect(outcomes).toEqual([true, true]);
 });
 
@@ -232,7 +231,6 @@ const pointerDescriptors: [string, Descriptor][] = [
 
 test.each(pointerDescriptors)("read, write and fields refuse a %s descriptor", (_, descriptor) => {
     const record = alloc(64);
-
     expect(() => read(record, descriptor, 0)).toThrow(TypeError);
     expect(() => write(record, descriptor, 0, null)).toThrow(TypeError);
     expect(() => t.field(descriptor, 0)).toThrow(TypeError);
@@ -253,7 +251,6 @@ const valueDescriptors: [string, Descriptor, unknown][] = [
 
 test.each(valueDescriptors)("read and write accept a %s descriptor", (_, descriptor, value) => {
     const record = alloc(8);
-
     write(record, descriptor, 0, value);
     expect(read(record, descriptor, 0)).toEqual(value);
 });
@@ -262,9 +259,7 @@ test("an inline record that holds no pointers reads as a view bounded by its siz
     const record = alloc(16);
     const inline = t.struct("borrowed", { isInline: true, isValueSafe: true, size: 8 });
     write(record, t.int32, 12, 9);
-
     const view = read(record, inline, 8) as ExternalObject<Handle>;
-
     expect(read(view, t.int32, 4)).toBe(9);
     expect(() => read(view, t.int32, 8)).toThrow();
     expect(() => read(record, inline, 9)).toThrow();
@@ -273,7 +268,6 @@ test("an inline record that holds no pointers reads as a view bounded by its siz
 test("generated accessors read string fields and object fields", () => {
     const box = GIMarshallingTests.BoxedStruct.returnv();
     const record = wrapHandle(alloc(40), Regress.TestStructD);
-
     expect(box.string).toBe("hello");
     expect(record.field).toBeNull();
 });
@@ -284,6 +278,7 @@ test("field.read object none: an object field reads as the object's wrapper, whi
         const object = new GObject.Object();
         writePointerField(getHandle(record), t.object(), 8, getHandle(object));
         expect(record.obj).toBe(object);
+
         return [record, object];
     });
 });
@@ -292,7 +287,6 @@ test("a string field of a record reads its value and takes no assignment or cons
     const returned = GIMarshallingTests.BoxedStruct.returnv();
     // @ts-expect-error a string field takes no value at construction
     const constructed = new GIMarshallingTests.BoxedStruct({ long: 1n, string: "ignored" });
-
     expect(Object.getOwnPropertyDescriptor(GIMarshallingTests.BoxedStruct.prototype, "string")?.set).toBeUndefined();
     expect(Reflect.set(returned, "string", "renamed")).toBe(false);
     expect(returned.string).toBe("hello");
@@ -309,12 +303,12 @@ test("a string field of a record a library lends reads its value and cannot be a
         Gio.FileType.DIRECTORY,
         GObject.ParamFlags.READWRITE,
     );
+
     assert(spec instanceof GObject.ParamSpecEnum);
     const { enumClass } = spec;
     assert(enumClass !== null);
     const value = GObject.enumGetValue(enumClass, Gio.FileType.DIRECTORY);
     assert(value !== null);
-
     expect(Object.getOwnPropertyDescriptor(GObject.EnumValue.prototype, "valueNick")?.set).toBeUndefined();
     expect(Object.getOwnPropertyDescriptor(GObject.EnumClass.prototype, "values")?.set).toBeUndefined();
     expect(Reflect.set(value, "valueNick", "renamed")).toBe(false);
@@ -329,18 +323,20 @@ test("Cairo paths and clip rectangle lists yield exactly the elements they store
 
     try {
         context.moveTo(0, 0);
+
         for (let index = 1; index <= 40; index++) {
             context.lineTo(index, index % 2 === 0 ? 0 : 5);
         }
+
         const segments = context.copyPath().toData();
         context.newPath();
         context.rectangle(0, 0, 2, 2);
         context.rectangle(4, 4, 2, 2);
         context.rectangle(8, 8, 2, 2);
         context.clip();
-
         expect(segments).toHaveLength(41);
         expect(segments.at(-1)).toEqual({ type: "lineTo", x: 40, y: 0 });
+
         expect(context.copyClipRectangleList()).toEqual([
             { x: 0, y: 0, width: 2, height: 2 },
             { x: 4, y: 4, width: 2, height: 2 },

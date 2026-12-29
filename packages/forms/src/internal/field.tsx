@@ -32,7 +32,6 @@ type FieldWidgetOptions<Widget extends FieldWidget> = {
 };
 
 type FieldBinding = Pick<ControllerRenderProps, "ref" | "disabled" | "onBlur">;
-
 type EditableFieldBinding = FieldBinding & Pick<ControllerRenderProps, "name" | "onChange">;
 
 type ShownValue<Widget, Value> = {
@@ -150,6 +149,7 @@ const useCoercedValue = <Widget, Value>(
             !Object.is(warnedValue.current?.value, shown.value)
         ) {
             warnedValue.current = { value: shown.value };
+
             log.warn(
                 `Form field "${name}" holds a value its row cannot show; the row is marked invalid until an edit replaces the value`,
             );
@@ -167,12 +167,14 @@ const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
 ): EditableFieldWidgetBinding<Widget, Value> => {
     const widgetRef = useRef<Widget | null>(null);
     const [isCoerced, setIsCoerced] = useCoercedValue(widgetRef, field.name, shown);
+
     const binding = useFieldWidget(
         field,
         { ...state, invalid: state.invalid || isCoerced },
         { ...props, ref: useMergedRef(props.ref, widgetRef) },
         selectText,
     );
+
     const message = getErrorMessage(state);
 
     useLayoutEffect(() => {

@@ -22,6 +22,10 @@ type NotifiedRootProps = {
     onNotifySecondTitle: (value: string | null) => void;
 };
 
+type LabeledTabsProps = { names?: string[]; hiddenName?: string; isOtherStack?: boolean };
+
+const DRAG_SWITCH_DELAY = 500;
+
 const pageNames = (stack: Adw.ViewStack | null): string[] => {
     const pages = stack?.getPages();
     const names: string[] = [];
@@ -120,8 +124,6 @@ function NotifiedRoot({ stackRef, isBoxed, onNotifyFirstTitle, onNotifySecondTit
     );
 }
 
-type LabeledTabsProps = { names?: string[]; hiddenName?: string; isOtherStack?: boolean };
-
 const LabeledTabs = ({ names = ["first", "second"], hiddenName, isOtherStack = false }: LabeledTabsProps) => {
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
     const [otherStack, setOtherStack] = useState<Adw.ViewStack | null>(null);
@@ -155,8 +157,6 @@ const enterDrag = async (tab: Adw.Toggle | null | undefined): Promise<void> => {
     await fireEvent(controller, "enter", 0, 0);
 };
 
-const DRAG_SWITCH_DELAY = 500;
-
 const passDragSwitchDelay = (): Promise<void> =>
     new Promise((resolve) => {
         GLib.timeoutAdd(GLib.PRIORITY_DEFAULT, DRAG_SWITCH_DELAY, () => {
@@ -168,9 +168,11 @@ const passDragSwitchDelay = (): Promise<void> =>
 
 const collectCriticals = (domain: string): string[] => {
     const messages: string[] = [];
+
     const handler = GLib.logSetHandler(domain, GLib.LogLevelFlags.LEVEL_CRITICAL, (_domain, _level, message) => {
         messages.push(message);
     });
+
     onTestFinished(() => {
         GLib.logRemoveHandler(domain, handler);
     });
@@ -195,6 +197,21 @@ function SwitchedStack({ pages }: { pages: RootSpec[] }) {
     );
 }
 
+const FadingPages = ({ stackRef }: { stackRef: StackRef }) => {
+    const [names, setNames] = useState(["a", "b", "c"]);
+    useImperativeHandle(setFadingPages, () => setNames);
+
+    return (
+        <AdwViewStack ref={stackRef} enableTransitions>
+            {names.map((name) => (
+                <AdwViewStackPage key={name} name={name} title={name}>
+                    <GtkLabel label={name} />
+                </AdwViewStackPage>
+            ))}
+        </AdwViewStack>
+    );
+};
+
 describe("render - ViewStack page title", () => {
     it.each([
         { change: "added at the end", pages: plain(["a", "b", "c"]) },
@@ -210,6 +227,7 @@ describe("render - ViewStack page title", () => {
 
     it("leaves a page without a title untitled", async () => {
         const stackRef = createRef<Adw.ViewStack>();
+
         await render(
             <AdwViewStack ref={stackRef}>
                 <AdwViewStackPage name="untitled">
@@ -218,30 +236,18 @@ describe("render - ViewStack page title", () => {
                 <AdwStatusPage title="No results" />
             </AdwViewStack>,
         );
+
         const pages = stackRef.current?.getPages();
+
         const titles = [pages?.getItem(0), pages?.getItem(1)].map((page) =>
             page instanceof Adw.ViewStackPage ? page.getTitle() : undefined,
         );
+
         expect(titles).toEqual([null, null]);
     });
 });
 
 const setFadingPages = createRef<(names: string[]) => void>();
-
-const FadingPages = ({ stackRef }: { stackRef: StackRef }) => {
-    const [names, setNames] = useState(["a", "b", "c"]);
-    useImperativeHandle(setFadingPages, () => setNames);
-
-    return (
-        <AdwViewStack ref={stackRef} enableTransitions>
-            {names.map((name) => (
-                <AdwViewStackPage key={name} name={name} title={name}>
-                    <GtkLabel label={name} />
-                </AdwViewStackPage>
-            ))}
-        </AdwViewStack>
-    );
-};
 
 describe("render - ViewStack transition", () => {
     it.each([
@@ -266,12 +272,14 @@ describe("render - ViewStack transition", () => {
         await waitFor(() => {
             expect(stack.getTransitionRunning()).toBe(false);
         });
+
         expect(stack.getVisibleChildName()).toBe("b");
         expect(screen.getByText("b")).toBeVisible();
     });
 
     it("does not report a page that leaves as hidden", async () => {
         const onNotifyVisible = vi.fn();
+
         const build = (names: string[]) => (
             <AdwViewStack>
                 {names.map((name) => (
@@ -281,6 +289,7 @@ describe("render - ViewStack transition", () => {
                 ))}
             </AdwViewStack>
         );
+
         const { rerender } = await renderChildren(["a", "b", "c"], build);
         await rerender(["a", "c"]);
         expect(onNotifyVisible).not.toHaveBeenCalled();

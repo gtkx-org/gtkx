@@ -1,3 +1,4 @@
+import type { AddressInfo } from "node:net";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -14,7 +15,6 @@ import {
     writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
@@ -23,15 +23,17 @@ import { isDeepStrictEqual, promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
-import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke, startDevSession, withSession, withMcpClient, writeWidgetApp, queryWidgets } from "./invoke.js";
+import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 
 const stringTable = ([, , size, ...rest]: [number, number, number, ...number[]]): string[] => {
     const table = rest.slice(0, size);
     const strings: string[] = [];
+
     for (let length = table.shift(); length !== undefined; length = table.shift()) {
         strings.push(String.fromCodePoint(...table.splice(0, length)));
     }
+
     return strings;
 };
 
@@ -44,21 +46,28 @@ const startDevToolsFrontend = async () => {
     let isOpen = false;
     let attempts = 0;
     let rendererID = 0;
+
     server.on("upgrade", (request, socket, head) => {
         attempts += 1;
+
         if (!isOpen) {
             socket.destroy();
+
             return;
         }
+
         sockets.handleUpgrade(request, socket, head, (client) => {
             const names: string[] = [];
             connections.push(names);
+
             client.on("message", (data: Buffer) => {
                 const message = JSON.parse(data.toString()) as {
                     event: string;
                     payload: [number, number, number, ...number[]];
                 };
+
                 received.push(message);
+
                 if (message.event === "operations") {
                     [rendererID] = message.payload;
                     trees.push(message.payload);
@@ -67,8 +76,10 @@ const startDevToolsFrontend = async () => {
             });
         });
     });
+
     server.listen(0);
     await once(server, "listening");
+
     return {
         port: (server.address() as AddressInfo).port,
         connections,
@@ -79,21 +90,30 @@ const startDevToolsFrontend = async () => {
                 const nameID = stringTable(operations).findIndex((text) => text.includes(name)) + 1;
                 const changes = operations.slice(3 + operations[2]);
                 const added = changes.findIndex((change, index) => change === 1 && changes[index + 5] === nameID);
-                if (nameID > 0 && added !== -1) return changes[added + 1];
+
+                if (nameID > 0 && added !== -1) {
+                    return changes[added + 1];
+                }
             }
+
             return undefined;
         },
         payloads: (event: string) =>
             received.filter((message) => message.event === event).map(({ payload }) => payload),
         send: (event: string, payload?: unknown) => {
-            for (const client of sockets.clients) client.send(JSON.stringify({ event, payload }));
+            for (const client of sockets.clients) {
+                client.send(JSON.stringify({ event, payload }));
+            }
         },
         open: () => {
             isOpen = true;
         },
         close: () => {
             isOpen = false;
-            for (const client of sockets.clients) client.terminate();
+
+            for (const client of sockets.clients) {
+                client.terminate();
+            }
         },
         [Symbol.asyncDispose]: () => new Promise<void>((resolve) => server.close(() => resolve())),
     };
@@ -106,6 +126,7 @@ const writeLegendApp = (
     swatches: string[],
 ) => {
     linkWorkspaceBindings(project.root);
+
     project.write(
         "src/legend.tsx",
         `${header}
@@ -124,6 +145,7 @@ const writeLegendApp = (
             </GtkBox>
         );`,
     );
+
     project.write(
         "src/index.tsx",
         `import * as Gtk from "@gtkx/gi/gtk";
@@ -148,13 +170,17 @@ const writeLegendApp = (
 
 const expectLegendWidths = async (root: string, readyPath: string, expected: number[]) => {
     const widths = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+
     await withSession("dev", root, readyPath, () => {
         expect(widths()).toEqual(expected);
+
         return Promise.resolve();
     });
+
     rmSync(readyPath);
     await invoke(["build", "--cwd", root]);
     const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
     try {
         await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], { timeout: 30_000 });
         expect(widths()).toEqual(expected);
@@ -192,6 +218,7 @@ const writePluginConfig = (project: ReturnType<typeof createProject>) => {
 
 const writeSheetApp = (project: ReturnType<typeof createProject>, header: string) => {
     const probePath = join(project.root, "probe.json");
+
     writeWidgetApp(
         project,
         join(project.root, "ready.txt"),
@@ -230,6 +257,7 @@ describe("gtkx dev", () => {
     it("applies imported CSS with its relative imports and images, one with % in its file name, in development and production", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "style.json");
+
         project.write(
             "data/100%.png",
             Buffer.from(
@@ -237,7 +265,9 @@ describe("gtkx dev", () => {
                 "base64",
             ),
         );
+
         project.write("src/styles/base.css", ".cli-css-base { min-height: 47px; }");
+
         project.write(
             "src/styles/theme.css",
             `@import url("./base.css");
@@ -245,6 +275,7 @@ describe("gtkx dev", () => {
             .cli-css-probe { color: @cli_css_probe; min-width: 231px; background-image: url("../../data/100%.png"); }
             .cli-css-absolute { background-image: url("/org/gtkx/cssprobe/absolute.png"); }`,
         );
+
         project.write(
             "src/index.tsx",
             `import "./styles/theme.css";
@@ -282,18 +313,23 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         const style = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
         const expected = { width: 231, height: 47, pixel: [10, 200, 30, 255] };
+
         await withSession("dev", project.root, readyPath, async () => {
             await expect.poll(style).toEqual(expected);
         });
+
         rmSync(readyPath);
         const output = await invoke(["build", "--cwd", project.root]);
         expect(output.split("\n").filter((line) => line.includes("/org/gtkx/cssprobe/absolute.png"))).toHaveLength(1);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
         try {
             await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
             expect(style()).toEqual(expected);
+
             expect(
                 readdirSync(join(project.root, "dist"), { recursive: true }).some((file) =>
                     String(file).endsWith(".css"),
@@ -307,6 +343,7 @@ describe("gtkx dev", () => {
     it("ranks the stylesheets of installed and linked libraries below the app's in development and production", async () => {
         using project = createProject();
         const readyPath = join(project.root, "widths.json");
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -316,6 +353,7 @@ describe("gtkx dev", () => {
                 dependencies: { "installed-legend": "1.0.0", "linked-legend": "*" },
             }),
         );
+
         const library = (directory: string, name: string, swatch: string) => {
             project.write(
                 `${directory}/package.json`,
@@ -327,26 +365,31 @@ describe("gtkx dev", () => {
                     peerDependencies: { "@gtkx/react": "*" },
                 }),
             );
+
             project.write(`${directory}/index.js`, 'import "./legend.css";');
             project.write(`${directory}/legend.css`, `.legend .${swatch} { min-width: 10px; }`);
         };
+
         library("node_modules/installed-legend", "installed-legend", "installed-swatch");
         library("packages/legend", "linked-legend", "linked-swatch");
         symlinkSync("../packages/legend", join(project.root, "node_modules/linked-legend"), "dir");
         project.write("src/first.css", ".legend .installed-swatch { min-width: 30px; }");
         project.write("src/last.css", ".linked-swatch { min-width: 40px; }");
+
         writeLegendApp(
             project,
             readyPath,
             'import "./first.css"; import "installed-legend"; import "linked-legend"; import "./last.css";',
             ['["installed-swatch"]', '["linked-swatch"]'],
         );
+
         await expectLegendWidths(project.root, readyPath, [30, 40]);
     });
 
     it("ranks the css and injectGlobal styles of installed and linked libraries below the app's in development, tests and production", async () => {
         using project = createProject();
         const readyPath = join(project.root, "widths.json");
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -356,6 +399,7 @@ describe("gtkx dev", () => {
                 dependencies: { "installed-legend": "1.0.0", "linked-legend": "*" },
             }),
         );
+
         const library = (directory: string, name: string, entry: string, prefix: string) => {
             project.write(
                 `${directory}/package.json`,
@@ -367,6 +411,7 @@ describe("gtkx dev", () => {
                     peerDependencies: { "@gtkx/css": "*", "@gtkx/react": "*" },
                 }),
             );
+
             project.write(
                 `${directory}/${entry}`,
                 `import { css, cx, injectGlobal } from "@gtkx/css";
@@ -376,15 +421,18 @@ describe("gtkx dev", () => {
                 export const wrap = (className) => css\`\${className}\`;`,
             );
         };
+
         library("node_modules/installed-legend", "installed-legend", "index.js", "installed");
         library("packages/legend", "linked-legend", "src/index.ts", "linked");
         symlinkSync("../packages/legend", join(project.root, "node_modules/linked-legend"), "dir");
+
         project.write(
             "src/earlier.css",
             `.installed-global, .linked-global { min-width: 30px; }
             .installed-low, .linked-low { min-width: 32px; }
             .app-low { min-width: 33px; }`,
         );
+
         const swatches = (prefix: string) => [
             `["${prefix}-global"]`,
             `[${prefix}.swatch, "${prefix}-low"]`,
@@ -396,8 +444,10 @@ describe("gtkx dev", () => {
             `[composed(${prefix}.swatch)]`,
             `[${prefix}.wrap(wide)]`,
         ];
+
         const libraryWidths = [30, 32, 34, 31, 31, 31, 31, 10, 31];
         const expected = [...libraryWidths, ...libraryWidths, 10];
+
         writeLegendApp(
             project,
             readyPath,
@@ -411,6 +461,7 @@ describe("gtkx dev", () => {
             const composed = (className: string) => css\`\${className}\`;`,
             [...swatches("installed"), ...swatches("linked"), '[same, "app-low"]'],
         );
+
         project.write(
             "tests/legend.test.tsx",
             `import { render } from "@gtkx/testing";
@@ -423,23 +474,27 @@ describe("gtkx dev", () => {
                 await expect.poll(() => widths(legend)).toEqual(${JSON.stringify(expected)});
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         await expectLegendWidths(project.root, readyPath, expected);
     });
 
@@ -447,6 +502,7 @@ describe("gtkx dev", () => {
         using library = createProject();
         const root = join(library.root, "example");
         const readyPath = join(root, "widths.json");
+
         library.write(
             "package.json",
             JSON.stringify({
@@ -457,13 +513,16 @@ describe("gtkx dev", () => {
                 peerDependencies: { "@gtkx/css": "*", "@gtkx/react": "*" },
             }),
         );
+
         library.write(
             "index.js",
             `import "./legend.css";
             import { injectGlobal } from "@gtkx/css";
             injectGlobal\`.legend .called { min-width: 10px; }\`;`,
         );
+
         library.write("legend.css", ".legend .imported { min-width: 10px; }");
+
         const app = {
             ...library,
             root,
@@ -471,6 +530,7 @@ describe("gtkx dev", () => {
                 library.write(`example/${path}`, content);
             },
         };
+
         app.write(
             "package.json",
             JSON.stringify({
@@ -480,11 +540,13 @@ describe("gtkx dev", () => {
                 dependencies: { "nested-legend": "file:.." },
             }),
         );
+
         app.write("gtkx.config.ts", readFileSync(join(library.root, "gtkx.config.ts"), "utf8"));
         mkdirSync(join(root, "node_modules"));
         symlinkSync("../../node_modules/@gtkx", join(root, "node_modules/@gtkx"), "dir");
         symlinkSync("../..", join(root, "node_modules/nested-legend"), "dir");
         app.write("src/app.css", ".imported { min-width: 30px; }");
+
         writeLegendApp(
             app,
             readyPath,
@@ -494,6 +556,7 @@ describe("gtkx dev", () => {
             injectGlobal\`.called { min-width: 40px; }\`;`,
             ['["imported"]', '["called"]'],
         );
+
         await expectLegendWidths(root, readyPath, [30, 40]);
     });
 
@@ -503,6 +566,7 @@ describe("gtkx dev", () => {
         rmSync(join(project.root, "node_modules/@gtkx/css"));
         project.write("src/theme.css", ".legend .unlisted-swatch { min-width: 30px; }");
         writeLegendApp(project, readyPath, 'import "./theme.css";', ['["unlisted-swatch"]']);
+
         project.write(
             "tests/legend.test.tsx",
             `import { render } from "@gtkx/testing";
@@ -515,23 +579,27 @@ describe("gtkx dev", () => {
                 await expect.poll(() => widths(legend)).toEqual([30]);
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         await expectLegendWidths(project.root, readyPath, [30]);
     });
 
@@ -541,6 +609,7 @@ describe("gtkx dev", () => {
         writePluginConfig(project);
         project.write("src/theme.css", ".legend .noted-swatch { min-width: 30px; }");
         project.write("src/swatch.note", "noted-swatch");
+
         writeLegendApp(
             project,
             readyPath,
@@ -548,6 +617,7 @@ describe("gtkx dev", () => {
             import swatch from "./swatch.note";`,
             ["[swatch]"],
         );
+
         project.write(
             "tests/legend.test.tsx",
             `import { render } from "@gtkx/testing";
@@ -560,6 +630,7 @@ describe("gtkx dev", () => {
                 await expect.poll(() => widths(legend)).toEqual([30]);
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
@@ -568,18 +639,21 @@ describe("gtkx dev", () => {
                 test: { include: ["tests/*.test.tsx"] },
             };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         await expectLegendWidths(project.root, readyPath, [30]);
     });
 
@@ -587,17 +661,20 @@ describe("gtkx dev", () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         writePluginConfig(project);
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()] };`,
         );
+
         const start = createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         await expect(start).rejects.toThrow();
     });
 
@@ -605,6 +682,7 @@ describe("gtkx dev", () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const exitedPath = join(project.root, "exited.txt");
+
         project.write(
             "tests/restart.test.tsx",
             `import { GtkButton } from "@gtkx/jsx/gtk";
@@ -619,29 +697,34 @@ describe("gtkx dev", () => {
                 process.once("exit", () => writeFileSync(${JSON.stringify(exitedPath)}, "exited"));
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         await expect.poll(() => existsSync(exitedPath)).toBe(true);
     });
 
     it("transforms cached modules again when a plugin in gtkx.config.ts changes", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
+
         const run = async (text: string) => {
             project.write(
                 "gtkx.config.ts",
@@ -652,6 +735,7 @@ describe("gtkx dev", () => {
                 };
                 export default { applicationId: "org.gtkx.example", codegen: false, vite: { plugins: [notes] } };`,
             );
+
             const runner = await createVitest({
                 root: project.root,
                 config: join(project.root, "vitest.config.mjs"),
@@ -659,20 +743,25 @@ describe("gtkx dev", () => {
                 reporters: [],
                 env: { EXPECTED_NOTE: text },
             });
+
             try {
                 const results = await runner.start();
+
                 return results.testModules.map((module) => module.state());
             } finally {
                 await runner.close();
             }
         };
+
         project.write("src/a.note", "note");
+
         project.write(
             "tests/note.test.ts",
             `import { expect, test } from "vitest";
             import note from "../src/a.note";
             test("loads the note", () => expect(note).toBe(process.env.EXPECTED_NOTE));`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
@@ -681,6 +770,7 @@ describe("gtkx dev", () => {
                 test: { include: ["tests/*.test.ts"], fsModuleCache: true },
             };`,
         );
+
         expect(await run("first")).toEqual(["passed"]);
         expect(await run("second")).toEqual(["passed"]);
     });
@@ -691,6 +781,7 @@ describe("gtkx dev", () => {
         project.write("data/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
         project.write("data/probe.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>');
         project.write("data/notes.txt", "notes");
+
         project.write(
             "tests/assets.test.ts",
             `import { FontMap } from "@gtkx/gi/pangocairo";
@@ -707,6 +798,7 @@ describe("gtkx dev", () => {
                 expect(readFileSync(notesPath, "utf8")).toBe("notes");
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
@@ -715,6 +807,7 @@ describe("gtkx dev", () => {
                 test: { include: ["tests/*.test.ts"], fsModuleCache: true },
             };`,
         );
+
         const run = async () => {
             const runner = await createVitest({
                 root: project.root,
@@ -722,13 +815,16 @@ describe("gtkx dev", () => {
                 watch: false,
                 reporters: [],
             });
+
             try {
                 const results = await runner.start();
+
                 return results.testModules.map((module) => module.state());
             } finally {
                 await runner.close();
             }
         };
+
         expect(await run()).toEqual(["passed"]);
         expect(await run()).toEqual(["passed"]);
     });
@@ -740,12 +836,14 @@ describe("gtkx dev", () => {
         using project = createProject({ future: options.future });
         const readyPath = join(project.root, "outcome.txt");
         project.write("vite.config.ts", 'export default { define: { VITE_CONFIG: JSON.stringify("merged") } };');
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(readyPath)}, typeof VITE_CONFIG === "string" ? VITE_CONFIG : "ignored");
             if (process.env.NODE_ENV !== "production") setInterval(() => {}, 1000);`,
         );
+
         linkWorkspaceBindings(project.root);
         const session = startDevSession(project.root);
         await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe(options.expected);
@@ -754,6 +852,7 @@ describe("gtkx dev", () => {
         const production = await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
         expect(readFileSync(readyPath, "utf8")).toBe(options.expected);
+
         expect([session.output(), production].map((output) => output.includes("vite.config.ts"))).toEqual([
             options.isReported,
             options.isReported,
@@ -765,10 +864,12 @@ describe("gtkx dev", () => {
         linkWorkspaceBindings(project.root);
         const root = join(project.root, "apps/recipes");
         const readyPath = join(root, "families.json");
+
         project.write(
             "apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false };',
         );
+
         project.write(
             "apps/recipes/package.json",
             JSON.stringify({
@@ -778,22 +879,28 @@ describe("gtkx dev", () => {
                 dependencies: { "installed-theme": "1.0.0", "linked-theme": "*" },
             }),
         );
+
         const theme = (directory: string, name: string, entry: string, manifest: Record<string, unknown>) => {
             project.write(
                 `${directory}/package.json`,
                 JSON.stringify({ name, version: "1.0.0", type: "module", exports: `./${entry}`, ...manifest }),
             );
+
             project.write(`${directory}/${entry}`, `export { default } from "../fonts/${name}.ttf?font";`);
+
             project.write(
                 `${directory}/fonts/${name}.ttf`,
                 readFileSync(new URL("fixtures/probe.ttf", import.meta.url)),
             );
         };
+
         theme("node_modules/installed-theme", "installed-theme", "dist/index.js", {
             peerDependencies: { "@gtkx/react": "*" },
         });
+
         theme("packages/theme", "linked-theme", "src/index.ts", {});
         symlinkSync("../packages/theme", join(project.root, "node_modules/linked-theme"), "dir");
+
         project.write(
             "apps/recipes/src/fonts.ts",
             `import { FontMap } from "@gtkx/gi/pangocairo";
@@ -804,6 +911,7 @@ describe("gtkx dev", () => {
                 return [installed, linked].map((family) => families.includes(family));
             };`,
         );
+
         project.write(
             "apps/recipes/src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -820,6 +928,7 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         project.write(
             "apps/recipes/tests/fonts.test.ts",
             `import { expect, test } from "vitest";
@@ -828,30 +937,37 @@ describe("gtkx dev", () => {
                 expect(areListed()).toEqual([true, true]);
             });`,
         );
+
         project.write(
             "apps/recipes/vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const runner = await createVitest({
             root,
             config: join(root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         const listed = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+
         await withSession("dev", root, readyPath, async () => {
             await expect.poll(listed).toEqual([true, true]);
         });
+
         rmSync(readyPath);
         await invoke(["build", "--cwd", root]);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
         try {
             await promisify(execFile)(process.execPath, [join(root, "dist/bundle.mjs")], { timeout: 30_000 });
             expect(listed()).toEqual([true, true]);
@@ -864,6 +980,7 @@ describe("gtkx dev", () => {
         using project = createProject({ codegen: true, libraries: ["Gst-1.0"] });
         const reportPath = (name: string) => join(project.root, `${name}.json`);
         vi.stubEnv("DISPLAY", ":147");
+
         project.write(
             "src/sinks.ts",
             `import * as Gst from "@gtkx/gi/gst";
@@ -909,12 +1026,14 @@ describe("gtkx dev", () => {
                 renameSync(path + ".tmp", path);
             };`,
         );
+
         project.write(
             "src/index.ts",
             `import { reportSinks } from "./sinks.ts";
             reportSinks("dev");
             setInterval(() => {}, 1000);`,
         );
+
         project.write(
             "tests/sinks.test.ts",
             `import { test } from "vitest";
@@ -923,32 +1042,39 @@ describe("gtkx dev", () => {
                 reportSinks("vitest");
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const expectSilentSinks = (name: string) => {
             const report = JSON.parse(readFileSync(reportPath(name), "utf8")) as { sinks: string[]; seconds: number };
             expect(report.sinks.filter((sink) => !sink.startsWith("fake"))).toEqual([]);
             expect(report.seconds).toBeLessThan(4);
             expect(report).toMatchObject({ gtk3: false, display: null });
         };
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         expectSilentSinks("vitest");
+
         await withSession("dev", project.root, reportPath("dev"), () => {
             expectSilentSinks("dev");
+
             return Promise.resolve();
         });
     });
@@ -956,6 +1082,7 @@ describe("gtkx dev", () => {
     it("keeps GTK's rendering and debug variables from the shell in headless development", async () => {
         using project = createProject();
         const reportPath = join(project.root, "environment.json");
+
         const fromShell = {
             GDK_DEBUG: "misc",
             GDK_DISABLE: "vulkan,dmabuf",
@@ -963,9 +1090,11 @@ describe("gtkx dev", () => {
             GSK_RENDERER: "gl",
             GTK_DEBUG: "actions",
         };
+
         for (const [name, value] of Object.entries(fromShell)) {
             vi.stubEnv(name, value);
         }
+
         project.write(
             "src/index.ts",
             `import { renameSync, writeFileSync } from "node:fs";
@@ -975,12 +1104,14 @@ describe("gtkx dev", () => {
             renameSync(path + ".tmp", path);
             setInterval(() => {}, 1000);`,
         );
+
         await withSession("dev", project.root, reportPath, () => {
             expect(JSON.parse(readFileSync(reportPath, "utf8"))).toEqual({
                 ...fromShell,
                 GDK_BACKEND: "wayland",
                 GSETTINGS_BACKEND: "memory",
             });
+
             return Promise.resolve();
         });
     });
@@ -991,6 +1122,7 @@ describe("gtkx dev", () => {
         const readyPath = join(project.root, "worker.json");
         const sourcePath = join(project.root, "data/notes.txt");
         const sharedPath = join(shared.path, "index.ts");
+
         const workerSource = `import { readFileSync } from "node:fs";
             import { parentPort } from "node:worker_threads";
             import { label } from "@example/shared";
@@ -999,16 +1131,19 @@ describe("gtkx dev", () => {
             import notesData from "../../data/notes.txt?inline";
             import stylesheet from "../../data/page.css?inline";
             parentPort?.postMessage({ path: notesPath, text: readFileSync(notesPath, "utf8"), raw: notes, inline: notesData, stylesheet, label });`;
+
         writeFileSync(
             join(shared.path, "package.json"),
             JSON.stringify({ name: "@example/shared", type: "module", exports: "./index.ts" }),
         );
+
         writeFileSync(sharedPath, 'export const label = "shared";');
         mkdirSync(join(project.root, "node_modules/@example"));
         symlinkSync(shared.path, join(project.root, "node_modules/@example/shared"), "dir");
         project.write("data/notes.txt", "worker asset");
         project.write("data/page.css", "body { color: red; }\n");
         project.write("src/workers/read.ts", workerSource);
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
@@ -1017,6 +1152,7 @@ describe("gtkx dev", () => {
             worker.once("message", (result) => writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(result)));
             worker.once("error", (error) => writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({ error: String(error) })));`,
         );
+
         project.write(
             "tests/worker.test.ts",
             `import { fileURLToPath } from "node:url";
@@ -1038,11 +1174,13 @@ describe("gtkx dev", () => {
                 });
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const result = () => JSON.parse(readFileSync(readyPath, "utf8")) as Record<string, string>;
 
         await withSession("dev", project.root, readyPath, async () => {
@@ -1054,7 +1192,9 @@ describe("gtkx dev", () => {
                 stylesheet: "body { color: red; }\n",
                 label: "shared",
             });
+
             project.write("data/notes.txt", "edited asset");
+
             await expect.poll(result).toEqual({
                 path: sourcePath,
                 text: "edited asset",
@@ -1063,6 +1203,7 @@ describe("gtkx dev", () => {
                 stylesheet: "body { color: red; }\n",
                 label: "shared",
             });
+
             project.write("data/notes.txt", "worker asset");
             await expect.poll(result).toMatchObject({ raw: "worker asset" });
             writeFileSync(sharedPath, 'export const label = "edited shared";');
@@ -1073,18 +1214,21 @@ describe("gtkx dev", () => {
             project.write("src/workers/read.ts", workerSource);
             await expect.poll(() => existsSync(readyPath)).toBe(true);
         });
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         rmSync(readyPath);
         await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
@@ -1105,6 +1249,7 @@ describe("gtkx dev", () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.json");
         const workerPath = join(project.root, "src/workers/power.ts");
+
         const poolSource = `import { Worker } from "node:worker_threads";
             export const run = (path, value) =>
                 new Promise((resolve, reject) => {
@@ -1121,10 +1266,12 @@ describe("gtkx dev", () => {
                 `node_modules/@studio/${name}/package.json`,
                 JSON.stringify({ name: `@studio/${name}`, version: "1.0.0", type: "module", exports: "./index.js" }),
             );
+
             project.write(`node_modules/@studio/${name}/index.js`, source ?? "");
         }
 
         project.write("src/workers/exponent.ts", "export const exponent = 2;");
+
         project.write(
             "src/workers/power.ts",
             `import { parentPort, workerData } from "node:worker_threads";
@@ -1133,6 +1280,7 @@ describe("gtkx dev", () => {
             import ownPath from "./power.ts?worker&url";
             parentPort?.postMessage({ path: ownPath, result: power(workerData, exponent) });`,
         );
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
@@ -1142,6 +1290,7 @@ describe("gtkx dev", () => {
                 writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({ ...reply, imported: powerPath })),
             );`,
         );
+
         project.write(
             "tests/power.test.ts",
             `import { fileURLToPath } from "node:url";
@@ -1154,11 +1303,13 @@ describe("gtkx dev", () => {
                 expect(await run(powerPath, 7)).toEqual({ path, result: 49 });
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const reply = () => JSON.parse(readFileSync(readyPath, "utf8")) as Record<string, unknown>;
 
         await withSession("dev", project.root, readyPath, async () => {
@@ -1168,18 +1319,21 @@ describe("gtkx dev", () => {
             project.write("src/workers/exponent.ts", "export const exponent = 2;");
             await expect.poll(reply).toMatchObject({ result: 49 });
         });
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         rmSync(readyPath);
         await invoke(["build", "--cwd", project.root]);
         rmSync(join(project.root, "node_modules/@studio"), { recursive: true });
@@ -1196,13 +1350,16 @@ describe("gtkx dev", () => {
         const loadedPath = join(project.root, "loaded.txt");
         const editedPath = join(project.root, "edited");
         const resultPath = join(project.root, "result.txt");
+
         writeFileSync(
             join(shared.path, "package.json"),
             JSON.stringify({ name: "@example/shared", type: "module", exports: "./index.ts" }),
         );
+
         writeFileSync(join(shared.path, "index.ts"), 'export const label = "loaded";');
         mkdirSync(join(project.root, "node_modules/@example"));
         symlinkSync(shared.path, join(project.root, "node_modules/@example/shared"), "dir");
+
         project.write(
             "src/workers/read.ts",
             `import { writeFileSync } from "node:fs";
@@ -1211,6 +1368,7 @@ describe("gtkx dev", () => {
             writeFileSync(${JSON.stringify(loadedPath)}, label);
             parentPort?.postMessage(label);`,
         );
+
         project.write(
             "src/index.ts",
             `import { existsSync, writeFileSync } from "node:fs";
@@ -1233,13 +1391,16 @@ describe("gtkx dev", () => {
         using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-shared-"));
         const sourcePath = join(shared.path, "index.ts");
         const projectPath = (name: string) => join(project.root, name);
+
         writeFileSync(
             join(shared.path, "package.json"),
             JSON.stringify({ name: "@example/shared", type: "module", exports: "./index.ts" }),
         );
+
         writeFileSync(sourcePath, 'export const label = "first";');
         mkdirSync(join(project.root, "node_modules/@example"));
         symlinkSync(shared.path, join(project.root, "node_modules/@example/shared"), "dir");
+
         project.write(
             "src/workers/read.ts",
             `import { writeFileSync } from "node:fs";
@@ -1249,6 +1410,7 @@ describe("gtkx dev", () => {
             writeFileSync(join(${JSON.stringify(project.root)}, "loaded-" + workerData), label);
             parentPort?.postMessage(label);`,
         );
+
         project.write(
             "src/index.ts",
             `import { existsSync, writeFileSync } from "node:fs";
@@ -1268,6 +1430,7 @@ describe("gtkx dev", () => {
             await expect.poll(() => existsSync(projectPath("loaded-second"))).toBe(true);
             writeFileSync(sourcePath, 'export const label = "first";');
             writeFileSync(projectPath("edited-second"), "");
+
             await expect
                 .poll(
                     () =>
@@ -1282,19 +1445,24 @@ describe("gtkx dev", () => {
         const readyPath = join(project.root, "replies.json");
         const expected = { worker: "label.ts", existing: "plain.js", child: "label.ts" };
         project.write("src/label.ts", 'export const label: string = "label.ts";');
+
         project.write(
             "src/workers/labelled.ts",
             'import { parentPort } from "node:worker_threads";\nimport { label } from "../label.js";\nparentPort?.postMessage(label);',
         );
+
         project.write(
             "src/workers/plain.ts",
             'import { parentPort } from "node:worker_threads";\nparentPort?.postMessage("plain.ts");',
         );
+
         project.write(
             "src/workers/plain.js",
             'import { parentPort } from "node:worker_threads";\nparentPort?.postMessage("plain.js");',
         );
+
         project.write("src/child.ts", 'import { label } from "./label.js";\nprocess.send?.(label);');
+
         project.write(
             "src/replies.ts",
             `import { type ChildProcess, fork } from "node:child_process";
@@ -1316,6 +1484,7 @@ describe("gtkx dev", () => {
                 return { worker, existing, child };
             };`,
         );
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
@@ -1323,6 +1492,7 @@ describe("gtkx dev", () => {
             const result = await replies().catch((error: unknown) => ({ error: String(error) }));
             writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(result));`,
         );
+
         project.write(
             "tests/replies.test.ts",
             `import { expect, test } from "vitest";
@@ -1331,28 +1501,33 @@ describe("gtkx dev", () => {
                 expect(await replies()).toEqual(${JSON.stringify(expected)});
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const result = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
 
         await withSession("dev", project.root, readyPath, async () => {
             await expect.poll(result).toEqual(expected);
         });
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         rmSync(readyPath);
         await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
@@ -1364,24 +1539,29 @@ describe("gtkx dev", () => {
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "replies.json");
         const greeting = "Bonjour, Ada !";
+
         const files = {
             captions: "captions of a package",
             notes: "notes",
             notesData: "data:text/plain;base64,bm90ZXM=",
             reportUrl: "https://example.com",
         };
+
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
         project.write("po/LINGUAS", "fr\n");
         project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+
         project.write(
             "node_modules/captions/package.json",
             JSON.stringify({ name: "captions", exports: { "./first.txt": "./files/first.txt" } }),
         );
+
         project.write("node_modules/captions/files/first.txt", files.captions);
         project.write("data/notes.txt", files.notes);
         project.write(".env", `VITE_REPORT_URL=${files.reportUrl}\n`);
+
         project.write(
             "src/contents.ts",
             `import captions from "captions/first.txt?raw";
@@ -1394,20 +1574,24 @@ describe("gtkx dev", () => {
                 config: { ...config }, captions, captionsPath, notes, notesData, mode, isDev, isSsr, reportUrl,
             };`,
         );
+
         project.write(
             "src/translated.ts",
             `import { t } from "@gtkx/i18n";
             import { contents } from "./contents.js";
             export const translated = { ...contents, greeting: t("Hello, {{name}}!", { name: "Ada" }) };`,
         );
+
         project.write(
             "src/worker.ts",
             'import { parentPort } from "node:worker_threads";\nimport { contents } from "./contents.js";\nparentPort?.postMessage(contents);',
         );
+
         project.write(
             "src/child.ts",
             '#!/usr/bin/env node\nimport { translated } from "./translated.js";\nprocess.send?.({ ...translated, mode: import.meta.env.MODE });',
         );
+
         project.write(
             "src/replies.ts",
             `import { type ChildProcess, fork } from "node:child_process";
@@ -1427,6 +1611,7 @@ describe("gtkx dev", () => {
                 return { app: translated, worker, child };
             };`,
         );
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
@@ -1434,6 +1619,7 @@ describe("gtkx dev", () => {
             const result = await replies().catch((error: unknown) => ({ error: String(error) }));
             writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(result));`,
         );
+
         project.write(
             "tests/replies.test.ts",
             `import { Worker } from "node:worker_threads";
@@ -1457,11 +1643,13 @@ describe("gtkx dev", () => {
                 expect(child).toEqual(app);
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const expectReplies = () => {
             const { app, worker, child } = JSON.parse(readFileSync(readyPath, "utf8")) as Record<string, object>;
             expect(app).toMatchObject({ ...files, greeting });
@@ -1471,20 +1659,24 @@ describe("gtkx dev", () => {
 
         await withSession("dev", project.root, readyPath, () => {
             expectReplies();
+
             return Promise.resolve();
         });
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         rmSync(readyPath);
         await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
@@ -1497,10 +1689,12 @@ describe("gtkx dev", () => {
         const label = (text: string) => `export const label: string = ${JSON.stringify(text)};`;
         project.write("data/notes.txt", "notes");
         project.write("src/label.ts", label("label"));
+
         project.write(
             "src/nested.ts",
             'import notes from "../data/notes.txt?raw";\nprocess.send?.(notes);\nprocess.disconnect();',
         );
+
         project.write(
             "src/child.ts",
             `import { fork } from "node:child_process";
@@ -1510,6 +1704,7 @@ describe("gtkx dev", () => {
                 process.disconnect();
             });`,
         );
+
         project.write(
             "src/index.ts",
             `import { fork } from "node:child_process";
@@ -1519,6 +1714,7 @@ describe("gtkx dev", () => {
                 .once("message", (message) => { reply = String(message); })
                 .once("exit", () => writeFileSync(${JSON.stringify(readyPath)}, reply));`,
         );
+
         const reply = () => readFileSync(readyPath, "utf8");
 
         await withSession("dev", project.root, readyPath, async () => {
@@ -1536,6 +1732,7 @@ describe("gtkx dev", () => {
         const startsPath = join(project.root, "starts.txt");
         const builtPath = join(project.root, "built.txt");
         const contentPath = join(project.root, "content.txt");
+
         const content = (text: string) => `import { GtkLabel } from "@gtkx/jsx/gtk";
             import { writeFileSync } from "node:fs";
             import { useEffect } from "react";
@@ -1544,6 +1741,7 @@ describe("gtkx dev", () => {
                 useEffect(() => writeFileSync(${JSON.stringify(contentPath)}, ${JSON.stringify(text)}), []);
                 return <GtkLabel label=${JSON.stringify(text)} />;
             };`;
+
         project.write(
             "src/builder.ts",
             `import { rmSync, writeFileSync } from "node:fs";
@@ -1559,6 +1757,7 @@ describe("gtkx dev", () => {
             parentPort?.postMessage("built");
             process.send?.("built");`,
         );
+
         project.write(
             "src/build.ts",
             `import { fork } from "node:child_process";
@@ -1571,6 +1770,7 @@ describe("gtkx dev", () => {
                 once(fork(new URL("./builder.ts", import.meta.url)), "message"),
             ]).then(() => writeFileSync(${JSON.stringify(builtPath)}, "built"));`,
         );
+
         writeWidgetApp(project, readyPath, content("first"));
 
         await withSession("dev", project.root, readyPath, async () => {
@@ -1584,6 +1784,7 @@ describe("gtkx dev", () => {
     it("shows a forked child's window on the test's display and lets the test call it on its bus", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
+
         project.write(
             "src/child.ts",
             `import * as Gio from "@gtkx/gi/gio";
@@ -1596,6 +1797,7 @@ describe("gtkx dev", () => {
             const announce = () => process.send?.("ready");
             Gio.busOwnName(Gio.BusType.SESSION, "org.gtkx.ForkedChild", Gio.BusNameOwnerFlags.NONE, null, announce, null);`,
         );
+
         project.write(
             "tests/child.test.ts",
             `import * as Gio from "@gtkx/gi/gio";
@@ -1618,17 +1820,20 @@ describe("gtkx dev", () => {
                 expect(reply.getTypeString()).toBe("()");
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -1641,19 +1846,24 @@ describe("gtkx dev", () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "resources.json");
         const failedPath = join(project.root, "load-failed.txt");
+
         const icon = (color: string) =>
             `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="${color}"/></svg>`;
+
         project.write("src/a.txt", "first");
         project.write("src/b.json", "second");
         project.write("src/probe.svg", icon("blue"));
         project.write("src/notes.txt", "notes");
         project.write("src/theme.css", "label { color: red; }");
+
         project.write(
             "src/data-a.ts",
             `import value from "./a.txt?resource=/org/gtkx/probe/value";
             export { value as path };`,
         );
+
         project.write("src/data-b.ts", `export { default as path } from "./b.json?resource=/org/gtkx/probe/value";`);
+
         const component = (label: string, data: string) => `
             import { Display } from "@gtkx/gi/gdk";
             import { resourcesLookupData } from "@gtkx/gi/gio";
@@ -1688,7 +1898,9 @@ describe("gtkx dev", () => {
                 return <GtkLabel label={label} />;
             }
         `;
+
         project.write("src/probe.tsx", component("initial", "a"));
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -1704,6 +1916,7 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         const observation = () =>
             JSON.parse(readFileSync(readyPath, "utf8")) as {
                 pid: number;
@@ -1715,8 +1928,10 @@ describe("gtkx dev", () => {
                 notes: string;
                 theme: string;
             };
+
         await withSession("dev", project.root, readyPath, async () => {
             const initial = observation();
+
             expect(initial).toMatchObject({
                 label: "initial",
                 value: "first",
@@ -1725,26 +1940,23 @@ describe("gtkx dev", () => {
                 notes: "notes",
                 theme: "label { color: red; }",
             });
+
             project.write("src/probe.tsx", component("refreshed", "a"));
             await expect.poll(() => observation().label).toBe("refreshed");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token, value: "first" });
-
             project.write("src/probe.tsx", component("replaced", "b"));
             await expect.poll(() => observation().value).toBe("second");
             const replaced = observation();
             expect(replaced.pid).not.toBe(initial.pid);
             expect(replaced.token).not.toBe(initial.token);
-
             project.write("src/b.json", "updated");
             await expect.poll(() => observation().value).toBe("updated");
             const updated = observation();
             expect(updated.pid).not.toBe(replaced.pid);
-
             project.write("src/probe.svg", icon("red"));
             await expect.poll(() => observation().icon).toBe(icon("red"));
             expect(observation()).toMatchObject({ hasIcon: true, value: "updated" });
             expect(observation().pid).not.toBe(updated.pid);
-
             const beforeRemoval = observation();
             rmSync(join(project.root, "src/b.json"));
             await expect.poll(() => existsSync(failedPath)).toBe(true);
@@ -1752,11 +1964,14 @@ describe("gtkx dev", () => {
             await expect.poll(() => observation().value).toBe("recovered");
             expect(observation().pid).not.toBe(beforeRemoval.pid);
         });
+
         rmSync(readyPath);
         await invoke(["build", "--cwd", project.root]);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
         try {
             await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+
             expect(observation()).toMatchObject({
                 label: "replaced",
                 value: "recovered",
@@ -1773,6 +1988,7 @@ describe("gtkx dev", () => {
     it("refreshes components through the non-component modules they import", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
+
         const hook = (label: string, hasExtraState = false) => `
             import { randomUUID } from "node:crypto";
             import { useState } from "react";
@@ -1782,22 +1998,27 @@ describe("gtkx dev", () => {
                 return { token, label: ${JSON.stringify(label)} };
             };
         `;
+
         project.write("src/use-probe.ts", hook("first"));
         project.write("src/suffix.ts", 'export const suffix = "x";');
         project.write("src/format.ts", 'import { suffix } from "./suffix.ts"; export const format = () => suffix;');
         project.write("src/title.ts", 'export const title = "a";');
         project.write("src/greeting.glsl", "hello");
+
         project.write(
             "src/badge-base.ts",
             'import { Label } from "@gtkx/gi/gtk"; export class BadgeBase extends Label {}',
         );
+
         const badge = (text: string) => `
             import { registerClass } from "@gtkx/runtime";
             import { BadgeBase } from "./badge-base.ts";
             export const Badge = registerClass(BadgeBase, { typeName: "ProbeBadge" });
             export const badgeText = ${JSON.stringify(text)};
         `;
+
         project.write("src/badge.ts", badge("one"));
+
         project.write(
             "src/probe.tsx",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
@@ -1817,6 +2038,7 @@ describe("gtkx dev", () => {
                 return <GtkLabel label={label + suffix} />;
             }`,
         );
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -1829,6 +2051,7 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         const observation = () =>
             JSON.parse(readFileSync(readyPath, "utf8")) as {
                 pid: number;
@@ -1839,8 +2062,10 @@ describe("gtkx dev", () => {
                 greeting: string;
                 badgeText: string;
             };
+
         await withSession("dev", project.root, readyPath, async () => {
             const initial = observation();
+
             expect(initial).toMatchObject({
                 label: "first",
                 suffix: "x",
@@ -1852,31 +2077,25 @@ describe("gtkx dev", () => {
             project.write("src/greeting.glsl", "hello again");
             await expect.poll(() => observation().greeting).toBe("hello again");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token });
-
             project.write("src/use-probe.ts", hook("second"));
             await expect.poll(() => observation().label).toBe("second");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token });
-
             project.write("src/suffix.ts", 'export const suffix = "y";');
             await expect.poll(() => observation().suffix).toBe("y");
             expect(observation()).toMatchObject({ pid: initial.pid, token: initial.token, label: "second" });
-
             project.write("src/use-probe.ts", hook("third", true));
             await expect.poll(() => observation().label).toBe("third");
             const remounted = observation();
             expect(remounted.pid).toBe(initial.pid);
             expect(remounted.token).not.toBe(initial.token);
-
             project.write("src/title.ts", 'export const title = "b";');
             await expect.poll(() => observation().title).toBe("b");
             const restarted = observation();
             expect(restarted.pid).not.toBe(initial.pid);
-
             project.write("src/badge.ts", badge("two"));
             await expect.poll(() => observation().badgeText).toBe("two");
             const registered = observation();
             expect(registered.pid).not.toBe(restarted.pid);
-
             project.write("src/use-probe.ts", hook("fourth", true));
             await expect.poll(() => observation().label).toBe("fourth");
             expect(observation()).toMatchObject({ pid: registered.pid, token: registered.token, badgeText: "two" });
@@ -1886,6 +2105,7 @@ describe("gtkx dev", () => {
     it("brings the application back without a registration error when Fast Refresh remounts it", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
+
         const app = (version: number) => `
             import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
             import { GtkLabel } from "@gtkx/jsx/gtk";
@@ -1905,13 +2125,16 @@ describe("gtkx dev", () => {
                     </AdwApplication>
                 );
             }`;
+
         project.write("src/app.tsx", app(1));
+
         project.write(
             "src/index.tsx",
             `import { createRoot } from "@gtkx/react";
             import { App } from "./app.tsx";
             createRoot().render(<App />);`,
         );
+
         const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { version: number };
         const session = startDevSession(project.root);
         await expect.poll(() => observation().version).toBe(1);
@@ -1924,6 +2147,7 @@ describe("gtkx dev", () => {
     it("restarts the application when a saved edit replaces the element in a construct-only prop", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
+
         const app = (name: string) => `
             import * as Gtk from "@gtkx/gi/gtk";
             import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -1949,14 +2173,18 @@ describe("gtkx dev", () => {
                     </AdwApplication>
                 );
             }`;
+
         project.write("src/app.tsx", app("first"));
+
         project.write(
             "src/index.tsx",
             `import { createRoot } from "@gtkx/react";
             import { App } from "./app.tsx";
             createRoot().render(<App />);`,
         );
+
         const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: number; name: string };
+
         await withSession("dev", project.root, readyPath, async () => {
             const initial = observation();
             expect(initial.name).toBe("first");
@@ -1969,10 +2197,12 @@ describe("gtkx dev", () => {
     it("renders elements from an installed package built against @gtkx/react in development and tests", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "kit.txt");
+
         project.write(
             "package.json",
             JSON.stringify({ name: "cli-example", version: "1.0.0", type: "module", dependencies: { kit: "*" } }),
         );
+
         project.write(
             "node_modules/kit/package.json",
             JSON.stringify({
@@ -1982,12 +2212,14 @@ describe("gtkx dev", () => {
                 peerDependencies: { "@gtkx/react": "*" },
             }),
         );
+
         project.write(
             "node_modules/kit/index.js",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             import { jsx } from "react/jsx-runtime";
             export const Badge = (props) => jsx(GtkLabel, props);`,
         );
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -2002,9 +2234,11 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         await withSession("dev", project.root, readyPath, async () => {
             await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("kit");
         });
+
         project.write(
             "tests/badge.test.tsx",
             `import { render, screen } from "@gtkx/testing";
@@ -2015,17 +2249,20 @@ describe("gtkx dev", () => {
                 expect(await screen.findByText("kit")).toBeTruthy();
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -2037,24 +2274,30 @@ describe("gtkx dev", () => {
     it("imports everything that CommonJS packages export, also in workers and forked children, in development and production", async () => {
         using project = createProject();
         const resultPath = join(project.root, "result.json");
+
         const install = (name: string, source: string) => {
             project.write(`node_modules/${name}/package.json`, JSON.stringify({ name, main: "index.js" }));
             project.write(`node_modules/${name}/index.js`, source);
         };
+
         install(
             "asn1",
             `for (const name of ["BerReader", "BerWriter"]) {
                 module.exports[name] = () => name;
             }`,
         );
+
         install("server-settings", "module.exports = new (class { get port() { return 8080; } })();");
         install("database", 'module.exports = Promise.resolve("opened");');
         install("logger", 'for (const name of ["level"]) module.exports[name] = process.env.LOG_LEVEL;');
+
         const workerSource = `import { parentPort } from "node:worker_threads";
             import { imports } from "./imports.ts";
             parentPort?.postMessage(imports);`;
+
         project.write("src/environment.ts", 'process.env.LOG_LEVEL = "debug";');
         project.write("src/asn1.ts", 'export * from "asn1";\nexport * as all from "asn1";');
+
         project.write(
             "src/imports.ts",
             `import "./environment.ts";
@@ -2074,8 +2317,10 @@ describe("gtkx dev", () => {
                 level,
             ];`,
         );
+
         project.write("src/worker.ts", workerSource);
         project.write("src/child.ts", 'import { imports } from "./imports.ts";\nprocess.send?.(imports);');
+
         project.write(
             "src/index.ts",
             `import { fork } from "node:child_process";
@@ -2095,14 +2340,17 @@ describe("gtkx dev", () => {
             const child = await reply(fork(new URL("./child.ts", import.meta.url)));
             writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({ app: imports, worker, child }));`,
         );
+
         const result = () => JSON.parse(readFileSync(resultPath, "utf8")) as Record<string, unknown>;
         const imports = ["BerWriter", "BerReader", true, 8080, "opened", "debug"];
         const expected = { app: imports, worker: imports, child: imports };
+
         await withSession("dev", project.root, resultPath, async () => {
             expect(result()).toEqual(expected);
             project.write("src/worker.ts", 'import { Missing } from "asn1";\nconsole.log(Missing);');
             await expect.poll(result).toEqual({ ...expected, worker: "failed" });
         });
+
         project.write("src/worker.ts", workerSource);
         rmSync(resultPath);
         await invoke(["build", "--cwd", project.root]);
@@ -2112,6 +2360,7 @@ describe("gtkx dev", () => {
 
     it("loads an installed package that imports the bindings without @gtkx/react once in tests", async () => {
         using project = createProject({ codegen: true });
+
         project.write(
             "package.json",
             JSON.stringify({
@@ -2121,6 +2370,7 @@ describe("gtkx dev", () => {
                 dependencies: { "gio-utils": "*" },
             }),
         );
+
         project.write(
             "node_modules/gio-utils/package.json",
             JSON.stringify({
@@ -2130,11 +2380,13 @@ describe("gtkx dev", () => {
                 peerDependencies: { "@gtkx/runtime": "*" },
             }),
         );
+
         project.write(
             "node_modules/gio-utils/index.js",
             `import * as Gio from "@gtkx/gi/gio";
             export const rootPath = () => Gio.File.newForPath("/").getPath();`,
         );
+
         project.write(
             "tests/gio-utils.test.ts",
             `import * as Gtk from "@gtkx/gi/gtk";
@@ -2145,17 +2397,20 @@ describe("gtkx dev", () => {
                 expect(rootPath()).toBe("/");
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -2169,13 +2424,17 @@ describe("gtkx dev", () => {
             journal: { applicationId: "org.gtkx.journal", codegen: true },
             editor: { applicationId: "org.gtkx.editor", codegen: true, libraries: ["GtkSource-5"] },
         });
+
         const strippedEnv = new Set(["DISPLAY", "NODE_ENV", "NODE_PATH"]);
+
         const childEnv = () =>
             Object.fromEntries(
                 Object.entries(process.env).filter(([name]) => !name.startsWith("VITEST") && !strippedEnv.has(name)),
             );
+
         const appDir = (app: string) => join(workspace.root, "apps", app);
         const readyPath = (app: string) => join(appDir(app), "ready.txt");
+
         workspace.write(
             "packages/ui/package.json",
             JSON.stringify({
@@ -2185,31 +2444,38 @@ describe("gtkx dev", () => {
                 peerDependencies: { "@gtkx/react": "*" },
             }),
         );
+
         workspace.write(
             "packages/ui/index.js",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             import { jsx } from "react/jsx-runtime";
             export const Badge = (props) => jsx(GtkLabel, props);`,
         );
+
         workspace.write(
             "packages/ui/source.js",
             `import * as GtkSource from "@gtkx/gi/gtksource";
             export const SourceBuffer = GtkSource.Buffer;`,
         );
+
         workspace.write(
             "packages/ui/index.d.ts",
             `import type { GtkLabelProps } from "@gtkx/jsx/gtk";
             import type { ReactNode } from "react";
             export declare const Badge: (props: GtkLabelProps) => ReactNode;`,
         );
+
         workspace.linkApp("packages/ui");
+
         for (const app of ["journal", "editor"]) {
             mkdirSync(join(appDir(app), "node_modules/@studio"), { recursive: true });
             symlinkSync(join(workspace.root, "packages/ui"), join(appDir(app), "node_modules/@studio/ui"), "dir");
+
             workspace.write(
                 `apps/${app}/package.json`,
                 JSON.stringify({ name: app, type: "module", dependencies: { "@studio/ui": "workspace:*" } }),
             );
+
             workspace.write(
                 `apps/${app}/tsconfig.json`,
                 JSON.stringify({
@@ -2224,12 +2490,14 @@ describe("gtkx dev", () => {
                     include: ["src"],
                 }),
             );
+
             workspace.write(
                 `apps/${app}/vitest.config.mjs`,
                 `import gtkx from "@gtkx/cli/vitest-plugin";
                 export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
             );
         }
+
         const writeApp = (app: string, label: string, imports = "") => {
             workspace.write(
                 `apps/${app}/src/index.tsx`,
@@ -2251,14 +2519,18 @@ describe("gtkx dev", () => {
                 );`,
             );
         };
+
         writeApp("journal", '"journal"');
+
         writeApp(
             "editor",
             'new GtkSource.Buffer().getLanguage() === null ? "editor" : "language"',
             'import * as GtkSource from "@gtkx/gi/gtksource";',
         );
+
         workspace.write("apps/editor/node_modules/.gtkx/gi/package.json", '{"name":"@gtkx/gi","exports":{}}');
         symlinkSync("../.gtkx/gi", join(appDir("editor"), "node_modules/@gtkx/gi"), "dir");
+
         const sourceTest = `import * as GtkSource from "@gtkx/gi/gtksource";
             import { render, screen } from "@gtkx/testing";
             import { Badge } from "@studio/ui";
@@ -2268,8 +2540,10 @@ describe("gtkx dev", () => {
                 expect(await screen.findByText("shared")).toBeTruthy();
                 expect(new GtkSource.Buffer().getLanguage()).toBeNull();
             });`;
+
         workspace.write("apps/editor/tests/badge.test.tsx", sourceTest);
         workspace.write("apps/journal/tests/badge.test.tsx", sourceTest);
+
         const run = (app: string, args: string[], timeout = 180_000) =>
             promisify(execFile)(process.execPath, args, {
                 cwd: appDir(app),
@@ -2277,29 +2551,34 @@ describe("gtkx dev", () => {
                 timeout,
                 killSignal: "SIGKILL",
             });
+
         const typecheck = (app: string) =>
             promisify(execFile)(workspace.tsc, ["-p", appDir(app)], { env: childEnv(), timeout: 180_000 });
+
         const resolveModule = async (directory: string, specifier: string) => {
             const { stdout } = await promisify(execFile)(
                 process.execPath,
                 ["--input-type=module", "-e", `console.log(import.meta.resolve(${JSON.stringify(specifier)}))`],
                 { cwd: directory, env: childEnv(), timeout: 60_000 },
             );
+
             return realpathSync(fileURLToPath(stdout.trim()));
         };
 
         await run("editor", [workspace.cli("editor"), "codegen"]);
         await typecheck("editor");
-
         writeApp("journal", "String(GtkSource.Buffer)", 'import * as GtkSource from "@gtkx/gi/gtksource";');
         await run("journal", [workspace.cli("journal"), "codegen"]);
         await expect(typecheck("journal")).rejects.toThrow();
         await expect(resolveModule(appDir("journal"), "@gtkx/gi/gtksource")).rejects.toThrow();
         await expect(run("journal", [workspace.cli("journal"), "build"])).rejects.toThrow();
+
         await expect(
             run("journal", [join(appDir("journal"), "node_modules/vitest/vitest.mjs"), "run"]),
         ).rejects.toThrow();
+
         writeApp("journal", "String(SourceBuffer)", 'import { SourceBuffer } from "@studio/ui/source";');
+
         workspace.write(
             "apps/journal/tests/source.test.tsx",
             `import { SourceBuffer } from "@studio/ui/source";
@@ -2308,47 +2587,56 @@ describe("gtkx dev", () => {
                 expect(SourceBuffer).toBeTruthy();
             });`,
         );
+
         await expect(run("journal", [workspace.cli("journal"), "build"])).rejects.toThrow();
+
         await expect(
             run("journal", [join(appDir("journal"), "node_modules/vitest/vitest.mjs"), "run", "tests/source.test.tsx"]),
         ).rejects.toThrow();
+
         const undeclaredSession = spawn(
             process.execPath,
             [workspace.cli("journal"), "dev", "--headless", "--size", "640x480"],
             { cwd: appDir("journal"), env: childEnv() },
         );
+
         let undeclaredOutput = "";
         undeclaredSession.stdout.on("data", (chunk: Buffer) => (undeclaredOutput += chunk.toString()));
         undeclaredSession.stderr.on("data", (chunk: Buffer) => (undeclaredOutput += chunk.toString()));
         const undeclaredExited = once(undeclaredSession, "exit");
+
         try {
             await expect
                 .poll(() => existsSync(readyPath("journal")) || undeclaredOutput.includes("Waiting for a change"))
                 .toBe(true);
+
             expect(existsSync(readyPath("journal"))).toBe(false);
         } finally {
             undeclaredSession.kill("SIGTERM");
             await undeclaredExited;
         }
+
         expect(await resolveModule(appDir("journal"), "@gtkx/gi/gtk")).toBe(
             await resolveModule(workspace.root, "@gtkx/gi/gtk"),
         );
+
         expect(await resolveModule(appDir("editor"), "@gtkx/gi/gtksource")).toBe(
             await resolveModule(workspace.root, "@gtkx/gi/gtksource"),
         );
+
         writeApp(
             "journal",
             'readFileSync("/proc/self/maps", "utf8").includes("libgtksourceview-5") ? "editor" : "journal"',
             'import { readFileSync } from "node:fs";',
         );
+
         rmSync(join(appDir("journal"), "tests"), { recursive: true });
         await typecheck("journal");
-
         await run("journal", [workspace.cli("journal"), "build"]);
         await run("editor", [workspace.cli("editor"), "build"]);
         await run("editor", [join(appDir("editor"), "node_modules/vitest/vitest.mjs"), "run"]);
-
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
         try {
             for (const app of ["journal", "editor"]) {
                 await run(app, [join(appDir(app), "dist/bundle.mjs")], 60_000);
@@ -2356,11 +2644,12 @@ describe("gtkx dev", () => {
         } finally {
             stopDisplay();
         }
+
         expect(readFileSync(readyPath("journal"), "utf8")).toBe("journal");
         expect(readFileSync(readyPath("editor"), "utf8")).toBe("editor");
-
         rmSync(readyPath("journal"));
         const regenerated = join(workspace.root, "regenerated.txt");
+
         workspace.write(
             "apps/journal/src/regenerate.ts",
             `import { execFileSync } from "node:child_process";
@@ -2372,32 +2661,40 @@ describe("gtkx dev", () => {
                 writeFileSync(${JSON.stringify(regenerated)}, "");
             }`,
         );
+
         workspace.write(
             "apps/editor/gtkx.config.ts",
             `export default ${JSON.stringify({ agents: { reference: false, rules: false }, applicationId: "org.gtkx.editor", codegen: true })};`,
         );
+
         renameSync(join(appDir("journal"), "src/index.tsx"), join(appDir("journal"), "src/app.tsx"));
         workspace.write("apps/journal/src/index.tsx", 'import "./regenerate.ts";\nimport "./app.tsx";\n');
+
         await withMcpClient(workspace.root, async (client) => {
             const session = spawn(
                 process.execPath,
                 [workspace.cli("journal"), "dev", "--headless", "--size", "640x480"],
                 { cwd: appDir("journal"), env: childEnv() },
             );
+
             let output = "";
             session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
             session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
             const exited = once(session, "exit");
             const deadline = Date.now() + 120_000;
+
             try {
                 while (!existsSync(readyPath("journal"))) {
                     if (session.exitCode !== null || session.signalCode !== null || Date.now() > deadline) {
                         throw new Error(`gtkx dev did not render the app:\n${output}`);
                     }
+
                     await setTimeout(200);
                 }
+
                 expect(existsSync(regenerated)).toBe(true);
                 expect(readFileSync(readyPath("journal"), "utf8")).toBe("journal");
+
                 expect(
                     await queryWidgets(client, { by: "role", value: "label", options: { name: "journal" } }),
                 ).toHaveLength(1);
@@ -2411,15 +2708,18 @@ describe("gtkx dev", () => {
     it("replaces edited stylesheets in place, appends edited global styles and refreshes raw imports, keeping state", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "probe.json");
+
         const theme = (version: number, globalRule: string) => `
             import { css, injectGlobal } from "@gtkx/css";
             injectGlobal\`${globalRule}\`;
             export const accent = css({ color: "rgb(${String(version)}, 0, 0)" });
             export const version = ${String(version)};
         `;
+
         project.write("src/theme.ts", theme(1, ".cli-global-probe { min-width: 231px; }"));
         project.write("src/sheet.css", ".cli-sheet-probe { min-width: 237px; }");
         project.write("src/snippet.css", ".cli-snippet-probe { min-width: 263px; }");
+
         project.write(
             "src/probe.tsx",
             `import * as Gtk from "@gtkx/gi/gtk";
@@ -2463,6 +2763,7 @@ describe("gtkx dev", () => {
                 );
             }`,
         );
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -2474,6 +2775,7 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         const observation = () =>
             JSON.parse(readFileSync(readyPath, "utf8")) as {
                 pid: number;
@@ -2485,29 +2787,25 @@ describe("gtkx dev", () => {
                 sheetSource: string;
                 snippetSource: string;
             };
+
         await withSession("dev", project.root, readyPath, async () => {
             await expect.poll(observation).toMatchObject({ global: 231, sheet: 237 });
             expect(observation().snippet).toBeLessThan(263);
             const { pid, token } = observation();
-
             project.write("src/theme.ts", theme(2, ".cli-global-probe { min-width: 241px; }"));
             await expect.poll(() => observation().global).toBe(241);
             expect(observation()).toMatchObject({ pid, token, version: 2 });
-
             project.write("src/theme.ts", theme(3, ".cli-other-probe { min-width: 241px; }"));
             await expect.poll(() => observation().version).toBe(3);
             expect(observation()).toMatchObject({ pid, token, global: 241 });
-
             project.write("src/sheet.css", ".cli-sheet-probe { min-width: 251px; }");
             await expect.poll(() => observation().sheet).toBe(251);
             await expect.poll(() => observation().sheetSource).toBe(".cli-sheet-probe { min-width: 251px; }");
             expect(observation()).toMatchObject({ pid, token });
-
             project.write("src/snippet.css", ".cli-snippet-probe { min-width: 271px; }");
             await expect.poll(() => observation().snippetSource).toBe(".cli-snippet-probe { min-width: 271px; }");
             expect(observation()).toMatchObject({ pid, token });
             expect(observation().snippet).toBeLessThan(263);
-
             project.write("src/sheet.css", ".cli-other-probe { min-width: 251px; }");
             await expect.poll(() => observation().sheet).toBeLessThan(237);
             expect(observation()).toMatchObject({ pid, token, version: 3 });
@@ -2516,19 +2814,25 @@ describe("gtkx dev", () => {
 
     it("applies every save of a stylesheet after one that fails to load, and reports the line of a rejected declaration once", async () => {
         using project = createProject();
+
         const probe = writeSheetApp(
             project,
             'import "./sheet.css"; import "./note.css"; import look from "./look.scss?raw"; console.log(look);',
         );
+
         project.write("src/look.scss", "$accent: red;");
+
         const writeBase = (height: number, end = "}") => {
             project.write("src/base.css", `.cli-sheet { min-height: ${String(height)}px; ${end}`);
         };
+
         const writeSheet = (width: number, end = "}") => {
             project.write("src/sheet.css", `@import "./base.css";\n.cli-sheet { min-width: ${String(width)}px; ${end}`);
         };
+
         writeBase(47);
         writeSheet(231, "");
+
         project.write(
             "src/note.css",
             `@import "./base.css";
@@ -2543,18 +2847,15 @@ describe("gtkx dev", () => {
         writeSheet(233);
         await expect.poll(probe).toMatchObject({ width: 233, height: 47 });
         const { pid } = probe();
-
         writeBase(53);
         await expect.poll(probe).toMatchObject({ width: 233, height: 53 });
         writeSheet(237);
         await expect.poll(probe).toMatchObject({ width: 237, height: 53 });
-
         const failures = () => session.output().match(/Hot reload failed: .*/g);
         writeSheet(239, "");
         await expect.poll(failures).toEqual([expect.stringContaining(`${join(project.root, "src/sheet.css")}:2:1`)]);
         writeSheet(241);
         await expect.poll(probe).toMatchObject({ width: 241, height: 53 });
-
         writeBase(59, "");
         await expect.poll(failures).toHaveLength(2);
         writeSheet(243);
@@ -2562,8 +2863,8 @@ describe("gtkx dev", () => {
         writeBase(61);
         await expect.poll(probe).toEqual({ pid, width: 241, height: 61 });
         await session.stop();
-
         expect(session.output()).toContain("$accent: red;");
+
         expect(
             session
                 .output()
@@ -2581,11 +2882,9 @@ describe("gtkx dev", () => {
         const session = startDevSession(project.root);
         await expect.poll(probe).toMatchObject({ width: 241 });
         await expect.poll(session.output).toContain("HMR enabled");
-
         project.write("src/sheet.css", `@import "./extra.css";\n${rule}`);
         await expect.poll(probe).toMatchObject({ width: 241, height: 47 });
         await expect.poll(() => session.output().match(/HMR enabled/g)).toHaveLength(2);
-
         project.write("src/sheet.css", `@import "./extra.css";\n@import "./later.css";\n${rule}`);
         await expect.poll(session.output).toContain("Waiting for a change");
         project.write("src/later.css", ".cli-sheet { min-height: 53px; }");
@@ -2599,6 +2898,7 @@ describe("gtkx dev", () => {
         vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
         const readyPath = join(project.root, "ready.txt");
         const quitPath = join(project.root, "quit");
+
         const probe = (name: string) => `
             import { GtkLabel } from "@gtkx/jsx/gtk";
             import { quit } from "@gtkx/react";
@@ -2618,16 +2918,21 @@ describe("gtkx dev", () => {
                 }, []);
                 return <${name} />;
             }`;
+
         const naming = (name: string): unknown => expect.arrayContaining([expect.stringContaining(name)]);
+
         const isRunning = (pid: number) => {
             try {
                 process.kill(pid, 0);
+
                 return true;
             } catch {
                 return false;
             }
         };
+
         project.write("src/probe.tsx", probe("Greeting"));
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -2639,11 +2944,13 @@ describe("gtkx dev", () => {
                 </AdwApplication>
             );`,
         );
+
         frontend.open();
         await withSession("dev", project.root, readyPath, async () => {});
         expect(frontend.attempts()).toBe(0);
         rmSync(readyPath);
         frontend.close();
+
         await withSession(
             "dev",
             project.root,
@@ -2654,7 +2961,6 @@ describe("gtkx dev", () => {
                 frontend.open();
                 await expect.poll(() => frontend.connections).toEqual([naming("Greeting")]);
                 expect(frontend.connections[0]).not.toContain("Element");
-
                 const beforeReopen = frontend.attempts();
                 frontend.close();
                 await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeReopen);
@@ -2662,14 +2968,14 @@ describe("gtkx dev", () => {
                 await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Greeting")]);
                 project.write("src/probe.tsx", probe("Farewell"));
                 await expect.poll(() => frontend.connections).toEqual([naming("Greeting"), naming("Farewell")]);
-
                 const configPath = join(project.root, "gtkx.config.ts");
                 project.write("gtkx.config.ts", `${readFileSync(configPath, "utf8")}\n`);
+
                 await expect
                     .poll(() => frontend.connections)
                     .toEqual([naming("Greeting"), naming("Farewell"), naming("Farewell")]);
-                await expect.poll(() => readFileSync(readyPath, "utf8")).not.toBe(firstPid);
 
+                await expect.poll(() => readFileSync(readyPath, "utf8")).not.toBe(firstPid);
                 const beforeQuit = frontend.attempts();
                 frontend.close();
                 await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeQuit);
@@ -2680,12 +2986,14 @@ describe("gtkx dev", () => {
             },
             ["--devtools"],
         );
+
         rmSync(readyPath);
         rmSync(quitPath);
         frontend.open();
         const attemptsAfterDev = frontend.attempts();
         await invoke(["build", "--cwd", project.root]);
         const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
         try {
             await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
             expect(existsSync(readyPath)).toBe(true);
@@ -2706,6 +3014,7 @@ describe("gtkx dev", () => {
         const unmountPath = join(project.root, "unmount");
         const openPath = join(project.root, "open");
         const highlightClass = "gtkx-devtools-highlight";
+
         project.write(
             "src/probe.tsx",
             `import * as Gdk from "@gtkx/gi/gdk";
@@ -2872,16 +3181,19 @@ describe("gtkx dev", () => {
                 );
             }`,
         );
+
         project.write(
             "src/index.tsx",
             `import { createRoot } from "@gtkx/react";
             import { Root } from "./probe.tsx";
             createRoot().render(<Root />);`,
         );
+
         const press = (label: string) => {
             project.write("press.tmp", label);
             renameSync(`${pressPath}.tmp`, pressPath);
         };
+
         const status = () =>
             JSON.parse(readFileSync(statusPath, "utf8")) as {
                 captures: number;
@@ -2892,6 +3204,7 @@ describe("gtkx dev", () => {
                 boxes: Record<string, string[]>;
                 windows: Record<string, string[]>;
             };
+
         const highlight = (id: number) => {
             frontend.send("highlightHostInstance", {
                 id,
@@ -2902,7 +3215,9 @@ describe("gtkx dev", () => {
                 scrollIntoView: false,
             });
         };
+
         const outlineColor = [224, 27, 196, 255];
+
         const outlined: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.arrayContaining([highlightClass]),
@@ -2913,6 +3228,7 @@ describe("gtkx dev", () => {
             Tabbed: expect.not.arrayContaining([highlightClass]),
             Anchored: expect.not.arrayContaining([highlightClass]),
         };
+
         const plain: Record<string, unknown> = {
             First: expect.not.arrayContaining([highlightClass]),
             Second: expect.not.arrayContaining([highlightClass]),
@@ -2923,12 +3239,15 @@ describe("gtkx dev", () => {
             Tabbed: expect.not.arrayContaining([highlightClass]),
             Anchored: expect.not.arrayContaining([highlightClass]),
         };
+
         const outlinedWidgets = (): string[] => {
             const { boxes, classes, windows } = status();
+
             const outlinedIn = (widgets: Record<string, string[]>, kind: string): string[] =>
                 Object.entries(widgets)
                     .filter(([, names]) => names.includes(highlightClass))
                     .map(([label]) => `${label} ${kind}`);
+
             return [
                 ...outlinedIn(boxes, "box"),
                 ...outlinedIn(classes, "button"),
@@ -2944,17 +3263,23 @@ describe("gtkx dev", () => {
             await expect.poll(() => frontend.payloads("stopInspectingHost")).toHaveLength(picks + 1);
             await expect.poll(() => status().captures).toBe(0);
             expect(frontend.payloads("selectElement")).toHaveLength(picks + 1);
+
             frontend.send("getOwnersList", {
                 id: frontend.payloads("selectElement").at(-1),
                 rendererID: frontend.rendererID(),
             });
+
             await expect.poll(() => frontend.payloads("ownersList")).toHaveLength(picks + 1);
+
             const [{ owners }] = frontend.payloads("ownersList").slice(-1) as [
                 { owners: { id: number; displayName: string }[] },
             ];
+
             expect(owners.at(-1)?.displayName).toBe("GtkButton");
+
             return owners;
         };
+
         const ownerID = (owners: { id: number; displayName: string }[], label: string): number =>
             owners.find(({ displayName }) => displayName.includes(label))?.id ?? -1;
 
@@ -2972,11 +3297,9 @@ describe("gtkx dev", () => {
                 expect(owners.map(({ displayName }) => displayName).join(" ")).not.toContain("First");
                 expect(frontend.payloads("stopInspectingHost")).toEqual([true]);
                 expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
-
                 const limited = await pick("Limited");
                 expect(limited.map(({ displayName }) => displayName).join(" ")).toContain("Limited");
                 expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
-
                 project.write("open", "");
                 await expect.poll(() => status().isPopoverOpen).toBe(true);
                 const popped = await pick("Popped");
@@ -2984,7 +3307,6 @@ describe("gtkx dev", () => {
                 expect(status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 0 });
                 press("Popped");
                 await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 0, Limited: 0, Popped: 1 });
-
                 const paged = await pick("PageA");
                 highlight(ownerID(paged, "Pages"));
                 await expect.poll(outlinedWidgets).toEqual(["PageA box", "PageB box"]);
@@ -2994,41 +3316,36 @@ describe("gtkx dev", () => {
                 await expect.poll(outlinedWidgets).toEqual(["PageA box"]);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(outlinedWidgets).toEqual([]);
-
                 highlight(ownerID(paged, "Root"));
                 await expect.poll(outlinedWidgets).toEqual(["Main window", "Spare window"]);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(outlinedWidgets).toEqual([]);
-
                 const tabbed = await pick("Tabbed");
                 highlight(ownerID(tabbed, "Tabbed"));
                 await expect.poll(outlinedWidgets).toEqual(["Tab box", "Tabbed box"]);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(outlinedWidgets).toEqual([]);
-
                 const anchored = await pick("Anchored");
                 highlight(ownerID(anchored, "Buffered"));
                 await expect.poll(outlinedWidgets).toEqual(["Anchored button"]);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(outlinedWidgets).toEqual([]);
-
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes).toEqual(outlined);
                 await expect.poll(() => status().edge).toEqual(outlineColor);
                 frontend.send("clearHostInstanceHighlight");
                 await expect.poll(() => status().classes).toEqual(plain);
+
                 await expect
                     .poll(() => status().edge)
                     .toSatisfy((edge: number[] | null) => edge !== null && !isDeepStrictEqual(edge, outlineColor));
 
                 press("Second");
                 await expect.poll(() => status().clicks).toEqual({ First: 0, Second: 1, Limited: 0, Popped: 1 });
-
                 highlight(ownerID(owners, "Second"));
                 await expect.poll(() => status().classes).toEqual(outlined);
                 frontend.close();
                 await expect.poll(() => status().classes).toEqual(plain);
-
                 frontend.open();
                 await expect.poll(() => frontend.connections).toHaveLength(2);
                 const reconnected = await pick("Second");
@@ -3047,6 +3364,7 @@ describe("gtkx dev", () => {
         vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
         frontend.open();
         const readyPath = join(project.root, "ready.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -3064,12 +3382,14 @@ describe("gtkx dev", () => {
                 `);`,
             ].join("\n"),
         );
+
         await withSession(
             "dev",
             project.root,
             readyPath,
             async () => {
                 await expect.poll(() => frontend.elementID("Counter")).toBeDefined();
+
                 frontend.send("inspectElement", {
                     forceFullData: true,
                     id: frontend.elementID("Counter"),
@@ -3077,7 +3397,9 @@ describe("gtkx dev", () => {
                     rendererID: frontend.rendererID(),
                     requestID: 1,
                 });
+
                 await expect.poll(() => frontend.payloads("inspectedElement")).toHaveLength(1);
+
                 const [{ value }] = frontend.payloads("inspectedElement") as [
                     {
                         value: {
@@ -3086,6 +3408,7 @@ describe("gtkx dev", () => {
                         };
                     },
                 ];
+
                 const file: unknown = expect.stringMatching(/\/src\/content\.tsx$/);
                 expect(value.stack[0]?.slice(1, 3)).toEqual([file, 9]);
                 expect(value.hooks.data[0]?.hookSource).toMatchObject({ fileName: file, lineNumber: 4 });
@@ -3101,6 +3424,7 @@ describe("gtkx dev", () => {
         frontend.open();
         const readyPath = join(project.root, "ready.txt");
         const outlinesPath = join(project.root, "outlines.txt");
+
         writeWidgetApp(
             project,
             readyPath,
@@ -3125,6 +3449,7 @@ describe("gtkx dev", () => {
             };
             export const Content = () => <GtkBox><First /><Second /></GtkBox>;`,
         );
+
         const outlines = (name: string): string[] =>
             existsSync(outlinesPath)
                 ? readFileSync(outlinesPath, "utf8")
@@ -3132,6 +3457,7 @@ describe("gtkx dev", () => {
                       .filter((line) => line.startsWith(name))
                       .map((line) => line.slice(name.length + 1))
                 : [];
+
         const render = (name: string, label: string) => {
             frontend.send("overrideValueAtPath", {
                 type: "hooks",
@@ -3142,12 +3468,14 @@ describe("gtkx dev", () => {
                 rendererID: frontend.rendererID(),
             });
         };
+
         await withSession(
             "dev",
             project.root,
             readyPath,
             async () => {
                 await expect.poll(() => frontend.elementID("Second")).toBeDefined();
+
                 frontend.send("highlightHostInstance", {
                     id: frontend.elementID("First"),
                     rendererID: frontend.rendererID(),
@@ -3156,6 +3484,7 @@ describe("gtkx dev", () => {
                     openBuiltinElementsPanel: false,
                     scrollIntoView: false,
                 });
+
                 await expect.poll(() => outlines("First")).toEqual(["outlined"]);
                 frontend.send("setTraceUpdatesEnabled", true);
                 render("Second", "rendered");

@@ -1,6 +1,6 @@
-import { deferFinalization, getHandle } from "@gtkx/runtime/internal";
 import { signalAddEmissionHook, signalLookup, typeClassRef } from "@gtkx/gi/gobject";
 import { type Widget, Window } from "@gtkx/gi/gtk";
+import { deferFinalization, getHandle } from "@gtkx/runtime/internal";
 import { Breakpoint, BreakpointBin } from "../adw.js";
 
 const deferBinsAround = (focus: Widget): void => {
@@ -26,6 +26,7 @@ const deferFocusedBins = (): boolean => {
 };
 
 typeClassRef(Breakpoint);
+
 for (const signal of ["apply", "unapply"]) {
     signalAddEmissionHook(signalLookup(signal, Breakpoint), 0, deferFocusedBins);
 }

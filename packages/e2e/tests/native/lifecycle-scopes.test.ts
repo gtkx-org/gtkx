@@ -24,9 +24,11 @@ const sort = t.bind("libc.so.6", "qsort", [t.struct(), t.biguint64, t.biguint64,
 
 const resolveOperation = (name: string): ExternalObject<Handle> => {
     const handle = resolveSymbol(openLibrary(glib), name, false);
+
     if (handle == null) {
         throw new Error(`Missing GLib operation ${name}`);
     }
+
     return handle;
 };
 
@@ -35,6 +37,7 @@ test.each(["read", "write", "pointer"])(
     (operation) => {
         const failure = new Error(`lifecycle ${operation} failure`);
         let failing = true;
+
         const descriptor: Descriptor = {
             kind: "fundamental",
             ownership: "borrowed",
@@ -45,17 +48,20 @@ test.each(["read", "write", "pointer"])(
                 if (failing) {
                     throw failure;
                 }
+
                 return resolveOperation("g_variant_ref");
             },
             unrefResolver: () => resolveOperation("g_variant_unref"),
             unrefLabel: "g_variant_unref",
         };
+
         const field = compileDescriptor(descriptor);
         const source = newVariant(42);
         const value = new GObject.Value();
         value.init(GObject.typeFromName("gpointer"));
         const slot = alloc(8);
         writeField(compileDescriptor({ kind: "buffer", ownership: "borrowed" }), slot, 0, source);
+
         const invoke = (): unknown => {
             switch (operation) {
                 case "read":
@@ -64,9 +70,11 @@ test.each(["read", "write", "pointer"])(
                     return writeField(field, slot, 0, source);
                 default:
                     setValuePointer(getHandle(value), field, source, false);
+
                     return source;
             }
         };
+
         const values = alloc(8);
         write(values, t.int32, 0, 9);
         write(values, t.int32, 4, -2);
@@ -78,13 +86,13 @@ test.each(["read", "write", "pointer"])(
             } catch (error) {
                 caught.push(error);
             }
+
             return (read(left, t.int32, 0) as number) - (read(right, t.int32, 0) as number);
         });
 
         expect(caught.length).toBeGreaterThan(0);
         expect(caught.every((error) => error === failure)).toBe(true);
         expect([read(values, t.int32, 0), read(values, t.int32, 4)]).toEqual([-2, 9]);
-
         failing = false;
         const result = invoke();
         expect(getInt32(operation === "write" ? source : result)).toBe(42);

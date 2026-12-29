@@ -1,5 +1,5 @@
-import { ColumnView, type ListItem } from "@gtkx/components";
 import type * as Gtk from "@gtkx/gi/gtk";
+import { ColumnView, type ListItem } from "@gtkx/components";
 import { GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { render } from "@gtkx/testing";
 import { createRef, type ReactNode } from "react";
@@ -9,6 +9,7 @@ import { unfinalized, watch } from "./helpers/model-release.js";
 
 const createRow = (serial: number): ListItem<number> => ({ id: String(serial), value: serial });
 const renderNumber = ({ item }: { item: number }): ReactNode => <GtkLabel label={String(item)} />;
+
 const columns = [{ id: "number", title: "Number", renderCell: renderNumber }];
 
 const watchRow = (view: Gtk.ColumnView | null, position: number): string => {
@@ -23,11 +24,13 @@ const watchRow = (view: Gtk.ColumnView | null, position: number): string => {
 
 it("frees the items of rows that leave a ColumnView while the others are reordered", async () => {
     const view = createRef<Gtk.ColumnView>();
+
     const page = (items: ListItem<number>[]): ReactNode => (
         <GtkScrolledWindow minContentHeight={300}>
             <ColumnView ref={view} items={items} columns={columns} />
         </GtkScrolledWindow>
     );
+
     let rows = Array.from({ length: 40 }, (_, serial) => createRow(serial));
     const removed: string[] = [];
     const { container, rerender } = await render(page(rows));

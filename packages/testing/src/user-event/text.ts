@@ -2,10 +2,11 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { EDITABLE_ROLES, type EditableTarget, getEditableDelegate, isEditable, readEditableText } from "../editable.js";
-import { formatRoleList } from "../role-helpers.js";
 import type { Step } from "../act.js";
 import type { UserEventState } from "./state.js";
+import { EDITABLE_ROLES, type EditableTarget, getEditableDelegate, isEditable, readEditableText } from "../editable.js";
+import { formatRoleList } from "../role-helpers.js";
+import { usageError } from "../usage-error.js";
 import { callBooleanGetter } from "../widget-getters.js";
 import { queryAllControllers } from "./controller.js";
 import { wrapEvent } from "./event-wrapper.js";
@@ -17,7 +18,6 @@ import {
     type TypedStep,
     waitForDialogFocus,
 } from "./keyboard.js";
-import { usageError } from "../usage-error.js";
 
 type SignalWatchTarget = {
     on(signal: string, handler: (...args: unknown[]) => unknown, isAfter?: boolean): unknown;
@@ -43,6 +43,7 @@ type TypeOptions = {
 const EDITABLE_REQUIRED = `expected editable widget (${formatRoleList(EDITABLE_ROLES)})`;
 const CLEAR_REFUSED = "Cannot clear element: the widget refuses to delete part of its text";
 const TEXT_END_POSITION = -1;
+
 const SHORTCUT_MODIFIERS =
     Gdk.ModifierType.CONTROL_MASK |
     Gdk.ModifierType.ALT_MASK |
@@ -309,7 +310,6 @@ const emitClipboardSignal = (widget: Gtk.Widget, signal: ClipboardSignal): Promi
     });
 
 const copy = (widget: Gtk.Widget): Promise<void> => emitClipboardSignal(widget, "copy-clipboard");
-
 const cut = (widget: Gtk.Widget): Promise<void> => emitClipboardSignal(widget, "cut-clipboard");
 
 const didRunDefaultPaste = (target: TextWidget): boolean => {
@@ -332,6 +332,7 @@ const didRunDefaultPaste = (target: TextWidget): boolean => {
 
 const nextEmission = (instance: GObject.Object, signalId: number): { emitted: Promise<void>; cancel: () => void } => {
     const { promise, resolve } = Promise.withResolvers<void>();
+
     const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
         if (values[0]?.getObject() !== instance) {
             return true;

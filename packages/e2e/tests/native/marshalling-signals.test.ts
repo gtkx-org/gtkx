@@ -11,11 +11,13 @@ describe.each([
     test.each(listenerCounts)("marshals strings safely with %i listeners", (listeners) => {
         const object = GIMarshallingTests.SignalsObject.new();
         const received: string[][] = [];
+
         for (let index = 0; index < listeners; index += 1) {
             object.on(signal, (values) => {
                 received.push(values);
             });
         }
+
         object[emit]();
         expect(received).toEqual(Array.from({ length: listeners }, () => ["0", "1", "2"]));
     });
@@ -29,12 +31,15 @@ describe.each([
     test.each(listenerCounts)("retains boxed values safely with %i listeners", (listeners) => {
         const object = GIMarshallingTests.SignalsObject.new();
         const received: GIMarshallingTests.BoxedStruct[][] = [];
+
         for (let index = 0; index < listeners; index += 1) {
             object.on(signal, (values) => {
                 received.push(values);
             });
         }
+
         object[emit]();
+
         expect(received.map((values) => values.map((value) => value.long))).toEqual(
             Array.from({ length: listeners }, () => [42n, 43n, 44n]),
         );
@@ -49,12 +54,15 @@ describe.each([
     test.each(listenerCounts)("retains table entries safely with %i listeners", (listeners) => {
         const object = GIMarshallingTests.SignalsObject.new();
         const received: Map<string, number>[] = [];
+
         for (let index = 0; index < listeners; index += 1) {
             object.on(signal, (values) => {
                 received.push(values);
             });
         }
+
         object[emit]();
+
         expect(received).toEqual(
             Array.from(
                 { length: listeners },
@@ -77,12 +85,15 @@ describe.each([
     test.each(listenerCounts)("reads the struct contents safely with %i listeners", (listeners) => {
         const object = GIMarshallingTests.SignalsObject.new();
         const received: { long: bigint; string: string | null }[] = [];
+
         for (let index = 0; index < listeners; index += 1) {
             object.on(signal, (value) => {
                 received.push({ long: value.long, string: value.string });
             });
         }
+
         object[emit]();
+
         expect(received).toEqual(
             Array.from({ length: listeners }, () => ({
                 long: 99n,

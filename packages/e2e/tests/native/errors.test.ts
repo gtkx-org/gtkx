@@ -1,13 +1,8 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { registerClass } from "@gtkx/runtime";
 import { t } from "@gtkx/runtime/internal";
 import { assert, expect, onTestFinished, test, vi } from "vitest";
@@ -16,8 +11,12 @@ import { collectLogMessages } from "./helpers/log.js";
 
 const uniqueName = createTypeNameFactory("Errors");
 
-const marshallingDomain = () => GLib.quarkFromString(GIMarshallingTests.CONSTANT_GERROR_DOMAIN);
+const initIgnoringErrors = t.fn("libgio-2.0.so.0", "g_initable_init", {
+    args: [{ type: t.object("borrowed") }, { type: t.object("borrowed") }, { type: t.object("borrowed") }],
+    returns: t.boolean,
+});
 
+const marshallingDomain = () => GLib.quarkFromString(GIMarshallingTests.CONSTANT_GERROR_DOMAIN);
 const ioDomain = () => GLib.quarkFromString("g-io-error-quark");
 
 const thrownBy = (run: () => unknown): unknown => {
@@ -40,25 +39,22 @@ const createFailing = (vfuncInit: () => boolean) => {
 
 const errorAndOutput = (run: () => unknown): { error: unknown; output: string } => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
+
     const error = thrownBy(run);
 
     return { error, output: write.mock.calls.map(([chunk]) => String(chunk)).join("") };
 };
 
-const initIgnoringErrors = t.fn("libgio-2.0.so.0", "g_initable_init", {
-    args: [{ type: t.object("borrowed") }, { type: t.object("borrowed") }, { type: t.object("borrowed") }],
-    returns: t.boolean,
-});
-
 test("an exception a virtual function reports as a GError is printed with its stack", () => {
     const readMissing = (): boolean => {
         throw new TypeError("missing");
     };
-    const { error, output } = errorAndOutput(() => createFailing(readMissing).init(null));
 
+    const { error, output } = errorAndOutput(() => createFailing(readMissing).init(null));
     expect(error).toBeInstanceOf(GLib.Error);
     expect(output).toContain("readMissing");
 });
@@ -66,7 +62,6 @@ test("an exception a virtual function reports as a GError is printed with its st
 test("a virtual function result its native caller cannot take is printed", () => {
     const returnNothing: () => unknown = () => undefined;
     const { error, output } = errorAndOutput(() => createFailing(returnNothing as () => boolean).init(null));
-
     expect(error).toBeInstanceOf(GLib.Error);
     expect(output).not.toBe("");
 });
@@ -75,14 +70,15 @@ test("a GLib.Error a virtual function throws is not printed", () => {
     const refuse = (): boolean => {
         throw new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.PERMISSION_DENIED, "read-only");
     };
-    const { error, output } = errorAndOutput(() => createFailing(refuse).init(null));
 
+    const { error, output } = errorAndOutput(() => createFailing(refuse).init(null));
     expect(error).toBeInstanceOf(GLib.Error);
     expect(output).toBe("");
 });
 
 test("an exception a virtual function throws to a native caller that takes no GError is not printed", () => {
     const missing = new TypeError("missing");
+
     const { error, output } = errorAndOutput(() =>
         initIgnoringErrors(
             createFailing(() => {
@@ -107,6 +103,7 @@ test("a call that throws after marshalling its array reports the same error", ()
     expect(() => {
         GIMarshallingTests.gerrorArrayIn([-1, 0, 1, 2]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.gerrorArrayIn([]);
     }).toThrow();
@@ -119,7 +116,6 @@ test("a gerror declared as an out parameter is returned instead of thrown", () =
     expect(error.code).toBe(GIMarshallingTests.CONSTANT_GERROR_CODE);
     expect(error.message).toBe(GIMarshallingTests.CONSTANT_GERROR_MESSAGE);
     expect(debug).toBe(GIMarshallingTests.CONSTANT_GERROR_DEBUG_MESSAGE);
-
     const [other] = GIMarshallingTests.gerrorOut();
     expect(other).not.toBe(error);
     error.code = 7;
@@ -134,7 +130,6 @@ test("a transfer none gerror out parameter decodes as an independent copy", () =
     expect(error.code).toBe(GIMarshallingTests.CONSTANT_GERROR_CODE);
     expect(error.message).toBe(GIMarshallingTests.CONSTANT_GERROR_MESSAGE);
     expect(debug).toBe(GIMarshallingTests.CONSTANT_GERROR_DEBUG_MESSAGE);
-
     error.code = 99;
     const [second, secondDebug] = GIMarshallingTests.gerrorOutTransferNone();
     expect(second).not.toBe(error);
@@ -154,11 +149,11 @@ test("a returned gerror is an owned value with working error methods", () => {
     expect(error.domain).toBe(marshallingDomain());
     expect(error.code).toBe(GIMarshallingTests.CONSTANT_GERROR_CODE);
     expect(error.message).toBe(GIMarshallingTests.CONSTANT_GERROR_MESSAGE);
-
     expect(error.matches(marshallingDomain(), GIMarshallingTests.CONSTANT_GERROR_CODE)).toBe(true);
     expect(error.matches(marshallingDomain(), 6)).toBe(false);
     expect(error.matches(ioDomain(), GIMarshallingTests.CONSTANT_GERROR_CODE)).toBe(false);
     expect(error.matches(Gio.IOErrorEnum, GIMarshallingTests.CONSTANT_GERROR_CODE)).toBe(false);
+
     expect(
         GLib.Error.newLiteral(ioDomain(), Gio.IOErrorEnum.FAILED, "boom").matches(
             Gio.IOErrorEnum,
@@ -180,11 +175,9 @@ test("new GLib.Error and newLiteral build an error from a domain or its quark", 
     expect(missing instanceof Gio.IOErrorEnum).toBeTruthy();
     expect(missing instanceof Error).toBeTruthy();
     expect([missing.domain, missing.code, missing.message]).toEqual([ioDomain(), Gio.IOErrorEnum.NOT_FOUND, "missing"]);
-
     const fromQuark = new GLib.Error(marshallingDomain(), GIMarshallingTests.CONSTANT_GERROR_CODE, "quark");
     expect(fromQuark.matches(marshallingDomain(), GIMarshallingTests.CONSTANT_GERROR_CODE)).toBe(true);
     expect(fromQuark.message).toBe("quark");
-
     const literal = GLib.Error.newLiteral(Gio.IOErrorEnum, Gio.IOErrorEnum.FAILED, "boom");
     expect(literal.matches(ioDomain(), Gio.IOErrorEnum.FAILED)).toBe(true);
     expect(GIMarshallingTests.nullableGerror(missing)).toBe(true);
@@ -195,6 +188,7 @@ test("an error built with new GLib.Error reaches the task's callback", async () 
         const task = Gio.Task.new(null, null, (_source, asyncResult) => {
             resolve(asyncResult);
         });
+
         task.returnError(new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED, "stopped"));
     });
 
@@ -214,6 +208,7 @@ test("a constructor that returns NULL after a failed precondition throws instead
         expect(() => GLib.Variant.newObjectPath("not a path")).toThrow(Error);
         expect(() => GLib.Variant.newSignature("not a signature")).toThrow(Error);
     });
+
     expect(GLib.Variant.newObjectPath("/org/gtkx").getString()).toEqual(["/org/gtkx", 9]);
 });
 
@@ -244,22 +239,18 @@ test("errors travel through gvalues as boxed payloads", () => {
     expect(back.domain).toBe(marshallingDomain());
     expect(back.code).toBe(GIMarshallingTests.CONSTANT_GERROR_CODE);
     expect(back.message).toBe(GIMarshallingTests.CONSTANT_GERROR_MESSAGE);
-
     GIMarshallingTests.compareTwoGerrorsInGvalue(value, boxedError());
 });
 
 test("regress calls with a trailing gerror return their values when they succeed", () => {
     expect(Regress.testTortureSignature1(42, "foo", 6)).toEqual([true, 42, 84, 9]);
-
     const obj = new Regress.TestObj({});
     expect(obj.skipParam(1, 2.5, 3, 4, 5)).toEqual([true, 2, 4, 54]);
     expect(obj.skipOutParam(1, 2.5, 3, 4, 5)).toEqual([true, 2, 4, 54]);
     expect(obj.skipInoutParam(1, 2.5, 3, 4, 5)).toEqual([true, 2, 4, 54]);
     expect(obj.skipReturnVal(1, 2.5, 3, 4, 5)).toEqual([2, 4, 54]);
     const skipReturnValNoOut: (a: number) => unknown = obj.skipReturnValNoOut.bind(obj);
-
     expect(skipReturnValNoOut(1)).toBeUndefined();
-
     const fromFile = Regress.TestObj.newFromFile("/anything");
     expect(fromFile instanceof Regress.TestObj).toBeTruthy();
     expect(fromFile.int).toBe(0);
@@ -267,6 +258,7 @@ test("regress calls with a trailing gerror return their values when they succeed
 
 test("regress calls with a trailing gerror throw the io error they set", () => {
     expect(() => Regress.testTortureSignature1(42, "foo", 7)).toThrow();
+
     expect(() => {
         new Regress.TestObj({}).skipReturnValNoOut(0);
     }).toThrow();
@@ -294,9 +286,11 @@ test("gerror arguments reject values of the wrong type", () => {
     expect(() => GIMarshallingTests.nullableGerror(42)).toThrow();
     // @ts-expect-error a symbol is not a GLib.Error
     expect(() => GIMarshallingTests.nullableGerror(Symbol("nope"))).toThrow();
+
     expect(() => {
         GIMarshallingTests.gerrorArrayIn([1.5]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a GValue
         GIMarshallingTests.compareTwoGerrorsInGvalue({}, {});
@@ -319,8 +313,8 @@ test("a rejected call leaves the binding usable", () => {
     const criticals = collectLogMessages("GLib-GObject", GLib.LogLevelFlags.LEVEL_CRITICAL, () => {
         expect(Regress.testIntValueArg(42n)).toBe(0);
     });
-    expect(criticals).toHaveLength(1);
 
+    expect(criticals).toHaveLength(1);
     const value = new GObject.Value();
     value.init(GObject.typeFromName("gint"));
     value.setInt(42);

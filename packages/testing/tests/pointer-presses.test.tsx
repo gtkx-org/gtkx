@@ -82,6 +82,7 @@ const renderBox = async (
             </GtkFlowBox>
         ),
     );
+
     const box = screen.getByName("box");
 
     return () => {
@@ -120,6 +121,7 @@ const renderSpinButton = async (log: string[] = [], isEditable = true): Promise<
 describe("a popover that opens during a press", () => {
     it("cancels the gestures that captured the press on a menu bar item", async () => {
         const log: string[] = [];
+
         await render(
             <GtkBox
                 controllers={
@@ -145,7 +147,6 @@ describe("a popover that opens during a press", () => {
         );
 
         await userEvent.click(screen.getByText("File"));
-
         expect(screen.getByText("Open").getMapped()).toBe(true);
         expect(log).toHaveLength(5);
         expect(log[0]).toBe("capture pressed");
@@ -155,6 +156,7 @@ describe("a popover that opens during a press", () => {
     it("cancels the gesture that shows it and leaves the press out of the gestures around it", async () => {
         const log: string[] = [];
         const popover = createRef<Gtk.Popover>();
+
         await render(
             <GtkBox controllers={loggingClick(log, "outer")}>
                 <GtkBox controllers={loggingClick(log, "opener", undefined, () => popover.current?.popup())}>
@@ -167,12 +169,12 @@ describe("a popover that opens during a press", () => {
         );
 
         await userEvent.pointer(screen.getByText("Target"), "[MouseRight]");
-
         expect(log).toEqual(["opener pressed", "opener cancel"]);
     });
 
     it("cancels every gesture that got the press when state set by a handler shows it", async () => {
         const log: string[] = [];
+
         const App = (): ReactElement => {
             const [isOpen, setOpen] = useState(false);
 
@@ -187,18 +189,18 @@ describe("a popover that opens during a press", () => {
                 </GtkBox>
             );
         };
-        await render(<App />);
 
+        await render(<App />);
         await userEvent.pointer(screen.getByText("Target"), "[MouseRight>]");
         await waitFor(() => expect(log).toEqual(["opener pressed", "outer pressed", "opener cancel", "outer cancel"]));
         await userEvent.pointer(screen.getByText("Target"), "[/MouseRight]");
-
         expect(log).toHaveLength(4);
     });
 
     it("lets the gestures go on when it does not hide on a press outside it", async () => {
         const log: string[] = [];
         const popover = createRef<Gtk.Popover>();
+
         await render(
             <GtkBox controllers={loggingClick(log, "opener", undefined, () => popover.current?.popup())}>
                 <GtkLabel label="Target" />
@@ -207,27 +209,30 @@ describe("a popover that opens during a press", () => {
         );
 
         await userEvent.pointer(screen.getByText("Target"), "[MouseRight]");
-
         expect(log).toEqual(["opener pressed", "opener released"]);
     });
 });
 
 describe("a widget that is disabled or hidden during a press", () => {
     const { CAPTURE } = Gtk.PropagationPhase;
+
     const disable = (name: string): void => {
         screen.getByName(name).setSensitive(false);
     };
+
     const hide = (name: string): void => {
         screen.getByName(name).setVisible(false);
     };
 
     it("ends the press on a spin button's + that reaches the limit without claiming it", async () => {
         const log: string[] = [];
+
         await render(
             <GtkBox controllers={loggingClick(log, "box", CAPTURE)}>
                 <GtkSpinButton adjustment={<GtkAdjustment value={49} upper={50} stepIncrement={1} />} />
             </GtkBox>,
         );
+
         await userEvent.click(spinButtonPart("up"));
         expect(log).toEqual(["box pressed", "box released"]);
     });
@@ -237,6 +242,7 @@ describe("a widget that is disabled or hidden during a press", () => {
         ["hidden", hide],
     ])("cancels its gesture and ends the press there when its handler leaves it %s", async (_state, change) => {
         const log: string[] = [];
+
         await render(
             <GtkBox controllers={[loggingClick(log, "capture", CAPTURE), loggingClick(log, "bubble")]}>
                 <GtkLabel
@@ -248,15 +254,18 @@ describe("a widget that is disabled or hidden during a press", () => {
                 />
             </GtkBox>,
         );
+
         await userEvent.click(screen.getByName("label"));
         expect(log).toEqual(["capture pressed", "label pressed", "label cancel", "capture released"]);
     });
 
     it("cancels the gestures in it and leaves its other gestures out of the press", async () => {
         const log: string[] = [];
+
         const disabling = loggingClick(log, "disabling", CAPTURE, () => {
             disable("box");
         });
+
         await render(
             <GtkBox controllers={loggingClick(log, "outer", CAPTURE)}>
                 <GtkBox name="box" controllers={[loggingClick(log, "other", CAPTURE), disabling]}>
@@ -264,17 +273,20 @@ describe("a widget that is disabled or hidden during a press", () => {
                 </GtkBox>
             </GtkBox>,
         );
+
         await userEvent.click(screen.getByName("label"));
         expect(log).toEqual(["outer pressed", "disabling pressed", "disabling cancel", "outer released"]);
     });
 
     it("does not click a button that is enabled again before the release", async () => {
         const log: string[] = [];
+
         await render(
             <GtkBox name="box">
                 <GtkButton name="button" label="Button" onClicked={() => log.push("clicked")} />
             </GtkBox>,
         );
+
         const button = screen.getByName("button");
         await userEvent.pointer(button, "[MouseLeft>]");
         button.setSensitive(false);
@@ -293,7 +305,6 @@ describe("a press on a spin button's step buttons", () => {
     ] as const)("moves the value by a page when the middle button presses %s", async (part, value) => {
         const log: string[] = [];
         const spinButton = await renderSpinButton(log);
-
         await userEvent.pointer(spinButtonPart(part), "[MouseMiddle>]");
         expect(spinButton.getValue()).toBe(value);
         await userEvent.pointer(spinButtonPart(part), "[/MouseMiddle]");
@@ -307,7 +318,6 @@ describe("a press on a spin button's step buttons", () => {
     ] as const)("moves the value to its limit when the right button is released on %s", async (part, value) => {
         const log: string[] = [];
         const spinButton = await renderSpinButton(log);
-
         await userEvent.pointer(spinButtonPart(part), "[MouseRight>]");
         expect(spinButton.getValue()).toBe(20);
         await userEvent.pointer(spinButtonPart(part), "[/MouseRight]");
@@ -317,17 +327,14 @@ describe("a press on a spin button's step buttons", () => {
 
     it("moves the value by a page while a modifier is held", async () => {
         const spinButton = await renderSpinButton();
-
         await userEvent.keyboard("{Shift>}");
         await userEvent.pointer(spinButtonPart("up"), "[MouseMiddle]");
         await userEvent.keyboard("{/Shift}");
-
         expect(spinButton.getValue()).toBe(27);
     });
 
     it("steps again when it is held", async () => {
         const spinButton = await renderSpinButton();
-
         await userEvent.longPress(spinButtonPart("up"));
         expect(spinButton.getValue()).toBe(22);
         await userEvent.longPress(spinButtonPart("down"));
@@ -336,16 +343,13 @@ describe("a press on a spin button's step buttons", () => {
 
     it("leaves the value of a spin button that cannot be edited", async () => {
         const spinButton = await renderSpinButton([], false);
-
         await userEvent.longPress(spinButtonPart("up"));
         await userEvent.pointer(spinButtonPart("up"), "[MouseMiddle]");
-
         expect(spinButton.getValue()).toBe(20);
     });
 
     it("rejects a long press on its text, which has no long-press gesture around it", async () => {
         const spinButton = await renderSpinButton();
-
         await expect(userEvent.longPress(spinButton)).rejects.toThrow();
     });
 });
@@ -404,29 +408,28 @@ describe.each(BOX_KINDS)("a click in a %s that does not activate on a single cli
 
     it("reports the selection once", async () => {
         let changes = 0;
+
         await renderBox(kind, Gtk.SelectionMode.MULTIPLE, () => {
             changes += 1;
         });
+
         await clickWith([], "A");
         changes = 0;
-
         await clickWith(["Shift"], "D");
-
         expect(changes).toBe(1);
     });
 
     it("moves the focus that the arrow keys start from", async () => {
         const getSelected = await renderBox(kind, Gtk.SelectionMode.MULTIPLE);
         await clickWith([], "B");
-
         await userEvent.keyboard(kind === "list box" ? "{ArrowDown}" : "{ArrowRight}");
-
         expect(getSelected()).toBe("C");
     });
 });
 
 it("reports the row a click with a modifier held leaves selected in a list box", async () => {
     const rows: (string | null)[] = [];
+
     await render(
         <GtkListBox
             selectionMode={Gtk.SelectionMode.MULTIPLE}
@@ -440,12 +443,11 @@ it("reports the row a click with a modifier held leaves selected in a list box",
             ))}
         </GtkListBox>,
     );
+
     await clickWith([], "A");
     rows.length = 0;
-
     await clickWith(["Control"], "C");
     await clickWith(["Control"], "C");
     await clickWith(["Shift"], "D");
-
     expect(rows).toEqual(["C", null]);
 });

@@ -1,9 +1,9 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import type { PointerOptions } from "./pointer-sequence.js";
 import { type Bounds, getLinkBounds } from "../label-links.js";
 import { owningWidget } from "../traversal.js";
 import { usageError } from "../usage-error.js";
 import { describeWidget, waitForPointer } from "./event-wrapper.js";
-import type { PointerOptions } from "./pointer-sequence.js";
 
 type PointerTarget = { widget: Gtk.Widget; at: PointerOptions };
 

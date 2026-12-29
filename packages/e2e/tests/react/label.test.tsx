@@ -6,16 +6,16 @@ import { describe, expect, it, vi } from "vitest";
 
 type ClickCounter = { count: number };
 
-const missingIncrement = (): never => {
-    throw new Error("the increment callback was not installed");
-};
-
 const SIBLING_LABELS = (
     <GtkBox>
         <GtkLabel>Welcome!</GtkLabel>
         <GtkLabel>Count: 2</GtkLabel>
     </GtkBox>
 );
+
+const missingIncrement = (): never => {
+    throw new Error("the increment callback was not installed");
+};
 
 function CountLabel({ count }: { count: number }) {
     return <GtkLabel>Count: {count}</GtkLabel>;
@@ -62,6 +62,7 @@ function PositionLabel({
 
 const renderSaveButton = async (): Promise<ClickCounter> => {
     const counter = { count: 0 };
+
     await render(
         <GtkButton
             label="Save"
@@ -166,11 +167,13 @@ describe("render - Label element children", () => {
 
     it("anchors a popover child to a label that takes its text from the label prop", async () => {
         const popover = createRef<Gtk.Popover>();
+
         await render(
             <GtkLabel label="Ln 3, Col 5">
                 <GtkPopover ref={popover} />
             </GtkLabel>,
         );
+
         expect(popover.current?.getParent()).toBe(screen.getByText("Ln 3, Col 5"));
     });
 

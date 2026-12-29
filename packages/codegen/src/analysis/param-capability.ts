@@ -6,7 +6,6 @@ import type { ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES } from "../gir/external-namespaces.js";
 import { isCallerAllocatedOut } from "../gir/parameter.js";
 import { isBoxedRecord } from "../gir/record.js";
-import { isValueMarshalable } from "../store/gi/value-marshalable.js";
 import { itemComparatorParameters } from "../store/gi/item-comparators.js";
 import {
     isCollectibleCallerOut,
@@ -18,6 +17,7 @@ import {
 } from "../store/gi/param-marshal.js";
 import { recordInlineSize } from "../store/gi/record-layout.js";
 import { runtimeOverrideFor } from "../store/gi/runtime-override.js";
+import { isValueMarshalable } from "../store/gi/value-marshalable.js";
 import { hasCallbackType, isSupportedCallback } from "./callback-shape.js";
 import { isReadInPlaceRecord, isUnownableStruct, transferOwnership } from "./descriptor-render.js";
 import {
@@ -27,9 +27,9 @@ import {
 } from "./hash-table-admission.js";
 import { hasUnsupportedInlineRecordArray } from "./inline-record-array-admission.js";
 import { inoutHandleIndirection } from "./inout-handle.js";
-import { byValueRecordAbi } from "./record-value-abi.js";
 import { hasUnsupportedNestedArrayOutput, hasUnsupportedNestedArrayParameter } from "./nested-array-admission.js";
 import { closureAndDestroyIndices } from "./param-structure.js";
+import { byValueRecordAbi } from "./record-value-abi.js";
 import {
     hasUnsupportedInputIndirection,
     hasUnsupportedReturnPointer,
@@ -84,6 +84,7 @@ const isPointerElement = (context: ModuleContext, element: TypeId): boolean => {
 
 const carrayIndirection = (context: ModuleContext, type: CArrayType, hasOutIndirection: boolean): number => {
     const element = underlyingType(context.library, type.element);
+
     if (element?.kind === "carray") {
         return POINTER_DEPTH + carrayIndirection(context, element, false);
     }
@@ -188,7 +189,10 @@ const isUnmarshalableCallerOut = (context: ModuleContext, parameter: GirParamete
 };
 
 const hasIndirectionMismatch = (context: ModuleContext, parameter: GirParameter): boolean => {
-    if (isPointerValueParameter(context.library, parameter)) return false;
+    if (isPointerValueParameter(context.library, parameter)) {
+        return false;
+    }
+
     const declared = declaredIndirection(context, parameter);
     const marshalled = marshalledIndirection(context, parameter);
 
@@ -234,6 +238,7 @@ const isRefusedParamTransfer = (context: ModuleContext, parameter: GirParameter)
     }
 
     const type = underlyingType(context.library, parameter.type);
+
     const hasNoCopy =
         type?.kind === "record" &&
         !isBoxedRecord(type.value) &&

@@ -62,6 +62,7 @@ function createFaceTransform(face: CubeFace): Gsk.Transform {
     forwardOffset.init(0, 0, d);
     const centeringOffset = new Graphene.Point3D();
     centeringOffset.init(-w, -h, 0);
+
     return Gsk.Transform.new()
         .translate(centerPoint)
         .perspective(p)

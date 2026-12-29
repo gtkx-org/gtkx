@@ -5,6 +5,7 @@ const glib = "libglib-2.0.so.0";
 const date = t.struct("full", { sharedLibrary: glib, freeFnName: "g_date_free" });
 const newDate = t.bind(glib, "g_date_new_dmy", [t.uint8, t.int32, t.uint16], date);
 const getDay = t.bind(glib, "g_date_get_day", [t.struct()], t.uint8);
+
 const missingCopy = t.struct("full", {
     sharedLibrary: glib,
     copyFnName: "gtkx_missing_callback_date_copy",
@@ -25,8 +26,8 @@ test("a missing lifecycle operation in a callback return propagates to the enclo
         ],
         t.list(t.struct(), "full"),
     );
-    const source = newDate(21, 7, 2000);
 
+    const source = newDate(21, 7, 2000);
     expect(() => copyList([source], () => source)).toThrow();
     expect(getDay(source)).toBe(21);
 });
@@ -45,8 +46,8 @@ test("a missing nested lifecycle operation in a callback return preserves its so
         ],
         t.list(t.struct(), "full"),
     );
-    const source = newDate(22, 7, 2000);
 
+    const source = newDate(22, 7, 2000);
     expect(() => copyList([source], () => [source])).toThrow();
     expect(getDay(source)).toBe(22);
 });

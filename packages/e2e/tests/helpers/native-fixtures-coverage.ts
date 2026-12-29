@@ -16,14 +16,10 @@ import {
 const tests = join(import.meta.dirname, "../native");
 const directory = join(tests, "../../../../build/native-tests/coverage");
 const suites = globSync("**/*.test.ts", { cwd: tests, exclude: ["**/node_modules/**"] }).sort();
+
 const reports = globSync("**/*.test.ts.json", { cwd: directory })
     .map((name) => name.slice(0, -5))
     .sort();
-if (JSON.stringify(suites) !== JSON.stringify(reports)) {
-    throw new Error(
-        "Native coverage requires fresh reports from every suite. Run pnpm exec nx run @gtkx/native:test-asan --skip-nx-cache without filters.",
-    );
-}
 
 const unavailable = {
     GIMarshallingTests: [
@@ -48,6 +44,7 @@ const unavailable = {
         },
     ],
 };
+
 const omissions = {
     GIMarshallingTests: [
         "gi_marshalling_tests_array_in_nonzero_nonlen",
@@ -72,6 +69,7 @@ const omissions = {
         "FooObject::signal",
     ],
 };
+
 const diagnosticOnly = {
     GIMarshallingTests: ["Object.method:fullIn"],
     Regress: [
@@ -86,7 +84,24 @@ const diagnosticOnly = {
         "FooBUnion.method:getContainedType",
     ],
 };
+
+const positionFor = (cell: string) => cell.slice(0, cell.indexOf(" "));
+
+const summarize = (namespace: keyof typeof coverage) => ({
+    generated: coverage[namespace].generated,
+    executed: coverage[namespace].executed,
+    unavailable: unavailable[namespace],
+    diagnosticOnly: diagnosticOnly[namespace],
+});
+
+if (JSON.stringify(suites) !== JSON.stringify(reports)) {
+    throw new Error(
+        "Native coverage requires fresh reports from every suite. Run pnpm exec nx run @gtkx/native:test-asan --skip-nx-cache without filters.",
+    );
+}
+
 const coverage = collectExecutedCoverage(directory);
+
 for (const namespace of ["GIMarshallingTests", "Regress"] as const) {
     const entry = coverage[namespace];
     const excluded = new Set(unavailable[namespace].flatMap((group) => group.members));
@@ -94,11 +109,13 @@ for (const namespace of ["GIMarshallingTests", "Regress"] as const) {
     const gaps = missing.filter((key) => !excluded.has(key));
     const obsolete = [...excluded].filter((key) => !missing.includes(key));
     const untestedDiagnostics = diagnosticOnly[namespace].filter((key) => entry.evidence[key] === undefined);
+
     if (gaps.length > 0 || obsolete.length > 0 || untestedDiagnostics.length > 0) {
         throw new Error(
             JSON.stringify({ namespace, untested: gaps, obsoleteExclusions: obsolete, untestedDiagnostics }, null, 4),
         );
     }
+
     console.info(
         `${namespace}: ${entry.executed}/${entry.generated} generated APIs executed; ${excluded.size} documented exclusions.`,
     );
@@ -111,13 +128,14 @@ const recorded = suites.map(
             released: string[];
         },
 );
+
 const exercised = new Set(recorded.flatMap((suite) => suite.exercised));
 const released = new Set(recorded.flatMap((suite) => suite.released));
-const positionFor = (cell: string) => cell.slice(0, cell.indexOf(" "));
 const reached = new Set([...exercised].map(withoutElements));
 const excluded = shapeExclusions.flatMap((group) => group.cells);
 const unreleasable = releaseExclusions.flatMap((group) => group.cells);
 const documented = [...reached, ...excluded];
+
 const handed = new Set(
     documented.flatMap((cell) =>
         (shapePositions[positionFor(cell)] ?? []).map(
@@ -125,8 +143,10 @@ const handed = new Set(
         ),
     ),
 );
+
 const directions = [...new Set(Object.values(shapePositions).flat())];
 const vocabulary = getShapeVocabulary();
+
 const shapeGaps = {
     unknownPositions: [...new Set([...exercised].map(positionFor))].filter((position) => !(position in shapePositions)),
     unexercisedPositions: Object.keys(shapePositions).filter(
@@ -141,20 +161,17 @@ const shapeGaps = {
     ),
     staleReleaseExclusions: unreleasable.filter((cell) => released.has(cell) || !exercised.has(cell)),
 };
+
 if (Object.values(shapeGaps).some((gap) => gap.length > 0)) {
     throw new Error(JSON.stringify(shapeGaps, null, 4));
 }
+
 console.info(
     `Shapes: ${exercised.size} cells exercised in ${Object.keys(shapePositions).length} positions; ${vocabulary.size} generated kinds and transfers in both directions; ${excluded.length} documented exclusions; ${unreleasable.length} documented release exclusions.`,
 );
 
-const summarize = (namespace: keyof typeof coverage) => ({
-    generated: coverage[namespace].generated,
-    executed: coverage[namespace].executed,
-    unavailable: unavailable[namespace],
-    diagnosticOnly: diagnosticOnly[namespace],
-});
 const upstreamSurface = auditNativeFixtureOmissions(join(tests, "../../../.."));
+
 for (const namespace of upstreamSurface) {
     const omitted = [
         ...namespace.omittedCallables.map((callable) => callable.symbol),
@@ -162,11 +179,14 @@ for (const namespace of upstreamSurface) {
             (member) => `${member.owner}::${member.name}`,
         ),
     ];
+
     const documented = omissions[namespace.namespace];
+
     if (omitted.some((key) => !documented.includes(key)) || documented.some((key) => !omitted.includes(key))) {
         throw new Error(`Upstream GIR declarations lost generated bindings: ${JSON.stringify(namespace, null, 4)}`);
     }
 }
+
 const inventory = {
     upstream: "https://github.com/GNOME/gobject-introspection-tests",
     revision: "5987255086f59ca271a3a0aa53fbbb15b189be65",
@@ -183,14 +203,18 @@ const inventory = {
     },
     shapes: [...exercised].sort(),
 };
+
 const snapshot = join(tests, "coverage-inventory.json");
 const serialized = `${JSON.stringify(inventory, null, 4)}\n`;
+
 writeFileSync(join(directory, "inventory.json"), `${JSON.stringify(coverage, null, 4)}\n`);
+
 if (process.argv.includes("--write")) {
     writeFileSync(snapshot, serialized);
     execFileSync("pnpm", ["exec", "oxfmt", "--write", snapshot], { cwd: join(tests, "../../../..") });
 } else {
     const recorded = JSON.parse(readFileSync(snapshot, "utf8")) as typeof inventory;
+
     if (!isDeepStrictEqual(recorded, inventory)) {
         throw new Error(
             `Native coverage inventory changed. Review it, then run pnpm exec tsx packages/e2e/tests/helpers/native-fixtures-coverage.ts --write. ${JSON.stringify(

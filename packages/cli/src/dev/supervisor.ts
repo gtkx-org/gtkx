@@ -13,9 +13,9 @@ import { existsSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageManifest from "../../package.json" with { type: "json" };
+import { linkedSourcePackages } from "../internal/linked-packages.js";
 import { createRetainedStagingDir } from "../internal/staging-dir.js";
 import { workerPreloadArgs } from "../internal/worker-preload-args.js";
-import { linkedSourcePackages } from "../internal/linked-packages.js";
 import {
     DEV_RUNNER_FAILED,
     DEV_RUNNER_READY,
@@ -83,7 +83,6 @@ type DevSupervisorOptions = {
 };
 
 type RunnerOutcome = { hasFailed: boolean; isRelaunching: boolean };
-
 type DebounceTimer = { handle: NodeJS.Timeout | null };
 
 const DEV_RUNNER_PATH = "bin/gtkx-dev-runner.js";
@@ -118,18 +117,23 @@ const closeSourceWatcher = async (state: SupervisorState): Promise<void> => {
 
 const waitForChange = (state: SupervisorState): void => {
     const isIgnored = createWatchIgnore(state.cwd, state.deployOutDir);
+
     const watcher = watchFs([state.cwd, ...linkedSourcePackages(state.cwd)], {
         ignoreInitial: true,
         ignorePermissionErrors: true,
         ignored: (path, stats) => UNWATCHED_DIRECTORY.test(path) || isIgnored(path, stats),
     });
+
     state.sourceWatcher = watcher;
+
     watcher.on("all", (_event, path) => {
         scheduleRestart(state, [path]);
     });
+
     watcher.on("error", (cause) => {
         error("Project watch failed", cause);
     });
+
     watcher.once("ready", () => {
         info(WAITING_FOR_CHANGE);
     });
@@ -172,6 +176,7 @@ const handleChildExit = (
 
 const relaunchWhenStopped = (state: SupervisorState, child: ChildProcess): void => {
     state.isRestarting = true;
+
     const forceKill = setTimeout(() => {
         warn(`Dev runner did not stop within ${String(FORCE_KILL_TIMEOUT_MS / 1000)} s - killing it to restart...`);
         child.kill("SIGKILL");
@@ -181,13 +186,13 @@ const relaunchWhenStopped = (state: SupervisorState, child: ChildProcess): void 
         clearTimeout(forceKill);
         relaunchAfterExit(state);
     });
+
     child.kill("SIGTERM");
 };
 
 const launch = (state: SupervisorState): void => {
     const child = forkRunner(state);
     const outcome: RunnerOutcome = { hasFailed: false, isRelaunching: false };
-
     state.child = child;
     child.once("error", state.fail);
     const isCurrentRunner = (): boolean => !state.isShuttingDown && state.child === child && !child.killed;
@@ -213,6 +218,7 @@ const launch = (state: SupervisorState): void => {
             headless: state.headless,
             devtools: state.devtools,
         };
+
         child.send(bootstrap, (error) => {
             if (error !== null && isCurrentRunner()) {
                 state.fail(error);
@@ -305,6 +311,7 @@ const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], 
 
         const watcher = watchFs(path, { depth: 0, ignoreInitial: true });
         state.watchers.set(path, watcher);
+
         watcher.on("all", (event, changed) => {
             if (
                 !state.isShuttingDown &&
@@ -321,23 +328,26 @@ const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], 
                 scheduleRestart(state, [changed]);
             }
         });
+
         watcher.on("error", (cause) => {
             error(`Configuration watch failed for ${path}`, cause);
         });
+
         pending.push(
             new Promise<void>((resolve) => {
                 watcher
                     .once("ready", resolve)
                     .once("error", () => resolve())
                     .on("unlinkDir", (removed) => {
-                        if (removed === path) resolve();
+                        if (removed === path) {
+                            resolve();
+                        }
                     });
             }),
         );
     }
 
     await Promise.all(pending);
-
     const changed = files.filter((path) => hasChangedSince(path, since));
 
     if (changed.length > 0 && !state.isRestartPending && !state.isShuttingDown) {
@@ -349,6 +359,7 @@ const consumeChangedPaths = (state: SupervisorState): string => {
     const changed = [...state.changedPaths].map((path) =>
         isPathWithin(state.cwd, path) ? relative(state.cwd, path) : path,
     );
+
     state.changedPaths.clear();
 
     return changed.length === 0 ? basename(state.configFile) : changed.join(", ");
@@ -398,6 +409,7 @@ const stopForReinstalledCli = (state: SupervisorState, change: string): void => 
         `The @gtkx/cli ${packageManifest.version} this gtkx dev runs from ${change} while it was running, ` +
             "so it cannot reload the application or regenerate its bindings. Start gtkx dev again.",
     );
+
     void shutdownOnSignal(state, "SIGTERM").then(() => state.finish(1), state.fail);
 };
 
@@ -490,7 +502,6 @@ const statIfReachable = (path: string): Stats | undefined => {
 };
 
 const isDirectory = (path: string): boolean => statIfReachable(path)?.isDirectory() === true;
-
 const hasChangedSince = (path: string, since: number): boolean => (statIfReachable(path)?.ctimeMs ?? 0) > since;
 
 const configWatchDirectory = (path: string): string => {
@@ -528,18 +539,22 @@ const shutdownOnSignal = async (state: SupervisorState, signal: NodeJS.Signals):
 
     if (child !== null) {
         const forceKill = setTimeout(() => child.kill("SIGKILL"), FORCE_KILL_TIMEOUT_MS);
+
         child.on("message", (message: unknown) => {
             if (message === DEV_RUNNER_SIGNAL_HANDLED) {
                 clearTimeout(forceKill);
+
                 info(
                     `Application handles ${signal} itself - waiting for it to quit. Press Ctrl+C again to end it now.`,
                 );
             }
         });
+
         await new Promise<void>((resolve) => {
             child.once("exit", resolve);
             child.kill(signal);
         });
+
         clearTimeout(forceKill);
     }
 
@@ -561,6 +576,7 @@ const installShutdown = (state: SupervisorState): (() => void) => {
 
 const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> => {
     const completion = Promise.withResolvers<number>();
+
     const {
         entryPath,
         configFile,
@@ -577,6 +593,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     } = options;
 
     const workerStaging = createRetainedStagingDir("workers");
+
     const state: SupervisorState = {
         finish: completion.resolve,
         fail: completion.reject,
@@ -613,24 +630,35 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
             completion.reject,
         );
     };
+
     options.signal?.throwIfAborted();
     const disposeShutdown = options.signal === undefined ? installShutdown(state) : undefined;
     options.signal?.addEventListener("abort", stop, { once: true });
+
     try {
         await Promise.race([reconcileConfigWatchers(state, watch?.paths ?? []), completion.promise]);
+
         if (!state.isShuttingDown) {
             launch(state);
             runPendingRestart(state);
         }
+
         const code = await completion.promise;
-        if (options.signal === undefined) process.exitCode = code;
+
+        if (options.signal === undefined) {
+            process.exitCode = code;
+        }
+
         return code;
     } finally {
         options.signal?.removeEventListener("abort", stop);
         disposeShutdown?.();
         await closeWatchers(state);
         workerStaging.release();
-        if (state.restartTimer.handle !== null) clearTimeout(state.restartTimer.handle);
+
+        if (state.restartTimer.handle !== null) {
+            clearTimeout(state.restartTimer.handle);
+        }
     }
 };
 

@@ -1,5 +1,5 @@
-import * as Gtk from "@gtkx/gi/gtk";
 import type * as Pango from "@gtkx/gi/pango";
+import * as Gtk from "@gtkx/gi/gtk";
 import type { NativeGesture } from "./pointer-sequence.js";
 
 const textPositionAt = (text: Gtk.Text, x: number): number => {
@@ -16,8 +16,10 @@ const selectTextWord = (text: Gtk.Text): void => {
     const position = text.getPosition();
     const attrs = text.createPangoLayout(text.getText()).getLogAttrsReadonly();
     const length = attrs.length - 1;
+
     const isBoundary = ({ isWordStart, isWordEnd }: Pango.LogAttr, index: number): boolean =>
         text.getVisibility() && index > 0 && index < length && (isWordStart !== 0 || isWordEnd !== 0);
+
     const start = attrs.findLastIndex((attr, index) => index < position && isBoundary(attr, index));
     const end = attrs.findIndex((attr, index) => index > position && isBoundary(attr, index));
     text.selectRegion(Math.max(start, 0), end === -1 ? length : end);

@@ -65,6 +65,7 @@ const readBuiltinElements = (): Promise<BuiltinElements> => {
         omittedProps: {},
         controlledProps: CONTROLLED_PROPS,
     };
+
     collectBuiltinElements(result, BUILTIN_ELEMENTS);
 
     return Promise.resolve(result);
@@ -72,6 +73,7 @@ const readBuiltinElements = (): Promise<BuiltinElements> => {
 
 const readBuiltinElementsForDocs = (): Promise<DocsBuiltinElements> => {
     const elements = BUILTIN_ELEMENTS;
+
     const result: DocsBuiltinElements = {
         components: {},
         lazyElements: [],

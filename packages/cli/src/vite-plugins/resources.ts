@@ -499,7 +499,6 @@ const resolveIconEntry = async (
     request: IconResolveRequest,
 ): Promise<ResolvedIconEntry> => {
     const sourcePath = await resolveAssetSource(ctx, request);
-
     const derived = derivedIconEntry(state, sourcePath, request.iconName);
 
     return {
@@ -571,6 +570,7 @@ const loadAssetModule = (state: PluginState, virtualId: string): string => {
     const resourcePath = validateResourcePath(rel);
     const entry = registerEntry(state, absPath, resourcePath);
     const defaultValue = iconName ?? entry.resourcePath;
+
     if (!state.isBuild) {
         registerDevAsset(state);
     }

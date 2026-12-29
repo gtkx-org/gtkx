@@ -9,26 +9,63 @@ import { afterAll, expect } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../../codegen/src/index.js";
 import { didSettle, expectReleased } from "./memory.js";
 
+type Value = { getValue: () => number };
+type Variant = { getUint32: () => number };
+type Field = { value: number };
+
+type GValue = {
+    getObject: () => Value;
+    getString: () => string;
+    init: (type: unknown) => void;
+    setObject: (object: Value) => void;
+};
+
+type Emitter = {
+    connect: ((signal: "out-value", handler: () => number) => number) &
+        ((signal: "fill-plain", handler: (plain: Field) => void) => number) &
+        ((signal: "make-counted", handler: (value: number) => Value) => number) &
+        ((signal: "make-items", handler: (value: number) => Value[]) => number);
+};
+
+type SenderSignals = {
+    gvalue: (value: GValue) => void;
+    "ptr-array-item": (items: Value[]) => void;
+    "sized-items": (items: Value[]) => void;
+    "list-counted": (counteds: Value[]) => void;
+    values: (values: number[]) => void;
+    "label-table": (table: Map<string, string>) => void;
+    "floating-unowned": (unowned: Value) => void;
+    "floating-variant": (variant: Variant) => void;
+    "fill-gvalue": (value: GValue) => void;
+};
+
+type Sender = { connect: <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => number };
+
+type Holder = {
+    labels: Map<string, string> | null;
+    items: Value[] | null;
+    counteds: Value[] | null;
+    plains: Value[] | null;
+    names: string[] | null;
+};
+
+type HandedToHandlers =
+    | "handGvalueToHandlers"
+    | "handPtrArrayItemToHandlers"
+    | "handSizedItemsToHandlers"
+    | "handListCountedToHandlers"
+    | "handValuesToHandlers"
+    | "handLabelTableToHandlers"
+    | "handFillGvalueToHandlers";
+
 const directory = mkdtempSync(join(tmpdir(), "gtkx-shape-matrix-"));
 const library = join(directory, "libgtkx-shape-matrix.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gio-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
-execFileSync(resolveExecutable("gcc"), [
-    "-shared",
-    "-fPIC",
-    "-fsanitize=address",
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    join(import.meta.dirname, "../fixtures/shape-matrix.c"),
-    "-o",
-    library,
-    ...compileFlags,
-]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const none = '<type name="none" c:type="void"/>';
 const uint = '<type name="guint" c:type="guint"/>';
@@ -42,76 +79,8 @@ const plainSlot = '<type name="Plain" c:type="GtkxShapesPlain**"/>';
 const variant = '<type name="GLib.Variant" c:type="GVariant*"/>';
 const variantSlot = '<type name="GLib.Variant" c:type="GVariant**"/>';
 const itemList = `<type name="GLib.List" c:type="GList*">${item}</type>`;
-const ptrArray = (element: string, cType = "GPtrArray*") =>
-    `<array name="GLib.PtrArray" c:type="${cType}">${element}</array>`;
 const out = ' direction="out" caller-allocates="0"';
 const inout = ' direction="inout" caller-allocates="0"';
-const returns = (transfer: string, type: string) =>
-    `<return-value transfer-ownership="${transfer}">${type}</return-value>`;
-const parameter = (name: string, transfer: string, type: string, attributes = "") =>
-    `<parameter name="${name}" transfer-ownership="${transfer}"${attributes}>${type}</parameter>`;
-const callable = (
-    element: string,
-    name: string,
-    identifier: string,
-    returnValue: string,
-    parameters: string[],
-    attributes = "",
-) =>
-    `<${element} name="${name}" c:identifier="gtkx_shapes_${identifier}"${attributes}>
-       ${returnValue}
-       ${parameters.length === 0 ? "" : `<parameters>${parameters.join("")}</parameters>`}
-     </${element}>`;
-const fn = (name: string, returnValue: string, parameters: string[] = [], attributes = "") =>
-    callable("function", name, name, returnValue, parameters, attributes);
-const method = (owner: string, name: string, returnValue: string, type: string) =>
-    callable("method", name, `${owner}_${name}`, returnValue, [
-        `<instance-parameter name="self" transfer-ownership="none">${type}</instance-parameter>`,
-    ]);
-const constructor = (owner: string, type: string) =>
-    callable("constructor", "new", `${owner}_new`, returns("full", type), [parameter("value", "none", uint)]);
-const asyncPair = (name: string, parameters: string[], finishReturn: string, finishParameters: string[] = []) =>
-    `${fn(`${name}_async`, returns("none", none), [
-        ...parameters,
-        parameter("cancellable", "none", '<type name="Gio.Cancellable" c:type="GCancellable*"/>', ' nullable="1"'),
-        parameter(
-            "callback",
-            "none",
-            '<type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>',
-            ` nullable="1" scope="async" closure="${String(parameters.length + 2)}"`,
-        ),
-        parameter("user_data", "none", '<type name="gpointer" c:type="gpointer"/>', ' nullable="1"'),
-    ])}
-     ${fn(
-         `${name}_finish`,
-         finishReturn,
-         [parameter("result", "none", '<type name="Gio.AsyncResult" c:type="GAsyncResult*"/>'), ...finishParameters],
-         ' throws="1"',
-     )}`;
-
-const values = `
-  <class name="Item" c:type="GtkxShapesItem" parent="GObject.Object" glib:type-name="GtkxShapesItem"
-    glib:get-type="gtkx_shapes_item_get_type" glib:type-struct="ItemClass">
-    ${constructor("item", item)}
-    ${method("item", "get_value", returns("none", uint), item)}
-  </class>
-  <record name="ItemClass" c:type="GtkxShapesItemClass" glib:is-gtype-struct-for="Item">
-    <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
-  </record>
-  <record name="Counted" c:type="GtkxShapesCounted" glib:type-name="GtkxShapesCounted"
-    glib:get-type="gtkx_shapes_counted_get_type">
-    ${constructor("counted", counted)}
-    ${method("counted", "ref", returns("full", counted), counted)}
-    ${method("counted", "unref", returns("none", none), counted)}
-    ${method("counted", "get_value", returns("none", uint), counted)}
-  </record>
-  <record name="Plain" c:type="GtkxShapesPlain" glib:type-name="GtkxShapesPlain"
-    glib:get-type="gtkx_shapes_plain_get_type">
-    <field name="value" writable="1">${uint}</field>
-    ${method("plain", "get_value", returns("none", uint), plain)}
-  </record>
-  ${fn("live", returns("none", uint))}
-  ${fn("release", returns("none", none))}`;
 
 const containers = [
     {
@@ -139,16 +108,156 @@ const containers = [
         type: (element: string) => `<array name="GLib.Array" c:type="GArray*">${element}</array>`,
     },
 ] as const;
+
 const families = [
     { name: "item", jsName: "Item", cell: "object", type: item },
     { name: "counted", jsName: "Counted", cell: "boxed-refcounted", type: counted },
     { name: "plain", jsName: "Plain", cell: "boxed", type: plain },
 ] as const;
+
 const transfers = [
     { name: "none", jsName: "None" },
     { name: "container", jsName: "Container" },
     { name: "full", jsName: "Full" },
 ] as const;
+
+const token = '<type name="Token" c:type="GtkxShapesToken*"/>';
+const provider = '<type name="Provider" c:type="GtkxShapesProvider*"/>';
+const emitter = '<type name="Emitter" c:type="GtkxShapesEmitter*"/>';
+const paramSpec = '<type name="GObject.ParamSpec" c:type="GParamSpec*"/>';
+const callerAllocated = ' direction="out" caller-allocates="1"';
+const record = '<type name="Record" c:type="GtkxShapesRecord*"/>';
+const utf8 = '<type name="utf8"/>';
+const pointer = '<type name="gpointer" c:type="gpointer"/>';
+const unowned = '<type name="Unowned" c:type="GtkxShapesUnowned*"/>';
+const receiver = '<type name="Receiver" c:type="GtkxShapesReceiver*"/>';
+const sender = '<type name="Sender" c:type="GtkxShapesSender*"/>';
+const holder = '<type name="Holder" c:type="GtkxShapesHolder*"/>';
+const gvalue = '<type name="GObject.Value" c:type="GValue*"/>';
+const gsize = '<type name="gsize" c:type="gsize"/>';
+const labelTable = '<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>';
+const gvalueTable = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/>${gvalue}</type>`;
+const shapesParam = '<type name="Param" c:type="GtkxShapesParam*"/>';
+const paramSpecSlot = '<type name="GObject.ParamSpec" c:type="GParamSpec**"/>';
+
+const ptrArray = (element: string, cType = "GPtrArray*") =>
+    `<array name="GLib.PtrArray" c:type="${cType}">${element}</array>`;
+
+const returns = (transfer: string, type: string) =>
+    `<return-value transfer-ownership="${transfer}">${type}</return-value>`;
+
+const parameter = (name: string, transfer: string, type: string, attributes = "") =>
+    `<parameter name="${name}" transfer-ownership="${transfer}"${attributes}>${type}</parameter>`;
+
+const callable = (
+    element: string,
+    name: string,
+    identifier: string,
+    returnValue: string,
+    parameters: string[],
+    attributes = "",
+) =>
+    `<${element} name="${name}" c:identifier="gtkx_shapes_${identifier}"${attributes}>
+       ${returnValue}
+       ${parameters.length === 0 ? "" : `<parameters>${parameters.join("")}</parameters>`}
+     </${element}>`;
+
+const fn = (name: string, returnValue: string, parameters: string[] = [], attributes = "") =>
+    callable("function", name, name, returnValue, parameters, attributes);
+
+const method = (owner: string, name: string, returnValue: string, type: string) =>
+    callable("method", name, `${owner}_${name}`, returnValue, [
+        `<instance-parameter name="self" transfer-ownership="none">${type}</instance-parameter>`,
+    ]);
+
+const constructor = (owner: string, type: string) =>
+    callable("constructor", "new", `${owner}_new`, returns("full", type), [parameter("value", "none", uint)]);
+
+const asyncPair = (name: string, parameters: string[], finishReturn: string, finishParameters: string[] = []) =>
+    `${fn(`${name}_async`, returns("none", none), [
+        ...parameters,
+        parameter("cancellable", "none", '<type name="Gio.Cancellable" c:type="GCancellable*"/>', ' nullable="1"'),
+        parameter(
+            "callback",
+            "none",
+            '<type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>',
+            ` nullable="1" scope="async" closure="${String(parameters.length + 2)}"`,
+        ),
+        parameter("user_data", "none", '<type name="gpointer" c:type="gpointer"/>', ' nullable="1"'),
+    ])}
+     ${fn(
+         `${name}_finish`,
+         finishReturn,
+         [parameter("result", "none", '<type name="Gio.AsyncResult" c:type="GAsyncResult*"/>'), ...finishParameters],
+         ' throws="1"',
+     )}`;
+
+const list = (element: string) => `<type name="GLib.List" c:type="GList*">${element}</type>`;
+const slist = (element: string) => `<type name="GLib.SList" c:type="GSList*">${element}</type>`;
+
+const sizedValues = (lengthIndex: number) =>
+    `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="guint**">${uint}</array>`;
+
+const strv = (cType: string) => `<array c:type="${cType}">${utf8}</array>`;
+
+const hashTable = (value: string) =>
+    `<type name="GLib.HashTable" c:type="GHashTable**"><type name="utf8"/>${value}</type>`;
+
+const signal = (name: string, returnValue: string, parameters: string[]) =>
+    `<glib:signal name="${name}" when="last">
+       ${returnValue}
+       <parameters>${parameters.join("")}</parameters>
+     </glib:signal>`;
+
+const sizedPlains = (lengthIndex: number) =>
+    `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="const GtkxShapesPlain*"><type name="Plain" c:type="GtkxShapesPlain"/></array>`;
+
+const expectFixtureReleased = async (
+    produce: () => Iterable<object> | PromiseLike<Iterable<object>>,
+): Promise<void> => {
+    await expectReleased(produce);
+    expect(await didSettle(() => Shapes.live() === 0)).toBe(true);
+};
+
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "../fixtures/shape-matrix.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const values = `
+  <class name="Item" c:type="GtkxShapesItem" parent="GObject.Object" glib:type-name="GtkxShapesItem"
+    glib:get-type="gtkx_shapes_item_get_type" glib:type-struct="ItemClass">
+    ${constructor("item", item)}
+    ${method("item", "get_value", returns("none", uint), item)}
+  </class>
+  <record name="ItemClass" c:type="GtkxShapesItemClass" glib:is-gtype-struct-for="Item">
+    <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
+  </record>
+  <record name="Counted" c:type="GtkxShapesCounted" glib:type-name="GtkxShapesCounted"
+    glib:get-type="gtkx_shapes_counted_get_type">
+    ${constructor("counted", counted)}
+    ${method("counted", "ref", returns("full", counted), counted)}
+    ${method("counted", "unref", returns("none", none), counted)}
+    ${method("counted", "get_value", returns("none", uint), counted)}
+  </record>
+  <record name="Plain" c:type="GtkxShapesPlain" glib:type-name="GtkxShapesPlain"
+    glib:get-type="gtkx_shapes_plain_get_type">
+    <field name="value" writable="1">${uint}</field>
+    ${method("plain", "get_value", returns("none", uint), plain)}
+  </record>
+  ${fn("live", returns("none", uint))}
+  ${fn("release", returns("none", none))}`;
+
 const containerReturns = containers.flatMap((container) =>
     families.flatMap((family) =>
         transfers.map((transfer) => ({
@@ -222,21 +331,8 @@ const callArguments = `
       parameter("length", "none", '<type name="gsize" c:type="gsize"/>'),
   ])}`;
 
-const token = '<type name="Token" c:type="GtkxShapesToken*"/>';
-const provider = '<type name="Provider" c:type="GtkxShapesProvider*"/>';
-const emitter = '<type name="Emitter" c:type="GtkxShapesEmitter*"/>';
-const paramSpec = '<type name="GObject.ParamSpec" c:type="GParamSpec*"/>';
 const length = parameter("length", "full", '<type name="gsize" c:type="gsize*"/>', out);
-const callerAllocated = ' direction="out" caller-allocates="1"';
-const record = '<type name="Record" c:type="GtkxShapesRecord*"/>';
-const utf8 = '<type name="utf8"/>';
-const list = (element: string) => `<type name="GLib.List" c:type="GList*">${element}</type>`;
-const slist = (element: string) => `<type name="GLib.SList" c:type="GSList*">${element}</type>`;
-const sizedValues = (lengthIndex: number) =>
-    `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="guint**">${uint}</array>`;
-const strv = (cType: string) => `<array c:type="${cType}">${utf8}</array>`;
-const hashTable = (value: string) =>
-    `<type name="GLib.HashTable" c:type="GHashTable**"><type name="utf8"/>${value}</type>`;
+
 const providerSlots = [
     { name: "counted_full", use: "useCountedFull", returnValue: returns("full", counted) },
     { name: "counted_none", use: "useCountedNone", returnValue: returns("none", counted) },
@@ -366,6 +462,7 @@ const providerSlots = [
         parameters: [parameter("list", "full", `<type name="GLib.List" c:type="GList**">${plain}</type>`, out)],
     },
 ] as const;
+
 const resultFuncs = [
     { name: "PlainFunc", call: "call_plain_func", returnValue: returns("full", plain) },
     {
@@ -400,12 +497,6 @@ const resultFuncs = [
         parameters: [parameter("plain", "none", plain, callerAllocated)],
     },
 ];
-const pointer = '<type name="gpointer" c:type="gpointer"/>';
-const signal = (name: string, returnValue: string, parameters: string[]) =>
-    `<glib:signal name="${name}" when="last">
-       ${returnValue}
-       <parameters>${parameters.join("")}</parameters>
-     </glib:signal>`;
 
 const jsResults = `
   <class name="Token" c:type="GtkxShapesToken" glib:type-name="GtkxShapesToken"
@@ -485,17 +576,8 @@ const jsResults = `
   ])}
   ${fn("double_counts", returns("none", uint), [parameter("table", "full", hashTable(uint), inout)])}`;
 
-const unowned = '<type name="Unowned" c:type="GtkxShapesUnowned*"/>';
-const receiver = '<type name="Receiver" c:type="GtkxShapesReceiver*"/>';
-const sender = '<type name="Sender" c:type="GtkxShapesSender*"/>';
-const holder = '<type name="Holder" c:type="GtkxShapesHolder*"/>';
-const gvalue = '<type name="GObject.Value" c:type="GValue*"/>';
-const gsize = '<type name="gsize" c:type="gsize"/>';
 const floating = parameter("floating", "full", '<type name="gboolean" c:type="gboolean*"/>', out);
-const labelTable = '<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>';
-const gvalueTable = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/>${gvalue}</type>`;
-const sizedPlains = (lengthIndex: number) =>
-    `<array length="${String(lengthIndex)}" zero-terminated="0" c:type="const GtkxShapesPlain*"><type name="Plain" c:type="GtkxShapesPlain"/></array>`;
+
 const receiverSlots = [
     { name: "counted_none", hand: "handCountedNone", parameters: [parameter("counted", "none", counted)] },
     { name: "counted_full", hand: "handCountedFull", parameters: [parameter("counted", "full", counted)] },
@@ -610,10 +692,12 @@ const receiverSlots = [
     },
     { name: "param_none", hand: "handParamNone", parameters: [parameter("param", "none", paramSpec)] },
 ] as const;
+
 const floatingReceiverSlots = [
     { name: "floating_unowned", parameters: [parameter("unowned", "none", unowned)] },
     { name: "floating_variant", parameters: [parameter("variant", "none", variant)] },
 ];
+
 const readFuncs = [
     { name: "ReadGValueFunc", parameters: [parameter("value", "none", gvalue)] },
     { name: "TakePlainFunc", parameters: [parameter("plain", "full", plain)] },
@@ -630,6 +714,7 @@ const readFuncs = [
     { name: "ReadTokenFunc", parameters: [parameter("token", "none", token)] },
     { name: "ReadUnownedFunc", parameters: [parameter("unowned", "none", unowned)] },
 ];
+
 const funcHands = [
     { name: "hand_gvalue_to_func", func: "ReadGValueFunc" },
     { name: "hand_plain_to_func", func: "TakePlainFunc" },
@@ -644,6 +729,7 @@ const funcHands = [
     { name: "hand_floating_unowned_to_func", func: "ReadUnownedFunc", parameters: [floating] },
     { name: "hand_floating_variant_to_func", func: "ReadVariantFunc", parameters: [floating] },
 ];
+
 const senderSignals = [
     { name: "gvalue", parameters: [parameter("value", "none", gvalue)] },
     {
@@ -753,10 +839,9 @@ const lentValues = `
     <field name="parent_class"><type name="GObject.ObjectClass" c:type="GObjectClass"/></field>
   </record>`;
 
-const shapesParam = '<type name="Param" c:type="GtkxShapesParam*"/>';
-const paramSpecSlot = '<type name="GObject.ParamSpec" c:type="GParamSpec**"/>';
 const valueParameter = parameter("value", "none", uint);
 const floatingParameter = parameter("floating", "none", boolean);
+
 const fullParams = `
   <class name="Param" c:type="GtkxShapesParam" parent="GObject.ParamSpec" glib:type-name="GtkxShapesParam"
     glib:get-type="gtkx_shapes_param_get_type" glib:fundamental="1">
@@ -812,55 +897,15 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["GtkxShapes-1.0"],
     girPath: resolveGirPath([directory], directory),
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
 
-type Value = { getValue: () => number };
-type Variant = { getUint32: () => number };
-type Field = { value: number };
-type GValue = {
-    getObject: () => Value;
-    getString: () => string;
-    init: (type: unknown) => void;
-    setObject: (object: Value) => void;
-};
-type Emitter = {
-    connect: ((signal: "out-value", handler: () => number) => number) &
-        ((signal: "fill-plain", handler: (plain: Field) => void) => number) &
-        ((signal: "make-counted", handler: (value: number) => Value) => number) &
-        ((signal: "make-items", handler: (value: number) => Value[]) => number);
-};
-type SenderSignals = {
-    gvalue: (value: GValue) => void;
-    "ptr-array-item": (items: Value[]) => void;
-    "sized-items": (items: Value[]) => void;
-    "list-counted": (counteds: Value[]) => void;
-    values: (values: number[]) => void;
-    "label-table": (table: Map<string, string>) => void;
-    "floating-unowned": (unowned: Value) => void;
-    "floating-variant": (variant: Variant) => void;
-    "fill-gvalue": (value: GValue) => void;
-};
-type Sender = { connect: <K extends keyof SenderSignals>(signal: K, handler: SenderSignals[K]) => number };
-type Holder = {
-    labels: Map<string, string> | null;
-    items: Value[] | null;
-    counteds: Value[] | null;
-    plains: Value[] | null;
-    names: string[] | null;
-};
-type HandedToHandlers =
-    | "handGvalueToHandlers"
-    | "handPtrArrayItemToHandlers"
-    | "handSizedItemsToHandlers"
-    | "handListCountedToHandlers"
-    | "handValuesToHandlers"
-    | "handLabelTableToHandlers"
-    | "handFillGvalueToHandlers";
 const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     Item: { new: (value: number) => Value };
     Counted: { new: (value: number) => Value };
@@ -945,12 +990,14 @@ const Shapes = (await import(join(linkDir, "gtkxshapes", "index.js"))) as {
     Record<(typeof providerSlots)[number]["use"], (provider: object) => number> &
     Record<(typeof receiverSlots)[number]["hand"], (receiver: object) => number> &
     Record<HandedToHandlers, (sender: Sender) => number>;
+
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as {
     Object: new () => TypedClass;
     Value: new () => { init: (type: unknown) => void; setObject: (object: Value) => void };
     getProperty: <T extends object, K extends keyof T>(object: T, name: K) => T[K];
     setProperty: <T extends object, K extends keyof T>(object: T, name: K, value: T[K]) => void;
 };
+
 const GLib = (await import(join(linkDir, "glib", "index.js"))) as {
     LogLevelFlags: { LEVEL_CRITICAL: number };
     logSetHandler: (
@@ -962,13 +1009,6 @@ const GLib = (await import(join(linkDir, "glib", "index.js"))) as {
 };
 
 const returnedContainers = containerReturns.map(({ cell, jsName }) => ({ cell, call: Shapes[jsName] }));
-
-const expectFixtureReleased = async (
-    produce: () => Iterable<object> | PromiseLike<Iterable<object>>,
-): Promise<void> => {
-    await expectReleased(produce);
-    expect(await didSettle(() => Shapes.live() === 0)).toBe(true);
-};
 
 export type { Field, GValue, SenderSignals, Value, Variant };
 export { expectFixtureReleased, GLib, GObject, returnedContainers, Shapes };

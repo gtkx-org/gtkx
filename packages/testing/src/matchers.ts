@@ -70,7 +70,6 @@ type TextContentOptions = {
 type ClassExpectation = string | RegExp | AsymmetricTextMatcher;
 /** The outcome of a matcher: whether it passed, and the failure text built on demand. */
 type MatcherResult = Pick<SyncMatcherResult, "message" | "pass">;
-
 /** Decides whether two values are equal, or returns `undefined` to leave them to the test runner's deep equality. */
 type EqualityTester = (actual: unknown, expected: unknown) => boolean | undefined;
 
@@ -314,6 +313,63 @@ type AttributeExpectation = {
     isReadingRounded: boolean;
 };
 
+declare module "vitest" {
+    /* oxlint-disable @typescript-eslint/no-unused-vars --
+       declaration merging requires vitest's exact type parameters */
+    interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> {
+        toHaveDisplayValue(expected?: TextExpectation): R;
+        toHaveTextContent(expected?: TextExpectation, options?: TextContentOptions): R;
+        toHaveAccessibleName(expected?: TextExpectation): R;
+        toHaveAccessibleDescription(expected?: TextExpectation): R;
+        toHaveAccessibleErrorMessage(expected?: TextExpectation): R;
+        toHaveSelection(expected?: TextExpectation): R;
+        toHaveAccessibleState(state: BooleanAccessibleState, expected?: boolean): R;
+        toHaveAccessibleState(state: TristateAccessibleState, expected?: Gtk.AccessibleTristate): R;
+        toHaveAccessibleState(state: Gtk.AccessibleState.INVALID, expected?: Gtk.AccessibleInvalidState): R;
+        toHaveAccessibleProperty(property: StringAccessibleProperty, expected?: string | AsymmetricTextMatcher): R;
+        toHaveAccessibleProperty(property: BooleanAccessibleProperty, expected?: boolean): R;
+        toHaveAccessibleProperty(property: NumberAccessibleProperty, expected?: number): R;
+        toHaveAccessibleProperty(
+            property: Gtk.AccessibleProperty.AUTOCOMPLETE,
+            expected?: Gtk.AccessibleAutocomplete,
+        ): R;
+        toHaveAccessibleProperty(property: Gtk.AccessibleProperty.ORIENTATION, expected?: Gtk.Orientation): R;
+        toHaveAccessibleProperty(property: Gtk.AccessibleProperty.SORT, expected?: Gtk.AccessibleSort): R;
+        toBeChecked(): R;
+        toBePartiallyChecked(): R;
+        toBePressed(): R;
+        toBePartiallyPressed(): R;
+        toBeDisabled(): R;
+        toBeEnabled(): R;
+        toBeVisible(): R;
+        toBeRooted(): R;
+        toBeEmptyWidget(): R;
+        toBeInvalid(): R;
+        toBeValid(): R;
+        toBeRequired(): R;
+        toHaveFocus(): R;
+        toHaveValue(expected?: number | string | AsymmetricTextMatcher): R;
+        toHaveRole(expected: Gtk.AccessibleRole): R;
+        toContainElement(descendant: Gtk.Accessible | null): R;
+        toAppearBefore(other: Gtk.Accessible): R;
+        toAppearAfter(other: Gtk.Accessible): R;
+        toContainAnyByRole(...args: RoleQueryArgs): R;
+        toContainOneByRole(...args: RoleQueryArgs): R;
+        toContainAnyByText(...args: TextQueryArgs): R;
+        toContainOneByText(...args: TextQueryArgs): R;
+        toContainAnyByLabelText(...args: TextQueryArgs): R;
+        toContainOneByLabelText(...args: TextQueryArgs): R;
+        toContainAnyByPlaceholderText(...args: TextQueryArgs): R;
+        toContainOneByPlaceholderText(...args: TextQueryArgs): R;
+        toContainAnyByDisplayValue(...args: TextQueryArgs): R;
+        toContainOneByDisplayValue(...args: TextQueryArgs): R;
+        toHaveClass(...args: (ClassExpectation | { exact: boolean })[]): R;
+        toHaveStyle(expected: Style): R;
+        toHaveObjectProperty(name: string, expected?: unknown): R;
+    }
+    /* oxlint-enable @typescript-eslint/no-unused-vars */
+}
+
 const registration = { isRegistered: false };
 const MIXED_TRISTATE: number = Gtk.AccessibleTristate.MIXED;
 const ROUNDED_READING = ", which the accessibility tree rounds to six significant digits";
@@ -353,6 +409,7 @@ const toBePressed: StateMatcher = booleanStateMatcher(
     getWidgetPressedState,
     checkedInsteadHint,
 );
+
 const toBeRequired: StateMatcher = booleanStateMatcher("toBeRequired", "required", getWidgetRequiredState);
 
 const toContainAnyByRole: ContainmentMatcher<RoleQueryArgs> = containmentMatcher(
@@ -457,6 +514,12 @@ const matchers: MatcherImplementations = {
     toHaveStyle,
     toHaveObjectProperty,
 };
+
+const HIDDEN_REASONS = {
+    hidden: "is hidden",
+    unshown: "is not shown by its parent",
+    transparent: "has opacity 0",
+} as const;
 
 function asWidget(received: unknown, matcherName: string): Gtk.Widget {
     if (!(received instanceof Gtk.Widget)) {
@@ -706,8 +769,10 @@ function classEntries(entry: unknown): ClassExpectation[] {
 
 function parseClassArguments(args: unknown[]): ClassArguments {
     const last = args.at(-1);
+
     const isOptions =
         typeof last === "object" && last !== null && !(last instanceof RegExp) && !isAsymmetricMatcher(last);
+
     const isExact = isOptions && Reflect.get(last, "exact") === true;
     const entries = isOptions ? args.slice(0, -1) : args;
 
@@ -1013,12 +1078,6 @@ function toBeEnabled(received: unknown): MatcherResult {
     return stateResult(widget, "enabled", !isWidgetDisabled(widget));
 }
 
-const HIDDEN_REASONS = {
-    hidden: "is hidden",
-    unshown: "is not shown by its parent",
-    transparent: "has opacity 0",
-} as const;
-
 const hiddenResult = (widget: Gtk.Widget, reason: string): MatcherResult => ({
     pass: false,
     message: () => `expected widget to be visible, but ${reason}\n${describeWidget(widget)}`,
@@ -1195,63 +1254,6 @@ const registerMatchers = (): void => {
     registerWidgetDescription();
     registration.isRegistered = true;
 };
-
-declare module "vitest" {
-    /* oxlint-disable @typescript-eslint/no-unused-vars --
-       declaration merging requires vitest's exact type parameters */
-    interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> {
-        toHaveDisplayValue(expected?: TextExpectation): R;
-        toHaveTextContent(expected?: TextExpectation, options?: TextContentOptions): R;
-        toHaveAccessibleName(expected?: TextExpectation): R;
-        toHaveAccessibleDescription(expected?: TextExpectation): R;
-        toHaveAccessibleErrorMessage(expected?: TextExpectation): R;
-        toHaveSelection(expected?: TextExpectation): R;
-        toHaveAccessibleState(state: BooleanAccessibleState, expected?: boolean): R;
-        toHaveAccessibleState(state: TristateAccessibleState, expected?: Gtk.AccessibleTristate): R;
-        toHaveAccessibleState(state: Gtk.AccessibleState.INVALID, expected?: Gtk.AccessibleInvalidState): R;
-        toHaveAccessibleProperty(property: StringAccessibleProperty, expected?: string | AsymmetricTextMatcher): R;
-        toHaveAccessibleProperty(property: BooleanAccessibleProperty, expected?: boolean): R;
-        toHaveAccessibleProperty(property: NumberAccessibleProperty, expected?: number): R;
-        toHaveAccessibleProperty(
-            property: Gtk.AccessibleProperty.AUTOCOMPLETE,
-            expected?: Gtk.AccessibleAutocomplete,
-        ): R;
-        toHaveAccessibleProperty(property: Gtk.AccessibleProperty.ORIENTATION, expected?: Gtk.Orientation): R;
-        toHaveAccessibleProperty(property: Gtk.AccessibleProperty.SORT, expected?: Gtk.AccessibleSort): R;
-        toBeChecked(): R;
-        toBePartiallyChecked(): R;
-        toBePressed(): R;
-        toBePartiallyPressed(): R;
-        toBeDisabled(): R;
-        toBeEnabled(): R;
-        toBeVisible(): R;
-        toBeRooted(): R;
-        toBeEmptyWidget(): R;
-        toBeInvalid(): R;
-        toBeValid(): R;
-        toBeRequired(): R;
-        toHaveFocus(): R;
-        toHaveValue(expected?: number | string | AsymmetricTextMatcher): R;
-        toHaveRole(expected: Gtk.AccessibleRole): R;
-        toContainElement(descendant: Gtk.Accessible | null): R;
-        toAppearBefore(other: Gtk.Accessible): R;
-        toAppearAfter(other: Gtk.Accessible): R;
-        toContainAnyByRole(...args: RoleQueryArgs): R;
-        toContainOneByRole(...args: RoleQueryArgs): R;
-        toContainAnyByText(...args: TextQueryArgs): R;
-        toContainOneByText(...args: TextQueryArgs): R;
-        toContainAnyByLabelText(...args: TextQueryArgs): R;
-        toContainOneByLabelText(...args: TextQueryArgs): R;
-        toContainAnyByPlaceholderText(...args: TextQueryArgs): R;
-        toContainOneByPlaceholderText(...args: TextQueryArgs): R;
-        toContainAnyByDisplayValue(...args: TextQueryArgs): R;
-        toContainOneByDisplayValue(...args: TextQueryArgs): R;
-        toHaveClass(...args: (ClassExpectation | { exact: boolean })[]): R;
-        toHaveStyle(expected: Style): R;
-        toHaveObjectProperty(name: string, expected?: unknown): R;
-    }
-    /* oxlint-enable @typescript-eslint/no-unused-vars */
-}
 
 export {
     isTextMatch,

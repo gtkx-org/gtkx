@@ -3,7 +3,6 @@ import { useLatestRef } from "@gtkx/react/internal";
 import { useCallback, useLayoutEffect, useRef } from "react";
 
 type PresentedDialogs = Map<string, Adw.Dialog>;
-
 type TrackDialog = (key: string, dialog: Adw.Dialog) => () => void;
 
 const raiseDialogs = (presented: PresentedDialogs, keys: readonly string[]): void => {

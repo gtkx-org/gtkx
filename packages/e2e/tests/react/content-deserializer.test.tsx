@@ -25,6 +25,15 @@ const readText = async (deserializer: Gdk.ContentDeserializer): Promise<string> 
     return new TextDecoder().decode(bytes.getData());
 };
 
+const offer = async (mimeType: string, text: string): Promise<Gdk.Clipboard> => {
+    await render(<GtkLabel label="host" />);
+    const clipboard = Gdk.Display.getDefault()?.getClipboard();
+    assert(clipboard !== undefined);
+    clipboard.setContent(Gdk.ContentProvider.newForBytes(mimeType, GLib.Bytes.new(new TextEncoder().encode(text))));
+
+    return clipboard;
+};
+
 Gdk.contentRegisterDeserializer(COPIED, CopiedFiles, (deserializer) => {
     void readText(deserializer).then((text) => {
         const files = new CopiedFiles();
@@ -43,27 +52,16 @@ Gdk.contentRegisterDeserializer(MISTYPED, CopiedFiles, (deserializer) => {
     }
 });
 
-const offer = async (mimeType: string, text: string): Promise<Gdk.Clipboard> => {
-    await render(<GtkLabel label="host" />);
-    const clipboard = Gdk.Display.getDefault()?.getClipboard();
-    assert(clipboard !== undefined);
-    clipboard.setContent(Gdk.ContentProvider.newForBytes(mimeType, GLib.Bytes.new(new TextEncoder().encode(text))));
-
-    return clipboard;
-};
-
 describe("a JavaScript content deserializer", () => {
     it("passes the object it stores to the reader", async () => {
         const clipboard = await offer(COPIED, "copy\nfile:///tmp/a\nfile:///tmp/b");
         const files = await clipboard.readValueAsync(CopiedFiles, GLib.PRIORITY_DEFAULT, null);
-
         expect(files).toBeInstanceOf(CopiedFiles);
         expect(files.uris).toEqual(["file:///tmp/a", "file:///tmp/b"]);
     });
 
     it("refuses a value of another type than the one read", async () => {
         const clipboard = await offer(MISTYPED, "copy\nfile:///tmp/a");
-
         await expect(clipboard.readValueAsync(CopiedFiles, GLib.PRIORITY_DEFAULT, null)).rejects.toThrow();
     });
 });

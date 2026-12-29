@@ -13,6 +13,7 @@ const readAcrossCollections = async <Result extends object, Content>(
     getContent: (result: Result) => Content,
 ): Promise<Set<Content>> => {
     const contents = new Set<Content>();
+
     const readOnce = (): WeakRef<Result> => {
         const result = read();
         assert(result !== null);
@@ -32,6 +33,7 @@ const readAcrossCollections = async <Result extends object, Content>(
 it("reads the attributes that Adw.EntryRow keeps", async () => {
     const row = new Adw.EntryRow();
     row.setAttributes(Pango.AttrList.fromString("0 4 weight bold"));
+
     const contents = await readAcrossCollections(
         () => row.getAttributes(),
         (attributes) => attributes.toString(),
@@ -71,6 +73,7 @@ it.each([
 ])("reads the spring params that $name keeps", async ({ createReader }) => {
     const read = createReader();
     const others: Adw.SpringParams[] = [];
+
     const contents = await readAcrossCollections(
         () => {
             others.push(...Array.from({ length: 1000 }, () => Adw.SpringParams.new(4, 5, 600)));
@@ -89,10 +92,13 @@ it("reads the color state that Gdk.TextureDownloader keeps", async () => {
     params.setTransferFunction(13);
     params.setMatrixCoefficients(0);
     params.setRange(Gdk.CicpRange.FULL);
+
     const downloader = new Gdk.TextureDownloader(
         Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, new GLib.Bytes(new Uint8Array(4)), 4),
     );
+
     downloader.setColorState(params.buildColorState());
+
     const contents = await readAcrossCollections(
         () => downloader.getColorState(),
         (colorState) => colorState.createCicpParams()?.getColorPrimaries(),
@@ -103,6 +109,7 @@ it("reads the color state that Gdk.TextureDownloader keeps", async () => {
 
 it("leaves the string that Gdk.RGBA.print appends to with its caller", async () => {
     const color = new Gdk.RGBA({ red: 1, green: 0, blue: 0, alpha: 1 });
+
     const contents = await readAcrossCollections(
         () => color.print(GLib.String.new("color ")),
         (string) => string.str,
@@ -119,6 +126,7 @@ it.each([
     const fontMap = PangoCairo.FontMap.new();
     PangoCairo.FontMap.prototype.setResolution.call(fontMap, 123);
     Gtk.FontChooser.prototype.setFontMap.call(chooser, fontMap);
+
     const contents = await readAcrossCollections(
         () => read(chooser),
         (result) => PangoCairo.FontMap.prototype.getResolution.call(result),
@@ -134,6 +142,7 @@ it.each([
     const german = Pango.Language.fromString("de");
     assert(german !== null);
     owner.setLanguage(german);
+
     const contents = await readAcrossCollections(
         () => owner.getLanguage(),
         (language) => language.toString(),

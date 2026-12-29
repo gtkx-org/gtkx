@@ -7,11 +7,14 @@ import { getConfig } from "../config.js";
 import { formatRole } from "../role-helpers.js";
 import { delay, now } from "../timers.js";
 import { ancestors } from "../traversal.js";
+import { usageError } from "../usage-error.js";
 import { getWidgetAccessibleName } from "../widget-accessible-properties.js";
 import { getTypeTag, isDefaultWidgetName } from "../widget-getters.js";
 import { isAllocated, isWindowBlockedByModal } from "../window-state.js";
-import { usageError } from "../usage-error.js";
 import { waitForMenuItemRest } from "./menu-item.js";
+
+type Failure = { reason: string; pointerTarget: Gtk.Widget | null };
+type FailureFinder = (widget: Gtk.Widget) => Failure | null;
 
 const NOT_SENSITIVE = "it is not sensitive (the widget or one of its ancestors is disabled)";
 const NOT_ROOTED = "it is not inside a toplevel (it was removed from the widget tree, or was never added to one)";
@@ -23,10 +26,6 @@ const BLOCKED_BY_MODAL = "its window is blocked by a modal window holding the gr
 const NOT_LAID_OUT = "GTK has not laid it out";
 const NOT_TARGETABLE = "it cannot receive pointer input (its can-target property is off)";
 const ACTIONABLE_HOP_MS = 1;
-
-type Failure = { reason: string; pointerTarget: Gtk.Widget | null };
-type FailureFinder = (widget: Gtk.Widget) => Failure | null;
-
 const pointerTargets: WeakMap<Error, Gtk.Widget> = new WeakMap();
 
 const findWindowActionabilityFailure = (window: Gtk.Window): string | null => {

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { maxSatisfying, satisfies, valid, validRange } from "semver";
 import { isMap, isScalar, parseDocument, type Document, type Scalar } from "yaml";
 import { z } from "zod";
+import type { Installer } from "./package-manager.js";
+import type { Workspace } from "./workspace.js";
 import { ALL_FIELDS, PROJECT_FIELDS } from "../internal/linked-packages.js";
 import {
     type DependencyField,
@@ -13,13 +15,12 @@ import {
     parseManifest,
     readManifest,
 } from "./manifest.js";
-import type { Installer } from "./package-manager.js";
-import type { Workspace } from "./workspace.js";
 
 type SpecChange = { file: string; location: string; name: string; to: string } & (
     | { from: string }
     | { reason: string }
 );
+
 type KeptSpec = { file: string; name: string; spec: string };
 
 type UpgradeTarget = {
@@ -41,11 +42,13 @@ type UpgradePlan = {
 const PEER_FIELD: DependencyField = "peerDependencies";
 const VERSION_SPEC = /^(?<operator>\^|~|>=|=)?(?<version>\d\S*)$/;
 const CATALOG_PROTOCOL = "catalog:";
+
 const CATALOG_FILES: Record<Installer["name"], string | null> = {
     npm: null,
     pnpm: "pnpm-workspace.yaml",
     yarn: ".yarnrc.yml",
 };
+
 const DEFAULT_INDENT = "  ";
 const CatalogsSchema = z.looseObject({ catalogs: z.record(z.string(), z.unknown()).optional() }).nullable();
 
@@ -142,6 +145,7 @@ const planManifest = (directory: string, target: UpgradeTarget): UpgradePlan => 
 
     if (target.withoutGlitter.includes(directory)) {
         document.devDependencies = withDependency(manifest.devDependencies ?? {}, GLITTER_PACKAGE, GLITTER_RANGE);
+
         changes.push({
             file,
             location: "devDependencies",
@@ -217,6 +221,7 @@ const findCatalogFile = ({ name, root }: Installer): string | null => {
 const upgradedPackages = (workspace: Workspace, installer: Installer): string[] => {
     const catalogFile = findCatalogFile(installer);
     const manifests = workspace.members.map(readManifest);
+
     const specs = [
         ...manifests.flatMap((manifest) => ALL_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}))),
         ...(catalogFile === null ? [] : gtkxCatalogSpecs(readCatalogs(catalogFile))).map(
@@ -235,10 +240,12 @@ const upgradedPackages = (workspace: Workspace, installer: Installer): string[] 
 
 const planUpgrade = (workspace: Workspace, installer: Installer, target: UpgradeTarget): UpgradePlan => {
     const catalogFile = findCatalogFile(installer);
+
     const plans = [
         ...workspace.members.map((member) => planManifest(member, target)),
         ...(catalogFile === null ? [] : [planCatalogs(catalogFile, target)]),
     ];
+
     const changed = plans.filter((plan) => plan.changes.length > 0);
 
     return {

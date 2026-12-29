@@ -45,12 +45,14 @@ describe("list box selection", () => {
 
     it("selects only the row at the index in a box that lets the user select several", async () => {
         const boxRef = createRef<Gtk.ListBox>();
+
         const build = (selectedIndex: number) => (
             <GtkListBox ref={boxRef} selectionMode={Gtk.SelectionMode.MULTIPLE} selectedIndex={selectedIndex}>
                 <GtkListBoxRow />
                 <GtkListBoxRow />
             </GtkListBox>
         );
+
         const { rerender } = await render(build(0));
         await rerender(build(1));
         expect(boxRef.current?.getSelectedRows().map((row) => row.getIndex())).toEqual([1]);
@@ -107,6 +109,7 @@ describe("list box selection", () => {
 
     it("does not report its own write as a row the user selected", async () => {
         let selectionCount = 0;
+
         const handleRowSelected = (): void => {
             selectionCount += 1;
         };
@@ -118,18 +121,18 @@ describe("list box selection", () => {
         });
 
         selectionCount = 0;
-
         await rerender(<BoxProbe boxRef={boxRef} count={3} selectedIndex={2} onRowSelected={handleRowSelected} />);
-
         expect(getSelectedIndex(boxRef.current)).toBe(2);
         expect(selectionCount).toBe(0);
     });
 
     it("does not report the row it puts back as a selection the user made", async () => {
         let selectionCount = 0;
+
         const onRowSelected = (): void => {
             selectionCount += 1;
         };
+
         const { boxRef } = await renderProbe({ count: 3, selectedIndex: 1, onRowSelected });
         const box = boxRef.current as Gtk.ListBox;
         selectionCount = 0;

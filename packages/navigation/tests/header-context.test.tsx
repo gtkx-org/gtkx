@@ -27,23 +27,6 @@ const Tabs = createTabNavigator<Params>();
 const Drawer = createDrawerNavigator<Params>();
 const Outer = createStackNavigator<{ Outer: undefined }>();
 
-const HeaderButton = ({ slot }: { slot: string }): ReactNode => {
-    const navigation = useNavigation<NavigationProp<Params>>();
-    const route = useRoute<RouteProp<Params>>();
-    const isFocused = useIsFocused();
-
-    return (
-        <GtkButton
-            label={`${slot}: ${route.name} ${route.params.id} ${isFocused ? "focused" : "blurred"}`}
-            onClicked={() => {
-                navigation.navigate("Second", { id: "2" });
-            }}
-        />
-    );
-};
-
-const Content = (): ReactNode => <GtkLabel>{`${useRoute().name} content`}</GtkLabel>;
-
 const navigators = {
     stack: ({ options }) => (
         <Stack.Navigator screenOptions={options}>
@@ -76,6 +59,23 @@ const navigators = {
         </Drawer.Navigator>
     ),
 } satisfies Record<string, (props: NavigatorProps) => ReactNode>;
+
+const HeaderButton = ({ slot }: { slot: string }): ReactNode => {
+    const navigation = useNavigation<NavigationProp<Params>>();
+    const route = useRoute<RouteProp<Params>>();
+    const isFocused = useIsFocused();
+
+    return (
+        <GtkButton
+            label={`${slot}: ${route.name} ${route.params.id} ${isFocused ? "focused" : "blurred"}`}
+            onClicked={() => {
+                navigation.navigate("Second", { id: "2" });
+            }}
+        />
+    );
+};
+
+const Content = (): ReactNode => <GtkLabel>{`${useRoute().name} content`}</GtkLabel>;
 
 const headers: [string, ScreenOptions, [string, ...string[]]][] = [
     [

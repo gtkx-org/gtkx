@@ -11,64 +11,6 @@ import {
     url,
 } from "./schema-text.ts";
 
-const DEB_COMPRESSIONS = ["gzip", "none", "xz", "zstd"] as const;
-const DEB_SIGN_METHODS = ["debsign", "dpkg-sig"] as const;
-const DEB_SIGN_TYPES = ["archive", "maint", "origin"] as const;
-const DEPLOY_ARCH_NAMES = ["arm64", "x64"] as const;
-const DEPLOY_TARGET_NAMES = ["appimage", "deb", "flatpak", "rpm"] as const;
-const FLATPAK_MODES = ["prebuilt", "source"] as const;
-const NODE_SOURCES = ["download", "host", "path"] as const;
-const OARS_INTENSITIES = ["intense", "mild", "moderate", "none"] as const;
-const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn"] as const;
-const RELEASE_TYPES = ["development", "snapshot", "stable"] as const;
-const RELEASE_URGENCIES = ["critical", "high", "low", "medium"] as const;
-const RPM_COMPRESSIONS = ["gzip", "lzma", "xz", "zstd"] as const;
-
-const URL_KINDS = [
-    "bugtracker",
-    "contact",
-    "contribute",
-    "donation",
-    "faq",
-    "help",
-    "translate",
-    "vcs-browser",
-] as const;
-
-const BOOLEAN_ERROR = "must be a boolean";
-const EPOCH_ERROR = "must be a non-negative integer";
-const EXTRA_FILE_ERROR = "must be a source path or a { source, mode } entry";
-const FILE_MODE_ERROR = "must be an octal file mode without setuid or setgid bits, such as 755";
-const FILE_MODE_PATTERN = /^[0-7]{3,4}$/;
-const FILE_MODE_RADIX = 8;
-const PRIVILEGED_FILE_MODE_MASK = 0o6000;
-const HEX_COLOR_ERROR = "must be a #rrggbb color";
-const HEX_COLOR_PATTERN = /^#[\dA-Fa-f]{6}$/;
-const KEY_FILE_ERROR = "must be a path to a PGP key file";
-const KEY_ID_ERROR = "must be a PGP key id";
-const LAUNCHER_ENV_ERROR = "must be a record of POSIX environment names to values without null bytes";
-const LAUNCHER_ENV_NAME_ERROR = "must be a POSIX environment name";
-const LAUNCHER_ENV_NAME_PATTERN = /^[A-Za-z_]\w*$/;
-const MINIMUM_LIBRARY_VERSION_ERROR = "must be a version such as 4.18";
-const MINIMUM_LIBRARY_VERSION_PATTERN = /^\d+(?:\.\d+)*$/;
-const MINIMUM_LIBRARY_VERSIONS_ERROR = "must be a record of GIR library ids to a minimum version";
-const NODE_FLAG_ERROR = "must be a Node.js flag beginning with a hyphen and containing no null bytes";
-const LIBRARY_ID_ERROR = 'must be a GIR library identifier of the form "Name-Version", such as "Adw-1"';
-const SCRIPT_ERROR = "must be a path to a shell script";
-const SOURCE_PATH_ERROR = "must be a source path";
-const SPDX_ERROR = "must be an SPDX license expression";
-const URL_ERROR = "must be an absolute URL";
-const VERSION_ERROR = "must be a version string";
-const hexColorSchema = z.string({ error: HEX_COLOR_ERROR }).regex(HEX_COLOR_PATTERN, { error: HEX_COLOR_ERROR });
-
-const minimumLibraryVersionSchema = z
-    .string({ error: MINIMUM_LIBRARY_VERSION_ERROR })
-    .regex(MINIMUM_LIBRARY_VERSION_PATTERN, { error: MINIMUM_LIBRARY_VERSION_ERROR });
-
-const minimumLibraryVersionsSchema = z.record(girLibrary(LIBRARY_ID_ERROR), minimumLibraryVersionSchema, {
-    error: MINIMUM_LIBRARY_VERSIONS_ERROR,
-});
-
 /** Package relations of one kind, such as dependencies, in Debian and RPM dependency syntax. */
 type DeployPackageRelationOptions = {
     /**
@@ -85,11 +27,6 @@ type DeployPackageRelationOptions = {
     rpm?: string[] | undefined;
 };
 
-const relationsSchema = z.strictObject({
-    deb: textList("Debian package relation", "must be an array of Debian package relations").optional(),
-    rpm: textList("RPM package relation", "must be an array of RPM package relations").optional(),
-}) satisfies z.ZodType<DeployPackageRelationOptions>;
-
 /** Package relations of a kind only Debian packages have, in Debian dependency syntax. */
 type DeployDebPackageRelationOptions = {
     /**
@@ -99,10 +36,6 @@ type DeployDebPackageRelationOptions = {
      */
     deb?: string[] | undefined;
 };
-
-const debRelationsSchema = z.strictObject({
-    deb: textList("Debian package relation", "must be an array of Debian package relations").optional(),
-}) satisfies z.ZodType<DeployDebPackageRelationOptions>;
 
 /** The `deploy.developer` options: who develops and maintains the application. */
 type DeployDeveloperOptions = {
@@ -126,12 +59,6 @@ type DeployDeveloperOptions = {
      */
     email?: string | undefined;
 };
-
-const developerSchema = z.strictObject({
-    id: text("must be a reverse-DNS developer id").optional(),
-    name: text("must be a developer or organization name").optional(),
-    email: text("must be an email address").optional(),
-}) satisfies z.ZodType<DeployDeveloperOptions>;
 
 /** One software-center screenshot in `deploy.screenshots`. Either `url` or `file` must be set. */
 type DeployScreenshotOptions = {
@@ -161,17 +88,6 @@ type DeployScreenshotOptions = {
      */
     isDefault?: boolean | undefined;
 };
-
-const screenshotSchema = z
-    .strictObject({
-        url: url("must be an absolute URL to a PNG or JPEG").optional(),
-        file: text("must be an image path relative to the project root").optional(),
-        caption: text("must be a screenshot caption").optional(),
-        isDefault: flag(BOOLEAN_ERROR).optional(),
-    })
-    .refine((entry) => entry.url !== undefined || entry.file !== undefined, {
-        error: "must have either a `url` or a `file`",
-    }) satisfies z.ZodType<DeployScreenshotOptions>;
 
 /** One AppStream release-history entry in `deploy.releases`. */
 type DeployReleaseOptions = {
@@ -205,15 +121,6 @@ type DeployReleaseOptions = {
     url?: string | undefined;
 };
 
-const releaseSchema = z.strictObject({
-    version: text(VERSION_ERROR),
-    date: z.iso.date({ error: "must be an ISO date (YYYY-MM-DD)" }),
-    type: z.enum(RELEASE_TYPES, { error: "must be one of development, snapshot, stable" }).optional(),
-    urgency: z.enum(RELEASE_URGENCIES, { error: "must be one of critical, high, low, medium" }).optional(),
-    notes: textList("release note paragraph", "must be an array of release note paragraphs").optional(),
-    url: url(URL_ERROR).optional(),
-}) satisfies z.ZodType<DeployReleaseOptions>;
-
 /** One file extension and MIME type registered through `deploy.fileAssociations`. */
 type DeployFileAssociationOptions = {
     /** File extension to associate with the application, without a leading dot. */
@@ -227,12 +134,6 @@ type DeployFileAssociationOptions = {
      */
     description?: string | undefined;
 };
-
-const fileAssociationSchema = z.strictObject({
-    extension: fileExtension("must be a file extension without a leading dot"),
-    mimeType: text("must be a MIME type such as text/plain"),
-    description: text("must be a description of the file type").optional(),
-}) satisfies z.ZodType<DeployFileAssociationOptions>;
 
 /** One desktop launcher action in `deploy.desktopActions`, keyed by its action ID. */
 type DeployDesktopActionOptions = {
@@ -253,12 +154,6 @@ type DeployDesktopActionOptions = {
     icon?: string | undefined;
 };
 
-const desktopActionSchema = z.strictObject({
-    name: text("must be an action name"),
-    args: textList("argument", "must be an array of arguments appended to Exec").optional(),
-    icon: text("must be an icon name").optional(),
-}) satisfies z.ZodType<DeployDesktopActionOptions>;
-
 /** The `deploy.branding` colors software centers use around the application's listing. */
 type DeployBrandingOptions = {
     /** Primary AppStream branding color for light mode, in `#rrggbb` format. */
@@ -266,11 +161,6 @@ type DeployBrandingOptions = {
     /** Primary AppStream branding color for dark mode, in `#rrggbb` format. */
     dark: string;
 };
-
-const brandingSchema = z.strictObject({
-    light: hexColorSchema,
-    dark: hexColorSchema,
-}) satisfies z.ZodType<DeployBrandingOptions>;
 
 /**
  * An `extraFiles` entry of `deploy`, `deploy.deb` or `deploy.rpm` in object form: the source file or directory,
@@ -287,38 +177,6 @@ type DeployExtraFileOptions = {
      */
     mode?: string | undefined;
 };
-
-const extraFileSchema = z.strictObject({
-    source: text(SOURCE_PATH_ERROR),
-    mode: z
-        .string({ error: FILE_MODE_ERROR })
-        .regex(FILE_MODE_PATTERN, { error: FILE_MODE_ERROR })
-        .refine((mode) => (Number.parseInt(mode, FILE_MODE_RADIX) & PRIVILEGED_FILE_MODE_MASK) === 0, {
-            error: FILE_MODE_ERROR,
-        })
-        .optional(),
-}) satisfies z.ZodType<DeployExtraFileOptions>;
-
-const extraFileEntrySchema = z.union([text(SOURCE_PATH_ERROR), extraFileSchema], { error: EXTRA_FILE_ERROR });
-
-const packageFilesSchema = absolutePathRecord(
-    "must be an absolute destination path without a .. segment",
-    extraFileEntrySchema,
-    "must be a record of absolute destinations to source paths or { source, mode } entries",
-);
-
-const launcherEnvSchema = z.record(
-    z.string({ error: LAUNCHER_ENV_NAME_ERROR }).regex(LAUNCHER_ENV_NAME_PATTERN, { error: LAUNCHER_ENV_NAME_ERROR }),
-    z.string({ error: LAUNCHER_ENV_ERROR }).refine((value) => !value.includes("\0"), { error: LAUNCHER_ENV_ERROR }),
-    { error: (issue) => (issue.code === "invalid_key" ? LAUNCHER_ENV_NAME_ERROR : LAUNCHER_ENV_ERROR) },
-);
-
-const nodeFlagsSchema = z.array(
-    z
-        .string({ error: NODE_FLAG_ERROR })
-        .refine((value) => value.startsWith("-") && !value.includes("\0"), { error: NODE_FLAG_ERROR }),
-    { error: "must be an array of Node.js flags" },
-);
 
 /**
  * The `deploy.node` options: where the Node.js runtime bundled with the application comes from, the version it
@@ -363,14 +221,6 @@ type DeployNodeOptions = {
     shouldUseCompileCache?: boolean | undefined;
 };
 
-const nodeRuntimeSchema = z.strictObject({
-    source: z.enum(NODE_SOURCES, { error: "must be one of download, host, path" }).optional(),
-    version: text("must be a Node.js version such as 26.7.0").optional(),
-    path: text("must be a path to a node binary").optional(),
-    shouldStrip: flag(BOOLEAN_ERROR).optional(),
-    shouldUseCompileCache: flag(BOOLEAN_ERROR).optional(),
-}) satisfies z.ZodType<DeployNodeOptions>;
-
 /**
  * The `deploy.scripts` options: maintainer scripts for Debian and RPM packages. Each value is a path to a
  * shell script file, not inline shell; the package includes the file's content.
@@ -402,13 +252,6 @@ type DeployScriptsOptions = {
     postRemove?: string | undefined;
 };
 
-const scriptsSchema = z.strictObject({
-    preInstall: text(SCRIPT_ERROR).optional(),
-    postInstall: text(SCRIPT_ERROR).optional(),
-    preRemove: text(SCRIPT_ERROR).optional(),
-    postRemove: text(SCRIPT_ERROR).optional(),
-}) satisfies z.ZodType<DeployScriptsOptions>;
-
 /** The `deploy.tools` options: executables `gtkx deploy` runs instead of the ones it downloads. */
 type DeployToolsOptions = {
     /**
@@ -418,10 +261,6 @@ type DeployToolsOptions = {
      */
     nfpm?: string | undefined;
 };
-
-const toolsSchema = z.strictObject({
-    nfpm: text("must be an nFPM executable name or path").optional(),
-}) satisfies z.ZodType<DeployToolsOptions>;
 
 /** The `deploy.deb` options: Debian package metadata and compression. */
 type DeployDebOptions = {
@@ -471,15 +310,6 @@ type DeployDebOptions = {
     extraFiles?: Record<`/${string}`, string | DeployExtraFileOptions> | undefined;
 };
 
-const debSchema = z.strictObject({
-    packageName: text("must be a Debian package name").optional(),
-    section: text("must be a Debian archive section").optional(),
-    priority: text("must be a Debian priority").optional(),
-    compression: z.enum(DEB_COMPRESSIONS, { error: "must be one of gzip, none, xz, zstd" }).optional(),
-    fields: textRecord("must be a control field value", "must be a record of control field names to values").optional(),
-    extraFiles: packageFilesSchema.optional(),
-}) satisfies z.ZodType<DeployDebOptions>;
-
 /** The `deploy.rpm` options: RPM package metadata and compression. */
 type DeployRpmOptions = {
     /**
@@ -521,14 +351,6 @@ type DeployRpmOptions = {
     extraFiles?: Record<`/${string}`, string | DeployExtraFileOptions> | undefined;
 };
 
-const rpmSchema = z.strictObject({
-    packageName: text("must be an RPM package name").optional(),
-    group: text("must be an RPM group").optional(),
-    compression: z.enum(RPM_COMPRESSIONS, { error: "must be one of gzip, lzma, xz, zstd" }).optional(),
-    prefixes: textList("prefix", "must be an array of relocation prefixes").optional(),
-    extraFiles: packageFilesSchema.optional(),
-}) satisfies z.ZodType<DeployRpmOptions>;
-
 /** The `deploy.appimage` options: AppImage file name, compression, update information and runtime. */
 type DeployAppImageOptions = {
     /**
@@ -559,13 +381,6 @@ type DeployAppImageOptions = {
     runtimeFile?: string | undefined;
 };
 
-const appimageSchema = z.strictObject({
-    fileName: text("must be an output file name").optional(),
-    compression: z.literal("zstd", { error: "must be zstd" }).optional(),
-    updateInformation: text("must be an AppImage update information string").optional(),
-    runtimeFile: text("must be a path to an AppImage runtime file").optional(),
-}) satisfies z.ZodType<DeployAppImageOptions>;
-
 /** The `deploy.flatpak.source` options: the Git revision a source-mode Flatpak builds. */
 type DeployFlatpakSourceOptions = {
     /**
@@ -587,12 +402,6 @@ type DeployFlatpakSourceOptions = {
      */
     commit?: string | undefined;
 };
-
-const flatpakSourceSchema = z.strictObject({
-    url: url("must be an absolute git URL").optional(),
-    tag: text("must be a git tag").optional(),
-    commit: text("must be a git commit sha").optional(),
-}) satisfies z.ZodType<DeployFlatpakSourceOptions>;
 
 /** The `deploy.flatpak` options: runtime, sandbox permissions, build and distribution of the Flatpak. */
 type DeployFlatpakOptions = {
@@ -733,29 +542,6 @@ type DeployFlatpakOptions = {
     shouldUseRofilesFuse?: boolean | undefined;
 };
 
-const flatpakSchema = z.strictObject({
-    mode: z.enum(FLATPAK_MODES, { error: 'must be "prebuilt" or "source"' }).optional(),
-    runtime: text("must be a runtime id").optional(),
-    runtimeVersion: text('must be a runtime branch such as "51"').optional(),
-    sdk: text("must be an SDK id").optional(),
-    nodeExtension: text("must be a Node SDK extension id").optional(),
-    sdkExtensions: textList("SDK extension id", "must be an array of SDK extension ids").optional(),
-    base: text("must be a base app id").optional(),
-    baseVersion: text("must be a base app version").optional(),
-    branch: text("must be a branch name").optional(),
-    finishArgs: textList("finish argument", "must be an array of flatpak finish arguments").optional(),
-    cleanup: textList("cleanup pattern", "must be an array of cleanup patterns").optional(),
-    buildCommands: textList("shell command", "must be an array of shell commands").optional(),
-    modules: z.array(z.unknown(), { error: "must be an array of flatpak module objects" }).optional(),
-    source: flatpakSourceSchema.optional(),
-    packageManager: z.enum(PACKAGE_MANAGERS, { error: "must be one of npm, pnpm, yarn" }).optional(),
-    lockfile: text("must be a path to a lockfile").optional(),
-    runtimeRepo: url("must be an absolute .flatpakrepo URL").optional(),
-    shouldEmitBundle: flag(BOOLEAN_ERROR).optional(),
-    shouldInstall: flag(BOOLEAN_ERROR).optional(),
-    shouldUseRofilesFuse: flag(BOOLEAN_ERROR).optional(),
-}) satisfies z.ZodType<DeployFlatpakOptions>;
-
 /** The `deploy.signing.deb` options: the key and method that sign the Debian package. */
 type DeployDebSigningOptions = {
     /**
@@ -789,14 +575,6 @@ type DeployDebSigningOptions = {
     signer?: string | undefined;
 };
 
-const debSigningSchema = z.strictObject({
-    keyFile: text(KEY_FILE_ERROR),
-    keyId: text(KEY_ID_ERROR).optional(),
-    method: z.enum(DEB_SIGN_METHODS, { error: 'must be "debsign" or "dpkg-sig"' }).optional(),
-    type: z.enum(DEB_SIGN_TYPES, { error: "must be one of archive, maint, origin" }).optional(),
-    signer: text("must be a signer name and email").optional(),
-}) satisfies z.ZodType<DeployDebSigningOptions>;
-
 /** The `deploy.signing.rpm` options: the key that signs the RPM package. */
 type DeployRpmSigningOptions = {
     /**
@@ -811,11 +589,6 @@ type DeployRpmSigningOptions = {
      */
     keyId?: string | undefined;
 };
-
-const rpmSigningSchema = z.strictObject({
-    keyFile: text(KEY_FILE_ERROR),
-    keyId: text(KEY_ID_ERROR).optional(),
-}) satisfies z.ZodType<DeployRpmSigningOptions>;
 
 /** The `deploy.signing.flatpak` options: the GPG key that signs the Flatpak repository commit. */
 type DeployFlatpakSigningOptions = {
@@ -833,11 +606,6 @@ type DeployFlatpakSigningOptions = {
     gpgHomeDir?: string | undefined;
 };
 
-const flatpakSigningSchema = z.strictObject({
-    gpgKeyId: text("must be a GPG key id"),
-    gpgHomeDir: text("must be a path to a GPG home directory").optional(),
-}) satisfies z.ZodType<DeployFlatpakSigningOptions>;
-
 /** The `deploy.signing.appimage` options: the GPG key that signs the AppImage. */
 type DeployAppImageSigningOptions = {
     /**
@@ -846,10 +614,6 @@ type DeployAppImageSigningOptions = {
      */
     gpgKeyId: string;
 };
-
-const appimageSigningSchema = z.strictObject({
-    gpgKeyId: text("must be a GPG key id"),
-}) satisfies z.ZodType<DeployAppImageSigningOptions>;
 
 /** The `deploy.signing` options: how each package format is signed. Formats without an entry stay unsigned. */
 type DeploySigningOptions = {
@@ -878,13 +642,6 @@ type DeploySigningOptions = {
      */
     rpm?: DeployRpmSigningOptions | undefined;
 };
-
-const signingSchema = z.strictObject({
-    appimage: appimageSigningSchema.optional(),
-    deb: debSigningSchema.optional(),
-    flatpak: flatpakSigningSchema.optional(),
-    rpm: rpmSigningSchema.optional(),
-}) satisfies z.ZodType<DeploySigningOptions>;
 
 /** The `deploy.relations` options: package relationships besides dependencies, for Debian and RPM. */
 type DeployRelationsOptions = {
@@ -931,16 +688,6 @@ type DeployRelationsOptions = {
      */
     preDepends?: DeployDebPackageRelationOptions | undefined;
 };
-
-const extraRelationsSchema = z.strictObject({
-    recommends: relationsSchema.optional(),
-    suggests: relationsSchema.optional(),
-    provides: relationsSchema.optional(),
-    conflicts: relationsSchema.optional(),
-    replaces: relationsSchema.optional(),
-    breaks: debRelationsSchema.optional(),
-    preDepends: debRelationsSchema.optional(),
-}) satisfies z.ZodType<DeployRelationsOptions>;
 
 /** The `deploy` options: application metadata, bundled runtime settings, and packaging options for `gtkx deploy`. */
 type DeployOptions = {
@@ -1309,6 +1056,259 @@ type DeployOptions = {
      */
     rpm?: DeployRpmOptions | undefined;
 };
+
+const DEB_COMPRESSIONS = ["gzip", "none", "xz", "zstd"] as const;
+const DEB_SIGN_METHODS = ["debsign", "dpkg-sig"] as const;
+const DEB_SIGN_TYPES = ["archive", "maint", "origin"] as const;
+const DEPLOY_ARCH_NAMES = ["arm64", "x64"] as const;
+const DEPLOY_TARGET_NAMES = ["appimage", "deb", "flatpak", "rpm"] as const;
+const FLATPAK_MODES = ["prebuilt", "source"] as const;
+const NODE_SOURCES = ["download", "host", "path"] as const;
+const OARS_INTENSITIES = ["intense", "mild", "moderate", "none"] as const;
+const PACKAGE_MANAGERS = ["npm", "pnpm", "yarn"] as const;
+const RELEASE_TYPES = ["development", "snapshot", "stable"] as const;
+const RELEASE_URGENCIES = ["critical", "high", "low", "medium"] as const;
+const RPM_COMPRESSIONS = ["gzip", "lzma", "xz", "zstd"] as const;
+
+const URL_KINDS = [
+    "bugtracker",
+    "contact",
+    "contribute",
+    "donation",
+    "faq",
+    "help",
+    "translate",
+    "vcs-browser",
+] as const;
+
+const BOOLEAN_ERROR = "must be a boolean";
+const EPOCH_ERROR = "must be a non-negative integer";
+const EXTRA_FILE_ERROR = "must be a source path or a { source, mode } entry";
+const FILE_MODE_ERROR = "must be an octal file mode without setuid or setgid bits, such as 755";
+const FILE_MODE_PATTERN = /^[0-7]{3,4}$/;
+const FILE_MODE_RADIX = 8;
+const PRIVILEGED_FILE_MODE_MASK = 0o6000;
+const HEX_COLOR_ERROR = "must be a #rrggbb color";
+const HEX_COLOR_PATTERN = /^#[\dA-Fa-f]{6}$/;
+const KEY_FILE_ERROR = "must be a path to a PGP key file";
+const KEY_ID_ERROR = "must be a PGP key id";
+const LAUNCHER_ENV_ERROR = "must be a record of POSIX environment names to values without null bytes";
+const LAUNCHER_ENV_NAME_ERROR = "must be a POSIX environment name";
+const LAUNCHER_ENV_NAME_PATTERN = /^[A-Za-z_]\w*$/;
+const MINIMUM_LIBRARY_VERSION_ERROR = "must be a version such as 4.18";
+const MINIMUM_LIBRARY_VERSION_PATTERN = /^\d+(?:\.\d+)*$/;
+const MINIMUM_LIBRARY_VERSIONS_ERROR = "must be a record of GIR library ids to a minimum version";
+const NODE_FLAG_ERROR = "must be a Node.js flag beginning with a hyphen and containing no null bytes";
+const LIBRARY_ID_ERROR = 'must be a GIR library identifier of the form "Name-Version", such as "Adw-1"';
+const SCRIPT_ERROR = "must be a path to a shell script";
+const SOURCE_PATH_ERROR = "must be a source path";
+const SPDX_ERROR = "must be an SPDX license expression";
+const URL_ERROR = "must be an absolute URL";
+const VERSION_ERROR = "must be a version string";
+const hexColorSchema = z.string({ error: HEX_COLOR_ERROR }).regex(HEX_COLOR_PATTERN, { error: HEX_COLOR_ERROR });
+
+const minimumLibraryVersionSchema = z
+    .string({ error: MINIMUM_LIBRARY_VERSION_ERROR })
+    .regex(MINIMUM_LIBRARY_VERSION_PATTERN, { error: MINIMUM_LIBRARY_VERSION_ERROR });
+
+const minimumLibraryVersionsSchema = z.record(girLibrary(LIBRARY_ID_ERROR), minimumLibraryVersionSchema, {
+    error: MINIMUM_LIBRARY_VERSIONS_ERROR,
+});
+
+const relationsSchema = z.strictObject({
+    deb: textList("Debian package relation", "must be an array of Debian package relations").optional(),
+    rpm: textList("RPM package relation", "must be an array of RPM package relations").optional(),
+}) satisfies z.ZodType<DeployPackageRelationOptions>;
+
+const debRelationsSchema = z.strictObject({
+    deb: textList("Debian package relation", "must be an array of Debian package relations").optional(),
+}) satisfies z.ZodType<DeployDebPackageRelationOptions>;
+
+const developerSchema = z.strictObject({
+    id: text("must be a reverse-DNS developer id").optional(),
+    name: text("must be a developer or organization name").optional(),
+    email: text("must be an email address").optional(),
+}) satisfies z.ZodType<DeployDeveloperOptions>;
+
+const screenshotSchema = z
+    .strictObject({
+        url: url("must be an absolute URL to a PNG or JPEG").optional(),
+        file: text("must be an image path relative to the project root").optional(),
+        caption: text("must be a screenshot caption").optional(),
+        isDefault: flag(BOOLEAN_ERROR).optional(),
+    })
+    .refine((entry) => entry.url !== undefined || entry.file !== undefined, {
+        error: "must have either a `url` or a `file`",
+    }) satisfies z.ZodType<DeployScreenshotOptions>;
+
+const releaseSchema = z.strictObject({
+    version: text(VERSION_ERROR),
+    date: z.iso.date({ error: "must be an ISO date (YYYY-MM-DD)" }),
+    type: z.enum(RELEASE_TYPES, { error: "must be one of development, snapshot, stable" }).optional(),
+    urgency: z.enum(RELEASE_URGENCIES, { error: "must be one of critical, high, low, medium" }).optional(),
+    notes: textList("release note paragraph", "must be an array of release note paragraphs").optional(),
+    url: url(URL_ERROR).optional(),
+}) satisfies z.ZodType<DeployReleaseOptions>;
+
+const fileAssociationSchema = z.strictObject({
+    extension: fileExtension("must be a file extension without a leading dot"),
+    mimeType: text("must be a MIME type such as text/plain"),
+    description: text("must be a description of the file type").optional(),
+}) satisfies z.ZodType<DeployFileAssociationOptions>;
+
+const desktopActionSchema = z.strictObject({
+    name: text("must be an action name"),
+    args: textList("argument", "must be an array of arguments appended to Exec").optional(),
+    icon: text("must be an icon name").optional(),
+}) satisfies z.ZodType<DeployDesktopActionOptions>;
+
+const brandingSchema = z.strictObject({
+    light: hexColorSchema,
+    dark: hexColorSchema,
+}) satisfies z.ZodType<DeployBrandingOptions>;
+
+const extraFileSchema = z.strictObject({
+    source: text(SOURCE_PATH_ERROR),
+    mode: z
+        .string({ error: FILE_MODE_ERROR })
+        .regex(FILE_MODE_PATTERN, { error: FILE_MODE_ERROR })
+        .refine((mode) => (Number.parseInt(mode, FILE_MODE_RADIX) & PRIVILEGED_FILE_MODE_MASK) === 0, {
+            error: FILE_MODE_ERROR,
+        })
+        .optional(),
+}) satisfies z.ZodType<DeployExtraFileOptions>;
+
+const extraFileEntrySchema = z.union([text(SOURCE_PATH_ERROR), extraFileSchema], { error: EXTRA_FILE_ERROR });
+
+const packageFilesSchema = absolutePathRecord(
+    "must be an absolute destination path without a .. segment",
+    extraFileEntrySchema,
+    "must be a record of absolute destinations to source paths or { source, mode } entries",
+);
+
+const launcherEnvSchema = z.record(
+    z.string({ error: LAUNCHER_ENV_NAME_ERROR }).regex(LAUNCHER_ENV_NAME_PATTERN, { error: LAUNCHER_ENV_NAME_ERROR }),
+    z.string({ error: LAUNCHER_ENV_ERROR }).refine((value) => !value.includes("\0"), { error: LAUNCHER_ENV_ERROR }),
+    { error: (issue) => (issue.code === "invalid_key" ? LAUNCHER_ENV_NAME_ERROR : LAUNCHER_ENV_ERROR) },
+);
+
+const nodeFlagsSchema = z.array(
+    z
+        .string({ error: NODE_FLAG_ERROR })
+        .refine((value) => value.startsWith("-") && !value.includes("\0"), { error: NODE_FLAG_ERROR }),
+    { error: "must be an array of Node.js flags" },
+);
+
+const nodeRuntimeSchema = z.strictObject({
+    source: z.enum(NODE_SOURCES, { error: "must be one of download, host, path" }).optional(),
+    version: text("must be a Node.js version such as 26.7.0").optional(),
+    path: text("must be a path to a node binary").optional(),
+    shouldStrip: flag(BOOLEAN_ERROR).optional(),
+    shouldUseCompileCache: flag(BOOLEAN_ERROR).optional(),
+}) satisfies z.ZodType<DeployNodeOptions>;
+
+const scriptsSchema = z.strictObject({
+    preInstall: text(SCRIPT_ERROR).optional(),
+    postInstall: text(SCRIPT_ERROR).optional(),
+    preRemove: text(SCRIPT_ERROR).optional(),
+    postRemove: text(SCRIPT_ERROR).optional(),
+}) satisfies z.ZodType<DeployScriptsOptions>;
+
+const toolsSchema = z.strictObject({
+    nfpm: text("must be an nFPM executable name or path").optional(),
+}) satisfies z.ZodType<DeployToolsOptions>;
+
+const debSchema = z.strictObject({
+    packageName: text("must be a Debian package name").optional(),
+    section: text("must be a Debian archive section").optional(),
+    priority: text("must be a Debian priority").optional(),
+    compression: z.enum(DEB_COMPRESSIONS, { error: "must be one of gzip, none, xz, zstd" }).optional(),
+    fields: textRecord("must be a control field value", "must be a record of control field names to values").optional(),
+    extraFiles: packageFilesSchema.optional(),
+}) satisfies z.ZodType<DeployDebOptions>;
+
+const rpmSchema = z.strictObject({
+    packageName: text("must be an RPM package name").optional(),
+    group: text("must be an RPM group").optional(),
+    compression: z.enum(RPM_COMPRESSIONS, { error: "must be one of gzip, lzma, xz, zstd" }).optional(),
+    prefixes: textList("prefix", "must be an array of relocation prefixes").optional(),
+    extraFiles: packageFilesSchema.optional(),
+}) satisfies z.ZodType<DeployRpmOptions>;
+
+const appimageSchema = z.strictObject({
+    fileName: text("must be an output file name").optional(),
+    compression: z.literal("zstd", { error: "must be zstd" }).optional(),
+    updateInformation: text("must be an AppImage update information string").optional(),
+    runtimeFile: text("must be a path to an AppImage runtime file").optional(),
+}) satisfies z.ZodType<DeployAppImageOptions>;
+
+const flatpakSourceSchema = z.strictObject({
+    url: url("must be an absolute git URL").optional(),
+    tag: text("must be a git tag").optional(),
+    commit: text("must be a git commit sha").optional(),
+}) satisfies z.ZodType<DeployFlatpakSourceOptions>;
+
+const flatpakSchema = z.strictObject({
+    mode: z.enum(FLATPAK_MODES, { error: 'must be "prebuilt" or "source"' }).optional(),
+    runtime: text("must be a runtime id").optional(),
+    runtimeVersion: text('must be a runtime branch such as "51"').optional(),
+    sdk: text("must be an SDK id").optional(),
+    nodeExtension: text("must be a Node SDK extension id").optional(),
+    sdkExtensions: textList("SDK extension id", "must be an array of SDK extension ids").optional(),
+    base: text("must be a base app id").optional(),
+    baseVersion: text("must be a base app version").optional(),
+    branch: text("must be a branch name").optional(),
+    finishArgs: textList("finish argument", "must be an array of flatpak finish arguments").optional(),
+    cleanup: textList("cleanup pattern", "must be an array of cleanup patterns").optional(),
+    buildCommands: textList("shell command", "must be an array of shell commands").optional(),
+    modules: z.array(z.unknown(), { error: "must be an array of flatpak module objects" }).optional(),
+    source: flatpakSourceSchema.optional(),
+    packageManager: z.enum(PACKAGE_MANAGERS, { error: "must be one of npm, pnpm, yarn" }).optional(),
+    lockfile: text("must be a path to a lockfile").optional(),
+    runtimeRepo: url("must be an absolute .flatpakrepo URL").optional(),
+    shouldEmitBundle: flag(BOOLEAN_ERROR).optional(),
+    shouldInstall: flag(BOOLEAN_ERROR).optional(),
+    shouldUseRofilesFuse: flag(BOOLEAN_ERROR).optional(),
+}) satisfies z.ZodType<DeployFlatpakOptions>;
+
+const debSigningSchema = z.strictObject({
+    keyFile: text(KEY_FILE_ERROR),
+    keyId: text(KEY_ID_ERROR).optional(),
+    method: z.enum(DEB_SIGN_METHODS, { error: 'must be "debsign" or "dpkg-sig"' }).optional(),
+    type: z.enum(DEB_SIGN_TYPES, { error: "must be one of archive, maint, origin" }).optional(),
+    signer: text("must be a signer name and email").optional(),
+}) satisfies z.ZodType<DeployDebSigningOptions>;
+
+const rpmSigningSchema = z.strictObject({
+    keyFile: text(KEY_FILE_ERROR),
+    keyId: text(KEY_ID_ERROR).optional(),
+}) satisfies z.ZodType<DeployRpmSigningOptions>;
+
+const flatpakSigningSchema = z.strictObject({
+    gpgKeyId: text("must be a GPG key id"),
+    gpgHomeDir: text("must be a path to a GPG home directory").optional(),
+}) satisfies z.ZodType<DeployFlatpakSigningOptions>;
+
+const appimageSigningSchema = z.strictObject({
+    gpgKeyId: text("must be a GPG key id"),
+}) satisfies z.ZodType<DeployAppImageSigningOptions>;
+
+const signingSchema = z.strictObject({
+    appimage: appimageSigningSchema.optional(),
+    deb: debSigningSchema.optional(),
+    flatpak: flatpakSigningSchema.optional(),
+    rpm: rpmSigningSchema.optional(),
+}) satisfies z.ZodType<DeploySigningOptions>;
+
+const extraRelationsSchema = z.strictObject({
+    recommends: relationsSchema.optional(),
+    suggests: relationsSchema.optional(),
+    provides: relationsSchema.optional(),
+    conflicts: relationsSchema.optional(),
+    replaces: relationsSchema.optional(),
+    breaks: debRelationsSchema.optional(),
+    preDepends: debRelationsSchema.optional(),
+}) satisfies z.ZodType<DeployRelationsOptions>;
 
 const deploySchema = z.strictObject({
     targets: z

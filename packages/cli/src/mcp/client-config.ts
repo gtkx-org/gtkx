@@ -265,7 +265,6 @@ const writeClientConfig = (root: string, name: ClientName): ClientResult => {
     }
 
     const client = clientFor(name);
-
     const path = join(root, client.file);
     const source = readOrUndefined(path);
     let existing: Record<string, unknown> | undefined;
@@ -281,6 +280,7 @@ const writeClientConfig = (root: string, name: ClientName): ClientResult => {
     const document = existing ?? {};
     const section = { ...getSection(document, client.key), [SERVER_NAME]: client.entry };
     mkdirSync(dirname(path), { recursive: true });
+
     writeFileSync(
         path,
         `${JSON.stringify({ ...document, [client.key]: section }, null, getIndent(source ?? "", JSON_INDENT))}\n`,

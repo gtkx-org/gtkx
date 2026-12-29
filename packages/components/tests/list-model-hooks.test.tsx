@@ -1,3 +1,4 @@
+import type * as GObject from "@gtkx/gi/gobject";
 import {
     type HeaderFactoryRenderArgs,
     type ItemFactoryRenderArgs,
@@ -7,7 +8,6 @@ import {
     useItemFactory,
     useTreeListModel,
 } from "@gtkx/components";
-import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkLabel,
@@ -50,12 +50,14 @@ type GroupListProps = {
 
 const extension = (object: GObject.Object | null): string =>
     object instanceof Gtk.StringObject ? (object.getString()?.split(".").at(-1) ?? "") : "";
+
 const groupKey = (group: Group): string => group.id;
 const groupRows = (group: Group): Row[] => group.rows;
 const rowKey = (row: Row): string => row.id;
 const folderKey = (folder: Folder): string => folder.name;
 const folderChildren = (folder: Folder): readonly Folder[] | null => folder.children;
 const renderRow = ({ item }: ItemFactoryRenderArgs<Row>): ReactNode => <GtkLabel label={item.text} />;
+
 const renderFolder = ({ item, row }: ItemFactoryRenderArgs<Folder>): ReactNode => (
     <GtkTreeExpander listRow={row}>
         <GtkLabel label={item.name} />
@@ -64,14 +66,17 @@ const renderFolder = ({ item, row }: ItemFactoryRenderArgs<Folder>): ReactNode =
 
 const group = (id: string, title: string, rows: Row[]): Group => ({ id, title, rows });
 const rows = (...ids: string[]): Row[] => ids.map((id) => ({ id, text: id }));
+
 const numberedRows = (name: string, count: number): Row[] =>
     rows(...Array.from({ length: count }, (_, index) => `${name} ${String(index)}`));
+
 const numberedGroups = (name: string, count: number): Group[] =>
     Array.from({ length: count }, (_, index) => {
         const id = `${name} ${String(index)}`;
 
         return group(id, id, numberedRows(id, 1000));
     });
+
 const folder = (name: string, children: readonly Folder[] | null = null): Folder => ({ name, children });
 
 function ExtensionHeader({ item, listHeader }: HeaderFactoryRenderArgs<GObject.Object, undefined>): ReactNode {
@@ -88,14 +93,17 @@ function Files(): ReactNode {
                 sectionSorter: Gtk.CustomSorter.new((a, b) => extension(a).localeCompare(extension(b))),
             }),
     );
+
     const renderFile = useCallback(
         ({ item }: ItemFactoryRenderArgs<GObject.Object>) => <GtkLabel label={`File ${extension(item)}`} />,
         [],
     );
+
     const renderHeader = useCallback(
         (args: HeaderFactoryRenderArgs<GObject.Object, undefined>) => <ExtensionHeader {...args} />,
         [],
     );
+
     const [factory, cells] = useItemFactory(renderFile);
     const [headerFactory, headers] = useHeaderFactory(renderHeader);
 
@@ -122,10 +130,12 @@ function GroupHeader({ title, log }: { title: string; log: GroupLog }): ReactNod
 
 function GroupList({ groups, log, selectionRef }: GroupListProps): ReactNode {
     const model = useFlattenListModel(groups, { key: groupKey, getItems: groupRows, itemKey: rowKey });
+
     const renderHeader = useCallback(
         ({ section }: HeaderFactoryRenderArgs<Row, Group>) => <GroupHeader title={section?.title ?? ""} log={log} />,
         [log],
     );
+
     const [factory, cells] = useItemFactory(renderRow);
     const [headerFactory, headers] = useHeaderFactory(renderHeader);
 
@@ -174,18 +184,6 @@ function FolderTree({
     );
 }
 
-class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-    override state = { hasError: false };
-
-    static getDerivedStateFromError(): { hasError: boolean } {
-        return { hasError: true };
-    }
-
-    override render(): ReactNode {
-        return this.state.hasError ? <GtkLabel label="Failed" /> : this.props.children;
-    }
-}
-
 const rootSplices = (view: Gtk.ListView | null): Splice[] => {
     const selection = view?.getModel();
     const tree = selection instanceof Gtk.NoSelection ? selection.getModel() : null;
@@ -196,6 +194,7 @@ const rootSplices = (view: Gtk.ListView | null): Splice[] => {
     }
 
     const splices: Splice[] = [];
+
     root.connect("items-changed", (position: number, removed: number, added: number) => {
         splices.push([position, removed, added]);
     });
@@ -227,6 +226,18 @@ const renderGroups = async (groups: Group[], selectionRef?: RefObject<Gtk.Single
     };
 };
 
+class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+    override state = { hasError: false };
+
+    static getDerivedStateFromError(): { hasError: boolean } {
+        return { hasError: true };
+    }
+
+    override render(): ReactNode {
+        return this.state.hasError ? <GtkLabel label="Failed" /> : this.props.children;
+    }
+}
+
 describe("useHeaderFactory", () => {
     it("renders a header per section of a sort model with a section sorter", async () => {
         const { container } = await render(<Files />);
@@ -250,6 +261,7 @@ describe("useFlattenListModel", () => {
         const fruit = group("fruit", "Fruit", rows("apple", "pear"));
         const veg = group("veg", "Veg", rows("leek"));
         const list = await renderGroups([fruit, veg]);
+
         await waitFor(() => {
             expect(labelTexts(list.container)).toEqual(["Fruit:Fruit", "apple", "pear", "Veg:Veg", "leek"]);
         });
@@ -258,9 +270,11 @@ describe("useFlattenListModel", () => {
             { ...fruit, title: "Fruits" },
             { ...veg, rows: [...rows("kale"), ...veg.rows] },
         ]);
+
         await waitFor(() => {
             expect(labelTexts(list.container)).toEqual(["Fruits:Fruit", "apple", "pear", "Veg:Veg", "kale", "leek"]);
         });
+
         expect(list.log.splices).toEqual([[2, 0, 1]]);
         expect(list.log.headerMounts).toEqual([]);
     });
@@ -270,11 +284,13 @@ describe("useFlattenListModel", () => {
         const fruit = group("fruit", "Fruit", rows("apple", "pear"));
         const veg = group("veg", "Veg", rows("leek", "bean"));
         const list = await renderGroups([fruit, veg], selectionRef);
+
         await act(() => {
             selectionRef.current?.setSelected(1);
         });
 
         await list.to([{ ...fruit, rows: [...fruit.rows, ...rows("plum")] }, veg]);
+
         await waitFor(() => {
             expect(labelTexts(list.container)).toEqual([
                 "Fruit:Fruit",
@@ -286,11 +302,12 @@ describe("useFlattenListModel", () => {
                 "bean",
             ]);
         });
+
         expect(list.log.splices).toEqual([[0, 2, 3]]);
         const selected = selectionRef.current?.getSelectedItem();
         expect(selected instanceof ItemObject ? selected.key : null).toBe("pear");
-
         await list.to([fruit, { ...veg, rows: [...veg.rows, ...rows("kale")] }]);
+
         await waitFor(() => {
             expect(labelTexts(list.container)).toEqual([
                 "Fruit:Fruit",
@@ -302,6 +319,7 @@ describe("useFlattenListModel", () => {
                 "kale",
             ]);
         });
+
         expect(list.log.splices).toEqual([
             [2, 1, 0],
             [4, 0, 1],
@@ -313,6 +331,7 @@ describe("useFlattenListModel", () => {
         const names = ["a", "b", "c", "d"];
         const full = names.map((name) => group(name, name, rows(`${name}1`, `${name}2`, `${name}3`)));
         const list = await renderGroups(full, selectionRef);
+
         await act(() => {
             selectionRef.current?.setSelected(7);
         });
@@ -322,9 +341,11 @@ describe("useFlattenListModel", () => {
                 .filter(({ id }) => id !== "b")
                 .map((entry) => ({ ...entry, rows: entry.rows.filter(({ id }) => id.endsWith("2")) })),
         );
+
         await waitFor(() => {
             expect(labelTexts(list.container)).toEqual(["a:a", "a2", "c:c", "c2", "d:d", "d2"]);
         });
+
         const selected = selectionRef.current?.getSelectedItem();
         expect(list.log.splices).toEqual([[0, 12, 3]]);
         expect(selected instanceof ItemObject ? selected.key : null).toBe("c2");
@@ -332,22 +353,24 @@ describe("useFlattenListModel", () => {
 
     it("gives way to an error boundary when a section repeats a key after another section changed", async () => {
         const log: GroupLog = { headerMounts: [], splices: [] };
+
         const page = (groups: Group[]): ReactNode => (
             <ErrorBoundary>
                 <GroupList groups={groups} log={log} />
             </ErrorBoundary>
         );
+
         const { container, rerender } = await render(
             page([group("fruit", "Fruit", rows("apple", "pear", "plum")), group("veg", "Veg", rows("leek"))]),
         );
 
         await rerender(page([group("fruit", "Fruit", rows("pear")), group("veg", "Veg", rows("leek", "leek"))]));
-
         expect(labelTexts(container)).toEqual(["Failed"]);
     });
 
     it("moves a section among 2,000 rows in one splice that keeps its selected row", async () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
+
         const groups = Array.from({ length: 20 }, (_, section) =>
             group(
                 `s${String(section)}`,
@@ -355,14 +378,15 @@ describe("useFlattenListModel", () => {
                 rows(...Array.from({ length: 100 }, (_, row) => `${String(section)}-${String(row)}`)),
             ),
         );
+
         const list = await renderGroups(groups, selectionRef);
+
         await act(() => {
             selectionRef.current?.setSelected(510);
         });
 
         await list.to([...groups.slice(0, 5), ...groups.slice(6, 7), ...groups.slice(5, 6), ...groups.slice(7)]);
         const selected = selectionRef.current?.getSelectedItem();
-
         expect(list.log.splices).toEqual([[500, 200, 200]]);
         expect(selectionRef.current?.getSelected()).toBe(610);
         expect(selected instanceof ItemObject ? selected.key : null).toBe("5-10");
@@ -376,6 +400,7 @@ describe("useFlattenListModel", () => {
                 rows(...Array.from({ length: 2100 }, (_, row) => `${String(section)}-${String(row)}`)),
             ),
         );
+
         const list = await renderGroups(groups);
         await list.to([...groups.slice(2), ...groups.slice(0, 2)]);
 
@@ -392,11 +417,14 @@ describe("useTreeListModel", () => {
         const { container, rerender } = await render(
             <FolderTree folders={[folder("docs", []), folder("notes.txt")]} />,
         );
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["docs", "notes.txt"]);
         });
+
         expect(listRowByName("docs")).toHaveObjectProperty("expandable", true);
         expect(listRowByName("notes.txt")).toHaveObjectProperty("expandable", false);
+
         await act(() => {
             listRowByName("docs").setExpanded(true);
         });
@@ -404,6 +432,7 @@ describe("useTreeListModel", () => {
         await rerender(
             <FolderTree folders={[folder("docs", [folder("a.txt"), folder("b.txt")]), folder("notes.txt")]} />,
         );
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["docs", "a.txt", "b.txt", "notes.txt"]);
         });
@@ -413,21 +442,25 @@ describe("useTreeListModel", () => {
         const viewRef = createRef<Gtk.ListView>();
         const [a, b, c] = [folder("a", [folder("a1")]), folder("b", [folder("b1")]), folder("c")];
         const { container, rerender } = await render(<FolderTree folders={[a, b, c]} viewRef={viewRef} />);
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["a", "b", "c"]);
         });
+
         await expandAll("a", "b");
         const [rowA, rowB] = [listRowByName("a"), listRowByName("b")];
         const splices = rootSplices(viewRef.current);
-
         await rerender(<FolderTree folders={[c, a, b]} viewRef={viewRef} />);
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["c", "a", "a1", "b", "b1"]);
         });
+
         expect(splices).toEqual([
             [0, 0, 1],
             [3, 1, 0],
         ]);
+
         expect(listRowByName("a")).toBe(rowA);
         expect(listRowByName("b")).toBe(rowB);
     });
@@ -437,13 +470,15 @@ describe("useTreeListModel", () => {
         const folders = new Map(names.map((name) => [name, folder(name, [folder(`${name}1`)])]));
         const ordered = (...order: string[]): Folder[] => order.flatMap((name) => folders.get(name) ?? []);
         const { container, rerender } = await render(<FolderTree folders={ordered(...names)} />);
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(names);
         });
+
         await expandAll(...names);
         const rows = new Map(names.map((name) => [name, listRowByName(name)]));
-
         await rerender(<FolderTree folders={ordered("b", "d", "a", "e", "c")} />);
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["b", "b1", "d", "d1", "a", "e", "e1", "c"]);
         });
@@ -463,12 +498,15 @@ describe("useTreeListModel", () => {
         const names = ["a", "b", "c", "d"];
         const full = names.map((name) => folder(name, [folder(`${name}1`), folder(`${name}2`), folder(`${name}3`)]));
         const { container, rerender } = await render(<FolderTree folders={full} viewRef={viewRef} />);
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(names);
         });
+
         await expandAll(...names);
         const kept = new Map(["a", "c", "d", "c2"].map((name) => [name, listRowByName(name)]));
         const splices: Splice[] = [];
+
         viewRef.current?.getModel()?.connect("items-changed", (position, removed, added) => {
             splices.push([position, removed, added]);
         });
@@ -479,9 +517,11 @@ describe("useTreeListModel", () => {
                 viewRef={viewRef}
             />,
         );
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["a", "a2", "c", "c2", "d", "d2"]);
         });
+
         expect(splices).toEqual([[1, 15, 5]]);
 
         for (const [name, row] of kept) {
@@ -493,12 +533,14 @@ describe("useTreeListModel", () => {
         const { container, rerender } = await render(
             <FolderTree folders={[folder("docs", [folder("a.txt")]), folder("notes")]} />,
         );
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["docs", "notes"]);
         });
-        expect(listRowByName("notes")).toHaveObjectProperty("expandable", false);
 
+        expect(listRowByName("notes")).toHaveObjectProperty("expandable", false);
         await rerender(<FolderTree folders={[folder("docs"), folder("notes", [folder("b.txt")])]} />);
+
         await waitFor(() => {
             expect(listRowByName("docs")).toHaveObjectProperty("expandable", false);
             expect(listRowByName("notes")).toHaveObjectProperty("expandable", true);
@@ -513,6 +555,7 @@ describe("released models", () => {
             getChildren: (item) => item.children,
             autoexpand: true,
         });
+
         const [factory, cells] = useItemFactory(renderFolder);
 
         useEffect(() => {
@@ -533,6 +576,7 @@ describe("released models", () => {
             getItems: (section) => section.rows,
             itemKey: (row) => row.id,
         });
+
         const [factory, cells] = useItemFactory(renderRow);
 
         useEffect(() => {
@@ -590,6 +634,7 @@ describe("released models", () => {
         ["useFlattenListModel", ReleasedGroups, watchGroups, "apple"],
     ])("releases the models of %s once its component unmounts", async (_name, Released, watchModels, shown) => {
         const names: string[] = [];
+
         const { rerender, container } = await render(
             <Released
                 onModel={(model) => {
@@ -597,12 +642,12 @@ describe("released models", () => {
                 }}
             />,
         );
+
         await waitFor(() => {
             expect(labelTexts(container)).toContain(shown);
         });
 
         await rerender(<GtkLabel label="Unmounted" />);
-
         expect(names).not.toHaveLength(0);
         expect(await unfinalized(names)).toEqual([]);
     });
@@ -625,7 +670,6 @@ describe("useFlattenListModel with many rows", () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
         const list = await renderGroups(previous, selectionRef);
         const criticals = await collectCriticals(() => list.to(next));
-
         expect(getItemKeys(selectionRef.current)).toEqual(next.flatMap(groupRows).map(rowKey));
         expect(criticals).toEqual([]);
     });

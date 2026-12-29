@@ -11,31 +11,10 @@ type SectionedView = Gtk.ListView | Gtk.ColumnView;
 type Rows = { items: ListItem<string>[] } | { sections: ListSection<string, string>[]; hasHeaders?: boolean };
 type ViewProps = { rows: Rows; viewRef?: (view: SectionedView | null) => void; follows?: boolean };
 type View = (props: ViewProps) => ReactNode;
+type OpenedAtRowProps = { View: View; rows: Rows; row: number; pass?: number };
 
 const ROW_HEIGHT = 40;
 const VIEW_HEIGHT = 300;
-
-const sectionsOf = (size: number): ListSection<string, string>[] =>
-    Array.from({ length: 80 / size }, (_, section) => ({
-        id: `section ${String(section)}`,
-        value: `Section ${String(section)}`,
-        data: Array.from({ length: size }, (_, index) => {
-            const row = `Row ${String(section * size + index)}`;
-
-            return { id: row, value: row };
-        }),
-    }));
-
-const longSections = sectionsOf(40);
-const shortSections = sectionsOf(2);
-const fittingSections = shortSections.slice(0, 2);
-const flatten = (sections: ListSection<string, string>[]): ListItem<string>[] => sections.flatMap(({ data }) => data);
-
-const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={ROW_HEIGHT} />;
-const renderHeader = ({ section }: { section: string }): ReactNode => (
-    <GtkLabel label={section} heightRequest={ROW_HEIGHT} />
-);
-const columns = [{ id: "text", title: "Text", renderCell: renderRow }];
 
 const views: [string, View][] = [
     [
@@ -70,6 +49,35 @@ const views: [string, View][] = [
     ],
 ];
 
+const changes: [string, (sections: ListSection<string, string>[]) => Rows][] = [
+    ["sections replace its items", (sections) => ({ items: flatten(sections) })],
+    ["renderHeader arrives after its sections", (sections) => ({ sections, hasHeaders: false })],
+];
+
+const sectionsOf = (size: number): ListSection<string, string>[] =>
+    Array.from({ length: 80 / size }, (_, section) => ({
+        id: `section ${String(section)}`,
+        value: `Section ${String(section)}`,
+        data: Array.from({ length: size }, (_, index) => {
+            const row = `Row ${String(section * size + index)}`;
+
+            return { id: row, value: row };
+        }),
+    }));
+
+const longSections = sectionsOf(40);
+const shortSections = sectionsOf(2);
+const fittingSections = shortSections.slice(0, 2);
+
+const flatten = (sections: ListSection<string, string>[]): ListItem<string>[] => sections.flatMap(({ data }) => data);
+const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={ROW_HEIGHT} />;
+
+const renderHeader = ({ section }: { section: string }): ReactNode => (
+    <GtkLabel label={section} heightRequest={ROW_HEIGHT} />
+);
+
+const columns = [{ id: "text", title: "Text", renderCell: renderRow }];
+
 const scrollTo = (view: SectionedView, position: number): void => {
     if (view instanceof Gtk.ColumnView) {
         view.scrollTo(position, null, Gtk.ListScrollFlags.NONE, null);
@@ -84,10 +92,9 @@ const draw = (View: View, rows: Rows, follows = false): ReactNode => (
     </GtkScrolledWindow>
 );
 
-type OpenedAtRowProps = { View: View; rows: Rows; row: number; pass?: number };
-
 const OpenedAtRow = ({ View, rows, row, pass = 1 }: OpenedAtRowProps): ReactNode => {
     const [view, setView] = useState<SectionedView | null>(null);
+
     useAfterLayout(view, (list) => {
         if (pass === 1) {
             scrollTo(list, row);
@@ -109,7 +116,6 @@ const OpenedAtRow = ({ View, rows, row, pass = 1 }: OpenedAtRowProps): ReactNode
 };
 
 const scrolled = (): Gtk.ScrolledWindow => screen.getByName("rows", { as: Gtk.ScrolledWindow });
-
 const offset = (): number => scrolled().getVadjustment().getValue();
 
 const isShown = (text: string): boolean => {
@@ -124,11 +130,6 @@ const isShown = (text: string): boolean => {
     return top >= 0 && top < VIEW_HEIGHT;
 };
 
-const changes: [string, (sections: ListSection<string, string>[]) => Rows][] = [
-    ["sections replace its items", (sections) => ({ items: flatten(sections) })],
-    ["renderHeader arrives after its sections", (sections) => ({ sections, hasHeaders: false })],
-];
-
 describe.each(views)("%s with sections", (_name, View) => {
     describe.each(changes)("when %s", (_change, before) => {
         it.each([
@@ -139,7 +140,6 @@ describe.each(views)("%s with sections", (_name, View) => {
             await frames(scrolled(), 3);
             await rerender(draw(View, { sections }));
             await frames(scrolled(), 3);
-
             expect(offset()).toBe(0);
             expect(isShown("Section 0")).toBe(true);
         });
@@ -151,7 +151,6 @@ describe.each(views)("%s with sections", (_name, View) => {
             await frames(scrolled(), 3);
             await rerender(draw(View, { sections: shortSections }));
             await frames(scrolled(), 3);
-
             expect(offset()).toBe(0);
             expect(isShown("Section 0")).toBe(true);
         });
@@ -163,7 +162,6 @@ describe.each(views)("%s with sections", (_name, View) => {
             await frames(scrolled(), 3);
             await rerender(draw(View, { sections: longSections }));
             await frames(scrolled(), 3);
-
             expect(offset()).toBeGreaterThan(500);
         });
 
@@ -176,7 +174,6 @@ describe.each(views)("%s with sections", (_name, View) => {
             await rerender(draw(View, { sections }, true));
             await frames(scrolled(), 3);
             const adjustment = scrolled().getVadjustment();
-
             expect(offset()).toBeGreaterThan(0);
             expect(offset()).toBe(adjustment.getUpper() - adjustment.getPageSize());
             expect(isShown(last)).toBe(true);
@@ -190,7 +187,6 @@ describe.each(views)("%s with sections", (_name, View) => {
     ])("opens at row %i when the app scrolls to it in layout pass %i of its first frame", async (row, pass) => {
         await render(<OpenedAtRow View={View} rows={{ sections: longSections }} row={row} pass={pass} />);
         await frames(scrolled(), 3);
-
         expect(isShown(`Row ${String(row)}`)).toBe(true);
     });
 
@@ -205,11 +201,11 @@ describe.each(views)("%s with sections", (_name, View) => {
                 </GtkStackPage>
             </GtkStack>
         );
+
         const { rerender } = await render(drawPages({ sections: [] }, "empty"));
         await rerender(drawPages({ sections: longSections }, "empty"));
         await rerender(drawPages({ sections: longSections }, "list"));
         await frames(scrolled(), 3);
-
         expect(isShown("Row 70")).toBe(true);
     });
 });

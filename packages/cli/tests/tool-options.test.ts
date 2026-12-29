@@ -31,6 +31,7 @@ describe("CLI tool options", () => {
 
         try {
             execFileSync("flock", ["--exclusive", "3"], { stdio: ["ignore", "ignore", "ignore", lockFd] });
+
             await expect(
                 invoke(["codegen", "--cwd", project.root, "--lock-timeout", "25", ...(isForced ? ["--force"] : [])]),
             ).rejects.toThrow();
@@ -56,8 +57,10 @@ describe("CLI tool options", () => {
                 tools: { nfpm: "./tools/missing-nfpm" },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
@@ -80,14 +83,18 @@ describe("CLI tool options", () => {
                 homepage: "https://gtkx.dev",
             },
         });
+
         linkWorkspaceBindings(project.root);
         using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-tools-"));
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
         for (const tool of ["appstreamcli", "desktop-file-validate", "strip", "tar"]) {
             symlinkSync(resolveExecutable(tool), join(tools.path, tool));
         }
+
         vi.stubEnv("PATH", tools.path);
+
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
@@ -113,12 +120,15 @@ describe("CLI tool options", () => {
                 tools: { nfpm: "tools/nfpm.mjs" },
             },
         });
+
         linkWorkspaceBindings(project.root);
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+
         project.write(
             "icon.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>',
         );
+
         project.write(
             "tools/nfpm.mjs",
             `#!${process.execPath}
@@ -136,20 +146,21 @@ writeFileSync(target, JSON.stringify({
 }));
 `,
         );
+
         chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
-
         await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
-
         const output = join(project.root, "build/out");
         const packages = readdirSync(output);
         expect(packages.map(extname).toSorted()).toEqual([".deb", ".rpm"]);
 
         for (const filename of packages) {
             const artifact: unknown = JSON.parse(readFileSync(join(output, filename), "utf8"));
+
             expect(artifact).toMatchObject({
                 packager: extname(filename).slice(1),
                 cwd: project.root,
             });
+
             expect(artifact).toHaveProperty("config", expect.stringContaining("name: cli-example"));
         }
     });

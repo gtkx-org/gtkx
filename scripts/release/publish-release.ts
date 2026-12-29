@@ -8,6 +8,7 @@ const { values } = parseArgs({
         "verify-only": { type: "boolean", default: false },
     },
 });
+
 const packages = releasePackages();
 
 if (values["verify-only"]) {

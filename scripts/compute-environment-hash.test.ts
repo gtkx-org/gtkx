@@ -13,10 +13,12 @@ test("runtime hash covers GIR files under the introspection libdir", () => {
     const gir = join(libdir, "gir-1.0", "Example-1.0.gir");
     mkdirSync(pkgConfigPath);
     mkdirSync(join(libdir, "gir-1.0"), { recursive: true });
+
     writeFileSync(
         join(pkgConfigPath, "gobject-introspection-1.0.pc"),
         `libdir=${libdir}\ngirdir=${join(directory.path, "share", "gir-1.0")}\n\nName: gobject-introspection\nDescription: Fixture\nVersion: 1.0\n`,
     );
+
     writeFileSync(gir, '<repository version="1.2"/>\n');
 
     const computeHash = (): string =>
@@ -28,7 +30,6 @@ test("runtime hash covers GIR files under the introspection libdir", () => {
 
     const initial = computeHash();
     expect(computeHash()).toBe(initial);
-
     writeFileSync(gir, '<repository version="1.2"><namespace name="Example"/></repository>\n');
     expect(computeHash()).not.toBe(initial);
 });

@@ -189,6 +189,7 @@ function GesturesDemo() {
         scale: 1,
         center: null,
     });
+
     const drawingAreaRef = useRef<Gtk.DrawingArea | null>(null);
     const queueDraw = () => drawingAreaRef.current?.queueDraw();
     const handlers = useGesturesHandlers(gestureStateRef, queueDraw);

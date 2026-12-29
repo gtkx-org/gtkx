@@ -1,20 +1,15 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { type AnyClass, type TypedClass, type TypedEnum } from "@gtkx/runtime";
-
 import { assert, expect, test } from "vitest";
-
 import { drainGC } from "./helpers/memory.js";
 
 type ValueType = AnyClass<TypedClass> | TypedEnum | GObject.Type;
+
+const fixtureFloat = 314 / 100;
 
 const buildValue = (type: ValueType, fill: (value: GObject.Value) => void): GObject.Value => {
     const value = new GObject.Value();
@@ -25,8 +20,6 @@ const buildValue = (type: ValueType, fill: (value: GObject.Value) => void): GObj
 };
 
 const named = (name: string): GObject.Type => GObject.typeFromName(name);
-
-const fixtureFloat = 314 / 100;
 
 const intValue = (n: number): GObject.Value =>
     buildValue(named("gint"), (value) => {
@@ -98,12 +91,6 @@ const variantValue = (v: GLib.Variant): GObject.Value =>
         value.setVariant(v);
     });
 
-test("a boxed value refuses a record of another type", () => {
-    expect(() => boxedValue(new Regress.TestStructA({}))).toThrow(TypeError);
-    expect(() => boxedValue(new Regress.TestSimpleBoxedA({}))).toThrow(TypeError);
-    expect(boxedValue(new Regress.TestBoxed({})).getBoxed()).toBeInstanceOf(Regress.TestBoxed);
-});
-
 const objectValue = (o: GObject.Object): GObject.Value =>
     buildValue(GIMarshallingTests.Object, (value) => {
         value.setObject(o);
@@ -123,6 +110,12 @@ const boxedValue = (b: object): GObject.Value =>
     buildValue(Regress.TestBoxed, (value) => {
         value.setBoxed(b);
     });
+
+test("a boxed value refuses a record of another type", () => {
+    expect(() => boxedValue(new Regress.TestStructA({}))).toThrow(TypeError);
+    expect(() => boxedValue(new Regress.TestSimpleBoxedA({}))).toThrow(TypeError);
+    expect(boxedValue(new Regress.TestBoxed({})).getBoxed()).toBeInstanceOf(Regress.TestBoxed);
+});
 
 test("gvalue returns and out params hold their C values", () => {
     expect(GIMarshallingTests.gvalueReturn()).toBe(42);
@@ -168,8 +161,8 @@ test("a task returns a plain payload or a built value through returnValue", asyn
                 }),
             );
         });
-    const model = Gio.ListStore.new(GObject.Object);
 
+    const model = Gio.ListStore.new(GObject.Object);
     await expect(returned((task) => task.returnValue(model))).resolves.toBe(model);
     await expect(returned((task) => task.returnValue("done"))).resolves.toBe("done");
     await expect(returned((task) => task.returnValue(intValue(42)))).resolves.toBe(42);
@@ -196,26 +189,19 @@ test("gvalue round trips preserve each fundamental type", () => {
 test("gvalue round trips preserve objects enums flags variants and boxed payloads", () => {
     const object = GIMarshallingTests.Object.new(42);
     const objectBack = GIMarshallingTests.gvalueRoundTrip(objectValue(object));
-
     assert(objectBack instanceof GIMarshallingTests.Object);
     expect(objectBack).toBe(object);
     expect(objectBack.int).toBe(42);
-
     const enumBack = GIMarshallingTests.gvalueRoundTrip(enumValue(GIMarshallingTests.GEnum.VALUE3));
     expect(enumBack).toBe(42);
-
     const flagsBack = GIMarshallingTests.gvalueRoundTrip(flagsValue(GIMarshallingTests.Flags.VALUE3));
     expect(flagsBack).toBe(4);
-
     const variant = GLib.Variant.newInt32(7);
     const variantBack = GIMarshallingTests.gvalueRoundTrip(variantValue(variant));
-
     assert(variantBack instanceof GLib.Variant);
     expect(variantBack.getInt32()).toBe(7);
-
     const boxed = Regress.TestBoxed.newAlternativeConstructor1(42);
     const boxedBack = GIMarshallingTests.gvalueRoundTrip(boxedValue(boxed));
-
     assert(boxedBack instanceof Regress.TestBoxed);
     expect(boxedBack.someInt8).toBe(42);
     expect(boxedBack).not.toBe(boxed);
@@ -225,7 +211,6 @@ test("gvalue copy returns an independent value with the same payload", () => {
     expect(GIMarshallingTests.gvalueCopy(intValue(42))).toBe(42);
     expect(GIMarshallingTests.gvalueCopy(stringValue("copy me"))).toBe("copy me");
     expect(GIMarshallingTests.gvalueCopy(doubleValue(-1.5))).toBe(-1.5);
-
     const source = intValue(42);
     expect(GIMarshallingTests.gvalueCopy(source)).toBe(42);
     expect(source.getInt()).toBe(42);
@@ -240,22 +225,18 @@ test("gvalue modification through a pointer is visible on the wrapper", () => {
 test("typed gvalues match their declared gtype", () => {
     GIMarshallingTests.gvalueInWithType(intValue(1), named("gint"));
     GIMarshallingTests.gvalueInWithType(stringValue("typed"), named("gchararray"));
-
     const object = GIMarshallingTests.Object.new(1);
     const holdsObject = objectValue(object);
     GIMarshallingTests.gvalueInWithType(holdsObject, GIMarshallingTests.Object);
     GIMarshallingTests.gvalueInWithType(holdsObject, GObject.Object);
     expect(holdsObject.getObject()).toBe(object);
-
     const boxed = Regress.TestBoxed.newAlternativeConstructor1(3);
     const holdsBoxed = boxedValue(boxed);
     GIMarshallingTests.gvalueInWithType(holdsBoxed, Regress.TestBoxed);
     expect(holdsBoxed.getBoxed<Regress.TestBoxed>().someInt8).toBe(3);
-
     const holdsEnum = enumValue(GIMarshallingTests.GEnum.VALUE3);
     GIMarshallingTests.gvalueInEnum(holdsEnum);
     expect(holdsEnum.getEnum()).toBe(GIMarshallingTests.GEnum.VALUE3);
-
     const holdsFlags = flagsValue(GIMarshallingTests.Flags.VALUE3);
     GIMarshallingTests.gvalueInFlags(holdsFlags);
     expect(holdsFlags.getFlags()).toBe(GIMarshallingTests.Flags.VALUE3);
@@ -267,7 +248,6 @@ test("flat gvalue array arguments accept built values", () => {
     expect(values[0]?.getInt()).toBe(42);
     expect(values[1]?.getString()).toBe("42");
     expect(values[2]?.getBoolean()).toBe(true);
-
     GIMarshallingTests.gvalueFlatArray([intValue(42), "42", true]);
 });
 
@@ -275,28 +255,21 @@ test("getv returns a value holding each property it reads", () => {
     const owned = new GObject.Object({});
     const po = new GIMarshallingTests.PropertiesObject({ someString: "read", someBoolean: true, someObject: owned });
     const [text, flag, object] = po.getv(["some-string", "some-boolean", "some-object"]);
-
     expect([text?.getString(), flag?.getBoolean(), object?.getObject()]).toEqual(["read", true, owned]);
 });
 
 test("regress gvalue helpers return their documented payloads", () => {
     const date = Regress.testDateInGvalue();
-
     assert(date instanceof GLib.Date);
     expect(date.getDay()).toBe(5);
     expect(date.getMonth()).toBe(12);
     expect(date.getYear()).toBe(1984);
-
     const boxed = Regress.testGvalueOutBoxed(7);
-
     assert(boxed instanceof Regress.TestBoxed);
     expect(boxed.someInt8).toBe(7);
-
     const zeroBoxed = Regress.testGvalueOutBoxed(0);
-
     assert(zeroBoxed instanceof Regress.TestBoxed);
     expect(zeroBoxed.someInt8).toBe(0);
-
     expect(Regress.testValueReturn(-1)).toBe(-1);
     expect(Regress.testIntValueArg(intValue(-1))).toBe(-1);
 });
@@ -307,17 +280,14 @@ test("value accessors duplicate and steal their contents", () => {
     expect(string.getString()).toBe("dup");
     expect(string.stealString()).toBe("dup");
     expect(string.getString()).toBeNull();
-
     const object = GIMarshallingTests.Object.new(5);
     const holdsObject = objectValue(object);
     expect(holdsObject.getObject()).toBe(object);
     expect(holdsObject.dupObject()).toBe(object);
-
     const variant = GLib.Variant.newInt32(3);
     const holdsVariant = variantValue(variant);
     expect(holdsVariant.getVariant()?.getInt32()).toBe(3);
     expect(holdsVariant.dupVariant()?.getInt32()).toBe(3);
-
     const boxed = Regress.TestBoxed.newAlternativeConstructor1(11);
     const holdsBoxed = boxedValue(boxed);
     expect(holdsBoxed.getBoxed<Regress.TestBoxed>().someInt8).toBe(11);
@@ -327,13 +297,11 @@ test("values unset and re-initialize to another type", () => {
     const value = intValue(5);
     expect(value.fitsPointer()).toBe(false);
     expect(value.getInt()).toBe(5);
-
     value.unset();
     value.init(named("gchararray"));
     value.setString("again");
     expect(value.getString()).toBe("again");
     expect(GIMarshallingTests.gvalueRoundTrip(value)).toBe("again");
-
     value.unset();
     value.init(named("gboolean"));
     value.setBoolean(true);
@@ -346,7 +314,6 @@ test("reset returns the value without giving it a second owner", async () => {
     value.reset();
     await drainGC();
     expect(value.getString()).toBeNull();
-
     value.setString("twice");
     expect(value.getString()).toBe("twice");
     value.reset();
@@ -361,7 +328,6 @@ test("reset leaves a refcounted payload reachable through the same value", async
     holdsObject.reset();
     await drainGC();
     expect(holdsObject.getObject()).toBeNull();
-
     holdsObject.setObject(object);
     expect(holdsObject.getObject()).toBe(object);
     expect(GIMarshallingTests.gvalueRoundTrip(holdsObject)).toBe(object);
@@ -375,14 +341,17 @@ test("gvalue params reject values no gtype can be inferred from", () => {
     // @ts-expect-error a function has no gtype
     expect(() => Regress.testIntValueArg(() => 42)).toThrow();
     expect(() => Regress.testIntValueArg(2n ** 65n)).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol has no gtype
         GIMarshallingTests.gvalueFlatArray([Symbol("nope"), "42", true]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object has no gtype
         GIMarshallingTests.gvalueFlatArray([{}, "42", true]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a function has no gtype
         GIMarshallingTests.gvalueFlatArray([() => 1, "42", true]);
@@ -394,34 +363,42 @@ test("strict gvalue params reject plain js values", () => {
         // @ts-expect-error a strict gvalue param takes no plain number
         GIMarshallingTests.gvalueIn(42);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a strict gvalue param takes no plain object
         GIMarshallingTests.gvalueIn({});
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a strict gvalue param takes no symbol
         GIMarshallingTests.gvalueIn(Symbol("nope"));
     }).toThrow();
+
     // @ts-expect-error a strict gvalue param takes no plain string
     expect(() => GIMarshallingTests.gvalueRoundTrip("plain")).toThrow();
     // @ts-expect-error a strict gvalue param takes no plain number
     expect(() => GIMarshallingTests.gvalueCopy(42)).toThrow();
+
     expect(() => {
         // @ts-expect-error a strict gvalue param takes no plain number
         GIMarshallingTests.gvalueInWithModification(42);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a strict gvalue param takes no plain number
         GIMarshallingTests.gvalueInEnum(42);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a strict gvalue param takes no plain number
         GIMarshallingTests.gvalueInFlags(4);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a strict gvalue param takes no plain bigint
         GIMarshallingTests.gvalueInt64In(2n ** 63n - 1n);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a gtype argument is not a type name
         GIMarshallingTests.gvalueInWithType(intValue(1), "gint");
@@ -434,6 +411,7 @@ test("value setters reject payloads of the wrong type or range", () => {
         // @ts-expect-error a gtype argument is not a type name
         value.init("gint");
     }).toThrow();
+
     expect(() => intValue(1.5)).toThrow();
     expect(() => intValue(2 ** 40)).toThrow();
     // @ts-expect-error an int payload is not a string
@@ -441,12 +419,14 @@ test("value setters reject payloads of the wrong type or range", () => {
     expect(() => ucharValue(256)).toThrow();
     // @ts-expect-error an int64 payload is not a symbol
     expect(() => int64Value(Symbol("nope"))).toThrow();
+
     expect(() =>
         buildValue(named("GObject"), (value) => {
             // @ts-expect-error a gobject payload is not a plain object
             value.setObject({});
         }),
     ).toThrow();
+
     // @ts-expect-error an enum payload is not a symbol
     expect(() => enumValue(Symbol("nope"))).toThrow();
 });

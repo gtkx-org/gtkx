@@ -3,7 +3,6 @@
  * types of every package match the project's config.
  */
 interface FutureTypes extends Record<never, never> {}
-
 /** An array that a prop takes: `readonly` under `future.v3WiderPropTypes`, and mutable without it. */
 type ArrayProp<T> = "v3WiderPropTypes" extends keyof FutureTypes ? readonly T[] : T[];
 

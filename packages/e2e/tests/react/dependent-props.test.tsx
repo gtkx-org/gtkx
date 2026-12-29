@@ -47,27 +47,6 @@ const transcript = "A sentence about the route, the tower and the river. ".repea
 
 const Suspended = (): ReactNode => use(pending);
 
-class RecordedLabelBase extends Gtk.Label {
-    override vfuncConstructed(): void {
-        super.vfuncConstructed();
-        constructedLabels.push(this);
-    }
-}
-
-const RecordedLabel = registerClass(RecordedLabelBase, { typeName: "GtkxRecordedLabel" });
-const RecordedLabelElement = createElementComponent<GtkLabelProps>("GtkxRecordedLabel", RecordedLabel);
-
-class RecordedTextViewBase extends Gtk.TextView {
-    override vfuncRealize(): void {
-        realizedTexts.push(this.getBuffer().text);
-        super.vfuncRealize();
-        realizedCursorTops.push(this.getCursorLocations(null)[0].y);
-    }
-}
-
-const RecordedTextView = registerClass(RecordedTextViewBase, { typeName: "GtkxRecordedTextView" });
-const RecordedTextViewElement = createElementComponent<GtkTextViewProps>("GtkxRecordedTextView", RecordedTextView);
-
 const hasFocusWithin = (flags: Gtk.StateFlags | undefined): boolean =>
     ((flags ?? 0) & Gtk.StateFlags.FOCUS_WITHIN) !== 0;
 
@@ -125,6 +104,27 @@ const discarded = (element: ReactNode): ReactNode => (
     </Suspense>
 );
 
+class RecordedLabelBase extends Gtk.Label {
+    override vfuncConstructed(): void {
+        super.vfuncConstructed();
+        constructedLabels.push(this);
+    }
+}
+
+const RecordedLabel = registerClass(RecordedLabelBase, { typeName: "GtkxRecordedLabel" });
+const RecordedLabelElement = createElementComponent<GtkLabelProps>("GtkxRecordedLabel", RecordedLabel);
+
+class RecordedTextViewBase extends Gtk.TextView {
+    override vfuncRealize(): void {
+        realizedTexts.push(this.getBuffer().text);
+        super.vfuncRealize();
+        realizedCursorTops.push(this.getCursorLocations(null)[0].y);
+    }
+}
+
+const RecordedTextView = registerClass(RecordedTextViewBase, { typeName: "GtkxRecordedTextView" });
+const RecordedTextViewElement = createElementComponent<GtkTextViewProps>("GtkxRecordedTextView", RecordedTextView);
+
 describe("dependent native properties", () => {
     it("assigns a native layout manager once while constructing a widget", async () => {
         const box = createRef<Gtk.Box>();
@@ -140,6 +140,7 @@ describe("dependent native properties", () => {
     it("applies nonzero selection after mounting a JSX model", async () => {
         const row = createRef<Adw.ComboRow>();
         const notifications: (number | null)[] = [];
+
         await render(
             <AdwPreferencesGroup>
                 <AdwComboRow
@@ -150,6 +151,7 @@ describe("dependent native properties", () => {
                 />
             </AdwPreferencesGroup>,
         );
+
         expect(row.current?.getSelected()).toBe(2);
         expect(notifications).toEqual([]);
         await act(() => row.current?.setSelected(1));
@@ -159,6 +161,7 @@ describe("dependent native properties", () => {
     it("does not report the first item a JSX model selects when the app asked for it", async () => {
         const row = createRef<Adw.ComboRow>();
         const notifications: (number | null)[] = [];
+
         await render(
             <AdwPreferencesGroup>
                 <AdwComboRow
@@ -169,6 +172,7 @@ describe("dependent native properties", () => {
                 />
             </AdwPreferencesGroup>,
         );
+
         await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
         expect(row.current?.getSelected()).toBe(0);
         expect(notifications).toEqual([]);
@@ -176,6 +180,7 @@ describe("dependent native properties", () => {
 
     it.skipIf(future.v3ControlledRestore)("keeps a value the user changed when a slot child is replaced", async () => {
         const paned = createRef<Gtk.Paned>();
+
         const app = (detail: string | null) => (
             <GtkPaned
                 ref={paned}
@@ -192,6 +197,7 @@ describe("dependent native properties", () => {
                 }
             />
         );
+
         const { rerender } = await render(app(null));
         await act(() => paned.current?.setPosition(320));
         await rerender(app("Gyoza"));
@@ -201,6 +207,7 @@ describe("dependent native properties", () => {
     it("restores unchanged selection after replacing a JSX model without reporting user input", async () => {
         const row = createRef<Adw.ComboRow>();
         const notifications: (number | null)[] = [];
+
         const app = (version: number) => (
             <AdwPreferencesGroup>
                 <AdwComboRow
@@ -211,6 +218,7 @@ describe("dependent native properties", () => {
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(app(0));
         const original = row.current?.getModel();
         await rerender(app(1));
@@ -224,6 +232,7 @@ describe("dependent native properties", () => {
     it("applies the controlled value after mounting and replacing a JSX adjustment", async () => {
         const row = createRef<Adw.SpinRow>();
         const notifications: (number | null)[] = [];
+
         const app = (version: number) => (
             <AdwPreferencesGroup>
                 <AdwSpinRow
@@ -234,6 +243,7 @@ describe("dependent native properties", () => {
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(app(0));
         expect(row.current?.getValue()).toBe(750);
         const original = row.current?.getAdjustment();
@@ -249,6 +259,7 @@ describe("dependent native properties", () => {
     it("restores the controlled value after replacing a native adjustment without reporting user input", async () => {
         const row = createRef<Adw.SpinRow>();
         const notifications: (number | null)[] = [];
+
         const app = () => (
             <AdwPreferencesGroup>
                 <AdwSpinRow
@@ -259,6 +270,7 @@ describe("dependent native properties", () => {
                 />
             </AdwPreferencesGroup>
         );
+
         const { rerender } = await render(app());
         expect(row.current?.getValue()).toBe(750);
         const original = row.current?.getAdjustment();
@@ -272,6 +284,7 @@ describe("dependent native properties", () => {
 describe("props that construction overwrites", () => {
     it("restores the encoding and the newline type of a file saver", async () => {
         const saver = createRef<GtkSource.FileSaver>();
+
         await render(
             createPortal(
                 <GtkSourceFileSaver
@@ -285,6 +298,7 @@ describe("props that construction overwrites", () => {
                 rootElement,
             ),
         );
+
         expect(saver.current?.getEncoding().getCharset()).toBe("ISO-8859-1");
         expect(saver.current?.getNewlineType()).toBe(GtkSource.NewlineType.CR_LF);
     });
@@ -300,6 +314,7 @@ describe("an editable label that mounts with editing", () => {
 
     it("takes the focus in the first render of its window", async () => {
         const label = createRef<Gtk.EditableLabel>();
+
         await render(
             <GtkWindow title="Rename">
                 <GtkBox>
@@ -308,6 +323,7 @@ describe("an editable label that mounts with editing", () => {
                 </GtkBox>
             </GtkWindow>,
         );
+
         await waitFor(() => {
             expect(label.current?.getStateFlags()).toSatisfy(hasFocusWithin);
         });
@@ -316,6 +332,7 @@ describe("an editable label that mounts with editing", () => {
     it("leaves the focus where it is until it is shown", async () => {
         const entry = createRef<Gtk.Entry>();
         const label = createRef<Gtk.EditableLabel>();
+
         const app = (visible: boolean | null) => (
             <GtkBox>
                 <GtkEntry ref={entry} />
@@ -324,6 +341,7 @@ describe("an editable label that mounts with editing", () => {
                 )}
             </GtkBox>
         );
+
         const { rerender } = await render(app(null));
         await act(() => entry.current?.grabFocus());
         await rerender(app(false));
@@ -334,6 +352,7 @@ describe("an editable label that mounts with editing", () => {
 
     it("leaves the focus where it is in a hidden Activity, also once that is shown", async () => {
         const entry = createRef<Gtk.Entry>();
+
         const app = (hasLabel: boolean, mode: "hidden" | "visible") => (
             <GtkBox>
                 <GtkEntry ref={entry} />
@@ -344,6 +363,7 @@ describe("an editable label that mounts with editing", () => {
                 )}
             </GtkBox>
         );
+
         const { rerender } = await render(app(false, "hidden"));
         await act(() => entry.current?.grabFocus());
         await rerender(app(true, "hidden"));
@@ -358,12 +378,14 @@ describe("an editable label that starts editing in an update", () => {
     const renderBesideEntry = async (build: (isEditing: boolean, isShown: boolean) => ReactNode) => {
         const entry = createRef<Gtk.Entry>();
         const onLeave = vi.fn();
+
         const app = (isEditing: boolean, isShown: boolean) => (
             <GtkBox>
                 <GtkEntry ref={entry} controllers={<GtkEventControllerFocus onLeave={onLeave} />} />
                 {build(isEditing, isShown)}
             </GtkBox>
         );
+
         const { rerender } = await render(app(false, false));
         await act(() => entry.current?.grabFocus());
 
@@ -387,9 +409,11 @@ describe("an editable label that starts editing in an update", () => {
     it("leaves the focus where it is in a hidden Activity, also once that is shown", async () => {
         const { onLeave, label, update } = await renderBesideEntry(buildInActivity);
         await update(true, false);
+
         await waitFor(() => {
             expect(label.editing).toBe(true);
         });
+
         await update(true, true);
         expect(label.getMapped()).toBe(true);
         expect(label.editing).toBe(true);
@@ -420,6 +444,7 @@ describe("the text a text view mounts with", () => {
         realizedTexts.length = 0;
         const view = createRef<Gtk.TextView>();
         const { rerender } = await render(<GtkBox />);
+
         await rerender(
             <GtkBox>
                 <RecordedTextViewElement ref={view}>
@@ -427,6 +452,7 @@ describe("the text a text view mounts with", () => {
                 </RecordedTextViewElement>
             </GtkBox>,
         );
+
         expect(realizedTexts).toEqual([""]);
         expect(view.current?.getBuffer().text).toBe("Transcript");
     });
@@ -480,9 +506,11 @@ describe("a wrapped text view that GTK realizes with its text", () => {
         const view = screen.getByName("transcript", { as: Gtk.TextView });
         expect(realizedCursorTops).toEqual([0]);
         expect(view.wrapMode).toBe(Gtk.WrapMode.WORD);
+
         await waitFor(() => {
             expect(view.getCursorLocations(null)[0].y).toBeGreaterThan(0);
         });
+
         expect(onNotifyWrapMode).not.toHaveBeenCalled();
     });
 
@@ -490,11 +518,13 @@ describe("a wrapped text view that GTK realizes with its text", () => {
         realizedCursorTops.length = 0;
         const buffer = new Gtk.TextBuffer();
         buffer.setText(transcript, -1);
+
         await render(
             <GtkWindow title="Transcript" visible>
                 <TranscriptView buffer={buffer} />
             </GtkWindow>,
         );
+
         expect(realizedCursorTops).toEqual([0]);
     });
 });
@@ -538,6 +568,7 @@ describe("an element React discards", () => {
         constructedLabels.length = 0;
         await render(discarded(<RecordedLabelElement label="Name" accessibleDescription="Discarded" />));
         expect(constructedLabels).not.toHaveLength(0);
+
         expect(
             constructedLabels.some((label) => Gtk.testAccessibleHasProperty(label, Gtk.AccessibleProperty.DESCRIPTION)),
         ).toBe(false);
@@ -547,14 +578,17 @@ describe("an element React discards", () => {
         const buffer = new Gtk.EntryBuffer();
         const onNotifyText = vi.fn();
         await render(discarded(<GtkEntry buffer={buffer} onNotifyText={onNotifyText} />));
+
         await act(() => {
             buffer.setText("Later", -1);
         });
+
         expect(onNotifyText).not.toHaveBeenCalled();
     });
 
     it("reports no change that placing its children causes", async () => {
         const onNotifyVisibleChildName = vi.fn();
+
         await render(
             discarded(
                 <GtkStack onNotifyVisibleChildName={onNotifyVisibleChildName}>
@@ -564,6 +598,7 @@ describe("an element React discards", () => {
                 </GtkStack>,
             ),
         );
+
         await act(() => Promise.resolve());
         expect(onNotifyVisibleChildName).not.toHaveBeenCalled();
     });
@@ -577,9 +612,11 @@ describe("an element React discards", () => {
 
     it("checks none of the slots of the routed props of its pages in development", async () => {
         const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         await render(
             discarded(
                 <GtkNotebook>
@@ -596,6 +633,7 @@ describe("an element React discards", () => {
                 </GtkNotebook>,
             ),
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 
@@ -609,9 +647,11 @@ describe("an element React discards", () => {
 
     it("checks none of its slots in development", async () => {
         const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         await render(
             discarded(
                 <GtkFrame>
@@ -620,6 +660,7 @@ describe("an element React discards", () => {
                 </GtkFrame>,
             ),
         );
+
         expect(stderr).not.toHaveBeenCalled();
     });
 });
@@ -627,6 +668,7 @@ describe("an element React discards", () => {
 describe("an element React commits", () => {
     it("reports the signals that placing its children emits while React renders it", async () => {
         const onItemsChanged = vi.fn();
+
         await render(
             <GtkListView
                 model={
@@ -634,6 +676,7 @@ describe("an element React commits", () => {
                 }
             />,
         );
+
         expect(onItemsChanged).toHaveBeenCalled();
     });
 });

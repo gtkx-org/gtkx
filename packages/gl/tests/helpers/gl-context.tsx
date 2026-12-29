@@ -6,7 +6,7 @@ import { expect } from "vitest";
 
 type Outcome<T> = { result: T } | null;
 
-export const inGlContext = async <T,>(work: () => T, allowedApis: Gdk.GLAPI = Gdk.GLAPI.GL): Promise<T> => {
+const inGlContext = async <T,>(work: () => T, allowedApis: Gdk.GLAPI = Gdk.GLAPI.GL): Promise<T> => {
     const outcome: { current: Outcome<T> } = { current: null };
 
     await render(
@@ -32,7 +32,7 @@ export const inGlContext = async <T,>(work: () => T, allowedApis: Gdk.GLAPI = Gd
     return outcome.current.result;
 };
 
-export const errorFrom = (call: () => unknown): unknown => {
+const errorFrom = (call: () => unknown): unknown => {
     try {
         call();
     } catch (error) {
@@ -42,7 +42,7 @@ export const errorFrom = (call: () => unknown): unknown => {
     return undefined;
 };
 
-export const compile = (type: number, source: string): number => {
+const compile = (type: number, source: string): number => {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, 1, [source], null);
     gl.compileShader(shader);
@@ -50,7 +50,7 @@ export const compile = (type: number, source: string): number => {
     return shader;
 };
 
-export const link = (...shaders: number[]): number => {
+const link = (...shaders: number[]): number => {
     const program = gl.createProgram();
 
     for (const shader of shaders) {
@@ -65,3 +65,5 @@ export const link = (...shaders: number[]): number => {
 
     return program;
 };
+
+export { inGlContext, errorFrom, compile, link };

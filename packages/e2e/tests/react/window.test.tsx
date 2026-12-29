@@ -240,6 +240,65 @@ const activityTree = (mode: "visible" | "hidden", held: Captured2, isVisible = t
 
 const hiddenPanelTree = (mode: "visible" | "hidden", held: Captured2): ReactNode => activityTree(mode, held, false);
 
+const observeStderr = () => {
+    const write = vi.spyOn(process.stderr, "write");
+
+    onTestFinished(() => {
+        write.mockRestore();
+    });
+
+    return write;
+};
+
+const SecondaryWindow = ({
+    secondaryRef,
+    isAnswered,
+}: {
+    secondaryRef: RefObject<Adw.Window | null>;
+    isAnswered: boolean;
+}) => {
+    const [isOpen, setIsOpen] = useState(true);
+
+    return (
+        <AdwWindow title="Main">
+            <GtkLabel>Main</GtkLabel>
+            {isOpen && (
+                <AdwWindow
+                    ref={secondaryRef}
+                    title="Statistics"
+                    onCloseRequest={
+                        isAnswered
+                            ? () => {
+                                  setIsOpen(false);
+
+                                  return false;
+                              }
+                            : undefined
+                    }
+                >
+                    <GtkLabel>Statistics</GtkLabel>
+                </AdwWindow>
+            )}
+        </AdwWindow>
+    );
+};
+
+const closeSecondary = async (secondaryRef: RefObject<Adw.Window | null>): Promise<Adw.Window> => {
+    const secondary = secondaryRef.current;
+
+    if (secondary === null) {
+        throw new Error("Expected the secondary window");
+    }
+
+    await act(() => {
+        secondary.close();
+    });
+
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    return secondary;
+};
+
 describe("render - Window", () => {
     describe("creation", () => {
         it("creates Gtk.ApplicationWindow with current app", async () => {
@@ -296,6 +355,7 @@ describe("render - Window", () => {
                     <AlternateWindow />
                 </>,
             );
+
             expect(windowRef.current?.getApplication()?.getApplicationId()).toBe(alternateId);
         });
 
@@ -353,6 +413,7 @@ describe("render - Window", () => {
         ])("refuses a $kind passed as $prop to <$name> without types", async ({ name, prop, kind }) => {
             const value = kind === "element" ? <GtkLabel label="Unsupported" /> : new Gtk.Label();
             const untyped = { [prop]: value };
+
             const window =
                 name === "AdwWindow" ? (
                     <AdwWindow title="Notes" {...untyped} />
@@ -361,6 +422,7 @@ describe("render - Window", () => {
                 ) : (
                     <AdwPreferencesWindow title="Notes" {...untyped} />
                 );
+
             await expect(renderAdw(window)).rejects.toThrow();
         });
     });
@@ -398,6 +460,7 @@ describe("render - Window", () => {
             );
 
             expect(ref.current).toBe(window);
+
             expect(committedSizes).toEqual([
                 [200, 150],
                 [400, 300],
@@ -454,9 +517,11 @@ describe("render - Window", () => {
             { kind: "widget", createTitlebar: () => new Gtk.HeaderBar() },
         ])("shows a window mounted with visible once it has its titlebar $kind", async ({ createTitlebar }) => {
             const ref = createRef<Gtk.Window>();
+
             const criticals = await collectCriticals(async () => {
                 await render(<GtkWindow ref={ref} visible titlebar={createTitlebar()} />, { container: rootElement });
             });
+
             expect(ref.current?.getMapped()).toBe(true);
             expect(ref.current?.getTitlebar()?.getMapped()).toBe(true);
             expect(criticals).toEqual([]);
@@ -486,9 +551,11 @@ describe("render - Window", () => {
 
         it("runs a removed window's unmap and unrealize handlers", async () => {
             const log: string[] = [];
+
             const record = (signal: string) => () => {
                 log.push(signal);
             };
+
             const Info = ({ isOpen }: { isOpen: boolean }) => (
                 <GtkWindow title="Main">
                     {isOpen && <GtkWindow title="Info" onUnmap={record("unmap")} onUnrealize={record("unrealize")} />}
@@ -519,6 +586,7 @@ describe("render - Window", () => {
             await waitFor(() => {
                 expect(screen.queryByRole(Gtk.AccessibleRole.WINDOW, { name: "Info", hidden: true })).toBeNull();
             });
+
             expect(maps).not.toHaveBeenCalled();
         });
 
@@ -545,7 +613,6 @@ describe("render - Window", () => {
 
             await render(<Sidebar />, { container: rootElement });
             const list = await screen.findByRole(Gtk.AccessibleRole.LIST);
-
             expect(list instanceof Gtk.ListBox ? list.getSelectedRow()?.getName() : null).toBe("first");
             expect(await screen.findByText("Selected first")).toBeDefined();
         });
@@ -793,62 +860,6 @@ describe("visibility", () => {
         expect(capturedWidget(held)).toBeVisible();
     });
 });
-
-const observeStderr = () => {
-    const write = vi.spyOn(process.stderr, "write");
-    onTestFinished(() => {
-        write.mockRestore();
-    });
-
-    return write;
-};
-
-const SecondaryWindow = ({
-    secondaryRef,
-    isAnswered,
-}: {
-    secondaryRef: RefObject<Adw.Window | null>;
-    isAnswered: boolean;
-}) => {
-    const [isOpen, setIsOpen] = useState(true);
-
-    return (
-        <AdwWindow title="Main">
-            <GtkLabel>Main</GtkLabel>
-            {isOpen && (
-                <AdwWindow
-                    ref={secondaryRef}
-                    title="Statistics"
-                    onCloseRequest={
-                        isAnswered
-                            ? () => {
-                                  setIsOpen(false);
-                                  return false;
-                              }
-                            : undefined
-                    }
-                >
-                    <GtkLabel>Statistics</GtkLabel>
-                </AdwWindow>
-            )}
-        </AdwWindow>
-    );
-};
-
-const closeSecondary = async (secondaryRef: RefObject<Adw.Window | null>): Promise<Adw.Window> => {
-    const secondary = secondaryRef.current;
-
-    if (secondary === null) {
-        throw new Error("Expected the secondary window");
-    }
-
-    await act(() => {
-        secondary.close();
-    });
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-
-    return secondary;
-};
 
 describe("closing a window that is not the last one", () => {
     it("closes it without a warning when onCloseRequest stops rendering it", async () => {

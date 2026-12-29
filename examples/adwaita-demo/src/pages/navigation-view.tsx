@@ -70,7 +70,7 @@ const NavigationViewDialog = ({ onClosed }: { onClosed: () => void }): ReactNode
     </AdwDialog>
 );
 
-export const NavigationViewPage = (): ReactNode => {
+const NavigationViewPage = (): ReactNode => {
     const [open, setOpen] = useState(false);
 
     return (
@@ -93,3 +93,5 @@ export const NavigationViewPage = (): ReactNode => {
         </>
     );
 };
+
+export { NavigationViewPage };

@@ -81,6 +81,9 @@ const ROOT_UNMOUNTS: RootUnmount[] = [
     { when: "after the application quits", afterQuit: (root) => root.unmount(), events: ALL_CLEANUPS },
 ];
 
+const quitAction = <GSimpleAction name="quit" onActivate={() => Gio.Application.getDefault()?.quit()} />;
+const quitAccels = [{ detailedActionName: "app.quit", accels: ["<Control>q"] }];
+
 const Logged = ({ events, name, failure, children }: LoggedProps): ReactNode => {
     useEffect(() => {
         events.push(`${name} effect`);
@@ -103,9 +106,6 @@ const Cleanup = ({ onCleanup, children }: { onCleanup: () => void; children?: Re
     return children;
 };
 
-const quitAction = <GSimpleAction name="quit" onActivate={() => Gio.Application.getDefault()?.quit()} />;
-const quitAccels = [{ detailedActionName: "app.quit", accels: ["<Control>q"] }];
-
 const createMountedRoot = (onUncaughtError?: (error: unknown) => void): Root => {
     const root = createRoot({ ...rootElement }, { onUncaughtError });
     mounted.push(root);
@@ -120,6 +120,7 @@ const renderQuittingApplication = async (
     const appRef = createRef<Adw.Application>();
     const windowRef = createRef<Adw.ApplicationWindow>();
     const root = createMountedRoot(onUncaughtError);
+
     const failureFor = (name: string): Error | undefined =>
         throwing === name ? new Error("Cleanup failed") : undefined;
 
@@ -140,6 +141,7 @@ const renderQuittingApplication = async (
                 </AdwApplication>
             </Logged>,
         );
+
         createMountedRoot().render(<Logged events={events} name="other root" />);
     });
 
@@ -180,10 +182,8 @@ describe("render - Application quit", () => {
     it.each(QUIT_PATHS)("unmounts every root when $name", async ({ quit }) => {
         const events: string[] = [];
         const app = await renderQuittingApplication(events);
-
         await act(() => quit(app));
         await vi.waitFor(() => expect(Gio.Application.getDefault()).toBeNull());
-
         expect(events).toEqual(ALL_CLEANUPS);
     });
 
@@ -204,6 +204,7 @@ describe("render - Application quit", () => {
                         </AdwApplication>
                     </Logged>,
                 );
+
                 createMountedRoot().render(<Logged events={events} name="other root" />);
             });
         } finally {
@@ -216,11 +217,9 @@ describe("render - Application quit", () => {
     it.each(ROOT_UNMOUNTS)("runs each cleanup once when the app unmounts its root $when", async (unmount) => {
         const events: string[] = [];
         const { application, root } = await renderQuittingApplication(events, { onShutdown: unmount.onShutdown });
-
         await act(() => unmount.beforeQuit?.(root));
         await quitAndWait(application);
         await act(() => unmount.afterQuit?.(root));
-
         expect(events).toEqual(unmount.events);
     });
 
@@ -228,10 +227,8 @@ describe("render - Application quit", () => {
         const events: string[] = [];
         const onUncaughtError = vi.fn();
         const { application } = await renderQuittingApplication(events, { throwing, onUncaughtError });
-
         application.quit();
         await vi.waitFor(() => expect(Gio.Application.getDefault()).toBeNull());
-
         expect(events).toEqual(ALL_CLEANUPS);
         expect(onUncaughtError).toHaveBeenCalledOnce();
     });
@@ -241,6 +238,7 @@ describe("render - Application quit cleanups", () => {
     it("run inside the application element while the application is still registered", async () => {
         const seen: unknown[] = [];
         const appRef = createRef<Adw.Application>();
+
         const onCleanup = (): void => {
             const application = Gio.Application.getDefault();
             seen.push(application === appRef.current, application?.getIsRegistered(), application?.getDbusConnection());
@@ -257,7 +255,6 @@ describe("render - Application quit cleanups", () => {
         });
 
         await quitAndWait(requireApplication(appRef.current));
-
         expect(seen).toEqual([true, true, expect.any(Gio.DBusConnection)]);
     });
 
@@ -267,10 +264,12 @@ describe("render - Application quit cleanups", () => {
         const rendered: { application: Adw.Application | null } = { application: null };
         const directory = mkdtempSync(join(tmpdir(), "gtkx-quit-cleanup-"));
         const path = join(directory, "saved");
+
         const onCleanup = (): void => {
             const settings = Gio.Settings.new("org.gtk.gtk4.Settings.FileChooser");
             settings.setBoolean("show-hidden", true);
             writeFileSync(path, "saved");
+
             const reply = Gio.busGetSync(Gio.BusType.SESSION, null).callSync(
                 "org.freedesktop.DBus",
                 "/org/freedesktop/DBus",
@@ -282,6 +281,7 @@ describe("render - Application quit cleanups", () => {
                 1000,
                 null,
             );
+
             seen.push(
                 Gio.Application.getDefault(),
                 rendered.application?.getIsRegistered(),

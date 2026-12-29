@@ -2,15 +2,12 @@ import * as GObject from "@gtkx/gi/gobject";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { getObjectProperty, signalReturnsValue } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
-import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, type SignalTarget } from "./node.js";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
+import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, type SignalTarget } from "./node.js";
 
 type NotifyBinding = { property: string | null };
-
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
-
 type EndSignals = { names: ReadonlySet<string>; last: string };
-
 type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
 
 const NOTIFY_SIGNAL = "notify";
@@ -29,7 +26,6 @@ let isFlushScheduled = false;
 let renderingDepth = 0;
 
 const isRendering = (): boolean => renderingDepth > 0;
-
 const isApplyingWrite = (): boolean => pendingWrites.length > 0;
 const canonicalName = (property: string): string => canonicalNames.getOrInsertComputed(property, toCamelIdentifier);
 
@@ -44,6 +40,7 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
 };
 
 const applyWrite: <T>(property: string, write: () => T) => T = runWrite;
+
 const applyMutation = <T>(write: () => T): T => runWrite(null, write);
 
 const whileRendering = <T>(render: () => T): T => {
@@ -131,11 +128,13 @@ const isConnected = (record: HandlerRecord): boolean =>
 const flushQueuedNotifies = (): void => {
     isFlushScheduled = false;
     const signals = queuedSignals.splice(0);
+
     const deliveries = [...queuedNotifies].flatMap(([record, byProperty]) =>
         [...byProperty]
             .filter(([property]) => !isUnchangedSincePlacement(record, property))
             .map(([, deliver]) => deliver),
     );
+
     queuedNotifies.clear();
     valuesBeforePlacement.clear();
 

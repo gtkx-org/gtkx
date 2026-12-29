@@ -71,13 +71,10 @@ test.each([
     ["a class that extends a registered one", HostMask],
 ])("the library's methods throw on an instance of %s until init succeeds", (_, Mask) => {
     const mask = new Mask(maskProps("192.168.1.1", 16));
-
     expect(() => mask.toString()).toThrow(Error);
     expect(() => mask.init(null)).toThrow(Error);
     expect(() => mask.toString()).toThrow(Error);
-
     mask.length = 32;
-
     expect(mask.init(null)).toBe(true);
     expect(mask.toString()).toBe("192.168.1.1");
 });
@@ -85,12 +82,12 @@ test.each([
 test("the signals and property writes of an object work before init", () => {
     const mask = new NetworkMask(maskProps("10.0.0.0", 8));
     const changed: (string | null)[] = [];
+
     mask.on("notify", (pspec: GObject.ParamSpec) => {
         changed.push(pspec.name);
     });
 
     mask.length = 16;
-
     expect(changed).toEqual(["length"]);
     expect(mask.init(null)).toBe(true);
     expect(mask.toString()).toBe("10.0.0.0/16");
@@ -98,14 +95,12 @@ test("the signals and property writes of an object work before init", () => {
 
 test("an override of vfuncInit can call the library's methods and read its properties", () => {
     const mask = new FormattingMask(maskProps("10.0.0.0", 8));
-
     expect(mask.init(null)).toBe(true);
     expect(formatted.splice(0)).toEqual(["10.0.0.0/8 IPV4"]);
 });
 
 test("an override of vfuncInit can use the object after the library's vfuncInit fails", () => {
     const mask = new CorrectingMask(maskProps("192.168.1.1", 16));
-
     expect(mask.init(null)).toBe(true);
     expect(formatted.splice(0)).toEqual(["192.168.1.1/16 16"]);
     expect(mask.toString()).toBe("192.168.1.1");
@@ -113,7 +108,6 @@ test("an override of vfuncInit can use the object after the library's vfuncInit 
 
 test("the init of the interface's prototype initializes an object", () => {
     const mask = new NetworkMask(maskProps("10.0.0.0", 8));
-
     expect(Gio.Initable.prototype.init.call(mask, null)).toBe(true);
     expect(mask.toString()).toBe("10.0.0.0/8");
 });
@@ -130,7 +124,6 @@ test.each<[string, (socket: Gio.Socket) => unknown]>([
     ],
 ])("%s reads a property of the library only once init succeeds", (_, read) => {
     const socket = new PlainSocket(socketProps);
-
     expect(() => read(socket)).toThrow(Error);
     expect(socket.init(null)).toBe(true);
     expect(() => read(socket)).not.toThrow();
@@ -143,6 +136,7 @@ test("a construct-only property can be read before init only when the constructo
         Gio.SocketFamily.IPV4,
         Gio.SocketProtocol.TCP,
     ]);
+
     expect(() => socket.fd).toThrow(Error);
     expect(socket.init(null)).toBe(true);
     expect(socket.fd).toBeGreaterThanOrEqual(0);
@@ -151,7 +145,6 @@ test("a construct-only property can be read before init only when the constructo
 test("the properties a registered class declares or redeclares can be read before init", () => {
     const socket = new LabeledSocket(socketProps);
     socket.label = "control";
-
     expect([socket.label, GObject.getProperty(socket, "label")]).toEqual(["control", "control"]);
     expect([socket.blocking, GObject.getProperty(socket, "blocking")]).toEqual([false, false]);
 });

@@ -1,10 +1,10 @@
+import type * as GtkSource from "@gtkx/gi/gtksource";
 import type { ReactElement, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import type * as GtkSource from "@gtkx/gi/gtksource";
 import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
 import { GtkBox, GtkDropDown, GtkLabel, GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
@@ -14,6 +14,14 @@ import { act, render } from "@gtkx/testing";
 import { Activity, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getChildLabels } from "../helpers/child-labels.js";
+
+type SelectionHolder = InstanceType<typeof SelectionHolder>;
+type ToolbarHolder = InstanceType<typeof ToolbarHolder>;
+type ChoiceHolder = InstanceType<typeof ChoiceHolder>;
+
+const AbandonedRender = (): ReactElement => {
+    throw new Error("The render was abandoned");
+};
 
 class SelectionHolderBase extends Gtk.Widget {
     readonly #selection = new Gtk.SingleSelection();
@@ -29,8 +37,6 @@ const SelectionHolder = registerClass(SelectionHolderBase, {
         selection: paramSpecObject("selection", null, null, Gtk.SingleSelection, ParamFlags.READABLE),
     },
 });
-
-type SelectionHolder = InstanceType<typeof SelectionHolder>;
 
 const SelectionHolderElement = createElementComponent<{
     ref?: Ref<SelectionHolder | null>;
@@ -52,8 +58,6 @@ const ToolbarHolder = registerClass(ToolbarHolderBase, {
     },
 });
 
-type ToolbarHolder = InstanceType<typeof ToolbarHolder>;
-
 const ToolbarHolderElement = createElementComponent<{
     ref?: Ref<ToolbarHolder | null>;
     toolbar?: ReactElement;
@@ -74,27 +78,23 @@ const ChoiceHolder = registerClass(ChoiceHolderBase, {
     },
 });
 
-type ChoiceHolder = InstanceType<typeof ChoiceHolder>;
-
 const ChoiceHolderElement = createElementComponent<{
     ref?: Ref<ChoiceHolder | null>;
     choice?: ReactElement;
 }>("GtkxChoiceHolder", ChoiceHolder);
 
-const AbandonedRender = (): ReactElement => {
-    throw new Error("The render was abandoned");
-};
-
 describe("parent-owned objects", () => {
     it("configures the object its parent owns instead of creating one", async () => {
         const view = createRef<GtkSource.View>();
         const completion = createRef<GtkSource.Completion>();
+
         const app = (pageSize: number) => (
             <GtkSourceView
                 ref={view}
                 completion={<GtkSourceCompletion ref={completion} pageSize={pageSize} showIcons={false} />}
             />
         );
+
         const { rerender } = await render(app(3));
         const owned = view.current?.getCompletion();
         expect(completion.current).toBe(owned);
@@ -107,11 +107,13 @@ describe("parent-owned objects", () => {
 
     it("configures the object once an Activity reveals an element React committed while hidden", async () => {
         const view = createRef<GtkSource.View>();
+
         const app = (mode: "hidden" | "visible") => (
             <Activity mode={mode}>
                 <GtkSourceView ref={view} completion={<GtkSourceCompletion pageSize={3} />} />
             </Activity>
         );
+
         const { rerender } = await render(app("hidden"));
         await rerender(app("visible"));
         expect(view.current?.getCompletion().getPageSize()).toBe(3);
@@ -119,9 +121,11 @@ describe("parent-owned objects", () => {
 
     it("restores the default of a prop the element stops passing", async () => {
         const view = createRef<GtkSource.View>();
+
         const { rerender } = await render(
             <GtkSourceView ref={view} completion={<GtkSourceCompletion pageSize={3} />} />,
         );
+
         await rerender(<GtkSourceView ref={view} completion={<GtkSourceCompletion />} />);
         expect(view.current?.getCompletion().getPageSize()).toBe(5);
     });
@@ -131,12 +135,14 @@ describe("parent-owned objects", () => {
         const completion = createRef<GtkSource.Completion>();
         const first = vi.fn();
         const second = vi.fn();
+
         const app = (onNotifyPageSize: (pageSize: number) => void) => (
             <GtkSourceView
                 ref={view}
                 completion={<GtkSourceCompletion ref={completion} pageSize={3} onNotifyPageSize={onNotifyPageSize} />}
             />
         );
+
         const { rerender } = await render(app(first));
         const owned = view.current?.getCompletion();
         await act(() => owned?.setPageSize(4));
@@ -156,12 +162,14 @@ describe("parent-owned objects", () => {
     it("disconnects handlers without touching the object when the parent unmounts", async () => {
         const view = createRef<GtkSource.View>();
         const onNotifyPageSize = vi.fn();
+
         const { unmount } = await render(
             <GtkSourceView
                 ref={view}
                 completion={<GtkSourceCompletion pageSize={3} onNotifyPageSize={onNotifyPageSize} />}
             />,
         );
+
         const owned = view.current?.getCompletion();
         await unmount();
         expect(owned?.getPageSize()).toBe(3);
@@ -172,12 +180,14 @@ describe("parent-owned objects", () => {
     it("adopts the same object again when the element's key changes", async () => {
         const view = createRef<GtkSource.View>();
         const completion = createRef<GtkSource.Completion>();
+
         const app = (key: string, pageSize: number) => (
             <GtkSourceView
                 ref={view}
                 completion={<GtkSourceCompletion key={key} ref={completion} pageSize={pageSize} />}
             />
         );
+
         const { rerender } = await render(app("first", 3));
         const owned = view.current?.getCompletion();
         await rerender(app("second", 9));
@@ -188,6 +198,7 @@ describe("parent-owned objects", () => {
     it("removes the objects JSX created for an element's props and keeps its values", async () => {
         const holder = createRef<SelectionHolder>();
         const list = createRef<Gtk.StringList>();
+
         const { rerender } = await render(
             <SelectionHolderElement
                 ref={holder}
@@ -196,6 +207,7 @@ describe("parent-owned objects", () => {
                 }
             />,
         );
+
         const owned = holder.current?.selection;
         expect(owned?.getModel()).toBe(list.current);
         expect(owned?.getAutoselect()).toBe(false);
@@ -216,6 +228,7 @@ describe("parent-owned objects", () => {
 
     it("places the children of the element in the object and removes them with the element", async () => {
         const holder = createRef<ToolbarHolder>();
+
         const app = (names: string[]) => (
             <ToolbarHolderElement
                 ref={holder}
@@ -228,6 +241,7 @@ describe("parent-owned objects", () => {
                 }
             />
         );
+
         const { rerender } = await render(app(["Cut", "Copy"]));
         const toolbar = holder.current?.toolbar;
         expect(getChildLabels(toolbar)).toEqual(["Cut", "Copy"]);
@@ -267,6 +281,7 @@ describe("parent-owned objects", () => {
 
         it("sets the color scheme through the application's style manager", async () => {
             const styleManager = createRef<Adw.StyleManager>();
+
             const app = (colorScheme: Adw.ColorScheme) => (
                 <AdwApplication
                     flags={Gio.ApplicationFlags.NON_UNIQUE}
@@ -275,6 +290,7 @@ describe("parent-owned objects", () => {
                     <AdwApplicationWindow />
                 </AdwApplication>
             );
+
             const { rerender } = await render(app(Adw.ColorScheme.FORCE_DARK), { container: rootElement });
             expect(styleManager.current).toBe(Adw.StyleManager.getDefault());
             expect(styleManager.current?.getDark()).toBe(true);
@@ -285,6 +301,7 @@ describe("parent-owned objects", () => {
 
         it("leaves the style manager untouched when React abandons the render", async () => {
             const onNotifyColorScheme = vi.fn();
+
             await expect(
                 render(
                     <>
@@ -302,6 +319,7 @@ describe("parent-owned objects", () => {
                     { container: rootElement },
                 ),
             ).rejects.toThrow();
+
             const styleManager = Adw.StyleManager.getDefault();
             expect(styleManager.getColorScheme()).toBe(Adw.ColorScheme.DEFAULT);
             styleManager.setColorScheme(Adw.ColorScheme.PREFER_DARK);

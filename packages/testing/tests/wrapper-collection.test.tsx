@@ -6,16 +6,17 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
-collectWrappers();
-setFlagsFromString("--expose-gc");
-const gc = runInNewContext("gc") as () => void;
-
 const collect = async (): Promise<void> => {
     for (let round = 0; round < 6; round++) {
         gc();
         await new Promise((resolve) => setTimeout(resolve, 20));
     }
 };
+
+collectWrappers();
+setFlagsFromString("--expose-gc");
+
+const gc = runInNewContext("gc") as () => void;
 
 it("cycles between duplicate mnemonics across collections", async () => {
     await render(
@@ -32,18 +33,15 @@ it("cycles between duplicate mnemonics across collections", async () => {
     const first = screen.getByName("first");
     const second = screen.getByName("second");
     const next = first.hasFocus() ? second : first;
-
     await collect();
     await userEvent.keyboard(source, "{Alt>}r{/Alt}");
     expect(next).toHaveFocus();
 });
 
 it("names a label's link after the label is removed", async () => {
-    const { rerender } = await render(<GtkLabel useMarkup label={'Read <a href="docs:1">the docs</a>'} />);
+    const { rerender } = await render(<GtkLabel useMarkup label='Read <a href="docs:1">the docs</a>' />);
     const link = screen.getByRole(Gtk.AccessibleRole.LINK, { as: Gtk.Accessible });
-
     await rerender(<GtkBox />);
     await collect();
-
     expect(link).toHaveAccessibleName("the docs");
 });

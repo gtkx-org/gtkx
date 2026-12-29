@@ -9,9 +9,9 @@ import type { CollectionState } from "./internal/collection.js";
 import type { ColumnViewColumn, ColumnViewProps, ExpanderDescriptions, SortProps } from "./types.js";
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
 import { useControlledSync } from "./internal/controlled-sync.js";
-import { useCollection } from "./internal/use-collection.js";
 import { useFirstHeader } from "./internal/first-header.js";
 import { RowMenu } from "./internal/row-menu.js";
+import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
 import { ViewabilityReporters } from "./internal/viewable-items.js";
 import { watchRoot } from "./item-factory.js";
@@ -33,6 +33,11 @@ type ColumnListProps = Omit<ColumnCellsProps, "column" | "hasExpander"> & {
     columns: readonly ColumnViewColumn<never>[];
     expanderIndex: number;
 };
+
+/** Call signature of {@link ColumnView}, generic in the item value, section value and item id types. */
+type ColumnViewComponent = <T = unknown, S = unknown, I extends string = string>(
+    props: ColumnViewProps<T, S, I>,
+) => ReactNode;
 
 const COLUMN_VIEW_PROPS = [
     "items",
@@ -65,6 +70,67 @@ const COLUMN_VIEW_PROPS = [
     "estimatedItemHeight",
     "ref",
 ] as const satisfies (keyof ColumnViewProps)[];
+
+/**
+ * Renders a Gtk.ColumnView from declarative items or sections and a columns array,
+ * with controlled selection, expansion, and sorting, per-column header menus,
+ * section header rendering, and per-row props such as a screen-reader label.
+ *
+ * The view scrolls only inside a `GtkScrolledWindow`; anywhere else it asks for the height of all its rows. GTK keeps
+ * about 200 items bound around the rows on screen, and each of them has a mounted cell in every visible column.
+ */
+const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewProps): ReactNode {
+    const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle } = props;
+    const { sortColumn, sortOrder, onSortChanged, ref } = props;
+    const rest = omit(props, COLUMN_VIEW_PROPS);
+    const height = props.estimatedItemHeight ?? -1;
+    const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
+    const follower = useStickyEdge(view, props);
+    useFirstHeader(viewRef, props, follower);
+    const { collection, selection } = useCollection({ ...props, componentName: "ColumnView", view });
+    const columnList = columns as readonly ColumnViewColumn<never>[];
+    const expanderIndex = expanderIndexFor(columnList);
+    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height });
+
+    const [rowFactory, rows] = useCollectionRows({
+        state: collection.state,
+        rowProps,
+        hasExpander: expanderIndex !== -1,
+    });
+
+    useColumnSorting(view, { sortColumn, sortOrder, onSortChanged }, columnList);
+    useWatchedRoot(view);
+
+    return (
+        <>
+            <GtkColumnView
+                ref={refCallback}
+                model={selection}
+                headerFactory={renderHeader == null ? null : headerFactory}
+                rowFactory={rowFactory}
+                {...rest}
+                controllers={
+                    <>
+                        {props.controllers}
+                        <RowMenu {...props} view={view} state={collection.state} />
+                    </>
+                }
+            >
+                <ColumnList
+                    columns={columnList}
+                    expanderIndex={expanderIndex}
+                    state={collection.state}
+                    expanderDescriptions={expanderDescriptions}
+                    height={height}
+                    shouldRecycle={shouldRecycle}
+                />
+            </GtkColumnView>
+            {headers}
+            {rows}
+            <ViewabilityReporters {...props} view={view} state={collection.state} />
+        </>
+    );
+} as ColumnViewComponent;
 
 const expanderIndexFor = (columns: readonly ColumnViewColumn<never>[]): number => {
     const marked = columns.findIndex((column) => column.hasExpander === true && column.visible !== false);
@@ -135,6 +201,7 @@ const useColumnSorting = (
     const columnSorter = sorter instanceof Gtk.ColumnViewSorter ? sorter : null;
     const { sortColumn, sortOrder } = sort;
     const request = useMemo<SortRequest>(() => ({ sortColumn, sortOrder }), [sortColumn, sortOrder]);
+
     const { markDrift } = useControlledSync({
         value: request,
         source: columns,
@@ -181,6 +248,7 @@ const ColumnCells = ({
         shouldRecycle,
         isFocusable: column.isFocusable === true,
     });
+
     const rest = omit(column, ["id", "renderCell", "isSortable", "isFocusable", "hasExpander"]);
 
     return (
@@ -200,69 +268,5 @@ const ColumnList = ({ columns, expanderIndex, ...cells }: ColumnListProps): Reac
     columns.map((column, index) => (
         <ColumnCells key={column.id} column={column} hasExpander={index === expanderIndex} {...cells} />
     ));
-
-/** Call signature of {@link ColumnView}, generic in the item value, section value and item id types. */
-type ColumnViewComponent = <T = unknown, S = unknown, I extends string = string>(
-    props: ColumnViewProps<T, S, I>,
-) => ReactNode;
-
-/**
- * Renders a Gtk.ColumnView from declarative items or sections and a columns array,
- * with controlled selection, expansion, and sorting, per-column header menus,
- * section header rendering, and per-row props such as a screen-reader label.
- *
- * The view scrolls only inside a `GtkScrolledWindow`; anywhere else it asks for the height of all its rows. GTK keeps
- * about 200 items bound around the rows on screen, and each of them has a mounted cell in every visible column.
- */
-const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewProps): ReactNode {
-    const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle } = props;
-    const { sortColumn, sortOrder, onSortChanged, ref } = props;
-    const rest = omit(props, COLUMN_VIEW_PROPS);
-    const height = props.estimatedItemHeight ?? -1;
-    const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
-    const follower = useStickyEdge(view, props);
-    useFirstHeader(viewRef, props, follower);
-    const { collection, selection } = useCollection({ ...props, componentName: "ColumnView", view });
-    const columnList = columns as readonly ColumnViewColumn<never>[];
-    const expanderIndex = expanderIndexFor(columnList);
-    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height });
-    const [rowFactory, rows] = useCollectionRows({
-        state: collection.state,
-        rowProps,
-        hasExpander: expanderIndex !== -1,
-    });
-    useColumnSorting(view, { sortColumn, sortOrder, onSortChanged }, columnList);
-    useWatchedRoot(view);
-
-    return (
-        <>
-            <GtkColumnView
-                ref={refCallback}
-                model={selection}
-                headerFactory={renderHeader == null ? null : headerFactory}
-                rowFactory={rowFactory}
-                {...rest}
-                controllers={
-                    <>
-                        {props.controllers}
-                        <RowMenu {...props} view={view} state={collection.state} />
-                    </>
-                }
-            >
-                <ColumnList
-                    columns={columnList}
-                    expanderIndex={expanderIndex}
-                    state={collection.state}
-                    expanderDescriptions={expanderDescriptions}
-                    height={height}
-                    shouldRecycle={shouldRecycle}
-                />
-            </GtkColumnView>
-            {headers}
-            {rows}
-            <ViewabilityReporters {...props} view={view} state={collection.state} />
-        </>
-    );
-} as ColumnViewComponent;
 
 export { ColumnView };

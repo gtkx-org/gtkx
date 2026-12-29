@@ -111,6 +111,7 @@ const findReexportNote = (context, reflection) => {
     }
 
     const source = context.getSymbolFromReflection(reflection.parent)?.declarations?.find(ts.isSourceFile);
+
     const statement = source?.statements.find(
         (candidate) => isPackageReexport(candidate) && reexports(context, candidate, reflection),
     );
@@ -145,6 +146,7 @@ const documentPackageReexports = (app) => {
             notes.set(reflection, note);
         }
     });
+
     app.converter.on(Converter.EVENT_RESOLVE_END, () => {
         for (const [reflection, note] of notes) {
             addNote(reflection, note);
@@ -167,6 +169,7 @@ const load = (app) => {
     app.converter.on(Converter.EVENT_RESOLVE_BEGIN, removeInheritedBindingMembers);
     app.converter.on(Converter.EVENT_RESOLVE_END, nameDestructuredParameters);
     documentPackageReexports(app);
+
     app.converter.on(Converter.EVENT_RESOLVE_END, (context) => {
         for (const reflection of Object.values(context.project.reflections)) {
             const sources = reflection.sources?.filter(

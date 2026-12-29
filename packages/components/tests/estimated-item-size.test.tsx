@@ -8,6 +8,7 @@ const items = ["Alpha", "Beta"].map((value) => ({ id: value, value }));
 
 it("warns once that the deprecated estimates are set and keeps sizing empty cells with them", async () => {
     const stderr = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         stderr.mockRestore();
     });
@@ -15,6 +16,7 @@ it("warns once that the deprecated estimates are set and keeps sizing empty cell
     const { rerender } = await render(
         <ListView items={items} renderItem={({ item }) => <GtkLabel>{item}</GtkLabel>} />,
     );
+
     expect(stderr).not.toHaveBeenCalled();
 
     await rerender(

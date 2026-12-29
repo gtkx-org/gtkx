@@ -13,14 +13,17 @@ const createCustomLayoutComponent = (Component: NamedComponent<Props>): NamedCom
         const callbacks = useLatestRef({ requestMode, measure, allocate });
         const layout = useRef<Gtk.CustomLayout | null>(null);
         const mergedRef = useMergedRef(ref, layout);
+
         const handleRequestMode = useCallback<Gtk.CustomRequestModeFunc>(
             (widget) => callbacks.current.requestMode?.(widget) ?? Gtk.SizeRequestMode.CONSTANT_SIZE,
             [callbacks],
         );
+
         const handleMeasure = useCallback<Gtk.CustomMeasureFunc>(
             (...args) => callbacks.current.measure(...args),
             [callbacks],
         );
+
         const handleAllocate = useCallback<Gtk.CustomAllocateFunc>(
             (...args) => callbacks.current.allocate(...args),
             [callbacks],

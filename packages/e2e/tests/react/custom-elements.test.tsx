@@ -50,10 +50,46 @@ type TaggedScaleProps = {
     adjustment?: unknown;
 };
 
+type CaptionedBin = InstanceType<typeof CaptionedBin>;
+type Gauge = InstanceType<typeof Gauge>;
+type Sparkline = InstanceType<typeof Sparkline>;
+type Row = InstanceType<typeof Row>;
+type Catalog = InstanceType<typeof Catalog>;
+type DelegatingEntry = InstanceType<typeof DelegatingEntry>;
+
+declare module "@gtkx/jsx/gtk" {
+    interface GtkWidgetProps {
+        cursorName?: string | null | undefined;
+    }
+
+    interface GtkFrameProps {
+        labelSlot?: ReactNode;
+        customTooltip?: string | null | undefined;
+    }
+}
+
+type Note = InstanceType<typeof Note>;
+
 const TaggedScaleElement = createElementComponent<TaggedScaleProps>("GtkxTaggedScale");
+
+const DialogApp = ({ children }: { children: ReactNode }) => {
+    const [applicationId] = useState(nextAppId);
+
+    return (
+        <AdwApplication applicationId={applicationId}>
+            <AdwApplicationWindow>
+                <GtkFrame>{children}</GtkFrame>
+            </AdwApplicationWindow>
+        </AdwApplication>
+    );
+};
 
 class TaggedScale extends Gtk.Scale {
     declare tag: string;
+}
+
+class CatalogBase extends GObject {
+    declare store: Gio.ListStore;
 }
 
 registerClass(TaggedScale, {
@@ -81,8 +117,6 @@ const CaptionedBin = registerClass(CaptionedBinBase, {
     },
 });
 
-type CaptionedBin = InstanceType<typeof CaptionedBin>;
-
 const CaptionedBinElement = createElementComponent<GtkWidgetProps<CaptionedBin> & { caption?: string }>(
     "GtkxCaptionedBin",
     CaptionedBin,
@@ -102,8 +136,6 @@ const Gauge = registerClass(GaugeBase, {
     signals: { "level-cleared": {} },
 });
 
-type Gauge = InstanceType<typeof Gauge>;
-
 const GaugeElement = createElementComponent<GtkWidgetProps<Gauge>>("GtkxGauge", Gauge);
 
 const Sparkline = registerClass(
@@ -119,8 +151,6 @@ const Sparkline = registerClass(
         },
     },
 );
-
-type Sparkline = InstanceType<typeof Sparkline>;
 
 const SparklineElement = createElementComponent<GtkWidgetProps<Sparkline>>("GtkxSparkline", Sparkline);
 
@@ -151,18 +181,11 @@ class RowBase extends Gtk.Widget {
 }
 
 const Row = registerClass(RowBase, { typeName: "GtkxRow" });
-
-type Row = InstanceType<typeof Row>;
-
 const RowElement = createElementComponent<GtkWidgetProps<Row>>("GtkxRow", Row);
 
 const AdjustmentAdapterElement = createElementComponent<
     AdjustmentAdapterProps & { ref?: Ref<InstanceType<typeof AdjustmentAdapter> | null> }
 >("GtkxE2eAdjustmentAdapter", AdjustmentAdapter);
-
-class CatalogBase extends GObject {
-    declare store: Gio.ListStore;
-}
 
 const Catalog = registerClass(CatalogBase, {
     typeName: "GtkxCatalog",
@@ -171,9 +194,8 @@ const Catalog = registerClass(CatalogBase, {
     },
 });
 
-type Catalog = InstanceType<typeof Catalog>;
-
 const CatalogElement = createElementComponent<{ ref?: Ref<Catalog>; store: ReactNode }>("GtkxCatalog", Catalog);
+
 const StoreOfClass = createElementComponent<{ itemType: typeof Gtk.FileFilter | typeof Gtk.StringObject }>(
     "GListStore",
     Gio.ListStore,
@@ -209,18 +231,6 @@ const RegisteredDialogElement = createElementComponent<AdwDialogProps<InstanceTy
     RegisteredDialog,
 );
 
-const DialogApp = ({ children }: { children: ReactNode }) => {
-    const [applicationId] = useState(nextAppId);
-
-    return (
-        <AdwApplication applicationId={applicationId}>
-            <AdwApplicationWindow>
-                <GtkFrame>{children}</GtkFrame>
-            </AdwApplicationWindow>
-        </AdwApplication>
-    );
-};
-
 const RegisteredMenu = registerClass(class extends Gio.Menu {}, { typeName: "GtkxRegisteredMenu" });
 
 const RegisteredMenuElement = createElementComponent<GMenuProps<InstanceType<typeof RegisteredMenu>>>(
@@ -233,6 +243,7 @@ describe("the element of a registered class whose parent's element does more tha
         const ref = createRef<InstanceType<typeof RegisteredApplication>>();
         const Identity = () => <GtkLabel label={useApplication().getApplicationId() ?? ""} />;
         const applicationId = nextAppId();
+
         await render(
             <RegisteredApplicationElement ref={ref} applicationId={applicationId}>
                 <AdwApplicationWindow>
@@ -240,12 +251,14 @@ describe("the element of a registered class whose parent's element does more tha
                 </AdwApplicationWindow>
             </RegisteredApplicationElement>,
         );
+
         expect(await screen.findByText(applicationId)).toBeVisible();
         expect(ref.current).toBeInstanceOf(RegisteredApplication);
     });
 
     it("presents a window of its application", async () => {
         const ref = createRef<InstanceType<typeof RegisteredWindow>>();
+
         await render(
             <AdwApplication applicationId={nextAppId()}>
                 <RegisteredWindowElement ref={ref}>
@@ -253,12 +266,14 @@ describe("the element of a registered class whose parent's element does more tha
                 </RegisteredWindowElement>
             </AdwApplication>,
         );
+
         expect(await screen.findByText("In a window")).toBeVisible();
         expect(ref.current?.getApplication()).toBeInstanceOf(Adw.Application);
     });
 
     it("opens a dialog inside a widget and closes it when the user dismisses it", async () => {
         const ref = createRef<InstanceType<typeof RegisteredDialog>>();
+
         const App = () => {
             const [isOpen, setIsOpen] = useState(true);
 
@@ -277,14 +292,17 @@ describe("the element of a registered class whose parent's element does more tha
                 </DialogApp>
             );
         };
+
         await render(<App />);
         expect(await screen.findByText("In a dialog")).toBeVisible();
         const dialog = ref.current;
         assert(dialog !== null);
         await userEvent.keyboard(dialog, "{Escape}");
+
         await waitFor(() => {
             expect(ref.current).toBeNull();
         });
+
         expect(dialog).not.toBeRooted();
     });
 
@@ -295,6 +313,7 @@ describe("the element of a registered class whose parent's element does more tha
         const dialog = ref.current;
         expect(dialog).toBeRooted();
         await rerender(app(false));
+
         await waitFor(() => {
             expect(dialog).not.toBeRooted();
         });
@@ -302,6 +321,7 @@ describe("the element of a registered class whose parent's element does more tha
 
     it("takes the props that the parent's element adds", async () => {
         const ref = createRef<InstanceType<typeof RegisteredMenu>>();
+
         await render(
             createPortal(
                 <RegisteredMenuElement ref={ref} items={[{ label: "Open" }]}>
@@ -310,6 +330,7 @@ describe("the element of a registered class whose parent's element does more tha
                 rootElement,
             ),
         );
+
         expect(ref.current?.getNItems()).toBe(2);
     });
 });
@@ -317,15 +338,15 @@ describe("the element of a registered class whose parent's element does more tha
 describe("createElementComponent for a type codegen does not cover", () => {
     it("builds a new object when the item class of the list store it is constructed with changes", async () => {
         const ref = createRef<Catalog>();
+
         const catalog = (itemType: typeof Gtk.FileFilter | typeof Gtk.StringObject) =>
             createPortal(<CatalogElement ref={ref} store={<StoreOfClass itemType={itemType} />} />, rootElement);
+
         const { rerender } = await render(catalog(Gtk.FileFilter));
         const built = ref.current;
         expect(built?.store.getItemType()).toBe(Gtk.FileFilter.prototype.__type__);
-
         await rerender(catalog(Gtk.FileFilter));
         expect(ref.current).toBe(built);
-
         await rerender(catalog(Gtk.StringObject));
         expect(ref.current?.store.getItemType()).toBe(Gtk.StringObject.prototype.__type__);
     });
@@ -350,7 +371,6 @@ describe("createElementComponent for a type codegen does not cover", () => {
         const ref = createRef<CaptionedBin>();
         const { rerender } = await render(<CaptionedBinElement ref={ref} caption="Forecast" />);
         expect(ref.current?.label.getLabel()).toBe("Forecast");
-
         await rerender(<CaptionedBinElement ref={ref} caption="Hourly" />);
         expect(ref.current?.label.getLabel()).toBe("Hourly");
     });
@@ -359,6 +379,7 @@ describe("createElementComponent for a type codegen does not cover", () => {
         const onLevelReached = vi.fn();
         const onLevelCleared = vi.fn();
         const ref = createRef<Gauge>();
+
         await render(
             <GaugeElement
                 ref={ref}
@@ -368,11 +389,11 @@ describe("createElementComponent for a type codegen does not cover", () => {
                 onLevelCleared={onLevelCleared}
             />,
         );
+
         const gauge = ref.current;
         assert(gauge !== null);
         expect(gauge.maximum).toBe(10);
         expect(gauge.color).toBe("red");
-
         gauge.emit("level-reached", 3);
         gauge.emit("level-cleared");
         expect(onLevelReached).toHaveBeenCalledWith(3, gauge);
@@ -384,23 +405,23 @@ describe("createElementComponent for a type codegen does not cover", () => {
         const ref = createRef<Sparkline>();
         const format = (value: number): string => value.toFixed(1);
         const values = [1, 3, 2];
+
         const { rerender } = await render(
             <SparklineElement ref={ref} values={values} format={format} onNotifyValues={onNotifyValues} />,
         );
+
         const sparkline = ref.current;
         assert(sparkline !== null);
         expect(sparkline.values).toBe(values);
         expect(sparkline.format).toBe(format);
-
         const changed = [4];
         await rerender(<SparklineElement ref={ref} values={changed} format={format} onNotifyValues={onNotifyValues} />);
         expect(ref.current).toBe(sparkline);
         expect(sparkline.values).toBe(changed);
-
         await rerender(<SparklineElement ref={ref} format={format} onNotifyValues={onNotifyValues} />);
         expect(sparkline.values).toBeNull();
-
         sparkline.values = values;
+
         await waitFor(() => {
             expect(onNotifyValues).toHaveBeenCalledExactlyOnceWith(values, sparkline);
         });
@@ -412,14 +433,16 @@ describe("createElementComponent for a type codegen does not cover", () => {
         await render(<GaugeElement ref={ref} maximum={10} onNotifyMaximum={onNotifyMaximum} />);
         const gauge = ref.current;
         assert(gauge !== null);
-
         gauge.maximum = 40;
+
         await waitFor(() => {
             expect(onNotifyMaximum).toHaveBeenCalledExactlyOnceWith(40, gauge);
         });
+
         expectTypeOf<ComponentProps<typeof GaugeElement>["onNotifyMaximum"]>().toEqualTypeOf<
             ((value: number, self: Gauge) => void) | null | undefined
         >();
+
         // @ts-expect-error minimum is not a property Gauge declares
         void (<GaugeElement onNotifyMinimum={onNotifyMaximum} />);
     });
@@ -431,7 +454,6 @@ describe("createElementComponent for a type codegen does not cover", () => {
 
     it("rejects an element whose GType has not been registered", async () => {
         const UnknownElement = createElementComponent("GtkxUnregisteredCustomElement");
-
         await expect(render(<UnknownElement />)).rejects.toThrow();
     });
 
@@ -439,7 +461,6 @@ describe("createElementComponent for a type codegen does not cover", () => {
         class Unregistered extends Gtk.Widget {}
         const UnregisteredElement = createElementComponent("GtkxUnregisteredWidget", Unregistered);
         const MisnamedElement = createElementComponent("Gauge", Gauge);
-
         await expect(render(<UnregisteredElement />)).rejects.toThrow(TypeError);
         await expect(render(<MisnamedElement />)).rejects.toThrow(TypeError);
     });
@@ -448,6 +469,7 @@ describe("createElementComponent for a type codegen does not cover", () => {
 describe("the widget children of a registered class", () => {
     it("become its children in order as they are added, moved and removed", async () => {
         const ref = createRef<Row>();
+
         const app = (names: string[]) => (
             <RowElement ref={ref}>
                 {names.map((name) => (
@@ -455,6 +477,7 @@ describe("the widget children of a registered class", () => {
                 ))}
             </RowElement>
         );
+
         const { rerender } = await render(app(["Fill", "Stroke"]));
         const row = ref.current;
         expect(getChildLabels(row)).toEqual(["Fill", "Stroke"]);
@@ -466,11 +489,13 @@ describe("the widget children of a registered class", () => {
 
     it("follow the children the class creates itself", async () => {
         const ref = createRef<CaptionedBin>();
+
         await render(
             <CaptionedBinElement ref={ref} caption="Forecast">
                 <GtkLabel label="Sunny" />
             </CaptionedBinElement>,
         );
+
         expect(getChildLabels(ref.current)).toEqual(["Forecast", "Sunny"]);
     });
 
@@ -480,6 +505,7 @@ describe("the widget children of a registered class", () => {
                 <GtkLabel label="Inbox" />
             </RegisteredListBoxElement>,
         );
+
         expect(screen.getByText("Inbox").getParent()).toBeInstanceOf(Gtk.ListBoxRow);
     });
 });
@@ -520,8 +546,6 @@ const DelegatingEntry = registerClass(DelegatingEntryBase, {
     },
 });
 
-type DelegatingEntry = InstanceType<typeof DelegatingEntry>;
-
 const DelegatingEntryElement = createElementComponent<
     GtkWidgetProps<DelegatingEntry> & GtkEditableProps<DelegatingEntry>
 >("GtkxDelegatingEntry", DelegatingEntry);
@@ -553,19 +577,19 @@ const AccessorEditable = registerClass(
 describe("a registered Gtk.Editable", () => {
     it("routes its editable props to the delegate it returns from vfuncGetDelegate", async () => {
         const ref = createRef<DelegatingEntry>();
+
         const App = ({ text }: { text: string }) => (
             <DelegatingEntryElement ref={ref} text={text} editable={false} widthChars={4} />
         );
+
         const { rerender } = await render(<App text="hello" />);
         const delegate = ref.current?.getDelegate();
         expect(delegate?.getText()).toBe("hello");
         expect(delegate?.getEditable()).toBe(false);
         expect(delegate?.getWidthChars()).toBe(4);
-
         await rerender(<App text="" />);
         expect(delegate?.getText()).toBe("");
         expect(ref.current?.text).toBe("");
-
         delegate?.setText("again");
         delegate?.setPosition(3);
         expect(ref.current?.text).toBe("again");
@@ -575,7 +599,6 @@ describe("a registered Gtk.Editable", () => {
 
     it("is a Gtk.Editable that takes the interface's properties when constructed", () => {
         const editable: Gtk.Editable = new AccessorEditable({ text: "typed" });
-
         expect(editable.text).toBe("typed");
     });
 
@@ -585,27 +608,16 @@ describe("a registered Gtk.Editable", () => {
         expect(() => {
             editable.text = "lost";
         }).toThrow();
+
         expect(editable.text).toBe("fixed");
     });
 
     it("reads and writes a slot-backed property through the class's own accessors", () => {
         const editable = new AccessorEditable();
-
         setProperty(editable, "text", "typed");
         expect(getProperty(editable, "text")).toBe("typed");
     });
 });
-
-declare module "@gtkx/jsx/gtk" {
-    interface GtkWidgetProps {
-        cursorName?: string | null | undefined;
-    }
-
-    interface GtkFrameProps {
-        labelSlot?: ReactNode;
-        customTooltip?: string | null | undefined;
-    }
-}
 
 describe("custom element rules from gtkx.config.ts", () => {
     it("applies a rule declared by the configured module", async () => {
@@ -642,6 +654,7 @@ describe("custom element rules from gtkx.config.ts", () => {
     it("builds an object with an element given to a read-only prop its create behavior takes", async () => {
         const adapterRef = createRef<InstanceType<typeof AdjustmentAdapter>>();
         const adjustmentRef = createRef<Gtk.Adjustment>();
+
         const app = (value: number) =>
             createPortal(
                 <AdjustmentAdapterElement
@@ -702,22 +715,22 @@ it("renders, updates and unmounts a consumer element with merged behavior defini
     const frameRef = createRef<Gtk.Frame>();
     const labelRef = createRef<Gtk.Label>();
     const contentRef = createRef<Gtk.Label>();
+
     const App = ({ caption }: { caption: string | undefined }) => (
         <GtkFrame ref={frameRef} customTooltip={caption} labelSlot={<GtkLabel ref={labelRef}>Section</GtkLabel>}>
             <GtkLabel ref={contentRef}>Content</GtkLabel>
         </GtkFrame>
     );
+
     const { rerender, unmount } = await render(<App caption="Before" />);
     const frame = frameRef.current;
     expect(frame?.getTooltipText()).toBe("Before");
     expect(frame?.getChild()).toBe(contentRef.current);
-
     await rerender(<App caption="After" />);
     expect(frameRef.current).toBe(frame);
     expect(frame?.getTooltipText()).toBe("After");
     await rerender(<App caption={undefined} />);
     expect(frame?.getTooltipText()).toBeNull();
-
     await unmount();
     expect(frameRef.current).toBeNull();
     expect(labelRef.current).toBeNull();
@@ -787,12 +800,11 @@ class NoteBase extends Gtk.Label {
 }
 
 const Note = registerClass(NoteBase, { typeName: "GtkxDeprecatedNote" });
-type Note = InstanceType<typeof Note>;
-
 const NoteElement = createElementComponent<GtkLabelProps<Note> & { note?: string }>("GtkxDeprecatedNote", Note);
 
 it("applies behaviors assigned to the deprecated ELEMENTS table and warns once", async () => {
     const stderr = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         stderr.mockRestore();
     });
@@ -810,9 +822,9 @@ it("applies behaviors assigned to the deprecated ELEMENTS table and warns once",
             },
         ],
     };
+
     Object.assign(ELEMENTS, { GtkxDeprecatedNoteCopy: ELEMENTS.GtkxDeprecatedNote });
     expect(stderr).toHaveBeenCalledOnce();
-
     const noteRef = createRef<Note>();
     await render(<NoteElement ref={noteRef} label="Note" note="Remember" />);
     expect(noteRef.current?.note).toBe("Remember");

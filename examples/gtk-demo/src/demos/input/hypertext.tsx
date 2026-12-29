@@ -172,11 +172,13 @@ function buildPage1(): PageContent {
 
     b.addText(" and labels with ");
     b.skipPlaceholder();
+
     b.addNode(
         <GtkTextChildAnchor key="ghost-anchor" replacement="👻">
             <GtkLabel>ghost</GtkLabel>
         </GtkTextChildAnchor>,
     );
+
     b.addText(" text.");
 
     return { content: b.nodes, linkInfos: b.links };

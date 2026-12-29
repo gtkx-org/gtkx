@@ -1,10 +1,6 @@
 import { PRIORITY_DEFAULT } from "@gtkx/gi/glib";
 import { type Cancellable, FileEnumerator, type FileInfo, InputStream } from "../gio.js";
 
-const CHUNK_SIZE = 65_536;
-
-const BATCH_SIZE = 32;
-
 declare module "../gio.js" {
     interface InputStream {
         /**
@@ -77,6 +73,9 @@ declare module "../gio.js" {
         values(cancellable?: Cancellable | AbortSignal | null): AsyncGenerator<FileInfo, void, undefined>;
     }
 }
+
+const CHUNK_SIZE = 65_536;
+const BATCH_SIZE = 32;
 
 async function* readChunks(
     this: InputStream,

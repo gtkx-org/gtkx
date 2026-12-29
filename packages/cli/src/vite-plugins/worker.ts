@@ -165,6 +165,7 @@ const collectReplacements = async (emit: EmitContext, scan: ScanContext): Promis
         .matchAll(WORKER_URL)
         .map((match) => replacementFor(emit, scan, match))
         .toArray();
+
     const found = await Promise.all(pending);
 
     return found.filter((entry) => entry !== null);

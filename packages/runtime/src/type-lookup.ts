@@ -7,9 +7,11 @@ const resolveType = (sharedLibrary: string, typeFnName: string): bigint => {
 
     return library.getOrInsertComputed(typeFnName, () => {
         const handle = resolveFunctionOptional(sharedLibrary, typeFnName);
+
         if (handle == null) {
             return 0n;
         }
+
         const descriptor = bindFunctionPointer(
             handle,
             [],

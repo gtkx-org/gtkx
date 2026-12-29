@@ -77,6 +77,7 @@ describe("Surface (context targets)", () => {
             [deviceType, surfaceType],
             { ...surfaceType, ownership: "full" },
         );
+
         const handle = createDevice(join(outputDir, "drawing.trace")) as ExternalObject<Handle>;
         const image = createImage();
         const surface = wrapHandle(createSurface(handle, getHandle(image)) as ExternalObject<Handle>, Surface);
@@ -184,12 +185,14 @@ describe("ImageSurface", () => {
 
     it("throws the error of a PNG stream's write function, which is not called again", () => {
         let calls = 0;
+
         expect(() =>
             createImage().writeToPngStream(() => {
                 calls += 1;
                 throw new RangeError("full");
             }),
         ).toThrow(RangeError);
+
         expect(calls).toBe(1);
     });
 
@@ -249,11 +252,13 @@ describe("ImageSurface", () => {
             "try { surface.getData(); } catch { process.exit(0); }",
             "process.exit(1);",
         ].join("\n");
+
         const child = spawnSync(
             process.execPath,
             ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
             { encoding: "utf8", timeout: 60_000 },
         );
+
         expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
     });
 
@@ -369,13 +374,16 @@ describe("ImageSurface.setData", () => {
                 getTypeFnName: "cairo_gobject_surface_get_type",
             }),
         );
+
         const memory = alloc(8);
         const handle = createForData(memory, Format.ARGB32, 2, 1, 8) as ExternalObject<Handle>;
         const surface = asInstance(wrapHandle(handle, Surface), ImageSurface);
         surface.setData(new Uint8Array([1, 2, 3, 255, 4, 5, 6, 255]));
+
         expect(Array.from({ length: 8 }, (_, index) => read(memory, t.uint8, index))).toEqual([
             1, 2, 3, 255, 4, 5, 6, 255,
         ]);
+
         surface.finish();
         expect(() => surface.setData(new Uint8Array(8))).toThrow();
     });
@@ -463,6 +471,7 @@ describe("ImageSurface pixel memory", () => {
         ["createSimilar", () => Surface.createSimilar(createImage(), Content.COLOR_ALPHA, 1024, 1024)],
     ])("lets the garbage collector keep pace with image surfaces from %s", async (_name, create) => {
         const released = { count: 0 };
+
         const registry = new FinalizationRegistry(() => {
             released.count += 1;
         });
@@ -518,9 +527,11 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
     it.each(VECTOR_SURFACES)("%s throws from finish when its file cannot be written", (_name, cls) => {
         const surface = new cls("/dev/full", 10, 10);
         drawing(Context.create(surface));
+
         expect(() => {
             surface.finish();
         }).toThrow();
+
         expect(surface.status()).toBe(Status.WRITE_ERROR);
     });
 
@@ -539,6 +550,7 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
 
     it.each(VECTOR_SURFACES)("%s throws the error of its write function from finish", (_name, cls) => {
         let calls = 0;
+
         const surface = cls.createForStream(
             () => {
                 calls += 1;
@@ -547,10 +559,13 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
             10,
             10,
         );
+
         drawing(Context.create(surface));
+
         expect(() => {
             surface.finish();
         }).toThrow(RangeError);
+
         expect(surface.status()).toBe(Status.WRITE_ERROR);
         expect(calls).toBe(1);
     });
@@ -560,11 +575,13 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
             'import { PdfSurface, PsSurface, SvgSurface } from "@gtkx/cairo";',
             "globalThis.surfaces = [PdfSurface, PsSurface, SvgSurface].map((cls) => cls.createForStream(() => {}, 10, 10));",
         ].join("\n");
+
         const child = spawnSync(
             process.execPath,
             ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
             { encoding: "utf8", timeout: 60_000 },
         );
+
         expect({ status: child.status, signal: child.signal }).toEqual({ status: 0, signal: null });
     });
 
@@ -583,6 +600,7 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
         const text = readText(path);
         expect(text).toMatch(/^%PDF-1\.4\n/);
         expect(text.match(/\/Type \/Page\b/g)).toHaveLength(3);
+
         expect(text.match(/\/MediaBox \[[^\]]*\]/g)).toEqual([
             "/MediaBox [ 0 0 200 100 ]",
             "/MediaBox [ 0 0 300 150 ]",
@@ -676,18 +694,23 @@ describe("PdfSurface, PsSurface and SvgSurface", () => {
             PdfVersion.VERSION_1_6,
             PdfVersion.VERSION_1_7,
         ]);
+
         expect(PdfSurface.getVersions().map((version) => PdfSurface.versionToString(version))).toEqual([
             "PDF 1.4",
             "PDF 1.5",
             "PDF 1.6",
             "PDF 1.7",
         ]);
+
         expect(PsSurface.getLevels()).toEqual([PsLevel.LEVEL_2, PsLevel.LEVEL_3]);
+
         expect(PsSurface.getLevels().map((level) => PsSurface.levelToString(level))).toEqual([
             "PS Level 2",
             "PS Level 3",
         ]);
+
         expect(SvgSurface.getVersions()).toEqual([SvgVersion.VERSION_1_1, SvgVersion.VERSION_1_2]);
+
         expect(SvgSurface.getVersions().map((version) => SvgSurface.versionToString(version))).toEqual([
             "SVG 1.1",
             "SVG 1.2",

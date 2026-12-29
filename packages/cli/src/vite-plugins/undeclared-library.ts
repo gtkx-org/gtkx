@@ -36,6 +36,7 @@ const loadProjectSettings = async (state: PluginState): Promise<ProjectSettings>
         const { config } = await state.loadConfig.load(state.root);
         const girPath = await resolveProjectGirPath(config, state.root);
         const glitterLibraries = isGlitterEnabled(config) ? GLITTER_LIBRARIES : [];
+
         state.settings = {
             girPath,
             libraries: [...glitterLibraries, ...discoverGirNamespaces(girPath)],
@@ -131,6 +132,7 @@ const undeclaredLibraryError = (source: string, namespace: string, settings: Pro
 
 const reusedStoreError = (source: string, namespace: string, settings: ProjectSettings): Error => {
     const identifier = findGirIdentifier(settings, namespace) ?? namespace;
+
     const remedy = DEFAULT_LIBRARY_NAMESPACES.has(namespace)
         ? "Run gtkx codegen in the project that generates the binding store"
         : `Add "${identifier}" to \`libraries\` in the project that generates the binding store and run gtkx codegen there`;
@@ -217,6 +219,7 @@ function gtkxUndeclaredLibrary(loadConfig: ConfigLoader = createConfigLoader()):
                         throw await unavailableModuleError(state, generated, error);
                     },
                 );
+
                 const store = loadStoreOptions(state, generated.kind);
 
                 if (resolved === null || (store !== null && isOutsideView(state.root, store, generated.namespace))) {

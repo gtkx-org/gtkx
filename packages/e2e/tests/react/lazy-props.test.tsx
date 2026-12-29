@@ -15,6 +15,7 @@ describe("lazy element props", () => {
         const page = createRef<Adw.TabPage>();
         const icon = createRef<Gio.ThemedIcon>();
         const indicator = createRef<Gio.ThemedIcon>();
+
         const app = (name: string | null) => (
             <AdwTabView>
                 <AdwTabPage
@@ -31,6 +32,7 @@ describe("lazy element props", () => {
                 </AdwTabPage>
             </AdwTabView>
         );
+
         const { rerender } = await render(app("document-new-symbolic"));
         const originalPage = page.current;
         const originalIcon = icon.current;
@@ -55,6 +57,7 @@ describe("lazy element props", () => {
         const target = createRef<Adw.TabView>();
         const page = createRef<Adw.TabPage>();
         const icon = createRef<Gio.ThemedIcon>();
+
         const app = (name: string) => (
             <GtkBox>
                 <AdwTabView ref={source}>
@@ -65,12 +68,16 @@ describe("lazy element props", () => {
                 <AdwTabView ref={target} />
             </GtkBox>
         );
+
         const { rerender } = await render(app("document-new-symbolic"));
         const originalPage = page.current;
+
         await act(() => {
-            if (source.current && target.current && page.current)
+            if (source.current && target.current && page.current) {
                 source.current.transferPage(page.current, target.current, 0);
+            }
         });
+
         await rerender(app("document-open-symbolic"));
         expect(target.current?.getNthPage(0)).toBe(originalPage);
         expect(originalPage?.getIcon()).toBe(icon.current);
@@ -80,6 +87,7 @@ describe("lazy element props", () => {
     it("reattaches JSX props when a lazy page adopts a replacement child", async () => {
         const page = createRef<Adw.TabPage>();
         const icon = createRef<Gio.ThemedIcon>();
+
         const app = (version: number) => (
             <AdwTabView>
                 <AdwTabPage
@@ -91,6 +99,7 @@ describe("lazy element props", () => {
                 </AdwTabPage>
             </AdwTabView>
         );
+
         const { rerender } = await render(app(0));
         const originalPage = page.current;
         const originalIcon = icon.current;
@@ -106,15 +115,18 @@ describe("props that hold an object a container creates for its child", () => {
         expectTypeOf<AdwTabPageElementProps["parent"]>().toEqualTypeOf<
             NativeInstance<Adw.TabPage> | null | undefined
         >();
+
         expectTypeOf<AdwViewStackPagesProps["selectedPage"]>().toEqualTypeOf<
             NativeInstance<Adw.ViewStackPage> | undefined
         >();
+
         expectTypeOf<AdwMultiLayoutViewProps["layout"]>().toEqualTypeOf<NativeInstance<Adw.Layout> | undefined>();
     });
 
     it("select the tab page whose instance the selected page prop holds", async () => {
         const view = createRef<Adw.TabView>();
         const advanced = createRef<Adw.TabPage>();
+
         const app = (selectedPage?: Adw.TabPage) => (
             <AdwTabView ref={view} selectedPage={selectedPage}>
                 <AdwTabPage title="General">
@@ -125,10 +137,9 @@ describe("props that hold an object a container creates for its child", () => {
                 </AdwTabPage>
             </AdwTabView>
         );
+
         const { rerender } = await render(app());
-
         const criticals = await collectCriticals(() => rerender(app(advanced.current ?? undefined)));
-
         expect(criticals).toEqual([]);
         expect(view.current?.getSelectedPage()).toBe(advanced.current);
     });
@@ -136,6 +147,7 @@ describe("props that hold an object a container creates for its child", () => {
     it("show the layout whose instance the layout prop holds", async () => {
         const view = createRef<Adw.MultiLayoutView>();
         const narrow = createRef<Adw.Layout>();
+
         const app = (layout?: Adw.Layout) => (
             <AdwMultiLayoutView
                 ref={view}
@@ -150,10 +162,9 @@ describe("props that hold an object a container creates for its child", () => {
                 ]}
             />
         );
+
         const { rerender } = await render(app());
-
         const criticals = await collectCriticals(() => rerender(app(narrow.current ?? undefined)));
-
         expect(criticals).toEqual([]);
         expect(view.current?.getLayoutName()).toBe("narrow");
     });

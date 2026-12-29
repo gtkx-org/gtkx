@@ -21,7 +21,6 @@ import {
 import { render, screen, userEvent } from "@gtkx/testing";
 import { createContext, useContext, useEffect, useState } from "react";
 import { expect } from "vitest";
-
 import { getAncestor } from "./widget-ancestors.js";
 
 type Params = {
@@ -32,19 +31,24 @@ type Params = {
 };
 
 type SplitEvent = { type: string; route: string; isClosing?: boolean };
+
 type StateLog = {
     states: (NavigationState | undefined)[];
     record: (state: NavigationState | undefined) => void;
 };
+
 type EventLog = {
     events: SplitEvent[];
     record: (event: SplitEvent) => void;
 };
+
 type PreventLog = {
     actions: NavigationAction[];
     record: (data: { action: NavigationAction }) => void;
 };
+
 type NavigatorProps = Partial<Omit<ComponentProps<typeof Split.Navigator>, "children">>;
+
 type Callbacks = {
     onEvent?: (event: SplitEvent) => void;
     onPrevent?: (data: { action: NavigationAction }) => void;
@@ -61,6 +65,11 @@ type SplitOptions = {
 
 const Split = createSplitViewNavigator<Params>();
 const CallbackContext = createContext<Callbacks>({});
+
+const SIDEBAR_LISTS = [
+    { id: "personal", title: "Personal" },
+    { id: "work", title: "Work" },
+];
 
 const useEventRecorder = <RouteName extends keyof Params>(
     navigation: SplitViewNavigationProp<Params, RouteName>,
@@ -117,11 +126,6 @@ const Lists = ({ navigation, route }: SplitViewScreenProps<Params, "Lists">): Re
         </GtkBox>
     );
 };
-
-const SIDEBAR_LISTS = [
-    { id: "personal", title: "Personal" },
-    { id: "work", title: "Work" },
-];
 
 const ListBoxSidebar = ({ navigation }: SplitViewScreenProps<Params, "Lists">): ReactNode => {
     const [selected, setSelected] = useState(0);
@@ -304,6 +308,7 @@ const createPreventLog = (): PreventLog => {
         },
     };
 };
+
 const getRouteNames = (state: NavigationState | undefined): string[] => state?.routes.map((route) => route.name) ?? [];
 
 const expectRouteNames = (stateLog: StateLog, names: string[]): void => {

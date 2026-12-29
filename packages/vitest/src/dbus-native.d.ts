@@ -10,7 +10,6 @@ declare module "@homebridge/dbus-native" {
         signals?: Record<string, [string, ...string[]]>;
         properties?: Record<string, string>;
     };
-
     export type ReplyError = {
         name?: string;
         message?: string;

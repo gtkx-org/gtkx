@@ -13,7 +13,6 @@ import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
 const uniqueName = createTypeNameFactory("_");
-
 const DATA = new Uint8Array(200_000).map((_, index) => index % 251);
 
 const memoryStream = (data: Uint8Array): Gio.MemoryInputStream =>
@@ -79,6 +78,7 @@ describe("reading a Gio.InputStream with for await", () => {
             memoryStream(new TextEncoder().encode("not gzip data")),
             Gio.ZlibDecompressor.new(Gio.ZlibCompressorFormat.GZIP),
         );
+
         await expect(breakAfterFirst(stream)).rejects.toThrow();
         expect(stream.isClosed()).toBe(true);
     });
@@ -95,7 +95,6 @@ describe("reading a Gio.InputStream with for await", () => {
 
         const loop = breakAfterFirst(stream.values(controller.signal));
         controller.abort(reason);
-
         await expect(loop).rejects.toBe(reason);
         expect(stream.isClosed()).toBe(true);
         child.forceExit();
@@ -105,6 +104,7 @@ describe("reading a Gio.InputStream with for await", () => {
         const stream = memoryStream(DATA);
         const controller = new AbortController();
         const chunks: Uint8Array[] = [];
+
         const read = async (): Promise<void> => {
             for await (const chunk of stream.values(controller.signal)) {
                 chunks.push(chunk);
@@ -176,11 +176,12 @@ describe("listing a Gio.FileEnumerator with for await", () => {
         const cancelled = await enumerate();
         const cancellable = Gio.Cancellable.new();
         cancellable.cancel();
-
         await expect(breakAfterFirst(aborted.values(AbortSignal.abort()))).rejects.toThrow(DOMException);
+
         await expect(breakAfterFirst(cancelled.values(cancellable))).rejects.toMatchObject({
             code: Gio.IOErrorEnum.CANCELLED,
         });
+
         expect([aborted.isClosed(), cancelled.isClosed()]).toEqual([true, true]);
     });
 });
@@ -220,6 +221,7 @@ describe("iterating a Gio.ListModel", () => {
                 const view = new Adw.TabView();
                 view.append(new Gtk.Label({}));
                 view.append(new Gtk.Label({}));
+
                 return view;
             },
         },
@@ -229,6 +231,7 @@ describe("iterating a Gio.ListModel", () => {
                 const notebook = new Gtk.Notebook();
                 notebook.appendPage(new Gtk.Label({}), null);
                 notebook.appendPage(new Gtk.Label({}), null);
+
                 return notebook;
             },
         },
@@ -238,12 +241,14 @@ describe("iterating a Gio.ListModel", () => {
                 const assistant = new Gtk.Assistant();
                 assistant.appendPage(new Gtk.Label({}));
                 assistant.appendPage(new Gtk.Label({}));
+
                 return assistant;
             },
         },
     ])("lists the pages of a $owner and logs no critical", async ({ createOwner }) => {
         const pages = createOwner().getPages();
         const listed: GObject.Object[] = [];
+
         const criticals = await collectCriticals(() => {
             listed.push(...pages);
         });
@@ -271,6 +276,7 @@ describe("iterating a Gio.ListModel", () => {
             },
             { typeName: uniqueName("GtkxIterableNames"), implements: [Gio.ListModel] },
         );
+
         expect(strings([...new Names()])).toEqual(["Ada", "Grace"]);
     });
 });

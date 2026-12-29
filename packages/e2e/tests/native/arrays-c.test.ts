@@ -1,15 +1,10 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
 
 const UNICHARS = ["c", "o", "n", "s", "t", " ", "♥", " ", "u", "t", "f", "8"];
-
 const unalignedPattern = Array.from({ length: 32 }, (_, index) => (index + 1) % 8);
 
 test("variable-length int arrays pass with the length in any position", () => {
@@ -43,6 +38,7 @@ test("a zero-terminated length-bounded array terminates a typed-array argument t
 
 test("a byte string ends where the typed array does", () => {
     const text = new TextEncoder().encode("/home/ana/notes.txt\0");
+
     const read = (bytes: Uint8Array) =>
         new TextDecoder().decode(Uint8Array.from(GLib.Variant.newBytestring(bytes).getBytestring()));
 
@@ -54,13 +50,16 @@ test("zero-terminated length-bounded arrays still validate their elements", () =
     expect(() => {
         GIMarshallingTests.arrayInLenZeroTerminated([-1, 0, 1, 2.5]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayInLenZeroTerminated([-1, 0, 1, 2 ** 53]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an int element
         GIMarshallingTests.arrayInLenZeroTerminated(["-1", "0", "1", "2"]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a Float64Array does not match an int32 array
         GIMarshallingTests.arrayInLenZeroTerminated(new Float64Array([-1, 0, 1, 2]));
@@ -112,22 +111,18 @@ test("uint8 data is accepted from buffers typed arrays and plain arrays", () => 
     const buffer = Buffer.from("abcd");
     GIMarshallingTests.arrayUint8In(buffer);
     expect([...buffer]).toEqual([97, 98, 99, 100]);
-
     const view = new Uint8Array([97, 98, 99, 100]);
     GIMarshallingTests.arrayUint8In(view);
     expect([...view]).toEqual([97, 98, 99, 100]);
-
     const clamped = new Uint8ClampedArray([97, 98, 99, 100]);
     GIMarshallingTests.arrayUint8In(clamped);
     expect([...clamped]).toEqual([97, 98, 99, 100]);
-
     GIMarshallingTests.arrayUint8In([97, 98, 99, 100]);
 });
 
 test("a string given for a byte array is encoded as UTF-8", () => {
     const encoder = new TextEncoder();
     GIMarshallingTests.arrayUint8In("abcd");
-
     expect(GLib.byteArrayAppend("né", "€")).toEqual(encoder.encode("né€"));
     expect(GLib.Bytes.newTake("né").getData()).toEqual(encoder.encode("né"));
     expect(GLib.Variant.newBytestring("né").getBytestring()).toEqual(encoder.encode("né"));
@@ -154,7 +149,6 @@ test("enum and flags arrays pass their members", () => {
     const enums = [GIMarshallingTests.Enum.VALUE1, GIMarshallingTests.Enum.VALUE2, GIMarshallingTests.Enum.VALUE3];
     GIMarshallingTests.arrayEnumIn(enums);
     expect(enums).toEqual([0, 1, 42]);
-
     const flags = [GIMarshallingTests.Flags.VALUE1, GIMarshallingTests.Flags.VALUE2, GIMarshallingTests.Flags.VALUE3];
     GIMarshallingTests.arrayFlagsIn(flags);
     expect(flags).toEqual([1, 2, 4]);
@@ -188,7 +182,6 @@ test("flat struct value arrays marshal by value", () => {
     const boxedStructs = [boxed(1), boxed(2), boxed(3)];
     GIMarshallingTests.arrayStructValueIn(boxedStructs);
     expect(boxedStructs.map((entry) => entry.long)).toEqual([1n, 2n, 3n]);
-
     const simpleStructs = [simple(1), simple(2), simple(3)];
     GIMarshallingTests.arraySimpleStructIn(simpleStructs);
     expect(simpleStructs.map((entry) => entry.long)).toEqual([1n, 2n, 3n]);
@@ -203,23 +196,28 @@ test("flat struct value arrays marshal by value", () => {
         new Regress.TestStructA({ someInt: 302 }),
         new Regress.TestStructA({ someInt: 303 }),
     ];
+
     Regress.testArrayStructInNone(borrowed);
     expect(borrowed.map((entry) => entry.someInt)).toEqual([301, 302, 303]);
 });
 
 test("struct arrays come back with populated fields", () => {
     const fixed = GIMarshallingTests.arrayFixedOutStruct();
+
     expect(fixed.map((entry) => [entry.long, entry.int8])).toEqual([
         [7n, 6],
         [6n, 7],
     ]);
+
     const callerAllocated = GIMarshallingTests.arrayFixedCallerAllocatedStructOut();
+
     expect(callerAllocated.map((entry) => [entry.long, entry.int8])).toEqual([
         [-2n, -1],
         [1n, 2],
         [3n, 4],
         [5n, 6],
     ]);
+
     expect(GIMarshallingTests.arrayZeroTerminatedReturnStruct().map((entry) => entry.long)).toEqual([42n, 43n, 44n]);
     expect(Regress.testArrayStructOut().map((entry) => entry.someInt)).toEqual([22, 33, 44]);
     expect(Regress.testArrayStructOutNone().map((entry) => entry.someInt)).toEqual([111, 222, 333]);
@@ -229,6 +227,7 @@ test("struct arrays come back with populated fields", () => {
 
 test("gtype arrays accept classes and raw gtypes", () => {
     expect(Regress.testArrayGtypeIn([GObject.Object])).toBe("[GObject,]");
+
     expect(Regress.testArrayGtypeIn([GIMarshallingTests.gtypeReturn(), GIMarshallingTests.gtypeStringReturn()])).toBe(
         "[void,gchararray,]",
     );
@@ -263,14 +262,17 @@ test("array elements reject mismatched types", () => {
         // @ts-expect-error a string is not an int element
         GIMarshallingTests.arrayIn(["a", "b", "c", "d"]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a boolean is not an int element
         GIMarshallingTests.arrayIn([true, false, true, true]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a string element
         GIMarshallingTests.arrayStringIn([1, 2]);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a plain object is not a BoxedStruct element
         GIMarshallingTests.arrayStructIn([{}, {}, {}]);
@@ -281,12 +283,15 @@ test("array elements reject fractional and out-of-range values", () => {
     expect(() => {
         GIMarshallingTests.arrayIn([-1.5, 0, 1, 2]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayUint8In([256, 98, 99, 100]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayUint64In([-1n, 0n, 1n, 2n]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayInt64In([2n ** 63n, 0n, 1n, 2n]);
     }).toThrow();
@@ -304,6 +309,7 @@ test("an array argument of the wrong length throws a RangeError", () => {
         const call = (): void => {
             Reflect.apply(fn, undefined, args);
         };
+
         expect(call).toThrow(RangeError);
     }
 });
@@ -319,6 +325,7 @@ test("a typed array an array parameter cannot take throws a TypeError", () => {
         const call = (): void => {
             Reflect.apply(fn, undefined, args);
         };
+
         expect(call).toThrow(TypeError);
     }
 });
@@ -327,12 +334,15 @@ test("fixed-size arrays reject wrong element counts", () => {
     expect(() => {
         GIMarshallingTests.arrayFixedIntIn([-1, 0, 1]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayFixedIntIn([-1, 0, 1, 2, 3]);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.arrayFixedIntIn(new Int32Array([-1, 0, 1]));
     }).toThrow();
+
     expect(() => Regress.testArrayFixedSizeIntIn([1, 2, 3])).toThrow();
 });
 
@@ -341,6 +351,7 @@ test("typed-array views reject mismatched kinds", () => {
         // @ts-expect-error an Int32Array does not match a uint8 array
         GIMarshallingTests.arrayUint8In(new Int32Array([97, 98, 99, 100]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a Uint8Array does not match a boolean array
         GIMarshallingTests.arrayBoolIn(new Uint8Array([1, 0, 1, 1]));

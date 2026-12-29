@@ -30,18 +30,23 @@ const createControlledComponent = <P extends GObject.Object, V>(
         const nativeProps: Props = { ...props };
         const ref = useRef<P | null>(null);
         const mergedRef = useMergedRef(nativeProps.ref as Ref<P> | undefined, ref);
+
         const value =
             operations.parse === undefined ? (nativeProps[prop] as V | undefined) : operations.parse(nativeProps[prop]);
+
         const handlerName =
             dismissedThrough === undefined
                 ? undefined
                 : (appHandlerNameFor(nativeProps[dismissedThrough]) ?? dismissedThrough);
+
         const notify = useControlledValue(ref, value, prop, operations, handlerName);
+
         const context = useMemo(
             () =>
                 operations.adoptedChildType === undefined ? null : { typeName: operations.adoptedChildType, notify },
             [notify],
         );
+
         nativeProps.ref = mergedRef;
         Reflect.deleteProperty(nativeProps, prop);
         const element = Component(nativeProps);
@@ -330,8 +335,8 @@ const createBottomSheetComponent = (Component: NamedComponent<Props>): NamedComp
             sheet.setOpen(open);
         },
     );
-    const useSheetProps = process.env.NODE_ENV === "production" ? useSheetCloseRequests : useSheetCloseWarnings;
 
+    const useSheetProps = process.env.NODE_ENV === "production" ? useSheetCloseRequests : useSheetCloseWarnings;
     const BottomSheet = (props: object): ReactNode => ControlledSheet(useSheetProps({ ...props }));
 
     return nameComponent(BottomSheet, Component.displayName);

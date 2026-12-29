@@ -1,16 +1,10 @@
-import {
-    addWrapperHandler,
-    alloc,
-    emitSignal as gSignalEmitv,
-    type ExternalObject,
-    type Handle,
-    readCountedArray,
-} from "./native.js";
 import { type AnyClass, toCamelIdentifier, upperFirst } from "@gtkx/utils";
+import type { ArgumentRejection } from "./call.js";
 import type { Descriptor } from "./descriptor-types.js";
+import type { declaredSignalMember } from "./signal-brand.js";
+import type { UndeclaredName } from "./undeclared.js";
 import { type Arg, argumentRejection, isCallerAllocatedArg, isInoutArg, isMissingArg, isOutputArg } from "./arg.js";
 import { bind } from "./bind.js";
-import type { ArgumentRejection } from "./call.js";
 import { wrapCallback } from "./callback.js";
 import { newCCallbackClosure, newSignalClosure } from "./closure.js";
 import {
@@ -29,9 +23,16 @@ import {
 } from "./descriptors.js";
 import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
+import {
+    addWrapperHandler,
+    alloc,
+    emitSignal as gSignalEmitv,
+    type ExternalObject,
+    type Handle,
+    readCountedArray,
+} from "./native.js";
 import { coerceGType, getClassType, getHandle, getInstanceType } from "./registry.js";
 import { encodeEnum } from "./scalar-plan.js";
-import type { declaredSignalMember } from "./signal-brand.js";
 import { packTupleResult } from "./tuple.js";
 import {
     TYPE_ENUM,
@@ -44,7 +45,6 @@ import {
     typeName,
     typeParent,
 } from "./type.js";
-import type { UndeclaredName } from "./undeclared.js";
 import {
     fromValue,
     fromValueForDescriptor,
@@ -65,6 +65,7 @@ import {
 type SignalHandler = (...args: unknown[]) => unknown;
 type SignalHandlerId = bigint;
 type SignalHandlerReference = { id: SignalHandlerId; receiver: WeakRef<object> };
+
 type TrackedSignalConnection = {
     signal: string;
     handler: SignalHandler;
@@ -83,33 +84,39 @@ type DeclaredSignalName<T> = keyof SignalMap<T> & string;
 /** A signal `T` declares, or one marked with `undeclared`. */
 type SignalName<T> = DeclaredSignalName<T> | UndeclaredName;
 type SignalBaseName<K extends string> = K extends `${infer TBase}::${string}` ? TBase : K;
+
 type TypedSignalHandler<T, K extends string> = K extends UndeclaredName
     ? SignalHandler
     : SignalMap<T>[SignalBaseName<K> & DeclaredSignalName<T>];
+
 /** Canonical names of the signals that registering `T`'s class or one of its registered ancestors declared. */
 type RegisteredSignalName<T> = keyof NonNullable<
     (T & { [declaredSignalMember]?: unknown })[typeof declaredSignalMember]
 > &
     string;
+
 type SignalEmitMap<T> = NonNullable<(T & { __signalEmit__?: unknown })["__signalEmit__"]>;
 type DeclaredSignalEmitName<T> = keyof SignalEmitMap<T> & string;
 /** A signal `T` declares an emission for, or one marked with `undeclared`. */
 type SignalEmitName<T> = DeclaredSignalEmitName<T> | UndeclaredName;
+
 type TypedSignalEmission<T, K extends string> = K extends UndeclaredName
     ? SignalEmission
     : SignalEmitMap<T>[K & DeclaredSignalEmitName<T>] & SignalEmission;
+
 type SignalEmitArguments<T, K extends SignalEmitName<T>> = TypedSignalEmission<T, K>["args"];
 type SignalEmitResult<T, K extends SignalEmitName<T>> = TypedSignalEmission<T, K>["result"];
-
 type SignalConnector = (instance: object, signal: string, handler: SignalHandler, isAfter?: boolean) => SignalHandlerId;
 type SignalEmitter = (instance: object, signal: string, args: unknown[]) => unknown;
 type SignalCallback = (signal: string) => CallbackDescriptor;
+
 type SignalDispatch = {
     connect: SignalConnector;
     emit: SignalEmitter;
     callback?: SignalCallback;
     hasUnpackedArguments?: boolean;
 };
+
 type SignalDispatchSpec =
     | SignalDispatch
     | {
@@ -117,6 +124,7 @@ type SignalDispatchSpec =
           emit: SignalEmitter;
           hasUnpackedArguments?: boolean;
       };
+
 type PendingSignalDispatch = {
     ownerType: bigint;
     spec: SignalDispatch;
@@ -151,6 +159,7 @@ type EmitArg = Arg & {
 };
 
 const connectionTable: WeakMap<object, Map<SignalHandlerId, TrackedSignalConnection>> = new WeakMap();
+
 const dispatcherRegistry: FinalizationRegistry<SignalHandlerReference> = new FinalizationRegistry((reference) => {
     const instance = reference.receiver.deref();
 
@@ -158,38 +167,24 @@ const dispatcherRegistry: FinalizationRegistry<SignalHandlerReference> = new Fin
         untrackConnection(instance, reference.id, reference);
     }
 });
+
 const signalDispatchTable: Map<number, SignalDispatch> = new Map();
 const pendingSignalDispatches: Map<string, PendingSignalDispatch[]> = new Map();
 const gQuarkFromString = bind(LIB, "g_quark_from_string", [stringT("borrowed")], uint32T);
+
 const gSignalParseName = bind(
     LIB,
     "g_signal_parse_name",
     [stringT("borrowed"), gtypeT, refT(uint32T), refT(uint32T), booleanT],
     booleanT,
 );
+
 const gSignalName = bind(LIB, "g_signal_name", [uint32T], stringT("borrowed"));
 const gSignalQuery = bind(LIB, "g_signal_query", [uint32T, bufferT], voidT);
 const SIGNAL_TYPE_STATIC_SCOPE = 1n;
 const signalTypesCache: Map<number, SignalTypes> = new Map();
 const signalNameCache: Map<bigint, string[]> = new Map();
 const gSignalListIds = bind(LIB, "g_signal_list_ids", [gtypeT, refT(uint32T)], sizedArrayT(uint32T, 1, "full"));
-
-const signalTypes = (signalId: number): SignalTypes =>
-    signalTypesCache.getOrInsertComputed(signalId, () => {
-        const query = alloc(56);
-        gSignalQuery(signalId, query);
-        const { length, data } = readCountedArray(query, 48, 40, 8);
-        const paramTypes = Array.from(
-            { length },
-            (_, index) => readPointerField(data, biguint64T, index * 8) as bigint,
-        );
-        const returnType = readPointerField(query, biguint64T, 32) as bigint;
-        return {
-            paramTypes: paramTypes.map((type) => type & ~SIGNAL_TYPE_STATIC_SCOPE),
-            staticScopes: paramTypes.map((type) => (type & SIGNAL_TYPE_STATIC_SCOPE) !== 0n),
-            returnType: returnType & ~SIGNAL_TYPE_STATIC_SCOPE,
-        };
-    });
 
 const gSignalHandlerIsConnected = bind(
     LIB,
@@ -209,6 +204,32 @@ const gSignalConnectClosure = bind(
 );
 
 const gSignalOverrideClassClosure = bind(LIB, "g_signal_override_class_closure", [uint32T, gtypeT, CLOSURE_T], voidT);
+const encoder = new TextEncoder();
+
+const undeclaredSignalDispatch: SignalDispatch = {
+    connect: (instance, signal, handler, isAfter) => connectClosureSignal(instance, signal, handler, isAfter ?? false),
+    emit: (instance, signal, args) => emitDeclaredSignal(instance, signal, queriedSignalTypes(instance, signal), args),
+};
+
+const signalTypes = (signalId: number): SignalTypes =>
+    signalTypesCache.getOrInsertComputed(signalId, () => {
+        const query = alloc(56);
+        gSignalQuery(signalId, query);
+        const { length, data } = readCountedArray(query, 48, 40, 8);
+
+        const paramTypes = Array.from(
+            { length },
+            (_, index) => readPointerField(data, biguint64T, index * 8) as bigint,
+        );
+
+        const returnType = readPointerField(query, biguint64T, 32) as bigint;
+
+        return {
+            paramTypes: paramTypes.map((type) => type & ~SIGNAL_TYPE_STATIC_SCOPE),
+            staticScopes: paramTypes.map((type) => (type & SIGNAL_TYPE_STATIC_SCOPE) !== 0n),
+            returnType: returnType & ~SIGNAL_TYPE_STATIC_SCOPE,
+        };
+    });
 
 /** Returns the signal name without its detail suffix (the part after `::`). */
 const getSignalBaseName = (signal: string): string => {
@@ -368,9 +389,7 @@ const buildSignalNames = (type: bigint): string[] => {
 };
 
 const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertComputed(type, buildSignalNames);
-
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
-
 const handlerLabel = (signal: string): string => `The handler for signal '${canonicalSignalName(signal)}'`;
 
 function connectSignal(instance: object, signal: string, spec: SignalConnectSpec): SignalHandlerId {
@@ -404,6 +423,7 @@ function overrideSignalClassClosure(
     const gtype = coerceGType(type);
     const dispatch = signalDispatchForId(signalId, signal);
     const callback = dispatch?.callback?.(signal);
+
     const closure =
         callback === undefined
             ? newSignalClosure(
@@ -420,6 +440,7 @@ function overrideSignalClassClosure(
                   ),
                   handlerLabel(signal),
               );
+
     gSignalOverrideClassClosure(signalId, gtype, closure);
 }
 
@@ -431,11 +452,13 @@ function connectClosureSignal(
 ): SignalHandlerId {
     const reference: SignalHandlerReference = { id: 0n, receiver: new WeakRef(instance) };
     const dispatcher = createClosureDispatcher(reference);
+
     const closure = newSignalClosure(
         dispatcher,
         handlerLabel(signal),
         signalTypes(getSignalId(instance, signal)).staticScopes,
     );
+
     dispatcherRegistry.register(dispatcher, reference);
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
@@ -471,6 +494,7 @@ function emitDeclaredSignal(instance: object, signal: string, types: DeclaredSig
         } catch (error) {
             throw rejectArgument(index, error);
         }
+
         values.push(value);
     }
 
@@ -514,8 +538,6 @@ const createEmitValue = (
     return isInoutArg(arg) ? outValueForDescriptor(arg.type, arg.value) : outValueForDescriptor(arg.type);
 };
 
-const encoder = new TextEncoder();
-
 const integerValue = (value: unknown): number => (typeof value === "number" ? value : Number.NaN);
 
 const assertStringLengths = (args: EmitArg[], rejectArgument: ArgumentRejection): void => {
@@ -527,6 +549,7 @@ const assertStringLengths = (args: EmitArg[], rejectArgument: ArgumentRejection)
             const length = integerValue(args[index]?.value);
             const offset = offsetIndex == null ? 0 : integerValue(args[offsetIndex]?.value);
             const isWhole = wholeString === "negative" || (wholeString === "minusOne" && length === -1);
+
             const fits =
                 length < 0 ? isWhole && offset >= 0 && offset <= extent : offset >= 0 && offset + length <= extent;
 
@@ -580,6 +603,7 @@ const createEmitArrayValue = (
             `arrays that share one count must have the same length, got ${String(shared)} and ${String(count)}`,
         );
     }
+
     counts.set(lengthIndex, count);
 
     return value;
@@ -602,9 +626,13 @@ const collectEmitValues = (
     assertStringLengths(args, rejectArgument);
     const lengthIndices = new Set(args.map(sizedInputLength));
     const counts = new Map<number, number>();
+
     const typedArgs = args.map((arg, index) => {
         const type = paramTypes[index];
-        if (type === undefined) throw new TypeError("emit: missing native signal argument type");
+
+        if (type === undefined) {
+            throw new TypeError("emit: missing native signal argument type");
+        }
 
         try {
             return { arg, type, array: createEmitArrayValue(arg, type, counts) };
@@ -641,6 +669,7 @@ function emitSignal(instance: object, signal: string, args: EmitArg[], returns?:
     const signalId = getSignalId(instance, signal);
     const detail = getSignalDetailQuark(signal);
     const { paramTypes, staticScopes, returnType } = signalTypes(signalId);
+
     const { values, reads } = collectEmitValues(
         instance,
         args,
@@ -668,6 +697,7 @@ const createSignalDispatch = (spec: SignalDispatchSpec): SignalDispatch => {
     }
 
     const callbacks: Map<string, CallbackDescriptor> = new Map();
+
     const callback: SignalCallback = (signal) =>
         callbacks.getOrInsertComputed(canonicalSignalName(signal), (name) => spec.callback(name));
 
@@ -725,11 +755,6 @@ const queriedSignalTypes = (instance: object, signal: string): DeclaredSignalTyp
     const { paramTypes, staticScopes, returnType } = signalTypes(getSignalId(instance, signal));
 
     return returnType === TYPE_NONE ? { paramTypes, staticScopes } : { paramTypes, staticScopes, returnType };
-};
-
-const undeclaredSignalDispatch: SignalDispatch = {
-    connect: (instance, signal, handler, isAfter) => connectClosureSignal(instance, signal, handler, isAfter ?? false),
-    emit: (instance, signal, args) => emitDeclaredSignal(instance, signal, queriedSignalTypes(instance, signal), args),
 };
 
 const signalDispatchFor = (instance: object, signal: string): SignalDispatch | undefined => {

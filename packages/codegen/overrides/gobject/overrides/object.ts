@@ -82,12 +82,15 @@ declare module "../gobject.js" {
 }
 
 type Transform<TFrom, TTo> = BindingTransform<Binding, TFrom, TTo> | Closure | null | undefined;
+type BindingClosure = Closure | ((binding: Binding, from: Value, to: Value) => boolean) | null | undefined;
 
 const LIBRARY = "libgobject-2.0.so.0";
+
 const CLOSURE_ARG = {
     type: t.boxed("GClosure", { ownership: "borrowed", sharedLibrary: LIBRARY, getTypeFnName: "g_closure_get_type" }),
     isClosureInvoked: true,
 };
+
 const BINDING_ARGS = [
     { type: t.string("borrowed"), isRequired: true },
     { type: t.object("borrowed", undefined, "GObject"), isRequired: true },
@@ -106,8 +109,6 @@ const bindingGroupBindWithClosures = t.fn(LIBRARY, "g_binding_group_bind_with_cl
     args: [{ type: t.object("borrowed", undefined, "GBindingGroup"), isRequired: true }, ...BINDING_ARGS],
     returns: t.void,
 }));
-
-type BindingClosure = Closure | ((binding: Binding, from: Value, to: Value) => boolean) | null | undefined;
 
 const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): BindingClosure => {
     if (typeof transform !== "function") {

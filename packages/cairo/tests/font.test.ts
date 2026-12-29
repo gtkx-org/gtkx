@@ -114,12 +114,14 @@ describe("ScaledFont", () => {
         const ctx = Context.create(surface);
         ctx.setFontSize(12);
         ctx.showTextGlyphs("A", [{ index: 0, x: 0, y: 12 }], [{ numBytes: 1, numGlyphs: 1 }], 0);
+
         ctx.showTextGlyphs(
             "A",
             [{ index: 0, x: 8, y: 12 }],
             [{ numBytes: 1, numGlyphs: 1 }],
             TextClusterFlags.BACKWARD,
         );
+
         expect(ctx.status()).toBe(Status.SUCCESS);
         expect(surface.getData().some((byte) => byte !== 0)).toBe(true);
         ctx.showTextGlyphs("", [], [], 0);
@@ -165,6 +167,7 @@ describe("FontOptions", () => {
         expect(copy.getVariations()).toBe("wght=700");
         expect(copy.equal(options)).toBe(false);
     });
+
     it("copies another set of options and compares equal to it", () => {
         const options = FontOptions.create();
         options.setHintStyle(HintStyle.FULL);

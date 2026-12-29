@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createProject, linkWorkspaceBindings } from "./project.js";
 import {
     callTool,
     invoke,
@@ -12,6 +11,7 @@ import {
     withMcpClient,
     withSession,
 } from "./invoke.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -24,12 +24,14 @@ describe("gtkx storybook", () => {
         const previewPath = join(project.root, "preview.txt");
         project.write(".storybook/paths.mts", 'export const stories = ["stories/**/*.stories.tsx"];');
         project.write(".storybook/main.mts", 'import { stories } from "./paths.mjs"; export default { stories };');
+
         project.write(
             ".storybook/preview.tsx",
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(previewPath)}, "preview");
             export default { decorators: [(Story) => <Story />] };`,
         );
+
         const badge = (text: string) => `
             import { Label } from "@gtkx/gi/gtk";
             import { registerClass } from "@gtkx/runtime";
@@ -37,7 +39,9 @@ describe("gtkx storybook", () => {
             export const Badge = registerClass(BadgeBase, { typeName: "StoryBadge" });
             export const badgeText = ${JSON.stringify(text)};
         `;
+
         project.write("stories/badge.ts", badge("one"));
+
         project.write(
             "stories/example.stories.tsx",
             `import { writeFileSync } from "node:fs";
@@ -45,12 +49,13 @@ describe("gtkx storybook", () => {
             writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify({ pid: process.pid, badgeText }));
             export default { title: "Example" }; export const Empty = { render: () => null };`,
         );
+
         const observation = () => JSON.parse(readFileSync(readyPath, "utf8")) as { pid: number; badgeText: string };
+
         await withSession("storybook", project.root, readyPath, async () => {
             const initial = observation();
             expect(initial.badgeText).toBe("one");
             expect(readFileSync(previewPath, "utf8")).toBe("preview");
-
             project.write("stories/badge.ts", badge("two"));
             await expect.poll(() => observation().badgeText).toBe("two");
             expect(observation().pid).not.toBe(initial.pid);
@@ -63,6 +68,7 @@ describe("gtkx storybook", () => {
         const readyPath = join(project.root, "ready.txt");
         const shownPath = join(project.root, "shown.txt");
         project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+
         const badge = (text: string) => `
             import { Label } from "@gtkx/gi/gtk";
             import { registerClass } from "@gtkx/runtime";
@@ -70,7 +76,9 @@ describe("gtkx storybook", () => {
             export const Badge = registerClass(BadgeBase, { typeName: "SelectionBadge" });
             export const badgeText = ${JSON.stringify(text)};
         `;
+
         project.write("stories/badge.ts", badge("one"));
+
         project.write(
             "stories/example.stories.tsx",
             `import { writeFileSync } from "node:fs";
@@ -81,18 +89,21 @@ describe("gtkx storybook", () => {
             export const First = { render: shown("first") };
             export const Second = { render: shown("second") };`,
         );
+
         const shown = () => existsSync(shownPath) && readFileSync(shownPath, "utf8");
+
         await withMcpClient(project.root, async (client) => {
             await withSession("storybook", project.root, readyPath, async () => {
                 await expect.poll(shown).toBe("first:one");
+
                 const [second] = await queryWidgets(client, {
                     by: "role",
                     value: "list_item",
                     options: { name: "Second" },
                 });
+
                 await callTool(client, "gtkx_click", { widgetId: second?.id });
                 await expect.poll(shown).toBe("second:one");
-
                 project.write("stories/badge.ts", badge("two"));
                 await expect.poll(shown).toBe("second:two");
             });
@@ -106,6 +117,7 @@ describe("gtkx storybook", () => {
         const badgeText = (text: string) => `export const badgeText = ${JSON.stringify(text)};`;
         project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
         project.write("stories/badge-text.ts", badgeText("one"));
+
         project.write(
             "stories/badge.ts",
             `import { Label } from "@gtkx/gi/gtk";
@@ -114,6 +126,7 @@ describe("gtkx storybook", () => {
             export const Badge = registerClass(BadgeBase, { typeName: "NamedBadge" });
             export { badgeText } from "./badge-text.ts";`,
         );
+
         project.write(
             "stories/example.stories.tsx",
             `import { writeFileSync } from "node:fs";
@@ -121,6 +134,7 @@ describe("gtkx storybook", () => {
             writeFileSync(${JSON.stringify(readyPath)}, badgeText);
             export default { title: "Example" }; export const Empty = { render: () => null };`,
         );
+
         const shown = () => existsSync(readyPath) && readFileSync(readyPath, "utf8");
         const session = startDevSession(project.root, { name: "storybook" });
         await expect.poll(session.output).toContain("HMR enabled");
@@ -128,6 +142,7 @@ describe("gtkx storybook", () => {
         project.write("stories/badge-text.ts", badgeText("two"));
         await expect.poll(shown).toBe("two");
         await session.stop();
+
         expect(session.output().match(/\/stories\/badge[\w-]*\.ts/g)).toEqual([
             "/stories/badge-text.ts",
             "/stories/badge.ts",
@@ -138,28 +153,31 @@ describe("gtkx storybook", () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");
         const mdxPath = join(project.root, "mdx.txt");
+
         project.write(
             ".storybook/main.mts",
             'export default { stories: ["stories/**/*.mdx", "stories/**/*.stories.tsx"] };',
         );
+
         project.write(
             ".storybook/preview.tsx",
             `import { writeFileSync } from "node:fs";
             export default { decorators: [(Story) => { writeFileSync(${JSON.stringify(readyPath)}, "ready"); return <Story />; }] };`,
         );
+
         project.write(
             "stories/introduction.mdx",
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(mdxPath)}, "loaded");
             export default { title: "Introduction" }; export const Docs = { render: () => null };`,
         );
+
         project.write(
             "stories/example.stories.tsx",
             'export default { title: "Example" }; export const Empty = { render: () => null };',
         );
 
         const output = await withSession("storybook", project.root, readyPath, () => Promise.resolve());
-
         expect(existsSync(mdxPath)).toBe(false);
         expect(output).toContain("introduction.mdx");
     });
@@ -171,16 +189,20 @@ describe("gtkx storybook", () => {
         const dependencyPath = join(project.root, "dependency.txt");
         project.write("workspace/pnpm-workspace.yaml", "packages:\n  - apps/*\n  - packages/*\n");
         project.write(`${app}/package.json`, JSON.stringify({ name: "timer", type: "module" }));
+
         project.write(
             `${app}/gtkx.config.ts`,
             'export default { applicationId: "org.gtkx.timer", agents: { reference: false, rules: false } };',
         );
+
         project.write(
             `${app}/.storybook/main.mts`,
             'export default { stories: ["src/**/*.stories.tsx", "../../packages/ui/**/*.stories.tsx"] };',
         );
+
         const tone = "workspace/packages/ui/src/tone.ts";
         project.write(tone, 'export const tone = "accent";');
+
         project.write(
             "workspace/packages/ui/src/badge.stories.tsx",
             `import { writeFileSync } from "node:fs";
@@ -188,6 +210,7 @@ describe("gtkx storybook", () => {
             writeFileSync(${JSON.stringify(readyPath)}, tone);
             export default { title: "Badge" }; export const Empty = { render: () => null };`,
         );
+
         project.write(
             "workspace/packages/ui/node_modules/kit/src/kit.stories.tsx",
             `import { writeFileSync } from "node:fs";
@@ -213,10 +236,12 @@ describe("gtkx storybook", () => {
                 ),
             },
         );
+
         let output = "";
         session.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
         session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
         const stop = stopWhenTestEnds(session);
+
         try {
             await expect.poll(() => existsSync(readyPath) && readFileSync(readyPath, "utf8")).toBe("accent");
             project.write(tone, 'export const tone = "warning";');
@@ -235,20 +260,25 @@ describe("gtkx storybook", () => {
         const readyPath = join(project.root, "ready.txt");
         const brokenPath = join(project.root, "broken.txt");
         const attemptedPath = join(project.root, "attempted.txt");
+
         const write = (path: string, text: string) =>
             `writeFileSync(${JSON.stringify(path)}, ${JSON.stringify(text)});`;
+
         const badge = (body: string) =>
             `import { writeFileSync } from "node:fs"; ${body} export const Badge = () => null;`;
+
         const stories = (text: string, imports = "") => `
             import { writeFileSync } from "node:fs";
             ${imports}
             import { Badge } from "./badge.tsx";
             ${write(readyPath, text)}
             export default { title: "Badge", component: Badge }; export const Empty = {};`;
+
         project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
         project.write("stories/attempt.ts", `import { writeFileSync } from "node:fs"; ${write(attemptedPath, "")}`);
         project.write("stories/badge.tsx", badge(""));
         project.write("stories/badge.stories.tsx", stories("first"));
+
         await withSession("storybook", project.root, readyPath, async () => {
             project.write("stories/badge.tsx", badge(`${write(brokenPath, "")} throw new Error("Broken");`));
             await expect.poll(() => existsSync(brokenPath)).toBe(true);
@@ -265,16 +295,20 @@ describe("gtkx storybook", () => {
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.txt");
         const attemptedPath = join(project.root, "attempted.txt");
+
         const attempt = (path: string, text: string) =>
             `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(path)}, ${text});`;
+
         project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
         project.write("stories/attempt.ts", attempt(attemptedPath, `"attempted"`));
         project.write("stories/badge.ts", `import "./attempt.ts"; export { text } from "./text.ts";`);
+
         project.write(
             "stories/badge.stories.tsx",
             `import { text } from "./badge.ts"; ${attempt(readyPath, "text")}
             export default { title: "Badge" }; export const Empty = { render: () => null };`,
         );
+
         const session = startDevSession(project.root, { name: "storybook" });
         await expect.poll(session.output).toContain("HMR enabled");
         await expect.poll(() => existsSync(attemptedPath)).toBe(true);
@@ -288,10 +322,12 @@ describe("gtkx storybook", () => {
         const app = join(project.root, "workspace/apps/timer");
         project.write("workspace/pnpm-workspace.yaml", "packages:\n  - apps/*\n");
         project.write("workspace/apps/timer/package.json", JSON.stringify({ name: "timer", type: "module" }));
+
         project.write(
             "workspace/apps/timer/.storybook/main.mts",
             'export default { stories: ["../../../shared/**/*.stories.tsx"] };',
         );
+
         project.write(
             "shared/badge.stories.tsx",
             'export default { title: "Badge" }; export const Empty = { render: () => null };',
@@ -304,14 +340,17 @@ describe("gtkx storybook", () => {
         using project = createProject({ applicationIcon: "data/icons" });
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.json");
+
         project.write(
             "data/icons/hicolor/scalable/apps/org.gtkx.example.svg",
             '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
         );
+
         project.write(
             "src/worker.ts",
             'import { parentPort } from "node:worker_threads";\nimport { applicationId } from "virtual:gtkx-config";\nparentPort?.postMessage(applicationId);',
         );
+
         project.write(
             "src/example.stories.tsx",
             `import { Display } from "@gtkx/gi/gdk";
@@ -356,18 +395,21 @@ describe("gtkx storybook", () => {
             project.write("gtkx.config.ts", `export default ${JSON.stringify({ ...config, codegen: true })};`);
             const readyPath = join(project.root, "ready.txt");
             project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+
             project.write(
                 "stories/example.stories.tsx",
                 `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(readyPath)}, "ready");
             export default { title: "Example" }; export const Empty = { render: () => null };`,
             );
+
             await withMcpClient(project.root, async (client) => {
                 await withSession("storybook", project.root, readyPath, async () => {
                     const apps = await client.callTool({
                         name: "gtkx_list_apps",
                         arguments: { waitForApps: true, timeout: 30_000 },
                     });
+
                     expect(JSON.stringify(apps)).toContain(explorer);
                 });
             });

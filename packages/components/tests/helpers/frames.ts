@@ -14,9 +14,11 @@ const nextFrame = (widget: Gtk.Widget): Promise<void> =>
 const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
     const signal = TestRunner.getCurrentTest()?.context.signal;
     const timeout = Promise.withResolvers<never>();
+
     const onAbort = (): void => {
         timeout.reject(signal?.reason);
     };
+
     signal?.throwIfAborted();
     signal?.addEventListener("abort", onAbort);
 

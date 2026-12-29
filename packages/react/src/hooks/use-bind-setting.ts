@@ -1,19 +1,16 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
-import * as Gio from "@gtkx/gi/gio";
 import { type FutureTypes, getInstanceType } from "@gtkx/runtime";
 import { propertyValueType, type UndeclaredName, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
 import { useLayoutEffect } from "react";
 import type { SettingKindValue, SettingsSchema, SettingsSchemaKeys, TypedSettingsValues } from "../utils/settings.js";
+import type { WritablePropertyName } from "./use-property.js";
 import { useSettingsScope } from "../components/settings-context.js";
 import { getPropertyName } from "../reconciler/metadata.js";
-import type { WritablePropertyName } from "./use-property.js";
-
-const NUMBER_KEY_TYPES = ["n", "q", "i", "u", "x", "t", "h", "d"] as const;
 
 type NumberKind = (typeof NUMBER_KEY_TYPES)[number];
-
 /** Key kinds that GSettings refuses for an enum property, which the types accept without `future.v3ExactPropTypes`. */
 type RefusedEnumKind = "v3ExactPropTypes" extends keyof FutureTypes ? never : NumberKind | "y";
 
@@ -82,6 +79,8 @@ type UseBindSettingOptions<
     /** Direction and conversion behavior of the bind; defaults to `Gio.SettingsBindFlags.DEFAULT`. */
     flags?: Gio.SettingsBindFlags;
 };
+
+const NUMBER_KEY_TYPES = ["n", "q", "i", "u", "x", "t", "h", "d"] as const;
 
 const KEY_TYPES_BY_FUNDAMENTAL: ReadonlyMap<bigint, readonly string[]> = new Map<bigint, readonly string[]>([
     [GObject.TYPE_BOOLEAN, ["b"]],

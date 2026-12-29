@@ -2,11 +2,10 @@ import { errorMessage, getIndent } from "@gtkx/utils";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { isClassicYarn, type Workspace } from "./build-allowance.js";
 import type { PackageManager } from "./package-managers.js";
+import { isClassicYarn, type Workspace } from "./build-allowance.js";
 
 type McpServer = { command: string; args: string[] };
-
 type McpConfig = { config: Record<string, unknown>; indent: string };
 
 type WorkspaceMcpResult =
@@ -79,7 +78,6 @@ const addWorkspaceMcpServer = (workspace: Workspace, name: string): WorkspaceMcp
     }
 
     const { config, indent } = document;
-
     const servers = isRecord(config[SERVERS_KEY]) ? config[SERVERS_KEY] : {};
     const keys = Object.keys(servers);
     const present = keys.find((key) => isDeepStrictEqual(servers[key], server));

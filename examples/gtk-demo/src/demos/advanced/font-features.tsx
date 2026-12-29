@@ -1309,8 +1309,10 @@ const FontFeaturesEditView = ({
 
 const FontFeaturesPreview = (props: FontFeaturesPreviewProps) => {
     const { state, styles, handlers, stackPage, previewAttributes } = props;
+
     const { editScrolledWindowRef, editTextViewRef, editTextTagRef, fontDesc, fgColor, letterSpacing, lineHeight } =
         state;
+
     const { bgStyle, pangoFontFeaturesString } = styles;
 
     return (
@@ -1444,6 +1446,7 @@ function FontFeaturesTitlebar() {
 function FontFeaturesDemo() {
     const { state, styles, handlers } = useFontFeatures();
     useEditViewFocus(state);
+
     const previewAttributes = createPreviewAttributes({
         fontDesc: state.fontDesc,
         letterSpacing: state.letterSpacing,
@@ -1451,6 +1454,7 @@ function FontFeaturesDemo() {
         fontFeatures: styles.pangoFontFeaturesString,
         selection: state.previewSelection,
     });
+
     const stackPage = state.viewMode === "edit" ? "entry" : "label";
 
     return (

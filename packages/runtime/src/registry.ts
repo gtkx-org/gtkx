@@ -1,3 +1,9 @@
+import { type AnyClass, walkClassChain } from "@gtkx/utils";
+import { markAsUncloneable } from "node:worker_threads";
+import type { Descriptor } from "./descriptor-types.js";
+import { reportDroppedClass } from "./dropped-classes.js";
+import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
+import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } from "./mixin.js";
 import {
     type ExternalObject,
     findBorrowedFundamentalKey,
@@ -9,12 +15,6 @@ import {
     retainWrapper,
     setWrapper,
 } from "./native.js";
-import { type AnyClass, walkClassChain } from "@gtkx/utils";
-import { markAsUncloneable } from "node:worker_threads";
-import type { Descriptor } from "./descriptor-types.js";
-import { reportDroppedClass } from "./dropped-classes.js";
-import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
-import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } from "./mixin.js";
 import {
     TYPE_INVALID,
     TYPE_OBJECT,
@@ -129,34 +129,17 @@ const wrapperClassResolvers: WeakMap<AnyClass, WrapperClassResolver> = new WeakM
 const recordDescriptors: Map<bigint, RecordDescriptor> = new Map();
 const wrapperCollection = { isEnabled: false };
 
-class ExistingObject {
-    constructor(instance: object) {
-        return instance;
-    }
-}
+const retainOnAssignment: ProxyHandler<object> = {
+    set(target, key, value, receiver: object): boolean {
+        const handle = WrapperHandle.find(receiver);
 
-class WrapperHandle extends ExistingObject {
-    #handle: ExternalObject<Handle>;
-
-    private constructor(instance: object, handle: ExternalObject<Handle>) {
-        super(instance);
-        this.#handle = handle;
-    }
-
-    static find(value: unknown): ExternalObject<Handle> | undefined {
-        return isObject(value) && #handle in value ? value.#handle : undefined;
-    }
-
-    static set(instance: object, handle: ExternalObject<Handle>): void {
-        if (#handle in instance) {
-            instance.#handle = handle;
-            return;
+        if (wrapperCollection.isEnabled && handle !== undefined && !callScopedWrappers.has(receiver)) {
+            retainWrapper(handle);
         }
 
-        markAsUncloneable(instance);
-        new WrapperHandle(instance, handle);
-    }
-}
+        return Reflect.set(target, key, value, receiver);
+    },
+};
 
 function getFieldHandles(instance: object): ExternalObject<Handle>[] {
     return Reflect.ownKeys(instance)
@@ -211,7 +194,6 @@ function getInstanceType(instance: object): bigint {
 }
 
 const classLabel = (cls: AnyClass): string => (cls.name === "" ? "an anonymous class" : `class ${cls.name}`);
-
 const unregisteredLabel = (cls: AnyClass): string => `${classLabel(cls)}, which registerClass has not registered`;
 
 const isUnregisteredClass = (value: unknown): value is AnyClass =>
@@ -466,12 +448,9 @@ function installInterfaces(cls: AnyClass, interfaces: AnyClass[], inheritedOverr
 
 function wrapHandle(handle: null | undefined, cls?: AnyClass): null;
 function wrapHandle<T extends object>(handle: ExternalObject<Handle>, cls: AnyClass<T>): T;
-
 function wrapHandle<T extends object>(handle: ExternalObject<Handle> | null | undefined, cls: AnyClass<T>): T | null;
-
 function wrapHandle(handle: ExternalObject<Handle>, cls?: AnyClass): TypedClass;
 function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: AnyClass): TypedClass | null;
-
 function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: AnyClass): object | null {
     if (handle === null || handle === undefined) {
         return null;
@@ -533,6 +512,7 @@ function wrapFundamentalHandle(
 
     const instance: object = Object.create(resolveClass().prototype) as object;
     setHandle(instance, handle);
+
     if (ownedKey !== null) {
         setFundamentalWrapper(ownedKey, instance);
     }
@@ -820,18 +800,6 @@ function keepWrapper(instance: object): void {
     retainWrapper(getHandle(instance));
 }
 
-const retainOnAssignment: ProxyHandler<object> = {
-    set(target, key, value, receiver: object): boolean {
-        const handle = WrapperHandle.find(receiver);
-
-        if (wrapperCollection.isEnabled && handle !== undefined && !callScopedWrappers.has(receiver)) {
-            retainWrapper(handle);
-        }
-
-        return Reflect.set(target, key, value, receiver);
-    },
-};
-
 function collectWrappers(): void {
     wrapperCollection.isEnabled = true;
 }
@@ -850,6 +818,36 @@ function getInterfaceVfuncRegistry(type: bigint): VfuncRegistry | undefined {
 
 function getInterfaceProperties(type: bigint): Record<string, InterfaceProperty> | undefined {
     return interfaceLayoutRegistry.get(type)?.properties;
+}
+
+class ExistingObject {
+    constructor(instance: object) {
+        return instance;
+    }
+}
+
+class WrapperHandle extends ExistingObject {
+    #handle: ExternalObject<Handle>;
+
+    private constructor(instance: object, handle: ExternalObject<Handle>) {
+        super(instance);
+        this.#handle = handle;
+    }
+
+    static find(value: unknown): ExternalObject<Handle> | undefined {
+        return isObject(value) && #handle in value ? value.#handle : undefined;
+    }
+
+    static set(instance: object, handle: ExternalObject<Handle>): void {
+        if (#handle in instance) {
+            instance.#handle = handle;
+
+            return;
+        }
+
+        markAsUncloneable(instance);
+        new WrapperHandle(instance, handle);
+    }
 }
 
 export {

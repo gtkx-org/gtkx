@@ -51,6 +51,7 @@ describe("a drawing area rendered from React", () => {
     it.each([null, undefined])("removes the drawing callback when changed to %s", async (drawFunc) => {
         const areaRef = createRef<Gtk.DrawingArea>();
         const frames: Frame[] = [];
+
         const { rerender, container } = await render(
             <GtkDrawingArea
                 ref={areaRef}
@@ -65,9 +66,11 @@ describe("a drawing area rendered from React", () => {
         await waitFor(() => {
             expect(frames.length).toBeGreaterThan(0);
         });
+
         await rerender(
             <GtkDrawingArea ref={areaRef} contentWidth={FRAME_SIZE} contentHeight={FRAME_SIZE} drawFunc={drawFunc} />,
         );
+
         const drawnFrames = frames.length;
         areaRef.current?.queueDraw();
         await screenshot(container);
@@ -98,11 +101,13 @@ describe("a drawing area rendered from React", () => {
                     cr.paint();
                     cr[Symbol.dispose]();
                     let usableAfterDispose = true;
+
                     try {
                         cr.paint();
                     } catch {
                         usableAfterDispose = false;
                     }
+
                     frames.push({ cr, usableAfterDispose });
                 }}
             />,
@@ -111,6 +116,7 @@ describe("a drawing area rendered from React", () => {
         await waitFor(() => {
             expect(frames.length).toBeGreaterThan(0);
         });
+
         const drawnFrames = frames.length;
         frames.at(-1)?.cr[Symbol.dispose]();
         areaRef.current?.queueDraw();
@@ -118,6 +124,7 @@ describe("a drawing area rendered from React", () => {
         await waitFor(() => {
             expect(frames.length).toBeGreaterThan(drawnFrames);
         });
+
         expect(frames.every((frame) => !frame.usableAfterDispose)).toBe(true);
     });
 

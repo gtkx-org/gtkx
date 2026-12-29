@@ -29,6 +29,7 @@ it("adds a resource with the metadata an object gives", () => {
     });
 
     expect(added).toBe(true);
+
     expect(describeItem(manager.lookupItem(uri))).toEqual([
         "Meeting notes",
         "Notes from the weekly meeting",
@@ -43,10 +44,9 @@ it("adds a resource without the optional metadata", () => {
     using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-recent-"));
     const manager = new Gtk.RecentManager({ filename: join(directory.path, "recently-used.xbel") });
     const uri = "file:///home/user/report.txt";
-
     const added = manager.addFull(uri, { mimeType: "text/plain", appName: "notes", appExec: "notes %f" });
-
     expect(added).toBe(true);
+
     expect(describeItem(manager.lookupItem(uri))).toEqual([
         "report.txt",
         null,
@@ -64,6 +64,7 @@ it("records the groups of every resource it adds", () => {
 
     const groups = uris.map((uri) => {
         manager.addFull(uri, { mimeType: "text/markdown", appName: "notes", appExec: "notes %u", groups: ["work"] });
+
         return manager.lookupItem(uri)?.getGroups();
     });
 

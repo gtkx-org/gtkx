@@ -12,16 +12,32 @@ import {
 } from "@gtkx/utils";
 import { describe, expect, it } from "vitest";
 
+const logged = (error: Error): string => {
+    let output = "";
+
+    const stream = {
+        write: (message: string): void => {
+            output += message;
+        },
+    };
+
+    new Logger({ stream }).error("failed", error);
+
+    return output;
+};
+
 describe("errors", () => {
     it("preserves errors and normalizes message-bearing values", () => {
         const original = Object.assign(new Error("missing"), { code: "ENOENT" });
         expect(normalizeError(original)).toBe(original);
         expect(errorCode(original)).toBe("ENOENT");
         expect(errorCode({ code: "ENOENT" })).toBeUndefined();
+
         expect(normalizeError({ message: "failed", code: "CUSTOM" })).toMatchObject({
             message: "failed",
             code: "CUSTOM",
         });
+
         expect(errorMessage(null)).toBe("null");
     });
 
@@ -54,32 +70,23 @@ describe("paths", () => {
     });
 });
 
-const logged = (error: Error): string => {
-    let output = "";
-    const stream = {
-        write: (message: string): void => {
-            output += message;
-        },
-    };
-    new Logger({ stream }).error("failed", error);
-
-    return output;
-};
-
 describe("Logger", () => {
     it("writes namespaced messages and respects explicit debug settings", () => {
         const output: string[] = [];
+
         const stream = {
             write: (message: string): void => {
                 output.push(message);
             },
         };
+
         const quiet = new Logger({ namespace: "test", stream, isDebugEnabled: false });
         quiet.info("loaded", { count: 2 });
         quiet.warn("warning");
         quiet.error("failed");
         quiet.debug("hidden");
         new Logger({ namespace: "test", stream, isDebugEnabled: true }).debug("visible");
+
         expect(output).toEqual([
             '[gtkx:test] loaded {"count":2}\n',
             "[gtkx:test] warn warning\n",
@@ -104,20 +111,17 @@ describe("Logger", () => {
     it("prints a reason once when an error repeats the message of its cause", () => {
         const cause = new Error("access denied", { cause: "disk locked" });
         const output = logged(new Error(`Cannot read the settings: ${cause.message}`, { cause }));
-
         expect(output.match(/access denied|disk locked/g)).toEqual(["access denied", "disk locked"]);
     });
 
     it("prints a cause without a message by its name", () => {
         const cause = new DOMException("", "AbortError");
-
         expect(logged(new Error("settings missing", { cause }))).toContain("AbortError");
     });
 
     it("prints errors that cause each other", () => {
         const first = new Error("first failure");
         first.cause = new Error("second failure", { cause: first });
-
         expect(logged(first)).toContain("second failure");
     });
 });
@@ -125,10 +129,13 @@ describe("Logger", () => {
 it("disposes shutdown handling without removing other signal subscribers", () => {
     let shutdowns = 0;
     let notifications = 0;
+
     const subscriber = (): void => {
         notifications += 1;
     };
+
     process.on("SIGHUP", subscriber);
+
     const dispose = installGracefulShutdown({
         onSignal: () => {
             shutdowns += 1;

@@ -1,8 +1,6 @@
 import { createRegexBindings } from "@gtkx/runtime/internal";
 import { MatchInfo, Regex, type RegexEvalCallback, type RegexMatchFlags } from "../glib.js";
 
-const { matchAllRegex, matchRegex, replaceRegexEval } = createRegexBindings(MatchInfo);
-
 declare module "../glib.js" {
     interface Regex {
         /**
@@ -80,6 +78,8 @@ declare module "../glib.js" {
         ): string;
     }
 }
+
+const { matchAllRegex, matchRegex, replaceRegexEval } = createRegexBindings(MatchInfo);
 
 Regex.prototype.match = function (this: Regex, subject: string, matchOptions: RegexMatchFlags): [boolean, MatchInfo] {
     return matchRegex(this, subject, 0, matchOptions);

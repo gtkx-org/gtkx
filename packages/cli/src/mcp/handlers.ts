@@ -1,5 +1,5 @@
-import * as Gtk from "@gtkx/gi/gtk";
 import type { PointerInput } from "@gtkx/testing";
+import * as Gtk from "@gtkx/gi/gtk";
 import {
     invalidRequestError,
     methodNotFoundError,
@@ -15,11 +15,11 @@ import {
 import { errorMessage } from "@gtkx/utils";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { TestingModule } from "./testing-loader.js";
 import type { WidgetRegistry } from "./widget-registry.js";
 import { captureDisplay } from "./display-capture.js";
 import { prepareDrag } from "./drag-and-drop.js";
 import { serializeObject, serializeWidget } from "./serialize-widget.js";
-import type { TestingModule } from "./testing-loader.js";
 import { readWidgetProperties } from "./widget-properties.js";
 
 type HandlerContext = {
@@ -55,6 +55,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
         async ({ registry, loadTesting }, params) => {
             const testing = await loadTesting();
             const roots = params.rootId === undefined ? registry.toplevels() : [requireWidget(registry, params.rootId)];
+
             const options = {
                 getId: (w: Gtk.Widget) => registry.getOrCreateId(w),
                 shouldHighlight: false,
@@ -109,6 +110,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
         const testing = await ctx.loadTesting();
         const widget = params.widgetId === undefined ? null : requireWidget(ctx.registry, params.widgetId);
         const ancestor = widget === null ? null : focusableAncestor(widget);
+
         const { unhandledKeys, keyWidget } = await interact(ctx, testing, () =>
             widget === null
                 ? testing.userEventReports.keyboard(params.keys)
@@ -495,6 +497,7 @@ const emptyQueryHint = (params: QueryParams): string =>
 async function handleQuery({ registry, loadTesting }: HandlerContext, params: QueryParams): Promise<Result> {
     const testing = await loadTesting();
     const query = QUERY_RUNNERS[params.by](testing, params);
+
     const matchToplevels = (): Gtk.Accessible[] => {
         const matches = new Set(registry.toplevels().flatMap(query));
 
@@ -504,6 +507,7 @@ async function handleQuery({ registry, loadTesting }: HandlerContext, params: Qu
 
         return [...matches];
     };
+
     const matches = await testing
         .waitFor(matchToplevels, { timeout: params.options?.timeout })
         .catch((): Gtk.Accessible[] => []);

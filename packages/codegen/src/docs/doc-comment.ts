@@ -33,7 +33,6 @@ const renderLink = (_match: string, target: string, label: string): string => {
 };
 
 const markdownText = (text: string): string => text.replaceAll(LINK_PATTERN, renderLink).trim();
-
 const inlineText = (text: string): string => markdownText(text).replaceAll(WHITESPACE_RUN, " ");
 
 const exampleText = (text: string): string => {
@@ -46,6 +45,7 @@ const toDocComment = (descriptions: string[], tags: DocTag[]): DocComment => {
     const texts = (name: string): string[] => [
         ...new Set(tags.filter((tag) => tag.name === name).map((tag) => tag.text)),
     ];
+
     const deprecated = texts("deprecated")[0];
 
     return {

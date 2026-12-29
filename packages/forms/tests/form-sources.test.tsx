@@ -11,6 +11,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 type FormValues = { sort: string };
 type FormSourceProps = ComboRowProps<FormValues, "sort", FormValues, string, string>;
+
 type SourceFormProps = {
     comboRef: RefObject<Adw.ComboRow | null>;
     source: "empty" | "items" | "sections";
@@ -54,7 +55,6 @@ describe("form collection sources", () => {
         expectTypeOf<{ name: "sort"; items: []; sections: [] }>().not.toExtend<FormSourceProps>();
         expectTypeOf<{ name: "sort"; items: []; renderHeader: () => null }>().not.toExtend<FormSourceProps>();
         expectTypeOf<{ name: "sort"; renderHeader: () => null }>().not.toExtend<FormSourceProps>();
-
         const comboRef = createRef<Adw.ComboRow>();
         const { rerender } = await render(<SourceForm comboRef={comboRef} source="empty" />);
         expect(comboRef.current?.getModel()).toHaveObjectProperty("nItems", 0);

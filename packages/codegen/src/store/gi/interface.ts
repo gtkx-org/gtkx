@@ -77,6 +77,8 @@ const BRAND_NOTE = [
     "class, which is what an interface with no slot to fill has.",
 ].join("\n");
 
+const MIXIN_RECEIVER_MEMBERS: Set<string> = new Set(["connect", "emit"]);
+
 const generateInterface = (context: ModuleContext, iface: GirClass): void => {
     if (!isEmittableEntity(iface)) {
         return;
@@ -105,6 +107,7 @@ const generateInterface = (context: ModuleContext, iface: GirClass): void => {
     }
 
     const classCode = renderInterfaceClass(context, { iface, className, callables, gtypeExpr, implRef });
+
     context.declare({
         name: className,
         code: `${getDoc(context.docLinks, iface)}${classCode}\n\nexport type { ${className} as ${privateName(className)} };`,
@@ -161,7 +164,6 @@ const generateFoldedInterface = (
     }
 
     appendElementMetadata(context, iface);
-
     const signalRegistration = renderSignalRegistration(context, iface, localName);
 
     if (signalRegistration !== undefined) {
@@ -196,6 +198,7 @@ const renderInterfacePrototype = (
     callables: Callables,
 ): string | undefined => {
     const scope = instanceScope(className, callables);
+
     const names = callables.methods
         .map((callable) => resolveInstanceMember(context, callable, scope)?.name)
         .filter((name) => name !== undefined);
@@ -538,8 +541,6 @@ const renderInterfaceExtension = (context: ModuleContext, className: string, cla
 
     return `${local}(${classExpression})`;
 };
-
-const MIXIN_RECEIVER_MEMBERS: Set<string> = new Set(["connect", "emit"]);
 
 const renderMixinInstanceMember: InstanceMemberRenderer = (context, callable, scope) =>
     MIXIN_RECEIVER_MEMBERS.has(methodExportName(callable))

@@ -99,7 +99,6 @@ describe("renderHook", () => {
         await memo.rerender({ value: 2 });
         expect(memo.result.current()).toBe(2);
         expect(memo.result.current).not.toBe(first);
-
         const reference = await renderHook(() => useRef({ value: 1 }));
         const firstRef = reference.result.current;
         await reference.rerender();

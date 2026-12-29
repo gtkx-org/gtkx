@@ -1,6 +1,6 @@
 import * as Gio from "@gtkx/gi/gio";
 
-export const openConnection = (): Promise<Gio.DBusConnection> => {
+const openConnection = (): Promise<Gio.DBusConnection> => {
     const address = process.env.DBUS_SESSION_BUS_ADDRESS;
 
     if (address === undefined) {
@@ -13,3 +13,5 @@ export const openConnection = (): Promise<Gio.DBusConnection> => {
         null,
     );
 };
+
+export { openConnection };

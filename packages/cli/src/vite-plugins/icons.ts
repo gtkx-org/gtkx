@@ -62,6 +62,7 @@ const emitIcons = (ctx: AssetEmitter, state: PluginState): void => {
             fileName: join(ICONS_DIR, rel),
             source: readFileSync(absPath),
         });
+
         state.appIconsModule ??= renderAppIconsModule(referenceId, rel);
     }
 

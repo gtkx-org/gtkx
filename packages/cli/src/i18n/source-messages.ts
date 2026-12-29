@@ -25,6 +25,7 @@ type SourceLocation = {
     column?: number | undefined;
     comments?: string[] | undefined;
 };
+
 type ExtractedLocation = NonNullable<ExtractedKey["locations"]>[number];
 
 type SourceMessage = {
@@ -92,6 +93,7 @@ type SourceMessageScan = {
     isCurrent: boolean;
     project: CatalogProject;
 };
+
 type LocationTest = (location: SourceLocation) => boolean;
 type SourceSpan = { end: number; start: number };
 type SourceMask = SourceSpan;
@@ -99,18 +101,30 @@ type SourceComment = SourceSpan & { value: string };
 type TranslationKeyword = { key: string; start: number };
 type SourcePoint = { column: number; line: number };
 type TranslationCallKind = "alias" | "canonical";
+
 type ImportedBinding = {
     imported: string;
     local: string;
     source: string;
     style: "default" | "named" | "namespace";
 };
+
 type TranslationHookBinding = { call: types.CallExpression; isCanonical: boolean };
 type TranslationMemberExpression = types.MemberExpression | types.OptionalMemberExpression;
 type TranslationExpression = types.CallExpression | types.JSXOpeningElement;
 type Scope = NodePath["scope"];
 type ResolvedBinding = NonNullable<ReturnType<Scope["getBinding"]>>;
 type LocatableNode = { loc?: { start: SourcePoint } | null | undefined };
+
+type StaticKeyWrapper =
+    | types.ParenthesizedExpression
+    | types.TSAsExpression
+    | types.TSSatisfiesExpression
+    | types.TSTypeAssertion
+    | types.TSNonNullExpression;
+
+type NestedReferenceParts = { base: string; options: string };
+type SourceOwner = { comments: string[]; path: string; line: number | undefined };
 
 const CONTEXT_SEPARATOR = "\u{4}";
 const DEFAULT_NAMESPACE = "translation";
@@ -122,6 +136,7 @@ const SOURCE_EXTENSION = /\.(?:[jt]sx?|m[jt]s)$/u;
 const GLOB_SYNTAX = /[\\*?[\](){}]/gu;
 const DEFAULT_TEXT_OPTION_NAMES = ["defaultValue", "defaultValue_one", "defaultValue_other"];
 const UNSUPPORTED_PLURAL_OPTION = /^defaultValue_(few|many|two|zero)$/u;
+
 const STATIC_SOURCE_OPTION_NAMES: ReadonlySet<string> = new Set([
     "context",
     "defaultValue",
@@ -129,11 +144,13 @@ const STATIC_SOURCE_OPTION_NAMES: ReadonlySet<string> = new Set([
     "defaultValue_other",
     "keyPrefix",
 ]);
+
 const NESTED_CONTEXT = /["']?context["']?\s*:\s*(?:"([^"]*)"|'([^']*)')/u;
 const NESTED_COUNT = /["']?count["']?\s*:/u;
 const NESTED_STRUCTURE_TOKEN = /"[^"]*"|'[^']*'|[()]/gu;
 const TRANSLATION_MODULES = new Set(["@gtkx/i18n", "i18next"]);
 const TRANS_ELEMENTS: ReadonlySet<string> = new Set(["Trans", "TransWithoutContext"]);
+
 const STATIC_KEY_WRAPPER_TYPES: ReadonlySet<string> = new Set([
     "ParenthesizedExpression",
     "TSAsExpression",
@@ -141,8 +158,6 @@ const STATIC_KEY_WRAPPER_TYPES: ReadonlySet<string> = new Set([
     "TSTypeAssertion",
     "TSNonNullExpression",
 ]);
-
-class SourceExtractionError extends Error {}
 
 const sourceErrorMessage = (error: unknown): string => {
     if (!(error instanceof Error)) {
@@ -509,13 +524,6 @@ const compareMessages = (left: SourceMessage, right: SourceMessage): number =>
 
 const isCatalogSourcePath = (project: CatalogProject, path: string): boolean =>
     [project.root, ...project.packages].some((root) => isPathWithin(root, path));
-
-type StaticKeyWrapper =
-    | types.ParenthesizedExpression
-    | types.TSAsExpression
-    | types.TSSatisfiesExpression
-    | types.TSTypeAssertion
-    | types.TSNonNullExpression;
 
 const isStaticKeyWrapper = (key: types.Node): key is StaticKeyWrapper => STATIC_KEY_WRAPPER_TYPES.has(key.type);
 
@@ -1099,7 +1107,6 @@ const registerCallReference = (
 ): void => {
     const firstArgument = callPath.node.arguments[0];
     const point = registerSourceLocation(firstArgument ?? callPath.node, references);
-
     registerEntryLocation(extractedEntryKey(callPath.node, keyPrefix), point, references);
     registerWrittenOutPlural(point, babelObjectExpression(callPath.node.arguments[1]), references);
 };
@@ -1303,9 +1310,11 @@ const codeTokens = (
 
 const translationKeyword = (expression: TranslationExpression): TranslationKeyword | null => {
     const keyword = types.isCallExpression(expression) ? expression.callee : expression;
+
     const point = locatablePoint(
         types.isCallExpression(expression) ? (expression.arguments[0] ?? expression) : expression,
     );
+
     const span = sourceSpan(keyword);
 
     return point === null || span === null
@@ -1327,10 +1336,12 @@ const registerTranslatorComments = (
 ): void => {
     const comments = sourceComments(file);
     const tokens = codeTokens(file, source, comments, emptyContainers);
+
     const keywords = expressions
         .map(translationKeyword)
         .filter((keyword) => keyword !== null)
         .toSorted((left, right) => left.start - right.start);
+
     let consumed = 0;
 
     for (const keyword of keywords) {
@@ -1382,6 +1393,7 @@ const translationReferences = (root: string, path: string, source: string): Tran
                     expressions.push(callPath.node);
                 }
             });
+
             references.readsDeclarations ||= hasDeclaredHookNamespace(callPath);
         },
         JSXExpressionContainer(containerPath) {
@@ -1594,6 +1606,7 @@ const recognizedEntry = (
     entry: ExtractedKey,
 ): ExtractedKey | null => {
     const extractedLocations = entry.locations ?? [];
+
     const locations =
         extractedLocations.length === 0
             ? recognizedKeyLocations(references, entry.key)
@@ -1601,8 +1614,6 @@ const recognizedEntry = (
 
     return locations.length === 0 ? null : { ...entry, locations };
 };
-
-type NestedReferenceParts = { base: string; options: string };
 
 const quotedNestedReferenceParts = (content: string, quote: string): NestedReferenceParts | null => {
     const end = content.indexOf(quote, 1);
@@ -1695,6 +1706,7 @@ const nestedReferenceKeys = (content: string): string[] => {
     }
 
     const context = nestedReferenceContext(parts.options);
+
     const contextual =
         context === null ? [] : [`${parts.base}_${context}`, `${parts.base}${CONTEXT_SEPARATOR}${context}`];
 
@@ -1947,6 +1959,7 @@ const isProjectModule = (root: string, source: string): boolean => {
 const importTest = ({ imports, project }: SourceMessageScan, path: string): ((importer: string) => boolean) => {
     const importsByModule = Map.groupBy(imports.getImports(), ({ importer }) => modulePath(importer));
     const projectModules = new Map<string, boolean>();
+
     const isUnfollowed = (source: string): boolean =>
         projectModules.getOrInsertComputed(source, () => isProjectModule(project.root, source));
 
@@ -2061,13 +2074,16 @@ const extractKeys = async (
 const readKeys = async (scan: SourceMessageScan): Promise<void> => {
     const { files, project } = scan;
     throwCollectedErrors([...files.values()].flatMap(({ error }) => error ?? []));
+
     const unreadFiles = (readsDeclarations: boolean): Map<string, SourceFile> =>
         new Map(
             files
                 .entries()
                 .filter(([, file]) => !file.isRead && file.references.readsDeclarations === readsDeclarations),
         );
+
     const independent = unreadFiles(false);
+
     const extracted = [
         ...(await extractKeys(project.root, independent, independent)),
         ...(await extractKeys(project.root, unreadFiles(true), files)),
@@ -2098,12 +2114,14 @@ const mergeKeys = async (
     }
 
     const sorted = [...files].toSorted(([left], [right]) => left.localeCompare(right));
+
     const references = new Map(
         sorted.map(([path, file]): [string, TranslationReferences] => [
             path,
             { ...file.references, entryLocations: new Map(file.references.entryLocations) },
         ]),
     );
+
     const { logger, reports } = quietLogger();
 
     const merge: Plugin = {
@@ -2122,6 +2140,7 @@ const mergeKeys = async (
 
     const config = i18nToolkitConfig(root, resourceDir, [], [merge]);
     const { allKeys, objectKeys } = await findKeys(config, logger);
+
     writeResources(
         await getTranslations(allKeys, objectKeys, config, {
             logger,
@@ -2162,7 +2181,6 @@ const projectPath = (project: CatalogProject, path: string): string | null => {
 
 const writePotfiles = (project: CatalogProject, sourceFiles: string[]): string => {
     const paths = sourceFiles.map((path) => projectPath(project, path)).filter((path): path is string => path !== null);
-
     const sorted = [...new Set(paths)].toSorted((left, right) => left.localeCompare(right));
     const target = resolve(project.poDir, POTFILES_FILENAME);
     writeFileSync(target, sorted.length === 0 ? "" : `${sorted.join("\n")}\n`);
@@ -2183,8 +2201,6 @@ const renderCatalogCall = (message: SourceMessage): string => {
 
     return message.context === null ? `gettext(${msgid});` : `pgettext(${JSON.stringify(message.context)}, ${msgid});`;
 };
-
-type SourceOwner = { comments: string[]; path: string; line: number | undefined };
 
 const renderCatalogSource = ({ comments, message }: CatalogSource): string =>
     [...comments, renderCatalogCall(message)].join("\n");
@@ -2213,6 +2229,7 @@ const catalogSources = (project: CatalogProject, messages: SourceMessage[]): Cat
                 left.path.localeCompare(right.path) ||
                 (left.line ?? Number.MAX_SAFE_INTEGER) - (right.line ?? Number.MAX_SAFE_INTEGER),
         );
+
     let path = "";
     let line = 0;
 
@@ -2272,7 +2289,9 @@ const extractMessages = async (
             ...joined.map((path) => ({ path, positions: templatePositions(resolve(project.root, path)) })),
         ],
     );
+
     const template = readFileSync(output, "utf8").replace("charset=CHARSET", "charset=UTF-8");
+
     writeFileSync(
         output,
         restorePositions(template, { path: calls, positions: catalogPositions(sources, quoteReference) }),
@@ -2315,6 +2334,7 @@ const extractMetadataFragment = async (project: CatalogProject, input: string, o
 
     const fragment = po.parse(readFileSync(output));
     retainMetadataReferences(fragment.translations, metadataPaths);
+
     writeFileSync(
         output,
         po.compile(
@@ -2357,6 +2377,7 @@ const extractCatalogTemplate = async ({
         output: source,
         schemas: schemaFiles,
     });
+
     const template = join(workDir.path, "template.pot");
     await formatCatalogTemplate(source, template);
     replaceCatalogTemplate(template, output);
@@ -2421,6 +2442,8 @@ const emitSourceTypes = async (scan: SourceMessageScan): Promise<void> => {
     await readKeys(scan);
     await mergeSourceMessages(scan);
 };
+
+class SourceExtractionError extends Error {}
 
 export {
     didUpdateSourceMessages,

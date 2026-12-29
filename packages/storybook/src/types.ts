@@ -115,7 +115,6 @@ type ComponentMeta<TArgs extends object> = Annotations<TArgs> &
 
 /** Resolves a component's props or accepts an explicitly supplied args object type. */
 type ComponentOrProps<T> = T extends ComponentType<infer Props extends object> ? Props : T extends object ? T : Args;
-
 /** Presents combined inferred args as a single object type. */
 type Simplify<T> = { [Key in keyof T]: T[Key] };
 

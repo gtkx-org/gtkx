@@ -1,13 +1,8 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Gio from "@gtkx/gi/gio";
-
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
 
 test("marshalling enum members mirror the C header values", () => {
@@ -95,6 +90,7 @@ test("flags without a gtype round trip through return, in, out and inout", () =>
     GIMarshallingTests.noTypeFlagsIn(GIMarshallingTests.NoTypeFlags.VALUE2);
     GIMarshallingTests.noTypeFlagsInZero(0);
     expect(GIMarshallingTests.noTypeFlagsOut()).toBe(GIMarshallingTests.NoTypeFlags.VALUE2);
+
     expect(GIMarshallingTests.noTypeFlagsInout(GIMarshallingTests.NoTypeFlags.VALUE2)).toBe(
         GIMarshallingTests.NoTypeFlags.VALUE1,
     );
@@ -106,6 +102,7 @@ test("extra enum arrays and large unsigned flags values marshal", () => {
         GIMarshallingTests.ExtraEnum.VALUE2,
         GIMarshallingTests.ExtraEnum.VALUE3,
     ]);
+
     GIMarshallingTests.extraFlagsLargeIn(GIMarshallingTests.ExtraFlags.VALUE2);
 });
 
@@ -130,9 +127,11 @@ test("functions GIR attaches to an enum or error domain are also its statics", (
 test("flags out slots decode combined and private bits", () => {
     expect(Regress.globalGetFlagsOut()).toBe(Regress.TestFlags.FLAG1 | Regress.TestFlags.FLAG3);
     expect(Regress.globalGetFlagsOut()).toBe(5);
+
     expect(Regress.testDiscontinuous1WithPrivateValues()).toBe(
         (1 << 3) | Regress.TestDiscontinuousFlags.DISCONTINUOUS1,
     );
+
     expect(Regress.testDiscontinuous2WithPrivateValues()).toBe(
         (1 << 30) | Regress.TestDiscontinuousFlags.DISCONTINUOUS2,
     );
@@ -158,21 +157,26 @@ test("enum arguments reject wrong types and out-of-range values", () => {
         // @ts-expect-error 1.5 is not an Enum member
         GIMarshallingTests.enumIn(1.5);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error -1 is not an Enum member
         GIMarshallingTests.enumIn(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.enumIn(2 ** 32);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not an Enum member
         GIMarshallingTests.enumIn("VALUE3");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not an Enum member
         GIMarshallingTests.enumIn(Symbol("nope"));
     }).toThrow();
+
     expect(() => Regress.testEnumParam(2 ** 31)).toThrow();
 });
 
@@ -184,6 +188,7 @@ test("an enum with no registered GType validates membership from the GIR", () =>
         // @ts-expect-error 9999 is not an Enum member
         GIMarshallingTests.enumIn(9999);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error 2 is not an Enum member
         GIMarshallingTests.enumIn(2);
@@ -193,7 +198,6 @@ test("an enum with no registered GType validates membership from the GIR", () =>
 test("an unregistered enum argument rejects a value outside its members", () => {
     const union = GIMarshallingTests.StructuredUnion.new(GIMarshallingTests.StructuredUnionType.SIMPLE_STRUCT);
     expect(union.type()).toBe(GIMarshallingTests.StructuredUnionType.SIMPLE_STRUCT);
-
     // @ts-expect-error 99 is not a StructuredUnionType member
     expect(() => GIMarshallingTests.StructuredUnion.new(99)).toThrow();
 });
@@ -203,9 +207,9 @@ test("the argument path and the field path reject the same enum value", () => {
     struct.someEnum = Regress.TestEnum.VALUE2;
     expect(struct.someEnum).toBe(Regress.TestEnum.VALUE2);
     expect(Regress.testEnumParam(Regress.TestEnum.VALUE2)).toBe("value2");
-
     // @ts-expect-error 12345 is not a TestEnum member
     expect(() => Regress.testEnumParam(12_345)).toThrow();
+
     expect(() => {
         // @ts-expect-error 12345 is not a TestEnum member
         struct.someEnum = 12_345;
@@ -217,10 +221,12 @@ test("registered enum arguments reject non-member values", () => {
         // @ts-expect-error 9999 is not a GEnum member
         GIMarshallingTests.genumIn(9999);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error 2 is not a GEnum member
         GIMarshallingTests.genumIn(2);
     }).toThrow();
+
     // @ts-expect-error 9999 is not a TestEnum member
     expect(() => Regress.testEnumParam(9999)).toThrow();
     // @ts-expect-error 2 is not a TestEnum member
@@ -232,9 +238,11 @@ test("registered enum arguments reject non-member values", () => {
 test("registered enum arguments reject an undeclared value after accepting declared ones", () => {
     expect(Regress.testEnumParam(Regress.TestEnum.VALUE2)).toBe("value2");
     expect(Regress.testEnumParam(Regress.TestEnum.VALUE2)).toBe("value2");
+
     const passUndeclared = (): void => {
         Reflect.apply(Regress.testEnumParam, null, [3]);
     };
+
     expect(passUndeclared).toThrow(RangeError);
     expect(passUndeclared).toThrow(RangeError);
     expect(Regress.testEnumParam(Regress.TestEnum.VALUE4)).toBe("value4");
@@ -245,7 +253,6 @@ test("flags arguments pass bits their type does not declare", () => {
     const flags = Gio.ApplicationFlags.HANDLES_OPEN | (2 ** 30);
     application.setFlags(flags);
     expect(application.getFlags()).toBe(flags);
-
     const file = new GLib.KeyFile();
     file.loadFromData("[Group]\n#Comment\nkey=value", -1, GLib.KeyFileFlags.KEEP_COMMENTS | (2 ** 30));
     expect(file.getComment("Group", "key")).toBe("Comment");
@@ -256,14 +263,17 @@ test("flags arguments reject wrong types and out-of-range values", () => {
         // @ts-expect-error 1.5 is not a Flags member
         GIMarshallingTests.flagsIn(1.5);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not a Flags member
         GIMarshallingTests.flagsIn("VALUE2");
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error -1 is not a Flags member
         GIMarshallingTests.flagsIn(-1);
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.noTypeFlagsIn(2 ** 32);
     }).toThrow();

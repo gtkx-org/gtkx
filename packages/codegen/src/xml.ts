@@ -60,7 +60,6 @@ const positionSuffix = (error: unknown): string => {
 };
 
 const isIllegalControlCode = (code: number): boolean => code <= HIGHEST_CONTROL_CODE && !LEGAL_CONTROL_CODES.has(code);
-
 const escapedCode = (code: number): string => `[U+${code.toString(16).toUpperCase().padStart(4, "0")}]`;
 
 const escapeControlCodes = (text: string): string => {
@@ -158,6 +157,7 @@ const sanitizeControlCodes = (xml: string): SanitizedXml => {
     }
 
     const base = privateUseBase(xml);
+
     const replacements = new Map(
         [...illegalCodes].map((code) => [String.fromCodePoint(base + code), String.fromCodePoint(code)]),
     );
@@ -231,10 +231,12 @@ const assertWellFormed = (input: XmlFileInput, xml: string, displayedXml: string
 
 const parseXmlFile = (input: XmlFileInput): unknown => {
     const xml = readXmlFile(input);
+
     const sanitized =
         input.preserveIllegalControls === true
             ? sanitizeControlCodes(xml)
             : { source: xml, replacements: new Map<string, string>() };
+
     assertWellFormed(input, sanitized.source, xml);
 
     try {

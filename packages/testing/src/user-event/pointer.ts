@@ -1,11 +1,10 @@
-import * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gdk from "@gtkx/gi/gdk";
 import type { Step } from "../act.js";
-import { usageError } from "../usage-error.js";
 import type { UserEventState } from "./state.js";
+import { usageError } from "../usage-error.js";
 import { clickSteps, createClickSequence } from "./click.js";
 import { wrapPointerSteps } from "./event-wrapper.js";
-import { locateTarget } from "./pointer-target.js";
 import {
     approachPress,
     crossingSteps,
@@ -17,6 +16,7 @@ import {
     restPointer,
     unwatchResets,
 } from "./pointer-sequence.js";
+import { locateTarget } from "./pointer-target.js";
 
 /**
  * A pointer action token, as in Testing Library: a full click (`[MouseLeft]`, `[MouseRight]`, `[MouseMiddle]`), a
@@ -32,6 +32,7 @@ type PointerInput =
     | `[Mouse${"Left" | "Middle" | "Right"}]`
     | `[Mouse${"Left" | "Middle" | "Right"}>]`
     | `[/Mouse${"Left" | "Middle" | "Right"}]`;
+
 type PointerAction = "click" | "press" | "release";
 type PointerToken = { action: PointerAction; button: number };
 
@@ -40,6 +41,7 @@ const BUTTONS: Record<string, number> = {
     Middle: Gdk.BUTTON_MIDDLE,
     Right: Gdk.BUTTON_SECONDARY,
 };
+
 const ALIASES: Record<string, PointerAction> = { click: "click", down: "press", up: "release" };
 const TOKEN_PATTERN = /^\[(\/?)Mouse(Left|Middle|Right)(>?)\]$/;
 
@@ -139,7 +141,6 @@ const pointer = async (
 ): Promise<void> => {
     const token = parsePointerInput(input);
     const { widget, at } = await locateTarget(target, options);
-
     await wrapPointerSteps(widget, pointerSteps(state, widget, token, at));
 };
 

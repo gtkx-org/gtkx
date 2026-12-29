@@ -13,6 +13,7 @@ it("renders a controlled grid, reports selection and releases its model on unmou
     const ref = createRef<Gtk.GridView>();
     const selections: string[][] = [];
     const items = ["Alpha", "Beta"].map((value) => ({ id: value, value }));
+
     const grid = (selectedIds: string[]) => (
         <GridView
             ref={ref}
@@ -25,6 +26,7 @@ it("renders a controlled grid, reports selection and releases its model on unmou
             renderItem={({ item }) => <GtkLabel>{item}</GtkLabel>}
         />
     );
+
     const { rerender, unmount } = await render(grid(["Alpha"]));
     const model = ref.current?.getModel();
     expect(model?.isSelected(0)).toBe(true);
@@ -40,6 +42,7 @@ it("renders a controlled grid, reports selection and releases its model on unmou
 
 it("shows cells whose content suspends under a boundary above the grid once it resolves", async () => {
     const author = Promise.withResolvers<string>();
+
     await render(
         <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
             <GridView

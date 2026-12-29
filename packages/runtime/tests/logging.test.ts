@@ -11,6 +11,7 @@ const fixture = fileURLToPath(new URL("./fixtures/logging.ts", import.meta.url))
 const loader = new URL("../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 const directory = mkdtempSync(join(tmpdir(), "gtkx-logging-"));
 const library = join(directory, "libgtkx-logging.so");
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -24,6 +25,7 @@ execFileSync(resolveExecutable("gcc"), [
         .trim()
         .split(/\s+/),
 ]);
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 test("GLib criticals are logged without failing the call or ending the process", async ({ signal: testSignal }) => {
@@ -32,7 +34,9 @@ test("GLib criticals are logged without failing the call or ending the process",
         signal: testSignal,
         killSignal: "SIGKILL",
     });
+
     const read = collectOutput(child);
+
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
         child.once("error", reject);
         child.once("close", (code, signal) => resolve({ code, signal }));

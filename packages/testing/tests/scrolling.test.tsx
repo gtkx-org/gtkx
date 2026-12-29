@@ -1,5 +1,5 @@
-import * as Gdk from "@gtkx/gi/gdk";
 import type * as GObject from "@gtkx/gi/gobject";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkAdjustment,
@@ -27,6 +27,12 @@ type ScrolledFixture = {
     window: Gtk.ScrolledWindow;
     adjustment: Gtk.Adjustment;
     count: number;
+};
+
+type ScrollProbe = {
+    phase?: Gtk.PropagationPhase;
+    flags?: Gtk.EventControllerScrollFlags;
+    handles?: () => boolean;
 };
 
 const ROW_COUNT = 400;
@@ -116,6 +122,75 @@ const expectRowsAt = (fixture: ScrolledFixture, value: number): void => {
     expect(mapped[0]).toBeGreaterThanOrEqual(Math.floor(value / rowHeight) - 1);
     expect(mapped[0]).toBeLessThanOrEqual(Math.floor(value / rowHeight) + 1);
 };
+
+const Map = ({ onScroll }: { onScroll: (dy: number, ctrl: boolean) => void }) => (
+    <GtkDrawingArea
+        contentWidth={200}
+        contentHeight={200}
+        accessibleRole={Gtk.AccessibleRole.IMG}
+        accessibleLabel="Map"
+        controllers={
+            <GtkEventControllerScroll
+                flags={Gtk.EventControllerScrollFlags.VERTICAL}
+                onScroll={(_dx, dy, self) => {
+                    onScroll(dy, (self.getCurrentEventState() & Gdk.ModifierType.CONTROL_MASK) !== 0);
+
+                    return true;
+                }}
+            />
+        }
+    />
+);
+
+const recordScrolls = (calls: string[]) =>
+    function Probe(name: string, { phase, flags, handles = () => false }: ScrollProbe = {}): ReactNode {
+        return (
+            <GtkEventControllerScroll
+                propagationPhase={phase ?? Gtk.PropagationPhase.BUBBLE}
+                flags={flags ?? Gtk.EventControllerScrollFlags.BOTH_AXES}
+                onScroll={(dx, dy, self) => {
+                    calls.push(`${name} ${String(dx)},${String(dy)} unit ${String(self.getUnit())}`);
+
+                    return handles();
+                }}
+                onScrollBegin={() => calls.push(`${name} begin`)}
+                onScrollEnd={() => calls.push(`${name} end`)}
+                onDecelerate={() => calls.push(`${name} decelerate`)}
+            />
+        );
+    };
+
+const renderInScrolledWindow = async (content: ReactNode): Promise<Gtk.ScrolledWindow> => {
+    const ref = createRef<Gtk.ScrolledWindow>();
+
+    await render(
+        <GtkScrolledWindow ref={ref} minContentHeight={300} minContentWidth={300}>
+            <GtkBox name="content" orientation={Gtk.Orientation.VERTICAL} heightRequest={3000} widthRequest={3000}>
+                {content}
+            </GtkBox>
+        </GtkScrolledWindow>,
+    );
+
+    const window = ref.current as Gtk.ScrolledWindow;
+
+    await waitFor(() => {
+        expect(window.getVadjustment().getUpper()).toBeGreaterThan(window.getVadjustment().getPageSize());
+    });
+
+    return window;
+};
+
+const canvas = (controllers: ReactNode) => (
+    <GtkDrawingArea
+        contentWidth={120}
+        contentHeight={120}
+        accessibleRole={Gtk.AccessibleRole.IMG}
+        accessibleLabel="Canvas"
+        controllers={controllers}
+    />
+);
+
+const findCanvas = () => screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" });
 
 describe("render without a scrolled window", () => {
     it("clips a list taller than a window can be instead of crashing", async () => {
@@ -269,93 +344,19 @@ describe("queries over a virtualized view", () => {
     });
 });
 
-const Map = ({ onScroll }: { onScroll: (dy: number, ctrl: boolean) => void }) => (
-    <GtkDrawingArea
-        contentWidth={200}
-        contentHeight={200}
-        accessibleRole={Gtk.AccessibleRole.IMG}
-        accessibleLabel="Map"
-        controllers={
-            <GtkEventControllerScroll
-                flags={Gtk.EventControllerScrollFlags.VERTICAL}
-                onScroll={(_dx, dy, self) => {
-                    onScroll(dy, (self.getCurrentEventState() & Gdk.ModifierType.CONTROL_MASK) !== 0);
-                    return true;
-                }}
-            />
-        }
-    />
-);
-
-type ScrollProbe = {
-    phase?: Gtk.PropagationPhase;
-    flags?: Gtk.EventControllerScrollFlags;
-    handles?: () => boolean;
-};
-
-const recordScrolls = (calls: string[]) =>
-    function Probe(name: string, { phase, flags, handles = () => false }: ScrollProbe = {}): ReactNode {
-        return (
-            <GtkEventControllerScroll
-                propagationPhase={phase ?? Gtk.PropagationPhase.BUBBLE}
-                flags={flags ?? Gtk.EventControllerScrollFlags.BOTH_AXES}
-                onScroll={(dx, dy, self) => {
-                    calls.push(`${name} ${String(dx)},${String(dy)} unit ${String(self.getUnit())}`);
-                    return handles();
-                }}
-                onScrollBegin={() => calls.push(`${name} begin`)}
-                onScrollEnd={() => calls.push(`${name} end`)}
-                onDecelerate={() => calls.push(`${name} decelerate`)}
-            />
-        );
-    };
-
-const renderInScrolledWindow = async (content: ReactNode): Promise<Gtk.ScrolledWindow> => {
-    const ref = createRef<Gtk.ScrolledWindow>();
-
-    await render(
-        <GtkScrolledWindow ref={ref} minContentHeight={300} minContentWidth={300}>
-            <GtkBox name="content" orientation={Gtk.Orientation.VERTICAL} heightRequest={3000} widthRequest={3000}>
-                {content}
-            </GtkBox>
-        </GtkScrolledWindow>,
-    );
-
-    const window = ref.current as Gtk.ScrolledWindow;
-
-    await waitFor(() => {
-        expect(window.getVadjustment().getUpper()).toBeGreaterThan(window.getVadjustment().getPageSize());
-    });
-
-    return window;
-};
-
-const canvas = (controllers: ReactNode) => (
-    <GtkDrawingArea
-        contentWidth={120}
-        contentHeight={120}
-        accessibleRole={Gtk.AccessibleRole.IMG}
-        accessibleLabel="Canvas"
-        controllers={controllers}
-    />
-);
-
-const findCanvas = () => screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" });
-
 describe("userEvent.scroll on scroll controllers", () => {
     it("userEvent.scroll reaches a GtkEventControllerScroll, with held modifiers", async () => {
         const onScroll = vi.fn();
         await render(<Map onScroll={onScroll} />);
         const map = screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Map" });
-
         await userEvent.keyboard(map, "{Control>}");
         await userEvent.scroll(map, { y: -1 });
-
         expect(onScroll).toHaveBeenCalledWith(-1, true);
     });
 
     it("userEvent.scroll turns the wheel over the given point", async () => {
         const scrolled: string[] = [];
+
         const half = (name: string) => (
             <GtkDrawingArea
                 contentWidth={60}
@@ -372,23 +373,24 @@ describe("userEvent.scroll on scroll controllers", () => {
                 }
             />
         );
+
         await render(
             <GtkBox name="halves" halign={Gtk.Align.START}>
                 {half("left")}
                 {half("right")}
             </GtkBox>,
         );
-        const halves = screen.getByName("halves");
 
+        const halves = screen.getByName("halves");
         await userEvent.scroll(halves, { y: 1 }, { x: 10, y: 20 });
         await userEvent.scroll(halves, { y: 1 }, { x: 110 });
-
         expect(scrolled).toEqual(["left", "right"]);
     });
 
     it("fireEvent on a scroll controller obtained through a ref, with Control held", async () => {
         const onScroll = vi.fn();
         const controller = createRef<Gtk.EventControllerScroll>();
+
         await render(
             <GtkDrawingArea
                 contentWidth={200}
@@ -401,15 +403,21 @@ describe("userEvent.scroll on scroll controllers", () => {
                         flags={Gtk.EventControllerScrollFlags.VERTICAL}
                         onScroll={(_dx, dy, self) => {
                             onScroll(dy, (self.getCurrentEventState() & Gdk.ModifierType.CONTROL_MASK) !== 0);
+
                             return true;
                         }}
                     />
                 }
             />,
         );
+
         const map = screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Map" });
         await userEvent.keyboard(map, "{Control>}");
-        if (controller.current === null) throw new Error("no controller");
+
+        if (controller.current === null) {
+            throw new Error("no controller");
+        }
+
         await fireEvent(controller.current, "scroll", 0, -1);
         expect(onScroll).toHaveBeenCalledWith(-1, true);
     });
@@ -417,6 +425,7 @@ describe("userEvent.scroll on scroll controllers", () => {
     it("reaches the controllers of the target and its ancestors in GTK's order, then the scrolled window", async () => {
         const calls: string[] = [];
         const probe = recordScrolls(calls);
+
         const window = await renderInScrolledWindow(
             <GtkBox
                 controllers={
@@ -440,8 +449,8 @@ describe("userEvent.scroll on scroll controllers", () => {
                 )}
             </GtkBox>,
         );
-        const target = await findCanvas();
 
+        const target = await findCanvas();
         await userEvent.scroll(target, { y: 1 });
         await userEvent.scroll(target, { x: 1 });
 
@@ -455,6 +464,7 @@ describe("userEvent.scroll on scroll controllers", () => {
             "second 1,0 unit 0",
             "box bubble 1,0 unit 0",
         ]);
+
         expect(window.getVadjustment().getValue()).toBe(1);
         expect(window.getHadjustment().getValue()).toBe(1);
     });
@@ -462,15 +472,15 @@ describe("userEvent.scroll on scroll controllers", () => {
     it("leaves the scrolled window still when a controller handles the scroll, and moves it by pixels otherwise", async () => {
         let isHandling = true;
         const onScroll = vi.fn(() => isHandling);
+
         const window = await renderInScrolledWindow(
             canvas(<GtkEventControllerScroll flags={Gtk.EventControllerScrollFlags.VERTICAL} onScroll={onScroll} />),
         );
-        const target = await findCanvas();
 
+        const target = await findCanvas();
         await userEvent.scroll(target, { y: 120 });
         expect(onScroll).toHaveBeenLastCalledWith(0, 120, expect.anything());
         expect(window.getVadjustment().getValue()).toBe(0);
-
         isHandling = false;
         await userEvent.scroll(target, { y: 120 });
         expect(window.getVadjustment().getValue()).toBe(120);
@@ -479,6 +489,7 @@ describe("userEvent.scroll on scroll controllers", () => {
     it("stops at an ancestor's capture-phase controller that handles the scroll", async () => {
         const calls: string[] = [];
         const probe = recordScrolls(calls);
+
         const window = await renderInScrolledWindow(
             <GtkBox controllers={probe("box capture", { phase: Gtk.PropagationPhase.CAPTURE, handles: () => true })}>
                 {canvas(probe("canvas"))}
@@ -486,7 +497,6 @@ describe("userEvent.scroll on scroll controllers", () => {
         );
 
         await userEvent.scroll(await findCanvas(), { y: 3 });
-
         expect(calls).toEqual(["box capture 0,3 unit 0"]);
         expect(window.getVadjustment().getValue()).toBe(0);
     });
@@ -494,6 +504,7 @@ describe("userEvent.scroll on scroll controllers", () => {
     it("drops the axes a controller does not scroll and passes them on", async () => {
         const calls: string[] = [];
         const probe = recordScrolls(calls);
+
         const window = await renderInScrolledWindow(
             canvas(
                 <>
@@ -502,11 +513,10 @@ describe("userEvent.scroll on scroll controllers", () => {
                 </>,
             ),
         );
-        const target = await findCanvas();
 
+        const target = await findCanvas();
         await userEvent.scroll(target, { x: 40 });
         await userEvent.scroll(target, { x: -2, y: 3 });
-
         expect(calls).toEqual(["both 40,0 unit 0", "vertical 0,3 unit 0"]);
         expect(window.getHadjustment().getValue()).toBe(40);
         expect(window.getVadjustment().getValue()).toBe(0);
@@ -515,6 +525,7 @@ describe("userEvent.scroll on scroll controllers", () => {
     it("emits whole notches from a discrete controller and keeps the rest for later scrolls", async () => {
         const calls: string[] = [];
         const probe = recordScrolls(calls);
+
         const window = await renderInScrolledWindow(
             canvas(
                 probe("discrete", {
@@ -523,14 +534,13 @@ describe("userEvent.scroll on scroll controllers", () => {
                 }),
             ),
         );
-        const target = await findCanvas();
 
+        const target = await findCanvas();
         await userEvent.scroll(target, { y: 0.25 });
         expect(window.getVadjustment().getValue()).toBe(0.25);
         await userEvent.scroll(target, { y: 0.25 });
         await userEvent.scroll(target, { y: 2.5 });
         await userEvent.scroll(target, { y: -0.5 });
-
         expect(calls).toEqual(["discrete 0,1 unit 0", "discrete 0,2 unit 0", "discrete 0,-1 unit 0"]);
         expect(window.getVadjustment().getValue()).toBe(0.25);
     });
@@ -538,6 +548,7 @@ describe("userEvent.scroll on scroll controllers", () => {
     it("emits no scroll-begin, scroll-end or decelerate, as a wheel does, and fractions as given", async () => {
         const calls: string[] = [];
         const probe = recordScrolls(calls);
+
         await renderInScrolledWindow(
             canvas(
                 probe("kinetic", {
@@ -546,36 +557,36 @@ describe("userEvent.scroll on scroll controllers", () => {
                 }),
             ),
         );
-        const target = await findCanvas();
 
+        const target = await findCanvas();
         await userEvent.scroll(target, { y: 0.5 });
         await userEvent.scroll(target, { x: -1.5 });
-
         expect(calls).toEqual(["kinetic 0,0.5 unit 0", "kinetic -1.5,0 unit 0"]);
     });
 
     it("reports Shift and Control while they are held, and swaps a scrolled window's axes with Shift", async () => {
         const states: Gdk.ModifierType[] = [];
+
         const window = await renderInScrolledWindow(
             canvas(
                 <GtkEventControllerScroll
                     flags={Gtk.EventControllerScrollFlags.VERTICAL}
                     onScroll={(_dx, _dy, self) => {
                         states.push(self.getCurrentEventState());
+
                         return false;
                     }}
                 />,
             ),
         );
-        const target = await findCanvas();
 
+        const target = await findCanvas();
         await userEvent.keyboard(target, "{Control>}");
         await userEvent.scroll(target, { y: -1 });
         await userEvent.keyboard(target, "{/Control}{Shift>}");
         await userEvent.scroll(target, { y: 50 });
         await userEvent.keyboard(target, "{/Shift}");
         await userEvent.scroll(target, { y: 20 });
-
         expect(states).toEqual([Gdk.ModifierType.CONTROL_MASK, Gdk.ModifierType.SHIFT_MASK, 0]);
         expect(window.getHadjustment().getValue()).toBe(50);
         expect(window.getVadjustment().getValue()).toBe(20);
@@ -583,6 +594,7 @@ describe("userEvent.scroll on scroll controllers", () => {
 
     it("turns a spin button by the notches instead of scrolling the window around it", async () => {
         const spin = createRef<Gtk.SpinButton>();
+
         const window = await renderInScrolledWindow(
             <GtkSpinButton
                 ref={spin}
@@ -590,10 +602,9 @@ describe("userEvent.scroll on scroll controllers", () => {
                 adjustment={<GtkAdjustment value={5} lower={0} upper={100} stepIncrement={1} pageIncrement={10} />}
             />,
         );
+
         const spinButton = spin.current as Gtk.SpinButton;
-
         await userEvent.scroll(spinButton, { y: -2 });
-
         expect(spinButton.getValue()).toBe(7);
         expect(window.getVadjustment().getValue()).toBe(0);
     });
@@ -602,6 +613,7 @@ describe("userEvent.scroll on scroll controllers", () => {
         const outer = createRef<Gtk.ScrolledWindow>();
         const inner = createRef<Gtk.ScrolledWindow>();
         const fits = createRef<Gtk.ScrolledWindow>();
+
         const nested = (ref: typeof inner, name: string, height: number) => (
             <GtkScrolledWindow
                 ref={ref}
@@ -660,6 +672,7 @@ describe("userEvent.scroll on scroll controllers", () => {
 
     it("resolves when nothing handles the scroll", async () => {
         const onScroll = vi.fn(() => false);
+
         await render(
             canvas(<GtkEventControllerScroll flags={Gtk.EventControllerScrollFlags.VERTICAL} onScroll={onScroll} />),
         );

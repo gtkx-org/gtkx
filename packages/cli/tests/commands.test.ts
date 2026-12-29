@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFi
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCommand } from "../dist/command.js";
-import { createProject } from "./project.js";
 import { invoke, stopWhenTestEnds } from "./invoke.js";
+import { createProject } from "./project.js";
 
 const runCli = (root: string, args: string[], cwd = root) => {
     const runtime = join(root, "runtime");
@@ -35,12 +35,15 @@ const listMcpTools = async (root: string, args: string[]) => {
     const socketPath = join(root, "mcp.sock");
     const [clientTransport, transport] = InMemoryTransport.createLinkedPair();
     const client = new Client({ name: "command-test", version: "1.0.0" });
+
     try {
         await invoke(
             ["mcp", "--cwd", root, ...args],
             createCommand({ signal: controller.signal, transport, socketPath }),
         );
+
         await client.connect(clientTransport);
+
         return (await client.listTools()).tools.map((tool) => tool.name);
     } finally {
         controller.abort();
@@ -60,17 +63,19 @@ describe("CLI commands", () => {
         await expect(
             invoke(["build", "--cwd", project.root], createCommand({ applicationArgs: ["--out", "build/helper"] })),
         ).rejects.toThrow();
+
         expect(existsSync(join(project.root, "dist"))).toBe(false);
     });
 
     it("rejects options a command does not define", async () => {
         using project = createProject();
-
         await expect(invoke(["deploy", "--cwd", project.root, "--targets=deb", "--print-manifests"])).rejects.toThrow();
         await expect(invoke(["build", "--cwd", project.root, "--outt", "dist-x"])).rejects.toThrow();
+
         await expect(
             invoke(["mcp", "init", "--cwd", project.root, "--client", "claude", "--global"]),
         ).rejects.toThrow();
+
         await expect(invoke(["dev", "--cwd", project.root, "--headles", "notes.txt"])).rejects.toThrow();
         expect(readdirSync(project.root).toSorted()).toEqual(["gtkx.config.ts", "node_modules", "package.json", "src"]);
     });
@@ -83,7 +88,6 @@ describe("CLI commands", () => {
     ])("rejects an argument gtkx %s does not take", async (name, args, config) => {
         using project = createProject(config);
         project.write("src/other.ts", "");
-
         await expect(invoke([name, ...args, "--cwd", project.root])).rejects.toThrow();
         expect(readdirSync(project.root).toSorted()).toEqual(["gtkx.config.ts", "node_modules", "package.json", "src"]);
     });
@@ -103,7 +107,6 @@ describe("CLI commands", () => {
         using project = createProject();
         vi.stubEnv("XDG_CACHE_HOME", project.root);
         project.write("notes.txt", "");
-
         await invoke(["cleanup", "--dryRun", "--no-dry-run"]);
         await expect(invoke(["dev", "--cwd", project.root, "notes.txt", "--", "--anything"])).rejects.toThrow();
         await expect(invoke(["build", "--cwd", project.root, "notes.txt"])).rejects.toThrow();
@@ -125,12 +128,15 @@ describe("CLI commands", () => {
     it("previews and removes compile caches without touching unrelated directories", async () => {
         using project = createProject();
         vi.stubEnv("XDG_CACHE_HOME", project.root);
+
         const caches = ["v0.0.0-x64-old", `v${process.versions.node}-${process.arch}-current`].map((name) =>
             join(project.root, "gtkx/compile-cache", name),
         );
+
         for (const cache of caches) {
             mkdirSync(cache, { recursive: true });
         }
+
         project.write("unrelated/keep.txt", "keep");
         await invoke(["cleanup", "--dry-run"]);
         expect(caches.every(existsSync)).toBe(true);
@@ -144,6 +150,7 @@ describe("CLI commands", () => {
         vi.stubEnv("XDG_CACHE_HOME", project.root);
         const cache = join(project.root, "gtkx/compile-cache/v0.0.0-x64-current");
         writeEntries(cache, 2000);
+
         const script = `
             const { writeFileSync } = require("node:fs");
             process.stdout.write("ready");
@@ -151,6 +158,7 @@ describe("CLI commands", () => {
                 writeFileSync(${JSON.stringify(join(cache, "written-"))} + entry, "");
             }
         `;
+
         const writer = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"] });
         stopWhenTestEnds(writer);
         await once(writer.stdout, "data");
@@ -181,14 +189,18 @@ describe("CLI commands", () => {
 
     it("writes editor MCP configuration and preserves other registered servers", async () => {
         using project = createProject();
+
         project.write(
             ".mcp.json",
             '{"mcpServers":{"other":{"command":"other"},"gtkx":{"command":"npx","args":["gtkx","mcp"]}}}',
         );
+
         await invoke(["mcp", "init", "--cwd", project.root, "--client", "claude"]);
+
         expect(JSON.parse(readFileSync(join(project.root, ".mcp.json"), "utf8"))).toEqual({
             mcpServers: { other: { command: "other" }, gtkx: { command: "npx", args: ["--no", "gtkx", "mcp"] } },
         });
+
         await expect(invoke(["mcp", "init", "--cwd", project.root, "--client", "missing"])).rejects.toThrow();
     });
 
@@ -227,6 +239,7 @@ describe("CLI commands", () => {
 
     it("rejects application arguments after a subcommand before the subcommand runs", () => {
         using project = createProject();
+
         const { status } = runCli(project.root, [
             "mcp",
             "init",
@@ -237,6 +250,7 @@ describe("CLI commands", () => {
             "--",
             "notes.txt",
         ]);
+
         expect(status).toBe(1);
         expect(existsSync(join(project.root, ".vscode"))).toBe(false);
     });
@@ -247,13 +261,12 @@ describe("CLI commands", () => {
         const init = () => invoke(["mcp", "init", "--cwd", project.root, "--client", "vscode"]);
         const commented = '{\n\t// Team servers\n\t"servers": {}\n}\n';
         project.write(".vscode/mcp.json", commented);
-
         const output = await init();
         expect(readFileSync(path, "utf8")).toBe(commented);
         expect(output).toContain('"gtkx": {');
-
         project.write(".vscode/mcp.json", '{\n\t"servers": {}\n}\n');
         await init();
+
         expect(readFileSync(path, "utf8")).toBe(
             `${JSON.stringify({ servers: { gtkx: { type: "stdio", command: "npx", args: ["--no", "gtkx", "mcp"] } } }, null, "\t")}\n`,
         );
@@ -265,16 +278,13 @@ describe("CLI commands", () => {
         const table = '[mcp_servers.gtkx]\ncommand = "npx"\nargs = ["--no","gtkx","mcp"]\n';
         const other = '[mcp_servers.other]\ncommand = "other"\n';
         const init = () => invoke(["mcp", "init", "--cwd", project.root, "--client", "codex"]);
-
         await init();
         expect(readFileSync(path, "utf8")).toBe(table);
         await init();
         expect(readFileSync(path, "utf8")).toBe(table);
-
         project.write(".codex/config.toml", `model = "o3"\n\n${other}`);
         await init();
         expect(readFileSync(path, "utf8")).toBe(`model = "o3"\n\n${other}\n${table}`);
-
         project.write(".codex/config.toml", `[mcp_servers.gtkx]\ncommand = "npx"\nargs = ["gtkx", "mcp"]\n\n${other}`);
         await init();
         expect(readFileSync(path, "utf8")).toBe(`${table}\n${other}`);
@@ -283,6 +293,7 @@ describe("CLI commands", () => {
     it("prints the Codex server when .codex/config.toml declares it in a form it cannot edit", async () => {
         using project = createProject();
         const path = join(project.root, ".codex/config.toml");
+
         const sources = [
             '[mcp_servers]\ngtkx = { command = "gtkx-mcp" }\n',
             '[mcp_servers.gtkx]\ncommand = "npx"\nargs = [\n    "gtkx",\n    "mcp",\n]\n',
@@ -314,6 +325,7 @@ describe("CLI commands", () => {
     it.each(["dev", "storybook"])("validates %s headless arguments before starting a session", async (name) => {
         using project = createProject();
         const controller = new AbortController();
+
         await expect(
             invoke([name, "--cwd", project.root, "--size", "640x480"], createCommand({ signal: controller.signal })),
         ).rejects.toThrow();

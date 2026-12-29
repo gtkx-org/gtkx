@@ -183,6 +183,7 @@ function compareSchemaIds(a: string, b: string): number {
 
 function buildNodeFromSettings(settings: Gio.Settings, nodeId: string): SchemaTreeNode {
     const schema = GObject.getProperty(settings, "settingsSchema") as Gio.SettingsSchema;
+
     const children = settings
         .listChildren()
         .toSorted(compareSchemaIds)
@@ -259,8 +260,10 @@ function useListViewSettingsState() {
     const [schemaIds] = useState(
         () => Gio.SettingsSchemaSource.getDefault()?.listSchemas(true)[0].toSorted(compareSchemaIds) ?? [],
     );
+
     const [schemaTree, setSchemaTree] = useState<SchemaTreeNode[]>([]);
     const [selectedNode, setSelectedNode] = useState<SchemaTreeNode | null>(null);
+
     const handleSchemaLoaded = useCallback((node: SchemaTreeNode) => {
         setSchemaTree((previous) =>
             [...previous.filter((item) => item.nodeId !== node.nodeId), node].toSorted((a, b) =>
@@ -268,6 +271,7 @@ function useListViewSettingsState() {
             ),
         );
     }, []);
+
     const [keyInfos, setKeyInfos] = useState<KeyInfo[]>([]);
     const [isKeySearchActive, setIsKeySearchActive] = useState(false);
     const [keySearchText, setKeySearchText] = useState("");
@@ -463,6 +467,7 @@ const SettingsColumnView = ({
     const [columnVisibility, setColumnVisibility] = useState<ColumnVisibility>(INITIAL_COLUMN_VISIBILITY);
     const [sortColumn, setSortColumn] = useState<string | null>(null);
     const [sortOrder, setSortOrder] = useState(Gtk.SortType.ASCENDING);
+
     const sortedKeyInfos =
         sortColumn === "type"
             ? filteredKeyInfos.toSorted(

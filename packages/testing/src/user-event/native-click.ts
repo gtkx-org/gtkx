@@ -33,7 +33,6 @@ const isExpanderToggling = (widget: Gtk.Widget): boolean =>
 
 const isColumnHeader = (widget: Gtk.Widget): boolean => getWidgetTypeName(widget) === TITLE_TYPE_NAME;
 const isFactoryRow = (widget: Gtk.Widget): boolean => ROW_TYPE_NAMES.has(getWidgetTypeName(widget) ?? "");
-
 const isTab = (widget: Gtk.Widget): boolean => isNotebookTab(widget) || isTabViewTab(widget);
 
 const toggleExpander = (widget: Gtk.Widget): void => {

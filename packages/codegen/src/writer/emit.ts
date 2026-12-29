@@ -33,7 +33,6 @@ const arrayLiteral = (elements: string[]): string => {
 };
 
 const pure = (expression: string): string => `/* @__PURE__ */ ${expression}`;
-
 const privateName = (name: string): string => `$${name}`;
 
 export {

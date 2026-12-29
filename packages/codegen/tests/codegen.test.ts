@@ -1,3 +1,6 @@
+import type { Config, ControlledProp } from "@gtkx/config";
+import { CONTROLLED_PROPS, defaultPropName, mergeControlledProps } from "@gtkx/config/elements";
+import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import {
     closeSync,
@@ -20,9 +23,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Config, ControlledProp } from "@gtkx/config";
-import { CONTROLLED_PROPS, defaultPropName, mergeControlledProps } from "@gtkx/config/elements";
-import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import ts from "typescript";
 import { aroundAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -42,64 +42,6 @@ import {
 } from "../src/internal.js";
 
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
-const installRenderer = (modules: string) => {
-    const source = join(workspace, "packages/react");
-    const sourceModules = join(source, "node_modules");
-    const siblings = join(modules, ".pnpm/@gtkx+react@0.0.0/node_modules");
-    const target = join(siblings, "@gtkx/react");
-    const { files } = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { files: string[] };
-    mkdirSync(target, { recursive: true });
-    cpSync(join(source, "package.json"), join(target, "package.json"));
-    for (const entry of files.filter((file) => !file.startsWith("!"))) {
-        cpSync(join(source, entry), join(target, entry), { recursive: true });
-    }
-    const dependencies = readdirSync(sourceModules)
-        .filter((entry) => !entry.startsWith("."))
-        .flatMap((entry) =>
-            entry.startsWith("@") ? readdirSync(join(sourceModules, entry)).map((name) => `${entry}/${name}`) : [entry],
-        );
-    for (const name of dependencies) {
-        mkdirSync(dirname(join(siblings, name)), { recursive: true });
-        symlinkSync(realpathSync(join(sourceModules, name)), join(siblings, name), "dir");
-    }
-    symlinkSync(target, join(modules, "@gtkx/react"), "dir");
-};
-const createProject = () => {
-    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-codegen-test-"));
-    const modules = join(directory.path, "node_modules");
-    mkdirSync(join(modules, "@gtkx"), { recursive: true });
-    for (const name of ["runtime", "cairo", "native"]) {
-        symlinkSync(join(workspace, "packages", name), join(modules, "@gtkx", name), "dir");
-    }
-    installRenderer(modules);
-    for (const name of ["@types", "react", "csstype"]) {
-        symlinkSync(join(workspace, "node_modules", name), join(modules, name), "dir");
-    }
-    writeFileSync(
-        join(directory.path, "package.json"),
-        '{"name":"codegen-consumer","version":"1.0.0","type":"module"}',
-    );
-    return directory;
-};
-
-const createNestedProject = (path: string): string => {
-    mkdirSync(path, { recursive: true });
-    writeFileSync(join(path, "package.json"), '{"name":"nested-consumer","version":"1.0.0","type":"module"}');
-    return path;
-};
-
-const sourceDiagnostics = (giStoreDir: string, directory = "") => {
-    const storeDir = realpathSync(giStoreDir);
-    const sources = ts.sys.readDirectory(join(storeDir, directory), [".ts"]).filter((file) => !file.endsWith(".d.ts"));
-    const { options } = ts.convertCompilerOptionsFromJson(BASE_COMPILER_OPTIONS, storeDir);
-    const program = ts.createProgram(sources, { ...options, noEmit: true });
-    return sources
-        .flatMap((file) => ts.getPreEmitDiagnostics(program, program.getSourceFile(file)))
-        .map(
-            (diagnostic) =>
-                `${diagnostic.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
-        );
-};
 
 const TYPE_ONLY_MEMBERS = new Set([
     "__classStruct__",
@@ -110,16 +52,96 @@ const TYPE_ONLY_MEMBERS = new Set([
     "__impl__",
 ]);
 
+const postOffice = `<type name="Office" c:type="PostOffice*"/>`;
+const sent = `<parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>`;
+const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
+const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
+
+const installRenderer = (modules: string) => {
+    const source = join(workspace, "packages/react");
+    const sourceModules = join(source, "node_modules");
+    const siblings = join(modules, ".pnpm/@gtkx+react@0.0.0/node_modules");
+    const target = join(siblings, "@gtkx/react");
+    const { files } = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as { files: string[] };
+    mkdirSync(target, { recursive: true });
+    cpSync(join(source, "package.json"), join(target, "package.json"));
+
+    for (const entry of files.filter((file) => !file.startsWith("!"))) {
+        cpSync(join(source, entry), join(target, entry), { recursive: true });
+    }
+
+    const dependencies = readdirSync(sourceModules)
+        .filter((entry) => !entry.startsWith("."))
+        .flatMap((entry) =>
+            entry.startsWith("@") ? readdirSync(join(sourceModules, entry)).map((name) => `${entry}/${name}`) : [entry],
+        );
+
+    for (const name of dependencies) {
+        mkdirSync(dirname(join(siblings, name)), { recursive: true });
+        symlinkSync(realpathSync(join(sourceModules, name)), join(siblings, name), "dir");
+    }
+
+    symlinkSync(target, join(modules, "@gtkx/react"), "dir");
+};
+
+const createProject = () => {
+    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-codegen-test-"));
+    const modules = join(directory.path, "node_modules");
+    mkdirSync(join(modules, "@gtkx"), { recursive: true });
+
+    for (const name of ["runtime", "cairo", "native"]) {
+        symlinkSync(join(workspace, "packages", name), join(modules, "@gtkx", name), "dir");
+    }
+
+    installRenderer(modules);
+
+    for (const name of ["@types", "react", "csstype"]) {
+        symlinkSync(join(workspace, "node_modules", name), join(modules, name), "dir");
+    }
+
+    writeFileSync(
+        join(directory.path, "package.json"),
+        '{"name":"codegen-consumer","version":"1.0.0","type":"module"}',
+    );
+
+    return directory;
+};
+
+const createNestedProject = (path: string): string => {
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "package.json"), '{"name":"nested-consumer","version":"1.0.0","type":"module"}');
+
+    return path;
+};
+
+const sourceDiagnostics = (giStoreDir: string, directory = "") => {
+    const storeDir = realpathSync(giStoreDir);
+    const sources = ts.sys.readDirectory(join(storeDir, directory), [".ts"]).filter((file) => !file.endsWith(".d.ts"));
+    const { options } = ts.convertCompilerOptionsFromJson(BASE_COMPILER_OPTIONS, storeDir);
+    const program = ts.createProgram(sources, { ...options, noEmit: true });
+
+    return sources
+        .flatMap((file) => ts.getPreEmitDiagnostics(program, program.getSourceFile(file)))
+        .map(
+            (diagnostic) =>
+                `${diagnostic.file?.fileName ?? ""}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`,
+        );
+};
+
 const unresolvedBindingNames = (
     giStoreDir: string,
     reference: ReturnType<typeof loadApiReference>,
     namespaces: string[],
 ) => {
     const storeDir = realpathSync(giStoreDir);
+
     const directories = new Map(
         reference.namespaces().map((namespace) => [namespace.name, namespace.importPath.slice("@gtkx/gi/".length)]),
     );
+
     const declarationFile = (directory: string) => join(storeDir, directory, `${directory}.d.ts`);
+
     const program = ts.createProgram([...directories.values()].map(declarationFile), {
         strict: true,
         noEmit: true,
@@ -128,20 +150,27 @@ const unresolvedBindingNames = (
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
     });
+
     const checker = program.getTypeChecker();
+
     const target = (symbol: ts.Symbol) =>
         symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+
     const moduleExports = (directory: string) => {
         const file = program.getSourceFile(declarationFile(directory));
         const moduleSymbol = file === undefined ? undefined : checker.getSymbolAtLocation(file);
+
         return moduleSymbol === undefined ? [] : checker.getExportsOfModule(moduleSymbol);
     };
+
     const exportedNames = new Map(
         [...directories].flatMap(([namespace, directory]) =>
             moduleExports(directory).map((symbol) => [target(symbol), `${namespace}.${symbol.name}`] as const),
         ),
     );
+
     const names = new Set<string>();
+
     const addTypeNames = (node: ts.Node): void => {
         const typeName = ts.isTypeReferenceNode(node)
             ? node.typeName
@@ -150,13 +179,17 @@ const unresolvedBindingNames = (
               : ts.isTypeQueryNode(node)
                 ? node.exprName
                 : undefined;
+
         const symbol = typeName === undefined ? undefined : checker.getSymbolAtLocation(typeName);
         const name = symbol === undefined ? undefined : exportedNames.get(target(symbol));
+
         if (name !== undefined) {
             names.add(name);
         }
+
         ts.forEachChild(node, addTypeNames);
     };
+
     const visitMembers = (node: ts.Node): void => {
         if (ts.isClassElement(node) || ts.isTypeElement(node)) {
             addTypeNames(node);
@@ -164,20 +197,25 @@ const unresolvedBindingNames = (
             ts.forEachChild(node, visitMembers);
         }
     };
+
     for (const namespace of namespaces) {
         const directoryName = directories.get(namespace) ?? namespace;
         const directory = join(storeDir, directoryName);
+
         for (const file of program.getSourceFiles().filter((source) => source.fileName.startsWith(`${directory}/`))) {
             visitMembers(file);
         }
+
         for (const exported of moduleExports(directoryName)) {
             const qualified = `${namespace}.${exported.name}`;
             const symbol = target(exported);
+
             const isTypeOnly = (exported.declarations ?? []).some(
                 (declaration) =>
                     ts.isExportSpecifier(declaration) &&
                     (declaration.isTypeOnly || declaration.parent.parent.isTypeOnly),
             );
+
             if (
                 !(symbol.flags & ts.SymbolFlags.Value) ||
                 isTypeOnly ||
@@ -185,7 +223,9 @@ const unresolvedBindingNames = (
             ) {
                 continue;
             }
+
             const owners = new Set([exported.name, `$${exported.name}`, `_${exported.name}`]);
+
             const isOwn = (member: ts.Symbol) =>
                 (member.declarations ?? []).some(
                     (declaration) =>
@@ -194,19 +234,23 @@ const unresolvedBindingNames = (
                         (ts.isClassDeclaration(declaration.parent) || ts.isInterfaceDeclaration(declaration.parent)) &&
                         owners.has(declaration.parent.name?.text ?? ""),
                 );
+
             const value = checker.getTypeOfSymbol(symbol);
             const isClass = value.getConstructSignatures().length > 0;
+
             const isPrimitive =
                 value.flags &
                 (ts.TypeFlags.NumberLike |
                     ts.TypeFlags.StringLike |
                     ts.TypeFlags.BooleanLike |
                     ts.TypeFlags.BigIntLike);
+
             const members = isClass
                 ? [...value.getProperties(), ...checker.getDeclaredTypeOfSymbol(symbol).getProperties()].filter(isOwn)
                 : isPrimitive || value.getCallSignatures().length > 0
                   ? []
                   : value.getProperties();
+
             for (const member of members) {
                 if (
                     member.name !== "prototype" &&
@@ -216,16 +260,19 @@ const unresolvedBindingNames = (
                     names.add(`${qualified}.${member.name}`);
                 }
             }
+
             const declaresConstructor =
                 isClass &&
                 (value.aliasTypeArguments?.[0] ?? value)
                     .getConstructSignatures()
                     .some((signature) => signature.declaration?.getSourceFile().fileName.startsWith(storeDir) === true);
+
             if (declaresConstructor) {
                 names.add(`${qualified}.constructor`);
             }
         }
     }
+
     return [...names].filter((name) => reference.lookup(name).outcome === "notFound").toSorted();
 };
 
@@ -243,6 +290,7 @@ const resolveFrom = (cwd: string, specifier: string) =>
 const diagnostics = (root: string, source: string, options: ts.CompilerOptions = {}) => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
+
     const program = ts.createProgram([file], {
         ...options,
         strict: true,
@@ -252,6 +300,7 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
     });
+
     return ts
         .getPreEmitDiagnostics(program)
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
@@ -263,6 +312,7 @@ const expectedLines = (lines: string[], isAccepted: boolean): string[] =>
 const deprecatedCalls = (root: string, source: string): boolean[] => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
+
     const program = ts.createProgram([file], {
         strict: true,
         noEmit: true,
@@ -271,23 +321,32 @@ const deprecatedCalls = (root: string, source: string): boolean[] => {
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
     });
+
     const checker = program.getTypeChecker();
     const calls: boolean[] = [];
+
     const visit = (node: ts.Node): void => {
         if (ts.isCallExpression(node)) {
             const declaration = checker.getResolvedSignature(node)?.getDeclaration();
             calls.push(declaration !== undefined && ts.getJSDocDeprecatedTag(declaration) !== undefined);
         }
+
         ts.forEachChild(node, visit);
     };
+
     const consumer = program.getSourceFile(file);
-    if (consumer !== undefined) visit(consumer);
+
+    if (consumer !== undefined) {
+        visit(consumer);
+    }
+
     return calls;
 };
 
 const propDocumentation = (root: string, source: string): Record<string, Record<string, string>[]> => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
+
     const program = ts.createProgram([file], {
         strict: true,
         noEmit: true,
@@ -296,9 +355,11 @@ const propDocumentation = (root: string, source: string): Record<string, Record<
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
     });
+
     const checker = program.getTypeChecker();
     const consumer = program.getSourceFile(file);
     const symbol = consumer && checker.getSymbolAtLocation(consumer);
+
     const propsDocumentation = (props: ts.Symbol) =>
         Object.fromEntries(
             checker
@@ -321,6 +382,7 @@ const propDocumentation = (root: string, source: string): Record<string, Record<
 const signatureHelp = (root: string, source: string): { documentation: string; parameters: string[] }[] => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
+
     const options: ts.CompilerOptions = {
         strict: true,
         noEmit: true,
@@ -329,11 +391,13 @@ const signatureHelp = (root: string, source: string): { documentation: string; p
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
     };
+
     const service = ts.createLanguageService({
         getScriptFileNames: () => [file],
         getScriptVersion: () => "1",
         getScriptSnapshot: (name) => {
             const text = ts.sys.readFile(name);
+
             return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
         },
         getCurrentDirectory: () => root,
@@ -342,21 +406,31 @@ const signatureHelp = (root: string, source: string): { documentation: string; p
         fileExists: (name) => ts.sys.fileExists(name),
         readFile: (name) => ts.sys.readFile(name),
     });
+
     const positions: number[] = [];
+
     const visit = (node: ts.Node): void => {
         if (ts.isNewExpression(node) && node.arguments !== undefined) {
             positions.push(node.arguments.pos);
         }
+
         if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.SuperKeyword) {
             positions.push(node.arguments.pos);
         }
+
         ts.forEachChild(node, visit);
     };
+
     const consumer = service.getProgram()?.getSourceFile(file);
-    if (consumer !== undefined) visit(consumer);
+
+    if (consumer !== undefined) {
+        visit(consumer);
+    }
+
     return positions.map((position) => {
         const help = service.getSignatureHelpItems(file, position, undefined);
         const item = help?.items[help.selectedItemIndex];
+
         return {
             documentation: ts.displayPartsToString(item?.documentation),
             parameters: item?.parameters.map((parameter) => ts.displayPartsToString(parameter.documentation)) ?? [],
@@ -373,6 +447,7 @@ const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean =>
     }
 
     const options = call.arguments[2];
+
     const userDataIndex =
         options !== undefined && ts.isObjectLiteralExpression(options)
             ? options.properties.find((property) => property.name?.getText() === "userDataIndex")
@@ -390,14 +465,18 @@ const addressDescriptors = (giStoreDir: string): string[] =>
     ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
         const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
         const found: string[] = [];
+
         const visit = (node: ts.Node): void => {
             if (ts.isPropertyAccessExpression(node) && node.getText() === "t.buffer" && !isCallbackUserData(node)) {
                 const { line } = source.getLineAndCharacterOfPosition(node.getStart());
                 found.push(`${file}:${String(line + 1)}`);
             }
+
             ts.forEachChild(node, visit);
         };
+
         visit(source);
+
         return found;
     });
 
@@ -416,18 +495,23 @@ const lengthPassingSymbols = (giStoreDir: string): string[] =>
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true);
         const symbols = boundSymbols(text);
         const passing: string[] = [];
+
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node)) {
                 const symbol = [node.expression, ...node.arguments].flatMap((part) =>
                     ts.isIdentifier(part) ? (symbols.get(part.text) ?? []) : [],
                 )[0];
+
                 if (symbol !== undefined && node.arguments.some((argument) => /\.length\b/.test(argument.getText()))) {
                     passing.push(symbol);
                 }
             }
+
             ts.forEachChild(node, visit);
         };
+
         visit(source);
+
         return passing;
     });
 
@@ -435,6 +519,7 @@ const valuelessEmissionArguments = (giStoreDir: string): string[] =>
     ts.sys.readDirectory(realpathSync(giStoreDir), [".js"]).flatMap((file) => {
         const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
         const valueless: string[] = [];
+
         const visit = (node: ts.Node): void => {
             const emission = ts.isCaseClause(node)
                 ? node.statements
@@ -448,7 +533,9 @@ const valuelessEmissionArguments = (giStoreDir: string): string[] =>
                               : [],
                       )[0]
                 : undefined;
+
             const args = emission?.arguments[2];
+
             if (ts.isCaseClause(node) && args !== undefined && ts.isArrayLiteralExpression(args)) {
                 for (const [index, element] of args.elements.entries()) {
                     if (
@@ -459,23 +546,29 @@ const valuelessEmissionArguments = (giStoreDir: string): string[] =>
                     }
                 }
             }
+
             ts.forEachChild(node, visit);
         };
+
         visit(source);
+
         return valueless;
     });
 
 const doc = (text: string) => `<doc xml:space="preserve">${text}</doc>`;
-const postOffice = `<type name="Office" c:type="PostOffice*"/>`;
+
 const cents = `<parameter name="cents" direction="out" caller-allocates="0" transfer-ownership="full">
     ${doc("location to store the postage")}<type name="gint" c:type="gint*"/>
 </parameter>`;
+
 const weighedParcel = `<return-value transfer-ownership="none">
     ${doc("the weight in grams")}<type name="gint" c:type="gint"/>
 </return-value>`;
+
 const parcel = `<parameter name="parcel" transfer-ownership="none">
     ${doc("the parcel on the scale")}<type name="utf8" c:type="const gchar*"/>
 </parameter>`;
+
 const sending = (userData: number) => `<parameter name="cancellable" transfer-ownership="none" nullable="1">
     ${doc("optional #GCancellable object, %NULL to ignore")}<type name="Gio.Cancellable" c:type="GCancellable*"/>
 </parameter>
@@ -483,21 +576,24 @@ const sending = (userData: number) => `<parameter name="cancellable" transfer-ow
     <type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>
 </parameter>
 <parameter name="user_data" transfer-ownership="none" nullable="1"><type name="gpointer" c:type="gpointer"/></parameter>`;
-const sent = `<parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>`;
+
 const receipt = `<return-value transfer-ownership="full">${doc("the receipt")}<type name="utf8" c:type="gchar*"/></return-value>`;
-const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+
 const sendDocumentation = doc(`Sends the parcel, and eventually calls @callback.
 
 When the operation is finished, @callback will be called. You can then call post_office_send_finish() to get the
 receipt. The @callback will be called when the parcel arrives.`);
+
 const officeMethod = (name: string, contents: string, parameters: string, attributes = "") =>
     `<method name="${name}" c:identifier="post_office_${name}" ${attributes}>${contents}<parameters>
         <instance-parameter name="self" transfer-ownership="none">${postOffice}</instance-parameter>${parameters}
     </parameters></method>`;
+
 const officeVfunc = (name: string, contents: string, parameters: string, attributes = "") =>
     `<virtual-method name="${name}" ${attributes}>${contents}<parameters>
         <instance-parameter name="self" transfer-ownership="none">${postOffice}</instance-parameter>${parameters}
     </parameters></virtual-method>`;
+
 const officeSlot = (name: string, returnValue: string, parameters: string, attributes = "") =>
     `<field name="${name}"><callback name="${name}" ${attributes}>${returnValue}<parameters>
         <parameter name="self" transfer-ownership="none">${postOffice}</parameter>${parameters}
@@ -574,6 +670,7 @@ const writeUnboundGir = (directory: string, attributes = ""): string => {
     const gir = join(directory, "share/gir-1.0/Unbound-1.0.gir");
     mkdirSync(dirname(gir), { recursive: true });
     writeFileSync(gir, unboundGir(attributes));
+
     return gir;
 };
 
@@ -582,10 +679,9 @@ const compileTypelib = (gir: string, directory: string, sharedLibrary?: string):
     const library = sharedLibrary === undefined ? [] : ["--shared-library", sharedLibrary];
     mkdirSync(directory, { recursive: true });
     execFileSync(resolveExecutable("g-ir-compiler"), [gir, "-o", typelib, ...library], { stdio: "pipe" });
+
     return typelib;
 };
-
-const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
 
 const installedLibrary = (soname: string): string => {
     const path = LIBRARY_DIRECTORIES.map((directory) => join(directory, soname)).find(existsSync);
@@ -632,6 +728,7 @@ const writeProgramGir = (dir: string, library: string, include: string): void =>
     const [name = "", version = ""] = library.split("-");
     const [includedName = "", includedVersion = ""] = include.split("-");
     mkdirSync(dir, { recursive: true });
+
     writeFileSync(
         join(dir, `${library}.gir`),
         `<?xml version="1.0"?>
@@ -647,8 +744,6 @@ const writeProgramGir = (dir: string, library: string, include: string): void =>
          </repository>`,
     );
 };
-
-const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
 
 const installGlitter = (root: string, version: string, libraries: Record<string, string>): void => {
     for (const name of ["@gtkx/glitter", GLITTER_PLATFORM]) {
@@ -691,6 +786,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             const decoder = new TextDecoder();
             const written: [GLib.LogLevelFlags, string | null][] = [];
@@ -709,13 +805,16 @@ describe("generated bindings", () => {
             );
             GLib.logSetWriterDefault();
             console.log(JSON.stringify(written));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([[16, "written"]]);
     });
 
@@ -742,6 +841,7 @@ describe("generated bindings", () => {
     it("takes a function for every closure parameter and property and passes received closures as closures", async () => {
         using directory = createProject();
         const closure = `<type name="GObject.Closure" c:type="GClosure*"/>`;
+
         writeFileSync(
             join(directory.path, "Hooks-1.0.gir"),
             `<?xml version="1.0"?>
@@ -775,15 +875,22 @@ describe("generated bindings", () => {
               </namespace>
             </repository>`,
         );
+
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Hooks-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
             jsx,
         });
+
         expect(sourceDiagnostics(gi.storeDir, "hooks")).toEqual([]);
+
         const consumer = `import type * as GObject from "@gtkx/gi/gobject";
             import * as Hooks from "@gtkx/gi/hooks";
             import { HooksHook } from "@gtkx/jsx/hooks";
@@ -802,6 +909,7 @@ describe("generated bindings", () => {
             ];
             export const read: GObject.Closure | null = hook.fallback;
             export const passed: GObject.Closure = received;`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "hooks", "hooks.js"), "utf8");
         expect(module.match(/isClosureInvoked: true/gu)).toHaveLength(2);
@@ -810,13 +918,16 @@ describe("generated bindings", () => {
     it("takes a function for every closure a callback, vfunc or signal handler gives C", async () => {
         using directory = createProject();
         const closure = `<type name="GObject.Closure" c:type="GClosure*"/>`;
+
         const closureOut = `<parameter name="closure" direction="out" caller-allocates="0" transfer-ownership="full">
             <type name="GObject.Closure" c:type="GClosure**"/></parameter>`;
+
         const name = `<parameter name="name" transfer-ownership="none"><type name="utf8" c:type="const char*"/></parameter>`;
         const returnsClosure = `<return-value transfer-ownership="full">${closure}</return-value>`;
         const returnsNothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
         const scope = `<type name="Scope" c:type="FactoriesScope*"/>`;
         const source = `<type name="Source" c:type="FactoriesSource*"/>`;
+
         writeFileSync(
             join(directory.path, "Factories-1.0.gir"),
             `<?xml version="1.0"?>
@@ -862,13 +973,17 @@ describe("generated bindings", () => {
               </namespace>
             </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Factories-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "factories")).toEqual([]);
+
         const consumer = `import * as GObject from "@gtkx/gi/gobject";
             import * as Factories from "@gtkx/gi/factories";
             import { registerClass } from "@gtkx/runtime";
@@ -887,6 +1002,7 @@ describe("generated bindings", () => {
             const make: Factories.ClosureFunc = (name) => [() => name, closure];
             new Source().connect("resolve", (name) => () => name);
             export const kept = [registerClass(ScopeBase, { typeName: "FactoriesConsumerScope", implements: [Factories.Scope] }), make];`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -896,6 +1012,7 @@ describe("generated bindings", () => {
         const storeRoot = dirname(gi.storeDir);
         mkdirSync(storeRoot, { recursive: true });
         const lockFd = openSync(storeRoot, constants.O_RDONLY | constants.O_DIRECTORY);
+
         const options = {
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -918,6 +1035,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const projects = [directory.path, createNestedProject(join(directory.path, "consumer"))];
         const regenerations: { isMissing: boolean }[] = [];
+
         const generate = (cwd: string, isForced: boolean) =>
             generateBindings({
                 cwd,
@@ -931,7 +1049,6 @@ describe("generated bindings", () => {
         const results = await Promise.all(projects.map((cwd) => generate(cwd, false)));
         expect(results.filter(({ isRegenerated }) => isRegenerated)).toHaveLength(1);
         expect(regenerations).toEqual([{ isMissing: true }]);
-
         expect(await generate(directory.path, true)).toMatchObject({ isRegenerated: true });
         expect(regenerations).toEqual([{ isMissing: true }, { isMissing: false }]);
     });
@@ -942,6 +1059,7 @@ describe("generated bindings", () => {
         const options = { libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi };
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
         expect(readGeneratedLibraries(gi.storeDir)).toBeDefined();
+
         expect(
             diagnostics(
                 directory.path,
@@ -1250,6 +1368,7 @@ describe("generated bindings", () => {
             export { action, cancellable, connected, created, domain, failed, flagsType, flat, isEnum, isFailed, isFlags, latinName, parentNode, path, remote, removed, removedFlat, script, tag };`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -1257,6 +1376,7 @@ describe("generated bindings", () => {
             const file: number = File.newForPath("/tmp/example"); export { file };`,
             ),
         ).not.toEqual([]);
+
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: false });
         writeFileSync(join(gi.storeDir, ".codegen-fingerprint.json"), "null");
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
@@ -1275,19 +1395,15 @@ describe("generated bindings", () => {
         const options = { libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi };
         await runCodegen(options);
         const published = realpathSync(gi.linkDir);
-
         expect(await runCodegen({ ...options, isForced: true })).toMatchObject({ isRegenerated: true });
         expect(realpathSync(gi.linkDir)).toBe(published);
-
         writeFileSync(join(gi.storeDir, ".codegen-fingerprint.json"), "{}");
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
         expect(realpathSync(gi.linkDir)).toBe(published);
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: false });
-
         rmSync(join(gi.storeDir, "glib/index.js"));
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
         expect(existsSync(join(gi.linkDir, "glib/index.js"))).toBe(true);
-
         await runCodegen({ ...options, libraries: ["Gio-2.0"] });
         expect(realpathSync(gi.linkDir)).not.toBe(published);
     });
@@ -1295,25 +1411,26 @@ describe("generated bindings", () => {
     it("adds and removes JSX while preserving published bindings through failed generation", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         const options = { libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi };
         await runCodegen(options);
         expect(existsSync(jsx.linkDir)).toBe(false);
         await runCodegen({ ...options, jsx });
         const previousJsx = realpathSync(join(jsx.linkDir, "gio", "index.d.ts"));
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
-
         await expect(runCodegen({ ...options, libraries: ["Missing-1.0"], jsx })).rejects.toThrow();
         expect(realpathSync(join(jsx.linkDir, "gio", "index.d.ts"))).toBe(previousJsx);
         writeFileSync(join(jsx.storeDir, ".codegen-fingerprint.json"), "{}");
         expect(await runCodegen({ ...options, jsx })).toMatchObject({ isRegenerated: true });
-
         await runCodegen({ ...options, libraries: ["GLib-2.0"] });
         expect(existsSync(jsx.linkDir)).toBe(false);
         expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["GLib-2.0"]);
         const previousGi = dirname(createRequire(previousJsx).resolve("@gtkx/gi/package.json"));
         expect(readGeneratedLibraries(previousGi)?.libraries).toContain("Gio-2.0");
-
         await runCodegen({ ...options, jsx });
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         expect(await runCodegen({ ...options, jsx })).toMatchObject({ isRegenerated: false });
@@ -1322,7 +1439,11 @@ describe("generated bindings", () => {
     it("shares the store with a project recorded before controlled props existed", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null || gi.owner === undefined) throw new Error("JSX store was not resolved");
+
+        if (jsx === null || gi.owner === undefined) {
+            throw new Error("JSX store was not resolved");
+        }
+
         const options = {
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -1330,6 +1451,7 @@ describe("generated bindings", () => {
             jsx,
             userLazyElements: ["GtkLabel"],
         };
+
         await runCodegen(options);
         const records = join(dirname(gi.storeDir), `.${basename(gi.storeDir)}-store`, "projects.json");
         const recorded = JSON.parse(readFileSync(records, "utf8")) as { projects: Record<string, object> };
@@ -1338,7 +1460,11 @@ describe("generated bindings", () => {
         writeFileSync(records, JSON.stringify(recorded));
         const consumer = createNestedProject(join(directory.path, "consumer"));
         const shared = resolveStore(consumer);
-        if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
+
+        if (shared.jsx === null) {
+            throw new Error("Shared JSX store was not resolved");
+        }
+
         await runCodegen({ ...options, libraries: ["GLib-2.0"], gi: shared.gi, jsx: shared.jsx });
         expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["Gio-2.0", "GLib-2.0"]);
     });
@@ -1346,13 +1472,21 @@ describe("generated bindings", () => {
     it("shares bindings for the union of projects' libraries and rejects incompatible projects", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         const girPath = resolveGirPath(undefined, directory.path);
         const options = { libraries: ["Gio-2.0"], girPath, gi, jsx };
         await runCodegen(options);
         const consumer = createNestedProject(join(directory.path, "consumer"));
         const shared = resolveStore(consumer);
-        if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
+
+        if (shared.jsx === null) {
+            throw new Error("Shared JSX store was not resolved");
+        }
+
         const sharedOptions = { ...options, gi: shared.gi, jsx: shared.jsx };
         await runCodegen({ ...sharedOptions, libraries: ["GLib-2.0"] });
         expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["Gio-2.0", "GLib-2.0"]);
@@ -1384,16 +1518,16 @@ describe("generated bindings", () => {
         await runCodegen({ ...options, isSharingForced: true });
         expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["Gio-2.0"]);
         await runCodegen({ ...sharedOptions, libraries: ["GLib-2.0"] });
-
         const ownPackages = join(consumer, "node_modules", "@gtkx");
         mkdirSync(ownPackages, { recursive: true });
+
         for (const name of ["runtime", "react"]) {
             symlinkSync(join(workspace, "packages", name), join(ownPackages, name), "dir");
         }
+
         await runCodegen(options);
         expect(readGeneratedLibraries(gi.linkDir)?.libraries).toEqual(["Gio-2.0"]);
         rmSync(ownPackages, { recursive: true });
-
         const otherReact = join(consumer, "node_modules", "react");
         mkdirSync(otherReact, { recursive: true });
         writeFileSync(join(otherReact, "package.json"), '{"name":"react","version":"19.0.0"}');
@@ -1407,6 +1541,7 @@ describe("generated bindings", () => {
             storeDir: join(dirname(gi.storeDir), name),
             linkDir: join(directory.path, name, "node_modules", "@gtkx", "gi"),
         });
+
         const first = customStore("first");
         const second = customStore("second");
         const unrelated = join(dirname(first.linkDir), "jsx", "sentinel.txt");
@@ -1419,13 +1554,13 @@ describe("generated bindings", () => {
         expect(readGeneratedLibraries(gi.linkDir)?.libraries).toContain("Gio-2.0");
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         expect(readFileSync(unrelated, "utf8")).toBe("preserve");
-
         const nestedCairo = join(directory.path, "nested-cairo");
         mkdirSync(join(nestedCairo, "node_modules", "@gtkx"), { recursive: true });
         rmSync(join(directory.path, "node_modules", "@gtkx", "cairo"));
         symlinkSync(join(workspace, "packages", "cairo"), join(nestedCairo, "node_modules", "@gtkx", "cairo"), "dir");
         const nested = resolveStore(nestedCairo);
         await runCodegen({ ...options, gi: nested.gi, jsx: nested.jsx ?? undefined });
+
         expect(createRequire(realpathSync(join(gi.linkDir, "package.json"))).resolve("@gtkx/cairo/package.json")).toBe(
             realpathSync(join(workspace, "packages", "cairo", "package.json")),
         );
@@ -1435,21 +1570,30 @@ describe("generated bindings", () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
         const root = resolveStore(directory.path);
-        if (root.jsx === null) throw new Error("JSX store was not resolved");
+
+        if (root.jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Gio-2.0"], girPath, gi: root.gi, jsx: root.jsx });
         const app = createNestedProject(join(directory.path, "apps", "app"));
         const shared = resolveStore(app);
-        if (shared.jsx === null) throw new Error("Shared JSX store was not resolved");
-        await runCodegen({ libraries: ["GObject-2.0"], girPath, gi: shared.gi, jsx: shared.jsx });
 
+        if (shared.jsx === null) {
+            throw new Error("Shared JSX store was not resolved");
+        }
+
+        await runCodegen({ libraries: ["GObject-2.0"], girPath, gi: shared.gi, jsx: shared.jsx });
         expect(resolveFrom(app, "@gtkx/gi/gobject")).toBe(resolveFrom(directory.path, "@gtkx/gi/gobject"));
         expect(resolveFrom(app, "@gtkx/gi/glib")).toBe(resolveFrom(directory.path, "@gtkx/gi/glib"));
         expect(resolveFrom(app, "@gtkx/jsx/gobject")).toBe(resolveFrom(directory.path, "@gtkx/jsx/gobject"));
         expect(() => resolveFrom(app, "@gtkx/gi/gio")).toThrow();
         expect(() => resolveFrom(app, "@gtkx/jsx/gio")).toThrow();
+
         expect(resolveFrom(directory.path, "@gtkx/gi/gio")).toBe(
             realpathSync(join(root.gi.linkDir, "gio", "index.js")),
         );
+
         expect(
             diagnostics(
                 app,
@@ -1457,9 +1601,11 @@ describe("generated bindings", () => {
                 export const type: bigint = typeFromName("GObject");`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(app, `import { File } from "@gtkx/gi/gio"; export const file = File.newForPath("/tmp");`),
         ).not.toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -1472,11 +1618,14 @@ describe("generated bindings", () => {
                 rmSync(join(prunedRoot, "node_modules", "@gtkx", kind), { recursive: true });
             }
         }
+
         const viewPaths = (kind: string) => [
             join(app, "node_modules", ".gtkx", kind, "*", "index.d.ts"),
             join(app, "node_modules", ".gtkx", kind, "*.d.ts"),
         ];
+
         const scaffoldPaths = { paths: { "@gtkx/gi/*": viewPaths("gi"), "@gtkx/jsx/*": viewPaths("jsx") } };
+
         expect(
             diagnostics(
                 app,
@@ -1485,6 +1634,7 @@ describe("generated bindings", () => {
                 scaffoldPaths,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 app,
@@ -1492,17 +1642,19 @@ describe("generated bindings", () => {
                 scaffoldPaths,
             ),
         ).not.toEqual([]);
+
         ensureStoreLinks(app);
         expect(resolveFrom(app, "@gtkx/gi/gobject")).toBe(resolveFrom(directory.path, "@gtkx/gi/gobject"));
         expect(resolveFrom(app, "@gtkx/jsx/gobject")).toBe(resolveFrom(directory.path, "@gtkx/jsx/gobject"));
-
         await runCodegen({ libraries: ["Gio-2.0", "GdkPixbuf-2.0"], girPath, gi: root.gi, jsx: root.jsx });
+
         expect(
             diagnostics(
                 app,
                 `import { PixbufLoader } from "@gtkx/gi/gdkpixbuf"; export const loader: PixbufLoader = new PixbufLoader();`,
             ),
         ).not.toEqual([]);
+
         expect(
             diagnostics(
                 app,
@@ -1510,6 +1662,7 @@ describe("generated bindings", () => {
                 scaffoldPaths,
             ),
         ).not.toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -1521,33 +1674,37 @@ describe("generated bindings", () => {
     it("opens the libraries of the project a process runs in when projects share a store", async () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
+
         const generate = async (root: string, libraries: string[]) => {
             const { gi, jsx } = resolveStore(root);
             await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined });
         };
+
         const app = createNestedProject(join(directory.path, "apps", "app"));
         mkdirSync(join(app, "src"));
         await generate(directory.path, ["GdkPixbuf-2.0"]);
         await generate(app, ["GObject-2.0"]);
-
         expect(opensPixbuf(directory.path)).toBe(true);
         expect(opensPixbuf(app)).toBe(false);
         expect(opensPixbuf(join(app, "src"))).toBe(false);
-
         const deployed = join(directory.path, "deployed");
+
         cpSync(realpathSync(resolveStore(directory.path).gi.linkDir), join(deployed, "node_modules/@gtkx/gi"), {
             recursive: true,
         });
+
         expect(opensPixbuf(deployed)).toBe(true);
     });
 
     it("leaves a project out of a shared store once its configuration file or package is gone", async () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
+
         const generate = async (root: string, libraries: string[], configFile?: string) => {
             const { gi, jsx } = resolveStore(root);
             await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined, configFile });
         };
+
         const boundLibraries = () => readGeneratedLibraries(resolveStore(directory.path).gi.linkDir)?.libraries;
         const app = join(directory.path, "apps", "app");
         const configFile = join(app, "gtkx.config.ts");
@@ -1561,7 +1718,6 @@ describe("generated bindings", () => {
             await generate(app, ["Gio-2.0"], selected);
             await generate(directory.path, ["GObject-2.0"]);
             expect(boundLibraries()).toContain("Gio-2.0");
-
             rmSync(removed);
             await generate(directory.path, ["GObject-2.0"]);
             expect(boundLibraries()).toEqual(["GObject-2.0"]);
@@ -1578,20 +1734,21 @@ describe("generated bindings", () => {
     it("refuses to generate a store that an installed binding consumer cannot import from its real path", async () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
+
         const generate = (root: string) => {
             const { gi, jsx } = resolveStore(root);
+
             return runCodegen({ libraries: ["GLib-2.0"], girPath, gi, jsx: jsx ?? undefined });
         };
+
         await generate(directory.path);
         const renderer = realpathSync(join(directory.path, "node_modules/@gtkx/react"));
         expect(resolveFrom(renderer, "@gtkx/gi/glib")).toBe(resolveFrom(directory.path, "@gtkx/gi/glib"));
-
         const linked = join(directory.path, "node_modules/@gtkx/testing");
         symlinkSync(join(workspace, "packages/testing"), linked, "dir");
         await expect(generate(directory.path)).rejects.toThrow();
         rmSync(linked);
         expect(await generate(directory.path)).toMatchObject({ isRegenerated: false });
-
         const nested = join(directory.path, "nested");
         mkdirSync(join(nested, "node_modules/@gtkx"), { recursive: true });
         symlinkSync(join(workspace, "packages/runtime"), join(nested, "node_modules/@gtkx/runtime"), "dir");
@@ -1601,12 +1758,16 @@ describe("generated bindings", () => {
     it("links no package into the store that its node_modules already resolves, so npm cannot prune it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
         const storeModules = join(dirname(gi.storeDir), "node_modules");
         const names = ["@gtkx/runtime", "@gtkx/cairo", "@gtkx/react", "react", "@types/react"];
-
         expect(names.filter((name) => lstatSync(join(storeModules, name), { throwIfNoEntry: false }))).toEqual([]);
+
         expect(createRequire(realpathSync(join(jsx.linkDir, "package.json"))).resolve("react/package.json")).toBe(
             realpathSync(join(directory.path, "node_modules", "react", "package.json")),
         );
@@ -1620,19 +1781,22 @@ describe("generated bindings", () => {
     it("restores the link from the JSX store to the GI bindings of its generation after npm deletes it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["GLib-2.0"], girPath, gi, jsx });
         const generation = dirname(realpathSync(jsx.storeDir));
         const pin = join(generation, "jsx/node_modules/@gtkx/gi");
-
         rmSync(pin);
         ensureStoreLinks(directory.path);
         expect(realpathSync(pin)).toBe(join(generation, "gi"));
-
         rmSync(pin);
         await runCodegen({ libraries: ["GLib-2.0", "Gio-2.0"], girPath, gi, jsx });
         expect(dirname(realpathSync(jsx.storeDir))).not.toBe(generation);
+
         expect(resolveFrom(join(generation, "jsx"), "@gtkx/gi/glib")).toBe(
             resolveFrom(join(generation, "gi"), "@gtkx/gi/glib"),
         );
@@ -1641,10 +1805,12 @@ describe("generated bindings", () => {
     it("gives projects that reach one node_modules through a symlink a shared view of all their libraries", async () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
+
         const generate = async (root: string, libraries: string[]) => {
             const { gi, jsx } = resolveStore(root);
             await runCodegen({ libraries, girPath, gi, jsx: jsx ?? undefined });
         };
+
         await generate(directory.path, ["GLib-2.0"]);
         const app = createNestedProject(join(directory.path, "apps", "app"));
         await generate(app, ["GObject-2.0"]);
@@ -1668,6 +1834,7 @@ describe("generated bindings", () => {
         const base = join(directory.path, "base.ts");
         writeFileSync(props, 'export type { CustomProps } from "./base.js";');
         writeFileSync(base, "export interface CustomProps { caption: string }");
+
         const options = {
             libraries: ["Gtk-4.0"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -1675,6 +1842,7 @@ describe("generated bindings", () => {
             outDir: join(directory.path, "reference"),
             props: { GtkButton: { module: "./props.js", export: "CustomProps" } },
         };
+
         expect(writeDocs(options).isRegenerated).toBe(true);
         expect(writeDocs(options).isRegenerated).toBe(false);
         writeFileSync(base, "export interface CustomProps { replacement: string }");
@@ -1689,12 +1857,14 @@ describe("generated bindings", () => {
         using directory = createProject();
         const props = join(directory.path, "props.ts");
         writeFileSync(props, "export interface CustomProps { caption: Missing }");
+
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
             props: { GApplication: { module: "./props.js", export: "CustomProps" } },
         });
+
         expect(reference.lookup("Gio.Application")).toMatchObject({ outcome: "page", symbol: { kind: "class" } });
         expect(() => reference.lookup("GApplication")).toThrow();
         writeFileSync(props, "export interface CustomProps { caption: string }");
@@ -1711,22 +1881,26 @@ describe("generated bindings", () => {
         mkdirSync(captions, { recursive: true });
         writeFileSync(join(captions, "package.json"), JSON.stringify({ name: "captions", types: "./index.d.ts" }));
         writeFileSync(join(captions, "index.d.ts"), "export interface Caption { text: string; style: Missing }");
+
         writeFileSync(
             join(directory.path, "props.ts"),
             'import type { Caption } from "captions"; export interface CustomProps { caption: Caption }',
         );
+
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
             props: { GApplication: { module: "./props.js", export: "CustomProps" } },
         });
+
         const page = reference.lookup("GApplication");
         expect(page.outcome === "page" ? page.markdown : "").toContain("### `caption`");
     });
 
     it("documents the tags of an element prop's comment", () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "props.ts"),
             `type Badge = {
@@ -1778,19 +1952,23 @@ describe("generated bindings", () => {
                 onCount?: (count: number) => boolean;
             }`,
         );
+
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
             props: { GApplication: { module: "./props.js", export: "CustomProps" } },
         });
+
         const result = reference.lookup("GApplication");
         const page = result.outcome === "page" ? result.markdown : "";
         const block = (prop: string) => page.split(`### \`${prop}\`\n`)[1]?.split("\n### ")[0];
         const badge = block("badge");
+
         expect(badge).toContain(
             "Badge on the launcher.\n\nIt replaces the one that `setBadge` set.\n\nLaunchers differ:",
         );
+
         expect(badge).toContain("\n- some show no badge\n- others show numbers only\n");
         expect(badge).toContain("**Default** `null`");
         expect(badge).toContain("**See** [the badge format](https://example.org/badges)");
@@ -1807,6 +1985,7 @@ describe("generated bindings", () => {
 
     it("documents the comment of a props type on the page of the element that takes it", () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "props.ts"),
             `/** Picture on a badge, read again at each launch. */
@@ -1834,6 +2013,7 @@ describe("generated bindings", () => {
                 actions?: string[];
             }`,
         );
+
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -1843,16 +2023,20 @@ describe("generated bindings", () => {
                 GActionMap: { module: "./props.js", export: "ActionProps" },
             },
         });
+
         const result = reference.lookup("GApplication");
         const page = result.outcome === "page" ? result.markdown : "";
         const [intro, ...props] = page.split("\n## Props\n")[1]?.split("\n### ") ?? [];
+
         expect(intro).toContain(
             "Props of an application with a badge.\n\n" +
                 "A launcher that restarts loses the badge until `badge` changes.\n\nLaunchers differ.",
         );
+
         expect(intro).toContain("_Available since 1.2._");
         expect(intro).toContain('\n```tsx\n<GApplication badge={{ icon: "mail" }} />\n```');
         expect(intro).toContain("Props of an element that holds actions. A renamed action loses its state.");
+
         expect(props.find((prop) => prop.startsWith("`badge`"))).toContain(
             "Picture on a badge, read again at each launch.\n\n- `icon: string`: Name of its icon.",
         );
@@ -1862,6 +2046,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
         const builtin = await readBuiltinElementsForDocs();
+
         writeDocs({
             ...builtin,
             controlledProps: mergeControlledProps(builtin.controlledProps, {
@@ -1872,6 +2057,7 @@ describe("generated bindings", () => {
             resolveFrom: directory.path,
             outDir,
         });
+
         expect(readFileSync(join(outDir, "gtk", "scale-button.md"), "utf8")).toContain("### `defaultValue`");
     });
 
@@ -1879,6 +2065,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
         const builtin = await readBuiltinElementsForDocs();
+
         writeDocs({
             ...builtin,
             acceptedChildTypes: { ...builtin.acceptedChildTypes, GtkPaned: ["GtkLabel"] },
@@ -1887,15 +2074,18 @@ describe("generated bindings", () => {
             resolveFrom: directory.path,
             outDir,
         });
+
         const block = readFileSync(join(outDir, "gtk", "paned.md"), "utf8")
             .split("### `children`")[1]
             ?.split("### ")[0];
+
         expect(block).toContain("[GtkLabel](");
     });
 
     it("documents which props keep their value when removed", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
+
         writeDocs({
             ...(await readBuiltinElementsForDocs()),
             libraries: ["Adw-1"],
@@ -1903,10 +2093,12 @@ describe("generated bindings", () => {
             resolveFrom: directory.path,
             outDir,
         });
+
         const propBlock = (page: string, prop: string): string | undefined =>
             readFileSync(join(outDir, "gtk", page), "utf8")
                 .split(`### \`${prop}\``)[1]
                 ?.split("### ")[0];
+
         expect(propBlock("button.md", "iconName")).toContain("keeps its last value");
         expect(propBlock("scale-button.md", "adjustment")).toContain("keeps its last value");
         expect(propBlock("entry.md", "text")).toContain("keeps its last value");
@@ -1916,6 +2108,7 @@ describe("generated bindings", () => {
 
     it("constructs records with new through their new constructor like GJS", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Digest-1.0.gir"),
             `<?xml version="1.0"?>
@@ -1941,10 +2134,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const girPath = resolveGirPath([directory.path], directory.path);
         const libraries = ["GLib-2.0", "Digest-1.0"];
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { Checksum } from "@gtkx/gi/digest";
             import { ChecksumType, KeyFile, TimeZone, VariantType } from "@gtkx/gi/glib";
             const type: VariantType = new VariantType("s");
@@ -1970,27 +2165,35 @@ describe("generated bindings", () => {
                 checksum: checksum instanceof Checksum && checksum.getString().length,
                 failures,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             type: "s",
             file: true,
             checksum: 64,
             failures: ["TypeError", "Error"],
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (name: string) => {
             const result = reference.lookup(name);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         expect(page("GLib.VariantType")).toContain(
             "`new GLib.VariantType(...)` calls `GLib.VariantType.new(...)` with the same arguments.",
         );
+
         expect(page("GLib.VariantType")).toContain("An invalid GVariant type string throws an `Error`.");
         expect(page("GLib.Variant")).toContain("Ignored since 2.5, as the data is always checked.");
         expect(page("GLib.TimeZone")).toContain("## Constructors");
@@ -1999,6 +2202,7 @@ describe("generated bindings", () => {
 
     it("takes only null for a nullable hash table of pointers, and leaves out other pointers", async () => {
         using directory = createProject();
+
         const hash = (name: string, type: string, nullable: string) => `
             <function name="${name}" c:identifier="g_direct_hash">
               <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
@@ -2006,8 +2210,10 @@ describe("generated bindings", () => {
                 <parameter name="extra" transfer-ownership="none" ${nullable}>${type}</parameter>
               </parameters>
             </function>`;
+
         const table = (value: string) =>
             `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="${value}"/></type>`;
+
         writeFileSync(
             join(directory.path, "Extras-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2022,10 +2228,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Extras-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as Extras from "@gtkx/gi/extras";
             let isRefused = false;
             try {
@@ -2035,13 +2243,16 @@ describe("generated bindings", () => {
                 isRefused = true;
             }
             console.log(JSON.stringify({ hash: Extras.hashTable(null), isRefused, names: Object.keys(Extras) }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ hash: 0, isRefused: true, names: ["hashTable"] });
         const page = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup("Extras.hashTable");
         expect(page.outcome === "page" ? page.markdown : "").toContain("extra: null");
@@ -2053,6 +2264,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             // @ts-expect-error the type of a function run in a forked child is not generated
             export type ChildSetup = GLib.SpawnChildSetupFunc;
@@ -2061,13 +2273,16 @@ describe("generated bindings", () => {
             void (() => GLib.spawnAsync(null, ["true"], null, flags, () => {}));
             const [, output] = GLib.spawnSync(null, ["echo", "ran"], null, flags, null);
             console.log(JSON.stringify(new TextDecoder().decode(output)));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toBe("ran\n");
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.lookup("GLib.SpawnChildSetupFunc").outcome).toBe("notFound");
@@ -2077,9 +2292,11 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["HarfBuzz-0.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const fontFile = execFileSync(resolveExecutable("fc-match"), ["--format=%{file}", "sans"], {
             encoding: "utf8",
         });
+
         const consumer = `import { HashTableIter, Queue } from "@gtkx/gi/glib";
             import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             import { getHandle, read, t } from "@gtkx/runtime/internal";
@@ -2094,13 +2311,16 @@ describe("generated bindings", () => {
                 empty: [empty.ascender, empty.descender, read(getHandle(empty), t.int32, 0)],
                 found: [found, extents.ascender > 0],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ empty: [0, 0, 0], found: [1, true] });
     });
 
@@ -2108,6 +2328,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
             const { READWRITE } = GObject.ParamFlags;
@@ -2134,13 +2355,16 @@ describe("generated bindings", () => {
                 mode: mode.flagsClass?.values.slice(0, 3).map((value) => value.valueNick),
                 base: [ratio.name, ratio.valueType === GObject.TYPE_DOUBLE, String(ratio.ownerType)],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             ratio: [-1, 2, 0.5],
             offset: ["-5", "9", "3"],
@@ -2154,6 +2378,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Pango-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             import * as GObject from "@gtkx/gi/gobject";
@@ -2179,13 +2404,16 @@ describe("generated bindings", () => {
                 language: analysis.language,
                 message,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             defaults: [null, null],
             path: null,
@@ -2199,6 +2427,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { DataInputStream, MemoryInputStream } from "@gtkx/gi/gio";
             import { Bytes } from "@gtkx/gi/glib";
             const reader = DataInputStream.new(MemoryInputStream.newFromBytes(Bytes.new(new TextEncoder().encode("a\\n\\nb"))));
@@ -2208,13 +2437,16 @@ describe("generated bindings", () => {
                 lines.push(line === null ? null : new TextDecoder().decode(line));
             }
             console.log(JSON.stringify({ lines, empty: Bytes.new(new Uint8Array()).getData() }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ lines: ["a", "", "b", null], empty: {} });
     });
 
@@ -2222,6 +2454,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { File, MemoryInputStream } from "@gtkx/gi/gio";
             const written = new TextEncoder().encode("hello");
             const stream = MemoryInputStream.newFromBytes(written);
@@ -2230,13 +2463,16 @@ describe("generated bindings", () => {
             const [, contents] = File.newForPath("package.json").loadContents(null);
             const digest = await crypto.subtle.digest("SHA-256", contents);
             console.log(JSON.stringify({ text: await new Blob([read]).text(), digest: digest.byteLength }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ text: "hello", digest: 32 });
     });
 
@@ -2244,6 +2480,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { MemoryOutputStream } from "@gtkx/gi/gio";
             import { base64Encode, Bytes, Variant } from "@gtkx/gi/glib";
             const stream = MemoryOutputStream.newResizable();
@@ -2259,13 +2496,16 @@ describe("generated bindings", () => {
                 terminated: Variant.newBytestring("né").deepUnpack<"ay">().length,
                 transferred: Bytes.newTake("né").getSize(),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             written: 6,
             asynchronous: 3,
@@ -2281,6 +2521,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import {
                 createDBusProxy,
                 type DBusConnection,
@@ -2327,18 +2568,22 @@ describe("generated bindings", () => {
                 unpacked: [first, rest],
                 bytes: [...(Bytes.new(bytes).getData() ?? [])],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ icon: ["a", "b"], unpacked: ["a", ["a", "b", "c"]], bytes: [1, 2] });
     });
 
     it("takes a Map for a hash table argument", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Tables-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2358,19 +2603,24 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Tables-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as Tables from "@gtkx/gi/tables";
             console.log(JSON.stringify({
                 sizes: [Tables.size(new Map([["a", "b"]])), Tables.size(new Map([["a", "b"], ["c", "d"]]))],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ sizes: [1, 2] });
     });
 
@@ -2380,6 +2630,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { type InputStream, MemoryInputStream } from "@gtkx/gi/gio";
             import { Bytes } from "@gtkx/gi/glib";
             const stream: InputStream = MemoryInputStream.newFromBytes(Bytes.new(new TextEncoder().encode("GTKX")));
@@ -2394,19 +2645,23 @@ describe("generated bindings", () => {
                 readBytesAsync: typeof stream.readBytesAsync,
                 read: new TextDecoder().decode(buffer.subarray(0, count)),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             readAsync: false,
             readAllAsync: false,
             readBytesAsync: "function",
             read: "GTKX",
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const result = reference.lookup("Gio.InputStream");
         const page = result.outcome === "page" ? result.markdown : "";
@@ -2421,6 +2676,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = `import type * as Gio from "@gtkx/gi/gio";
             import type * as Gtk from "@gtkx/gi/gtk";
             export const read = (socket: Gio.Socket, datagrams: Gio.DatagramBased, gtk: typeof Gtk) => [
@@ -2435,7 +2691,9 @@ describe("generated bindings", () => {
                 // @ts-expect-error listed as not generated
                 gtk.distributeNaturalAllocation,
             ];`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
             const socket = Gio.Socket.new(Gio.SocketFamily.IPV4, Gio.SocketType.DATAGRAM, Gio.SocketProtocol.UDP);
@@ -2458,27 +2716,35 @@ describe("generated bindings", () => {
                 received: new TextDecoder().decode(bytes.getData() ?? new Uint8Array()),
                 message: [count, from instanceof Gio.InetSocketAddress],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             omitted: [false, false, false, false],
             implementable: [true, true],
             received: "GTKX",
             message: [1, true],
         });
+
         expect(readFileSync(join(gi.storeDir, "gtk", "gtk.js"), "utf8")).not.toContain(
             "gtk_distribute_natural_allocation",
         );
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (symbol: string) => {
             const result = reference.lookup(symbol);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         expect(page("Gio.Socket")).toContain("### `receiveMessage`");
         expect(page("Gio.Socket")).not.toContain("### `receiveMessages`");
         expect(page("Gio.Socket")).not.toContain("### `sendMessages`");
@@ -2494,6 +2760,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = `import type { ReadonlyView } from "@gtkx/runtime";
             import * as Gdk from "@gtkx/gi/gdk";
             import * as Gio from "@gtkx/gi/gio";
@@ -2521,10 +2788,13 @@ describe("generated bindings", () => {
                 GObject.Object.newv(Gtk.Label, []),
                 Gio.initableNewv,
             ];`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const modules = ["glib", "gio", "gtk"].map((namespace) =>
             readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8"),
         );
+
         for (const symbol of [
             "g_log_structured_array",
             "g_log_writer_format_fields",
@@ -2534,6 +2804,7 @@ describe("generated bindings", () => {
         ]) {
             expect(modules.some((module) => module.includes(`"${symbol}"`))).toBe(false);
         }
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.lookup("GLib.parseDebugString").outcome).toBe("notFound");
         expect(reference.lookup("Gio.OutputStream.writev").outcome).toBe("page");
@@ -2547,9 +2818,11 @@ describe("generated bindings", () => {
         const page = result.outcome === "page" ? result.markdown : "";
         expect(page).toContain("An id that matches no connected handler is ignored.");
         expect(page).not.toContain("becomes invalid and may be reused");
+
         const symbols = reference
             .symbols({ namespace: "GObject" })
             .filter((symbol) => symbol.name === "signalHandlerDisconnect");
+
         expect(symbols.map((symbol) => symbol.kind)).toEqual(["function"]);
         expect(symbols[0]?.summary).toMatch(/^Disconnects the handler connected to instance under handlerId/);
     });
@@ -2558,10 +2831,13 @@ describe("generated bindings", () => {
         using directory = createProject();
         const girPath = resolveGirPath(undefined, directory.path);
         const reference = loadApiReference({ libraries: ["Gio-2.0"], girPath, resolveFrom: directory.path });
+
         const page = (name: string) => {
             const result = reference.lookup(name);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         const run = page("Gio.Application.runAsync");
         expect(run).toContain("\nStartup handles GLib command-line options");
         expect(run).toContain("- `argv`: Command-line arguments");
@@ -2597,6 +2873,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = `import type * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             import * as GObject from "@gtkx/gi/gobject";
@@ -2621,11 +2898,15 @@ describe("generated bindings", () => {
                 spec.enumClass === null ? null : GObject.enumGetValue(spec.enumClass, 0),
                 manager.addFull("file:///tmp/notes.txt", { mimeType: "text/plain", appName: "notes", appExec: "notes %u" }),
             ];`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const modules = ["glib", "gio", "gobject", "gtk"].map((namespace) =>
             readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8"),
         );
+
         const binds = (symbol: string): boolean => modules.some((module) => module.includes(`"${symbol}"`));
+
         expect(
             [
                 "g_source_new",
@@ -2635,6 +2916,7 @@ describe("generated bindings", () => {
                 "g_sequence_range_get_midpoint",
             ].filter(binds),
         ).toEqual([]);
+
         expect(["g_source_set_name", "g_enum_get_value", "gtk_recent_manager_add_full"].every(binds)).toBe(true);
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.lookup("GObject.typeRegisterStatic").outcome).toBe("notFound");
@@ -2645,12 +2927,15 @@ describe("generated bindings", () => {
         using directory = createProject();
         const type = (name: string) => `<type name="${name}" c:type="Handles${name}"/>`;
         const returns = (name: string) => `<return-value transfer-ownership="none">${type(name)}</return-value>`;
+
         const takes = (name: string, attributes = "") =>
             `<parameters><parameter name="handle" transfer-ownership="none" ${attributes}>${type(name)}</parameter></parameters>`;
+
         const userData = (attributes: string) =>
             `<parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1" ${attributes}>
                <type name="gpointer" c:type="gpointer"/>
              </parameter>`;
+
         writeFileSync(
             join(directory.path, "Handles-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2694,10 +2979,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Handles-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as Handles from "@gtkx/gi/handles";
             export const calls = [
                 Handles.useMade(Handles.make()),
@@ -2710,6 +2997,7 @@ describe("generated bindings", () => {
                 // @ts-expect-error only a call no application can make returns a Handles.Derived
                 Handles.useDerived,
             ];`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "handles", "handles.js"), "utf8");
         const binds = (name: string): boolean => module.includes(`"handles_${name}"`);
@@ -2722,6 +3010,7 @@ describe("generated bindings", () => {
 
     it("takes a callback whose user data refers to it, as in the GIR files of older distributions", async () => {
         using directory = createProject();
+
         const add = (name: string, before: string, closures: { callback: string; data: string }) => `
             <function name="${name}" c:identifier="g_${name}_add_full">
               <return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>
@@ -2739,6 +3028,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </function>`;
+
         writeFileSync(
             join(directory.path, "Sources-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2758,8 +3048,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Sources-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as Sources from "@gtkx/gi/sources";
             const calls: string[] = [];
@@ -2771,13 +3063,16 @@ describe("generated bindings", () => {
             Sources.timeout(GLib.PRIORITY_DEFAULT, 0, record("timeout"));
             while (calls.length < 2) GLib.MainContext.default().iteration(true);
             console.log(JSON.stringify(calls.toSorted()));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual(["idle", "timeout"]);
     });
 
@@ -2785,9 +3080,12 @@ describe("generated bindings", () => {
         using directory = createProject();
         const object = '<type name="GObject.Object" c:type="GObject*"/>';
         const text = '<type name="utf8" c:type="const gchar*"/>';
+
         const parameter = (name: string, type: string, attributes = "") =>
             `<parameter name="${name}" transfer-ownership="none" ${attributes}>${type}</parameter>`;
+
         const transform = '<type name="GObject.BindingTransformFunc" c:type="GBindingTransformFunc"/>';
+
         writeFileSync(
             join(directory.path, "Transforms-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2813,12 +3111,15 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Transforms-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
+
         const consumer = `import { SimpleAction } from "@gtkx/gi/gio";
             import { BindingFlags } from "@gtkx/gi/gobject";
             import * as Transforms from "@gtkx/gi/transforms";
@@ -2841,18 +3142,22 @@ describe("generated bindings", () => {
             bind(record("only to"), null);
             bind(null, record("only from"));
             console.log(JSON.stringify(calls));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual(["to", "from", "only to", "only from"]);
     });
 
     it("deprecates functions whose callbacks can never do their work", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "GUPnP-1.6.gir"),
             `<?xml version="1.0"?>
@@ -2875,10 +3180,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Gst-1.0", "GUPnP-1.6", "JavaScriptCore-6.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { debugAddLogFunction, debugRemoveLogFunction } from "@gtkx/gi/gst";
             import { removeRawNotify } from "@gtkx/gi/gupnp";
             import type { Class, Value, ValuePropertyFlags } from "@gtkx/gi/javascriptcore";
@@ -2897,19 +3204,24 @@ describe("generated bindings", () => {
             debugRemoveLogFunction(null);
             debugAddLogFunction(callback);
             registered.getName();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         expect(deprecatedCalls(directory.path, consumer)).toEqual([
             ...Array.from({ length: 8 }, () => true),
             false,
             false,
             false,
         ]);
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const markdown = (name: string): string => {
             const page = reference.lookup(name);
 
             return page.outcome === "page" ? page.markdown : "";
         };
+
         expect(markdown("GUPnP.removeRawNotify")).toContain("Deprecated since 2.10");
         expect(markdown("JavaScriptCore.Class")).toContain("Deprecated since 2.10");
         expect(markdown("JavaScriptCore.Value")).toContain("Deprecated since 2.10");
@@ -2920,8 +3232,10 @@ describe("generated bindings", () => {
     it("binds a constructor that older GLib releases declare as a method both ways", async () => {
         using directory = createProject();
         const bytes = '<type name="Bytes" c:type="GBytes*"/>';
+
         const size = (name: string) =>
             `<parameter name="${name}" transfer-ownership="none"><type name="gsize" c:type="gsize"/></parameter>`;
+
         writeFileSync(
             join(directory.path, "Slices-1.0.gir"),
             `<?xml version="1.0"?>
@@ -2960,19 +3274,24 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Slices-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import { Bytes } from "@gtkx/gi/slices";
             const bytes = Bytes.new(new Uint8Array([1, 2, 3, 4]));
             const slices: Bytes[] = [Bytes.newFromBytes(bytes, 1, 2), bytes.newFromBytes(1, 3)];
             console.log(JSON.stringify(slices.map((slice) => slice.getSize())));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([2, 3]);
     });
 
@@ -2980,11 +3299,15 @@ describe("generated bindings", () => {
         using directory = createProject();
         const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
         const returns = (body: string) => `<return-value transfer-ownership="none">${body}</return-value>`;
+
         const parameter = (name: string, body: string, attributes = "") =>
             `<parameter name="${name}" transfer-ownership="none" ${attributes}>${body}</parameter>`;
+
         const none = returns(type("none", "void"));
+
         const userData = (attributes: string) =>
             parameter("user_data", type("gpointer", "gpointer"), `nullable="1" allow-none="1" ${attributes}`);
+
         writeFileSync(
             join(directory.path, "Slots-1.0.gir"),
             `<?xml version="1.0"?>
@@ -3014,10 +3337,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Slots-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as Slots from "@gtkx/gi/slots";
             export const calls = [
                 Slots.use(Slots.get()),
@@ -3028,6 +3353,7 @@ describe("generated bindings", () => {
                 // @ts-expect-error the callback receives a pointer to handles
                 Slots.visit,
             ];`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "slots", "slots.js"), "utf8");
         expect(["pop", "peek", "visit"].filter((name) => module.includes(`"slots_${name}"`))).toEqual([]);
@@ -3040,6 +3366,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gdk from "@gtkx/gi/gdk";
             import * as Gio from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
@@ -3063,6 +3390,7 @@ describe("generated bindings", () => {
                 };
                 return [files.getFiles(), uris.getFiles(), box?.getSpacing(), container?.getIndex(), widget, value, created.getText(), mistyped];
             };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -3070,6 +3398,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const help = signatureHelp(
             directory.path,
             `import * as GLib from "@gtkx/gi/glib";
@@ -3086,6 +3415,7 @@ describe("generated bindings", () => {
                 }
             }`,
         );
+
         expect(help.map(({ documentation }) => documentation)).toEqual([
             expect.stringContaining("Gtk.Button"),
             expect.stringContaining("Gdk.RGBA"),
@@ -3094,7 +3424,9 @@ describe("generated bindings", () => {
             expect.stringContaining("Gtk.NothingAction"),
             expect.stringContaining("Gtk.Button"),
         ]);
+
         expect(help[2]?.parameters).toEqual([expect.stringMatching(/\S/)]);
+
         const consumer = `import * as Gdk from "@gtkx/gi/gdk";
             import * as Gtk from "@gtkx/gi/gtk";
             import { type AnyClass, registerClass, type WrapperClass } from "@gtkx/runtime";
@@ -3121,6 +3453,7 @@ describe("generated bindings", () => {
             interface ButtonView extends Gtk.Button {}
             export const view: WrapperClass<typeof Gtk.Button, ButtonView> = Gtk.Button;
             export const button: typeof Gtk.Button = view;`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -3128,6 +3461,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gtk from "@gtkx/gi/gtk";
             import { registerClass } from "@gtkx/runtime";
             class TaggedButtonBase extends Gtk.Button {
@@ -3153,7 +3487,9 @@ describe("generated bindings", () => {
             export const captioned = new CaptionedButton("caption");
             export const tooltipped = new CaptionedButton("caption", "tooltip");
             export const plain = new PlainButton({ label: "plain" });`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         expect(signatureHelp(directory.path, consumer).map(({ documentation }) => documentation)).toEqual([
             expect.stringContaining("Gtk.Button"),
             expect.stringContaining("Gtk.Button"),
@@ -3162,6 +3498,7 @@ describe("generated bindings", () => {
             "Creates a button showing a caption and a tooltip.",
             expect.stringContaining("Gtk.Button"),
         ]);
+
         const spread = `import * as Gtk from "@gtkx/gi/gtk";
             import { registerClass } from "@gtkx/runtime";
             class SpreadButtonBase extends Gtk.Button {
@@ -3175,6 +3512,7 @@ describe("generated bindings", () => {
             export const spread: SpreadButton | null = new SpreadButton("spread", 1).next;
             // @ts-expect-error a button has no such method
             new SpreadButton().noSuchMethod();`;
+
         expect(diagnostics(directory.path, spread)).toEqual([]);
     });
 
@@ -3182,6 +3520,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gtk from "@gtkx/gi/gtk";
             import { withSignals } from "@gtkx/runtime";
             class CaptionedButtonBase extends Gtk.Button {
@@ -3198,13 +3537,16 @@ describe("generated bindings", () => {
             export const button = new SignalButton({ label: "signal" });
             export const captioned = new SignalCaptioned("caption");
             export const tooltipped = new SignalCaptioned("caption", "tooltip");`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+
         expect(signatureHelp(directory.path, consumer).map(({ documentation }) => documentation)).toEqual([
             expect.stringContaining("Gtk.Button"),
             expect.stringContaining("Gtk.Button"),
             "Creates a button showing a caption.",
             "Creates a button showing a caption and a tooltip.",
         ]);
+
         const abstract = `import * as Gtk from "@gtkx/gi/gtk";
             import { withSignals } from "@gtkx/runtime";
             const AbstractBase = withSignals(Gtk.Widget, { poked: {} });
@@ -3212,6 +3554,7 @@ describe("generated bindings", () => {
             new AbstractBase();
             export class PokedWidget extends AbstractBase {}
             new PokedWidget().on("poked", () => {});`;
+
         expect(diagnostics(directory.path, abstract, { declaration: true })).toEqual([]);
     });
 
@@ -3220,6 +3563,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
         writeFileSync(join(directory.path, "source.txt"), "GTKX");
+
         const consumer = `import { File, FileCopyFlags } from "@gtkx/gi/gio";
             const source = File.newForPath("source.txt");
             const copy = File.newForPath("copy.txt");
@@ -3254,13 +3598,16 @@ describe("generated bindings", () => {
                 source.moveAsync(moved, FileCopyFlags.NONE, 0, null, null, (result: Date) => result),
             ];
             console.log(JSON.stringify({ progress: [...new Set(progress)], results, exists: moved.queryExists(null) }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ progress: ["bigint"], results: [true, true], exists: true });
     });
 
@@ -3270,9 +3617,11 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath, gi });
         writeFileSync(join(directory.path, "source.txt"), "GTKX");
+
         const run = (consumer: string, command = [process.execPath, "consumer.ts"]): unknown => {
             expect(diagnostics(directory.path, consumer)).toEqual([]);
             const [file = "", ...args] = command;
+
             return JSON.parse(
                 execFileSync(file, args, {
                     cwd: directory.path,
@@ -3282,6 +3631,7 @@ describe("generated bindings", () => {
                 }),
             );
         };
+
         const files = run(`import { File, FileCopyFlags, FileCreateFlags } from "@gtkx/gi/gio";
             import { Bytes } from "@gtkx/gi/glib";
             const target = File.newForPath("target.txt");
@@ -3321,6 +3671,7 @@ describe("generated bindings", () => {
                 moved,
                 progress: progress.length > 0 && progress.every((current) => typeof current === "bigint"),
             }));`);
+
         expect(files).toEqual({
             etags: ["string", "string"],
             contents: ["promise", "callback", "GTKX"],
@@ -3328,6 +3679,7 @@ describe("generated bindings", () => {
             moved: true,
             progress: true,
         });
+
         const manager = run(
             `import { BusType, DBusObjectManagerClient, DBusObjectManagerClientFlags } from "@gtkx/gi/gio";
             const manager: DBusObjectManagerClient = await DBusObjectManagerClient.newForBus(
@@ -3339,7 +3691,9 @@ describe("generated bindings", () => {
             console.log(JSON.stringify({ isManager: manager instanceof DBusObjectManagerClient, owner: manager.getNameOwner() }));`,
             [resolveExecutable("dbus-run-session"), "--", process.execPath, "consumer.ts"],
         );
+
         expect(manager).toEqual({ isManager: true, owner: null });
+
         expect(
             deprecatedCalls(
                 directory.path,
@@ -3349,8 +3703,10 @@ describe("generated bindings", () => {
                 file.replaceContentsBytesAsync(new Uint8Array(), null, false, FileCreateFlags.NONE, null, () => {});`,
             ),
         ).toEqual([false, true]);
+
         const reference = loadApiReference({ libraries: ["Gio-2.0"], girPath, resolveFrom: directory.path });
         const page = reference.lookup("Gio.File");
+
         expect(page.outcome === "page" ? page.markdown : "").toContain(
             "cancellable: NativeInstance<Gio.Cancellable> | null, callback: Gio.AsyncReadyCallback | null): void",
         );
@@ -3358,6 +3714,7 @@ describe("generated bindings", () => {
 
     it("pairs a namespace function with the finish function its documentation names", async () => {
         using directory = createProject();
+
         const store = (name: string, identifier: string, attributes: string) => `
             <function name="${name}" c:identifier="${identifier}" ${attributes}>
               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
@@ -3373,6 +3730,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </function>`;
+
         writeFileSync(
             join(directory.path, "Secret-1.gir"),
             `<?xml version="1.0"?>
@@ -3402,18 +3760,22 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Secret-1"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi: { ...gi, shouldKeepSources: true } });
         expect(sourceDiagnostics(gi.storeDir, "secret")).toEqual([]);
+
         const consumer = `import * as Secret from "@gtkx/gi/secret";
             export const stored: Promise<boolean> = Secret.passwordStoreBinary("label");
             Secret.passwordStoreBinary("label", null, (_source, result) => Secret.passwordStoreFinish(result));
             export const cleared: Promise<boolean> = Secret.passwordClear("label");
             // @ts-expect-error a function GIR pairs with its finish function returns only a promise
             Secret.passwordClear("label", null, (_source, result) => Secret.passwordClearFinish(result));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         expect(
             deprecatedCalls(
                 directory.path,
@@ -3422,8 +3784,10 @@ describe("generated bindings", () => {
                 Secret.passwordStoreBinary("label", null, () => {});`,
             ),
         ).toEqual([false, true]);
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const page = reference.lookup("Secret.passwordStoreBinary");
+
         expect(page.outcome === "page" ? page.markdown : "").toContain(
             "function passwordStoreBinary(label: string, cancellable: NativeInstance<Gio.Cancellable> | null, callback: Gio.AsyncReadyCallback | null): void",
         );
@@ -3435,6 +3799,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { TlsPassword, TlsPasswordFlags } from "@gtkx/gi/gio";
             import { Pixbuf } from "@gtkx/gi/gdkpixbuf";
             import { Bytes, Variant, VariantType } from "@gtkx/gi/glib";
@@ -3462,13 +3827,16 @@ describe("generated bindings", () => {
                 newWrapped: "newWrapped" in Memory,
                 variant: Array.from(variant.getDataAsBytes().getData() ?? []),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             newFromData: false,
             setValueFull: false,
@@ -3477,11 +3845,15 @@ describe("generated bindings", () => {
             newWrapped: false,
             variant: [1, 2, 3],
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (symbol: string) => {
             const result = reference.lookup(symbol);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         expect(page("GLib.Variant")).toContain("### `newFromBytes`");
         expect(page("GLib.Variant")).not.toContain("### `newFromData`");
         expect(page("Gio.TlsPassword")).toContain("### `setValue`");
@@ -3500,6 +3872,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             import * as GObject from "@gtkx/gi/gobject";
@@ -3630,13 +4003,16 @@ describe("generated bindings", () => {
                 ],
                 staticNickRejected,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             removed: 0,
             copies: [
@@ -3646,11 +4022,15 @@ describe("generated bindings", () => {
             ],
             staticNickRejected: true,
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (symbol: string) => {
             const result = reference.lookup(symbol);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         expect(page("GLib.Source")).toContain("### `setName`");
         expect(page("GLib.Source")).not.toContain("### `setStaticName`");
         expect(page("GObject.Value")).toContain("### `setString`");
@@ -3671,6 +4051,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             import * as Gst from "@gtkx/gi/gst";
@@ -3725,13 +4106,16 @@ describe("generated bindings", () => {
                 rtcp: [GstRtp.RTCPBuffer.validate(rtcp), rtcp.getSize()],
                 taken: [changed, kept.miniObject.refcount],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             removed: 0,
             family: "Cantarell",
@@ -3746,6 +4130,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             import * as Pango from "@gtkx/gi/pango";
@@ -3843,13 +4228,16 @@ describe("generated bindings", () => {
                 unescaped: GLib.Uri.unescapeString("a%20b", null),
                 validType: [GLib.VariantType.stringIsValid("a{sv}"), GLib.VariantType.stringIsValid("a{sv")],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             removed: 0,
             wordStarts: [
@@ -3865,9 +4253,11 @@ describe("generated bindings", () => {
 
     it("passes arrays of strings that GIR types as one string", async () => {
         using directory = createProject();
+
         const strings = (name: string, cType: string, length: string, lengthType: string) =>
             `<parameter name="${name}" transfer-ownership="none"><type name="utf8" c:type="${cType}"/></parameter>
              <parameter name="${length}" transfer-ownership="none"><type name="${lengthType}" c:type="${lengthType}"/></parameter>`;
+
         writeFileSync(
             join(directory.path, "Strings-1.0.gir"),
             `<?xml version="1.0"?>
@@ -3890,15 +4280,19 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Strings-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
+
         const consumer = `import * as Strings from "@gtkx/gi/strings";
             export const compile = (): string | null => Strings.compile("void k() {}", ["-O2", "-g"]);
             export const update = (): void => Strings.updateArray(["INSERT DATA {}", "DELETE DATA {}"]);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -3908,6 +4302,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             // @ts-expect-error the reference count is an address the caller shares
             void GLib.atomicRefCountInc;
@@ -3926,18 +4321,22 @@ describe("generated bindings", () => {
                 ],
                 seeded: rand.int() === GLib.Rand.newWithSeed(7).int(),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             removed: 0,
             hmac: Array.from({ length: 2 }, () => "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8"),
             seeded: true,
         });
+
         const subclasses = `import { EntryBuffer } from "@gtkx/gi/gtk";
             export abstract class MeasuredBuffer extends EntryBuffer {
                 probe(): void {
@@ -3945,6 +4344,7 @@ describe("generated bindings", () => {
                     void super.vfuncGetText;
                 }
             }`;
+
         expect(diagnostics(directory.path, subclasses)).toEqual([]);
     });
 
@@ -3952,6 +4352,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const declarations = `import type * as GLib from "@gtkx/gi/glib";
             import * as Gio from "@gtkx/gi/gio";
             import { Widget } from "@gtkx/gi/gtk";
@@ -3965,7 +4366,9 @@ describe("generated bindings", () => {
                     return super.vfuncChangeEvent(keys);
                 }
             }`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
             import * as GLib from "@gtkx/gi/glib";
             import * as GObject from "@gtkx/gi/gobject";
@@ -4001,13 +4404,16 @@ describe("generated bindings", () => {
                 language: HarfBuzz.otLayoutScriptFindLanguage(face, gsubTag, 0, missingTag),
                 axis: HarfBuzz.otVarFindAxis(face, missingTag).slice(0, 2),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             digest: "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
             cleared: [0, false],
@@ -4020,11 +4426,13 @@ describe("generated bindings", () => {
     it("binds the GStreamer results that the direction table stores through undirected pointers", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GstRtp-1.0", "GstTag-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const declarations = `import type * as Gst from "@gtkx/gi/gst";
             import type * as GstRtp from "@gtkx/gi/gstrtp";
             import * as GstTag from "@gtkx/gi/gsttag";
@@ -4043,7 +4451,9 @@ describe("generated bindings", () => {
                     return [GstTag.TagDemuxResult.AGAIN, tagSize + buffer.getSize(), null];
                 }
             }`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             import * as GstBase from "@gtkx/gi/gstbase";
             import { registerClass } from "@gtkx/runtime";
@@ -4072,13 +4482,16 @@ describe("generated bindings", () => {
             const answered = new ScaledParse().getStaticPad("src")?.query(query);
             const [, , , converted] = query.parseConvert();
             console.log(JSON.stringify({ answered, converted: Number(converted) }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ answered: true, converted: 42_000 });
     });
 
@@ -4086,6 +4499,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstRtp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             import * as GstRtp from "@gtkx/gi/gstrtp";
             Gst.init([]);
@@ -4126,13 +4540,16 @@ describe("generated bindings", () => {
                     refused(() => rtp.getSeq()),
                 ],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             rtcp: [true, 1, true, 42],
             rtp: [true, 42],
@@ -4145,6 +4562,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
             const collectGarbage = (globalThis as { gc?: () => void }).gc;
             const fill = () => {
@@ -4170,31 +4588,38 @@ describe("generated bindings", () => {
                 clearInterval(collect);
                 console.log(JSON.stringify(result));
             }, 10);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["--expose-gc", "consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ kept: ["96", "96 opus/48000/2"], added: true });
     });
 
     it("binds the functions whose undirected pointers the override tables give a direction or a length", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GLib-2.0", "HarfBuzz-0.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             export const script = (face: HarfBuzz.face_t): [HarfBuzz.bool_t, number, HarfBuzz.tag_t] =>
                 HarfBuzz.otLayoutTableSelectScript(face, 0x47535542, [0x6c61746e]);
             export const normalized = (face: HarfBuzz.face_t): number[] => HarfBuzz.otVarNormalizeCoords(face, [400]);
             export const glyphName = (font: HarfBuzz.font_t, glyph: number): [HarfBuzz.bool_t, Uint8Array] =>
                 HarfBuzz.fontGetGlyphName(font, glyph, 64);`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             const first = (seed: number[]) => GLib.Rand.newWithSeedArray(seed).int();
@@ -4224,13 +4649,16 @@ describe("generated bindings", () => {
                 feature: [text(HarfBuzz.featureToString(feature, 32)), text(HarfBuzz.featureToString(feature, 3))],
                 serialized: [count, text(serialized, written)],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             repeats: true,
             differs: true,
@@ -4245,15 +4673,19 @@ describe("generated bindings", () => {
     it("binds the arrays the override tables give a fixed size, or return with their length", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GLib-2.0", "HarfBuzz-0.0", "OSTree-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const declarations = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             export const design = (font: HarfBuzz.font_t): number[] => HarfBuzz.fontGetVarCoordsDesign(font);
             export const normalized = (font: HarfBuzz.font_t): number[] => HarfBuzz.fontGetVarCoordsNormalized(font);`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as OSTree from "@gtkx/gi/ostree";
             const refusal = (call: () => unknown): string | undefined => {
@@ -4274,13 +4706,16 @@ describe("generated bindings", () => {
                 compared: [OSTree.cmpChecksumBytes(digest, digest), Math.sign(OSTree.cmpChecksumBytes(zero, digest))],
                 short: refusal(() => OSTree.cmpChecksumBytes(digest, [0xe3, 0xb0])),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             decomposed: [0x65, 0x301],
             ucs4: ["h", "é", "\u{1f600}"],
@@ -4295,9 +4730,11 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["HarfBuzz-0.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const fontFile = execFileSync(resolveExecutable("fc-match"), ["--format=%{file}", "sans"], {
             encoding: "utf8",
         });
+
         const consumer = `import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             const face = HarfBuzz.faceCreate(HarfBuzz.blobCreateFromFile(${JSON.stringify(fontFile)}), 0);
             const english = HarfBuzz.languageFromString([...new TextEncoder().encode("en")]);
@@ -4311,13 +4748,16 @@ describe("generated bindings", () => {
                 whole: [written === length, text.length === length],
                 prefix: [prefixWritten, String.fromCharCode(...prefix) === new TextDecoder().decode(text).slice(0, 2)],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             named: true,
             unsized: [0, 0],
@@ -4328,8 +4768,10 @@ describe("generated bindings", () => {
 
     it("binds the buffers that bit writers and tag lookups fill as arrays of the capacity the caller passes", async () => {
         using directory = createProject();
+
         const scalar = (name: string, type: string) =>
             `<parameter name="${name}" transfer-ownership="none"><type name="${type}" c:type="${type}"/></parameter>`;
+
         const writer = (name: string, dataDirection: string, ...parameters: string[]) => `
             <function name="${name}" c:identifier="gst_${name}">
               <return-value transfer-ownership="none"><type name="gint" c:type="gint"/></return-value>
@@ -4343,6 +4785,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </function>`;
+
         writeFileSync(
             join(directory.path, "GstCodecParsers-1.0.gir"),
             `<?xml version="1.0"?>
@@ -4355,12 +4798,15 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GstCodecParsers-1.0", "HarfBuzz-0.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
+
         const consumer = `import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
             import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             const written = ([result, data, size]: [number, Uint8Array, number]) => [result, [...data], size];
@@ -4377,13 +4823,16 @@ describe("generated bindings", () => {
                 tags: [scriptCount, scriptTags.map(tag), languageCount, languageTags.map(tag)],
                 unsized: [unsizedScripts.length, unsizedLanguages.length],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             restart: [0, [0xff, 0xdd, 0x00, 0x04, 0x01, 0x02], 6],
             short: [2, [], 0],
@@ -4396,11 +4845,13 @@ describe("generated bindings", () => {
     it("returns the values getv and the GStreamer value array getters fill, while list stores still take theirs", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Gtk-4.0", "GstController-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const declarations = `import type * as GObject from "@gtkx/gi/gobject";
             import type * as Gst from "@gtkx/gi/gst";
             import type * as Gtk from "@gtkx/gi/gtk";
@@ -4411,13 +4862,16 @@ describe("generated bindings", () => {
                 object.getGValueArray("volume", 0, 1, 3);
             export const write = (store: Gtk.ListStore, iter: Gtk.TreeIter, value: GObject.Value): void =>
                 store.set(iter, [0], [value]);`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const valuesArgument = (namespace: string, cIdentifier: string): string => {
             const module = readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8");
             const [, call = ""] = module.split(`"${cIdentifier}"`);
 
             return call.slice(call.indexOf('t.boxed("GValue"'), call.indexOf("returns:"));
         };
+
         expect(
             [
                 valuesArgument("gobject", "g_object_getv"),
@@ -4431,6 +4885,7 @@ describe("generated bindings", () => {
             [true, true],
             [false, false],
         ]);
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import type * as GObject from "@gtkx/gi/gobject";
             import * as Gst from "@gtkx/gi/gst";
@@ -4450,13 +4905,16 @@ describe("generated bindings", () => {
                 binding: samples(binding.getGValueArray(0, quarter, 3)),
                 object: samples(target.getGValueArray("offset", 0, quarter, 3)),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             getv: ["open", false],
             binding: [true, [0.5, 1, 0.5]],
@@ -4467,11 +4925,13 @@ describe("generated bindings", () => {
     it("omits functions that fill an output array of a fixed extent no parameter states", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GstVideo-1.0", "HarfBuzz-0.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const consumer = `import * as GstVideo from "@gtkx/gi/gstvideo";
             import * as HarfBuzz from "@gtkx/gi/harfbuzz";
             // @ts-expect-error listed as not generated
@@ -4484,20 +4944,25 @@ describe("generated bindings", () => {
                 "unicodeDecomposeCompatibility" in HarfBuzz,
                 "unicodeDecompose" in HarfBuzz,
             ]));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([false, true, false, true]);
     });
 
     it("omits functions that transfer a pointer array of records GTKX cannot copy", async () => {
         using directory = createProject();
+
         const notes = (cType: string, element = "Note") =>
             `<array name="GLib.PtrArray" c:type="${cType}"><type name="${element}" c:type="Notes${element}*"/></array>`;
+
         writeFileSync(
             join(directory.path, "Notes-1.0.gir"),
             `<?xml version="1.0"?>
@@ -4529,34 +4994,43 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Notes-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as Notes from "@gtkx/gi/notes";
             // @ts-expect-error records that hold a string, which GTKX cannot copy
             void Notes.listNotes;
             // @ts-expect-error records that hold a string, which GTKX cannot copy
             void Notes.parseNotes;
             export const list = (): Notes.Point[] => Notes.listPoints();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("omits functions that take an array of undeclared extent or one value behind two pointers", async () => {
         using directory = createProject();
+
         const parameter = (name: string, type: string) =>
             `<parameter name="${name}" transfer-ownership="none">${type}</parameter>`;
+
         const scalar = (name: string, type: string) => parameter(name, `<type name="${type}" c:type="${type}"/>`);
+
         const point = (name: string, cType = "ExtentsPoint*") =>
             parameter(name, `<type name="Point" c:type="${cType}"/>`);
+
         const bytes = (name: string, length = "") =>
             parameter(
                 name,
                 `<array ${length}zero-terminated="0" c:type="const guint8*"><type name="guint8" c:type="guint8"/></array>`,
             );
+
         const callable = (name: string, identifier: string, ...parameters: string[]) =>
             `<function name="${name}" c:identifier="${identifier}">
                <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
                <parameters>${parameters.join("")}</parameters>
              </function>`;
+
         writeFileSync(
             join(directory.path, "Extents-1.0.gir"),
             `<?xml version="1.0"?>
@@ -4583,8 +5057,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Extents-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as Extents from "@gtkx/gi/extents";
             // @ts-expect-error an array of strings declared as one string
             void Extents.joinNames;
@@ -4606,6 +5082,7 @@ describe("generated bindings", () => {
                 Extents.newFromArray(points);
                 Extents.addFeatures(points);
             };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -4613,6 +5090,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const declarations = `import * as Gio from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
             import * as Gtk from "@gtkx/gi/gtk";
@@ -4635,7 +5113,9 @@ describe("generated bindings", () => {
                     void super.vfuncGPropertiesChanged;
                 }
             }`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as Gdk from "@gtkx/gi/gdk";
             import * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
@@ -4697,13 +5177,16 @@ describe("generated bindings", () => {
                 address: Gio.InetAddress.newFromString("127.0.0.1")?.toString(),
                 picked,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             removed: 0,
             written: [true, 3, "abc"],
@@ -4715,14 +5198,19 @@ describe("generated bindings", () => {
 
     it("reads a union's members that hold pointers only when its tag selects them", async () => {
         using directory = createProject();
+
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
         const record = (name: string, cType: string, ...fields: string[]) =>
             `<record name="${name}" c:type="${cType}">${fields.join("")}</record>`;
+
         const member = (name: string, value: number) =>
             `<member name="${name}" value="${String(value)}" c:identifier="POPPLER_ACTION_${name.toUpperCase()}"/>`;
+
         const tag = field("type", "ActionType", "PopplerActionType");
         const title = field("title", "utf8", "gchar*");
+
         writeFileSync(
             join(directory.path, "Poppler-9.0.gir"),
             `<?xml version="1.0"?>
@@ -4755,9 +5243,11 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath([directory.path], directory.path);
         await runCodegen({ libraries: ["Poppler-9.0"], girPath, gi });
+
         const consumer = `import * as Poppler from "@gtkx/gi/poppler";
             import { alloc, t, wrapHandle, writePointerField } from "@gtkx/runtime/internal";
             const handle = alloc(32);
@@ -4794,13 +5284,16 @@ describe("generated bindings", () => {
                 ],
                 values: [value.vInt, value.point.x, "vString" in value, "any" in value],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             actions: [
                 [5, null, "refused", null, "refused"],
@@ -4810,9 +5303,11 @@ describe("generated bindings", () => {
             ],
             values: [7, 7, false, false],
         });
+
         const page = loadApiReference({ libraries: ["Poppler-9.0"], girPath, resolveFrom: directory.path }).lookup(
             "Poppler.Action",
         );
+
         expect(page.outcome === "page" ? page.markdown : "").toContain(
             "**Throws** When `type` selects another member.",
         );
@@ -4820,10 +5315,13 @@ describe("generated bindings", () => {
 
     it("omits record fields declared as one value behind two pointers or in place of their array", async () => {
         using directory = createProject();
+
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
         const record = (name: string, cType: string, ...fields: string[]) =>
             `<record name="${name}" c:type="${cType}">${fields.join("")}</record>`;
+
         writeFileSync(
             join(directory.path, "Fields-1.0.gir"),
             `<?xml version="1.0"?>
@@ -4857,8 +5355,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Fields-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import type * as Fields from "@gtkx/gi/fields";
             export const read = (holder: Fields.Holder, description: Fields.Description, extension: Fields.Extension) => [
                 holder.name,
@@ -4874,6 +5374,7 @@ describe("generated bindings", () => {
                 // @ts-expect-error listed as not generated
                 extension.view,
             ];`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -4881,6 +5382,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const declarations = `import type * as Gio from "@gtkx/gi/gio";
             import type * as GLib from "@gtkx/gi/glib";
             import type * as GObject from "@gtkx/gi/gobject";
@@ -4902,7 +5404,9 @@ describe("generated bindings", () => {
                 // @ts-expect-error an array of strings declared as one string
                 log.strings,
             ];`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
             // @ts-expect-error listed as not generated
@@ -4932,13 +5436,16 @@ describe("generated bindings", () => {
                 count,
                 looked: list.lookup("custom::name").name,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ removed: 0, status: 0, count: 3, looked: "custom::name" });
     });
 
@@ -4948,6 +5455,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { DBusInterfaceSkeleton } from "@gtkx/gi/gio";
             export class Skeleton extends DBusInterfaceSkeleton {
                 // @ts-expect-error GDBusInterfaceVTable cannot be constructed or filled
@@ -4959,13 +5467,16 @@ describe("generated bindings", () => {
                 getInfo: "vfuncGetInfo" in DBusInterfaceSkeleton.prototype,
                 getVtable: "vfuncGetVtable" in DBusInterfaceSkeleton.prototype,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ getInfo: true, getVtable: false });
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const result = reference.lookup("Gio.DBusInterfaceSkeleton");
@@ -4980,6 +5491,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { DBusInterfaceInfo } from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
             // @ts-expect-error listed as not generated
@@ -4997,13 +5509,16 @@ describe("generated bindings", () => {
                 typeRegisterDynamic: "typeRegisterDynamic" in GObject,
                 typeAddInterfaceDynamic: "typeAddInterfaceDynamic" in GObject,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             lookupMethod: true,
             cacheBuild: false,
@@ -5011,11 +5526,15 @@ describe("generated bindings", () => {
             typeRegisterDynamic: false,
             typeAddInterfaceDynamic: false,
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (symbol: string) => {
             const result = reference.lookup(symbol);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         expect(page("Gio.DBusInterfaceInfo")).toContain("### `lookupMethod`");
         expect(page("Gio.DBusInterfaceInfo")).not.toContain("### `cacheBuild`");
         expect(page("Gio.DBusInterfaceInfo")).not.toContain("### `cacheRelease`");
@@ -5029,6 +5548,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             // @ts-expect-error listed as not generated
             void Gst.MiniObject.prototype.setQdata;
@@ -5036,13 +5556,16 @@ describe("generated bindings", () => {
                 isWritable: "isWritable" in Gst.MiniObject.prototype,
                 setQdata: "setQdata" in Gst.MiniObject.prototype,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ isWritable: true, setQdata: false });
     });
 
@@ -5053,6 +5576,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         expect(addressDescriptors(gi.storeDir)).toEqual([]);
+
         const consumer = `import { GLTextureBuilder } from "@gtkx/gi/gdk";
             import { Task } from "@gtkx/gi/gio";
             import * as GLib from "@gtkx/gi/glib";
@@ -5077,13 +5601,16 @@ describe("generated bindings", () => {
                 getTaskData: "getTaskData" in Task.prototype,
                 sort: "sort" in GLib.Queue.prototype,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             malloc0: false,
             atomicIntSet: false,
@@ -5092,6 +5619,7 @@ describe("generated bindings", () => {
             getTaskData: false,
             sort: false,
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const result = reference.lookup("Gdk.GLTextureBuilder");
         const page = result.outcome === "page" ? result.markdown : "";
@@ -5105,19 +5633,23 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = `import type * as OSTree from "@gtkx/gi/ostree";
             export const traversals = (repo: OSTree.Repo) => [
                 repo.traverseCommit,
                 // @ts-expect-error listed as not generated
                 repo.traverseReachableRefs,
             ];`;
+
         expect(diagnostics(directory.path, declarations)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "ostree", "ostree.js"), "utf8");
+
         expect(
             ['"ostree_repo_traverse_commit"', '"ostree_repo_traverse_reachable_refs"'].map((symbol) =>
                 module.includes(symbol),
             ),
         ).toEqual([true, false]);
+
         const result = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup("OSTree.Repo");
         const page = result.outcome === "page" ? result.markdown : "";
         expect(page).toContain("### `traverseCommit`");
@@ -5126,6 +5658,7 @@ describe("generated bindings", () => {
 
     it("omits the VTE text getters that return null whenever they are given an attributes array", async () => {
         using directory = createProject();
+
         const getter = (name: string, extra = "") => `
             <method name="${name}" c:identifier="vte_terminal_${name}">
               <return-value transfer-ownership="full" nullable="1"><type name="utf8" c:type="char*"/></return-value>
@@ -5142,6 +5675,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </method>`;
+
         writeFileSync(
             join(directory.path, "Vte-3.91.gir"),
             `<?xml version="1.0"?>
@@ -5176,8 +5710,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Vte-3.91"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import { Terminal } from "@gtkx/gi/vte";
             export const read = (terminal: Terminal): string | null => terminal.getTextFormat(1);
             // @ts-expect-error VTE returns null when it is given an attributes array
@@ -5186,11 +5722,13 @@ describe("generated bindings", () => {
             void Terminal.prototype.getTextIncludeTrailingSpaces;
             // @ts-expect-error VTE returns null when it is given an attributes array
             void Terminal.prototype.getTextRange;`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("takes a caller-allocated opaque boxed record, such as a HarfBuzz set, as an argument the caller passes", async () => {
         using directory = createProject();
+
         const collector = (name: string, record: string, attributes = 'transfer-ownership="none"') => `
             <function name="${name}" c:identifier="sets_${name}">
               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
@@ -5200,6 +5738,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </function>`;
+
         writeFileSync(
             join(directory.path, "Sets-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5222,8 +5761,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Sets-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as Sets from "@gtkx/gi/sets";
             const set = Sets.setCreate();
             export const collected: void[] = [Sets.collect(set), Sets.collectOwned(set)];
@@ -5232,6 +5773,7 @@ describe("generated bindings", () => {
             Sets.collect(null);
             // @ts-expect-error the caller cannot allocate a record GLib cannot copy, whose size it does not know
             void Sets.collectLanguage;`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "sets", "sets.js"), "utf8");
         const [, ownedCall = ""] = module.split('"sets_collect_owned"');
@@ -5241,11 +5783,14 @@ describe("generated bindings", () => {
     it("reads a transfer-full output as not owned when its C type points at const", async () => {
         using directory = createProject();
         const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+
         const array = (cType: string, element: string) =>
             `<array length="1" zero-terminated="0" c:type="${cType}">${element}</array>`;
+
         const integer = type("gint", "gint");
         const byte = type("guint8", "guint8");
         const string = type("utf8", "gchar*");
+
         const outputs = [
             { name: "const_array", type: array("const gint**", integer), ownership: ["borrowed"] },
             { name: "const_bytes", type: array("gconstpointer*", byte), ownership: ["borrowed"] },
@@ -5263,6 +5808,7 @@ describe("generated bindings", () => {
                 transfer: "container",
             },
         ];
+
         writeFileSync(
             join(directory.path, "Outputs-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5288,14 +5834,17 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Outputs-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
         const module = readFileSync(join(gi.storeDir, "outputs", "outputs.js"), "utf8");
+
         const ownershipFor = (name: string): string[] => {
             const [, call = ""] = module.split(`"outputs_get_${name}"`);
 
             return call.slice(0, call.indexOf("direction:")).match(/(?<=")(?:borrowed|full)(?=")/gu) ?? [];
         };
+
         expect(outputs.map(({ name }) => [name, ownershipFor(name)])).toEqual(
             outputs.map(({ name, ownership }) => [name, ownership]),
         );
@@ -5303,6 +5852,7 @@ describe("generated bindings", () => {
 
     it("returns the bytes a callee adds to a caller-allocated GByteArray, such as TLS channel binding data", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Binding-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5324,15 +5874,19 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Binding-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
             future: { v3NullArrayReturns: true },
         });
+
         const consumer = `import * as Binding from "@gtkx/gi/binding";
             export const data: [boolean, Uint8Array] = Binding.getData(1);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "binding", "binding.js"), "utf8");
         const [, call = ""] = module.split('"binding_get_data"');
@@ -5341,6 +5895,7 @@ describe("generated bindings", () => {
 
     it("returns the array a callee allocates through a caller-allocated GArray** as a result that may be null", async () => {
         using directory = createProject();
+
         const pathFunction = (name: string, cType: string) => `
             <function name="${name}" c:identifier="paths_${name}">
               <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
@@ -5350,6 +5905,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </function>`;
+
         writeFileSync(
             join(directory.path, "Paths-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5363,22 +5919,28 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Paths-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
             future: { v3NullArrayReturns: true },
         });
+
         const consumer = `import * as Paths from "@gtkx/gi/paths";
             export const found: [boolean, number[] | null] = Paths.find();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "paths", "paths.js"), "utf8");
+
         const pathArgument = (cIdentifier: string): string => {
             const [, call = ""] = module.split(`"${cIdentifier}"`);
 
             return call.slice(0, call.indexOf("returns:"));
         };
+
         expect(
             ["paths_find", "paths_fill"].map((cIdentifier) => ({
                 callerAllocated: pathArgument(cIdentifier).includes("isCallerAllocated: true"),
@@ -5392,6 +5954,7 @@ describe("generated bindings", () => {
 
     it("returns the record a callee stores through a caller-allocated pointer type, such as a HarfBuzz language", async () => {
         using directory = createProject();
+
         const getter = (name: string, record: string, attributes = "") => `
             <function name="${name}" c:identifier="tags_${name}">
               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
@@ -5405,6 +5968,7 @@ describe("generated bindings", () => {
                 </parameter>
               </parameters>
             </function>`;
+
         writeFileSync(
             join(directory.path, "Tags-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5432,8 +5996,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Tags-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as Tags from "@gtkx/gi/tags";
             const [script, language] = Tags.getLanguage(1);
             const [, optional] = Tags.getOptionalLanguage(1);
@@ -5443,13 +6009,16 @@ describe("generated bindings", () => {
             export const isFoundNullable: null extends typeof found ? true : false = true;
             export const isLanguageNullable: null extends typeof language ? true : false = false;
             export const extents: [number, Tags.extents_t] = Tags.getExtents(1);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "tags", "tags.js"), "utf8");
+
         const callerAllocated = (cIdentifier: string): boolean => {
             const [, call = ""] = module.split(`"${cIdentifier}"`);
 
             return call.slice(0, call.indexOf("returns:")).includes("isCallerAllocated: true");
         };
+
         expect(["tags_get_language", "tags_get_extents"].map(callerAllocated)).toEqual([false, true]);
     });
 
@@ -5457,6 +6026,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import { registerClass } from "@gtkx/runtime";
             class FixedPasswordBase extends Gio.TlsPassword {
@@ -5468,18 +6038,22 @@ describe("generated bindings", () => {
             const password = Gio.TlsPassword.new(Gio.TlsPasswordFlags.NONE, "consumer");
             password.setValue([0x73, 0x00, 0x63]);
             console.log(JSON.stringify({ value: [...password.getValue()], overridden: [...new FixedPassword().getValue()] }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ value: [0x73, 0x00, 0x63], overridden: [9, 8, 7] });
     });
 
     it("omits the free functions of values their wrapper frees", async () => {
         using directory = createProject();
+
         const repository = (namespace: string, attributes: string, body: string) =>
             writeFileSync(
                 join(directory.path, `${namespace}.gir`),
@@ -5490,6 +6064,7 @@ describe("generated bindings", () => {
                    <namespace ${attributes}>${body}</namespace>
                  </repository>`,
             );
+
         const free = (name: string, identifier: string, parameter: string, type: string, cType: string) => `
             <function name="${name}" c:identifier="${identifier}">
               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
@@ -5497,10 +6072,12 @@ describe("generated bindings", () => {
                 <parameter name="${parameter}" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></parameter>
               </parameters>
             </function>`;
+
         const record = (name: string, cType: string, members = "") => `
             <record name="${name}" c:type="${cType}">
               <field name="size" writable="1"><type name="guint" c:type="guint"/></field>${members}
             </record>`;
+
         const method = (name: string, identifier: string, type: string, cType: string) => `
             <method name="${name}" c:identifier="${identifier}">
               <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
@@ -5508,6 +6085,7 @@ describe("generated bindings", () => {
                 <instance-parameter name="self" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></instance-parameter>
               </parameters>
             </method>`;
+
         repository(
             "GstCodecParsers-1.0",
             `name="GstCodecParsers" version="1.0" shared-library="libgstcodecparsers-1.0.so.0"
@@ -5516,6 +6094,7 @@ describe("generated bindings", () => {
              ${free("vc1_bitplanes_free", "gst_vc1_bitplanes_free", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}
              ${free("vc1_bitplanes_free_1", "gst_vc1_bitplanes_free_1", "bitplanes", "VC1BitPlanes", "GstVC1BitPlanes*")}`,
         );
+
         repository(
             "GstMpegts-1.0",
             `name="GstMpegts" version="1.0" shared-library="libgstmpegts-1.0.so.0" c:identifier-prefixes="GstMpegts"
@@ -5543,6 +6122,7 @@ describe("generated bindings", () => {
                  ),
              )}`,
         );
+
         repository(
             "GstGL-1.0",
             `name="GstGL" version="1.0" shared-library="libgstgl-1.0.so.0" c:identifier-prefixes="GstGL"
@@ -5568,6 +6148,7 @@ describe("generated bindings", () => {
                  ),
              )}`,
         );
+
         repository(
             "Pango-1.0",
             `name="Pango" version="1.0" shared-library="libpango-1.0.so.0" c:identifier-prefixes="Pango"
@@ -5578,12 +6159,14 @@ describe("generated bindings", () => {
                 method("destroy", "pango_attr_iterator_destroy", "AttrIterator", "PangoAttrIterator*"),
             ),
         );
+
         repository(
             "PangoOT-1.0",
             `name="PangoOT" version="1.0" shared-library="libpangoft2-1.0.so.0" c:identifier-prefixes="PangoOT"
                c:symbol-prefixes="pango_ot"`,
             record("Buffer", "PangoOTBuffer", method("destroy", "pango_ot_buffer_destroy", "Buffer", "PangoOTBuffer*")),
         );
+
         repository(
             "Secret-1",
             `name="Secret" version="1" shared-library="libsecret-1.so.0" c:identifier-prefixes="Secret"
@@ -5594,6 +6177,7 @@ describe("generated bindings", () => {
                 method("unref_to_password", "secret_value_unref_to_password", "Value", "SecretValue*"),
             ),
         );
+
         repository(
             "ICal-3.0",
             `name="ICal" version="3.0" shared-library="libical.so.3" c:identifier-prefixes="ical" c:symbol-prefixes="ical"`,
@@ -5601,7 +6185,9 @@ describe("generated bindings", () => {
              ${free("icalarray_free", "icalarray_free", "array", "array", "icalarray*")}
              ${free("icaltimezone_array_free", "icaltimezone_array_free", "timezones", "array", "icalarray*")}`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: [
                 "GLib-2.0",
@@ -5616,6 +6202,7 @@ describe("generated bindings", () => {
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
+
         const consumer = `import { Node, Queue, Tuples } from "@gtkx/gi/glib";
             import * as GstCodecParsers from "@gtkx/gi/gstcodecparsers";
             import { GLAllocationParams, GLVideoAllocationParams } from "@gtkx/gi/gstgl";
@@ -5666,22 +6253,27 @@ describe("generated bindings", () => {
             void PangoOT.Buffer.prototype.destroy;
             // @ts-expect-error the wrapper releases the value
             void Secret.Value.prototype.unrefToPassword;`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("omits the free functions of lists, tables and entries their wrapper frees", async () => {
         using directory = createProject();
+
         const parameter = (type: string, name = "value") =>
             `<parameter name="${name}" transfer-ownership="none">${type}</parameter>`;
+
         const entry = '<type name="Entry" c:type="HeldEntry"/>';
         const pointer = '<type name="Entry" c:type="HeldEntry*"/>';
         const list = `<type name="GLib.List" c:type="GList*">${pointer}</type>`;
         const table = `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/><type name="utf8"/></type>`;
+
         const callable = (name: string, identifier: string, ...parameters: string[]) =>
             `<function name="${name}" c:identifier="${identifier}">
                <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
                <parameters>${parameters.join("")}</parameters>
              </function>`;
+
         writeFileSync(
             join(directory.path, "Held-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5716,8 +6308,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Held-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as Held from "@gtkx/gi/held";
             // @ts-expect-error the wrapper frees the mount entry
             void Held.mountFree;
@@ -5748,18 +6342,23 @@ describe("generated bindings", () => {
                 Held.readList([entry]);
                 Held.readTable(new Map([["name", "value"]]));
             };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("omits fieldless records and interface type structs no application can obtain, and calls taking them", async () => {
         using directory = createProject();
+
         const record = (name: string, members = "") =>
             `<record name="${name}" c:type="Shapes${name}">${members}</record>`;
+
         const takes = (name: string, type: string, attributes = "") =>
             `<parameters><parameter name="${name}" transfer-ownership="none" ${attributes}>
                <type name="${type}" c:type="Shapes${type}*"/></parameter></parameters>`;
+
         const returnsNothing =
             '<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>';
+
         writeFileSync(
             join(directory.path, "Shapes-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5819,13 +6418,17 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Shapes-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as Shapes from "@gtkx/gi/shapes";
             export type Declared = [Shapes.Kept, Shapes.Received, Shapes.Optional, Shapes.Filled, GLib.Queue];
@@ -5849,13 +6452,16 @@ describe("generated bindings", () => {
                 ["Hidden", "Orphan", "consume", "PluginInterface"].map((name) => name in Shapes),
                 ["Queue", "Timer", "StringChunk"].map((name) => name in GLib),
             ]));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([
             [true, true, true, true, true, true],
             [false, false, false, false],
@@ -5867,6 +6473,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { Task } from "@gtkx/gi/gio";
             import { OptionGroup } from "@gtkx/gi/glib";
             const group = OptionGroup.new("probe", "Probe options", "Show probe options", null);
@@ -5879,13 +6486,16 @@ describe("generated bindings", () => {
             });
             task.setTaskData(null);
             console.log(JSON.stringify({ group: group instanceof OptionGroup, stale: typeof stale, destroyed }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ group: true, stale: "function", destroyed: 1 });
     });
 
@@ -5893,16 +6503,22 @@ describe("generated bindings", () => {
         using directory = createProject();
         const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
         const returns = (body: string) => `<return-value transfer-ownership="none">${body}</return-value>`;
+
         const takes = (name: string, body: string) =>
             `<parameter name="${name}" transfer-ownership="none">${body}</parameter>`;
+
         const self = (name: string, cType: string) =>
             `<instance-parameter name="self" transfer-ownership="none">${type(name, cType)}</instance-parameter>`;
+
         const callable = (tag: string, name: string, identifier: string, result: string, ...parameters: string[]) =>
             `<${tag} name="${name}" c:identifier="${identifier}">${returns(result)}<parameters>${parameters.join("")}</parameters></${tag}>`;
+
         const none = type("none", "void");
         const kind = type("Kind", "KindsKind");
+
         const virtual = (name: string, ...parameters: string[]) =>
             `<virtual-method name="${name}">${returns(none)}<parameters>${self("Element", "KindsElement*")}${parameters.join("")}</parameters></virtual-method>`;
+
         writeFileSync(
             join(directory.path, "Kinds-1.0.gir"),
             `<?xml version="1.0"?>
@@ -5967,13 +6583,17 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Kinds-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "kinds")).toEqual([]);
+
         const consumer = `import * as GObject from "@gtkx/gi/gobject";
             import * as Kinds from "@gtkx/gi/kinds";
             export const hold = (kind: Kinds.Kind, list: Kinds.FlagList, node: Kinds.Node, instance: GObject.TypeInstance) => {
@@ -6032,8 +6652,10 @@ describe("generated bindings", () => {
             void Kinds.eachKind;
             // @ts-expect-error the function takes and returns no instance
             void Kinds.kindParent;`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const module = readFileSync(join(gi.storeDir, "kinds", "kinds.js"), "utf8").split("\n");
+
         expect(module.filter((line) => /"Kinds(Kind|List|FlagList)"/u.test(line))).toEqual(
             [
                 'registerElementMetadata("KindsKind", {}, {});',
@@ -6041,6 +6663,7 @@ describe("generated bindings", () => {
                 'registerElementMetadata("KindsFlagList", {}, {});',
             ].map((line) => `\t${line}`),
         );
+
         expect(module.filter((line) => line.includes("kinds_kind_get_type"))).toEqual([
             '\tregisterWrapperClass($Kind, resolveType("libkinds.so", "kinds_kind_get_type"));',
         ]);
@@ -6048,8 +6671,10 @@ describe("generated bindings", () => {
 
     it("passes a pointer type a library names back to it as an opaque handle", async () => {
         using directory = createProject();
+
         const returns = (type: string, cType: string) =>
             `<return-value transfer-ownership="none"><type name="${type}" c:type="${cType}"/></return-value>`;
+
         const takes = (...types: [string, string][]) =>
             `<parameters>${types
                 .map(
@@ -6057,6 +6682,7 @@ describe("generated bindings", () => {
                         `<parameter name="arg${String(index)}" transfer-ownership="none"><type name="${type}" c:type="${cType}"/></parameter>`,
                 )
                 .join("")}</parameters>`;
+
         writeFileSync(
             join(directory.path, "Opaque-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6091,13 +6717,17 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Opaque-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "opaque")).toEqual([]);
+
         const consumer = `import * as Opaque from "@gtkx/gi/opaque";
             import { intern, type Name, name, other, same } from "@gtkx/gi/opaque";
             import { t } from "@gtkx/runtime/internal";
@@ -6127,13 +6757,16 @@ describe("generated bindings", () => {
                 hash: "hash" in Opaque,
                 wordHash: "wordHash" in Opaque,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             same: true,
             other: false,
@@ -6151,9 +6784,11 @@ describe("generated bindings", () => {
     it("passes GStreamer's analytics type wildcard as null where an analytics type is taken", async () => {
         using directory = createProject();
         const library = join(directory.path, "libgtkx-analytics.so");
+
         const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
             encoding: "utf8",
         });
+
         execFileSync(resolveExecutable("gcc"), [
             "-shared",
             "-fPIC",
@@ -6165,8 +6800,10 @@ describe("generated bindings", () => {
             library,
             ...flags.trim().split(/\s+/),
         ]);
+
         const typeParameter =
             '<parameter name="type" transfer-ownership="none"><type name="MtdType" c:type="GstAnalyticsMtdType"/></parameter>';
+
         writeFileSync(
             join(directory.path, "GstAnalytics-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6201,10 +6838,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["GstAnalytics-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as GstAnalytics from "@gtkx/gi/gstanalytics";
             declare const meta: GstAnalytics.RelationMeta;
             export const find = (type: GstAnalytics.MtdType): boolean[] =>
@@ -6215,17 +6854,22 @@ describe("generated bindings", () => {
                 any: GstAnalytics.mtdTypeGetName(GstAnalytics.MTD_TYPE_ANY),
                 objectDetection: GstAnalytics.mtdTypeGetName(GstAnalytics.odMtdGetMtdType()),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ wildcard: null, any: "ANY", objectDetection: "object-detection" });
+
         const page = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup(
             "GstAnalytics.MTD_TYPE_ANY",
         );
+
         expect(page.outcome === "page" ? page.markdown : "").toContain(
             "const MTD_TYPE_ANY: GstAnalytics.MtdType | null = null",
         );
@@ -6234,9 +6878,11 @@ describe("generated bindings", () => {
     it("reads read-only container properties by name as their GIR, or the getter it names, types them", async () => {
         using directory = createProject();
         const library = join(directory.path, "libgtkx-shelf.so");
+
         const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
             encoding: "utf8",
         });
+
         execFileSync(resolveExecutable("gcc"), [
             "-shared",
             "-fPIC",
@@ -6248,9 +6894,12 @@ describe("generated bindings", () => {
             library,
             ...flags.trim().split(/\s+/),
         ]);
+
         const property = (name: string, type: string) =>
             `<property name="${name}" writable="0" transfer-ownership="none">${type}</property>`;
+
         const shelf = '<instance-parameter name="self"><type name="Shelf" c:type="GtkxShelf*"/></instance-parameter>';
+
         writeFileSync(
             join(directory.path, "Shelf-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6290,8 +6939,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Shelf-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         const consumer = `import * as GObject from "@gtkx/gi/gobject";
             import { Shelf } from "@gtkx/gi/shelf";
             const shelf = Shelf.new();
@@ -6310,13 +6961,16 @@ describe("generated bindings", () => {
                 names,
                 labels: labels === null ? null : Object.fromEntries(labels),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             noVolumes: [],
             volumes: [[true], [true]],
@@ -6328,6 +6982,7 @@ describe("generated bindings", () => {
 
     it("binds polkit agent registration through a named handle and the default object path", async () => {
         using directory = createProject();
+
         const register = (name: string, identifier: string) => `
             <method name="${name}" c:identifier="${identifier}" throws="1">
               <return-value transfer-ownership="full" nullable="1"><type name="gpointer" c:type="gpointer"/></return-value>
@@ -6338,6 +6993,7 @@ describe("generated bindings", () => {
                 <parameter name="object_path" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
               </parameters>
             </method>`;
+
         writeFileSync(
             join(directory.path, "PolkitAgent-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6362,10 +7018,12 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["PolkitAgent-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import * as PolkitAgent from "@gtkx/gi/polkitagent";
             import type { OpaquePointer } from "@gtkx/runtime";
             declare const listener: PolkitAgent.Listener;
@@ -6385,6 +7043,7 @@ describe("generated bindings", () => {
             PolkitAgent.Listener.unregister(null);
             // @ts-expect-error a handle another library names is not a registration handle
             PolkitAgent.Listener.unregister(clock);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.lookup("PolkitAgent.RegistrationHandle")).toMatchObject({ outcome: "page" });
@@ -6392,10 +7051,12 @@ describe("generated bindings", () => {
 
     it("types a constructor whose library documents a NULL result as nullable", async () => {
         using directory = createProject();
+
         const constructor = (name: string, identifier: string) => `
             <constructor name="${name}" c:identifier="${identifier}">
               <return-value transfer-ownership="full"><type name="Client" c:type="UpClient*"/></return-value>
             </constructor>`;
+
         writeFileSync(
             join(directory.path, "UPowerGlib-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6411,23 +7072,32 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["UPowerGlib-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
+
         const consumer = `import * as UPowerGlib from "@gtkx/gi/upowerglib";
             export const unreachable: null extends ReturnType<typeof UPowerGlib.Client.new> ? true : false = true;
             export const always: UPowerGlib.Client = UPowerGlib.Client.newFull();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("keeps null out of the setters, properties and props whose library refuses it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import { GApplication, GSimpleAction } from "@gtkx/jsx/gio";
             import { createElement } from "react";
@@ -6454,6 +7124,7 @@ describe("generated bindings", () => {
             action.state = null;
             // @ts-expect-error GIO refuses a null state once the action is constructed
             export const stateless = createElement(GSimpleAction, { name: "save", state: null });`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -6461,6 +7132,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Pango-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { OutputMessage } from "@gtkx/gi/gio";
             import { ValueArray } from "@gtkx/gi/gobject";
             import { GlyphString } from "@gtkx/gi/pango";
@@ -6480,13 +7152,16 @@ describe("generated bindings", () => {
                 setter: Object.getOwnPropertyDescriptor(GlyphString.prototype, "numGlyphs")?.set === undefined,
                 stale: typeof stale,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ numGlyphs: 3, glyphs: 3, setter: true, stale: "function" });
     });
 
@@ -6494,6 +7169,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gio from "@gtkx/gi/gio";
             import * as GObject from "@gtkx/gi/gobject";
             Gio.ListStore.new(GObject.Object);
@@ -6511,13 +7187,16 @@ describe("generated bindings", () => {
                 setter: Object.getOwnPropertyDescriptor(GObject.SignalQuery.prototype, "paramTypes")?.set === undefined,
                 assign: typeof assign,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             nParams: 3,
             paramTypes: ["guint", "guint", "guint"],
@@ -6536,9 +7215,11 @@ describe("generated bindings", () => {
 
     it("sizes each PIN of an asynchronous Gck PIN change by its own length", async () => {
         using directory = createProject();
+
         const self = `<instance-parameter name="self" transfer-ownership="none">
                 <type name="Session" c:type="GckSession*"/>
               </instance-parameter>`;
+
         const pin = (name: string, length: number) => `
               <parameter name="${name}" transfer-ownership="none" nullable="1" allow-none="1">
                 <array length="${String(length)}" zero-terminated="0" c:type="const guchar*">
@@ -6546,9 +7227,11 @@ describe("generated bindings", () => {
                 </array>
               </parameter>
               <parameter name="n_${name}" transfer-ownership="none"><type name="gsize" c:type="gsize"/></parameter>`;
+
         const cancellable = `<parameter name="cancellable" transfer-ownership="none" nullable="1" allow-none="1">
                 <type name="Gio.Cancellable" c:type="GCancellable*"/>
               </parameter>`;
+
         writeFileSync(
             join(directory.path, "Gck-2.gir"),
             `<?xml version="1.0"?>
@@ -6589,8 +7272,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gck-2"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -6603,15 +7288,19 @@ describe("generated bindings", () => {
                 ];`,
             ),
         ).toEqual([]);
+
         expect(lengthPassingSymbols(gi.storeDir)).toEqual([]);
     });
 
     it("throws before the call when arrays that share one count differ in length", async () => {
         using directory = createProject();
+
         const byteArray = `<array length="2" zero-terminated="0" c:type="const void*">
                 <type name="guint8" c:type="guint8"/>
               </array>`;
+
         const size = `<parameter name="size" transfer-ownership="none"><type name="gsize" c:type="size_t"/></parameter>`;
+
         writeFileSync(
             join(directory.path, "Shared-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6640,12 +7329,15 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Shared-1.0", "GstAudio-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
+
         const consumer = `import { SpawnFlags, spawnAsyncWithPipesAndFds } from "@gtkx/gi/glib";
             import { Element, ElementFactory, init } from "@gtkx/gi/gst";
             import * as GstAudio from "@gtkx/gi/gstaudio";
@@ -6686,13 +7378,16 @@ describe("generated bindings", () => {
                     isRangeError(() => compare(claiming([1, 2], 3), new Uint8Array([1, 2, 3]))),
                 ],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             compared: [0, 1],
             copied: [7, 8, 9],
@@ -6708,6 +7403,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { String as GString, UriParamsFlags, uriParseParams, utf8Substring } from "@gtkx/gi/glib";
             const isRangeError = (call: () => unknown): boolean => {
                 try {
@@ -6729,13 +7425,16 @@ describe("generated bindings", () => {
                     isRangeError(() => utf8Substring("hé", 0, 3)),
                 ],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             appended: ["ab", "abc", "abc", "é"],
             substring: ["él", "héllo"],
@@ -6745,10 +7444,12 @@ describe("generated bindings", () => {
 
     it("emits signals without the count of arrays under the flag, which emission takes from the arrays", async () => {
         using directory = createProject();
+
         const bytes = (name: string, attributes = "") => `
               <parameter name="${name}" transfer-ownership="none"${attributes}>
                 <array length="2" zero-terminated="0" c:type="gpointer"><type name="guint8" c:type="guint8"/></array>
               </parameter>`;
+
         writeFileSync(
             join(directory.path, "Pairs-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6770,14 +7471,18 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Pairs-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
             future: { v3SignalHandlerArguments: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
+
         const consumer = `import type { Probe } from "@gtkx/gi/pairs";
             export const emit = (probe: Probe) => {
                 probe.emit("matched", [1, 2], new Uint8Array([3, 4]));
@@ -6785,12 +7490,14 @@ describe("generated bindings", () => {
                 // @ts-expect-error the emission takes no count
                 probe.emit("matched", [1, 2], [3, 4], 2);
             };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         expect(valuelessEmissionArguments(gi.storeDir)).toEqual(['"matched":2']);
     });
 
     it("rejects a namespace that lacks a callback type whose skipped calls run a C function", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Gst-1.0.gir"),
             `<?xml version="1.0"?>
@@ -6799,6 +7506,7 @@ describe("generated bindings", () => {
                <namespace name="Gst" version="1.0" shared-library="libgstreamer-1.0.so.0" c:prefix="Gst"/>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
 
         await expect(
@@ -6809,11 +7517,13 @@ describe("generated bindings", () => {
     it("passes buffers and messages through GStreamer callbacks skipped while the main thread blocks", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Gst-1.0", "GstBase-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             import * as GstBase from "@gtkx/gi/gstbase";
             Gst.init([]);
@@ -6830,13 +7540,16 @@ describe("generated bindings", () => {
             pipeline.setState(Gst.State.NULL);
             bus.setSyncHandler(null);
             console.log(JSON.stringify({ eos: eos !== null, rendered: Number(rendered) }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ eos: true, rendered: 5 });
     });
 
@@ -6844,6 +7557,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as GLib from "@gtkx/gi/glib";
             import * as Gst from "@gtkx/gi/gst";
             Gst.init([]);
@@ -6862,13 +7576,16 @@ describe("generated bindings", () => {
             const error = pipeline.getBus().timedPopFiltered(0n, Gst.MessageType.ERROR);
             pipeline.setState(Gst.State.NULL);
             console.log(JSON.stringify({ error: error?.parseError()[0].message ?? null }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ error: null });
     });
 
@@ -6876,6 +7593,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstTag-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             import * as GstTag from "@gtkx/gi/gsttag";
             import { registerClass } from "@gtkx/runtime";
@@ -6927,14 +7645,17 @@ describe("generated bindings", () => {
                 });
                 console.log(JSON.stringify({ refcounts, parsedSizes, keptReads }));
             }, 20);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         writeFileSync(join(directory.path, "tagged.bin"), new Uint8Array(64));
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ refcounts: [1, 1], parsedSizes: [8], keptReads: ["threw"] });
     });
 
@@ -6942,6 +7663,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstTag-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             import * as GstTag from "@gtkx/gi/gsttag";
             import { registerClass } from "@gtkx/runtime";
@@ -6988,14 +7710,17 @@ describe("generated bindings", () => {
                 pipeline.setState(Gst.State.NULL);
                 console.log(JSON.stringify({ minStartSize, identified }));
             }, 20);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         writeFileSync(join(directory.path, "tagged.bin"), new Uint8Array(64));
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ minStartSize: 8, identified: [64] });
     });
 
@@ -7003,6 +7728,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstGL-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -7037,11 +7763,13 @@ describe("generated bindings", () => {
     it("omits the GstGL uniform setters for arrays of vectors and the GstAudio ring buffer copies", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GstGL-1.0", "GstAudio-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const consumer = `import * as GstAudio from "@gtkx/gi/gstaudio";
             import * as GstGL from "@gtkx/gi/gstgl";
             type Absent<T, K extends string> = [K & keyof T] extends [never] ? true : false;
@@ -7052,6 +7780,7 @@ describe("generated bindings", () => {
                 Absent<GstGL.GLShader, "setUniform1fv">,
                 Absent<GstGL.GLShader, "setUniform4f">,
             ] = [true, true, false, false];`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const audio = readFileSync(join(gi.storeDir, "gstaudio", "gstaudio.js"), "utf8");
         expect(audio).not.toContain("vfuncCommit");
@@ -7061,6 +7790,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             Gst.init([]);
             const read = (use: () => unknown): unknown => {
@@ -7113,13 +7843,16 @@ describe("generated bindings", () => {
                     }),
                 );
             }, 20);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             lists: [1],
             promises: ["replied"],
@@ -7133,6 +7866,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as GObject from "@gtkx/gi/gobject";
             import * as Gst from "@gtkx/gi/gst";
             Gst.init([]);
@@ -7183,13 +7917,16 @@ describe("generated bindings", () => {
                     }),
                 );
             }, 20);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             synced: ["posted"],
             awaited: ["posted"],
@@ -7202,6 +7939,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             import { getHandle, t } from "@gtkx/runtime/internal";
             Gst.init([]);
@@ -7240,13 +7978,16 @@ describe("generated bindings", () => {
                 clearInterval(collect);
                 console.log(JSON.stringify({ finalizedWhileKept, finalized }));
             }, 20);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["--expose-gc", "consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ finalizedWhileKept: 0, finalized: 4 });
     });
 
@@ -7254,6 +7995,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             Gst.init([]);
             const reference = Gst.Caps.fromString("timestamp/x-example");
@@ -7297,13 +8039,16 @@ describe("generated bindings", () => {
                     walkedAgain: walk(),
                 }),
             );`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             walked: [
                 [0, true],
@@ -7323,6 +8068,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Gst from "@gtkx/gi/gst";
             Gst.init([]);
             const reference = Gst.Caps.fromString("timestamp/x-example");
@@ -7368,7 +8114,9 @@ describe("generated bindings", () => {
                     callerMetas: caller.getNMeta(api),
                 }),
             );`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
@@ -7376,6 +8124,7 @@ describe("generated bindings", () => {
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             refcounts: [1, 1],
             emptiedResult: true,
@@ -7392,6 +8141,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as GObject from "@gtkx/gi/gobject";
             import * as Gst from "@gtkx/gi/gst";
             import { getClassType, typeIsA } from "@gtkx/runtime";
@@ -7415,13 +8165,16 @@ describe("generated bindings", () => {
                 read: [structure.getValue("list"), structure.getValue("fraction")],
                 flagSet: typeIsA(Gst.FlagSet.register(Gst.SeekFlags), getClassType(Gst.FlagSet)),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             size: 2,
             entries: [1, 2],
@@ -7471,6 +8224,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath, gi, future: { v3SignalHandlerArguments } });
+
         const consumer = `import { Application, ApplicationFlags, File } from "@gtkx/gi/gio";
             import type { Value } from "@gtkx/gi/gobject";
             import type { DropTarget } from "@gtkx/gi/gtk";
@@ -7486,13 +8240,16 @@ describe("generated bindings", () => {
             app.register(null);
             app.open([File.newForPath("/tmp/notes.txt")], "view");
             console.log(JSON.stringify(received.map(([files, ...rest]) => [(files as File[]).map((file) => file.getPath()), ...rest])));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual(received);
     });
 
@@ -7526,6 +8283,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath, gi, future: { v3InterfaceMethodPrecedence } });
+
         const consumer = `import { typeFromName, Value } from "@gtkx/gi/gobject";
             import { Bin, ChildProxy, ElementFactory, init } from "@gtkx/gi/gst";
             init();
@@ -7534,13 +8292,16 @@ describe("generated bindings", () => {
             if (queue === null) throw new Error("GStreamer has no queue element");
             bin.add(queue);
             ${calls}`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual(printed);
     });
 
@@ -7549,6 +8310,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath, gi, future: { v3InterfaceMethodPrecedence: true } });
+
         const consumer = `import { getProperty, undeclared } from "@gtkx/gi/gobject";
             import { Bin, ElementFactory, init } from "@gtkx/gi/gst";
             import type { JsValue } from "@gtkx/runtime";
@@ -7599,13 +8361,16 @@ describe("generated bindings", () => {
                 ],
                 kept: [size(), outer.getProperty("message-forward")],
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             written: [7, 7],
             forwarded: [true, true],
@@ -7624,19 +8389,23 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3NullArrayReturns } });
+
         const consumer = `import { TlsCertificate } from "@gtkx/gi/gio";
             import { registerClass } from "@gtkx/runtime";
             class BareCertificateBase extends TlsCertificate {}
             const BareCertificate = registerClass(BareCertificateBase, { typeName: "ConsumerBareCertificate" });
             const certificate = new BareCertificate();
             console.log(JSON.stringify([certificate.getDnsNames(), certificate.getIpAddresses()]));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual(printed);
     });
 
@@ -7672,6 +8441,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Adw-1", "GtkSource-5"], girPath, gi, future: { v3NullableGetters } });
+
         const consumer = `import type { ApplicationWindow, Sidebar, SidebarSection, Window } from "@gtkx/gi/adw";
             import type { RGBA } from "@gtkx/gi/gdk";
             import { type InputStream, type ListModel, type SimpleIOStream, TlsPassword } from "@gtkx/gi/gio";
@@ -7711,18 +8481,22 @@ describe("generated bindings", () => {
                 entry.getBuffer() satisfies EntryBuffer;
             };
             console.log(JSON.stringify(new TlsPassword().getDescription()));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toBeNull();
     });
 
     it("types nullable lists, sized arrays and arrays the caller allocates as arrays and keeps null where C can return it", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Results-1.0.gir"),
             `<?xml version="1.0"?>
@@ -7785,9 +8559,11 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GLib-2.0", "Results-1.0"], girPath, gi });
+
         const consumer = `import { arrayValues, filledValues, fixedValues, listNames, pointerNames, sizedValues, slistNames, terminatedNames } from "@gtkx/gi/results";
             export const lists: string[][] = [listNames(), slistNames()];
             export const values: number[][] = [sizedValues(), fixedValues(), filledValues()];
@@ -7797,6 +8573,7 @@ describe("generated bindings", () => {
             export const pointers: string[] = pointerNames();
             // @ts-expect-error a GArray can be null
             export const array: number[] = arrayValues();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -7828,6 +8605,7 @@ describe("generated bindings", () => {
         },
     ])("types results $mode", async ({ v3NullableReturns, reads, printed }) => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Results-1.0.gir"),
             `<?xml version="1.0"?>
@@ -7892,9 +8670,11 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Results-1.0"], girPath, gi, future: { v3NullableReturns } });
+
         const consumer = `import { checkSyntax, copyUri, countNames, findName, getLocation, getName, listNames, Moment, readName, setExceptions, type Terminal } from "@gtkx/gi/results";
             export const read = (terminal: Terminal): void => {
                 ${reads}
@@ -7913,13 +8693,16 @@ describe("generated bindings", () => {
                 }
             };
             console.log(JSON.stringify(parse()));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual(printed);
     });
 
@@ -7929,14 +8712,17 @@ describe("generated bindings", () => {
     ])("types the value a settings backend reads $mode", async ({ v3NullableReturns }) => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Gio-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
             future: { v3NullableReturns },
         });
+
         const read = ["return super.vfuncRead(key, type, isDefault);"];
         const override = ["protected override vfuncRead(): Variant | null { return null; }"];
+
         const consumer = `import { SettingsBackend } from "@gtkx/gi/gio";
             import type { Variant, VariantType } from "@gtkx/gi/glib";
             export class ReadingBackend extends SettingsBackend {
@@ -7947,6 +8733,7 @@ describe("generated bindings", () => {
             export class EmptyBackend extends SettingsBackend {
                 ${expectedLines(override, v3NullableReturns).join("\n")}
             }`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -7999,8 +8786,10 @@ describe("generated bindings", () => {
         const returnsSuccess = `<return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>`;
         const name = `<type name="utf8" c:type="gchar**"/>`;
         const moment = `<type name="GLib.DateTime" c:type="GDateTime**"/>`;
+
         const table = (pointer: string) =>
             `<type name="GLib.HashTable" c:type="GHashTable${pointer}"><type name="utf8"/><type name="utf8"/></type>`;
+
         const lookUp = (symbol: string, key: string, value: string, attributes = "") => `
             <function name="${symbol}" c:identifier="g_hash_table_${symbol}"${attributes}>
               ${returnsSuccess}
@@ -8011,6 +8800,7 @@ describe("generated bindings", () => {
                 <parameter name="value" direction="out" caller-allocates="0" transfer-ownership="none" optional="1">${value}</parameter>
               </parameters>
             </function>`;
+
         const openPipe = (symbol: string, fds: string) => `
             <function name="${symbol}" c:identifier="g_unix_open_pipe" throws="1">
               ${returnsSuccess}
@@ -8019,10 +8809,13 @@ describe("generated bindings", () => {
                 <parameter name="flags" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
               </parameters>
             </function>`;
+
         const counts = `
             <parameter name="unit" direction="out" caller-allocates="0" transfer-ownership="full"><type name="utf8" c:type="gchar**"/></parameter>
             <parameter name="count" direction="out" caller-allocates="0" transfer-ownership="full" nullable="1" optional="1"><type name="guint" c:type="guint*"/></parameter>`;
+
         const counter = `<type name="Counter" c:type="OutputsCounter*"/>`;
+
         writeFileSync(
             join(directory.path, "Outputs-1.0.gir"),
             `<?xml version="1.0"?>
@@ -8061,9 +8854,11 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Outputs-1.0"], girPath, gi, future: { v3ExactOutputTypes } });
+
         const consumer = `import { fstatSync } from "node:fs";
             import type { DateTime } from "@gtkx/gi/glib";
             import { Counter, getCharset, type lookupChecked, lookupExtended, openPipe, openUntypedPipe, type readCount, type ReadCountFunc, stealExtended } from "@gtkx/gi/outputs";
@@ -8082,13 +8877,16 @@ describe("generated bindings", () => {
                 missing: [lookupExtended(table, "missing"), stealExtended(table, "missing")],
                 pipes: pipes.map(([opened, ends]) => [opened, ends.map((end) => fstatSync(end).isFIFO())]),
             }));`;
+
         expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             missing: [
                 [false, null, null],
@@ -8106,6 +8904,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3AsyncVfuncs: true } });
+
         const consumer = `import { setTimeout as delay } from "node:timers/promises";
             import {
                 AsyncInitable, type AsyncReadyCallback, type AsyncResult, Cancellable, DBusProxy, File, FileInfo,
@@ -8246,13 +9045,16 @@ describe("generated bindings", () => {
                 picture: [picture === skipping, type],
                 callbackLock: register(CallbackLockBase, "GtkxAsyncVfuncCallbackLock"),
             }));`;
+
         expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             acquired: [true, false, [true, 26], [false, 0]],
             stopped: ["AbortError", [true, 19], [true, 19], [true, 19]],
@@ -8269,15 +9071,18 @@ describe("generated bindings", () => {
             picture: [true, "image/48"],
             callbackLock: "throws",
         });
+
         const refused = (method: string): string[] =>
             diagnostics(
                 directory.path,
                 `import { type AsyncReadyCallback, type AsyncResult, type Cancellable, Permission } from "@gtkx/gi/gio";
                 export class Lock extends Permission { ${method} }`,
             );
+
         expect(
             refused("override vfuncAcquireAsync(_: Cancellable | null, done: AsyncReadyCallback | null): void {}"),
         ).not.toEqual([]);
+
         expect(refused("override vfuncAcquireFinish(_: AsyncResult): boolean { return true; }")).not.toEqual([]);
     });
 
@@ -8285,6 +9090,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { type ActionEntryObj, Application, SimpleAction, SimpleActionGroup } from "@gtkx/gi/gio";
             import { Error as GLibError, Variant, VariantType } from "@gtkx/gi/glib";
             import { registerClass } from "@gtkx/runtime";
@@ -8356,13 +9162,16 @@ describe("generated bindings", () => {
             app.addActionEntries([{ name: "quit", activate: () => calls.push(["quit"]) }]);
             app.lookupAction("quit")?.activate(null);
             console.log(JSON.stringify({ result: result === undefined, calls, states, failures, added, left: group.listActions() }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             result: true,
             calls: [["zoom-in", true, true, null], ["open", "README"], ["size", "small"], ["quit"]],
@@ -8377,6 +9186,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import type { FileEnumerator, FileInfo, InputStream, MemoryInputStream } from "@gtkx/gi/gio";
             export const read = async (stream: MemoryInputStream | InputStream): Promise<Uint8Array[]> => {
                 const chunks: Uint8Array[] = [];
@@ -8386,6 +9196,7 @@ describe("generated bindings", () => {
                 return chunks;
             };
             export const list = async (enumerator: FileEnumerator): Promise<FileInfo[]> => Array.fromAsync(enumerator);`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -8393,6 +9204,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gsk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { Point } from "@gtkx/gi/graphene";
             import { Transform } from "@gtkx/gi/gsk";
             const zoom = (factor: number): Transform =>
@@ -8404,6 +9216,7 @@ describe("generated bindings", () => {
             export const view: Transform = zoom(1).skew(0, 0).transform(zoom(2));
             // @ts-expect-error a transform that cannot be inverted has no inverse
             export const inverse: Transform = zoom(0).invert();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -8411,6 +9224,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { Value } from "@gtkx/gi/gobject";
             import { AccessibleProperty, AccessibleRelation, AccessibleState, type Button, type Label } from "@gtkx/gi/gtk";
             export const update = (button: Button, label: Label, typed: Value): void => {
@@ -8420,6 +9234,7 @@ describe("generated bindings", () => {
                 // @ts-expect-error an accessible value is a plain value or a GObject.Value
                 button.updateState([AccessibleState.SELECTED], [{ selected: true }]);
             };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -8429,6 +9244,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { Analysis, AttrList, Font, itemize } from "@gtkx/gi/pango";
             import { FontMap } from "@gtkx/gi/pangocairo";
             const context = FontMap.getDefault().createContext();
@@ -8445,16 +9261,20 @@ describe("generated bindings", () => {
                 length: item.length,
                 assign: typeof assign,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ isView: true, font: true, level: 0, length: 5, assign: "function" });
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const item = reference.lookup("Pango.Item");
+
         expect(item.outcome === "page" ? item.markdown : "").toContain(
             "### `analysis`\n\n`Pango.Analysis` · read-only",
         );
@@ -8466,6 +9286,7 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { OutputMessage, SocketAddress } from "@gtkx/gi/gio";
             import { Node } from "@gtkx/gi/glib";
             import { Analysis, AttrList, Font, GlyphItem, Layout, LayoutLine, itemize } from "@gtkx/gi/pango";
@@ -8497,21 +9318,26 @@ describe("generated bindings", () => {
                 ].map((set) => set === undefined),
                 assign: typeof assign,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             font: true,
             layout: true,
             readOnly: [true, true, true, true, true],
             assign: "function",
         });
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const analysis = reference.lookup("Pango.Analysis");
+
         expect(analysis.outcome === "page" ? analysis.markdown : "").toContain(
             "### `font`\n\n`Pango.Font | null` · read-only",
         );
@@ -8519,6 +9345,7 @@ describe("generated bindings", () => {
 
     it("leaves fields that point to an object or to a struct holding pointers out of record constructor props", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Holder-1.0.gir"),
             `<?xml version="1.0"?>
@@ -8542,8 +9369,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Holder-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -8563,11 +9392,13 @@ describe("generated bindings", () => {
     it("keeps the string fields of records, and arrays of records that hold them, read-only like GJS", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Gio-2.0", "GdkPixbuf-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const consumer = `import { PixbufFormat } from "@gtkx/gi/gdkpixbuf";
             import { DBusInterfaceInfo, DBusNodeInfo } from "@gtkx/gi/gio";
             import { EnumClass, EnumValue } from "@gtkx/gi/gobject";
@@ -8599,13 +9430,16 @@ describe("generated bindings", () => {
                 writable: typeof setter(EnumClass.prototype, "minimum"),
                 assign: typeof assign,
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             names: ["/org/gtkx", "org.gtkx.Fields"],
             assigned: [false, false],
@@ -8618,10 +9452,13 @@ describe("generated bindings", () => {
 
     it("leaves string fields, and arrays of records that hold them, out of record setters and constructor props", async () => {
         using directory = createProject();
+
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
         const arrayField = (name: string, length: number, type: string, cType: string) =>
             `<field name="${name}" writable="1"><array length="${String(length)}" zero-terminated="0" c:type="${cType}*"><type name="${type}" c:type="${cType}"/></array></field>`;
+
         writeFileSync(
             join(directory.path, "Labels-1.0.gir"),
             `<?xml version="1.0"?>
@@ -8657,8 +9494,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Labels-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -8699,10 +9538,13 @@ describe("generated bindings", () => {
 
     it("leaves the fields of reference-counted records, and the counts of arrays a record points to, out of setters and constructor props", async () => {
         using directory = createProject();
+
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
         const selfParameter = (record: string) =>
             `<parameters><instance-parameter name="self" transfer-ownership="none"><type name="${record}" c:type="Shares${record}*"/></instance-parameter></parameters>`;
+
         writeFileSync(
             join(directory.path, "Shares-1.0.gir"),
             `<?xml version="1.0"?>
@@ -8739,8 +9581,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Shares-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -8771,6 +9615,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstVideo-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -8799,6 +9644,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -8834,8 +9680,10 @@ describe("generated bindings", () => {
 
     it("types records a read-only view embeds, and arrays of them, as read-only too", async () => {
         using directory = createProject();
+
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
         writeFileSync(
             join(directory.path, "Views-1.0.gir"),
             `<?xml version="1.0"?>
@@ -8875,8 +9723,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Views-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -8904,6 +9754,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { ElementFactory, init } from "@gtkx/gi/gst";
             init();
             const factory = ElementFactory.find("fakesrc");
@@ -8921,24 +9772,29 @@ describe("generated bindings", () => {
                 refused = true;
             }
             console.log(JSON.stringify({ refused, direction: factory?.getStaticPadTemplates()[0]?.direction }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ refused: true, direction: 1 });
     });
 
     it("leaves no setter on a field that points to a record, nor on the fields of a mapping a call releases", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GstVideo-1.0", "Pango-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         const consumer = `import { MapInfo, MapFlags, type Memory } from "@gtkx/gi/gst";
             import { VideoFrame, VideoFrameFlags } from "@gtkx/gi/gstvideo";
             import { AttrFontDesc, GlyphItem, type FontDescription, type Item } from "@gtkx/gi/pango";
@@ -8963,20 +9819,25 @@ describe("generated bindings", () => {
                 setter(GlyphItem.prototype, "item"),
                 setter(AttrFontDesc.prototype, "desc"),
             ].map((set) => set === undefined)));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([true, true, true, true, true]);
     });
 
     it("keeps the tag of a union, and the tag each of its members starts with, read-only", async () => {
         using directory = createProject();
+
         const field = (name: string, type: string, cType: string) =>
             `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
         writeFileSync(
             join(directory.path, "Tagged-1.0.gir"),
             `<?xml version="1.0"?>
@@ -9003,8 +9864,10 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Tagged-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -9024,11 +9887,13 @@ describe("generated bindings", () => {
     it("lets an implementation fill the records virtual methods take to fill or to update in place", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Gtk-4.0", "GstBase-1.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
         });
+
         expect(
             diagnostics(
                 directory.path,
@@ -9052,6 +9917,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -9077,6 +9943,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gtk-4.0", "Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const instanceArgument = (namespace: string, cIdentifier: string): string => {
             const module = readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8");
             const [, call = ""] = module.split(`"${cIdentifier}"`);
@@ -9099,26 +9966,36 @@ describe("generated bindings", () => {
     it("generates JSX bindings that accept documented props and reject incompatible consumers", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+
         expect(readGeneratedElements(jsx.storeDir)).toEqual(
             expect.arrayContaining([
                 expect.objectContaining({ glibName: "GtkButton", isMountable: true }),
                 expect.objectContaining({ glibName: "AdwApplicationWindow", isMountable: true }),
             ]),
         );
+
         const imports = 'import { createElement } from "react"; import { GtkButton } from "@gtkx/jsx/gtk";';
+
         expect(
             diagnostics(
                 directory.path,
                 `${imports} export const button = createElement(GtkButton, { label: "Hello" });`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(directory.path, `${imports} export const button = createElement(GtkButton, { label: 42 });`),
         ).not.toEqual([]);
+
         const elements =
             'import { createElement } from "react"; import { GtkBox, GtkButton, GtkImage, GtkScale, GtkStack } from "@gtkx/jsx/gtk";';
+
         for (const element of [
             "createElement(GtkBox, { spacing: null })",
             "createElement(GtkBox, { homogeneous: null })",
@@ -9127,6 +10004,7 @@ describe("generated bindings", () => {
         ]) {
             expect(diagnostics(directory.path, `${elements} export const element = ${element};`)).not.toEqual([]);
         }
+
         expect(
             diagnostics(
                 directory.path,
@@ -9139,6 +10017,7 @@ describe("generated bindings", () => {
                 ];`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -9150,6 +10029,7 @@ describe("generated bindings", () => {
                 });`,
             ),
         ).toEqual([]);
+
         execFileSync(
             process.execPath,
             [
@@ -9177,7 +10057,11 @@ describe("generated bindings", () => {
     ])("types props, callback results and input types $mode", async ({ v3WiderPropTypes }) => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -9185,6 +10069,7 @@ describe("generated bindings", () => {
             jsx,
             future: { v3WiderPropTypes },
         });
+
         const reads = [
             "export const cssClasses = (props: GtkLabelProps): string[] => props.cssClasses ?? [];",
             "export const labels = (props: GtkLabelProps) => props.accessibleLabelledBy?.reverse();",
@@ -9197,6 +10082,7 @@ describe("generated bindings", () => {
             "export const names = (value: VariantInput<'(sas)'>): string[] => value[1];",
             "export const added = (item: DBusImplementation<typeof XML, 'a.B'>) => item.Names.reverse();",
         ];
+
         const widerInputs = [
             "export const label = createElement(GtkLabel, { cssClasses: frozen });",
             "export const labelled = createElement(GtkLabel, { accessibleLabelledBy: labelWidgets });",
@@ -9209,6 +10095,7 @@ describe("generated bindings", () => {
             "export const input: VariantInput<'as'> = frozen;",
             "export const implementation: DBusImplementation<typeof XML, 'a.B'> = { Names: frozen };",
         ];
+
         const consumer = `import { createElement } from "react";
             import { type DBusConnection, type DBusImplementation, type DBusSubtreeEnumerateFunc } from "@gtkx/gi/gio";
             import { Variant, type VariantInput } from "@gtkx/gi/glib";
@@ -9238,6 +10125,7 @@ describe("generated bindings", () => {
             // @ts-expect-error
             export const named = createElement(GListStore, { itemType: "GtkFileFilter" });
             ${[...expectedLines(reads, !v3WiderPropTypes), ...expectedLines(widerInputs, v3WiderPropTypes)].join("\n")}`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -9246,6 +10134,7 @@ describe("generated bindings", () => {
         { mode: "refuse what GTKX cannot use under future.v3ExactPropTypes", v3ExactPropTypes: true },
     ])("types props and signal names to $mode", async ({ v3ExactPropTypes }) => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Dock-1.0.gir"),
             `<?xml version="1.0"?>
@@ -9261,8 +10150,13 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Adw-1", "Dock-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
@@ -9270,6 +10164,7 @@ describe("generated bindings", () => {
             jsx,
             future: { v3ExactPropTypes },
         });
+
         const refused = [
             "export const label = createElement(GtkLabel, { mnemonicWidget: createElement(GtkEntry) });",
             "export const row = createElement(AdwActionRow, { activatableWidget: createElement(GtkSwitch) });",
@@ -9296,9 +10191,11 @@ describe("generated bindings", () => {
             "new Gauge().connect('notify::maxValue', () => {});",
             "new Gauge().connect('notify::max-dpi', () => {});",
         ];
+
         const exact = [
             "export const chart = createElement(Chart, { drawFunc: (area, cr) => cr.scale(area.zoom, 1) });",
         ];
+
         const consumer = `import { createElement, type ReactNode } from "react";
             import { Settings } from "@gtkx/gi/gio";
             import { Object as GObject, paramSpecInt, ParamFlags, signalConnect, undeclared } from "@gtkx/gi/gobject";
@@ -9363,6 +10260,7 @@ describe("generated bindings", () => {
             new Gauge().connect("notify::max-value", (pspec) => pspec.getName());
             new Gauge().connect("notify::max-d-p-i", (pspec) => pspec.getName());
             ${[...expectedLines(refused, !v3ExactPropTypes), ...expectedLines(exact, v3ExactPropTypes)].join("\n")}`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -9371,7 +10269,11 @@ describe("generated bindings", () => {
         async (isOn) => {
             using directory = createProject();
             const { gi, jsx } = resolveStore(directory.path);
-            if (jsx === null) throw new Error("JSX store was not resolved");
+
+            if (jsx === null) {
+                throw new Error("JSX store was not resolved");
+            }
+
             await runCodegen({
                 libraries: ["Gtk-4.0"],
                 girPath: resolveGirPath(undefined, directory.path),
@@ -9379,6 +10281,7 @@ describe("generated bindings", () => {
                 jsx,
                 future: { v3ExactHandlerTypes: isOn },
             });
+
             const refused = [
                 "grid.connect('grid-resized', (columns) => { const label: string = columns; return label; });",
                 "grid.on('grid-resized', (columns: string) => columns);",
@@ -9391,6 +10294,7 @@ describe("generated bindings", () => {
                 "createElement(GridElement, { onPasteRequested: (text: number) => text });",
                 "createElement(GridElement, { onPasteRequested: (text, self: Button) => [text, self] });",
             ];
+
             const exact = [
                 "grid.connect('grid-resized', (columns, rows) => rows.toFixed() + columns.toFixed());",
                 "grid.on('paste-requested', (text) => text.length).once('paste-requested', (text) => text.length);",
@@ -9403,6 +10307,7 @@ describe("generated bindings", () => {
                 "createElement(GridElement, { onPasteRequested: (text, self) => [text.length, self.gap] });",
                 "createElement(GridElement, { onCleared: (self) => self.gap });",
             ];
+
             const consumer = `import { createElement } from "react";
             import { RGBA } from "@gtkx/gi/gdk";
             import { Variant } from "@gtkx/gi/glib";
@@ -9463,6 +10368,7 @@ describe("generated bindings", () => {
             declare const Named: SignalClass<typeof Widget, Record<"named", SignalSpec>>;
             export const connectNamed = (named: InstanceType<typeof Named>) => named.connect("named", () => {});
             ${[...expectedLines(refused, !isOn), ...expectedLines(exact, isOn)].join("\n")}`;
+
             expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
         },
     );
@@ -9472,12 +10378,14 @@ describe("generated bindings", () => {
         async (isOn) => {
             using directory = createProject();
             const { gi } = resolveStore(directory.path);
+
             await runCodegen({
                 libraries: ["Gio-2.0"],
                 girPath: resolveGirPath(undefined, directory.path),
                 gi,
                 future: { v3ExactHandlerTypes: isOn },
             });
+
             const refused = [
                 "Gio.busOwnName(SESSION, NAME, OWN, (connection: Gio.Settings) => connection, null, null);",
                 "Gio.busOwnName(SESSION, NAME, OWN, null, null, (connection: Gio.DBusConnection) => connection);",
@@ -9485,6 +10393,7 @@ describe("generated bindings", () => {
                 "bus.registerObject('/a', info, null, () => 'text', null);",
                 "settings.bindWithMapping('key', target, 'name', GET, () => 'text', null);",
             ];
+
             const exact = [
                 "Gio.busOwnName(SESSION, NAME, OWN, (connection, name) => [connection.getUniqueName(), name.length], null, null);",
                 "Gio.busOwnName(SESSION, NAME, OWN, null, (connection) => connection.close(null), (connection, name) => connection?.close(null) ?? name.length);",
@@ -9499,6 +10408,7 @@ describe("generated bindings", () => {
                 "settings.bindWithMapping('key', target, 'name', GET, (value, variant) => { value.setString(variant.getString()[0]); return true; }, null);",
                 "settings.bindWithMapping('key', target, 'name', GET, null, (value, type) => type.isBasic() ? new Variant('s', value.getString() ?? '') : null);",
             ];
+
             const consumer = `import * as Gio from "@gtkx/gi/gio";
             import { Variant } from "@gtkx/gi/glib";
             import type { Object as GObject, Value } from "@gtkx/gi/gobject";
@@ -9515,6 +10425,7 @@ describe("generated bindings", () => {
             Gio.busWatchName(SESSION, NAME, WATCH, () => {}, (connection: Gio.DBusConnection | null) => connection);
             settings.bindWithMapping("key", target, "name", GET, (value: Value, variant: Variant) => value.getString() === "" || variant.isContainer(), null);
             ${[...expectedLines(refused, !isOn), ...expectedLines(exact, isOn)].join("\n")}`;
+
             expect(diagnostics(directory.path, consumer)).toEqual([]);
         },
     );
@@ -9529,17 +10440,20 @@ describe("generated bindings", () => {
     ] as const)("declares future.%s to the types of GTKX's packages", async (flag) => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["GLib-2.0"],
             girPath: resolveGirPath(undefined, directory.path),
             gi,
             future: { [flag]: true },
         });
+
         const consumer = `import "@gtkx/gi/glib";
                 import type { FutureTypes } from "@gtkx/runtime";
                 export const declared: keyof FutureTypes = "${flag}";
                 // @ts-expect-error
                 export const wider: keyof FutureTypes = "v3WiderPropTypes";`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -9548,7 +10462,11 @@ describe("generated bindings", () => {
         async (isOn) => {
             using directory = createProject();
             const { gi, jsx } = resolveStore(directory.path);
-            if (jsx === null) throw new Error("JSX store was not resolved");
+
+            if (jsx === null) {
+                throw new Error("JSX store was not resolved");
+            }
+
             await runCodegen({
                 libraries: ["Adw-1", "GtkSource-5", "WebKit-6.0"],
                 girPath: resolveGirPath(undefined, directory.path),
@@ -9556,6 +10474,7 @@ describe("generated bindings", () => {
                 jsx,
                 future: { v3ProvidedObjectErrors: isOn },
             });
+
             const provided = [
                 "AdwEnumListItem",
                 "AdwLeafletPage",
@@ -9599,6 +10518,7 @@ describe("generated bindings", () => {
                 "WebKitWindowProperties",
                 "WebKitXRPermissionRequest",
             ].map((name) => `elements.push("${name}");`);
+
             const consumer = `import "@gtkx/jsx/adw";
                 import "@gtkx/jsx/gtksource";
                 import "@gtkx/jsx/webkit";
@@ -9607,6 +10527,7 @@ describe("generated bindings", () => {
                     "AdwStyleManager", "GtkCellAreaContext", "GtkSourceAnnotations", "GtkSourceCompletion",
                 ];
                 ${expectedLines(provided, !isOn).join("\n")}`;
+
             expect(diagnostics(directory.path, consumer)).toEqual([]);
         },
     );
@@ -9614,7 +10535,11 @@ describe("generated bindings", () => {
     it("keeps an element an app marks as lazy under future.v3ProvidedObjectErrors", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -9623,22 +10548,30 @@ describe("generated bindings", () => {
             userLazyElements: ["AdwLeafletPage"],
             future: { v3ProvidedObjectErrors: true },
         });
+
         const consumer = `import "@gtkx/jsx/adw";
             import type { JSX } from "react";
             export const elements: (keyof JSX.IntrinsicElements)[] = ["AdwLeafletPage"];
             // @ts-expect-error
             elements.push("AdwSqueezerPage");`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("types read-only properties holding a parent-owned object as elements of its class", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+
         const imports =
             'import { createElement } from "react"; import * as Adw from "@gtkx/gi/adw"; ' +
             'import { AdwApplication, AdwStyleManager } from "@gtkx/jsx/adw"; import { GtkBox } from "@gtkx/jsx/gtk";';
+
         expect(
             diagnostics(
                 directory.path,
@@ -9647,6 +10580,7 @@ describe("generated bindings", () => {
                 });`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -9655,6 +10589,7 @@ describe("generated bindings", () => {
                 });`,
             ),
         ).not.toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -9665,6 +10600,7 @@ describe("generated bindings", () => {
 
     it("leaves a read-only object a constructor takes to the app instead of typing it as parent-owned", async () => {
         using directory = createProject();
+
         const getPlayer = (owner: string) =>
             `<method name="get_player" c:identifier="watch_${owner}_get_player">
                <return-value transfer-ownership="none"><type name="Player" c:type="WatchPlayer*"/></return-value>
@@ -9673,9 +10609,11 @@ describe("generated bindings", () => {
                </parameters>
              </method>
              <property name="player" transfer-ownership="none" getter="get_player"><type name="Player"/></property>`;
+
         const watcher = (name: string, members: string) =>
             `<class name="${upperFirst(name)}" c:type="Watch${upperFirst(name)}" parent="GObject.Object"
                glib:type-name="Watch${upperFirst(name)}" glib:get-type="watch_${name}_get_type">${members}</class>`;
+
         writeFileSync(
             join(directory.path, "Watch-1.0.gir"),
             `<?xml version="1.0"?>
@@ -9699,29 +10637,38 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Watch-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
             jsx,
         });
+
         const imports =
             'import { createElement } from "react"; import type * as Watch from "@gtkx/gi/watch"; ' +
             'import { WatchAdapter, WatchOwner, WatchPlayer } from "@gtkx/jsx/watch";';
+
         expect(
             diagnostics(
                 directory.path,
                 `${imports} export const owner = createElement(WatchOwner, { player: createElement(WatchPlayer) });`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
                 `${imports} export const adapter = createElement(WatchAdapter, { player: createElement(WatchPlayer) });`,
             ),
         ).not.toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -9739,6 +10686,7 @@ describe("generated bindings", () => {
 
     it("deprecates the notify handlers and notify details of properties that cannot be read", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Tags-1.0.gir"),
             `<?xml version="1.0"?>
@@ -9759,24 +10707,33 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Tags-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
             jsx,
         });
+
         const docBefore = (storeDir: string, member: string) => {
             const declarations = readFileSync(join(realpathSync(storeDir), "tags", "tags.d.ts"), "utf8");
             const end = declarations.indexOf(member);
+
             return end === -1 ? undefined : declarations.slice(0, end).split("/**").at(-1);
         };
+
         const deprecation = "@deprecated Since 2.5.";
         expect(docBefore(jsx.storeDir, "onNotifyBackground?:")).toContain(deprecation);
         expect(docBefore(jsx.storeDir, "onNotifyName?:")).not.toContain("@deprecated");
         expect(docBefore(gi.storeDir, '"notify::background":')).toContain(deprecation);
         expect(docBefore(gi.storeDir, '"notify::name":')).not.toContain("@deprecated");
+
         expect(
             diagnostics(
                 directory.path,
@@ -9790,7 +10747,11 @@ describe("generated bindings", () => {
     it("types a default prop beside every controlled prop, inherited by the elements that implement it", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
@@ -9798,6 +10759,7 @@ describe("generated bindings", () => {
             jsx,
             userControlledProps: CONTROLLED_PROPS,
         });
+
         const declared = Object.entries(CONTROLLED_PROPS).flatMap(([type, props]) =>
             Object.keys(props).map(
                 (prop) =>
@@ -9805,6 +10767,7 @@ describe("generated bindings", () => {
                     `"${defaultPropName(prop)}">;`,
             ),
         );
+
         expect(
             diagnostics(
                 directory.path,
@@ -9815,9 +10778,11 @@ describe("generated bindings", () => {
                 ].join("\n"),
             ),
         ).toEqual([]);
+
         const imports =
             'import { createElement } from "react"; import { AdwEntryRow, AdwSpinRow } from "@gtkx/jsx/adw"; ' +
             'import { GtkButton, GtkEntry, type GtkEntryProps, GtkSpinButton } from "@gtkx/jsx/gtk";';
+
         expect(
             diagnostics(
                 directory.path,
@@ -9831,12 +10796,14 @@ describe("generated bindings", () => {
                     createElement(GtkEntry, { ...props, text: label });`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
                 `${imports} export const entry = createElement(GtkEntry, { defaultText: 42 });`,
             ),
         ).not.toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -9847,6 +10814,7 @@ describe("generated bindings", () => {
 
     it("types the default prop of a configured controlled prop and refuses an unwritable one", async () => {
         using directory = createProject();
+
         const generate = (controlledProps: Record<string, ControlledProp>) =>
             generateBindings({
                 cwd: directory.path,
@@ -9855,12 +10823,15 @@ describe("generated bindings", () => {
                     elements: { config: { GtkScaleButton: { controlledProps } } },
                 },
             });
+
         await expect(generate({ level: { signal: "value-changed" } })).rejects.toThrow();
         await expect(generate({ active: { signal: "notify::active" } })).rejects.toThrow();
         await expect(generate({ cssName: { signal: "notify::css-name" } })).rejects.toThrow();
         await generate({ value: { signal: "value-changed" } });
+
         const imports =
             'import { createElement } from "react"; import { GtkScaleButton, GtkVolumeButton } from "@gtkx/jsx/gtk";';
+
         expect(
             diagnostics(
                 directory.path,
@@ -9869,6 +10840,7 @@ describe("generated bindings", () => {
                 export const volume = createElement(GtkVolumeButton, { defaultValue: 0.5 });`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -9879,6 +10851,7 @@ describe("generated bindings", () => {
 
     it("refuses a configured controlled prop whose type, signals or props do not exist", async () => {
         using directory = createProject();
+
         const generate = (types: Record<string, Record<string, ControlledProp>>) =>
             generateBindings({
                 cwd: directory.path,
@@ -9891,6 +10864,7 @@ describe("generated bindings", () => {
                     },
                 },
             });
+
         await generate({
             GtkScaleButton: {
                 value: {
@@ -9911,27 +10885,35 @@ describe("generated bindings", () => {
                 },
             },
         });
+
         await expect(generate({ GtkScaleButon: { value: { signal: "value-changed" } } })).rejects.toThrow();
         await expect(generate({ GtkScaleButton: { value: { signal: "value-change" } } })).rejects.toThrow();
         await expect(generate({ GtkScaleButton: { value: { signal: "notify::valu" } } })).rejects.toThrow();
+
         await expect(
             generate({ GtkScaleButton: { value: { signal: "value-changed", reportedBy: ["popdwn"] } } }),
         ).rejects.toThrow();
+
         await expect(
             generate({ GtkScaleButton: { value: { signal: "value-changed", refusedSignal: "close-request" } } }),
         ).rejects.toThrow();
+
         await expect(
             generate({ GtkScaleButton: { value: { signal: "value-changed", enabledBy: "sensitve" } } }),
         ).rejects.toThrow();
+
         await expect(
             generate({ GtkTextBuffer: { text: { signal: "changed", enabledBy: "editble" } } }),
         ).rejects.toThrow();
+
         await expect(
             generate({ GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPositon"] } } }),
         ).rejects.toThrow();
+
         await expect(
             generate({ GtkNotebook: { page: { signal: "notify::page", positionIn: "pags" } } }),
         ).rejects.toThrow();
+
         await expect(
             generate({ GtkWindow: { visible: { signal: "notify::visible", refusedUnless: "hideOnClos" } } }),
         ).rejects.toThrow();
@@ -9941,6 +10923,7 @@ describe("generated bindings", () => {
         using directory = createProject();
         mkdirSync(join(directory.path, "src"));
         writeFileSync(join(directory.path, "src", "props.ts"), "export type CaptionProps = { caption?: string };");
+
         await generateBindings({
             cwd: directory.path,
             config: {
@@ -9948,13 +10931,16 @@ describe("generated bindings", () => {
                 elements: { config: { GtkButton: { props: { module: "./src/props.ts", export: "CaptionProps" } } } },
             },
         });
+
         const imports = 'import { createElement } from "react"; import { GtkButton } from "@gtkx/jsx/gtk";';
+
         expect(
             diagnostics(
                 directory.path,
                 `${imports} export const button = createElement(GtkButton, { caption: "Hi" });`,
             ),
         ).toEqual([]);
+
         expect(
             diagnostics(directory.path, `${imports} export const button = createElement(GtkButton, { caption: 42 });`),
         ).not.toEqual([]);
@@ -9963,12 +10949,14 @@ describe("generated bindings", () => {
     it("relates the props of generic elements when the props of an element are a union", async () => {
         using directory = createProject();
         mkdirSync(join(directory.path, "src"));
+
         writeFileSync(
             join(directory.path, "src", "props.ts"),
             `export type FaceProps =
                 | { face: "text"; caption: string; glyph?: never }
                 | { face: "picture"; glyph: string };`,
         );
+
         await generateBindings({
             cwd: directory.path,
             config: {
@@ -9976,6 +10964,7 @@ describe("generated bindings", () => {
                 elements: { config: { GtkButton: { props: { module: "./src/props.ts", export: "FaceProps" } } } },
             },
         });
+
         const consumer = `import { type ComponentProps, createElement, type ElementType } from "react";
             import { GtkButton } from "@gtkx/jsx/gtk";
             declare const mount: <T extends ElementType>(props: ComponentProps<T>) => void;
@@ -9986,11 +10975,13 @@ describe("generated bindings", () => {
             export const text = createElement(GtkButton, { face: "text", caption: "Hi" });
             // @ts-expect-error
             export const mixed = createElement(GtkButton, { face: "text", caption: "Hi", glyph: "go-home" });`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("binds the GIR files of the installed Glitter before the project's own only with glitter", async () => {
         using directory = createProject();
+
         const gir = (nullability: string) => `<?xml version="1.0"?>
              <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
                xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
@@ -10007,20 +10998,24 @@ describe("generated bindings", () => {
                  </function>
                </namespace>
              </repository>`;
+
         await expect(generateBindings({ cwd: directory.path, config: { glitter: true } })).rejects.toThrow();
         installGlitter(directory.path, "50.99.0", { "Adw-1": "gir" });
+
         writeFileSync(
             join(directory.path, "node_modules", GLITTER_PLATFORM, "gir/Program-1.0.gir"),
             gir(' nullable="1"'),
         );
+
         writeFileSync(join(directory.path, "Program-1.0.gir"), gir(""));
+
         const generate = (config: Pick<Config, "future" | "glitter">) =>
             generateBindings({
                 cwd: directory.path,
                 config: { libraries: ["Program-1.0"], girPath: [directory.path], ...config },
             });
-        const source = 'import { setName } from "@gtkx/gi/program"; setName(null);';
 
+        const source = 'import { setName } from "@gtkx/gi/program"; setName(null);';
         await generate({ glitter: true });
         expect(diagnostics(directory.path, source)).toEqual([]);
         await generate({ glitter: false, future: { v3UseGlitter: true } });
@@ -10032,6 +11027,7 @@ describe("generated bindings", () => {
     it("binds the listed libraries that Glitter has from its GIR files, also for projects that list different ones", async () => {
         using directory = createProject();
         const consumer = createNestedProject(join(directory.path, "consumer"));
+
         installGlitter(directory.path, "50.99.0", {
             "Adw-1": "gir",
             "GtkSource-5": "gtksourceview/share/gir-1.0",
@@ -10041,6 +11037,7 @@ describe("generated bindings", () => {
         await generateBindings({ cwd: directory.path, config: { glitter: true, libraries: ["GtkSource-5"] } });
         await generateBindings({ cwd: consumer, config: { glitter: true, libraries: ["Vte-3.91"] } });
         const { gi } = resolveStore(directory.path);
+
         for (const module of ["gtksource", "vte"]) {
             expect(readFileSync(join(gi.linkDir, module, `${module}.d.ts`), "utf8")).toContain("getGlitterName");
         }
@@ -10056,6 +11053,7 @@ describe("generated bindings", () => {
             cwd: directory.path,
             config: { glitter: true, libraries: ["Editor-1.0"], girPath: ["gir"] },
         });
+
         const { gi } = resolveStore(directory.path);
         expect(readFileSync(join(gi.linkDir, "gtksource/gtksource.d.ts"), "utf8")).toContain("getGlitterName");
     });
@@ -10064,14 +11062,12 @@ describe("generated bindings", () => {
         using directory = createProject();
         const consumer = createNestedProject(join(directory.path, "consumer"));
         const generate = (cwd: string, glitter = true) => generateBindings({ cwd, config: { glitter } });
-
         installGlitter(directory.path, "50.99.0", { "Adw-1": "gir" });
         await generate(directory.path);
         await generate(consumer);
         installGlitter(consumer, "50.99.0", { "Adw-1": "gir" });
         await generate(consumer);
         await expect(generate(consumer, false)).rejects.toThrow();
-
         installGlitter(consumer, "50.98.0", { "Adw-1": "gir" });
         await expect(generate(consumer)).rejects.toThrow();
     });
@@ -10084,11 +11080,12 @@ describe("generated bindings", () => {
         mkdirSync(packages);
         vi.stubEnv("PKG_CONFIG_LIBDIR", packages);
         vi.stubEnv("PKG_CONFIG_PATH", "");
+
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
-        const generate = (glitter: boolean) => generateBindings({ cwd: directory.path, config: { girPath, glitter } });
 
+        const generate = (glitter: boolean) => generateBindings({ cwd: directory.path, config: { girPath, glitter } });
         await expect(generate(true)).resolves.toMatchObject({ isRegenerated: true });
         await expect(generate(true)).resolves.toMatchObject({ isRegenerated: false });
         await expect(generate(false)).rejects.toThrow();
@@ -10096,6 +11093,7 @@ describe("generated bindings", () => {
 
     it("points relative documentation links at the library's manual and drops those of an unknown manual", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Manual-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10111,12 +11109,15 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Manual-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = (namespace: string) =>
             readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         const page = reference.lookup("Manual.name");
         const followed = "Follows the tutorial and [GLib](https://docs.gtk.org/glib/).";
@@ -10128,6 +11129,7 @@ describe("generated bindings", () => {
 
     it("points relative documentation images at the library's manual and keeps the alternative text of the rest", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Pictures-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10145,23 +11147,31 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Pictures-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = (namespace: string) =>
             readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (name: string) => {
             const result = reference.lookup(name);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         const shown = "Shows a diagram beside ![a logo](https://example.org/logo.png).";
         const relativeImage = /!\[[^\]]*\]\((?![a-z]+:)/;
+
         for (const documentation of [declarations("pictures"), page("Pictures.name")]) {
             expect(documentation).toContain(shown);
             expect(documentation).not.toContain("blank.png");
         }
+
         for (const documentation of [declarations("gio"), page("Gio.MenuModel")]) {
             expect(documentation).toContain("![](https://docs.gtk.org/gio/menu-example.png)");
             expect(documentation).not.toMatch(relativeImage);
@@ -10174,6 +11184,7 @@ describe("generated bindings", () => {
         const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
         const source = `<type name="Source" c:type="ParamsSource*"/>`;
         const targetArea = `<parameter name="target_area" transfer-ownership="none">${text}</parameter>`;
+
         writeFileSync(
             join(directory.path, "Params-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10215,26 +11226,33 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Params-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         const declarations = readFileSync(join(realpathSync(gi.storeDir), "params", "params.d.ts"), "utf8");
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const pages = ["Params.guess", "Params.VisitFunc", "Params.Source"].map((name) => {
             const result = reference.lookup(name);
+
             return result.outcome === "page" ? result.markdown : "";
         });
+
         const named = [
             "Guesses from `fileName` and sets `resultUncertain` when unsure.",
             "Visits `visitedItem`.",
             "Fills `targetArea`.",
         ];
+
         for (const [index, sentence] of named.entries()) {
             expect(declarations).toContain(sentence);
             expect(pages[index]).toContain(sentence);
         }
+
         expect(pages.join("\n")).not.toMatch(/file_name|result_uncertain|visited_item|target_area/);
+
         expect(reference.symbols({ namespace: "Params" }).map((symbol) => symbol.summary)).toContain(
             "Guesses from fileName and sets resultUncertain when unsure.",
         );
@@ -10246,19 +11264,25 @@ describe("generated bindings", () => {
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const declarations = (namespace: string) =>
             readFileSync(join(realpathSync(gi.storeDir), namespace, `${namespace}.d.ts`), "utf8");
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (name: string) => {
             const result = reference.lookup(name);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         for (const documentation of [declarations("gio"), page("Gio.Application") + page("Gio.Task")]) {
             expect(documentation).toContain("`Gio.Application.vfuncLocalCommandLine()`");
             expect(documentation).not.toContain("`Gio.Application.localCommandLine()`");
             expect(documentation).toContain("`g_task_run_in_thread()`");
             expect(documentation).not.toContain("`Gio.Task.runInThread()`");
         }
+
         expect(declarations("gio")).toContain("`Gio.FileEnumerator.getChild()`");
         expect(declarations("gio")).not.toContain("`FileEnumerator.getChild()`");
         expect(declarations("glib")).toContain("`GLib.ioAddWatch()`");
@@ -10267,9 +11291,11 @@ describe("generated bindings", () => {
 
     it("keeps the fragments of the URLs a library's documentation holds", async () => {
         using directory = createProject();
+
         const sentence =
             "Follows [the keys](https://example.org/aria/#aria-keys), <https://example.org/spec/#blending> and " +
             "https://example.org/wiki/Mode_(music)#notes.";
+
         writeFileSync(
             join(directory.path, "Fragments-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10285,27 +11311,33 @@ describe("generated bindings", () => {
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Fragments-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         const page = loadApiReference({ libraries, girPath, resolveFrom: directory.path }).lookup("Fragments.name");
+
         expect(readFileSync(join(realpathSync(gi.storeDir), "fragments", "fragments.d.ts"), "utf8")).toContain(
             sentence,
         );
+
         expect(page.outcome === "page" ? page.markdown : "").toContain(sentence);
     });
 
     it("names the symbols and signals documentation refers to as the reader of the bindings or the elements does", async () => {
         using directory = createProject();
         const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+
         const instance = `<parameters>
             <instance-parameter name="self" transfer-ownership="none"><type name="Source" c:type="RefsSource*"/></instance-parameter>
         </parameters>`;
+
         const documentation = `Fills with refs_source_fill() or \`refs_source_fill()\` in a #RefsMode such as %REFS_MODE_ALL,
 at most %REFS_LIMIT times, but not with refs_source_drop().
 
 Some #RefsSources have a #RefsSource:menu-model and emit #RefsSource::setup-menu, or [signal@Source::setup-menu].`;
+
         writeFileSync(
             join(directory.path, "Refs-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10338,32 +11370,45 @@ Some #RefsSources have a #RefsSource:menu-model and emit #RefsSource::setup-menu
                </namespace>
              </repository>`,
         );
+
         const libraries = ["Refs-1.0"];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries, girPath, gi, jsx });
+
         const declarations = (storeDir: string) =>
             readFileSync(join(realpathSync(storeDir), "refs", "refs.d.ts"), "utf8").replaceAll(/\n\s*\* ?/g, "\n");
+
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const page = (name: string) => {
             const result = reference.lookup(name);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         const named = (setupMenu: string, linkedSetupMenu: string) =>
             `Fills with \`Refs.Source.fill()\` or \`Refs.Source.fill()\` in a \`Refs.Mode\` such as \`Refs.Mode.ALL\`,
 at most \`Refs.LIMIT\` times, but not with \`refs_source_drop()\`.
 
 Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`, or \`${linkedSetupMenu}\`.`;
+
         for (const bindings of [declarations(gi.storeDir), page("Refs.Source")]) {
             expect(bindings).toContain(named("Refs.Source::setup-menu", "Source::setup-menu"));
             expect(bindings).toContain("Emits `Refs.Source::setup-menu` once.");
             expect(bindings).toContain("A copy.");
             expect(bindings).not.toContain("freed");
         }
+
         for (const elements of [declarations(jsx.storeDir), page("RefsSource")]) {
             expect(elements).toContain(named("Refs.Source.onSetupMenu", "Source.onSetupMenu"));
         }
+
         expect(page("RefsSource")).toContain("Emits `Refs.Source.onSetupMenu` once.");
     });
 
@@ -10373,6 +11418,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             girPath: resolveGirPath(undefined, workspace),
             resolveFrom: workspace,
         });
+
         const page = reference.lookup("Gdk.Texture", "class");
         const markdown = page.outcome === "page" ? page.markdown : "";
         expect(markdown).toContain("`Gdk.TextureDownloader.downloadBytes()`");
@@ -10385,23 +11431,29 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             girPath: resolveGirPath(undefined, workspace),
             resolveFrom: workspace,
         });
+
         expect(reference.lookup("Gio.File", "interface")).toMatchObject({ outcome: "page", symbol: { name: "File" } });
         expect(reference.lookup("Gio.DoesNotExist")).toMatchObject({ outcome: "notFound" });
         const domainPage = reference.lookup("Gio.DBusError");
+
         expect(domainPage.outcome === "page" ? domainPage.markdown : "").toContain(
             "| `Gio.DBusError.getRemoteError()` | `Gio.dbusErrorGetRemoteError()` |",
         );
+
         expect(reference.symbols({ namespace: "Gio", kinds: ["class"] })).toEqual(
             expect.arrayContaining([expect.objectContaining({ name: "Application" })]),
         );
+
         expect(reference.search({ query: "replaceContentsAsync" })[0]).toMatchObject({
             namespace: "Gio",
             name: "File.replaceContentsAsync",
             kind: "method",
         });
+
         expect(reference.search({ query: "Gio.Application.act", kinds: ["signal"] })).toEqual([
             expect.objectContaining({ name: "Application.activate", kind: "signal" }),
         ]);
+
         const member = reference.lookup("Gio.File.replaceContentsAsync");
         const memberPage = member.outcome === "page" ? member.markdown : "";
         expect(memberPage).toContain("### `replaceContentsAsync`");
@@ -10409,30 +11461,39 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(reference.lookup("Gio.Application.activate")).toMatchObject({ outcome: "ambiguous" });
         const inherited = reference.lookup("Gio.MemoryInputStream.close", "method");
         expect(inherited).toMatchObject({ outcome: "page", symbol: { name: "InputStream.close" } });
+
         expect(inherited.outcome === "page" ? inherited.markdown : "").toContain(
             "`Gio.MemoryInputStream` inherits it from `Gio.InputStream`.",
         );
+
         expect(reference.lookup("GObject.ObjectClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
+
         expect(reference.lookup("Gio.$Application")).toMatchObject({
             outcome: "page",
             symbol: { name: "Application", kind: "class" },
         });
+
         expect(reference.lookup("Gio.$File")).toMatchObject({ outcome: "page", symbol: { kind: "interface" } });
         expect(reference.lookup("GObject.$ObjectClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
         expect(reference.lookup("Gio.$ApplicationFlags")).toMatchObject({ outcome: "notFound" });
         expect(reference.lookup("Gio.$busOwnName")).toMatchObject({ outcome: "notFound" });
+
         expect(reference.search({ query: "listProperties" })).toEqual(
             expect.arrayContaining([expect.objectContaining({ name: "ObjectClass.listProperties", kind: "method" })]),
         );
+
         expect(reference.lookup("Gio.ApplicationClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
+
         expect(reference.lookup("GSimpleAction.enabled")).toMatchObject({
             outcome: "page",
             symbol: { name: "SimpleAction.enabled", kind: "property" },
         });
+
         expect(reference.lookup("GMemoryInputStream.close", "method")).toMatchObject({
             outcome: "page",
             symbol: { name: "InputStream.close" },
         });
+
         expect(reference.search({ query: "GSimpleAction.enab" })).toEqual([
             expect.objectContaining({ name: "SimpleAction.enabled", kind: "property" }),
         ]);
@@ -10444,19 +11505,24 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             girPath: resolveGirPath(undefined, workspace),
             resolveFrom: workspace,
         });
+
         const member = (query: string) => {
             const result = reference.lookup(query);
+
             return result.outcome === "page"
                 ? { kind: result.symbol.kind, markdown: result.markdown }
                 : { kind: result.outcome, markdown: "" };
         };
+
         const expectMember = (query: string, kind: string, ...excerpts: string[]) => {
             const found = member(query);
             expect(found.kind).toBe(kind);
+
             for (const excerpt of excerpts) {
                 expect(found.markdown).toContain(excerpt);
             }
         };
+
         expectMember(
             "GObject.Object.connect",
             "method",
@@ -10465,31 +11531,38 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 "isAfter?: boolean): SignalHandlerId\n",
             "The handler receives the arguments the signal lists, without the emitting instance first",
         );
+
         expectMember("GObject.Object.emit", "method", "sigName: K, ...args: SignalEmitArguments<TThis, K>):");
         expectMember("Gtk.Button.connect", "method", "`Gtk.Button` inherits it from `GObject.Object`.");
         expectMember("GObject.ParamSpec.name", "field", "`string | null` · read-only\n\nname of this parameter");
+
         expectMember(
             "GObject.ParamSpecInt.minimum",
             "field",
             "`number` · read-only\n\nminimum value for the property specified",
         );
+
         expectMember("GLib.Error.name", "property", 'get name(): string\n```\n\nAlways `"GLib.Error"`');
         expectMember("Gtk.Widget.vfuncSnapshot", "vfunc", "vfuncSnapshot(snapshot: Gtk.Snapshot): void\n");
+
         expectMember(
             "Gio.ListModel.vfuncGetItem",
             "vfunc",
             "vfuncGetItem(position: number): NativeInstance<GObject.Object> | null\n",
         );
+
         expectMember(
             "Gtk.Button.constructor",
             "constructor",
             "constructor(props?: Gtk.ButtonConstructorProps)\n```\n\n`new Gtk.Button(props)` creates an instance and sets the properties",
         );
+
         expectMember(
             "Gdk.RGBA.constructor",
             "constructor",
             "constructor(props?: Gdk.RGBAConstructorProps)\n```\n\n`new Gdk.RGBA(props)` creates an instance and sets the fields",
         );
+
         expectMember(
             "GLib.MainLoop.constructor",
             "constructor",
@@ -10497,29 +11570,37 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 "Creates a new `GLib.MainLoop` structure.\n\n" +
                 "`new GLib.MainLoop(...)` calls `GLib.MainLoop.new(...)` with the same arguments.",
         );
+
         expectMember("GObject.ParamSpec.__type__", "property", "__type__: GObject.Type\n");
         expectMember("Gdk.RGBA.__type__", "property", "__type__: bigint\n");
         expectMember("Gio.ListModel.__type__", "property", "__type__: bigint\n");
+
         expectMember(
             "Gtk.Orientation.HORIZONTAL",
             "value",
             "### `HORIZONTAL`\n\n`0`\n\nThe element is in horizontal orientation.",
         );
+
         expectMember("Gio.DBusError.FAILED", "value", "### `FAILED`\n\n`0`\n");
+
         expectMember(
             "Gio.DBusError.getRemoteError",
             "staticMethod",
             "getRemoteError(error: GLib.Error): string | null\n",
         );
+
         expect(reference.search({ query: "Widget.vfuncSnap", kinds: ["vfunc"] })).toEqual([
             expect.objectContaining({ name: "Widget.vfuncSnapshot", kind: "vfunc" }),
         ]);
+
         expect(reference.search({ query: "Orientation.VERT", kinds: ["value"] })).toEqual([
             expect.objectContaining({ name: "Orientation.VERTICAL", kind: "value" }),
         ]);
+
         expect(reference.search({ query: "Object.connect", namespace: "GObject" })).toEqual(
             expect.arrayContaining([expect.objectContaining({ name: "Object.connect", kind: "method" })]),
         );
+
         const domain = reference.lookup("Gio.DBusError");
         const domainPage = domain.outcome === "page" ? domain.markdown : "";
         expect(domainPage).toContain("| `Gio.DBusError.getRemoteError()` | `Gio.dbusErrorGetRemoteError()` |");
@@ -10532,12 +11613,15 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             girPath: resolveGirPath(undefined, workspace),
             resolveFrom: workspace,
         });
+
         const found = (query: string) => {
             const result = reference.lookup(query);
+
             return result.outcome === "page"
                 ? { kind: result.symbol.kind, markdown: result.markdown }
                 : { kind: result.outcome, markdown: "" };
         };
+
         for (const name of [
             "Gtk.ButtonProperties",
             "Gtk.ButtonWritableProperties",
@@ -10549,19 +11633,25 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         ]) {
             expect(found(name).kind).toBe("alias");
         }
+
         expect(found("Gtk.ButtonConstructorProps").markdown).toContain(
             "The properties that `props` sets when a `Gtk.Button` is constructed.\n\n" +
                 '```ts\nimport * as Gtk from "@gtkx/gi/gtk";\n```\n\n' +
                 "```ts\ninterface ButtonConstructorProps extends Gtk.WidgetConstructorProps {\n",
         );
+
         expect(found("Gdk.RGBAConstructorProps").markdown).toContain(
             "The fields that `props` sets when a `Gdk.RGBA` is constructed.",
         );
+
         expect(found("Gtk.Orientation.__type__").kind).toBe("property");
+
         expect(found("Gtk.Orientation.__type__").markdown).toContain(
             "readonly __type__: bigint\n```\n\nGType the enumeration or flags type is registered under.",
         );
+
         expect(found("Gtk.Orientation").markdown).toContain("## Properties\n\n### `__type__`");
+
         for (const name of ["Gtk.ButtonImpl", "Gtk.WidgetImpl", "Gtk.ButtonConstructorProps.label"]) {
             expect(found(name).kind).toBe("notFound");
         }
@@ -10573,23 +11663,30 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             girPath: resolveGirPath(undefined, workspace),
             resolveFrom: workspace,
         });
+
         const page = (query: string) => {
             const result = reference.lookup(query);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         expect(page("GObject.Object.newv")).toContain(
             "`new GObject.Object(...)` runs `constructor`. " +
                 "Static constructors are called on the class, as in `GObject.Object.newv(...)`.",
         );
+
         expect(page("GObject.Object")).not.toContain("`GObject.Object.new(...)`");
+
         expect(page("Gtk.Button")).toContain(
             "`new Gtk.Button(...)` runs `constructor`. " +
                 "Static constructors are called on the class, as in `Gtk.Button.new(...)`.",
         );
+
         expect(page("GLib.MainLoop")).toContain(
             "`new GLib.MainLoop(...)` runs `constructor`. " +
                 "Static constructors are called on the class, as in `GLib.MainLoop.new(...)`.\n",
         );
+
         expect(page("Gtk.Widget")).toContain("`new Gtk.Widget(...)` runs `constructor`.\n");
         expect(page("Gtk.Widget")).not.toContain("Static constructors are called");
         expect(page("Gio.FileEnumerator")).toContain("only its subclasses can be constructed");
@@ -10616,11 +11713,13 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
         const declaredDoc = (query: string) => {
             const [namespace = "", owner = "", member] = query.split(".");
             const file = join(realpathSync(gi.storeDir), namespace.toLowerCase(), `${namespace.toLowerCase()}.d.ts`);
             const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.ESNext, true);
             const docs: string[] = [];
+
             const collect = (node: ts.Node) =>
                 docs.push(
                     ts
@@ -10629,10 +11728,12 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                         .map((doc) => ts.getTextOfJSDocComment(doc.comment) ?? "")
                         .join("\n\n"),
                 );
+
             const visit = (node: ts.Node): void => {
                 if (member === undefined && ts.isInterfaceDeclaration(node) && node.name.text === owner) {
                     collect(node);
                 }
+
                 if (member !== undefined && ts.isClassDeclaration(node) && node.name?.text === `$${owner}`) {
                     for (const element of node.members) {
                         if ((element.name?.getText(source) ?? "constructor") === member) {
@@ -10640,11 +11741,15 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                         }
                     }
                 }
+
                 ts.forEachChild(node, visit);
             };
+
             visit(source);
+
             return docs;
         };
+
         for (const query of [
             "GObject.Object.connect",
             "GObject.Object.emit",
@@ -10665,7 +11770,9 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             expect(doc.length).toBeGreaterThan(0);
             expect(result.outcome === "page" ? result.markdown : "").toContain(doc);
         }
+
         const constructor = reference.lookup("Gio.Application.constructor");
+
         expect(constructor.outcome === "page" ? constructor.markdown : "").toContain(
             "constructor(props?: Gio.ApplicationConstructorProps)",
         );
@@ -10694,6 +11801,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
     it("omits signals that pass a native address in any slot", async () => {
         using directory = createProject();
         const pointer = '<type name="gpointer" c:type="gpointer"/>';
+
         const shapes = [
             { name: "pointer-return", type: pointer, isReturn: true },
             {
@@ -10707,8 +11815,10 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 isReturn: false,
             },
         ];
+
         const transfers = ["none", "container", "full"];
         const names = shapes.flatMap((shape) => transfers.map((transfer) => `${transfer}-${shape.name}`));
+
         const signals = shapes.flatMap((shape) =>
             transfers.map((transfer) => {
                 const slot = shape.isReturn
@@ -10717,9 +11827,11 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                        <parameters><parameter name="pointers" transfer-ownership="${transfer}">
                          ${shape.type}
                        </parameter></parameters>`;
+
                 return `<glib:signal name="${transfer}-${shape.name}" when="last">${slot}</glib:signal>`;
             }),
         );
+
         writeFileSync(
             join(directory.path, "SignalOwnership-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10735,8 +11847,10 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["SignalOwnership-1.0"], girPath: resolveGirPath([directory.path]), gi });
+
         const consumer = `import { Emitter } from "@gtkx/gi/signalownership";
             declare const emitter: Emitter;
             ${names
@@ -10745,11 +11859,13 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                         emitter.connect("${name}", () => null);`,
                 )
                 .join("\n")}`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("passes the receiver to methods of GIR regenerated from a typelib", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Regenerated-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10772,8 +11888,10 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Regenerated-1.0"], girPath: resolveGirPath([directory.path]), gi });
+
         const cancelled = execFileSync(
             process.execPath,
             [
@@ -10787,6 +11905,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             ],
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
+
         expect(JSON.parse(cancelled)).toEqual([false, true]);
     });
 
@@ -10795,13 +11914,16 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const gir = writeUnboundGir(directory.path);
         compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), "libgio-2.0.so.0");
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Unbound-1.0"],
             girPath: resolveGirPath([dirname(gir)]),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "unbound")).toEqual([]);
         expect(runUnbound(directory.path)).toEqual([0, true]);
+
         expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
             "Unbound-1.0": ["libgio-2.0.so.0"],
         });
@@ -10817,9 +11939,11 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), [installed, local, absent].join(","));
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi });
+
         expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
             "Unbound-1.0": ["libgio-2.0.so.0", local, absent],
         });
+
         expect(runUnbound(directory.path)).toEqual([0, true]);
     });
 
@@ -10832,9 +11956,9 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const options = { libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi };
         await runCodegen(options);
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: false });
-
         compileTypelib(gir, typelibDirectory, "libgio-2.0.so.0,libglib-2.0.so.0");
         expect(await runCodegen(options)).toMatchObject({ isRegenerated: true });
+
         expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
             "Unbound-1.0": ["libgio-2.0.so.0", "libglib-2.0.so.0"],
         });
@@ -10851,6 +11975,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
 
     it("runs on a library that lacks an interface one of its classes implements", async () => {
         using directory = createProject();
+
         const counted = (name: string, method: string, prefix: string) =>
             `<interface name="${name}" c:type="G${name}" glib:type-name="G${name}" glib:get-type="${prefix}_get_type">
                <prerequisite name="GObject.Object"/>
@@ -10861,6 +11986,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                  </parameters>
                </method>
              </interface>`;
+
         writeFileSync(
             join(directory.path, "Newer-1.0.gir"),
             `<?xml version="1.0"?>
@@ -10885,8 +12011,10 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Newer-1.0"], girPath: resolveGirPath([directory.path]), gi });
+
         const consumer = `import { Object as GObject } from "@gtkx/gi/gobject";
             import { LinkModel, ListModel, ListStore } from "@gtkx/gi/newer";
             const store = ListStore.new(GObject);
@@ -10903,13 +12031,16 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 items: store.getNItems(),
                 refusesLinks: throwsFor(() => store.getNLinks()),
             }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({ implemented: [false, true], items: 0, refusesLinks: true });
     });
 
@@ -10918,17 +12049,22 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const gir = writeUnboundGir(directory.path);
         compileTypelib(gir, dirname(gir));
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Unbound-1.0"],
             girPath: resolveGirPath([dirname(gir)]),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "unbound")).toEqual([]);
+
         const consumer = `import type { ListStore } from "@gtkx/gi/unbound";
             declare const store: ListStore;
             // @ts-expect-error the namespace binds no functions
             store.getNItems();`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const exported = execFileSync(
             process.execPath,
             [
@@ -10939,6 +12075,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             ],
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
+
         expect(JSON.parse(exported)).toEqual(["function", "undefined", "undefined"]);
     });
 
@@ -10946,14 +12083,17 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
         const { gi } = resolveStore(directory.path);
+
         await expect(
             runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi }),
         ).rejects.toThrow();
+
         expect(existsSync(join(gi.linkDir, "unbound"))).toBe(false);
     });
 
     it("refuses a library that depends on another version of a namespace the bindings hold", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Vte-2.91.gir"),
             `<?xml version="1.0"?>
@@ -10964,12 +12104,14 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                  c:symbol-prefixes="vte"/>
              </repository>`,
         );
+
         await expect(
             generateBindings({
                 cwd: directory.path,
                 config: { applicationId: "org.gtkx.Terminal", libraries: ["Vte-2.91"], girPath: [directory.path] },
             }),
         ).rejects.toThrow();
+
         expect(existsSync(join(resolveStore(directory.path).gi.linkDir, "vte"))).toBe(false);
     });
 
@@ -10982,6 +12124,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             (typelib: Buffer) => {
                 const corrupt = Buffer.from(typelib);
                 corrupt.writeUInt32LE(corrupt.length, 52);
+
                 return corrupt;
             },
         ],
@@ -10991,14 +12134,17 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const typelib = compileTypelib(gir, dirname(gir), "libgio-2.0.so.0");
         writeFileSync(typelib, corrupt(readFileSync(typelib)));
         const { gi } = resolveStore(directory.path);
+
         await expect(
             runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi }),
         ).rejects.toThrow();
+
         expect(existsSync(join(gi.linkDir, "unbound"))).toBe(false);
     });
 
     it("types a method named like a GObject.TypeInstance method with its own signature", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Shadowing-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11021,31 +12167,39 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Shadowing-1.0"],
             girPath: resolveGirPath([directory.path]),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "shadowing")).toEqual([]);
+
         const consumer = `import { Cancellable } from "@gtkx/gi/shadowing";
             const cancellable = Cancellable.new();
             const before: boolean = cancellable.getPrivate();
             cancellable.cancel();
             console.log(JSON.stringify([before, cancellable.getPrivate()]));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([false, true]);
     });
 
     it("binds a function exported under its C identifier beside the static it moved to", async () => {
         using directory = createProject();
         const processors = `<return-value transfer-ownership="none"><type name="guint" c:type="guint"/></return-value>`;
+
         writeFileSync(
             join(directory.path, "Unprefixed-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11063,8 +12217,10 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Unprefixed-1.0"], girPath: resolveGirPath([directory.path]), gi });
+
         const counted = execFileSync(
             process.execPath,
             [
@@ -11075,11 +12231,13 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             ],
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
+
         expect(JSON.parse(counted)).toEqual([true, true]);
     });
 
     it("binds a class beside a record named after it with a leading underscore", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Underscored-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11102,8 +12260,10 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Underscored-1.0"], girPath: resolveGirPath([directory.path]), gi });
+
         const used = execFileSync(
             process.execPath,
             [
@@ -11114,7 +12274,9 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             ],
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
+
         expect(JSON.parse(used)).toEqual([false, "Geo", "function"]);
+
         expect(
             diagnostics(
                 directory.path,
@@ -11129,6 +12291,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstPbutils-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const initialized = execFileSync(
             process.execPath,
             [
@@ -11140,6 +12303,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             ],
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
+
         expect(JSON.parse(initialized)).toEqual([true, "function"]);
     });
 
@@ -11158,6 +12322,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         { name: "Hollow", members: "" },
     ])("generates the $name namespace that exposes no members like GJS", async ({ name, members }) => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, `${name}-1.0.gir`),
             `<?xml version="1.0"?>
@@ -11168,23 +12333,28 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                  c:symbol-prefixes="g">${members}</namespace>
              </repository>`,
         );
+
         const libraries = [`${name}-1.0`];
         const girPath = resolveGirPath([directory.path], directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi: { ...gi, shouldKeepSources: true } });
         expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
         const importPath = `@gtkx/gi/${name.toLowerCase()}`;
+
         const consumer = `import * as Namespace from "${importPath}";
             // @ts-expect-error the namespace exports nothing
             export const getResource = Namespace.getResource;
             console.log(JSON.stringify(Object.keys(Namespace)));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual([]);
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.namespaces()).toContainEqual({ name, importPath, symbols: 0, elements: 0 });
@@ -11192,6 +12362,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
 
     it("keeps a parameter that follows an optional one required like GJS", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Positional-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11226,13 +12397,17 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Positional-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "positional")).toEqual([]);
+
         const consumer = `import { Error as GLibError, FileError } from "@gtkx/gi/glib";
             import { Rectangle } from "@gtkx/gi/pango";
             import { extentsToPixels, propagateError } from "@gtkx/gi/positional";
@@ -11258,13 +12433,16 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 }
             }
             console.log(JSON.stringify({ rounded, propagated, rejected }));`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
             timeout: 20_000,
         });
+
         expect(JSON.parse(output)).toEqual({
             rounded: [
                 [2, 1, 3, 4],
@@ -11277,6 +12455,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
 
     it("emits sources that typecheck under the options the store compiles them with", async () => {
         using directory = createProject();
+
         writeFileSync(
             join(directory.path, "Probe-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11323,13 +12502,17 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Probe-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir)).toEqual([]);
+
         const consumer = `import type { Dialer, Node, Sizes } from "@gtkx/gi/probe";
             declare const dialer: Dialer;
             declare const node: Node;
@@ -11341,6 +12524,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             // @ts-expect-error new cannot allocate the fundamental Leaf the method fills in
             node.loadLeaf();
             export { isConnected };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -11350,6 +12534,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const girPath = resolveGirPath(undefined, directory.path);
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries, girPath, gi });
+
         const consumer = `import { Clock, type ClockID, type ClockTime } from "@gtkx/gi/gst";
             declare const id: ClockID;
             const time: ClockTime = Clock.idGetTime(id);
@@ -11358,6 +12543,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             // @ts-expect-error a clock ID is an opaque handle
             Clock.idGetTime("id");
             export { time };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.lookup("Gst.ClockID")).toMatchObject({ outcome: "page" });
@@ -11367,10 +12553,12 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { ApplicationFlags, FileType } from "@gtkx/gi/gio";
             export const fileType = FileType.REGULAR;
             export const flags = ApplicationFlags.HANDLES_OPEN;
             export const defaults = { fileType: FileType.DIRECTORY, flags: ApplicationFlags.NON_UNIQUE };`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
@@ -11378,11 +12566,14 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
         const returns = (body: string) => `<return-value transfer-ownership="none">${body}</return-value>`;
+
         const takes = (name: string, body: string, attributes = "") =>
             `<parameter name="${name}" transfer-ownership="none"${attributes}>${body}</parameter>`;
+
         const member = (name: string, value: number) => `<member name="${name}" value="${String(value)}"/>`;
         const access = type("Access", "MasksAccess");
         const hints = type("Hints", "MasksHints");
+
         writeFileSync(
             join(directory.path, "Masks-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11417,13 +12608,17 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         const { gi } = resolveStore(directory.path);
+
         await runCodegen({
             libraries: ["Masks-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi: { ...gi, shouldKeepSources: true },
         });
+
         expect(sourceDiagnostics(gi.storeDir, "masks")).toEqual([]);
+
         const consumer = `import * as Masks from "@gtkx/gi/masks";
             const none: Masks.Access = 0;
             const both: Masks.Access = Masks.Access.READ | Masks.Access.WRITE;
@@ -11443,6 +12638,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 return [new Masks.Door({ access: 0 }), level];
             };
             export { both, hints, none };`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
@@ -11450,6 +12646,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import * as Adw from "@gtkx/gi/adw";
             import * as Gdk from "@gtkx/gi/gdk";
             import * as Gio from "@gtkx/gi/gio";
@@ -11459,6 +12656,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             export const widgets = [Gtk.Label, Gtk.Widget, Gtk.Application, Gtk.WidgetClass, Adw.Application] as const;
             export const types = { color: Gdk.RGBA, model: Gio.ListModel, settings: Gio.Settings, app: Gio.Application };
             export const objects = [GObject.Object, GObject.ObjectClass, GObject.ParamSpec] as const;`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
@@ -11466,9 +12664,11 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GObject-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { signalConnect, signalEmit } from "@gtkx/gi/gobject";
             export const connect = signalConnect;
             export const emit = signalEmit;`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
@@ -11476,6 +12676,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { Application } from "@gtkx/gi/gio";
             import { Object as GObject, TYPE_INT } from "@gtkx/gi/gobject";
             import { registerClass, withSignals } from "@gtkx/runtime";
@@ -11502,6 +12703,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             });
             new Counter().connect("cycle-completed", () => {});
             new Service({ applicationId: "org.example.Service" }).on("ticked", () => {});`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
@@ -11509,10 +12711,12 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         const consumer = `import { Application } from "@gtkx/gi/gio";
             import { withSignals } from "@gtkx/runtime";
             export const app = new (withSignals(Application, { ticked: {} }))({ applicationId: "a.b" });
             app.on("ticked", () => {}).on("activate", () => {});`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
@@ -11520,6 +12724,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         writeFileSync(
             join(directory.path, "service.ts"),
             `import { Application, type ApplicationConstructorProps } from "@gtkx/gi/gio";
@@ -11527,20 +12732,27 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             declare const ServiceBase_base: SignalBaseClass<Application, [props?: ApplicationConstructorProps | undefined], Record<"ticked", SignalSpec>, false>;
             export declare class ServiceBase extends ServiceBase_base {}`,
         );
+
         const consumer = `import { ServiceBase } from "./service.js";
             const service = new ServiceBase({ applicationId: "org.example.Service" });
             service.on("ticked", () => {}).on("activate", () => {});
             export const id: string | null = service.getApplicationId();
             // @ts-expect-error unknown signal
             service.on("tickd", () => {});`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("emits declarations for the element of a registered class that another module exports", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+
         writeFileSync(
             join(directory.path, "service.ts"),
             `import { Application } from "@gtkx/gi/gio";
@@ -11549,19 +12761,26 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             export const Service = registerClass(ServiceBase, { typeName: "ConsumerElementService" });
             export type Service = InstanceType<typeof Service>;`,
         );
+
         const consumer = `import type { GApplicationProps } from "@gtkx/jsx/gio";
             import { createElementComponent } from "@gtkx/react";
             import { Service } from "./service.js";
             export const ServiceElement = createElementComponent<GApplicationProps<Service>>("ConsumerElementService", Service);
             export const service = new Service({ applicationId: "org.example.Service" });`;
+
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
     });
 
     it("documents an element's props from the fields of its registered class", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+
         const consumer = `import { Application } from "@gtkx/gi/gio";
             import { paramSpecInt, ParamFlags } from "@gtkx/gi/gobject";
             import type { GApplicationProps } from "@gtkx/jsx/gio";
@@ -11576,6 +12795,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 properties: { capacity: paramSpecInt("capacity", null, null, 0, 100, 0, ParamFlags.READWRITE) },
             });
             export const ServiceElement = createElementComponent<GApplicationProps<InstanceType<typeof Service>>>("ConsumerDocumentedService", Service);`;
+
         expect(propDocumentation(directory.path, consumer).ServiceElement?.[0]).toHaveProperty(
             "capacity",
             "Requests served at once.",
@@ -11585,23 +12805,32 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
     it("shows what a built-in props type documents in place of the library's text", async () => {
         using directory = createProject();
         const { gi, jsx } = resolveStore(directory.path);
-        if (jsx === null) throw new Error("JSX store was not resolved");
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
         await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
         const { props } = await readBuiltinElementsForDocs();
+
         const consumer = Object.entries(props).map(([name, declared]) => {
             const namespace = /^(?:Adw|Gtk)/.exec(name)?.[0].toLowerCase() ?? "gio";
             const shown = `import("@gtkx/jsx/${namespace}").${name}Props`;
+
             return `export declare const ${name}: (shown: ${shown}, declared: import("${declared.module}").${declared.export}) => void;`;
         });
+
         const documented = Object.entries(propDocumentation(directory.path, consumer.join("\n"))).flatMap(
             ([name, [shown = {}, declared = {}]]) =>
                 Object.entries(declared)
                     .filter(([prop, text]) => text !== "" && prop in shown)
                     .map(([prop, text]) => ({ prop: `${name}.${prop}`, text, shown: shown[prop] })),
         );
+
         expect(documented.map(({ prop }) => prop)).toEqual(
             expect.arrayContaining(["GtkMediaFile.file", "GtkWindow.transientFor"]),
         );
+
         expect(documented.filter(({ text, shown }) => shown !== text)).toEqual([]);
     });
 
@@ -11611,11 +12840,13 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const libdir = join(directory.path, "lib", "multiarch");
         mkdirSync(bin);
         mkdirSync(join(libdir, "gir-1.0"), { recursive: true });
+
         writeFileSync(
             join(bin, "pkg-config"),
             `#!${process.execPath}\nimport { execFileSync } from "node:child_process";\nconst args = process.argv.slice(2);\nprocess.stdout.write(args[0] === "--variable=libdir" ? ${JSON.stringify(libdir)} : execFileSync(${JSON.stringify(resolveExecutable("pkg-config"))}, args, { encoding: "utf8" }));\n`,
             { mode: 0o755 },
         );
+
         writeFileSync(
             join(libdir, "gir-1.0", "Multiarch-1.0.gir"),
             `<?xml version="1.0"?>
@@ -11632,12 +12863,16 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                </namespace>
              </repository>`,
         );
+
         vi.stubEnv("PATH", `${bin}:${process.env.PATH ?? ""}`);
+
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Multiarch-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
         expect(
             diagnostics(
                 directory.path,
@@ -11655,18 +12890,22 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         const prefix = join(directory.path, "prefix");
         writeUnboundGir(prefix, 'shared-library="libgio-2.0.so.0"');
         vi.stubEnv(variable, valueFor(prefix));
+
         onTestFinished(() => {
             vi.unstubAllEnvs();
         });
+
         const { gi } = resolveStore(directory.path);
         const girPath = resolveGirPath(undefined, directory.path);
         await runCodegen({ libraries: ["Unbound-1.0"], girPath, gi });
+
         expect(
             diagnostics(
                 directory.path,
                 `import { dbusIsName } from "@gtkx/gi/unbound"; export const isName: boolean = dbusIsName("org.gtkx");`,
             ),
         ).toEqual([]);
+
         expect(girPath.indexOf(join(prefix, "share/gir-1.0"))).toBeLessThan(girPath.indexOf("/usr/share/gir-1.0"));
     });
 
@@ -11697,19 +12936,24 @@ describe("documentation of asynchronous methods, virtual methods and ownership",
     aroundAll(async (runSuite) => {
         using directory = createProject();
         writeFileSync(join(directory.path, "Post-1.0.gir"), POST_GIR);
+
         const options = {
             libraries: ["Post-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             future: { v3AsyncVfuncs: true as const },
         };
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ ...options, gi });
         declarations = readFileSync(join(realpathSync(gi.storeDir), "post", "post.d.ts"), "utf8");
         const reference = loadApiReference({ ...options, resolveFrom: directory.path });
+
         member = (name) => {
             const result = reference.lookup(`Post.Office.${name}`);
+
             return result.outcome === "page" ? result.markdown : "";
         };
+
         await runSuite();
     });
 
@@ -11728,6 +12972,7 @@ describe("documentation of asynchronous methods, virtual methods and ownership",
                 expect(documentation).not.toMatch(/callback|sendFinish/i);
             }
         }
+
         expect(member("sendAsync")).toMatch(/- `cancellable`: .*`AbortSignal`/);
         expect(declared("sendAsync")).toMatch(/@param cancellable .*`AbortSignal`/);
     });
@@ -11735,13 +12980,17 @@ describe("documentation of asynchronous methods, virtual methods and ownership",
     it("documents the arguments, results and errors of a virtual method, and that chaining up can throw", () => {
         const weigh = member("vfuncWeigh");
         expect(weigh).toContain("- `parcel`: the parcel on the scale");
+
         expect(weigh).toMatch(
             /\*\*Returns\*\*[^*]*`result`: the weight in grams[^*]*`cents`: location to store the postage/,
         );
+
         expect(weigh).toContain("**Throws**");
+
         expect(declared("vfuncWeigh")).toMatch(
             /@returns[^@]*`result`: the weight in grams[^@]*`cents`: location to store the postage/,
         );
+
         expect(declared("vfuncWeigh")).toMatch(/`super\.vfuncWeigh\(\)`[^@]*throws/);
         expect(member("vfuncSendAsync")).toContain("rejects");
     });
@@ -11754,6 +13003,7 @@ describe("documentation of asynchronous methods, virtual methods and ownership",
         for (const documentation of [member("adopt"), declared("adopt")]) {
             expect(documentation).toContain("takes ownership of `lineFd`; you must not close it");
         }
+
         for (const documentation of [member("keep"), declared("keep")]) {
             expect(documentation).toContain("Keeps a parcel.");
             expect(documentation).not.toContain("ownership");
@@ -11767,6 +13017,7 @@ describe("built-in element reference", () => {
     aroundAll(async (runSuite) => {
         using directory = createProject();
         outDir = join(directory.path, "reference");
+
         writeDocs({
             ...(await readBuiltinElementsForDocs()),
             libraries: ["Adw-1"],
@@ -11774,10 +13025,12 @@ describe("built-in element reference", () => {
             resolveFrom: directory.path,
             outDir,
         });
+
         await runSuite();
     });
 
     const page = (namespace: string, name: string) => readFileSync(join(outDir, namespace, `${name}.md`), "utf8");
+
     const block = (namespace: string, name: string, prop: string) =>
         page(namespace, name).split(`### \`${prop}\``)[1]?.split("### ")[0];
 
@@ -11806,6 +13059,7 @@ describe("built-in element reference", () => {
         expect(block("gtk", "level-bar", "offsets")).toContain(
             "- `name: string`: Style class applied to the bar's blocks",
         );
+
         expect(block("gtk", "level-bar", "offsets")).toContain("- `value?: number`: Upper bound of that interval");
         expect(block("gtk", "constraint-layout", "vfl")).toContain("- `views?: Map<string, Gtk.ConstraintTarget>`");
         expect(block("gio", "menu", "items")).toContain("- `submenu?: MenuItem[] | NativeInstance<Gio.MenuModel>`");
@@ -11826,6 +13080,7 @@ describe("built-in element reference", () => {
         expect(page("gtk", "range")).toContain("default `1.7976931348623157e+308`");
         expect(page("gtk", "aspect-frame")).toContain("default `0.5`");
         expect(page("gtk", "progress-bar")).toContain("default `Gtk.Orientation.HORIZONTAL`");
+
         expect(page("gtk", "font-chooser-widget")).toContain(
             "default `Gtk.FontChooserLevel.STYLE | Gtk.FontChooserLevel.SIZE`",
         );
@@ -11849,12 +13104,14 @@ describe("built-in element reference", () => {
             ["assistant", "assistant-page"],
         ] as const) {
             const tag = `Gtk${element.split("-").map(upperFirst).join("")}`;
+
             for (const name of [container, element]) {
                 expect(page("gtk", name)).toMatch(
                     new RegExp(`<Gtk${upperFirst(container)}>\\s*<${tag} [^<]*<\\w+>[^<]*</\\w+>\\s*</${tag}>`),
                 );
             }
         }
+
         expect(page("gtk", "overlay")).toMatch(/overlay=\{\s*<GtkOverlayLayoutChild /);
         expect(page("adw", "view-stack")).toMatch(/<AdwViewStack>\s*<AdwViewStackPage /);
         expect(page("gtk", "box")).not.toContain("## Children");

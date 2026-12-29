@@ -14,6 +14,7 @@ const values: [string, () => unknown][] = [
 
 test.each(values)("posting %s to a worker port throws", (_label, create) => {
     const { port1, port2 } = new MessageChannel();
+
     onTestFinished(() => {
         port1.close();
         port2.close();

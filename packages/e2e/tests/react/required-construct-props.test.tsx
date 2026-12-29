@@ -1,3 +1,6 @@
+import type * as GObject from "@gtkx/gi/gobject";
+import type * as Gsk from "@gtkx/gi/gsk";
+import type * as Gtk from "@gtkx/gi/gtk";
 import type {
     AdwLayoutSlotProps,
     AdwPropertyAnimationTargetProps,
@@ -41,9 +44,6 @@ import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
-import type * as GObject from "@gtkx/gi/gobject";
-import type * as Gsk from "@gtkx/gi/gsk";
-import type * as Gtk from "@gtkx/gi/gtk";
 import { AdwCarousel, AdwSwipeTracker, AdwTimedAnimation } from "@gtkx/jsx/adw";
 import { GBufferedInputStream, GMemoryInputStream, GThemedIcon } from "@gtkx/jsx/gio";
 import { GskGLShader } from "@gtkx/jsx/gsk";
@@ -63,9 +63,11 @@ describe("props an object must be constructed with", () => {
         expectTypeOf<RequiredProps<AdwSpringAnimationProps>>().toEqualTypeOf<"springParams" | "target">();
         expectTypeOf<RequiredProps<AdwSwipeTrackerProps>>().toEqualTypeOf<"swipeable">();
         expectTypeOf<RequiredProps<AdwTimedAnimationProps>>().toEqualTypeOf<"target">();
+
         expectTypeOf<RequiredProps<GBindingProps>>().toEqualTypeOf<
             "source" | "sourceProperty" | "target" | "targetProperty"
         >();
+
         expectTypeOf<RequiredProps<GBufferedInputStreamProps>>().toEqualTypeOf<"baseStream">();
         expectTypeOf<RequiredProps<GBufferedOutputStreamProps>>().toEqualTypeOf<"baseStream">();
         expectTypeOf<RequiredProps<GBytesIconProps>>().toEqualTypeOf<"bytes">();
@@ -113,12 +115,15 @@ describe("props an object must be constructed with", () => {
         expectTypeOf<RequiredProps<Adw.SpringAnimationConstructorProps>>().toEqualTypeOf<"springParams" | "target">();
         expectTypeOf<RequiredProps<Gio.FilterInputStreamConstructorProps>>().toEqualTypeOf<"baseStream">();
         expectTypeOf<RequiredProps<Gio.BufferedInputStreamConstructorProps>>().toEqualTypeOf<"baseStream">();
+
         expectTypeOf<RequiredProps<GObject.BindingConstructorProps>>().toEqualTypeOf<
             "source" | "sourceProperty" | "target" | "targetProperty"
         >();
+
         expectTypeOf<RequiredProps<Gtk.PrintJobConstructorProps>>().toEqualTypeOf<
             "pageSetup" | "printer" | "settings"
         >();
+
         expectTypeOf<RequiredProps<Gio.ThemedIconConstructorProps>>().toBeNever();
     });
 

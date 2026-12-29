@@ -3,7 +3,6 @@ import { Error as GeneratedError, type Quark } from "../glib.js";
 
 /** An error domain: a generated domain such as `Gio.IOErrorEnum`, or its quark. */
 type ErrorDomainInput = Quark | ErrorDomain<Record<never, number>>;
-
 type Error = GeneratedError;
 
 type ErrorStatics = Omit<typeof GeneratedError, "newLiteral"> & {
@@ -44,10 +43,6 @@ declare module "../glib.js" {
     }
 }
 
-GeneratedError.prototype.matches = function (this: GeneratedError, domain: ErrorDomainInput, code: number): boolean {
-    return this.domain === Number(domain) && this.code === code;
-};
-
 const toQuark = (domain: ErrorDomainInput): Quark => {
     const quark = Number(domain);
 
@@ -60,6 +55,10 @@ const toQuark = (domain: ErrorDomainInput): Quark => {
 
 const newLiteral = (domain: ErrorDomainInput, code: number, message: string): Error =>
     GeneratedError.newLiteral(toQuark(domain), code, message);
+
+GeneratedError.prototype.matches = function (this: GeneratedError, domain: ErrorDomainInput, code: number): boolean {
+    return this.domain === Number(domain) && this.code === code;
+};
 
 /**
  * Creates errors as GJS does, with `new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.FAILED, message)`, a shorthand

@@ -12,7 +12,7 @@ import { GtkButton } from "@gtkx/jsx/gtk";
 import { useRef, useState } from "react";
 import { useDemo } from "../context.js";
 
-export const ToastsPage = () => {
+const ToastsPage = () => {
     const { toastOverlay, showToast, dismissToasts } = useDemo();
     const undo = useRef<{ toast: Adw.Toast; items: number } | null>(null);
     const [canDismiss, setCanDismiss] = useState(false);
@@ -22,6 +22,7 @@ export const ToastsPage = () => {
             undo.current.items += 1;
             undo.current.toast.setTitle(`<span font_features='tnum=1'>${undo.current.items}</span> items deleted`);
             toastOverlay?.addToast(undo.current.toast);
+
             return;
         }
 
@@ -31,6 +32,7 @@ export const ToastsPage = () => {
             buttonLabel: "_Undo",
             onButtonClicked: () => {
                 const items = undo.current?.items ?? 0;
+
                 showToast({
                     title: `Undoing deleting <span font_features='tnum=1'>${items}</span> ${items === 1 ? "item" : "items"}…`,
                     priority: Adw.ToastPriority.HIGH,
@@ -43,6 +45,7 @@ export const ToastsPage = () => {
                 }
             },
         });
+
         undo.current = { toast, items: 1 };
         setCanDismiss(true);
     };
@@ -102,3 +105,5 @@ export const ToastsPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { ToastsPage };

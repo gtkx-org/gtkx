@@ -1,5 +1,4 @@
 const MAX_TIMER_DELAY = 2_147_483_647;
-
 let timer: NodeJS.Timeout | undefined;
 let enabled = false;
 let holds = 0;

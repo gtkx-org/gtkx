@@ -81,6 +81,7 @@ const getSuggestedQuery = (
     method?: Method,
 ): Suggestion | undefined => {
     const widget = requireWidget(target);
+
     const builders: Record<Method, () => Suggestion | undefined> = {
         Role: () => roleSuggestion(widget, variant),
         LabelText: () =>

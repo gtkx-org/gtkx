@@ -1,6 +1,6 @@
+import { ListView } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { ListView } from "@gtkx/components";
 import {
     AdwAlertDialog,
     AdwDialog,
@@ -138,6 +138,7 @@ describe("a dialog that fades out", () => {
         const events: string[] = [];
         const button = createRef<Gtk.Button>();
         const shortcut = createRef<Gtk.Shortcut>();
+
         await renderAnimated(
             <App>
                 {(onClosed) => (
@@ -173,6 +174,7 @@ describe("a dialog that fades out", () => {
                 )}
             </App>,
         );
+
         const content = button.current;
         const action = shortcut.current?.getAction();
 
@@ -181,10 +183,12 @@ describe("a dialog that fades out", () => {
         }
 
         const dialog = await findShownDialog(content);
+
         await act(() => {
             flushSync(() => {
                 dialog.close();
             });
+
             content.emit("clicked");
             content.setLabel("Closing");
             action?.activate(0, content, null);
@@ -199,6 +203,7 @@ describe("a dialog that fades out", () => {
     it("gives a widget of the app to the element that takes it", async () => {
         const shared = new Gtk.Label({ label: CONTENT });
         const taker = createRef<Gtk.Paned>();
+
         const Host = ({ isOpen }: { isOpen: boolean }) => (
             <AdwWindow defaultWidth={600} defaultHeight={500}>
                 {isOpen ? (
@@ -210,6 +215,7 @@ describe("a dialog that fades out", () => {
                 )}
             </AdwWindow>
         );
+
         const { rerender } = await renderAnimated(<Host isOpen />);
         const dialog = await findShownDialog(shared);
 
@@ -225,6 +231,7 @@ describe("a dialog that fades out", () => {
 
     it("takes an element out at once when a portal keeps those around it mounted", async () => {
         const setNotes = createRef<(notes: string[]) => void>();
+
         const Host = () => {
             const node = usePortalNode();
             const [notes, set] = useState(["First", "Second", "Third"]);
@@ -247,6 +254,7 @@ describe("a dialog that fades out", () => {
                 </AdwWindow>
             );
         };
+
         await renderAnimated(<Host />);
         const first = await screen.findByText("First");
         const second = screen.getByText("Second");
@@ -255,7 +263,6 @@ describe("a dialog that fades out", () => {
         await act(() => {
             flushSync(() => setNotes.current?.(["Second", "Third"]));
             expect(first.getParent()).toBeNull();
-
             flushSync(() => setNotes.current?.(["Third"]));
             expect(second.getParent()).toBeNull();
             expect(dialog).toBeRooted();
@@ -265,6 +272,7 @@ describe("a dialog that fades out", () => {
     it("takes its content out at once when an Activity boundary shows it again", async () => {
         const dialogRef: RefObject<Adw.Dialog | null> = createRef<Adw.Dialog>();
         const box = createRef<Gtk.Box>();
+
         const Host = ({ isVisible, notes }: { isVisible: boolean; notes: string[] }) => (
             <AdwWindow defaultWidth={600} defaultHeight={500}>
                 <Activity mode={isVisible ? "visible" : "hidden"}>
@@ -278,13 +286,13 @@ describe("a dialog that fades out", () => {
                 </Activity>
             </AdwWindow>
         );
+
         const { rerender } = await renderAnimated(<Host isVisible notes={[CONTENT, "Second"]} />);
         const label = await screen.findByText(CONTENT);
         await findShownDialog(label);
         await rerender(<Host isVisible={false} notes={[CONTENT, "Second"]} />);
         await rerender(<Host isVisible notes={[CONTENT, "Second"]} />);
         await rerender(<Host isVisible notes={["Second"]} />);
-
         expect(label.getParent()).toBeNull();
     });
 });
@@ -292,6 +300,7 @@ describe("a dialog that fades out", () => {
 it("calls no shortcut callback of an element React removed", async () => {
     const callback = vi.fn(() => true);
     const action = createRef<Gtk.CallbackAction>();
+
     const Shortcut = () => (
         <GtkShortcutController
             shortcuts={
@@ -302,12 +311,12 @@ it("calls no shortcut callback of an element React removed", async () => {
             }
         />
     );
+
     const { rerender } = await render(<GtkLabel controllers={<Shortcut />}>Shortcut</GtkLabel>);
     const label = screen.getByText("Shortcut");
     const removed = action.current;
     expect(removed?.activate(0, label, null)).toBe(true);
     await rerender(<GtkLabel>Shortcut</GtkLabel>);
-
     expect(removed?.activate(0, label, null)).toBe(false);
     expect(callback).toHaveBeenCalledOnce();
 });

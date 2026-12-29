@@ -21,7 +21,6 @@ import { expect, it } from "vitest";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type Watch = (object: GObject.Object) => void;
-
 type Elements = (object: GObject.Object | null, setObject: (object: GObject.Object | null) => void) => ReactNode;
 
 const words = Gtk.StringList.new(["alpha", "bravo"]);
@@ -94,13 +93,14 @@ it.each<{ name: string; elements: Elements }>([
     },
 ])("frees a removed $name whose function refers to it", async ({ elements }) => {
     const witnesses: NativeHandle[] = [];
+
     const watch: Watch = (object) => {
         witnesses.push(finalizationWitness(object));
     };
+
     const { rerender } = await render(<SelfReferring elements={elements} watch={watch} />);
     expect(witnesses.map(isNativeHandleAlive)).toEqual([true]);
     await rerender(null);
     await gcUntil(() => !witnesses.some(isNativeHandleAlive));
-
     expect(witnesses.map(isNativeHandleAlive)).toEqual([false]);
 });

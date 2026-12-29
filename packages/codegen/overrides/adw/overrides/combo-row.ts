@@ -1,3 +1,6 @@
+import { quarkFromString } from "@gtkx/gi/glib";
+import { ConnectFlags, SignalMatchType, signalLookup, TYPE_OBJECT } from "@gtkx/gi/gobject";
+import { ListItem, SignalListItemFactory, type Widget } from "@gtkx/gi/gtk";
 import { getInstanceType } from "@gtkx/runtime";
 import {
     connectNativeSignal,
@@ -9,9 +12,6 @@ import {
     type NativeHandle,
     type SignalHandlerId,
 } from "@gtkx/runtime/internal";
-import { quarkFromString } from "@gtkx/gi/glib";
-import { ConnectFlags, SignalMatchType, signalLookup, TYPE_OBJECT } from "@gtkx/gi/gobject";
-import { ListItem, SignalListItemFactory, type Widget } from "@gtkx/gi/gtk";
 import { ComboRow } from "../adw.js";
 
 type State = { factories: Map<NativeHandle, SignalHandlerId[]>; boxes: Map<NativeHandle, SignalHandlerId> };
@@ -74,6 +74,7 @@ const trackFactory = (row: ComboRow, state: State): void => {
     const handle = getHandle(factory);
     const owner = getHandle(row);
     const mask = SignalMatchType.DATA | SignalMatchType.ID;
+
     const ids = ["setup", "bind", "unbind"].map((signal) =>
         findNativeSignalHandler(handle, mask, signalLookup(signal, getInstanceType(factory)), 0, owner),
     );
@@ -84,6 +85,7 @@ const trackFactory = (row: ComboRow, state: State): void => {
                 trackBox(item, state, owner);
             }
         });
+
         state.factories.set(handle, [...ids, id]);
     }
 
@@ -108,6 +110,7 @@ Object.defineProperty(ComboRow.prototype, initializeWrapper, {
         const state: State = { factories: new Map(), boxes: new Map() };
         const receiver = new WeakRef(this);
         trackFactory(this, state);
+
         this.on("notify::factory", () => {
             const row = receiver.deref();
 
@@ -115,6 +118,7 @@ Object.defineProperty(ComboRow.prototype, initializeWrapper, {
                 trackFactory(row, state);
             }
         });
+
         connectNativeSignal(
             this,
             "destroy",

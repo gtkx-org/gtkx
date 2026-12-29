@@ -6,7 +6,6 @@ const tag = (text: string): HarfBuzz.tag_t => HarfBuzz.tagFromString(new TextEnc
 describe("HarfBuzz.otTagsToScriptAndLanguage", () => {
     it("returns the script and the language of OpenType tags", () => {
         const [script, language] = HarfBuzz.otTagsToScriptAndLanguage(tag("latn"), tag("DEU "));
-
         expect(script).toBe(HarfBuzz.scriptFromString(new TextEncoder().encode("Latn")));
         expect(language === null ? null : HarfBuzz.languageToString(language)).toBe("de");
     });

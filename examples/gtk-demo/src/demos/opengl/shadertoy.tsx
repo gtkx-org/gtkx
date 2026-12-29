@@ -1347,6 +1347,7 @@ const ShaderPreview = ({ shaderCode }: { shaderCode: string }) => {
     const resolutionRef = useRef<[number, number, number]>([64, 36, 1]);
     const tickCallback = useShaderTickCallback(animRef);
     useTickCallback(glArea, tickCallback);
+
     const { handleRender, handleResize } = useShadertoyFrame(glStateRef, animRef, resolutionRef, {
         code: shaderCode,
         revision: 0,
@@ -1608,9 +1609,11 @@ function useShadertoyProgram(
 function ShadertoyDemo() {
     const { glArea, setGLArea, glStateRef, sourceBufferRef, resolutionRef, animRef } = useShadertoyRefs();
     const [compiledShader, setCompiledShader] = useState<CompiledShader>({ code: ALIEN_PLANET_SHADER, revision: 0 });
+
     const compileShader = (code: string) => {
         setCompiledShader((current) => ({ code, revision: current.revision + 1 }));
     };
+
     const handleUnrealize = useShadertoyProgram(glArea, glStateRef, animRef, compiledShader);
     const { handleRender, handleResize } = useShadertoyFrame(glStateRef, animRef, resolutionRef, compiledShader);
     const dragHandlers = useShadertoyDrag(glArea, animRef);

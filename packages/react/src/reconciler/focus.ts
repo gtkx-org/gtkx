@@ -3,6 +3,8 @@ import { onceSignal } from "@gtkx/runtime";
 import { type AnyNode, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { isWithinHiddenActivity } from "./on-screen.js";
 
+const startedOffScreen: Set<Gtk.EditableLabel> = new Set();
+
 const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
     if (node.kind === TEXT_KIND) {
         return [];
@@ -120,8 +122,6 @@ const focusEditing = (label: Gtk.EditableLabel): void => {
         });
     }
 };
-
-const startedOffScreen: Set<Gtk.EditableLabel> = new Set();
 
 const startEditing = (label: Gtk.EditableLabel): void => {
     const field = label.getDelegate();

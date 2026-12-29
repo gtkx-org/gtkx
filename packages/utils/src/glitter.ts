@@ -25,7 +25,6 @@ const GLITTER_DIGESTS: Record<string, string> = {
 };
 
 const GLITTER_PACKAGE = "@gtkx/glitter";
-
 const GLITTER_RANGE: string = "^50.38.0";
 
 const LIBRARY_ARCHIVES: Record<string, string> = {
@@ -35,9 +34,7 @@ const LIBRARY_ARCHIVES: Record<string, string> = {
 };
 
 const GLITTER_LIBRARIES: string[] = Object.keys(LIBRARY_ARCHIVES);
-
 const RELEASE_URL = `https://github.com/gtkx-org/glitter/releases/download/${GLITTER_VERSION}`;
-
 const GLITTER_SOURCES_URL: string = `${RELEASE_URL}/glitter-${GLITTER_VERSION}-sources.tar`;
 
 const UNPACK_TOOLS: ExternalTool[] = [

@@ -1,22 +1,24 @@
+import type { ReactNode } from "react";
 import { ColumnView, type ColumnViewColumn, DropDown, type ListItem, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
-import type { ReactNode } from "react";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { future } from "virtual:gtkx-config";
-
-const isSelected = (row: Gtk.Widget): boolean => (row.getStateFlags() & Gtk.StateFlags.SELECTED) !== 0;
-const selectedRows = (): boolean[] => screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM).map(isSelected);
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 const items: ListItem<string>[] = [
     { id: "a", value: "alpha" },
     { id: "b", value: "beta" },
 ];
+
 const tree: ListItem<string>[] = [{ id: "group", value: "group", children: [{ id: "child", value: "child" }] }];
+
 const columns: ColumnViewColumn<string>[] = [
     { id: "name", title: "Name", renderCell: ({ item }) => <GtkLabel label={item} /> },
 ];
+
+const isSelected = (row: Gtk.Widget): boolean => (row.getStateFlags() & Gtk.StateFlags.SELECTED) !== 0;
+const selectedRows = (): boolean[] => screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM).map(isSelected);
 const renderLabel = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 const TreeTable = (props: { defaultExpandedIds?: string[]; onExpandedChange?: (ids: string[]) => void }) => (
@@ -27,6 +29,7 @@ const TreeTable = (props: { defaultExpandedIds?: string[]; onExpandedChange?: (i
 
 const observeStderr = () => {
     const stderr = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         stderr.mockRestore();
     });
@@ -44,6 +47,7 @@ describe.skipIf(future.v3ControlledRestore)("selection and expansion without fut
         await rerender(
             <ListView<string> items={items} renderItem={renderLabel} onSelectionChanged={onSelectionChanged} />,
         );
+
         await userEvent.click(screen.getByText("beta"));
         expect(onSelectionChanged).toHaveBeenCalledWith(["b"]);
         expect(selectedRows()).toEqual([false, false]);
@@ -55,6 +59,7 @@ describe.skipIf(future.v3ControlledRestore)("selection and expansion without fut
                 <TreeTable onExpandedChange={vi.fn()} />
             </GtkBox>,
         );
+
         expect(stderr).toHaveBeenCalledTimes(2);
     });
 });
@@ -81,11 +86,11 @@ describe.runIf(future.v3ControlledRestore)("selection and expansion with future.
                 </GtkScrolledWindow>
             </GtkBox>
         );
+
         const { rerender } = await render(view(["a"], ["group"]));
         await rerender(view());
         expect(selectedRows()).toEqual([true, false]);
         expect(screen.queryByText("child")).not.toBeNull();
-
         await rerender(view(["b"], []));
         await rerender(view());
         expect(selectedRows()).toEqual([false, true]);
@@ -103,6 +108,7 @@ describe.runIf(future.v3ControlledRestore)("selection and expansion with future.
 describe("defaultSelectedIds and defaultExpandedIds", () => {
     it("selects the rows defaultSelectedIds names on mount, then leaves the selection to the user", async () => {
         const onSelectionChanged = vi.fn();
+
         const list = (defaultSelectedIds: string[]) => (
             <ListView<string>
                 items={items}
@@ -111,28 +117,27 @@ describe("defaultSelectedIds and defaultExpandedIds", () => {
                 onSelectionChanged={onSelectionChanged}
             />
         );
+
         const { rerender } = await render(list(["a"]));
         expect(selectedRows()).toEqual([true, false]);
-
         await userEvent.click(screen.getByText("beta"));
         expect(onSelectionChanged).toHaveBeenCalledWith(["b"]);
         expect(selectedRows()).toEqual([false, true]);
-
         await rerender(list(["a"]));
         expect(selectedRows()).toEqual([false, true]);
     });
 
     it("expands the rows defaultExpandedIds names on mount, then leaves the expansion to the user", async () => {
         const onExpandedChange = vi.fn();
+
         const { rerender } = await render(
             <TreeTable defaultExpandedIds={["group"]} onExpandedChange={onExpandedChange} />,
         );
-        expect(screen.queryByText("child")).not.toBeNull();
 
+        expect(screen.queryByText("child")).not.toBeNull();
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "group" }));
         expect(onExpandedChange).toHaveBeenCalledWith([]);
         expect(screen.queryByText("child")).toBeNull();
-
         await rerender(<TreeTable defaultExpandedIds={["group"]} onExpandedChange={onExpandedChange} />);
         expect(screen.queryByText("child")).toBeNull();
     });

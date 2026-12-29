@@ -9,20 +9,7 @@ import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type GroupedButton = Gtk.CheckButton | Gtk.ToggleButton;
 type GroupProps<T> = { ref: RefObject<T | null>; group?: T | null | undefined; active?: boolean | undefined };
-
 type Leaders = (number | null | "absent")[];
-
-class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
-    static getDerivedStateFromError(): { hasFailed: boolean } {
-        return { hasFailed: true };
-    }
-
-    override state = { hasFailed: false };
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? null : this.props.children;
-    }
-}
 
 const mounted = <T,>(ref: RefObject<T | null> | undefined): T => {
     if (ref?.current == null) {
@@ -55,6 +42,7 @@ function testGroups<T extends GroupedButton>(
         ...steps: Leaders[]
     ): Promise<{ buttons: T[]; refs: RefObject<T | null>[]; update: (leaders: Leaders) => Promise<void> }> => {
         const refs = Array.from({ length: steps[0]?.length ?? 0 }, createRef<T>);
+
         const view = (leaders: Leaders): ReactNode => (
             <GtkBox>
                 {refs.map((ref, index) => {
@@ -70,6 +58,7 @@ function testGroups<T extends GroupedButton>(
                 })}
             </GtkBox>
         );
+
         const { rerender } = await render(
             view(refs.map((_, index) => (steps[0]?.[index] === "absent" ? "absent" : null))),
         );
@@ -87,13 +76,11 @@ function testGroups<T extends GroupedButton>(
 
     it("follows only its new group after its group prop changes", async () => {
         const { buttons } = await renderButtons([null, null, 0], [null, null, 1]);
-
         expect(findGroups(buttons)).toEqual([[], [2], [1]]);
     });
 
     it("leaves its group when its group prop is removed", async () => {
         const { buttons } = await renderButtons([null, 0, 0], [null, 0, null]);
-
         expect(findGroups(buttons)).toEqual([[1], [0], []]);
     });
 
@@ -208,7 +195,6 @@ function testGroups<T extends GroupedButton>(
         },
     ])("groups the buttons as their props say when, in one commit, $change", async ({ steps, groups }) => {
         const { buttons } = await renderButtons(...steps);
-
         expect(findGroups(buttons)).toEqual(groups);
     });
 
@@ -220,6 +206,7 @@ function testGroups<T extends GroupedButton>(
         async ({ propsFor }) => {
             const refs = [createRef<T>(), createRef<T>(), createRef<T>()] as const;
             const [old, next, moved] = refs;
+
             const view = (group: RefObject<T | null>, isActive: boolean): ReactNode => (
                 <GtkBox>
                     <Button ref={old} />
@@ -227,12 +214,12 @@ function testGroups<T extends GroupedButton>(
                     <Button ref={moved} {...propsFor(group.current, isActive)} />
                 </GtkBox>
             );
+
             const { rerender } = await render(view(old, false));
             await rerender(view(old, false));
             mounted(old).setActive(true);
             mounted(next).setActive(true);
             await rerender(view(next, true));
-
             expect(refs.map((ref) => mounted(ref).getActive())).toEqual([true, false, true]);
         },
     );
@@ -242,6 +229,7 @@ function testGroups<T extends GroupedButton>(
         { order: "after", isFirst: false },
     ])("is deselected by a button that becomes active $order it in the group it moves to", async ({ isFirst }) => {
         const [old, next, moved] = [createRef<T>(), createRef<T>(), createRef<T>()];
+
         const view = (group: RefObject<T | null>, isActive: boolean): ReactNode => (
             <GtkBox>
                 <Button ref={old} />
@@ -250,16 +238,17 @@ function testGroups<T extends GroupedButton>(
                 {!isFirst && <Button key="next" ref={next} active={isActive} />}
             </GtkBox>
         );
+
         const { rerender } = await render(view(old, false));
         await rerender(view(old, false));
         mounted(moved).setActive(true);
         await rerender(view(next, true));
-
         expect([old, next, moved].map((ref) => mounted(ref).getActive())).toEqual([false, true, false]);
     });
 
     it("deselects the button of the group that the one it names moves to", async () => {
         const [target, named, follower] = [createRef<T>(), createRef<T>(), createRef<T>()];
+
         const view = (hasMoved: boolean): ReactNode => (
             <GtkBox>
                 <Button ref={target} />
@@ -267,26 +256,27 @@ function testGroups<T extends GroupedButton>(
                 <Button ref={follower} group={named.current} active={hasMoved} />
             </GtkBox>
         );
+
         const { rerender } = await render(view(false));
         await rerender(view(false));
         mounted(target).setActive(true);
         await rerender(view(true));
-
         expect([target, named, follower].map((ref) => mounted(ref).getActive())).toEqual([false, false, true]);
     });
 
     it("deselects the active button of the group it mounts active into", async () => {
         const [selected, added] = [createRef<T>(), createRef<T>()];
+
         const view = (isAdded: boolean): ReactNode => (
             <GtkBox>
                 <Button ref={selected} />
                 {isAdded && <Button ref={added} group={selected.current} active />}
             </GtkBox>
         );
+
         const { rerender } = await render(view(false));
         mounted(selected).setActive(true);
         await rerender(view(true));
-
         expect([selected, added].map((ref) => mounted(ref).getActive())).toEqual([false, true]);
     });
 
@@ -295,6 +285,7 @@ function testGroups<T extends GroupedButton>(
         { state: "the user activated it", active: undefined },
     ])("deselects the active button of the group it moves to while $state", async ({ active }) => {
         const [old, next, moved] = [createRef<T>(), createRef<T>(), createRef<T>()];
+
         const view = (group: RefObject<T | null>): ReactNode => (
             <GtkBox>
                 <Button ref={old} />
@@ -302,33 +293,33 @@ function testGroups<T extends GroupedButton>(
                 <Button ref={moved} group={group.current} active={active} />
             </GtkBox>
         );
+
         const { rerender } = await render(view(old));
         await rerender(view(old));
         mounted(next).setActive(true);
         mounted(moved).setActive(true);
         await rerender(view(next));
-
         expect([old, next, moved].map((ref) => mounted(ref).getActive())).toEqual([false, false, true]);
     });
 
     it("passes the error of a group of the wrong type to the nearest error boundary", async () => {
         const ref = createRef<T>();
+
         const view = (props: object): ReactNode => (
             <Boundary>
                 <Button ref={ref} {...props} />
             </Boundary>
         );
+
         const { rerender } = await render(view({}));
         expect(ref.current).not.toBeNull();
         await rerender(view({ group: new Gtk.Box() }));
-
         expect(ref.current).toBeNull();
     });
 
     it.each(joins)("follows only its new group after $write", async ({ join }) => {
         const { buttons, refs } = await renderButtons([null, null, 0]);
         join(mounted(refs[2]), mounted(refs[1]));
-
         expect(findGroups(buttons)).toEqual([[], [2], [1]]);
     });
 
@@ -336,18 +327,28 @@ function testGroups<T extends GroupedButton>(
         const { refs, update } = await renderButtons([null, 0, 0, null], [null, 0, 3, null]);
         const witnesses = refs.map((ref) => finalizationWitness(mounted(ref)));
         const areAlive = (): boolean[] => witnesses.map(isNativeHandleAlive);
-
         await update([null, 0, "absent", null]);
         await gcUntil(() => areAlive()[2] === false);
         expect(areAlive()).toEqual([true, true, false, true]);
         expect(findGroups([mounted(refs[0]), mounted(refs[1]), mounted(refs[3])])).toEqual([[1], [0], []]);
-
         const empty: Leaders = ["absent", "absent", "absent", "absent"];
         await update(empty);
         await update(empty);
         await gcUntil(() => !areAlive().includes(true));
         expect(areAlive()).toEqual([false, false, false, false]);
     });
+}
+
+class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
+    static getDerivedStateFromError(): { hasFailed: boolean } {
+        return { hasFailed: true };
+    }
+
+    override state = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? null : this.props.children;
+    }
 }
 
 describe("GtkCheckButton", () => {

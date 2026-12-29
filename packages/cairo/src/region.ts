@@ -7,8 +7,8 @@ import {
     t,
     wrapHandle,
 } from "@gtkx/runtime/internal";
-import { type RegionOverlap, Status } from "./enums.js";
 import type { RectangleData } from "./types.js";
+import { type RegionOverlap, Status } from "./enums.js";
 import {
     bindCairo,
     type BoundFunction,

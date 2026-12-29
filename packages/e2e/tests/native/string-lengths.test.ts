@@ -1,7 +1,5 @@
 import * as GLib from "@gtkx/gi/glib";
-
 import * as GObject from "@gtkx/gi/gobject";
-
 import { disconnectSignal } from "@gtkx/runtime";
 import { connectSignal, getHandle, getVfuncRegistry, registerWrapperClass, t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
@@ -13,11 +11,39 @@ import { afterAll, expect, test } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-string-lengths-"));
 const library = join(directory, "libgtkx-string-lengths.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const received = (text: string, size: number, length: number, unit: "bytes" | "characters" = "bytes"): string[] => {
+    const emitter = new TextEmitter();
+    const texts: string[] = [];
+
+    const handlerId = connectSignal(emitter, unit, {
+        callback: t.callback(
+            [t.object(), { ...t.string("borrowed"), lengths: [{ index: 2, unit }] }, t.int32, t.void],
+            t.void,
+            { scope: "notified", hasUserData: true, userDataIndex: 3, hasDestroy: true, destroyKind: "closureNotify" },
+        ),
+        handler: (passed: unknown) => {
+            texts.push(String(passed));
+        },
+        isAfter: false,
+    });
+
+    emit(getHandle(emitter), unit, text, size, length);
+    disconnectSignal(emitter, handlerId);
+
+    return texts;
+};
+
+const appended = (value: string, length: number): string | null => GLib.String.new("").appendLen(value, length).str;
+
+class TextEmitter extends GObject.Object {}
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -30,9 +56,8 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-class TextEmitter extends GObject.Object {}
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 registerWrapperClass(
     TextEmitter,
@@ -46,28 +71,6 @@ const emit = t.bind(
     [t.object(), t.string("borrowed"), t.string("borrowed"), t.uint32, t.int32],
     t.void,
 );
-
-const received = (text: string, size: number, length: number, unit: "bytes" | "characters" = "bytes"): string[] => {
-    const emitter = new TextEmitter();
-    const texts: string[] = [];
-    const handlerId = connectSignal(emitter, unit, {
-        callback: t.callback(
-            [t.object(), { ...t.string("borrowed"), lengths: [{ index: 2, unit }] }, t.int32, t.void],
-            t.void,
-            { scope: "notified", hasUserData: true, userDataIndex: 3, hasDestroy: true, destroyKind: "closureNotify" },
-        ),
-        handler: (passed: unknown) => {
-            texts.push(String(passed));
-        },
-        isAfter: false,
-    });
-    emit(getHandle(emitter), unit, text, size, length);
-    disconnectSignal(emitter, handlerId);
-
-    return texts;
-};
-
-const appended = (value: string, length: number): string | null => GLib.String.new("").appendLen(value, length).str;
 
 test("a length longer than the string it measures throws before the call", () => {
     expect(() => GLib.String.new("").appendLen("a", 63)).toThrow(RangeError);
@@ -95,12 +98,14 @@ test("only -1 reads as the whole string where the function documents -1 alone", 
         a: "1",
         b: "2",
     });
+
     expect(Object.fromEntries(GLib.uriParseParams("a=1&b=2", 3, "&", GLib.UriParamsFlags.NONE))).toEqual({ a: "1" });
     expect(() => GLib.uriParseParams("a=1", -2, "&", GLib.UriParamsFlags.NONE)).toThrow(RangeError);
 });
 
 test("a length C declares unsigned takes -1 for the whole string", () => {
     const text = "[Palette]\nName=Größe\nColor=#ffffff";
+
     const readColor = (length: number): string => {
         const file = new GLib.KeyFile();
         file.loadFromData(text, length, GLib.KeyFileFlags.NONE);

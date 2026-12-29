@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import { AdwApplication, AdwApplicationWindow, AdwHeaderBar, AdwToolbarView } from "@gtkx/jsx/adw";
 import { GtkBox } from "@gtkx/jsx/gtk";
@@ -11,7 +12,6 @@ import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { Deadline } from "./guide/animations-deadline.js";
 import { TaskList } from "./guide/animations-reorder.js";
@@ -20,11 +20,19 @@ import { type ClipSize, fillDisplay, fitDisplay, recordClip, watchOutput } from 
 import { seedNotes } from "./tutorial/notes.js";
 import { defaultFolder } from "./tutorial/the-notes-folder/src/notes/files.js";
 
+type Scheme = (typeof schemes)[number];
+type Take = (performance: () => Promise<void>) => Promise<void>;
+
+type Clip = {
+    name: string;
+    size: ClipSize;
+    play: (scheme: Scheme, take: Take) => Promise<void>;
+};
+
 const figuresDir = fileURLToPath(new URL(".", import.meta.url));
 const outputDir = join(figuresDir, "../public/clips");
 const mirrorDir = join(figuresDir, ".clips");
 const gtkxBin = join(dirname(createRequire(import.meta.url).resolve("@gtkx/cli/package.json")), "bin/gtkx.js");
-
 const SETTLE = 600;
 const START_TIMEOUT = 60_000;
 const REFRESH_TIMEOUT = 20_000;
@@ -43,15 +51,10 @@ const schemes = [
     },
 ] as const;
 
-type Scheme = (typeof schemes)[number];
-
-type Take = (performance: () => Promise<void>) => Promise<void>;
-
-type Clip = {
-    name: string;
-    size: ClipSize;
-    play: (scheme: Scheme, take: Take) => Promise<void>;
-};
+const sampleSize = { width: 360, height: 160 };
+const listSize = { width: 360, height: 240 };
+const titles = ["Write the draft", "Check the samples", "Record the clips", "Build the site"];
+const reorderedTitles = ["Build the site", "Write the draft", "Check the samples", "Record the clips"];
 
 function SampleWindow({ size, children }: { size: ClipSize; children: ReactNode }) {
     return (
@@ -71,14 +74,16 @@ const playSample =
     (size: ClipSize, sample: (isOn: boolean) => ReactNode): Clip["play"] =>
     async ({ colorScheme }, take) => {
         const frame = (isOn: boolean) => <SampleWindow size={size}>{sample(isOn)}</SampleWindow>;
-
         Adw.StyleManager.getDefault().setColorScheme(colorScheme);
+
         const view = await render(frame(false), {
             container: rootElement,
             areAnimationsEnabled: true,
         });
+
         fillDisplay();
         await delay(SETTLE);
+
         await take(async () => {
             await delay(700);
             await view.rerender(frame(true));
@@ -118,22 +123,24 @@ const playFastRefresh: Clip["play"] = async ({ preference }, take) => {
     const preview = "tutorial/fast-refresh/src/preview/markdown-preview.tsx";
     const edited = join(mirrorDir, preview);
     const after = readFileSync(join(figuresDir, preview), "utf8");
-
     seedNotes(defaultFolder());
     rmSync(mirrorDir, { recursive: true, force: true });
     mkdirSync(join(mirrorDir, "clips"), { recursive: true });
+
     cpSync(join(figuresDir, "tutorial/the-markdown-preview/src"), join(mirrorDir, "tutorial/fast-refresh/src"), {
         recursive: true,
     });
-    cpSync(join(figuresDir, "clips/fast-refresh.tsx"), join(mirrorDir, "clips/fast-refresh.tsx"));
 
+    cpSync(join(figuresDir, "clips/fast-refresh.tsx"), join(mirrorDir, "clips/fast-refresh.tsx"));
     const before = readFileSync(edited, "utf8");
     const withCard = after.slice(0, fromQuoteBlock(after)) + before.slice(fromQuoteBlock(before));
+
     const dev = spawn(process.execPath, [gtkxBin, "dev", ".clips/clips/fast-refresh.tsx"], {
         cwd: figuresDir,
         env: childEnv(preference),
         stdio: ["ignore", "pipe", "pipe"],
     });
+
     const exited = once(dev, "exit");
     const output = watchOutput(dev);
 
@@ -141,6 +148,7 @@ const playFastRefresh: Clip["play"] = async ({ preference }, take) => {
         await output.next("clip-ready", START_TIMEOUT);
         fillDisplay();
         await delay(SETTLE);
+
         await take(async () => {
             await delay(1200);
             writeFileSync(edited, withCard);
@@ -156,11 +164,6 @@ const playFastRefresh: Clip["play"] = async ({ preference }, take) => {
         rmSync(mirrorDir, { recursive: true, force: true });
     }
 };
-
-const sampleSize = { width: 360, height: 160 };
-const listSize = { width: 360, height: 240 };
-const titles = ["Write the draft", "Check the samples", "Record the clips", "Build the site"];
-const reorderedTitles = ["Build the site", "Write the draft", "Check the samples", "Record the clips"];
 
 const clips: Clip[] = [
     {
@@ -196,7 +199,6 @@ const takes = clips.flatMap((clip) =>
 describe("documentation clips", () => {
     it.each(takes)("records $file", async ({ file, size, play, scheme }) => {
         const video = join(outputDir, `${file}.webm`);
-
         mkdirSync(outputDir, { recursive: true });
         fitDisplay(size);
         await play(scheme, (performance) => recordClip({ video, poster: join(outputDir, `${file}.png`) }, performance));

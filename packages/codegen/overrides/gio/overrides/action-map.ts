@@ -91,6 +91,7 @@ function addActionEntries(this: ActionMap, entries: Iterable<ActionEntryObj>): v
             parameterType: entryParameterType(entry),
             state: entryState(entry),
         });
+
         const { activate, changeState } = entry;
 
         if (activate !== undefined) {

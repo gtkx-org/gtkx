@@ -4,7 +4,6 @@ import type { GirField } from "../gir/field.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirAlias, GirNamespace } from "../gir/namespace.js";
-import { type GirCallable, type GirParameter, isOutParameter } from "../gir/parameter.js";
 import type { GirRecord } from "../gir/record.js";
 import type { TypeId } from "../gir/type-id.js";
 import { isStaticKind, overrideMembers, overrideMembersFor } from "../docs/override-members.js";
@@ -12,6 +11,7 @@ import { isEmittableEntity } from "../gir/emittable.js";
 import { EMPTY_ARRAY_PARAMETERS } from "../gir/empty-array-parameters.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { getSharedLibrary } from "../gir/namespace.js";
+import { type GirCallable, type GirParameter, isOutParameter } from "../gir/parameter.js";
 import { VALUE_RECORDS } from "../gir/value-records.js";
 import { isBindableCallable } from "../store/gi/callables.js";
 import { instanceFieldSlots } from "../store/gi/class.js";
@@ -141,6 +141,7 @@ const reachValue = (reach: Reach, ref: TypeId | undefined): void => {
             } else {
                 reachValue(reach, type.value.target);
             }
+
             break;
         }
         case "carray":
@@ -245,6 +246,7 @@ const reachClass = (reach: Reach, context: ModuleContext, klass: GirClass): void
     }
 
     const instanceBase = library.resolveType("GObject", "TypeInstance");
+
     const typeStruct =
         klass.glibTypeStruct === undefined ? undefined : library.resolveType(namespace.name, klass.glibTypeStruct);
 
@@ -317,12 +319,14 @@ const redeclaredCalls = (library: Library): Set<GirFunction> => {
         library.namespaces.values().flatMap((namespace) =>
             [...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => {
                 const redeclared = overrideMembersFor(members, namespace.name, sanitizeTypeIdentifier(owner.name));
+
                 const namesOf = (isStatic: boolean): Set<string> =>
                     new Set(
                         redeclared
                             .filter(({ kind }) => (isStatic ? isStaticKind(kind) : kind === "method"))
                             .map(({ name }) => name),
                     );
+
                 const statics = namesOf(true);
                 const methods = namesOf(false);
 
@@ -378,9 +382,11 @@ const collectAdmission = (library: Library): Admission => {
     const interfaceStructs = interfaceTypeStructs(library);
     const constructible = constructibleRecords(library);
     const redeclared = redeclaredCalls(library);
+
     const allTypes: ReadonlySet<RequiredType> = new Set(
         library.namespaces.values().flatMap(({ records, aliases }) => [...records, ...aliases]),
     );
+
     let admitted: Admission = { declared: allTypes, obtainable: allTypes, redeclared };
 
     for (;;) {
@@ -392,6 +398,7 @@ const collectAdmission = (library: Library): Admission => {
             passable: admitted.declared,
             obtainable: admitted.obtainable,
         };
+
         const declared = reachTypes({ ...scope, isDeclaring: true });
         const obtainable = obtainableTypes({ ...scope, passable: declared });
 

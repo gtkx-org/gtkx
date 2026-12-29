@@ -1,6 +1,6 @@
+import { Picture } from "@gtkx/gi/gtk";
 import { TYPE_INVALID, typeFromName } from "@gtkx/runtime";
 import { deferFinalization, getHandle, getObjectProperty, initializeWrapper } from "@gtkx/runtime/internal";
-import { Picture } from "@gtkx/gi/gtk";
 import { TabPage } from "../adw.js";
 
 /* TODO: libadwaita 1.9 leaves the live image of a page on its tab thumbnail following the page after the page is gone,

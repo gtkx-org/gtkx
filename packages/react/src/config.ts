@@ -14,7 +14,6 @@ import { type ElementConfig, ELEMENTS as REGISTERED_ELEMENTS } from "./reconcile
  * in 3.0.
  */
 const BUILTIN_ELEMENTS: Record<string, ElementConfig> = BUILTIN_ELEMENT_METADATA;
-
 const log: Logger = createLogger("react");
 const deprecation = { hasWarned: false };
 
@@ -29,6 +28,7 @@ const ELEMENTS: Record<string, ElementConfig> = new Proxy(REGISTERED_ELEMENTS, {
     set: (target, type, config) => {
         if (process.env.NODE_ENV !== "production" && !deprecation.hasWarned) {
             deprecation.hasWarned = true;
+
             log.warn(
                 "ELEMENTS from @gtkx/react/config is deprecated and will be removed in GTKX 3. " +
                     "Export element behaviors from the module that elements.behaviors names in gtkx.config.ts.",

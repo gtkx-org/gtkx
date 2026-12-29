@@ -8,6 +8,7 @@ describe("real input events", () => {
     it("passes pointer events to a GtkEventControllerLegacy handler", async () => {
         let origin: [number, number] | undefined;
         const offsets: [number, number][] = [];
+
         const onEvent = (event: Gdk.Event): boolean => {
             if (event.getEventType() === Gdk.EventType.MOTION_NOTIFY) {
                 const [, x, y] = event.getPosition();
@@ -17,6 +18,7 @@ describe("real input events", () => {
 
             return false;
         };
+
         await render(<GtkLabel label="Pointer" vexpand controllers={<GtkEventControllerLegacy onEvent={onEvent} />} />);
         const label = screen.getByText("Pointer");
         const pointer = await openDisplayPointer();
@@ -30,6 +32,7 @@ describe("real input events", () => {
                         y: label.getHeight() / 2 + step * 5,
                     }),
                 );
+
                 await waitFor(() => expect(offsets).toHaveLength(step));
             }
         } finally {

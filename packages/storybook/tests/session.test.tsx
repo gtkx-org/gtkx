@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 it("loads, updates and stops a public explorer session", async () => {
     await render(<GtkLabel>Session harness</GtkLabel>);
     const session = await act(() => startStorybook({ applicationId: "org.gtkx.storybook.session" }));
+
     const source = (label: string) => ({
         id: "session.stories.tsx",
         title: "Session",

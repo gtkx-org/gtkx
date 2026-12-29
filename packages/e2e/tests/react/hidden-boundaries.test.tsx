@@ -1,7 +1,7 @@
+import type * as GObject from "@gtkx/gi/gobject";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
-import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwBreakpoint,
@@ -72,7 +72,29 @@ type Kind = {
     hidden: unknown;
 };
 
+type PagesProps = {
+    page: string;
+    onPage: (page: string) => void;
+    renderPage: (name: string, wrapContent: (content: ReactNode) => ReactNode) => ReactNode;
+};
+
+type Tabs = { name: string; Pages: (props: PagesProps) => ReactNode };
+
 const pending = new Promise<never>(() => undefined);
+const box = createRef<Gtk.Box>();
+const buffer = createRef<Gtk.TextBuffer>();
+const mark = createRef<Gtk.TextMark>();
+const menu = createRef<Gio.Menu>();
+const columns = createRef<Gtk.ColumnView>();
+const toggles = createRef<Adw.ToggleGroup>();
+const section = createRef<Adw.SidebarSection>();
+const shortcuts = createRef<Gtk.ShortcutController>();
+const actions = createRef<Gio.SimpleActionGroup>();
+const filter = createRef<Gtk.EveryFilter>();
+const store = createRef<Gio.ListStore>();
+const list = createRef<Gtk.ListView>();
+const click = createRef<Gtk.GestureClick>();
+const PAGE_NAMES = ["Day", "Week", "Month"];
 
 const Pending = ({ isPending }: { isPending: boolean }) => {
     if (isPending) {
@@ -108,6 +130,7 @@ const mounted = <T,>(ref: RefObject<T | null>): T => {
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -131,22 +154,7 @@ const menuLabels = (menu: Gio.MenuModel): (string | undefined)[] =>
     );
 
 const bufferText = (buffer: Gtk.TextBuffer): string => buffer.text;
-
 const isMapped = (text: string) => (): boolean => screen.queryByText(text, { as: Gtk.Label })?.getMapped() ?? false;
-
-const box = createRef<Gtk.Box>();
-const buffer = createRef<Gtk.TextBuffer>();
-const mark = createRef<Gtk.TextMark>();
-const menu = createRef<Gio.Menu>();
-const columns = createRef<Gtk.ColumnView>();
-const toggles = createRef<Adw.ToggleGroup>();
-const section = createRef<Adw.SidebarSection>();
-const shortcuts = createRef<Gtk.ShortcutController>();
-const actions = createRef<Gio.SimpleActionGroup>();
-const filter = createRef<Gtk.EveryFilter>();
-const store = createRef<Gio.ListStore>();
-const list = createRef<Gtk.ListView>();
-const click = createRef<Gtk.GestureClick>();
 
 const KINDS: Kind[] = [
     {
@@ -501,44 +509,6 @@ const KINDS: Kind[] = [
     },
 ];
 
-describe.each(BOUNDARIES)("inside $boundary", ({ Boundary }) => {
-    it.each(KINDS)("hides $name and shows it again in its place", async ({ build, read, shown, hidden }) => {
-        const view = (isHidden: boolean) => build((content) => <Boundary isHidden={isHidden}>{content}</Boundary>);
-        const { rerender } = await render(view(false));
-        expect(read()).toEqual(shown);
-
-        const criticals = await collectCriticals(async () => {
-            await rerender(view(true));
-            expect(read()).toEqual(hidden);
-            await rerender(view(false));
-        });
-
-        expect(read()).toEqual(shown);
-        expect(criticals).toEqual([]);
-    });
-});
-
-describe("inside an Activity that mounts hidden", () => {
-    it.each(KINDS)("keeps $name hidden until it is revealed", async ({ build, read, shown, hidden }) => {
-        const view = (isHidden: boolean) =>
-            build((content) => <ActivityBoundary isHidden={isHidden}>{content}</ActivityBoundary>);
-        const { rerender } = await render(view(true));
-        expect(read()).toEqual(hidden);
-        await rerender(view(false));
-        expect(read()).toEqual(shown);
-    });
-});
-
-const PAGE_NAMES = ["Day", "Week", "Month"];
-
-type PagesProps = {
-    page: string;
-    onPage: (page: string) => void;
-    renderPage: (name: string, wrapContent: (content: ReactNode) => ReactNode) => ReactNode;
-};
-
-type Tabs = { name: string; Pages: (props: PagesProps) => ReactNode };
-
 const StackPages = ({ onPage, renderPage }: PagesProps) => {
     const [stack, setStack] = useState<Gtk.Stack | null>(null);
 
@@ -589,15 +559,44 @@ const NotebookPages = ({ onPage, renderPage }: PagesProps) => (
     </GtkNotebook>
 );
 
+const openPage = async (name: string): Promise<void> => {
+    await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB, { name }));
+};
+
+describe.each(BOUNDARIES)("inside $boundary", ({ Boundary }) => {
+    it.each(KINDS)("hides $name and shows it again in its place", async ({ build, read, shown, hidden }) => {
+        const view = (isHidden: boolean) => build((content) => <Boundary isHidden={isHidden}>{content}</Boundary>);
+        const { rerender } = await render(view(false));
+        expect(read()).toEqual(shown);
+
+        const criticals = await collectCriticals(async () => {
+            await rerender(view(true));
+            expect(read()).toEqual(hidden);
+            await rerender(view(false));
+        });
+
+        expect(read()).toEqual(shown);
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe("inside an Activity that mounts hidden", () => {
+    it.each(KINDS)("keeps $name hidden until it is revealed", async ({ build, read, shown, hidden }) => {
+        const view = (isHidden: boolean) =>
+            build((content) => <ActivityBoundary isHidden={isHidden}>{content}</ActivityBoundary>);
+
+        const { rerender } = await render(view(true));
+        expect(read()).toEqual(hidden);
+        await rerender(view(false));
+        expect(read()).toEqual(shown);
+    });
+});
+
 const TABS: Tabs[] = [
     { name: "GtkStack", Pages: StackPages },
     { name: "AdwViewStack", Pages: ViewStackPages },
     { name: "GtkNotebook", Pages: NotebookPages },
 ];
-
-const openPage = async (name: string): Promise<void> => {
-    await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB, { name }));
-};
 
 describe.each(TABS)("a page of $name", ({ Pages }) => {
     it.each([
@@ -626,6 +625,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
                 />
             );
         };
+
         await render(<App />);
         expect(screen.getByText("Day view")).toBeVisible();
 
@@ -639,6 +639,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
 
     it("keeps hidden content off screen when its tab opens, until it is revealed", async () => {
         const onPage = vi.fn();
+
         const view = (isHidden: boolean) => (
             <Pages
                 page="Day"
@@ -652,6 +653,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
                 }
             />
         );
+
         const { rerender } = await render(view(true));
         onPage.mockClear();
         await openPage("Week");
@@ -675,6 +677,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
                 }
             />
         );
+
         const { rerender } = await render(view(true));
         await rerender(view(false));
         expect(isMapped("Week view")()).toBe(false);
@@ -684,6 +687,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
     it("stays open while its content suspends again", async () => {
         const onPage = vi.fn();
         const { promise, resolve } = Promise.withResolvers<void>();
+
         const Content = ({ name, isLoading }: { name: string; isLoading: boolean }) => {
             if (isLoading) {
                 use(promise);
@@ -691,6 +695,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
 
             return <GtkLabel label={`${name} view`} />;
         };
+
         const view = (isLoading: boolean) => (
             <Pages
                 page="Week"
@@ -704,6 +709,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
                 }
             />
         );
+
         const { rerender } = await render(view(false));
         await openPage("Week");
         onPage.mockClear();
@@ -722,6 +728,7 @@ describe.each(TABS)("a page of $name", ({ Pages }) => {
 describe("a page whose content is replaced", () => {
     it("stays the current page of a GtkNotebook", async () => {
         const onPage = vi.fn();
+
         const view = (isLoading: boolean) => (
             <GtkNotebook onNotifyPage={onPage}>
                 {PAGE_NAMES.map((name) => (
@@ -731,6 +738,7 @@ describe("a page whose content is replaced", () => {
                 ))}
             </GtkNotebook>
         );
+
         const { rerender } = await render(view(true));
         await openPage("Week");
         onPage.mockClear();
@@ -741,6 +749,7 @@ describe("a page whose content is replaced", () => {
 
     it("stays the current page of a GtkAssistant", async () => {
         const assistant = createRef<Gtk.Assistant>();
+
         const view = (isLoading: boolean) => (
             <GtkAssistant ref={assistant}>
                 {PAGE_NAMES.map((name) => (
@@ -750,6 +759,7 @@ describe("a page whose content is replaced", () => {
                 ))}
             </GtkAssistant>
         );
+
         const { rerender } = await render(view(true));
         mounted(assistant).setCurrentPage(1);
         await rerender(view(false));
@@ -771,6 +781,7 @@ describe("nested boundaries", () => {
                 </Activity>
             </GtkGrid>
         );
+
         const { rerender } = await render(view(true, true));
         await rerender(view(false, true));
         expect(isMapped("In a cell")()).toBe(false);
@@ -783,6 +794,7 @@ describe("nested boundaries", () => {
 
     it("keeps a menu item out of its menu that a boundary inside the menu still hides", async () => {
         const inner = createRef<Gio.Menu>();
+
         const view = (isMenuHidden: boolean, isItemHidden: boolean) => (
             <GtkMenuButton
                 menuModel={
@@ -804,6 +816,7 @@ describe("nested boundaries", () => {
                 }
             />
         );
+
         const { rerender } = await render(view(true, true));
         expect(menuLabels(mounted(menu))).toEqual([]);
         await rerender(view(false, true));
@@ -818,6 +831,7 @@ describe("the selection of a container", () => {
     it.each(BOUNDARIES)("stays on a sidebar item that $boundary hides", async ({ Boundary }) => {
         const sidebar = createRef<Adw.Sidebar>();
         const onSelected = vi.fn();
+
         const view = (isHidden: boolean) => (
             <AdwSidebar ref={sidebar} defaultSelected={1} onNotifySelected={onSelected}>
                 <AdwSidebarSection>
@@ -830,6 +844,7 @@ describe("the selection of a container", () => {
                 </Boundary>
             </AdwSidebar>
         );
+
         const { rerender } = await render(view(false));
         onSelected.mockClear();
         await rerender(view(true));
@@ -852,6 +867,7 @@ describe("the selection of a container", () => {
                 </AdwToggleGroup>
             );
         };
+
         const { rerender } = await render(<App isHidden={false} />);
         const stderr = observeStderr();
         await rerender(<App isHidden />);
@@ -874,6 +890,7 @@ describe("the selection of a container", () => {
                 </AdwToggleGroup>
             );
         };
+
         const { rerender } = await render(<App isHidden />);
         await userEvent.click(screen.getByText("Day"));
         await rerender(<App isHidden={false} />);
@@ -890,6 +907,7 @@ describe("the selection of a container", () => {
                 ))}
             </AdwToggleGroup>
         );
+
         const { rerender } = await render(view(false, ["day", "week", "month"]));
         mounted(toggles).setActiveName(null);
         await rerender(view(true, ["day", "week", "month"]));
@@ -917,6 +935,7 @@ describe("content that changes while a boundary hides it", () => {
                 }
             />
         );
+
         const { rerender } = await render(view(false, ["Copy", "Paste"]));
         await rerender(view(true, ["Copy", "Paste"]));
         await rerender(view(true, ["Paste", "Cut", "Copy"]));
@@ -940,6 +959,7 @@ describe("content that changes while a boundary hides it", () => {
                 }
             />
         );
+
         const { rerender } = await render(view(["Open", "Copy", "Close"], true));
         await rerender(view(["Copy", "Close", "Open"], true));
         expect(menuLabels(mounted(menu))).toEqual(["Close", "Open"]);
@@ -955,6 +975,7 @@ describe("content that changes while a boundary hides it", () => {
                 <Activity mode={isHidden ? "hidden" : "visible"}>{` (${String(count)} overdue)`}</Activity>
             </GtkLabel>
         );
+
         const { rerender } = await render(view(true, 3));
         await rerender(view(true, 4));
         expect(screen.getByName("total", { as: Gtk.Label }).label).toBe("Total");
@@ -983,10 +1004,13 @@ describe("content that changes while a boundary hides it", () => {
                 )}
             </GtkBox>
         );
+
         const { rerender } = await render(view(true));
+
         const criticals = await collectCriticals(async () => {
             await rerender(view(false));
         });
+
         expect(criticals).toEqual([]);
         expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Day view", hidden: true })).toBeNull();
     });
@@ -1016,6 +1040,7 @@ describe("a boundary around other content", () => {
                 </GtkMenuButton>
             );
         };
+
         const { rerender } = await render(<Items isHidden={false} />);
         expect(menuLabels(mounted(menu))).toEqual(["Open", "Delete"]);
         await rerender(<Items isHidden />);
@@ -1029,8 +1054,10 @@ describe("a boundary around other content", () => {
         { name: "AdwWindow", isWindow: true },
     ])("applies a breakpoint of $name only while it is shown", async ({ isWindow }) => {
         const label = createRef<Gtk.Label>();
+
         const view = (isHidden: boolean, condition = "min-width: 1px") => {
             const content = <GtkLabel ref={label} label="Wide" />;
+
             const breakpoints = (
                 <Activity mode={isHidden ? "hidden" : "visible"}>
                     <AdwBreakpoint
@@ -1054,6 +1081,7 @@ describe("a boundary around other content", () => {
                 </AdwBreakpointBin>
             );
         };
+
         const { rerender } = await render(view(false));
         await waitFor(() => expect(mounted(label).label).toBe("Narrow"));
         await rerender(view(true));
@@ -1065,6 +1093,7 @@ describe("a boundary around other content", () => {
 
     it("leaves the sections of a shortcuts dialog in place, which libadwaita cannot take out", async () => {
         const dialog = createRef<Adw.ShortcutsDialog>();
+
         const view = (isHidden: boolean) => (
             <GtkBox>
                 <AdwShortcutsDialog ref={dialog}>
@@ -1076,6 +1105,7 @@ describe("a boundary around other content", () => {
                 </AdwShortcutsDialog>
             </GtkBox>
         );
+
         const { rerender } = await render(view(false));
         const stderr = observeStderr();
         await rerender(view(true));

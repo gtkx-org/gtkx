@@ -1,5 +1,5 @@
-import { type AnyClass, getInstanceType, type NativeInstance, typeName } from "@gtkx/runtime";
 import { TYPE_BOOLEAN, TYPE_DOUBLE, TYPE_INT, TYPE_OBJECT, TYPE_STRING, Value } from "@gtkx/gi/gobject";
+import { type AnyClass, getInstanceType, type NativeInstance, typeName } from "@gtkx/runtime";
 import {
     type Accessible,
     type AccessibleAnnouncementPriority,
@@ -75,6 +75,20 @@ type AccessibleLayer = Pick<Accessible, "announce" | "getAtContext"> & {
 type AttributeType = "string" | "boolean" | "optionalBoolean" | "int" | "double" | "object" | "list";
 
 const TEST_CONTEXT_TYPE_NAME = "GtkTestATContext";
+
+const ENCODERS: Record<AttributeType, (plain: AttributeValue) => Value> = {
+    string: (plain) => initValue(TYPE_STRING, (value) => value.setString(plain as string)),
+    boolean: (plain) => initValue(TYPE_BOOLEAN, (value) => value.setBoolean(plain as boolean)),
+    optionalBoolean: (plain) => initValue(TYPE_INT, (value) => value.setInt(Number(plain))),
+    int: (plain) => initValue(TYPE_INT, (value) => value.setInt(plain as number)),
+    double: (plain) => initValue(TYPE_DOUBLE, (value) => value.setDouble(plain as number)),
+    object: (plain) => initValue(TYPE_OBJECT, (value) => value.setObject(plain as NativeInstance<Accessible>)),
+    list: (plain) => {
+        const list = AccessibleList.newFromList(plain as readonly NativeInstance<Accessible>[]);
+
+        return initValue(AccessibleList, (value) => value.setBoxed(list));
+    },
+};
 
 const usesTestContext = (accessible: AccessibleLayer): boolean =>
     typeName(getInstanceType(accessible.getAtContext())) === TEST_CONTEXT_TYPE_NAME;
@@ -166,20 +180,6 @@ const initValue = (type: Parameters<Value["init"]>[0], populate: (value: Value) 
     return value;
 };
 
-const ENCODERS: Record<AttributeType, (plain: AttributeValue) => Value> = {
-    string: (plain) => initValue(TYPE_STRING, (value) => value.setString(plain as string)),
-    boolean: (plain) => initValue(TYPE_BOOLEAN, (value) => value.setBoolean(plain as boolean)),
-    optionalBoolean: (plain) => initValue(TYPE_INT, (value) => value.setInt(Number(plain))),
-    int: (plain) => initValue(TYPE_INT, (value) => value.setInt(plain as number)),
-    double: (plain) => initValue(TYPE_DOUBLE, (value) => value.setDouble(plain as number)),
-    object: (plain) => initValue(TYPE_OBJECT, (value) => value.setObject(plain as NativeInstance<Accessible>)),
-    list: (plain) => {
-        const list = AccessibleList.newFromList(plain as readonly NativeInstance<Accessible>[]);
-
-        return initValue(AccessibleList, (value) => value.setBoxed(list));
-    },
-};
-
 const encodeValues = <A extends number>(
     attributeType: (attribute: A) => AttributeType,
     attributes: ArrayLike<A>,
@@ -215,6 +215,7 @@ function extendAccessible<T extends AnyClass<AccessibleLayer>>(layer: T): T {
         writable: true,
         configurable: true,
     });
+
     Object.defineProperties(layer.prototype, {
         updateProperty: {
             value: function (

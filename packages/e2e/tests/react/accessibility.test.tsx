@@ -68,30 +68,6 @@ const getNeutralProps = () => ({
     widthRequest: 80,
 });
 
-class NamedGaugeBase extends Gtk.Widget {
-    declare private currentName: string | undefined;
-
-    override get name(): string {
-        return this.currentName ?? "";
-    }
-
-    override set name(value: string) {
-        this.currentName = value;
-        this.updateProperty([Gtk.AccessibleProperty.LABEL], [value]);
-    }
-}
-
-const NamedGauge = registerClass(NamedGaugeBase, {
-    typeName: "GtkxNamedGauge",
-    properties: { name: GObject.ParamSpec.override("name", Gtk.Widget) },
-});
-
-const NamedGaugeElement = createElementComponent<{
-    ref?: Ref<Gtk.Widget | null>;
-    name: string;
-    accessibleLabel: string;
-}>("GtkxNamedGauge", NamedGauge);
-
 const Count = ({ ref }: { ref: Ref<(count: number) => void> }): ReactNode => {
     const [count, setCount] = useState(1);
     useImperativeHandle(ref, () => setCount, []);
@@ -133,6 +109,7 @@ const renderDescribedRows = async (): Promise<{
 
 const spyOnAccessibleWrites = () => {
     const update = vi.spyOn(Gtk.Widget.prototype, "updateProperty");
+
     onTestFinished(() => {
         update.mockRestore();
     });
@@ -172,6 +149,30 @@ const renderRow = async (title: string, isUnderlineUsed: boolean): Promise<RefOb
     return ref;
 };
 
+class NamedGaugeBase extends Gtk.Widget {
+    declare private currentName: string | undefined;
+
+    override get name(): string {
+        return this.currentName ?? "";
+    }
+
+    override set name(value: string) {
+        this.currentName = value;
+        this.updateProperty([Gtk.AccessibleProperty.LABEL], [value]);
+    }
+}
+
+const NamedGauge = registerClass(NamedGaugeBase, {
+    typeName: "GtkxNamedGauge",
+    properties: { name: GObject.ParamSpec.override("name", Gtk.Widget) },
+});
+
+const NamedGaugeElement = createElementComponent<{
+    ref?: Ref<Gtk.Widget | null>;
+    name: string;
+    accessibleLabel: string;
+}>("GtkxNamedGauge", NamedGauge);
+
 describe("reading accessible attributes from GTK", () => {
     it("reads a string property back verbatim", async () => {
         const ref = createRef<Gtk.Label>();
@@ -197,7 +198,6 @@ describe("reading accessible attributes from GTK", () => {
     it("reads a tristate state as its enum member", async () => {
         const ref = createRef<Gtk.Label>();
         await render(<GtkLabel ref={ref} accessibleChecked={Gtk.AccessibleTristate.MIXED} />);
-
         expect(ref.current).toHaveAccessibleState(Gtk.AccessibleState.CHECKED, Gtk.AccessibleTristate.MIXED);
     });
 });
@@ -227,15 +227,18 @@ describe("updating accessible attributes with plain values", () => {
     it("labels an accessible with an array of accessibles", async () => {
         const label = createRef<Gtk.Label>();
         const subject = createRef<Gtk.Box>();
+
         await render(
             <GtkBox>
                 <GtkLabel ref={label}>Total</GtkLabel>
                 <GtkBox ref={subject} accessibleRole={Gtk.AccessibleRole.GROUP} />
             </GtkBox>,
         );
+
         if (label.current === null) {
             throw new Error("The relation label must be mounted");
         }
+
         subject.current?.updateRelation([Gtk.AccessibleRelation.LABELLED_BY], [[label.current]]);
         expect(subject.current).toHaveAccessibleName("Total");
     });
@@ -311,32 +314,27 @@ describe("accessible props across re-renders", () => {
     it("writes no accessible attribute for rows whose props a re-render leaves alone", async () => {
         const { rerender } = await renderDescribedRows();
         const update = spyOnAccessibleWrites();
-
         await rerender(1, -1);
-
         expect(update).not.toHaveBeenCalled();
     });
 
     it("writes the accessible props again only on the row whose other props changed", async () => {
         const { rows, rerender } = await renderDescribedRows();
         const update = spyOnAccessibleWrites();
-
         await rerender(1, 3);
-
         expect(update.mock.contexts).toEqual([rows[3]?.current]);
     });
 
     it("holds an authored accessible label while the label's text changes", async () => {
         const ref = createRef<Gtk.Label>();
         const { rerender } = await render(<GtkLabel ref={ref} label="First" accessibleLabel="Total" />);
-
         await rerender(<GtkLabel ref={ref} label="Second" accessibleLabel="Total" />);
-
         expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Total");
     });
 
     it("holds an authored accessible label while the label's text children change", async () => {
         const ref = createRef<Gtk.Label>();
+
         const { rerender } = await render(
             <GtkLabel ref={ref} accessibleLabel="Total">
                 {1}
@@ -355,6 +353,7 @@ describe("accessible props across re-renders", () => {
     it("holds an authored accessible label while a component inside the label changes its text", async () => {
         const ref = createRef<Gtk.Label>();
         const setCount = createRef<(count: number) => void>();
+
         await render(
             <GtkLabel ref={ref} accessibleLabel="Total">
                 <Count ref={setCount} />
@@ -378,9 +377,7 @@ describe("accessible props across re-renders", () => {
     ])("writes no accessible attribute of a %s for props that change none", async (_name, Element) => {
         const { rerender } = await render(<Element {...AUTHORED} />);
         const update = spyOnAccessibleWrites();
-
         await rerender(<Element {...AUTHORED} {...getNeutralProps()} />);
-
         const widget = screen.getByLabelText("Progress");
         expect(widget).toHaveObjectProperty("marginTop", 4);
         expect(update).not.toHaveBeenCalled();
@@ -395,15 +392,15 @@ describe("accessible props across re-renders", () => {
         ["visible", { visible: false }],
     ])("holds authored accessible props while %s changes, which sets one", async (_name, changed) => {
         const ref = createRef<Gtk.Button>();
+
         const authored = {
             accessibleDescription: "Sends the form",
             accessibleDisabled: false,
             accessibleHidden: false,
         };
+
         const { rerender } = await render(<GtkButton ref={ref} {...authored} />);
-
         await rerender(<GtkButton ref={ref} {...authored} {...changed} />);
-
         expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, "Sends the form");
         expect(ref.current).toHaveAccessibleState(Gtk.AccessibleState.DISABLED, false);
         expect(ref.current).toHaveAccessibleState(Gtk.AccessibleState.HIDDEN, false);
@@ -412,9 +409,7 @@ describe("accessible props across re-renders", () => {
     it("holds an authored accessible label while a property that a subclass redeclares changes", async () => {
         const ref = createRef<Gtk.Widget>();
         const { rerender } = await render(<NamedGaugeElement ref={ref} name="cpu" accessibleLabel="Processor" />);
-
         await rerender(<NamedGaugeElement ref={ref} name="gpu" accessibleLabel="Processor" />);
-
         expect(ref.current).toHaveObjectProperty("name", "gpu");
         expect(ref.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Processor");
     });
@@ -423,9 +418,7 @@ describe("accessible props across re-renders", () => {
         const { rows, rerender } = await renderDescribedRows();
         const row = rows[3]?.current;
         row?.updateProperty([Gtk.AccessibleProperty.DESCRIPTION], ["Changed by the app"]);
-
         await rerender(1, 3);
-
         expect(row).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, "Shape name");
     });
 });
@@ -455,9 +448,11 @@ describe("accessible names from label relations", () => {
         const { rerender } = await render(<App labels={[]} />);
         const firstLabel = first.current;
         const secondLabel = second.current;
+
         if (firstLabel === null || secondLabel === null) {
             throw new Error("The relation labels must be mounted");
         }
+
         await rerender(<App labels={[firstLabel, secondLabel]} />);
         expect(subject.current).toHaveAccessibleName("First Second");
     });
@@ -513,7 +508,6 @@ describe("accessible props - GValue marshaling regression", () => {
         }
 
         await render(<App />);
-
         expect(entryRef.current).toHaveAccessibleName("Description");
     });
 
@@ -624,9 +618,7 @@ describe("indeterminate states match neither boolean", () => {
 describe("numeric values compare within the resolution GTK publishes", () => {
     it("matches a scale value beyond six significant digits in every matcher alike", async () => {
         const ref = createRef<Gtk.Scale>();
-
         await render(<GtkScale ref={ref} adjustment={<GtkAdjustment value={1234.5678} lower={0} upper={10_000} />} />);
-
         expect(screen.getByRole(Gtk.AccessibleRole.SLIDER, { value: { now: 1234.5678 } })).toBe(ref.current);
         expect(screen.queryAllByRole(Gtk.AccessibleRole.SLIDER, { value: { now: 1234.57 } })).toHaveLength(0);
         expect(ref.current).toHaveValue(1234.5678);

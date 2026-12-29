@@ -8,6 +8,9 @@ type ActivityRecord = Map<string, unknown>;
 
 const activityHidden: WeakMap<GObject.Object, ActivityRecord> = new WeakMap();
 const revealing: WeakMap<GObject.Object, boolean> = new WeakMap();
+const hiddenContents: WeakMap<Gtk.Widget, () => void> = new WeakMap();
+const paintedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
+const watchedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
 
 const setActivityHidden = (object: GObject.Object, record: ActivityRecord): void => {
     activityHidden.set(object, record);
@@ -52,17 +55,17 @@ const whileRevealing = <T>(object: GObject.Object, wasVisible: boolean, reveal: 
 
 const revealedVisibility = (object: GObject.Object): boolean | undefined => revealing.get(object);
 
-const hiddenContents: WeakMap<Gtk.Widget, () => void> = new WeakMap();
-
 const hidePageContent = (content: Gtk.Widget): void => {
     const hide = hiddenContents.getOrInsertComputed(content, () => {
         const unmap = (): void => {
             content.setChildVisible(false);
         };
+
         onSignal(content, "map", unmap);
 
         return unmap;
     });
+
     hide();
 };
 
@@ -90,15 +93,13 @@ const isWithinHiddenActivity = (widget: Gtk.Widget): boolean => {
     return ancestor !== null;
 };
 
-const paintedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
-const watchedSurfaces: WeakSet<Gdk.Surface> = new WeakSet();
-
 const forgetPaintWhenUnmapped = (surface: Gdk.Surface): void => {
     if (watchedSurfaces.has(surface)) {
         return;
     }
 
     watchedSurfaces.add(surface);
+
     onSignal(surface, "notify::mapped", () => {
         if (!surface.getMapped()) {
             paintedSurfaces.delete(surface);
@@ -108,11 +109,13 @@ const forgetPaintWhenUnmapped = (surface: Gdk.Surface): void => {
 
 const paintOnce = (surface: Gdk.Surface, clock: Gdk.FrameClock): [GObject.Object, string] => {
     forgetPaintWhenUnmapped(surface);
+
     onceSignal(clock, "after-paint", () => {
         if (surface.getMapped()) {
             paintedSurfaces.add(surface);
         }
     });
+
     clock.requestPhase(Gdk.FrameClockPhase.AFTER_PAINT);
 
     return [clock, "after-paint"];

@@ -1,10 +1,10 @@
+import { errorCode } from "@gtkx/utils";
+import { lookup } from "mrmime";
 import { constants, existsSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMainThread } from "node:worker_threads";
-import { errorCode } from "@gtkx/utils";
-import { lookup } from "mrmime";
 import { ENV_MODULE, readWorkerEnv, renderEnvModule, withProcessEnv } from "./internal/worker-env.js";
 import { workerConfigPath, type WorkerSource, workerSourcesPath } from "./internal/worker-files.js";
 import { importProxyHooks, prepareModule } from "./internal/worker-imports.js";
@@ -16,6 +16,7 @@ const CONFIG_MODULE = "virtual:gtkx-config";
 const FILE_PROTOCOL = "file:";
 const RAW_QUERY_RE = /[?&]raw(?:&|$)/;
 const INLINE_QUERY_RE = /[?&]inline(?:&|$)/;
+
 const TYPESCRIPT_SIBLINGS: Record<string, string[]> = {
     ".js": [".ts", ".tsx"],
     ".jsx": [".tsx"],
@@ -103,6 +104,7 @@ registerHooks({
 });
 
 const preloadUrl = new URL(import.meta.url);
+
 markForkedChildren(preloadUrl);
 
 if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
@@ -159,5 +161,6 @@ if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
             return isProjectFile ? prepareModule(url, loaded) : loaded;
         },
     });
+
     registerHooks(importProxyHooks);
 }

@@ -1,7 +1,7 @@
+import type * as WebKit from "@gtkx/gi/webkit";
 import type { ReactNode, Ref, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import type * as WebKit from "@gtkx/gi/webkit";
 import {
     AdwActionRow,
     type AdwActionRowProps,
@@ -45,7 +45,66 @@ import { createRef, useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
 
+type UntypedChildHost = {
+    name: string;
+    typedSlot: string;
+    render: (typed: ReactNode, children: ReactNode) => ReactNode;
+};
+
 const renderApplication = createApplicationRenderer("org.gtkx.portaltest");
+
+const UNTYPED_CHILD_HOSTS: UntypedChildHost[] = [
+    {
+        name: "GtkHeaderBar",
+        typedSlot: "start",
+        render: (typed, children) => <GtkHeaderBar start={typed}>{children}</GtkHeaderBar>,
+    },
+    {
+        name: "AdwHeaderBar",
+        typedSlot: "start",
+        render: (typed, children) => <AdwHeaderBar start={typed}>{children}</AdwHeaderBar>,
+    },
+    {
+        name: "GtkActionBar",
+        typedSlot: "start",
+        render: (typed, children) => <GtkActionBar start={typed}>{children}</GtkActionBar>,
+    },
+    {
+        name: "AdwActionRow",
+        typedSlot: "suffix",
+        render: (typed, children) => (
+            <GtkListBox>
+                <AdwActionRow title="Row" suffix={typed}>
+                    {children}
+                </AdwActionRow>
+            </GtkListBox>
+        ),
+    },
+    {
+        name: "AdwSwitchRow",
+        typedSlot: "suffix",
+        render: (typed, children) => (
+            <GtkListBox>
+                <AdwSwitchRow title="Row" suffix={typed}>
+                    {children}
+                </AdwSwitchRow>
+            </GtkListBox>
+        ),
+    },
+    {
+        name: "AdwEntryRow",
+        typedSlot: "suffix",
+        render: (typed, children) => (
+            <GtkListBox>
+                <AdwEntryRow title="Row" suffix={typed}>
+                    {children}
+                </AdwEntryRow>
+            </GtkListBox>
+        ),
+    },
+];
+
+const CITIES = ["Paris", "Prague", "Rome"];
 
 const mountedRef = <T,>(ref: RefObject<T | null>): T => {
     const widget = ref.current;
@@ -124,63 +183,6 @@ const headerBarWithPack = (
     ref: RefObject<Gtk.HeaderBar | null>,
     slots: { start?: ReactNode; end?: ReactNode },
 ): ReactNode => <GtkHeaderBar ref={ref} start={slots.start} end={slots.end} />;
-
-type UntypedChildHost = {
-    name: string;
-    typedSlot: string;
-    render: (typed: ReactNode, children: ReactNode) => ReactNode;
-};
-
-const UNTYPED_CHILD_HOSTS: UntypedChildHost[] = [
-    {
-        name: "GtkHeaderBar",
-        typedSlot: "start",
-        render: (typed, children) => <GtkHeaderBar start={typed}>{children}</GtkHeaderBar>,
-    },
-    {
-        name: "AdwHeaderBar",
-        typedSlot: "start",
-        render: (typed, children) => <AdwHeaderBar start={typed}>{children}</AdwHeaderBar>,
-    },
-    {
-        name: "GtkActionBar",
-        typedSlot: "start",
-        render: (typed, children) => <GtkActionBar start={typed}>{children}</GtkActionBar>,
-    },
-    {
-        name: "AdwActionRow",
-        typedSlot: "suffix",
-        render: (typed, children) => (
-            <GtkListBox>
-                <AdwActionRow title="Row" suffix={typed}>
-                    {children}
-                </AdwActionRow>
-            </GtkListBox>
-        ),
-    },
-    {
-        name: "AdwSwitchRow",
-        typedSlot: "suffix",
-        render: (typed, children) => (
-            <GtkListBox>
-                <AdwSwitchRow title="Row" suffix={typed}>
-                    {children}
-                </AdwSwitchRow>
-            </GtkListBox>
-        ),
-    },
-    {
-        name: "AdwEntryRow",
-        typedSlot: "suffix",
-        render: (typed, children) => (
-            <GtkListBox>
-                <AdwEntryRow title="Row" suffix={typed}>
-                    {children}
-                </AdwEntryRow>
-            </GtkListBox>
-        ),
-    },
-];
 
 const toolbarWithBar = (
     ref: RefObject<Adw.ToolbarView | null>,
@@ -330,7 +332,6 @@ function OptionalPortal({ shouldShowPortal }: { shouldShowPortal: boolean }) {
     return <>{shouldShowPortal && createPortal(<GtkApplicationWindow title="Portal" />, app)}</>;
 }
 
-const CITIES = ["Paris", "Prague", "Rome"];
 function CitySearch() {
     const [text, setText] = useState("");
     const matches = CITIES.filter((city) => text !== "" && city.startsWith(text));
@@ -362,6 +363,7 @@ describe("render - Slot", () => {
     it("unparents a popover when its widget subtree unmounts", async () => {
         const entryRef = createRef<Gtk.Entry>();
         const popoverRef = createRef<Gtk.Popover>();
+
         const { unmount } = await render(
             <GtkBox>
                 <GtkEntry ref={entryRef}>
@@ -369,6 +371,7 @@ describe("render - Slot", () => {
                 </GtkEntry>
             </GtkBox>,
         );
+
         const entry = entryRef.current;
         const popover = popoverRef.current;
 
@@ -384,6 +387,7 @@ describe("render - Slot", () => {
     it("attaches a popover to the button it is placed in", async () => {
         const buttonRef = createRef<Gtk.Button>();
         const popoverRef = createRef<Gtk.Popover>();
+
         const app = (open: boolean) => (
             <GtkButton ref={buttonRef} label="Details">
                 <GtkPopover ref={popoverRef} visible={open}>
@@ -391,9 +395,9 @@ describe("render - Slot", () => {
                 </GtkPopover>
             </GtkButton>
         );
+
         const { rerender } = await render(app(false));
         const button = mountedRef(buttonRef);
-
         expect(mountedRef(popoverRef).getParent()).toBe(button);
         await rerender(app(true));
         expect(await screen.findByText("Button details")).toBeRooted();
@@ -402,6 +406,7 @@ describe("render - Slot", () => {
 
     it("shows a popover rendered open once its window is on screen", async () => {
         const popoverRef = createRef<Gtk.Popover>();
+
         await render(
             <GtkEntry>
                 <GtkPopover ref={popoverRef} visible>
@@ -411,6 +416,7 @@ describe("render - Slot", () => {
         );
 
         expect(await screen.findByText("Suggestions")).toBeRooted();
+
         await waitFor(() => {
             expect(popoverRef.current?.getMapped()).toBe(true);
         });
@@ -419,7 +425,6 @@ describe("render - Slot", () => {
     it("keeps a popover open when its content mounts with it", async () => {
         await render(<CitySearch />);
         await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX), "P");
-
         expect(await screen.findByText("Prague")).toBeRooted();
     });
 
@@ -534,6 +539,7 @@ describe("render - Slot", () => {
     it("opens a JSX popover without replacing its menu button's label", async () => {
         const menuButtonRef = createRef<Gtk.MenuButton>();
         const popoverRef = createRef<Gtk.Popover>();
+
         await render(
             <GtkMenuButton ref={menuButtonRef} label="Open">
                 <GtkPopover ref={popoverRef}>
@@ -541,6 +547,7 @@ describe("render - Slot", () => {
                 </GtkPopover>
             </GtkMenuButton>,
         );
+
         expect(menuButtonRef.current?.getLabel()).toBe("Open");
         expect(menuButtonRef.current?.getPopover()).toBe(popoverRef.current);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TOGGLE_BUTTON));
@@ -552,6 +559,7 @@ describe("render - Slot", () => {
         const menuButtonRef = createRef<Gtk.MenuButton>();
         const faceRef = createRef<Gtk.Label>();
         const popoverRef = createRef<Gtk.Popover>();
+
         const app = (version: number | null) => (
             <GtkMenuButton ref={menuButtonRef}>
                 <GtkLabel ref={faceRef}>Custom face</GtkLabel>
@@ -562,6 +570,7 @@ describe("render - Slot", () => {
                 )}
             </GtkMenuButton>
         );
+
         const { rerender } = await render(app(0));
         const face = faceRef.current;
         const originalPopover = popoverRef.current;
@@ -592,6 +601,7 @@ describe("render - Slot", () => {
     ])("keeps a popover in a %s open while its content grows", async (_name, anchor) => {
         const popoverRef = createRef<Gtk.Popover>();
         const onClosed = vi.fn();
+
         const view = (count: number) =>
             anchor(
                 <GtkPopover ref={popoverRef} defaultVisible autohide={false} onClosed={onClosed}>
@@ -602,7 +612,9 @@ describe("render - Slot", () => {
                     </GtkBox>
                 </GtkPopover>,
             );
+
         const { rerender } = await render(view(1));
+
         await waitFor(() => {
             expect(popoverRef.current?.getHeight()).toBeGreaterThan(0);
         });
@@ -610,9 +622,11 @@ describe("render - Slot", () => {
         for (const count of [5, 9]) {
             await rerender(view(count));
             const popover = mountedRef(popoverRef);
+
             await waitFor(() => {
                 expect(popover.getHeight()).toBeGreaterThanOrEqual(popover.measure(Gtk.Orientation.VERTICAL, -1)[0]);
             });
+
             await frames(popover, 5);
             expect(popover.getMapped()).toBe(true);
         }
@@ -665,13 +679,14 @@ describe("render - Slot", () => {
 
         await act(() => {
             manager.registerScriptMessageHandler("probe", null);
+
             mountedRef(webViewRef).loadHtml(
                 "<script>window.webkit.messageHandlers.probe.postMessage('ready')</script>",
                 null,
             );
         });
-        await received.promise;
 
+        await received.promise;
         expect(messages).toEqual(["ready"]);
     });
 
@@ -731,16 +746,20 @@ describe("render - ContainerProp", () => {
             const row = mountedRef(rowRef);
             const first = mountedRef(firstRef);
             const labels = labelRefs.map(mountedRef);
+
             for (const label of labels) {
                 expect(row).toContainElement(label);
             }
+
             await rerender(<App count={1} />);
             expect(rowRef.current).toBe(row);
             expect(firstRef.current).toBe(first);
             expect(row).toContainElement(first);
+
             for (const label of labels.slice(1)) {
                 expect(label.getParent()).toBeNull();
             }
+
             expect(labelRefs[1]?.current).toBeNull();
             expect(labelRefs[2]?.current).toBeNull();
         });
@@ -765,6 +784,7 @@ describe("render - ContainerProp", () => {
             { name: "AdwButtonRow", slot: "suffix" },
         ])("rejects a $slot passed to $name without types", async ({ name, slot }) => {
             const Row = name === "AdwButtonRow" ? AdwButtonRow : AdwPreferencesRow;
+
             await expect(
                 render(
                     <GtkListBox>
@@ -978,11 +998,13 @@ describe("render - ContainerProp", () => {
         it("releases children that are not rows when unmounted", async () => {
             const expanderRef = createRef<Adw.ExpanderRow>();
             const labelRef = createRef<Gtk.Label>();
+
             const { unmount } = await render(
                 <AdwExpanderRow ref={expanderRef} title="Advanced">
                     <GtkLabel ref={labelRef} label="Nested" />
                 </AdwExpanderRow>,
             );
+
             const expander = mountedRef(expanderRef);
             const label = mountedRef(labelRef);
             await unmount();
@@ -1303,12 +1325,14 @@ describe("render - ContainerProp", () => {
             async ({ render: renderHost }) => {
                 const siblingRef = createRef<Gtk.Label>();
                 const childRef = createRef<Gtk.Button>();
+
                 await render(
                     renderHost(
                         <GtkLabel ref={siblingRef}>Sibling</GtkLabel>,
                         <GtkButton ref={childRef} label="Child" />,
                     ),
                 );
+
                 const child = mountedRef(childRef);
                 expect(child).toBeRooted();
                 expect(child.getParent()).toBe(mountedRef(siblingRef).getParent());
@@ -1320,6 +1344,7 @@ describe("render - ContainerProp", () => {
             async ({ render: renderHost }) => {
                 const buttons = (labels: string[]): ReactNode =>
                     labels.map((label) => <GtkButton key={label} label={label} />);
+
                 const { rerender } = await render(renderHost(null, buttons(["A", "C"])));
                 await rerender(renderHost(null, buttons(["A", "B", "C"])));
                 expect(screen.getByText("A")).toAppearBefore(screen.getByText("B"));
@@ -1338,11 +1363,13 @@ describe("render - ContainerProp", () => {
         it("parents a popover child of a header bar to the bar instead of packing it", async () => {
             const headerBarRef = createRef<Gtk.HeaderBar>();
             const popoverRef = createRef<Gtk.Popover>();
+
             await render(
                 <GtkHeaderBar ref={headerBarRef}>
                     <GtkPopover ref={popoverRef} />
                 </GtkHeaderBar>,
             );
+
             expect(mountedRef(popoverRef).getParent()).toBe(mountedRef(headerBarRef));
         });
     });
@@ -1350,9 +1377,11 @@ describe("render - ContainerProp", () => {
     describe("AdwToolbarView (top/bottom)", () => {
         it("adds child to top bar via top", async () => {
             const barRef = createRef<Adw.HeaderBar>();
+
             const { toolbarRef, contentRef } = await renderToolbarWithSingleBar({
                 top: <AdwHeaderBar ref={barRef} />,
             });
+
             const toolbar = mountedRef(toolbarRef);
             expect(toolbar).toContainElement(barRef.current);
             expect(toolbar).toContainElement(contentRef.current);
@@ -1362,9 +1391,11 @@ describe("render - ContainerProp", () => {
 
         it("adds child to bottom bar via bottom", async () => {
             const barRef = createRef<Adw.HeaderBar>();
+
             const { toolbarRef, contentRef } = await renderToolbarWithSingleBar({
                 bottom: <AdwHeaderBar ref={barRef} />,
             });
+
             const toolbar = mountedRef(toolbarRef);
             expect(toolbar).toContainElement(barRef.current);
             expect(toolbar).toContainElement(contentRef.current);
@@ -1420,18 +1451,22 @@ describe("render - ContainerProp", () => {
             const top = mountedRef(topRef);
             expect(toolbarRef.current).toBe(toolbar);
             expect(toolbar).toContainElement(top);
+
             await waitFor(() => {
                 expect(toolbar.getTopBarHeight()).toBeGreaterThan(0);
             });
+
             expect(contentRef.current).toBe(content);
             expect(toolbar.getContent()).toBe(content);
             await rerender(<App shouldShowTop={false} />);
             expect(toolbarRef.current).toBe(toolbar);
             expect(topRef.current).toBeNull();
             expect(top.getParent()).toBeNull();
+
             await waitFor(() => {
                 expect(toolbar.getTopBarHeight()).toBe(0);
             });
+
             expect(contentRef.current).toBe(content);
             expect(toolbar.getContent()).toBe(content);
         });
@@ -1516,6 +1551,7 @@ describe("placement errors", () => {
                 </GtkListBox>,
             ),
         ).rejects.toThrow();
+
         await expect(render(<AdwActionRow title="Row" suffix={<GtkGestureClick />} />)).rejects.toThrow();
     });
 });
@@ -1565,21 +1601,26 @@ describe("createPortal", () => {
     it("retains a window for a stable portal key and remounts for a new key", async () => {
         const { rerender } = await renderPortalWindow("Keyed Window", "first");
         const first = await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Keyed Window", hidden: true });
+
         await rerender(
             <Portal portalKey="first">
                 <GtkApplicationWindow title="Updated Window" />
             </Portal>,
         );
+
         expect(screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Updated Window", hidden: true })).toBe(first);
+
         await rerender(
             <Portal portalKey="second">
                 <GtkApplicationWindow title="Replacement Window" />
             </Portal>,
         );
+
         const replacement = await screen.findByRole(Gtk.AccessibleRole.WINDOW, {
             name: "Replacement Window",
             hidden: true,
         });
+
         expect(replacement).not.toBe(first);
         expect(replacement).toBeRooted();
         expect(screen.queryByRole(Gtk.AccessibleRole.WINDOW, { name: "Updated Window", hidden: true })).toBeNull();

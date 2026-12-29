@@ -41,7 +41,6 @@ if (isMainThread) {
     const params = new URL(import.meta.url).searchParams;
     const runtimeRoot = params.get("runtimeRoot") ?? undefined;
     const teardown = await startHeadlessDisplay(resolveHeadlessOptions(readHeadlessOptions(params)), runtimeRoot);
-
     process.on("exit", teardown);
     installGracefulShutdown({ onSignal: teardown, exit });
     teardownBeforeStopped(teardown, () => exit());

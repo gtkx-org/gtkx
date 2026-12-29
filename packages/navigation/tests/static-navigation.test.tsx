@@ -107,6 +107,7 @@ describe("static - navigation", () => {
     it("accepts onStateChange and a ref", async () => {
         const states: (NavigationState | undefined)[] = [];
         const ref = createNavigationContainerRef();
+
         await render(
             <App
                 onStateChange={(state) => {
@@ -115,6 +116,7 @@ describe("static - navigation", () => {
                 ref={ref}
             />,
         );
+
         await screen.findByText("Home Content");
         expect(ref.isReady()).toBe(true);
 
@@ -188,6 +190,7 @@ describe("static - screen factories", () => {
 describe("static - nesting and gating", () => {
     it("skips a screen whose if callback returns false", async () => {
         let unhandledActions = 0;
+
         await render(
             <GatedApp
                 onUnhandledAction={() => {
@@ -195,6 +198,7 @@ describe("static - nesting and gating", () => {
                 }}
             />,
         );
+
         await screen.findByText("Home Content");
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Go to details" }));
         expect(unhandledActions).toBe(1);

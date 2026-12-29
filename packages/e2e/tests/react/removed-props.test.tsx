@@ -1,11 +1,11 @@
+import type * as GObject from "@gtkx/gi/gobject";
+import type * as WebKit from "@gtkx/gi/webkit";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GdkPixbuf from "@gtkx/gi/gdkpixbuf";
 import * as Gio from "@gtkx/gi/gio";
-import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
 import * as Pango from "@gtkx/gi/pango";
-import type * as WebKit from "@gtkx/gi/webkit";
 import { AdwAboutWindow, AdwPreferencesWindow, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
 import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
 import {
@@ -43,11 +43,15 @@ import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type HostProps = Record<string, unknown> & { ref: (instance: GObject.Object | null) => void };
-
 type Case = { prop: string; value: unknown; removed: unknown; host: (props: HostProps) => ReactNode };
 
 const adjustment = new Gtk.Adjustment({ lower: 0, upper: 10, value: 4 });
 const buffer = new Gtk.TextBuffer({ text: "Draft" });
+const pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, true, 8, 16, 16);
+const filter = new Gtk.FileFilter({ name: "Images" });
+const expression = Gtk.PropertyExpression.new(Gtk.StringObject, null, "string");
+const sourceBuffer = new GtkSource.Buffer({ text: "Draft" });
+const keepRenderer = t.bind("libgobject-2.0.so.0", "g_object_ref", [t.object()], t.void);
 
 const tabPage = ({ ref, ...props }: HostProps): ReactNode => (
     <AdwTabView>
@@ -59,15 +63,8 @@ const tabPage = ({ ref, ...props }: HostProps): ReactNode => (
 
 const atRoot = (element: ReactNode): ReactNode => createPortal(element, rootElement);
 
-const pixbuf = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, true, 8, 16, 16);
-const filter = new Gtk.FileFilter({ name: "Images" });
-const expression = Gtk.PropertyExpression.new(Gtk.StringObject, null, "string");
-const sourceBuffer = new GtkSource.Buffer({ text: "Draft" });
-
 const compositor = (props: HostProps): ReactNode =>
     atRoot(<GtkSourcePrintCompositor buffer={sourceBuffer} {...props} />);
-
-const keepRenderer = t.bind("libgobject-2.0.so.0", "g_object_ref", [t.object()], t.void);
 
 const KEPT: { name: string; prop: string; value: unknown; host: (props: HostProps) => ReactNode }[] = [
     {
@@ -174,15 +171,15 @@ describe("removing a prop", () => {
     it("keeps a box laying out its children when its layoutManager is removed", async () => {
         const box = createRef<Gtk.Box>();
         const children = [<GtkLabel key="first" label="First" />, <GtkLabel key="second" label="Second" />];
+
         const { rerender } = await render(
             <GtkBox ref={box} layoutManager={new Gtk.BoxLayout()}>
                 {children}
             </GtkBox>,
         );
+
         const laidOut = box.current?.measure(Gtk.Orientation.HORIZONTAL, -1);
-
         await rerender(<GtkBox ref={box}>{children}</GtkBox>);
-
         expect(box.current?.measure(Gtk.Orientation.HORIZONTAL, -1)).toEqual(laidOut);
     });
 
@@ -210,9 +207,7 @@ describe("removing a prop", () => {
         const { held, ref } = holdInstance();
         const { rerender } = await render(host({ ref, [prop]: value }));
         const before: unknown = held.current === null ? undefined : Reflect.get(held.current, prop);
-
         const criticals = await collectCriticals(() => rerender(host({ ref, ...given })));
-
         expect(criticals).toEqual([]);
         expect(before).not.toBeNull();
         expect(held.current).toHaveObjectProperty(prop, before);
@@ -223,12 +218,12 @@ describe("removing a prop", () => {
         { change: "set to null", startupId: null },
     ])("keeps a window on screen when its startupId is $change", async ({ startupId }) => {
         const window = createRef<Gtk.Window>();
+
         const tree = (props: object, title: string): ReactNode =>
             atRoot(<GtkWindow ref={window} visible title={title} {...props} />);
+
         const { rerender } = await render(tree({ startupId: "board_TIME100" }, "Board"));
-
         const criticals = await collectCriticals(() => rerender(tree({ startupId }, "Archive")));
-
         expect(criticals).toEqual([]);
         expect(window.current?.getMapped()).toBe(true);
         expect(window.current?.getTitle()).toBe("Archive");
@@ -240,16 +235,16 @@ describe("removing a prop", () => {
         { prop: "applicationId", change: "set to null", value: "org.gtkx.e2e.removed", next: null },
     ])("keeps the $prop of a running application when it is $change", async ({ prop, value, next }) => {
         const application = createRef<Gtk.Application>();
+
         const tree = (props: object, title: string): ReactNode => (
             <GtkApplication ref={application} flags={Gio.ApplicationFlags.NON_UNIQUE} {...props}>
                 <GtkApplicationWindow title={title} />
             </GtkApplication>
         );
+
         const { rerender } = await render(tree({ [prop]: value }, "Board"), { container: rootElement });
         const applicationId = application.current?.getApplicationId();
-
         const criticals = await collectCriticals(() => rerender(tree({ [prop]: next }, "Archive")));
-
         expect(criticals).toEqual([]);
         expect(application.current?.getApplicationId()).toBe(applicationId);
         expect(application.current?.getWindows().map((window) => window.getTitle())).toEqual(["Archive"]);
@@ -260,6 +255,7 @@ describe("removing a prop", () => {
         { change: "set to null", tabs: null },
     ])("keeps the tabs of a GtkTextTag when they are $change, without applying them", async ({ tabs }) => {
         const tag = createRef<Gtk.TextTag>();
+
         const tree = (props: object): ReactNode => (
             <GtkTextView
                 buffer={
@@ -271,11 +267,10 @@ describe("removing a prop", () => {
                 }
             />
         );
+
         const { rerender } = await render(tree({ tabs: Pango.TabArray.new(2, true) }));
         expect(tag.current?.tabsSet).toBe(true);
-
         const criticals = await collectCriticals(() => rerender(tree({ tabs })));
-
         expect(criticals).toEqual([]);
         expect(tag.current?.tabs?.getSize()).toBe(2);
         expect(tag.current?.tabsSet).toBe(false);
@@ -294,9 +289,7 @@ describe("removing a prop", () => {
         }
 
         expect(cell.current?.languageSet).toBe(true);
-
         const criticals = await collectCriticals(() => rerender(tree({ language })));
-
         expect(criticals).toEqual([]);
         expect(cell.current?.language).toBe("de");
         expect(cell.current?.languageSet).toBe(false);
@@ -308,18 +301,19 @@ describe("removing a prop", () => {
         const operation = createRef<WebKit.PrintOperation>();
         const pageSetup = createRef<Gtk.PageSetup>();
         const printSettings = createRef<Gtk.PrintSettings>();
+
         const tree = (props: object): ReactNode =>
             atRoot(<WebKitPrintOperation ref={operation} webView={webView.current} {...props} />);
+
         const { rerender } = await render(
             tree({
                 pageSetup: <GtkPageSetup ref={pageSetup} />,
                 printSettings: <GtkPrintSettings ref={printSettings} />,
             }),
         );
+
         const given = { pageSetup: pageSetup.current, printSettings: printSettings.current };
-
         const criticals = await collectCriticals(() => rerender(tree({})));
-
         expect(criticals).toEqual([]);
         expect(operation.current?.pageSetup).toBe(given.pageSetup);
         expect(operation.current?.printSettings).toBe(given.printSettings);
@@ -330,9 +324,7 @@ describe("removing a prop", () => {
         const tree = (props: object): ReactNode => atRoot(<GtkFileChooserNative ref={chooser} {...props} />);
         const { rerender } = await render(tree({ filter: <GtkFileFilter name="Images" /> }));
         const given = chooser.current?.getFilter();
-
         const criticals = await collectCriticals(() => rerender(tree({})));
-
         expect(criticals).toEqual([]);
         expect(given?.getName()).toBe("Images");
         expect(chooser.current?.getFilter()).toBe(given);
@@ -352,9 +344,7 @@ describe("removing a prop", () => {
         const entry = createRef<Gtk.Entry>();
         const { rerender } = await render(<GtkEntry ref={entry} extraMenu={extraMenu()} />);
         const given = entry.current?.getExtraMenu();
-
         const criticals = await collectCriticals(() => rerender(<GtkEntry ref={entry} />));
-
         expect(criticals).toEqual([]);
         expect(entry.current?.getExtraMenu()).not.toBe(given);
         expect(entry.current?.getExtraMenu()?.getNItems()).toBe(0);
@@ -370,9 +360,7 @@ describe("removing a prop", () => {
         tabs.setTab(0, Pango.TabAlign.LEFT, 400);
         await rerender(<GtkLabel ref={label} label={text} tabs={tabs} />);
         expect(widthOf()).not.toBe(plain);
-
         const criticals = await collectCriticals(() => rerender(<GtkLabel ref={label} label={text} />));
-
         expect(criticals).toEqual([]);
         expect(widthOf()).toBe(plain);
     });
@@ -386,9 +374,7 @@ describe("removing a prop", () => {
         const { rerender } = await render(tree({ widget: widget() }));
         const given = column.current?.getWidget();
         expect(given?.getParent()).not.toBeNull();
-
         const criticals = await collectCriticals(() => rerender(tree({})));
-
         expect(criticals).toEqual([]);
         expect(column.current?.getWidget()).toBeNull();
         expect(given?.getParent()).toBeNull();

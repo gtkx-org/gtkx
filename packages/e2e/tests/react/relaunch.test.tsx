@@ -43,9 +43,7 @@ describe("relaunch", () => {
     it("starts a service again as an app with a window, in the same process", async () => {
         const [service, window, ...others] = parseLaunches(await runFixture());
         const { pid } = service as { pid: number };
-
         const launch = { pid, nodeArgs: NODE_ARGS, isPrimary: true };
-
         expect(service).toEqual({ ...launch, shown: "service", args: APPLICATION_ARGS });
         expect(window).toEqual({ ...launch, shown: "window", args: ["--profile", "work"] });
         expect(others).toEqual([]);
@@ -53,20 +51,17 @@ describe("relaunch", () => {
 
     it("starts a service again without a window before the first render", async () => {
         const launches = parseLaunches(await runFixture({ GTKX_TEST_RELAUNCH_BEFORE_RENDER: "true" }));
-
         expect(launches).toMatchObject([{ shown: "service", args: APPLICATION_ARGS }]);
     });
 
     it("starts the image of an app that runs from an AppImage", async () => {
         const lines = await runFixture({ APPDIR: dirname(process.execPath), APPIMAGE: createAppImage() });
-
         expect(lines.slice(1)).toEqual(["image --profile work"]);
     });
 
     it("starts the app itself when only the program that launched it runs from an AppImage", async () => {
         const image = createAppImage();
         const launches = parseLaunches(await runFixture({ APPDIR: dirname(image), APPIMAGE: image }));
-
         expect(launches).toMatchObject([{ shown: "service" }, { shown: "window" }]);
     });
 });

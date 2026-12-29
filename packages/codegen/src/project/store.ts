@@ -40,7 +40,6 @@ const hasPackage = (require: NodeJS.Require, packageName: string): boolean => {
 };
 
 const siblingStore = (giDir: string): string => join(dirname(giDir), "jsx");
-
 const requireFrom = (path: string): NodeJS.Require => createRequire(pathToFileURL(path).href);
 
 const resolveCodegenStore = (dir: string): CodegenStore => {

@@ -1,6 +1,6 @@
-import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { ConnectFlags } from "@gtkx/gi/gobject";
 import { ScrolledWindow, type Widget } from "@gtkx/gi/gtk";
+import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { TabBar } from "../adw.js";
 
 const tabBoxes = (bar: TabBar): Widget[] => {
@@ -47,6 +47,7 @@ const disposeTabBox = (box: Widget): void => {
 Object.defineProperty(TabBar.prototype, initializeWrapper, {
     value: function (this: TabBar): void {
         const boxes = tabBoxes(this);
+
         connectNativeSignal(
             this,
             "destroy",

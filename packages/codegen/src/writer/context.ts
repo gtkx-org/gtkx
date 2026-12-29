@@ -1,7 +1,7 @@
 import type { Library } from "../gir/library.js";
+import type { DocLinks } from "./gtk-doc.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { declaredTypeNames, type GirNamespace } from "../gir/namespace.js";
-import type { DocLinks } from "./gtk-doc.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { namespaceOverrides } from "../store/gi/overrides.js";
 import { privateName } from "./emit.js";
@@ -137,6 +137,7 @@ class ModuleContext {
 
     qualifyType(namespaceName: string, name: string): string {
         const directory = namespaceName.toLowerCase();
+
         const override = namespaceOverrides(directory).find(
             (entry) => entry.exports !== "*" && entry.exports.includes(name),
         );

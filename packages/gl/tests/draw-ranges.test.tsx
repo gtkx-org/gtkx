@@ -90,14 +90,17 @@ describe("indexed draws", () => {
             attribute(0, 5);
             const small = attribute(1, 4);
             elements([0, 3, 4]);
+
             const draw = (): unknown =>
                 errorFrom(() => {
                     gl.drawElements(gl.POINTS, 2, gl.UNSIGNED_SHORT, 0);
                 });
+
             const drawAll = (): unknown =>
                 errorFrom(() => {
                     gl.drawElements(gl.POINTS, 3, gl.UNSIGNED_SHORT, 0);
                 });
+
             const withinBoth = draw();
             const pastSecond = drawAll();
             gl.disableVertexAttribArray(1);
@@ -124,13 +127,17 @@ describe("indexed draws", () => {
             vertexArray();
             attribute(0, 3);
             elements([0, 1, 2, 0xff_ff, 2, 1, 0]);
+
             const disabled = errorFrom(() => {
                 gl.drawElements(gl.TRIANGLE_STRIP, 7, gl.UNSIGNED_SHORT, 0);
             });
+
             gl.enable(gl.PRIMITIVE_RESTART_FIXED_INDEX);
+
             const enabled = errorFrom(() => {
                 gl.drawElements(gl.TRIANGLE_STRIP, 7, gl.UNSIGNED_SHORT, 0);
             });
+
             gl.disable(gl.PRIMITIVE_RESTART_FIXED_INDEX);
 
             return { disabled, enabled };
@@ -146,19 +153,25 @@ describe("array draws", () => {
         const result = await inGlContext(() => {
             vertexArray();
             attribute(0, 4);
+
             const exact = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 4);
             });
+
             const longer = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 5);
             });
+
             const shifted = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 1, 4);
             });
+
             gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 2 * VERTEX_BYTES, VERTEX_BYTES);
+
             const strided = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 3);
             });
+
             const negative = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, -1, 1);
             });
@@ -178,19 +191,25 @@ describe("array draws", () => {
             vertexArray();
             attribute(0, 3);
             attribute(1, 2, 1);
+
             const exact = errorFrom(() => {
                 gl.drawArraysInstanced(gl.POINTS, 0, 3, 2);
             });
+
             const more = errorFrom(() => {
                 gl.drawArraysInstanced(gl.POINTS, 0, 3, 3);
             });
+
             const based = errorFrom(() => {
                 gl.drawArraysInstancedBaseInstance(gl.POINTS, 0, 3, 2, 1);
             });
+
             gl.vertexAttribDivisor(1, 2);
+
             const divided = errorFrom(() => {
                 gl.drawArraysInstanced(gl.POINTS, 0, 3, 4);
             });
+
             const pastDivided = errorFrom(() => {
                 gl.drawArraysInstanced(gl.POINTS, 0, 3, 5);
             });
@@ -236,6 +255,7 @@ describe("buffer changes", () => {
             vertexArray();
             const vertices = attribute(0, 4);
             const indices = elements([0, 1, 2, 3]);
+
             const before = [
                 errorFrom(() => {
                     gl.drawArrays(gl.POINTS, 0, 4);
@@ -244,18 +264,24 @@ describe("buffer changes", () => {
                     gl.drawElements(gl.POINTS, 4, gl.UNSIGNED_SHORT, 0);
                 }),
             ];
+
             gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
             gl.bufferData(gl.ARRAY_BUFFER, 2 * VERTEX_BYTES, null, gl.STATIC_DRAW);
+
             const vertexShrunk = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 4);
             });
+
             gl.bufferData(gl.ARRAY_BUFFER, 4 * VERTEX_BYTES, null, gl.STATIC_DRAW);
             gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
             gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, 4, new Uint16Array([0, 1]), gl.STATIC_DRAW);
+
             const indexShrunk = errorFrom(() => {
                 gl.drawElements(gl.POINTS, 4, gl.UNSIGNED_SHORT, 0);
             });
+
             gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, 4, new Uint16Array([0, 7]));
+
             const indexRewritten = errorFrom(() => {
                 gl.drawElements(gl.POINTS, 2, gl.UNSIGNED_SHORT, 0);
             });
@@ -277,13 +303,16 @@ describe("buffer changes", () => {
             vertexArray();
             gl.deleteBuffer(vertices);
             gl.bindVertexArray(array);
+
             const arrays = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 1);
             });
+
             gl.disableVertexAttribArray(0);
             vertexArray();
             gl.deleteBuffer(indices);
             gl.bindVertexArray(array);
+
             const indexed = errorFrom(() => {
                 gl.drawElements(gl.POINTS, 1, gl.UNSIGNED_SHORT, 0);
             });
@@ -298,17 +327,22 @@ describe("buffer changes", () => {
     it("refuses buffers it did not create and index buffers bound as other data", async () => {
         const result = await inGlContext(() => {
             const indices = elements([0]);
+
             const foreign = errorFrom(() => {
                 gl.bindBuffer(gl.ARRAY_BUFFER, 0x7f_ff_ff);
             });
+
             const asVertices = errorFrom(() => {
                 gl.bindBuffer(gl.ARRAY_BUFFER, indices);
             });
+
             const asCopySource = errorFrom(() => {
                 gl.bindBuffer(gl.COPY_READ_BUFFER, indices);
             });
+
             const other = gl.genBuffer();
             gl.bindBuffer(gl.UNIFORM_BUFFER, other);
+
             const asIndices = errorFrom(() => {
                 gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, other);
             });
@@ -327,16 +361,19 @@ describe("draw forms", () => {
     it("passes a draw of each form within its buffers", async () => {
         const { outcomes, hasCountForms } = await inGlContext(() => {
             const hasCountForms = Number.parseFloat(gl.getString(gl.VERSION)) >= 4.6;
+
             const program = link(
                 compile(gl.VERTEX_SHADER, VERTEX_SOURCE),
                 compile(gl.FRAGMENT_SHADER, FRAGMENT_SOURCE),
             );
+
             gl.useProgram(program);
             vertexArray();
             attribute(0, 4);
             attribute(1, 2, 1);
             elements([0, 1, 2, 3]);
             commandBuffer(gl.DRAW_INDIRECT_BUFFER, [3, 2, 0, 0, 3, 1, 1, 0, 1]);
+
             const countForms: Record<string, () => void> = {
                 multiDrawArraysIndirectCount: () => gl.multiDrawArraysIndirectCount(gl.POINTS, 0, 0, 1, 0),
                 multiDrawElementsIndirectCount: () =>
@@ -391,7 +428,6 @@ describe("draw forms", () => {
 
     it("omits the draws that take their vertex count from a transform feedback object", () => {
         const exported: Record<string, unknown> = gl;
-
         expect(exported.drawTransformFeedback).toBeUndefined();
         expect(exported.drawTransformFeedbackInstanced).toBeUndefined();
         expect(exported.drawTransformFeedbackStream).toBeUndefined();
@@ -405,12 +441,15 @@ describe("draw forms", () => {
             gl.bufferData(gl.ARRAY_BUFFER, 3 * VERTEX_BYTES, null, gl.STATIC_DRAW);
             gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
             gl.enableVertexAttribArray(0);
+
             const exact = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 3);
             });
+
             const longer = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 4);
             });
+
             gl.disableVertexAttribArray(0);
 
             return { exact, longer };
@@ -429,16 +468,21 @@ describe("arguments the tracker reads", () => {
             const deleted = attribute(0, 3);
             gl.disableVertexAttribArray(1);
             const names = new Uint32Array([deleted]);
+
             Object.defineProperty(names, Symbol.iterator, {
                 value: function* () {
                     yield kept;
                 },
             });
+
             gl.deleteBuffers(1, names);
+
             const lostBuffer = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 0);
             });
+
             gl.disableVertexAttribArray(0);
+
             const keptBinding = errorFrom(() => {
                 gl.bindBuffer(gl.ARRAY_BUFFER, kept);
             });
@@ -458,9 +502,11 @@ describe("arguments the tracker reads", () => {
             const indices = new Uint16Array([60_000, 60_000, 60_000]);
             Object.defineProperty(indices, "buffer", { value: new Uint16Array([0, 1, 2]).buffer });
             gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, 6, indices);
+
             const error = errorFrom(() => {
                 gl.drawElements(gl.POINTS, 3, gl.UNSIGNED_SHORT, 0);
             });
+
             gl.disableVertexAttribArray(0);
 
             return error;
@@ -474,16 +520,21 @@ describe("arguments the tracker reads", () => {
             vertexArray();
             const indexBuffer = elements([0, 1, 2]);
             const shared = new Uint16Array(new SharedArrayBuffer(6));
+
             const upload = errorFrom(() => {
                 gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, 6, shared, gl.STATIC_DRAW);
             });
+
             const update = errorFrom(() => {
                 gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, 0, 6, shared);
             });
+
             gl.bindBuffer(gl.ARRAY_BUFFER, gl.genBuffer());
+
             const vertexData = errorFrom(() => {
                 gl.bufferData(gl.ARRAY_BUFFER, 6, shared, gl.STATIC_DRAW);
             });
+
             const names = new Uint32Array(new SharedArrayBuffer(4));
             names[0] = indexBuffer;
             gl.deleteBuffers(1, names);
@@ -510,6 +561,7 @@ describe("context records", () => {
 
     it("releases the record of each GL context GTK destroys", async () => {
         const rendered: number[] = [];
+
         const area = (round: number) => (
             <GtkGLArea
                 key={round}
@@ -522,14 +574,18 @@ describe("context records", () => {
                 }}
             />
         );
+
         const { rerender } = await render(area(0));
+
         await waitFor(() => {
             expect(rendered).toContain(0);
         });
+
         const before = trackedContexts();
 
         for (let round = 1; round <= 8; round++) {
             await rerender(area(round));
+
             await waitFor(() => {
                 expect(rendered).toContain(round);
             });

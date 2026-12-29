@@ -34,11 +34,12 @@ describe("portable native stories", () => {
         expectTypeOf(Default).parameter(0).toEqualTypeOf<Partial<CounterProps>>();
         expectTypeOf(Default.args).toEqualTypeOf<Partial<CounterProps>>();
         expectTypeOf<Record<never, never>>().toExtend<StoryObj<typeof stories.default>>();
+
         expectTypeOf<{ args: { label: string; initialCount: number } }>().not.toExtend<
             StoryObj<{ component: typeof Counter }>
         >();
-        await render(<Default />);
 
+        await render(<Default />);
         expect(screen.getByName("count")).toHaveTextContent(/^2$/);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^3$/);
@@ -47,19 +48,14 @@ describe("portable native stories", () => {
     it("overrides composed args on rerender while preserving React state", async () => {
         const { WithStep } = composeStories(stories);
         const result = await render(<WithStep />);
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^5$/);
-
         await result.rerender(<WithStep label="Add ten" step={10} caption="Updated caption" />);
-
         expect(screen.getByName("count")).toHaveTextContent(/^5$/);
         expect(screen.getByName("caption")).toHaveTextContent("Updated caption");
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Add ten" }));
         expect(screen.getByName("count")).toHaveTextContent(/^15$/);
-
         await result.rerender(<WithStep />);
-
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^18$/);
         expect(WithStep.args).toEqual({ initialCount: 2, label: "Increment", step: 3 });
@@ -73,7 +69,6 @@ describe("portable native stories", () => {
         const composed = composeStories({ default: stories.default, Captioned });
         expectTypeOf(composed.Captioned).parameter(0).toEqualTypeOf<Partial<CounterProps & { subtitle?: string }>>();
         await render(<Pair second={5} />);
-
         const counts = screen.getAllByName("count");
         expect(counts).toHaveLength(2);
         expect(counts[0]).toHaveTextContent(/^1$/);
@@ -83,30 +78,34 @@ describe("portable native stories", () => {
     it("combines preview, meta, and story annotations in the native tree", async () => {
         const Decorated = composeStory(stories.Decorated, stories.default, preview, "Decorated");
         await render(<Decorated />);
-
         expect(screen.getByName("count")).toHaveTextContent(/^4$/);
         expect(screen.getByName("caption")).toHaveTextContent("Preview caption");
         expect(screen.getByName("decorator-order")).toHaveTextContent("/preview/meta/story");
+
         expect(screen.getByName("story-context")).toHaveTextContent(
             "components-counter--decorated|Decorated|Story increment|story|dark|it",
         );
+
         expect(Decorated.args).toEqual({
             caption: "Preview caption",
             initialCount: 4,
             label: "Story increment",
             step: 1,
         });
+
         expect(Decorated.argTypes).toMatchObject({
             caption: { control: { type: "text" } },
             label: { control: { type: "text" } },
             step: { control: { type: "number" } },
         });
+
         expect(Decorated.parameters).toMatchObject({
             layout: "story",
             metaOnly: true,
             previewOnly: true,
             theme: { contrast: "high", density: "compact" },
         });
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Story increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^5$/);
     });
@@ -118,6 +117,7 @@ describe("portable native stories", () => {
         expect(screen.getByName("story-context")).toHaveTextContent(
             "components-counter--decorated|Decorated|Override increment|story|dark|it",
         );
+
         expect(Decorated.args.label).toBe("Story increment");
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Override increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^5$/);
@@ -129,6 +129,7 @@ describe("portable native stories", () => {
         const Lifecycle = (): ReactNode => {
             const [isVisible, setIsVisible] = useState(true);
             const [active, setActive] = useState(0);
+
             const onActivityChange = useCallback((change: number) => {
                 setActive((value) => value + change);
             }, []);
@@ -148,7 +149,6 @@ describe("portable native stories", () => {
         };
 
         await render(<Lifecycle />);
-
         expect(screen.getByName("active-stories")).toHaveTextContent(/^1$/);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^3$/);

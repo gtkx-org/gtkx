@@ -13,7 +13,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { assertDeclaredOutputs, syncReferenceOutputs } from "./reference-outputs.mjs";
 import { prepareReferenceSearch } from "./reference-search-exclude.mjs";
 
@@ -23,9 +22,10 @@ const root = join(website, "..");
 const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const commitType = "commit";
 const manifest = JSON.parse(readFileSync(join(website, "versions.json"), "utf8"));
+const REFERENCE_LINK = /\]\(\/(?:[A-Za-z0-9][A-Za-z0-9.-]*\/)?reference\//g;
+const mode = process.argv[2] ?? "all";
 
 const referenceDirectory = (version) => join(website, version.prefix.replace(/^\//, ""), "reference");
-
 const versionsWithSource = (source) => manifest.versions.filter((version) => version.reference.source === source);
 
 const execute = (command, args, options) => {
@@ -45,7 +45,6 @@ const run = (command, args, cwd, environment = process.env) => {
 };
 
 const read = (command, args, cwd) => execute(command, args, { cwd, encoding: "utf8" }).trim();
-
 const commitRevision = (revision) => `${revision}^{${commitType}}`;
 
 const hasRevision = (revision) => {
@@ -75,8 +74,6 @@ const markdownFiles = (directory) =>
 
         return entry.name.endsWith(".md") ? [path] : [];
     });
-
-const REFERENCE_LINK = /\]\(\/(?:[A-Za-z0-9][A-Za-z0-9.-]*\/)?reference\//g;
 
 const rewriteReferenceLinks = (directory, prefix) => {
     for (const file of markdownFiles(directory)) {
@@ -124,6 +121,7 @@ const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 
 const archiveTarget = (source) => {
     const projectPath = join(source, "website", "project.json");
+
     const targets = existsSync(projectPath)
         ? (readJson(projectPath).targets ?? {})
         : (readJson(join(source, "website", "package.json")).nx?.targets ?? {});
@@ -155,7 +153,6 @@ const archiveReferenceDirectory = (source) => {
 const generateTagged = (version) => {
     const { commit } = version.reference;
     ensureTagCommit(version.reference);
-
     const origin = read("git", ["remote", "get-url", "origin"], root);
     const store = read(pnpm, ["store", "path"], root);
     const temporary = mkdtempSync(join(tmpdir(), "gtkx-reference-"));
@@ -171,6 +168,7 @@ const generateTagged = (version) => {
         const environment = Object.fromEntries(
             Object.entries(process.env).filter(([key]) => !key.startsWith("NX_TASK_") && key !== "NX_WORKSPACE_ROOT"),
         );
+
         environment.NX_DAEMON = "false";
         run("git", ["init", "--quiet", "--initial-branch=main"], source, environment);
         run("git", ["fetch", "--quiet", "--no-tags", "--depth=1", root, commit], source, environment);
@@ -178,7 +176,6 @@ const generateTagged = (version) => {
         run("git", ["remote", "add", "origin", origin], source, environment);
         run(pnpm, ["install", "--frozen-lockfile", "--store-dir", store], source, environment);
         run(pnpm, ["exec", "nx", "run", `@gtkx/website:${archiveTarget(source)}`], source, environment);
-
         const generated = archiveReferenceDirectory(source);
         requireSidebar(generated);
         rmSync(output, { force: true, recursive: true });
@@ -198,8 +195,6 @@ const generateFromWorktree = (version) => {
     prepareReferenceSearch(output, true);
     requireSidebar(output);
 };
-
-const mode = process.argv[2] ?? "all";
 
 if (mode !== "stable" && mode !== "current" && mode !== "all" && mode !== "pins" && mode !== "sync") {
     throw new Error(`Unknown reference generation mode: ${mode}`);

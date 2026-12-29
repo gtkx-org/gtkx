@@ -17,9 +17,7 @@ describe("missingToolLines", () => {
         { id: "arch", command: "libatomic.so.1", install: "sudo pacman -S libatomic" },
     ])("gives the command that installs $command on $id", ({ id, command, install }) => {
         vi.mocked(readFileSync).mockReturnValueOnce(`ID=${id}\n`);
-
         const lines = missingToolLines([{ command, purpose: "packages the app" }]);
-
         expect(lines.map((line) => line.trim())).toContain(install);
     });
 });

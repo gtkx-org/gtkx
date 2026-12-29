@@ -43,6 +43,7 @@ describe("property writes the ParamSpec rejects", () => {
     ])("throw for $name through every write path", async ({ make, key, value }) => {
         const object: GObject.Object = make();
         const before: unknown = Reflect.get(object, key);
+
         const writes = [
             () => {
                 Reflect.set(object, key, value);
@@ -72,6 +73,7 @@ describe("property writes the ParamSpec rejects", () => {
         "throw for %d given to a float prop at mount and on update",
         async (value) => {
             const held: { entry: Gtk.Entry | null } = { entry: null };
+
             const onRef = (entry: Gtk.Entry | null): void => {
                 held.entry ??= entry;
             };
@@ -105,6 +107,7 @@ describe("property writes of an instance of another class", () => {
     it("throw a TypeError through every write path", async () => {
         const label: GObject.Object = new Gtk.Label();
         const menu = new Gio.Menu();
+
         const writes = [
             () => {
                 Reflect.set(label, "mnemonicWidget", menu);

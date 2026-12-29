@@ -168,12 +168,15 @@ describe("ColumnView header menu actions", () => {
         const ref = createRef<Gtk.ColumnView>();
         let nameSortCount = 0;
         let roleHideCount = 0;
+
         const nameSort = (): void => {
             nameSortCount++;
         };
+
         const roleHide = (): void => {
             roleHideCount++;
         };
+
         const [firstNameAction = { id: "sort", label: "Sort" }] = NAME_ACTIONS;
         const [firstRoleAction = { id: "hide", label: "Hide" }] = ROLE_ACTIONS;
 

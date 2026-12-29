@@ -20,6 +20,7 @@ const createSvgComponent = (Component: NamedComponent<Props>): NamedComponent<Sv
         const key = useBuildKey([bytes, resource, props.features]);
         const latest = useLatestRef(source);
         const loaded = useRef<Gtk.Svg | null>(null);
+
         const load = useCallback(
             (svg: Gtk.Svg | null) => {
                 if (svg !== null && svg !== loaded.current) {
@@ -29,6 +30,7 @@ const createSvgComponent = (Component: NamedComponent<Props>): NamedComponent<Sv
             },
             [latest],
         );
+
         const mergedRef = useMergedRef(load, ref);
 
         useLayoutEffect(

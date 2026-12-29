@@ -1,6 +1,6 @@
 import type * as Gdk from "@gtkx/gi/gdk";
-import * as GLib from "@gtkx/gi/glib";
 import type * as Gtk from "@gtkx/gi/gtk";
+import * as GLib from "@gtkx/gi/glib";
 import { useEffectEvent, useLayoutEffect } from "react";
 
 /**

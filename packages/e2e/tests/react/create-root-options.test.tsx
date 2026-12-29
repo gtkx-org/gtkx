@@ -13,9 +13,12 @@ type LabelProps = { labelRef: RefObject<Gtk.Label | null> };
 type BoundaryProps = LabelProps & { children: ReactNode };
 type BoundaryState = { hasFailed: boolean };
 type CaughtRecord = { boundary: CaughtErrorInfo["errorBoundary"]; count: number };
+type HeaderPanel = InstanceType<typeof HeaderPanel>;
+type UncaughtReports = { root: Root; errors: unknown[]; componentStacks: ErrorInfo["componentStack"][] };
 
 const mounted: Root[] = [];
 const flaky = { attempts: 0 };
+const missingHeader = new Error("The panel needs a header");
 
 const countFlakyAttempt = (): number => {
     flaky.attempts += 1;
@@ -37,83 +40,15 @@ const Flaky = ({ labelRef }: LabelProps): ReactNode => {
     return <GtkLabel ref={labelRef}>recovered</GtkLabel>;
 };
 
-class Boundary extends Component<BoundaryProps, BoundaryState> {
-    static getDerivedStateFromError(): BoundaryState {
-        return { hasFailed: true };
-    }
-
-    override state: BoundaryState = { hasFailed: false };
-
-    override render(): ReactNode {
-        return this.state.hasFailed ? <GtkLabel ref={this.props.labelRef}>recovered</GtkLabel> : this.props.children;
-    }
-}
-
 const EditorPage = ({ children }: { children: ReactNode }): ReactNode => children;
-
-const missingHeader = new Error("The panel needs a header");
-
-class HeaderPanelBase extends Gtk.Widget {
-    #header: Gtk.Widget | null = null;
-
-    get header(): Gtk.Widget | null {
-        return this.#header;
-    }
-
-    set header(header: Gtk.Widget | null) {
-        if (header === null) {
-            throw missingHeader;
-        }
-
-        this.#header = header;
-    }
-}
-
-const HeaderPanel = registerClass(HeaderPanelBase, {
-    typeName: "GtkxHeaderPanel",
-    properties: {
-        header: paramSpecObject("header", null, null, Gtk.Widget, ParamFlags.READWRITE),
-    },
-});
-
-type HeaderPanel = InstanceType<typeof HeaderPanel>;
-
-const HeaderPanelElement = createElementComponent<{ header?: ReactElement | null | undefined }>(
-    "GtkxHeaderPanel",
-    HeaderPanel,
-);
-
-class PanelHolderBase extends Gtk.Widget {
-    readonly #panel = new HeaderPanel();
-
-    get panel(): HeaderPanel {
-        return this.#panel;
-    }
-}
-
-const PanelHolder = registerClass(PanelHolderBase, {
-    typeName: "GtkxPanelHolder",
-    properties: {
-        panel: paramSpecObject("panel", null, null, HeaderPanel, ParamFlags.READABLE),
-    },
-});
-
-const PanelHolderElement = createElementComponent<{ panel?: ReactElement }>("GtkxPanelHolder", PanelHolder);
 
 const HeaderPage = ({ header }: { header?: ReactElement }): ReactNode => (
     <PanelHolderElement panel={<HeaderPanelElement header={header} />} />
 );
 
-const ForwardedPage = forwardRef<unknown, PropsWithChildren>(function ForwardedPage({ children }) {
-    return children;
-});
-
-const MemoPage = memo(function MemoPage({ children }: PropsWithChildren): ReactNode {
-    return children;
-});
-
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -180,11 +115,10 @@ const renderRecovering = async (options?: RootOptions): Promise<string | undefin
     return labelRef.current?.getLabel();
 };
 
-type UncaughtReports = { root: Root; errors: unknown[]; componentStacks: ErrorInfo["componentStack"][] };
-
 const observeUncaughtErrors = (): UncaughtReports => {
     const errors: unknown[] = [];
     const componentStacks: ErrorInfo["componentStack"][] = [];
+
     const root = openRoot({
         onUncaughtError: (error, { componentStack }) => {
             errors.push(error);
@@ -215,6 +149,71 @@ const renderFailingWrite = async (root: Root): Promise<void> => {
         });
     }
 };
+
+class Boundary extends Component<BoundaryProps, BoundaryState> {
+    static getDerivedStateFromError(): BoundaryState {
+        return { hasFailed: true };
+    }
+
+    override state: BoundaryState = { hasFailed: false };
+
+    override render(): ReactNode {
+        return this.state.hasFailed ? <GtkLabel ref={this.props.labelRef}>recovered</GtkLabel> : this.props.children;
+    }
+}
+
+class HeaderPanelBase extends Gtk.Widget {
+    #header: Gtk.Widget | null = null;
+
+    get header(): Gtk.Widget | null {
+        return this.#header;
+    }
+
+    set header(header: Gtk.Widget | null) {
+        if (header === null) {
+            throw missingHeader;
+        }
+
+        this.#header = header;
+    }
+}
+
+const HeaderPanel = registerClass(HeaderPanelBase, {
+    typeName: "GtkxHeaderPanel",
+    properties: {
+        header: paramSpecObject("header", null, null, Gtk.Widget, ParamFlags.READWRITE),
+    },
+});
+
+const HeaderPanelElement = createElementComponent<{ header?: ReactElement | null | undefined }>(
+    "GtkxHeaderPanel",
+    HeaderPanel,
+);
+
+class PanelHolderBase extends Gtk.Widget {
+    readonly #panel = new HeaderPanel();
+
+    get panel(): HeaderPanel {
+        return this.#panel;
+    }
+}
+
+const PanelHolder = registerClass(PanelHolderBase, {
+    typeName: "GtkxPanelHolder",
+    properties: {
+        panel: paramSpecObject("panel", null, null, HeaderPanel, ParamFlags.READABLE),
+    },
+});
+
+const PanelHolderElement = createElementComponent<{ panel?: ReactElement }>("GtkxPanelHolder", PanelHolder);
+
+const ForwardedPage = forwardRef<unknown, PropsWithChildren>(function ForwardedPage({ children }) {
+    return children;
+});
+
+const MemoPage = memo(function MemoPage({ children }: PropsWithChildren): ReactNode {
+    return children;
+});
 
 afterEach(async () => {
     const roots = [...mounted];
@@ -248,7 +247,6 @@ describe("createRoot options", () => {
 
         const first = firstRef.current?.getLabel();
         const second = secondRef.current?.getLabel();
-
         expect(first).toBeTruthy();
         expect(second).toBeTruthy();
         expect(first).not.toBe(second);
@@ -256,7 +254,6 @@ describe("createRoot options", () => {
 
     it("leaves useId unprefixed when no options are given", async () => {
         const identifier = await renderIdentifier();
-
         expect(identifier).toBeTruthy();
         expect(identifier).not.toContain("gtkx");
     });
@@ -288,13 +285,13 @@ describe("createRoot options", () => {
 
     it("logs a caught error with the components it came from when no callbacks are given", async () => {
         const stderr = observeStderr();
-
         expect(await renderBoundary()).toBe("recovered");
         expect(stderr).toHaveBeenCalledWith(expect.stringContaining(EditorPage.name));
     });
 
     it("passes an error React recovered from to onRecoverableError", async () => {
         let recoverableErrorCount = 0;
+
         const onRecoverableError = (): void => {
             recoverableErrorCount += 1;
         };
@@ -305,7 +302,6 @@ describe("createRoot options", () => {
 
     it("logs a recovered error with the components it came from when no callbacks are given", async () => {
         const stderr = observeStderr();
-
         expect(await renderRecovering()).toBe("recovered");
         expect(stderr).toHaveBeenCalledWith(expect.stringContaining(EditorPage.name));
     });
@@ -324,11 +320,12 @@ describe("createRoot options", () => {
 
     it("passes an uncaught render error to onUncaughtError instead of rethrowing it", async () => {
         let uncaughtErrorCount = 0;
+
         const onUncaughtError = (): void => {
             uncaughtErrorCount += 1;
         };
-        const root = openRoot({ onUncaughtError });
 
+        const root = openRoot({ onUncaughtError });
         root.render(<Exploding />);
 
         await waitFor(() => {
@@ -348,6 +345,7 @@ describe("createRoot options", () => {
             first.render(<GtkLabel label="First" />);
             second.render(<GtkLabel label="Second" accessibleLabel="Second" />);
         });
+
         await act(() => {
             second.render(<GtkLabel label="Second" accessibleLabel={notText as string} />);
         });
@@ -355,12 +353,12 @@ describe("createRoot options", () => {
         await waitFor(() => {
             expect(onSecondUncaughtError).toHaveBeenCalledOnce();
         });
+
         expect(onFirstUncaughtError).not.toHaveBeenCalled();
     });
 
     it("reports the components around an element already on screen to onUncaughtError when a write for it fails", async () => {
         const { root, componentStacks } = observeUncaughtErrors();
-
         await renderFailingWrite(root);
 
         await waitFor(() => {
@@ -374,6 +372,7 @@ describe("createRoot options", () => {
         await act(() => {
             root.render(<HeaderPage header={<GtkLabel label="Title" />} />);
         });
+
         await act(() => {
             root.render(<HeaderPage />);
         });
@@ -389,6 +388,7 @@ describe("createRoot options", () => {
         await act(() => {
             root.render(<HeaderPanelElement header={<GtkLabel label="Title" />} />);
         });
+
         await act(() => {
             root.render(<HeaderPanelElement />);
         });
@@ -396,12 +396,12 @@ describe("createRoot options", () => {
         await waitFor(() => {
             expect(errors[0]).toHaveProperty("cause", missingHeader);
         });
+
         expect(errors[0]).toHaveProperty("stack", expect.stringContaining(import.meta.filename));
     });
 
     it("reports the native error as the cause when an accessible prop's write for an element already on screen fails", async () => {
         const { root, errors } = observeUncaughtErrors();
-
         await renderFailingWrite(root);
 
         await waitFor(() => {
@@ -423,9 +423,7 @@ describe("createRoot options", () => {
 
     it("rethrows an error from a write for an element already on screen with the components around it", async () => {
         const uncaught = nextUncaughtError();
-
         await renderFailingWrite(openRoot());
-
         expect(await uncaught).toHaveProperty("stack", expect.stringContaining(EditorPage.name));
     });
 });

@@ -1,9 +1,9 @@
 import { FUTURE_FLAGS } from "@gtkx/config/internal";
 import { sortStrings, sourceStringLiteral } from "@gtkx/utils";
-import type { PackageManager } from "./package-managers.js";
 import ejs from "ejs";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { PackageManager } from "./package-managers.js";
 
 type TemplateContext = {
     name: string;

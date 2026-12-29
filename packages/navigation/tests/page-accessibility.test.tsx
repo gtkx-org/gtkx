@@ -23,6 +23,7 @@ type AppProps = { kind: Kind; lazy?: boolean; preventSwitch?: boolean };
 
 const Tabs = createTabNavigator<Routes>();
 const Drawer = createDrawerNavigator<Routes>();
+
 const checkState = t.fn("libgtk-4.so.1", "gtk_test_accessible_check_state", {
     args: [{ type: t.object("borrowed") }, { type: t.int32 }, { type: t.int32 }],
     returns: t.string("full"),
@@ -143,8 +144,10 @@ test.each(["tabs", "drawer"] as const)("%s preloads a page without exposing it t
 test.each(["tabs", "drawer"] as const)("%s preserves accessibility when a route change is refused", async (kind) => {
     await render(<App kind={kind} preventSwitch />);
     await expectAccessiblePage("First");
+
     const target =
         kind === "tabs" ? screen.getByRole(Gtk.AccessibleRole.TAB, { name: "Second" }) : sidebarRow("Second");
+
     await userEvent.click(target);
     await expectAccessiblePage("First");
 });

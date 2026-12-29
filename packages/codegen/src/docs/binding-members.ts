@@ -1,10 +1,12 @@
 import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import type { ApiMemberKind } from "./api-reference.js";
-import { getParentRef } from "../gir/ancestry.js";
 import type { GirClass } from "../gir/class.js";
 import type { GirEnum } from "../gir/enum.js";
+import type { ModuleContext } from "../writer/context.js";
+import type { ApiMemberKind } from "./api-reference.js";
+import type { PageMember } from "./override-members.js";
+import { getParentRef } from "../gir/ancestry.js";
 import { type GirRecord, isGErrorRecord } from "../gir/record.js";
 import { type Callables, dedupeCallables } from "../store/gi/callables.js";
 import { renderClassConstructor } from "../store/gi/constructor-props.js";
@@ -12,9 +14,7 @@ import { gtypeMemberDeclaration, hasSourceGtype } from "../store/gi/gtype-bindin
 import { renderRecordConstructor } from "../store/gi/record-constructor.js";
 import { ERROR_NAME_GETTER } from "../store/gi/record.js";
 import { renderSignalMembers } from "../store/gi/signal.js";
-import type { ModuleContext } from "../writer/context.js";
 import { nodeDocComment } from "./doc-comment.js";
-import type { PageMember } from "./override-members.js";
 
 type BindingMemberOwner =
     | { kind: "class" | "interface"; klass: GirClass }
@@ -143,6 +143,7 @@ const runtimeMemberBlock = (typeName: string, memberName: string): string => {
     const checker = program.getTypeChecker();
     const source = program.getSourceFile(entry.resolvedFileName);
     const moduleSymbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
+
     const exported = (moduleSymbol === undefined ? [] : checker.getExportsOfModule(moduleSymbol)).find(
         ({ name }) => name === typeName,
     );
@@ -171,6 +172,7 @@ const callablesFor = (source: GirClass): Callables => ({
 
 const classBlocks = (context: ModuleContext, klass: GirClass): string[] => {
     const hasParent = getParentRef(klass) !== undefined;
+
     const constructorBlock = renderClassConstructor(context, {
         klass,
         className: sanitizeTypeIdentifier(klass.name),
@@ -190,6 +192,7 @@ const interfaceBlocks = (context: ModuleContext, iface: GirClass): string[] =>
 
 const recordBlocks = (context: ModuleContext, record: GirRecord): string[] => {
     const isErrorSubclass = isGErrorRecord(context.namespace.name, record);
+
     const recordConstructor = renderRecordConstructor(context, {
         record,
         className: sanitizeTypeIdentifier(record.name),

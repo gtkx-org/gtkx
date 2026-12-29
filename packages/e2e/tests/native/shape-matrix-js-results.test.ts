@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { expectFixtureReleased, GObject, Shapes } from "./helpers/shape-matrix.js";
 
 const labels = ["1", "2", "3"];
+
 const items = (values: number[]) => values.map((value) => Shapes.Item.new(value));
 const plains = (values: number[]) => values.map((value) => new Shapes.Plain({ value }));
 
@@ -104,6 +105,7 @@ const Provider = registerClass(
             const value = new GObject.Value();
             value.init(Shapes.Item);
             value.setObject(Shapes.Item.new(19));
+
             return value;
         }
 
@@ -226,6 +228,7 @@ test.each([
         await expectFixtureReleased(() => {
             const provider = new Provider();
             expect(use(provider)).toBe(result);
+
             return [provider];
         });
     },
@@ -241,6 +244,7 @@ test.each([
     async ({ call, result }) => {
         await expectFixtureReleased(() => {
             expect(call()).toBe(result);
+
             return [];
         });
     },
@@ -258,6 +262,7 @@ test.each([
     async ({ call, result }) => {
         await expectFixtureReleased(() => {
             expect(call()).toBe(result);
+
             return [];
         });
     },
@@ -276,6 +281,7 @@ test("signal.out scalar: C reads the value a JavaScript handler writes to its ou
         const emitter = Shapes.Emitter.new();
         emitter.connect("out-value", () => 31);
         expect(Shapes.emitOutValue(emitter)).toBe(31);
+
         return [emitter];
     });
 });
@@ -283,10 +289,13 @@ test("signal.out scalar: C reads the value a JavaScript handler writes to its ou
 test("signal.out-caller-allocated boxed none: C reads the record a JavaScript handler fills", async () => {
     await expectFixtureReleased(() => {
         const emitter = Shapes.Emitter.new();
+
         emitter.connect("fill-plain", (plain) => {
             plain.value = 32;
         });
+
         expect(Shapes.emitFillPlain(emitter)).toBe(32);
+
         return [emitter];
     });
 });
@@ -296,6 +305,7 @@ test("signal.return gptrarray<object> full: C owns and frees the array and the i
         const emitter = Shapes.Emitter.new();
         emitter.connect("make-items", (value) => items([value, value + 1]));
         expect(Shapes.emitMakeItems(emitter, 3)).toBe(7);
+
         return [emitter];
     });
 });
@@ -305,6 +315,7 @@ test("signal.return boxed-refcounted full: C owns and frees the record a JavaScr
         const emitter = Shapes.Emitter.new();
         emitter.connect("make-counted", (value) => Shapes.Counted.new(value));
         expect(Shapes.emitMakeCounted(emitter, 33)).toBe(33);
+
         return [emitter];
     });
 });

@@ -32,7 +32,6 @@ type NativeTabs = {
 };
 
 type CloseRange = "CLOSE_OTHER_TABS" | "CLOSE_TABS_BEFORE" | "CLOSE_TABS_AFTER";
-
 type TabViewRouterFactory = (options: TabViewRouterOptions) => Router<State, Action>;
 
 const TabViewActions = {
@@ -52,6 +51,14 @@ const TabViewActions = {
     pinTab: (key: string, pinned: boolean): TabViewActionType => ({ type: "PIN_TAB", payload: { key, pinned } }),
 };
 
+const closeRanges: Record<CloseRange, (position: number, target: number) => boolean> = {
+    CLOSE_OTHER_TABS: () => true,
+    CLOSE_TABS_BEFORE: (position, target) => position < target,
+    CLOSE_TABS_AFTER: (position, target) => position > target,
+};
+
+const UNSETTLED_ROUTE_NAMES: string[] = [];
+
 const createRouteKey = (name: string): string => `${name}-${crypto.randomUUID()}`;
 
 const mergeParams = (defaults: object | undefined, params: object | undefined): object | undefined =>
@@ -61,19 +68,11 @@ const indexOfKey = (routes: readonly Route[], key: string | undefined): number =
     key === undefined ? -1 : routes.findIndex((route) => route.key === key);
 
 const clamp = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max);
-
 const isOpenTab = (action: NavigationAction): action is OpenTabAction => action.type === "OPEN_TAB";
-
 const focusedKey = (state: Pick<State, "routes" | "index">): string | undefined => state.routes[state.index]?.key;
 
 const hasRoute = (state: Pick<State, "routes">, key: string): boolean =>
     state.routes.some((route) => route.key === key);
-
-const closeRanges: Record<CloseRange, (position: number, target: number) => boolean> = {
-    CLOSE_OTHER_TABS: () => true,
-    CLOSE_TABS_BEFORE: (position, target) => position < target,
-    CLOSE_TABS_AFTER: (position, target) => position > target,
-};
 
 const withRoutes = (state: State, routes: Route[], focused: string | undefined): State => ({
     ...state,
@@ -228,6 +227,7 @@ const focusRoute = (state: State, route: Route, params: object | undefined, sele
         params === route.params
             ? state.routes
             : state.routes.map((candidate) => (candidate === route ? { ...route, params } : candidate));
+
     const index = select ? indexOfKey(routes, route.key) : state.index;
 
     return routes === state.routes && index === state.index ? state : { ...state, routes, index };
@@ -266,9 +266,12 @@ const openTab = (
         params,
         ...(payload.state === undefined ? {} : { state: payload.state }),
     };
+
     const parent =
         payload.parent !== undefined && indexOfKey(state.routes, payload.parent) !== -1 ? payload.parent : undefined;
+
     const pinnedCount = state.pinnedKeys.length;
+
     const index = pinned
         ? clamp(position ?? pinnedCount, 0, pinnedCount)
         : position !== undefined
@@ -276,6 +279,7 @@ const openTab = (
           : parent !== undefined
             ? childPosition(state, parent)
             : state.routes.length;
+
     const routes = [...state.routes.slice(0, index), route, ...state.routes.slice(index)];
 
     return {
@@ -318,6 +322,7 @@ const reorderTab = (state: State, key: string, position: number): State | null =
 
     const pinnedCount = state.pinnedKeys.length;
     const isPinned = state.pinnedKeys.includes(key);
+
     const target = isPinned
         ? clamp(position, 0, pinnedCount - 1)
         : clamp(position, pinnedCount, state.routes.length - 1);
@@ -420,8 +425,6 @@ const existingPlacement = (tabs: readonly ExistingTab[], { routeParamList }: Rou
     ),
 });
 
-const UNSETTLED_ROUTE_NAMES: string[] = [];
-
 const freshState = (placement: Placement, routeNames: string[]): State => ({
     stale: false,
     type: "tabview",
@@ -458,6 +461,7 @@ const createTabViewRouter =
             }
 
             const { routeNames, routeParamList } = config;
+
             const known = partialState.routes
                 .filter((route) => routeNames.includes(route.name))
                 .map((route) => ({
@@ -465,6 +469,7 @@ const createTabViewRouter =
                     key: route.key ?? createRouteKey(route.name),
                     params: mergeParams(routeParamList[route.name], route.params),
                 }));
+
             const pinned = new Set(partialState.pinnedKeys ?? []);
             const pinnedRoutes = known.filter((route) => pinned.has(route.key));
             const routes = [...pinnedRoutes, ...known.filter((route) => !pinned.has(route.key))];
@@ -489,6 +494,7 @@ const createTabViewRouter =
         getStateForRouteNamesChange(state, config) {
             const { routeNames, routeKeyChanges } = config;
             const present = withoutLeftTabs(state, hasLeft, replacementTab(options, config));
+
             const routes = present.routes.filter(
                 (route) => routeNames.includes(route.name) && !routeKeyChanges.includes(route.name),
             );

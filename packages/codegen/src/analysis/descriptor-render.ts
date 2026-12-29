@@ -3,17 +3,12 @@ import type { GirCallback } from "../gir/callback.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
+import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { LibraryContext, ModuleContext } from "../writer/context.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
-import {
-    emissionValuesFor,
-    errorReturnValue,
-    fallbackArgumentFor,
-    fallbackFunctionFor,
-    fallbackReturnValue,
-} from "../gir/return-overrides.js";
 import { declaredRefPair } from "../gir/fundamental-instances.js";
+import { OPAQUE_MINI_OBJECT_RECORDS } from "../gir/mini-object-records.js";
 import {
     deriveElementTransfer,
     type GirParameter,
@@ -24,7 +19,6 @@ import {
     isOutParameter,
     type ParameterTransfer,
 } from "../gir/parameter.js";
-import { OPAQUE_MINI_OBJECT_RECORDS } from "../gir/mini-object-records.js";
 import { POINTER_TYPE_RECORDS } from "../gir/pointer-type-records.js";
 import {
     isBoxedRecord,
@@ -33,14 +27,17 @@ import {
     isRefCountedRecord,
     plainRecordTypeName,
 } from "../gir/record.js";
-import type { CArrayType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
+import {
+    emissionValuesFor,
+    errorReturnValue,
+    fallbackArgumentFor,
+    fallbackFunctionFor,
+    fallbackReturnValue,
+} from "../gir/return-overrides.js";
 import { isRecordInout } from "../store/gi/param-marshal.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
 import { isValueMarshalable } from "../store/gi/value-marshalable.js";
-import { declaresPointerType, isPointerValueParameter } from "./scalar-pointer.js";
 import { callbackUserDataIndex } from "./callback-shape.js";
-import { inoutHandleIndirection } from "./inout-handle.js";
-import { byValueRecordAbi } from "./record-value-abi.js";
 import {
     type ArrayLayout,
     type ListDescriptorName,
@@ -70,6 +67,9 @@ import {
     tStruct,
     tVoid,
 } from "./descriptor.js";
+import { inoutHandleIndirection } from "./inout-handle.js";
+import { byValueRecordAbi } from "./record-value-abi.js";
+import { declaresPointerType, isPointerValueParameter } from "./scalar-pointer.js";
 import { isByteSequence, isScalarRef, primitiveCategoryFor, underlyingType } from "./type-shape.js";
 
 type PrimaryReturnKind = "surfaced" | "void" | "skipped";
@@ -97,8 +97,6 @@ type Borrower = "callback" | "vfunc";
 type ParamDescriptorOptions = Partial<ArgIndexOptions> & {
     borrower?: Borrower;
 };
-
-const callbackBorrower = (parameter: GirParameter): Borrower => (parameter.isBorrowed ? "vfunc" : "callback");
 
 type RecordPlacement = {
     isCallerAllocated?: boolean;
@@ -163,6 +161,12 @@ const LIST_HELPERS: Record<Exclude<ListFlavor, "gbytearray">, ListDescriptorName
     gptrarray: "ptrArray",
     garray: "gArray",
 };
+
+const NULL_DISTINCT_FLAVORS: ReadonlySet<ListFlavor> = new Set(["gptrarray", "garray", "gbytearray"]);
+const NULL_EMPTY_FLAVORS: ReadonlySet<ListFlavor> = new Set(["glist", "gslist"]);
+const SIGNED_INTEGER_CATEGORIES: Set<PrimitiveCategory> = new Set(["int8", "int16", "int32", "int64", "bigint64"]);
+
+const callbackBorrower = (parameter: GirParameter): Borrower => (parameter.isBorrowed ? "vfunc" : "callback");
 
 const mapArgIndex = (options: ArgIndexOptions, girIndex: number): number =>
     options.argIndexMap?.get(girIndex) ?? girIndex + options.argIndexOffset;
@@ -331,21 +335,22 @@ const withRecordPassing = (context: ModuleContext, parameter: GirParameter, desc
     if (parameter.direction !== "in") {
         return descriptor;
     }
+
     const fields = byValueRecordAbi(context, parameter.type, parameter.cType);
     const type = underlyingType(context.library, parameter.type);
+
     if (fields === undefined || type?.kind !== "record") {
         return descriptor;
     }
+
     const size = recordInlineSize(context, type.value);
+
     if (size === undefined) {
         throw new Error("A by-value record requires a known native layout");
     }
 
     return `{ ...${descriptor}, size: ${String(size)}, abiFields: [${fields.join(", ")}] }`;
 };
-
-const NULL_DISTINCT_FLAVORS: ReadonlySet<ListFlavor> = new Set(["gptrarray", "garray", "gbytearray"]);
-const NULL_EMPTY_FLAVORS: ReadonlySet<ListFlavor> = new Set(["glist", "gslist"]);
 
 const isTerminatedArray = (type: GirType | undefined): boolean =>
     type?.kind === "carray" &&
@@ -385,6 +390,7 @@ const withStringLengths = (
     }
 
     const indexOptions = argIndexOptions(argIndex);
+
     const lengths = parameter.stringLengths.map(({ lengthIndex, offsetIndex, unit, wholeString }) =>
         [
             `index: ${String(mapArgIndex(indexOptions, lengthIndex))}`,
@@ -406,6 +412,7 @@ const renderParamDescriptor = (
     const { borrower, ...argIndex } = options;
     const isConst = isConstRecordPosition(context, { ...parameter, type: ref }, borrower);
     const isWritableWhenUnique = isBorrowedMiniObject(context, underlyingType(context.library, ref), borrower);
+
     const behindRef: RenderDescriptorOptions = {
         ...argIndex,
         hasOutIndirection: true,
@@ -460,14 +467,18 @@ const callbackOptionsArg = (
 
     if (owningParameter.destroyIndex !== undefined) {
         options.push("hasDestroy: true");
-        if (argIndexOffset !== undefined)
+
+        if (argIndexOffset !== undefined) {
             options.push(`destroyArgIndex: ${String(owningParameter.destroyIndex + argIndexOffset)}`);
+        }
     }
 
     if (owningParameter.closureIndex !== undefined) {
         options.push("hasUserData: true");
-        if (argIndexOffset !== undefined)
+
+        if (argIndexOffset !== undefined) {
             options.push(`userDataArgIndex: ${String(owningParameter.closureIndex + argIndexOffset)}`);
+        }
     }
 
     if (userDataIndex !== undefined) {
@@ -497,19 +508,24 @@ const skippedCallOptions = (context: ModuleContext, ref: TypeId | undefined): st
     if (type?.kind !== "callback") {
         return [];
     }
+
     const callbackName = `${type.namespace.name}.${type.value.name}`;
+
     const indexOf = (parameter: string): string =>
         String(type.value.parameters.findIndex(({ name }) => name === parameter));
+
     const emissionValues = emissionValuesFor(callbackName);
 
     if (emissionValues !== undefined) {
         return [`emissionValuesIndex: ${indexOf(emissionValues)}`, "fallbackReturn: 1"];
     }
+
     const argument = fallbackArgumentFor(callbackName);
 
     if (argument !== undefined) {
         return [`fallbackArgIndex: ${indexOf(argument)}`];
     }
+
     const fallbackFnName = fallbackFunctionFor(callbackName);
 
     return fallbackFnName === undefined || type.namespace.sharedLibrary === undefined
@@ -526,8 +542,6 @@ const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): 
 
     return value === undefined ? [] : [`fallbackReturn: ${value}`];
 };
-
-const SIGNED_INTEGER_CATEGORIES: Set<PrimitiveCategory> = new Set(["int8", "int16", "int32", "int64", "bigint64"]);
 
 const errorReturnOption = (context: ModuleContext, callback: GirCallback): string[] => {
     const type = callback.throws ? underlyingType(context.library, callback.returnValue.type) : undefined;
@@ -552,8 +566,10 @@ const callbackDescriptor = (
             argOverrides?.get(index) ??
             renderParamDescriptor(context, parameter, parameter.type, { borrower: callbackBorrower(parameter) }),
     );
+
     const { returnValue } = callback;
     const returns = renderDescriptor(context, returnValue.type, returnValue.transferOwnership, { isReceived: true });
+
     return tCallback({
         argTypes,
         returns,
@@ -871,6 +887,7 @@ const boxedRecordExpression = (options: {
 }): string => {
     const { context, resolved, ownership, isCallerAllocated, isInline, isConst, isWritableWhenUnique, typeFnName } =
         options;
+
     const record = resolved.value;
     const glibName = record.glibTypeName ?? record.cType ?? record.name;
     const { size } = computeRecordFieldSlots(context, record.fields, record.isUnion);
@@ -929,6 +946,7 @@ const isUnownableStruct = (context: ModuleContext, resolved: Extract<EntityType,
 
 const isCopyableStruct = (context: LibraryContext, resolved: Extract<EntityType, { kind: "record" }>): boolean => {
     const record = resolved.value;
+
     const hasCopyFunctions =
         structLifecycleLibrary(resolved) !== undefined &&
         record.copyFunc !== undefined &&
@@ -1158,7 +1176,6 @@ const arrayExpression = (
     options: CArrayExpressionOptions,
 ): string => {
     const layout = arrayLayout(context, ref, options);
-
     const ownership = transferOwnership(transfer);
     const element = elementExpression(context, ref, transfer, options);
 

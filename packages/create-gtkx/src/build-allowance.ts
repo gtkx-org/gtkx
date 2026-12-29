@@ -37,6 +37,12 @@ const YARN_PIN_PREFIX = "yarn@";
 const YARN_RELEASE_PATTERN = /^(\d+)\.(\d+)\./;
 const FIRST_PREAPPROVING_YARN = { major: 4, minor: 10 };
 
+const PACKAGE_MANAGER_CONFIG_FILES: Record<PackageManager, string[]> = {
+    pnpm: [PNPM_WORKSPACE_FILE],
+    yarn: [YARN_CONFIG_FILE],
+    npm: [NPM_CONFIG_FILE],
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -50,7 +56,6 @@ const readSettings = (path: string, read: (source: string) => unknown): unknown 
 
 const replaceFile = (path: string, contents: string): void => {
     const replaced = lstatSync(path, { throwIfNoEntry: false });
-
     rmSync(path, { force: true });
     writeFileSync(path, contents, { mode: replaced?.isFile() ? replaced.mode & 0o777 : undefined });
 };
@@ -194,6 +199,7 @@ const writeNpmAllowance = (root: string): void => {
     updateManifest(root, (manifest) => {
         manifest.allowScripts = Object.fromEntries(BUILT_DEPENDENCIES.map((name) => [name, true]));
     });
+
     writeNpmExemptions(root);
 };
 
@@ -211,6 +217,7 @@ const writeYarnAllowance = (root: string): void => {
             addReleaseAgeExemptions(document, YARN_PREAPPROVED_PACKAGES);
         }
     });
+
     updateManifest(root, (manifest) => {
         manifest.dependenciesMeta = Object.fromEntries(BUILT_DEPENDENCIES.map((name) => [name, { built: true }]));
     });
@@ -248,12 +255,6 @@ const RELEASE_AGE_EXEMPTION_WRITERS: Record<PackageManager, (root: string) => st
  */
 const writeReleaseAgeExemptions = (root: string, packageManager: PackageManager): string[] =>
     RELEASE_AGE_EXEMPTION_WRITERS[packageManager](root);
-
-const PACKAGE_MANAGER_CONFIG_FILES: Record<PackageManager, string[]> = {
-    pnpm: [PNPM_WORKSPACE_FILE],
-    yarn: [YARN_CONFIG_FILE],
-    npm: [NPM_CONFIG_FILE],
-};
 
 const pinnedPackageManager = (root: string, packageManager: PackageManager): string | null => {
     const path = join(root, PACKAGE_JSON_FILE);
@@ -354,6 +355,7 @@ const pnpmWorkspaceAt = (file: string, project: string): Workspace | null => {
     const allowances = recordField(settings, "allowBuilds");
     const missing = BUILT_DEPENDENCIES.filter((name) => typeof allowances[name] !== "boolean");
     const required = Object.fromEntries(missing.map((name) => [name, true]));
+
     const setting: MissingSetting =
         isRecord(settings) && isRecord(settings.allowBuilds)
             ? { file, section: "allowBuilds", entries: stringify(required).trimEnd().replace(/^/gm, "  ") }
@@ -419,6 +421,7 @@ const yarnWorkspaceAt = (file: string, project: string): Workspace | null => {
     const missing = missingBuilds(recordField(manifest, "dependenciesMeta"));
     const dependenciesMeta = Object.fromEntries(missing.map((name) => [name, { built: true }]));
     const configFile = join(dirname(file), YARN_CONFIG_FILE);
+
     const exemptions = readsPreapprovedPackages(dirname(file))
         ? missingYamlExemptions(configFile, readSettings(configFile, parse), YARN_PREAPPROVED_PACKAGES)
         : null;

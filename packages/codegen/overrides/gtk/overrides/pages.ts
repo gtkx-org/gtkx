@@ -1,5 +1,5 @@
-import { deferFinalization, getHandle, propertyReadComplete } from "@gtkx/runtime/internal";
 import { Object as GObject, type Value } from "@gtkx/gi/gobject";
+import { deferFinalization, getHandle, propertyReadComplete } from "@gtkx/runtime/internal";
 import { Assistant, Notebook, Stack } from "../gtk.js";
 
 type PagesOwner = {
@@ -29,18 +29,22 @@ function keepPagesOwner(prototype: PagesOwner): void {
 
         return pages;
     };
+
     prototype.getProperty = function (propertyName, value): void {
         getProperty.call(this, propertyName, value);
         completeValueRead(this, propertyName, value);
     };
+
     prototype.getv = function (names): Value[] {
         const values = getv.call(this, names);
+
         names.forEach((name, index) => {
             completeValueRead(this, name, values[index]);
         });
 
         return values;
     };
+
     Object.defineProperty(prototype, propertyReadComplete, { value: completePropertyRead });
 }
 

@@ -11,19 +11,16 @@ declare global {
 type ActCallback<T> = () => T | PromiseLike<T>;
 /** Runs a callback inside React's act environment and settles with its result once updates flush. */
 type ActImplementation = <T>(callback: ActCallback<T>) => PromiseLike<T>;
-
 type ActOutcome<T> = PromiseSettledResult<T> | Promise<PromiseSettledResult<T>>;
-
 type Step = () => unknown;
-
 type ActEnvironment = { isActing: boolean };
 
 const FLUSH_TURNS = 10;
-
 const environments: Set<ActEnvironment> = new Set();
 let ambientEnvironment: boolean | undefined;
 let lastScope: Promise<void> = Promise.resolve();
 let lastFlush: Promise<void> = Promise.resolve();
+const uncaughtErrors: WeakSet<object> = new WeakSet();
 
 const isThenable = <T>(value: unknown): value is PromiseLike<T> =>
     value !== null && typeof value === "object" && typeof (value as PromiseLike<T>).then === "function";
@@ -45,8 +42,6 @@ const settle = <T>(callback: ActCallback<T>): ActOutcome<T> => {
         return { status: "rejected", reason };
     }
 };
-
-const uncaughtErrors: WeakSet<object> = new WeakSet();
 
 const rethrowUncaught = (reason: unknown): never => {
     if (typeof reason === "object" && reason !== null) {

@@ -1,6 +1,6 @@
 import { alloc, type ExternalObject, type Handle, t } from "@gtkx/runtime/internal";
-import { type RecordBuffer, recordBuffer } from "./lib.js";
 import type { CairoGlyph, CairoTextCluster, FontExtents, TextExtents } from "./types.js";
+import { type RecordBuffer, recordBuffer } from "./lib.js";
 
 const GLYPH_SIZE = 24;
 const CLUSTER_SIZE = 8;

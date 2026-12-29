@@ -1,19 +1,21 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, useCallback, useState } from "react";
+import type { Props } from "../reconciler/registry.js";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import { useProperty } from "../hooks/use-property.js";
 import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
-import type { Props } from "../reconciler/registry.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 import { withToastTarget } from "./toast-host.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog> & { parent?: Gtk.Widget | null | undefined };
+
+const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
 const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
     const parent = useParentWindow();
@@ -25,8 +27,6 @@ const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
         [parent],
     );
 };
-
-const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
 const isClosing = (props: Props): boolean => CLOSING_ANSWERS.some((name) => typeof props[name] === "function");
 
@@ -50,6 +50,7 @@ const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props 
     useRefusedCloseWarning(dialog, props.canClose !== false && !isAnswered, `${key}:close-attempt`, () =>
         dialog === null ? "" : refusedCloseMessage(dialog, props),
     );
+
     const parent = useParentWindow();
 
     useDismissalWatch(dialog, "closed", `${key}:closed`, () =>

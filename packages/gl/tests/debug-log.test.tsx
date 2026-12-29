@@ -36,6 +36,7 @@ describe.each(APIS)("getDebugMessageLog on %s", (_, allowedApis) => {
         const reported = result.messages.find(
             ({ source, type }) => source === gl.DEBUG_SOURCE_API && type === gl.DEBUG_TYPE_ERROR,
         );
+
         expect(result.error).toBe(gl.INVALID_OPERATION);
         expect(reported?.message.trim().length).toBeGreaterThan(0);
         expect(result.after).toEqual([]);

@@ -44,6 +44,7 @@ const paint = async (): Promise<void> => {
                     ?.once("after-paint", () => {
                         resolve();
                     });
+
                 getCarousel().queueDraw();
             }),
     );
@@ -58,9 +59,11 @@ const getShownName = (): string | null => {
 
 const expectShown = async (name: string): Promise<void> => {
     await paint();
+
     await waitFor(() => {
         expect(getShownName()).toBe(name);
     });
+
     await paint();
     expect(getShownName()).toBe(name);
 };
@@ -68,6 +71,7 @@ const expectShown = async (name: string): Promise<void> => {
 const watchTransition = (): (() => boolean) => {
     let isSeen = false;
     const carousel = getCarousel();
+
     carousel.on("notify::position", () => {
         isSeen ||= !Number.isInteger(carousel.getPosition());
     });
@@ -90,6 +94,7 @@ describe("carousel page", () => {
                         <GtkBox>{children}</GtkBox>
                     </AdwWindow>
                 );
+
                 const { rerender } = await render(window(null), ANIMATED);
                 await rerender(window(<Slides page={2} />));
             },
@@ -116,9 +121,11 @@ describe("carousel page", () => {
         const { rerender } = await render(<SlidesWindow page={0} />, ANIMATED);
         await expectShown("a");
         await rerender(<SlidesWindow page={3} />);
+
         await waitFor(() => {
             expect(getCarousel().getPosition()).toBeGreaterThan(0);
         });
+
         await rerender(<SlidesWindow page={1} />);
         await rerender(<SlidesWindow page={2} />);
         await expectShown("c");
@@ -158,6 +165,7 @@ describe("carousel page", () => {
 
     it.each([true, false])("follows the user when the handler renders the page, animated: %s", async (isAnimated) => {
         const onPageChanged = vi.fn();
+
         const Show = (): ReactNode => {
             const [index, setIndex] = useState(0);
 
@@ -171,6 +179,7 @@ describe("carousel page", () => {
                 />
             );
         };
+
         await render(<Show />, { areAnimationsEnabled: isAnimated });
         await expectShown("a");
         await turnPage("Down");
@@ -183,9 +192,11 @@ describe("carousel page", () => {
         await render(<SlidesWindow page={1} onPageChanged={onPageChanged} />, { areAnimationsEnabled: isAnimated });
         await expectShown("b");
         await turnPage("Down");
+
         await waitFor(() => {
             expect(onPageChanged).toHaveBeenCalled();
         });
+
         await expectShown("b");
         expect(onPageChanged.mock.calls).toEqual([[2, getCarousel()]]);
     });
@@ -195,10 +206,13 @@ describe("carousel page", () => {
         const { rerender } = await render(<SlidesWindow page={0} onPageChanged={onPageChanged} />, ANIMATED);
         await expectShown("a");
         await turnPage("Down");
+
         await waitFor(() => {
             expect(getCarousel().getPosition()).toBeGreaterThan(0);
         });
+
         await rerender(<SlidesWindow page={0} onPageChanged={onPageChanged} />);
+
         await waitFor(() => {
             expect(onPageChanged).toHaveBeenCalledWith(1, getCarousel());
         });
@@ -212,7 +226,6 @@ describe("carousel page", () => {
         await turnPage("Down");
         await expectShown("d");
         expect(onPageChanged).toHaveBeenCalledExactlyOnceWith(3, getCarousel());
-
         await rerender(<SlidesWindow page={2} onPageChanged={onPageChanged} />);
         await expectShown("c");
     });
@@ -246,6 +259,7 @@ describe("carousel page", () => {
                 />
             );
         };
+
         await render(<Endless />, { areAnimationsEnabled: row.isAnimated });
         await expectShown(row.page === undefined ? "0" : "1");
         await turnPage("Down");

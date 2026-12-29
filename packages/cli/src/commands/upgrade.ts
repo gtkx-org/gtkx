@@ -4,7 +4,9 @@ import { writeReleaseAgeExemptions } from "create-gtkx";
 import { relative } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { satisfies } from "semver";
+import packageManifest from "../../package.json" with { type: "json" };
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
+import { findPackagesWithoutGlitter } from "../upgrade/glitter.js";
 import {
     dedupeWorkspace,
     detectInstaller,
@@ -15,16 +17,15 @@ import {
     readUninstalledPeers,
     resolveTargetVersion,
 } from "../upgrade/package-manager.js";
-import { findPackagesWithoutGlitter } from "../upgrade/glitter.js";
 import { snapshotUpgradeFiles } from "../upgrade/snapshot.js";
 import { planUpgrade, upgradedPackages, type UpgradePlan } from "../upgrade/specs.js";
 import { installedGtkxPackages, listedGtkxPackages } from "../upgrade/version-skew.js";
 import { findWorkspace, type Workspace } from "../upgrade/workspace.js";
-import packageManifest from "../../package.json" with { type: "json" };
 
 const report = (root: string, plan: UpgradePlan): void => {
     for (const change of plan.changes) {
         const place = `${relative(root, change.file)} ${change.location}`;
+
         info(
             "from" in change
                 ? `upgrade: ${place} ${change.name} ${change.from} -> ${change.to}`
@@ -115,6 +116,7 @@ const applyOrRestore = async (
 
         if (!isDeepStrictEqual(workspace.members.map(installedGtkxPackages), installed)) {
             info("upgrade: installing the previous GTKX packages again");
+
             await installLockedWorkspace(installer).catch((cause: unknown) => {
                 throw new SuppressedError(cause, error);
             });

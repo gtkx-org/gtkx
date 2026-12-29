@@ -10,6 +10,7 @@ import { expect, it, vi } from "vitest";
 it("warns when an alert dialog's onResponse runs but the app keeps rendering it", async () => {
     const dialogRef = createRef<Adw.AlertDialog>();
     const stderr = vi.spyOn(process.stderr, "write");
+
     await render(
         <GtkApplication applicationId="org.gtkx.alertwarnings" flags={Gio.ApplicationFlags.NON_UNIQUE}>
             <GtkApplicationWindow defaultWidth={100} defaultHeight={100}>
@@ -22,6 +23,7 @@ it("warns when an alert dialog's onResponse runs but the app keeps rendering it"
             </GtkApplicationWindow>
         </GtkApplication>,
     );
+
     const dialog = dialogRef.current;
 
     if (dialog === null) {
@@ -30,6 +32,7 @@ it("warns when an alert dialog's onResponse runs but the app keeps rendering it"
 
     await userEvent.click(within(dialog).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Unlock" }));
     expect(dialog).not.toBeRooted();
+
     await waitFor(() => {
         expect(stderr).toHaveBeenCalled();
     });

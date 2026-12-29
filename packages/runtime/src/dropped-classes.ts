@@ -86,7 +86,6 @@ function reportDroppedClass(runtimeType: bigint, isRegistered: (type: bigint) =>
     }
 
     checkedTypes.add(runtimeType);
-
     const baseType = nearestType(runtimeType, isRegistered);
     const classType = nearestType(runtimeType, (type) => type === baseType || generatedClassFor(type) !== undefined);
     const interfaceTypes = typeInterfaces(runtimeType).filter((type) => !typeIsA(classType, type));

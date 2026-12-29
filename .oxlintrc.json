@@ -1,6 +1,6 @@
 {
     "$schema": "./node_modules/oxlint/configuration_schema.json",
-    "plugins": [],
+    "plugins": ["react"],
     "categories": {
         "correctness": "off"
     },
@@ -11,6 +11,10 @@
         "builtin": true
     },
     "ignorePatterns": [".codescythe-*/**", "**/*.vue", "tutorial/**"],
+    "rules": {
+        "curly": ["error", "all"],
+        "react/jsx-curly-brace-presence": ["error", { "props": "never", "children": "never" }]
+    },
     "overrides": [
         {
             "files": ["**/*.{ts,tsx,mts}"],
@@ -134,6 +138,14 @@
                 "prefer-spread": "error"
             },
             "plugins": ["typescript"]
+        },
+        {
+            "files": ["**/fixtures/**", "website/figures/{guide,tutorial}/**"],
+            "rules": {
+                "curly": "off",
+                "react/jsx-curly-brace-presence": "off"
+            },
+            "plugins": ["react"]
         },
         {
             "files": ["**/gtkx-env.d.ts"],

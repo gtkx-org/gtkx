@@ -1,6 +1,6 @@
+import type { ConfigLoader } from "@gtkx/config";
 import type { UserConfig } from "vite";
 import type { Plugin } from "vitest/config";
-import type { ConfigLoader } from "@gtkx/config";
 import { viteProjectRoot } from "@gtkx/config/internal";
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
 import { projectImportDirs } from "../internal/source-imports.js";

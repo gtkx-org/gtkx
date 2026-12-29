@@ -21,14 +21,14 @@ import { render, screen, userEvent } from "@gtkx/testing";
 import { createRef, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+type GestureLog = { signals: string[]; offsets: number[] };
+
 const TEXT = "Some text to select";
 const BACK_BUTTON = 8;
 const { BUTTON, TEXT_BOX } = Gtk.AccessibleRole;
 const { START } = Gtk.Align;
 const { VERTICAL } = Gtk.Orientation;
 const { MULTIPLE, SINGLE } = Gtk.SelectionMode;
-
-type GestureLog = { signals: string[]; offsets: number[] };
 
 const recordDrag = (button?: number): [ReactNode, GestureLog] => {
     const log: GestureLog = { signals: [], offsets: [] };
@@ -48,6 +48,7 @@ const recordDrag = (button?: number): [ReactNode, GestureLog] => {
 
 const renderInDragged = async (content: ReactNode, button?: number): Promise<GestureLog> => {
     const [gesture, log] = recordDrag(button);
+
     await render(
         <GtkBox orientation={VERTICAL} controllers={gesture}>
             <GtkButton label="Focused" />
@@ -62,6 +63,7 @@ const renderTextView = async () => {
     const log = await renderInDragged(
         <GtkTextView widthRequest={300} heightRequest={50} buffer={<GtkTextBuffer>{TEXT}</GtkTextBuffer>} />,
     );
+
     const textView = screen.getByRole(TEXT_BOX, { as: Gtk.TextView });
 
     return { log, textView, buffer: textView.getBuffer() };
@@ -69,12 +71,13 @@ const renderTextView = async () => {
 
 const renderLinkedLabel = async () => {
     const onActivateLink = vi.fn(() => true);
+
     await renderInDragged(
         <GtkLabel
             selectable
             useMarkup
             halign={START}
-            label={'<a href="https://example.org">Read the docs</a>'}
+            label='<a href="https://example.org">Read the docs</a>'
             onActivateLink={onActivateLink}
         />,
     );
@@ -84,6 +87,7 @@ const renderLinkedLabel = async () => {
 
 const renderPaned = async (startChild: ReactElement): Promise<Gtk.Paned> => {
     const paned = createRef<Gtk.Paned>();
+
     await render(
         <GtkPaned
             ref={paned}
@@ -100,6 +104,7 @@ const renderPaned = async (startChild: ReactElement): Promise<Gtk.Paned> => {
 
 const renderFlowBox = async (selectionMode: Gtk.SelectionMode, controllers?: ReactNode) => {
     const flowBox = createRef<Gtk.FlowBox>();
+
     await render(
         <GtkFlowBox ref={flowBox} selectionMode={selectionMode} controllers={controllers}>
             {["A", "B", "C"].map((name) => (
@@ -162,9 +167,11 @@ describe("drags that the widgets of GTK handle", () => {
         const { label } = await renderLinkedLabel();
         const settings = label.getSettings();
         const { gtkDoubleClickTime } = settings;
+
         onTestFinished(() => {
             settings.gtkDoubleClickTime = gtkDoubleClickTime;
         });
+
         settings.gtkDoubleClickTime = 60_000;
         await userEvent.drag(label, 0, 1, { startX: 40, startY: 8 });
         const [, cursor] = label.getSelectionBounds();
@@ -213,6 +220,7 @@ describe("drags that the widgets of GTK handle", () => {
 
     it("selects the rows of a list view under its rubber band", async () => {
         const selection = createRef<Gtk.MultiSelection>();
+
         await render(
             <GtkScrolledWindow heightRequest={200}>
                 <GtkListView
@@ -224,6 +232,7 @@ describe("drags that the widgets of GTK handle", () => {
                 />
             </GtkScrolledWindow>,
         );
+
         await userEvent.drag(await screen.findByText("A"), 0, 40, { startX: 5, startY: 5 });
         const selected = selection.current?.getSelection();
         expect([0, 1, 2, 3].filter((position) => selected?.contains(position))).toEqual([0, 1]);

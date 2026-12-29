@@ -24,36 +24,14 @@ import { didSettle } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-record-signals-"));
 const library = join(directory, "libgtkx-record-signals.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
-execFileSync(resolveExecutable("gcc"), [
-    "-shared",
-    "-fPIC",
-    "-fsanitize=address",
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    join(import.meta.dirname, "fixtures/record-signals.c"),
-    "-o",
-    library,
-    ...compileFlags,
-]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const RECORD_SIZE = 8;
-
-class SignalRecord {}
-
-class PlainRecord {
-    constructor(value: number) {
-        const handle = alloc(RECORD_SIZE);
-        writePointerField(handle, t.int32, 0, value);
-        setHandle(this, handle);
-    }
-}
 
 const boxedRecord = (ownership: "borrowed" | "full" = "borrowed") =>
     t.boxed("GtkxSignalRecord", {
@@ -62,31 +40,6 @@ const boxedRecord = (ownership: "borrowed" | "full" = "borrowed") =>
         getTypeFnName: "gtkx_signal_record_get_type",
         size: RECORD_SIZE,
     });
-const plainRecord = t.struct("borrowed", { size: RECORD_SIZE, wrapperClass: PlainRecord });
-const newRecord = t.fn(library, "gtkx_signal_record_new", {
-    args: [{ type: t.int32 }],
-    returns: boxedRecord("full"),
-}) as (value: number) => SignalRecord;
-const connectWriter = t.bind(
-    library,
-    "gtkx_record_emitter_connect_writer",
-    [t.object(), t.string("borrowed"), t.int32],
-    t.void,
-);
-const recordsFreed = t.bind(library, "gtkx_signal_records_freed", [], t.int32) as () => number;
-
-class RecordEmitter extends GObject.Object {}
-
-registerWrapperClass(
-    SignalRecord,
-    t.bind(library, "gtkx_signal_record_get_type", [], t.biguint64)() as bigint,
-    boxedRecord(),
-);
-registerWrapperClass(
-    RecordEmitter,
-    t.bind(library, "gtkx_record_emitter_get_type", [], t.biguint64)() as bigint,
-    getVfuncRegistry(GObject.Object),
-);
 
 const readRecord = (record: object): [number, number] => [
     readPointerField(getHandle(record), t.int32, 0) as number,
@@ -115,11 +68,69 @@ const connectRecordHandler = (
             userDataIndex: 2,
         }),
         handler: (record) => {
-            if (typeof record !== "object" || record === null) throw new TypeError("The handler received no record");
+            if (typeof record !== "object" || record === null) {
+                throw new TypeError("The handler received no record");
+            }
+
             handler(record);
         },
         isAfter: false,
     });
+
+class SignalRecord {}
+
+class PlainRecord {
+    constructor(value: number) {
+        const handle = alloc(RECORD_SIZE);
+        writePointerField(handle, t.int32, 0, value);
+        setHandle(this, handle);
+    }
+}
+
+class RecordEmitter extends GObject.Object {}
+
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/record-signals.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const plainRecord = t.struct("borrowed", { size: RECORD_SIZE, wrapperClass: PlainRecord });
+
+const newRecord = t.fn(library, "gtkx_signal_record_new", {
+    args: [{ type: t.int32 }],
+    returns: boxedRecord("full"),
+}) as (value: number) => SignalRecord;
+
+const connectWriter = t.bind(
+    library,
+    "gtkx_record_emitter_connect_writer",
+    [t.object(), t.string("borrowed"), t.int32],
+    t.void,
+);
+
+const recordsFreed = t.bind(library, "gtkx_signal_records_freed", [], t.int32) as () => number;
+
+registerWrapperClass(
+    SignalRecord,
+    t.bind(library, "gtkx_signal_record_get_type", [], t.biguint64)() as bigint,
+    boxedRecord(),
+);
+
+registerWrapperClass(
+    RecordEmitter,
+    t.bind(library, "gtkx_record_emitter_get_type", [], t.biguint64)() as bigint,
+    getVfuncRegistry(GObject.Object),
+);
 
 describe.each([
     { signal: "boxed-record", type: boxedRecord(), create: newRecord },
@@ -128,7 +139,6 @@ describe.each([
     test("the default handler changes the caller's record", () => {
         const emitter = new RecordEmitter();
         const record = create(1);
-
         emitRecord(emitter, signal, type, record);
         expect(readRecord(record)).toEqual([101, 1]);
     });
@@ -137,7 +147,6 @@ describe.each([
         const emitter = new RecordEmitter();
         connectWriter(getHandle(emitter), signal, 7);
         const record = create(1);
-
         emitRecord(emitter, signal, type, record);
         expect(readRecord(record)).toEqual([107, 1]);
     });
@@ -145,15 +154,18 @@ describe.each([
     test("a JavaScript handler reads the caller's record in place and cannot change it", () => {
         const emitter = new RecordEmitter();
         const seen: number[] = [];
+
         const handlerId = connectRecordHandler(emitter, signal, type, (received) => {
             seen.push(readRecord(received)[0]);
             writeValue(received, 5);
         });
+
         const record = create(1);
 
         expect(() => {
             emitRecord(emitter, signal, type, record);
         }).toThrow();
+
         expect(seen).toEqual([1]);
         expect(readRecord(record)).toEqual([101, 1]);
         disconnectSignal(emitter, handlerId);
@@ -163,6 +175,7 @@ describe.each([
 test("an emission a handler starts with the boxed record it received changes the caller's record", () => {
     const emitter = new RecordEmitter();
     let depth = 0;
+
     const handlerId = connectRecordHandler(emitter, "boxed-record", boxedRecord(), (received) => {
         depth += 1;
 
@@ -170,8 +183,8 @@ test("an emission a handler starts with the boxed record it received changes the
             emitRecord(emitter, "boxed-record", boxedRecord(), received);
         }
     });
-    const record = newRecord(1);
 
+    const record = newRecord(1);
     emitRecord(emitter, "boxed-record", boxedRecord(), record);
     expect(readRecord(record)).toEqual([201, 2]);
     disconnectSignal(emitter, handlerId);
@@ -180,15 +193,18 @@ test("an emission a handler starts with the boxed record it received changes the
 test("emit gives the handlers of a signal without static scope a read-only copy of a boxed record", () => {
     const emitter = new RecordEmitter();
     const seen: number[] = [];
+
     const handlerId = connectRecordHandler(emitter, "copied-record", boxedRecord(), (received) => {
         seen.push(readRecord(received)[0]);
         writeValue(received, 5);
     });
+
     const record = newRecord(1);
 
     expect(() => {
         emitRecord(emitter, "copied-record", boxedRecord(), record);
     }).toThrow();
+
     expect(seen).toEqual([1]);
     expect(readRecord(record)).toEqual([1, 0]);
     disconnectSignal(emitter, handlerId);
@@ -203,7 +219,6 @@ test.each([
         const emitter = new RecordEmitter();
         connectWriter(getHandle(emitter), signal, 7);
         const record = newRecord(1);
-
         emitter.emit(GObject.undeclared(signal), record);
         expect(readRecord(record)).toEqual(expected);
     },
@@ -212,6 +227,7 @@ test.each([
 describe("a handler of a signal that passes a record as a pointer", () => {
     const passOn = (emitter: RecordEmitter, emissions: number): (() => void) => {
         let depth = 0;
+
         const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
             depth += 1;
 
@@ -232,7 +248,6 @@ describe("a handler of a signal that passes a record as a pointer", () => {
         const emitter = new RecordEmitter();
         const disconnect = passOn(emitter, emissions);
         const record = new PlainRecord(1);
-
         emitRecord(emitter, "plain-record", plainRecord, record);
         expect(readRecord(record)).toEqual(expected);
         disconnect();
@@ -241,25 +256,29 @@ describe("a handler of a signal that passes a record as a pointer", () => {
     test("cannot pass on a record it kept once it has returned", () => {
         const emitter = new RecordEmitter();
         const kept: object[] = [];
+
         const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
             kept.push(received);
         });
-        const record = new PlainRecord(1);
 
+        const record = new PlainRecord(1);
         emitRecord(emitter, "plain-record", plainRecord, record);
         disconnectSignal(emitter, handlerId);
         expect(kept).toHaveLength(1);
+
         for (const received of kept) {
             expect(() => {
                 emitRecord(emitter, "plain-record", plainRecord, received);
             }).toThrow();
         }
+
         expect(readRecord(record)).toEqual([101, 1]);
     });
 
     test("cannot store the record it received in a pointer property", () => {
         const emitter = new RecordEmitter();
         const stored: boolean[] = [];
+
         const handlerId = connectRecordHandler(emitter, "plain-record", plainRecord, (received) => {
             try {
                 setProperty(emitter, "record", plainRecord, received);
@@ -278,7 +297,10 @@ describe("a handler of a signal that passes a record as a pointer", () => {
 describe("a handler connected by a name no class declares", () => {
     const connectUndeclared = (emitter: RecordEmitter, signal: string, handler: (record: object) => void): void => {
         emitter.connect(GObject.undeclared(signal), (received: unknown) => {
-            if (!(received instanceof SignalRecord)) throw new TypeError("The handler received no record");
+            if (!(received instanceof SignalRecord)) {
+                throw new TypeError("The handler received no record");
+            }
+
             handler(received);
         });
     };
@@ -286,12 +308,13 @@ describe("a handler connected by a name no class declares", () => {
     test("reads the caller's record in place and cannot change it when its signal passes the record by reference", () => {
         const emitter = new RecordEmitter();
         const seen: number[] = [];
+
         connectUndeclared(emitter, "boxed-record", (received) => {
             seen.push(readRecord(received)[0]);
             writeValue(received, 5);
         });
-        const record = newRecord(1);
 
+        const record = newRecord(1);
         expect(() => emitter.emit(GObject.undeclared("boxed-record"), record)).toThrow();
         expect(seen).toEqual([1]);
         expect(readRecord(record)).toEqual([101, 1]);
@@ -299,11 +322,12 @@ describe("a handler connected by a name no class declares", () => {
 
     test("gets a copy of the record when its signal passes the record as a copy", () => {
         const emitter = new RecordEmitter();
+
         connectUndeclared(emitter, "copied-record", (received) => {
             writeValue(received, 5);
         });
-        const record = newRecord(1);
 
+        const record = newRecord(1);
         emitter.emit(GObject.undeclared("copied-record"), record);
         expect(readRecord(record)).toEqual([1, 0]);
     });
@@ -311,6 +335,7 @@ describe("a handler connected by a name no class declares", () => {
     test("changes the caller's record through an emission it starts with the record it received", () => {
         const emitter = new RecordEmitter();
         let depth = 0;
+
         connectUndeclared(emitter, "boxed-record", (received) => {
             depth += 1;
 
@@ -318,8 +343,8 @@ describe("a handler connected by a name no class declares", () => {
                 emitter.emit(GObject.undeclared("boxed-record"), received);
             }
         });
-        const record = newRecord(1);
 
+        const record = newRecord(1);
         emitter.emit(GObject.undeclared("boxed-record"), record);
         expect(readRecord(record)).toEqual([201, 2]);
     });
@@ -327,16 +352,19 @@ describe("a handler connected by a name no class declares", () => {
     test("cannot use a record its signal passed by reference once it returns", () => {
         const emitter = new RecordEmitter();
         const kept: object[] = [];
+
         connectUndeclared(emitter, "boxed-record", (received) => {
             kept.push(received);
         });
-        const record = newRecord(1);
 
+        const record = newRecord(1);
         emitter.emit(GObject.undeclared("boxed-record"), record);
         expect(kept).toHaveLength(1);
+
         for (const received of kept) {
             expect(() => readRecord(received)).toThrow();
         }
+
         expect(readRecord(record)).toEqual([101, 1]);
     });
 });

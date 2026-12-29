@@ -67,6 +67,7 @@ const receiveDevRunnerBootstrap = (): Promise<DevRunnerBootstrap> =>
                 reject(normalizeError(error));
             }
         });
+
         process.send(DEV_RUNNER_READY, (error) => {
             if (error !== null) {
                 reject(error);

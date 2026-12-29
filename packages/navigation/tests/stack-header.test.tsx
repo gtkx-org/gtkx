@@ -29,6 +29,7 @@ describe("stack - header", () => {
 
     it("keeps the screen mounted when it hides and shows its own header", async () => {
         const onMount = vi.fn();
+
         await render(
             <NavigationContainer>
                 <Stack.Navigator>
@@ -36,6 +37,7 @@ describe("stack - header", () => {
                 </Stack.Navigator>
             </NavigationContainer>,
         );
+
         expect(within(getHeaderBar()).getByText("Home")).toBeVisible();
         await clickButton("Hide header");
         expect(queryHeaderBar()).toBeNull();

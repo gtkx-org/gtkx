@@ -1,5 +1,4 @@
 import type { GMenuProps } from "@gtkx/jsx/gio";
-import { type ReactElement, type ReactNode, useState } from "react";
 import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -8,6 +7,7 @@ import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkMenuButton, GtkPopoverMenu, G
 import { createPortal, rootElement } from "@gtkx/react";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
@@ -19,6 +19,30 @@ const ARCHIVE: Items[number] = { label: "Archive", action: "card.archive" };
 const RESTORE: Items[number] = { label: "Restore", action: "card.restore" };
 const MOVE_TO: Items[number] = { label: "Move To", submenu: [{ label: "Backlog", action: "card.move" }] };
 const DUE_DATE: Items[number] = { custom: "due-date" };
+
+const hosts: { host: string; Host: (props: { menu: Gio.MenuModel | null }) => ReactNode }[] = [
+    {
+        host: "a popover menu that is mounted again",
+        Host: ({ menu }) => (
+            <GtkButton label="Card">{menu !== null && <GtkPopoverMenu visible menuModel={menu} />}</GtkButton>
+        ),
+    },
+    {
+        host: "a popover menu that shows it again",
+        Host: ({ menu }) => (
+            <GtkButton label="Card">
+                <GtkPopoverMenu visible menuModel={menu} />
+            </GtkButton>
+        ),
+    },
+];
+
+const PLAN: Items[number] = { label: "Plan" };
+const DONE: Items[number] = { label: "Done" };
+const COLUMNS: Items[number] = { label: "Columns", submenu: [{ label: "Backlog" }] };
+const TODAY: Items[number] = { label: "Today", section: [PLAN, COLUMNS] };
+const LATER: Items[number] = { label: "Later", section: [DONE] };
+const MORE: Items[number] = { label: "More", submenu: [PLAN, COLUMNS] };
 
 const CardMenu = ({ items }: { items: Items }) => (
     <GtkButton label="Card">
@@ -70,72 +94,6 @@ const collectMenuBox = async ({ menuBox }: HeldSection): Promise<void> => {
     expect(menuBox.deref()).toBeUndefined();
 };
 
-describe("a menu with custom children whose entries change after a query", () => {
-    it("shows a submenu added after a custom child", async () => {
-        const criticals = await collectCriticals(async () => {
-            const { rerender } = await render(<CardMenu items={[ARCHIVE]} />);
-            expect(await shownEntries()).toEqual(["Archive"]);
-
-            await rerender(<CardMenu items={[DUE_DATE, MOVE_TO, ARCHIVE]} />);
-            expect(await shownEntries()).toEqual(["Move To", "Archive"]);
-            expect(screen.getByText("Due Date")).toBeVisible();
-        });
-
-        expect(criticals).toEqual([]);
-    });
-
-    it("shows a custom child whose entry is removed and added again", async () => {
-        const criticals = await collectCriticals(async () => {
-            const { rerender } = await render(<CardMenu items={[DUE_DATE, ARCHIVE]} />);
-            expect(await shownEntries()).toEqual(["Archive"]);
-
-            await rerender(<CardMenu items={[ARCHIVE]} />);
-            expect(screen.queryByText("Due Date")).toBeNull();
-
-            await rerender(<CardMenu items={[DUE_DATE, ARCHIVE]} />);
-            expect(await shownEntries()).toEqual(["Archive"]);
-            expect(screen.getByText("Due Date")).toBeVisible();
-        });
-
-        expect(criticals).toEqual([]);
-    });
-
-    it.each([
-        { kind: "an entry", added: RESTORE },
-        { kind: "a submenu", added: MOVE_TO },
-    ])("adds $kind only to the section it shows", async ({ added }) => {
-        const criticals = await collectCriticals(async () => {
-            const { rerender } = await render(<CardMenu items={[ARCHIVE]} />);
-            const held = await holdSection("Archive");
-            await rerender(<CardMenu items={[DUE_DATE, ARCHIVE]} />);
-            await collectMenuBox(held);
-
-            await rerender(<CardMenu items={[DUE_DATE, ARCHIVE, added]} />);
-            expect(await shownEntries()).toEqual(["Archive", added.label]);
-            expect(held.section.getFirstChild()).toBeNull();
-        });
-
-        expect(criticals).toEqual([]);
-    });
-});
-
-const hosts: { host: string; Host: (props: { menu: Gio.MenuModel | null }) => ReactNode }[] = [
-    {
-        host: "a popover menu that is mounted again",
-        Host: ({ menu }) => (
-            <GtkButton label="Card">{menu !== null && <GtkPopoverMenu visible menuModel={menu} />}</GtkButton>
-        ),
-    },
-    {
-        host: "a popover menu that shows it again",
-        Host: ({ menu }) => (
-            <GtkButton label="Card">
-                <GtkPopoverMenu visible menuModel={menu} />
-            </GtkButton>
-        ),
-    },
-];
-
 const cardMenu = (): { menu: Gio.Menu; section: Gio.Menu } => {
     const menu = new Gio.Menu();
     const section = new Gio.Menu();
@@ -151,50 +109,6 @@ const columnMenu = (): Gio.Menu => {
 
     return menu;
 };
-
-describe("an application's menu that changes while it is not shown", () => {
-    it.each(hosts)("shows the added submenu in $host", async ({ Host }) => {
-        const { menu, section } = cardMenu();
-        const criticals = await collectCriticals(async () => {
-            const { rerender } = await render(<Host menu={menu} />);
-            const held = await holdSection("Archive");
-            await rerender(<Host menu={null} />);
-            await collectMenuBox(held);
-
-            section.appendSubmenu("Move To", columnMenu());
-            await rerender(<Host menu={menu} />);
-            expect(await shownEntries()).toEqual(["Archive", "Move To"]);
-        });
-
-        expect(criticals).toEqual([]);
-    });
-
-    it("shows the added submenu in the popover a menu button builds for it", async () => {
-        const { menu, section } = cardMenu();
-        const criticals = await collectCriticals(async () => {
-            const { rerender } = await render(<GtkMenuButton label="Card" menuModel={menu} />);
-            await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
-            const held = await holdSection("Archive");
-            await userEvent.keyboard("{Escape}");
-            await rerender(<GtkMenuButton label="Card" menuModel={null} />);
-            await collectMenuBox(held);
-
-            section.appendSubmenu("Move To", columnMenu());
-            await rerender(<GtkMenuButton label="Card" menuModel={menu} />);
-            await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
-            expect(await shownEntries()).toEqual(["Archive", "Move To"]);
-        });
-
-        expect(criticals).toEqual([]);
-    });
-});
-
-const PLAN: Items[number] = { label: "Plan" };
-const DONE: Items[number] = { label: "Done" };
-const COLUMNS: Items[number] = { label: "Columns", submenu: [{ label: "Backlog" }] };
-const TODAY: Items[number] = { label: "Today", section: [PLAN, COLUMNS] };
-const LATER: Items[number] = { label: "Later", section: [DONE] };
-const MORE: Items[number] = { label: "More", submenu: [PLAN, COLUMNS] };
 
 const requireEntry = (name: string): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name });
 
@@ -225,9 +139,11 @@ const requireColumnsMenu = (): Gtk.Widget => {
 
 const moveToDone = async (): Promise<void> => {
     await userEvent.hover(requireEntry("Plan"));
+
     await waitFor(() => {
         expect(requireEntry("Plan")).toHaveFocus();
     });
+
     await userEvent.keyboard("{ArrowDown}");
     expect(requireEntry("Done")).toHaveFocus();
 };
@@ -257,6 +173,88 @@ const MenuBar = ({ menuModel }: { menuModel: ReactElement }) => (
     />
 );
 
+describe("a menu with custom children whose entries change after a query", () => {
+    it("shows a submenu added after a custom child", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<CardMenu items={[ARCHIVE]} />);
+            expect(await shownEntries()).toEqual(["Archive"]);
+            await rerender(<CardMenu items={[DUE_DATE, MOVE_TO, ARCHIVE]} />);
+            expect(await shownEntries()).toEqual(["Move To", "Archive"]);
+            expect(screen.getByText("Due Date")).toBeVisible();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("shows a custom child whose entry is removed and added again", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<CardMenu items={[DUE_DATE, ARCHIVE]} />);
+            expect(await shownEntries()).toEqual(["Archive"]);
+            await rerender(<CardMenu items={[ARCHIVE]} />);
+            expect(screen.queryByText("Due Date")).toBeNull();
+            await rerender(<CardMenu items={[DUE_DATE, ARCHIVE]} />);
+            expect(await shownEntries()).toEqual(["Archive"]);
+            expect(screen.getByText("Due Date")).toBeVisible();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it.each([
+        { kind: "an entry", added: RESTORE },
+        { kind: "a submenu", added: MOVE_TO },
+    ])("adds $kind only to the section it shows", async ({ added }) => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<CardMenu items={[ARCHIVE]} />);
+            const held = await holdSection("Archive");
+            await rerender(<CardMenu items={[DUE_DATE, ARCHIVE]} />);
+            await collectMenuBox(held);
+            await rerender(<CardMenu items={[DUE_DATE, ARCHIVE, added]} />);
+            expect(await shownEntries()).toEqual(["Archive", added.label]);
+            expect(held.section.getFirstChild()).toBeNull();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe("an application's menu that changes while it is not shown", () => {
+    it.each(hosts)("shows the added submenu in $host", async ({ Host }) => {
+        const { menu, section } = cardMenu();
+
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<Host menu={menu} />);
+            const held = await holdSection("Archive");
+            await rerender(<Host menu={null} />);
+            await collectMenuBox(held);
+            section.appendSubmenu("Move To", columnMenu());
+            await rerender(<Host menu={menu} />);
+            expect(await shownEntries()).toEqual(["Archive", "Move To"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("shows the added submenu in the popover a menu button builds for it", async () => {
+        const { menu, section } = cardMenu();
+
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<GtkMenuButton label="Card" menuModel={menu} />);
+            await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
+            const held = await holdSection("Archive");
+            await userEvent.keyboard("{Escape}");
+            await rerender(<GtkMenuButton label="Card" menuModel={null} />);
+            await collectMenuBox(held);
+            section.appendSubmenu("Move To", columnMenu());
+            await rerender(<GtkMenuButton label="Card" menuModel={menu} />);
+            await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
+            expect(await shownEntries()).toEqual(["Archive", "Move To"]);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+});
+
 const nestedHosts = [
     { host: "a nested menu", Host: NestedMenu, open: ["Columns"] },
     { host: "a menu bar", Host: MenuBar, open: ["File", "Columns"] },
@@ -284,7 +282,6 @@ describe("an open menu whose entries change", () => {
             await openEntries(open);
             await changeMenu(requireColumns, () => rerender(<SlidingMenu items={to} />));
             expect(await shownEntries()).toEqual(["Columns", "Backlog"]);
-
             await userEvent.click(requireEntry("Columns"));
             expect(await shownEntries()).toEqual(outer);
         });
@@ -295,6 +292,7 @@ describe("an open menu whose entries change", () => {
     it("shows its first page when the shown submenu leaves with a section of an application's menu", async () => {
         const section = new Gio.Menu();
         section.appendSubmenu("Columns", columnMenu());
+
         const criticals = await collectCriticals(async () => {
             const { rerender } = await render(<SlidingMenu items={[{ section }, DONE]} />);
             await openEntries(["Columns"]);
@@ -313,7 +311,6 @@ describe("an open menu whose entries change", () => {
             await rerender(<SlidingMenu items={[LATER, TODAY]} />);
             await openEntries(["Columns"]);
             expect(await shownEntries()).toEqual(["Columns", "Backlog"]);
-
             await userEvent.click(requireEntry("Columns"));
             expect(await shownEntries()).toEqual(["Done", "Plan", "Columns"]);
         });
@@ -334,7 +331,6 @@ describe("an open menu whose entries change", () => {
                 const { rerender } = await render(<Host menuModel={<GMenu items={[PLAN, DONE, COLUMNS]} />} />);
                 await openEntries(open);
                 expect(await shownEntries()).toEqual(["Plan", "Done", "Columns", "Backlog"]);
-
                 await changeMenu(requireColumnsMenu, () => rerender(<Host menuModel={<GMenu items={to} />} />));
                 await moveToDone();
                 expect(await shownEntries()).toEqual(shown);
@@ -349,11 +345,12 @@ describe("an open menu whose entries change", () => {
             const { rerender } = await render(<NestedMenu menuModel={<GMenu items={[PLAN, DONE, COLUMNS]} />} />);
             await openEntries(["Columns"]);
             await act(() => void screen.getByRole(Gtk.AccessibleRole.TEXT_BOX).grabFocus());
+
             await changeMenu(requireColumnsMenu, () =>
                 rerender(<NestedMenu menuModel={<GMenu items={[PLAN, DONE]} />} />),
             );
-            expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toHaveFocus();
 
+            expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toHaveFocus();
             await moveToDone();
             expect(await shownEntries()).toEqual(["Plan", "Done"]);
         });
@@ -366,10 +363,13 @@ describe("an open menu whose entries change", () => {
             const { rerender } = await render(
                 <NestedMenu menuModel={<GMenu key="card" items={[PLAN, DONE, COLUMNS]} />} />,
             );
+
             await openEntries(["Columns"]);
+
             await changeMenu(requireColumnsMenu, () =>
                 rerender(<NestedMenu menuModel={<GMenu key="list" items={[PLAN, DONE, RESTORE]} />} />),
             );
+
             await moveToDone();
             expect(await shownEntries()).toEqual(["Plan", "Done", "Restore"]);
         });
@@ -416,7 +416,6 @@ describe("a menu whose submenus share a label", () => {
             await rerender(<SlidingMenu items={to} />);
             const [title, first] = await shownEntries();
             expect([title, first]).toEqual(["More", "Plan"]);
-
             await openEntry("More");
             expect(await shownEntries()).toEqual(outer);
         });
@@ -430,7 +429,6 @@ describe("a menu whose submenus share a label", () => {
             await rerender(<SlidingMenu items={[HOME]} />);
             await openEntries(["Columns"]);
             expect(await shownEntries()).toEqual(["Columns", "Kitchen"]);
-
             await openEntries(["Columns"]);
             expect(await shownEntries()).toEqual(["Columns"]);
         });
@@ -453,6 +451,7 @@ describe("a menu whose submenus share a label", () => {
 
     it("shows the entries of a nested menu when a submenu named like its first page moves with the ones around it", async () => {
         const around: Items[number] = { label: "More", submenu: [{ label: "Lists", submenu: [MAIN] }] };
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<NestedItems items={[around, DONE]} />);
             await rerender(<NestedItems items={[DONE, around]} />);
@@ -469,10 +468,12 @@ describe("a menu whose submenus share a label", () => {
     ])("keeps the shown submenu of $host when it moves and another one has the same entries", async ({ Host }) => {
         const onMoveFirst = vi.fn();
         const onMoveSecond = vi.fn();
+
         const card = (name: string): Items[number] => ({
             label: `The ${name} card`,
             section: [{ label: "Move", submenu: [{ label: "Backlog", action: `card.move-${name}` }] }],
         });
+
         const Cards = ({ items }: { items: Items }) => (
             <GtkBox
                 actionGroups={
@@ -490,6 +491,7 @@ describe("a menu whose submenus share a label", () => {
                 <Host items={items} />
             </GtkBox>
         );
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<Cards items={[card("first"), card("second"), LATER]} />);
             await openEntry("Move", -1);
@@ -507,7 +509,6 @@ describe("a menu whose submenus share a label", () => {
             const { rerender } = await render(<NestedItems items={[TODAY, HOME, LATER]} />);
             await openEntry("Columns");
             expect(await shownEntries()).toEqual(["Plan", "Columns", "Backlog", "Columns", "Done"]);
-
             await rerender(<NestedItems items={[HOME, LATER]} />);
             expect(await shownEntries()).toEqual(["Columns", "Done"]);
         });
@@ -525,6 +526,7 @@ describe("a menu whose submenus share a label", () => {
                 />
             </GtkButton>
         );
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<LabeledMenu items={[LISTS]} />);
             await rerender(<LabeledMenu items={[{ ...MORE, submenu: [PLAN] }]} />);
@@ -545,6 +547,7 @@ describe("a menu whose submenus share a label", () => {
                 </GtkButton>
             );
         };
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<SharedMenu items={[PLAN, MAIN, DONE]} />);
             await rerender(<SharedMenu items={[PLAN, DONE]} />);
@@ -576,7 +579,9 @@ describe("a menu whose submenus share a label", () => {
                 </>
             );
         };
+
         const openCard = () => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Card" }));
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<SharedMenu isShown items={[LISTS, DONE]} />);
             await openCard();
@@ -604,6 +609,7 @@ describe("a menu whose submenus share a label", () => {
                 <SlidingMenu items={[{ label: "More", submenu: model }, DONE]} />
             </GtkBox>
         );
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<Menus items={[{ label: "Move", submenu: model }, DONE]} />);
             await rerender(<Menus items={[DONE]} />);
@@ -617,12 +623,14 @@ describe("a menu whose submenus share a label", () => {
 
     it("shows the entries of a menu bar with a custom child after the submenu around one of them leaves", async () => {
         const around: Items[number] = { label: "More", submenu: [{ label: "Lists", submenu: [MAIN, PLAN] }] };
+
         const LabeledBar = ({ items }: { items: Items }) => (
             <GtkPopoverMenuBar
                 menuModel={<GMenu items={[{ label: "File", submenu: [...items, DUE_DATE] }]} />}
                 customChildren={{ "due-date": <GtkLabel label="Due Date" /> }}
             />
         );
+
         const criticals = await collectOtherCriticals(async () => {
             const { rerender } = await render(<LabeledBar items={[around, DONE]} />);
             await openEntries(["File", "More"]);
@@ -664,7 +672,6 @@ describe("a menu whose only custom child leaves with its entry", () => {
             await rerender(<DueDateMenu hasDueDate={false} />);
             expect(screen.queryByText("Due Date")).toBeNull();
             await gcUntil(() => false, 10);
-
             await rerender(<DueDateMenu hasDueDate />);
             expect(screen.getByText("Due Date")).toBeVisible();
         });

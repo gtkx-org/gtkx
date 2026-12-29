@@ -6,6 +6,7 @@ type RuntimeCopy = { directory: string; version: string };
 
 const DISPATCH_BUDGET_MS = 4;
 const EVALUATED_KEY = Symbol.for("gtkx:runtime");
+const loaded: RuntimeCopy = { directory: dirname(import.meta.dirname), version: packageManifest.version };
 
 const isRuntimeCopy = (value: unknown): value is RuntimeCopy =>
     typeof value === "object" && value !== null && "directory" in value && "version" in value;
@@ -27,13 +28,12 @@ const duplicateMessage = (first: unknown, second: RuntimeCopy): string =>
           "version with gtkx upgrade, and install a library from its packed tarball or a workspace instead of " +
           "linking a checkout that has its own node_modules.";
 
-const loaded: RuntimeCopy = { directory: dirname(import.meta.dirname), version: packageManifest.version };
-
 if (Reflect.has(globalThis, EVALUATED_KEY)) {
     throw new Error(duplicateMessage(Reflect.get(globalThis, EVALUATED_KEY), loaded));
 }
 
 const textBuffer: Uint8Array<SharedArrayBuffer> = init(DISPATCH_BUDGET_MS);
+
 Reflect.set(globalThis, EVALUATED_KEY, loaded);
 
 export * from "@gtkx/native";

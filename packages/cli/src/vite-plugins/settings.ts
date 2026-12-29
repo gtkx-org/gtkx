@@ -4,14 +4,14 @@ import { error, errorMessage, info, sortStringsBy } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { BuildManifestCollector } from "../internal/build-manifest.js";
+import type { RetainedStagingDir } from "../internal/staging-dir.js";
+import type { ParsedSchemaFile } from "../settings/parser.js";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { prependBanner, searchPathBanner } from "../internal/banner.js";
 import { DEFAULT_ENTRY_BASE } from "../internal/entry-arg.js";
 import { SOURCE_ID_RE } from "../internal/source-imports.js";
-import type { RetainedStagingDir } from "../internal/staging-dir.js";
 import { COMPILED_SCHEMAS_FILENAME } from "../settings/compile.js";
 import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
-import type { ParsedSchemaFile } from "../settings/parser.js";
 import { renderRuntimeModule, renderSchemaSourceModule } from "../settings/render.js";
 import {
     compileSchemaFiles,
@@ -154,12 +154,14 @@ const compileLoadedSchema = (state: PluginState, entrySchemas: string[], filePat
     const isSameName = (path: string): boolean => basename(path) === basename(filePath);
     const loaded = [...state.loadedSchemas];
     const isPreferred = loaded.some(isSameName) || sourceSchemas(state.rootDir, imports).has(filePath);
+
     const schemaFiles = [
         ...loaded.filter((path) => !isSameName(path)),
         ...(isPreferred ? [filePath] : []),
         ...stagedSchemaFiles(state.rootDir, imports, entrySchemas).map((path) => (isSameName(path) ? filePath : path)),
         filePath,
     ];
+
     compileProjectSchemas(state, schemaFiles, new Map([[filePath, schemaImporter(state, filePath)]]));
 };
 
@@ -244,7 +246,6 @@ const resolveSchemaId = async (
     }
 
     rejectLegacySchemaSpecifier(request.source);
-
     const id = await resolveToVirtual(ctx, request);
 
     if (id !== undefined) {
@@ -303,11 +304,13 @@ const fillCompiledSchemas = (
     }
 
     const schemaFiles = uniqueSchemaFiles([...state.loadedSchemas]);
+
     output.source = withCompiledSchemas(
         sortStringsBy(state.loadedSchemas, (path) => basename(path)),
         state.schemaImporters,
         (dir) => readFileSync(join(dir, COMPILED_SCHEMAS_FILENAME)),
     );
+
     info(`Compiled ${String(schemaFiles.length)} GSettings schema(s)`);
 };
 

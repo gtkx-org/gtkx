@@ -1,6 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
 
 const REPEATS = 1000;
+const label = new Gtk.Label({ label: "Label" });
 
 const repeat = (run: (index: number) => void) => (): void => {
     for (let index = 0; index < REPEATS; index += 1) {
@@ -8,7 +9,6 @@ const repeat = (run: (index: number) => void) => (): void => {
     }
 };
 
-const label = new Gtk.Label({ label: "Label" });
 new Gtk.Box().append(label);
 
 const NATIVE_CALLS: [name: string, run: () => void][] = [

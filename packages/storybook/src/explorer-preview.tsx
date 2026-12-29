@@ -26,34 +26,10 @@ type PreviewState = {
 
 type BoundaryProps = { children: ReactNode; args: Args };
 type BoundaryState = { error: Error | null; args: Args };
+type SetupProps = PreviewProps & { args: Args; children: ReactNode };
+type InspectorProps = PreviewProps & { actions: ActionStore; args: Args; onChange: (args: Args) => void };
 
-class PreviewBoundary extends Component<BoundaryProps, BoundaryState> {
-    static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState): BoundaryState | null {
-        return props.args === state.args ? null : { error: null, args: props.args };
-    }
-
-    static getDerivedStateFromError(error: unknown): Pick<BoundaryState, "error"> {
-        return { error: normalizeError(error) };
-    }
-
-    override state: BoundaryState = { error: null, args: this.props.args };
-
-    override render(): ReactNode {
-        return this.state.error === null ? (
-            this.props.children
-        ) : (
-            <AdwStatusPage
-                name="storybook-preview-error"
-                title="Preview failed"
-                iconName="dialog-error-symbolic"
-                description={
-                    markupEscapeText(this.state.error.message.slice(0, 500), -1) +
-                    "\n\nAdjust controls, reset the preview, or select another story to continue."
-                }
-            />
-        );
-    }
-}
+let previousCleanup: Promise<void> = Promise.resolve();
 
 const previewMode = (story: ComposedStory): "content" | "window" | "dialog" => {
     const gtkx = story.parameters.gtkx;
@@ -133,13 +109,10 @@ const PreviewContent = ({ story: Story, args }: { story: ComposedStory; args: Ar
     );
 };
 
-type SetupProps = PreviewProps & { args: Args; children: ReactNode };
-
-let previousCleanup: Promise<void> = Promise.resolve();
-
 const runBeforeEach = async (entry: StoryEntry, args: Args, cleanups: AsyncDisposableStack): Promise<void> => {
     await previousCleanup;
     const { args: initialArgs, parameters, globals } = entry.story;
+
     const context: StoryContext = {
         id: entry.id,
         name: entry.name,
@@ -170,6 +143,7 @@ const StorySetup = ({ entry, args, children }: SetupProps): ReactNode => {
     useEffect(() => {
         const cleanups = new AsyncDisposableStack();
         const setup = setUp(cleanups);
+
         startTransition(async () => {
             await setup;
             setIsReady(true);
@@ -191,6 +165,7 @@ const usePreviewState = ({ entry }: PreviewProps) => {
         generation: 0,
         actions: new ActionStore(),
     }));
+
     const boundArgs = useMemo(
         () =>
             includedArgs(
@@ -225,8 +200,6 @@ const usePreviewState = ({ entry }: PreviewProps) => {
 
     return { state, boundArgs, reset, onChange };
 };
-
-type InspectorProps = PreviewProps & { actions: ActionStore; args: Args; onChange: (args: Args) => void };
 
 const StoryInspector = ({ entry, actions, args, onChange }: InspectorProps): ReactNode => (
     <GtkScrolledWindow name="storybook-inspector" widthRequest={280} hscrollbarPolicy={Gtk.PolicyType.NEVER} vexpand>
@@ -271,5 +244,33 @@ const StorybookPreview = ({ entry }: PreviewProps): ReactNode => {
         </AdwToolbarView>
     );
 };
+
+class PreviewBoundary extends Component<BoundaryProps, BoundaryState> {
+    static getDerivedStateFromProps(props: BoundaryProps, state: BoundaryState): BoundaryState | null {
+        return props.args === state.args ? null : { error: null, args: props.args };
+    }
+
+    static getDerivedStateFromError(error: unknown): Pick<BoundaryState, "error"> {
+        return { error: normalizeError(error) };
+    }
+
+    override state: BoundaryState = { error: null, args: this.props.args };
+
+    override render(): ReactNode {
+        return this.state.error === null ? (
+            this.props.children
+        ) : (
+            <AdwStatusPage
+                name="storybook-preview-error"
+                title="Preview failed"
+                iconName="dialog-error-symbolic"
+                description={
+                    markupEscapeText(this.state.error.message.slice(0, 500), -1) +
+                    "\n\nAdjust controls, reset the preview, or select another story to continue."
+                }
+            />
+        );
+    }
+}
 
 export { StorybookPreview };

@@ -330,6 +330,7 @@ type TabViewDescriptor = Descriptor<
     TabViewNavigationProp<ParamListBase>,
     RouteProp<ParamListBase>
 >;
+
 /** Descriptors of the tab view routes, keyed by route key. */
 type TabViewDescriptorMap = Record<string, TabViewDescriptor>;
 

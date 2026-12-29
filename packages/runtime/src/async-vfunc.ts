@@ -1,6 +1,7 @@
+import type { ExternalObject, Handle } from "./native.js";
 import { bind } from "./bind.js";
-import { wrapCallbackValue } from "./callback.js";
 import { callbackFailure } from "./callback-error.js";
+import { wrapCallbackValue } from "./callback.js";
 import {
     biguint64T,
     booleanT,
@@ -16,12 +17,11 @@ import {
 import { fn } from "./fn.js";
 import { getJsObjectType } from "./js-object.js";
 import { CONST_VALUE_T, ERROR_T, LIB, VALUE_T } from "./library.js";
-import type { ExternalObject, Handle } from "./native.js";
 import { promisify, trimFinish } from "./promisify.js";
 import { type AsyncVfuncDescriptor, getHandle, setHandle, type VfuncDescriptor } from "./registry.js";
 import { connectClosureSignal, disconnectSignal } from "./signal.js";
-import { fromValue, intoValue, newValueForType } from "./value.js";
 import { instanceClassName } from "./value-description.js";
+import { fromValue, intoValue, newValueForType } from "./value.js";
 import { vfuncArgs } from "./vfunc.js";
 
 type VfuncMethod = (...args: never[]) => unknown;
@@ -32,6 +32,7 @@ type Abortable = { signal: AbortSignal; detach: () => void };
 
 const GIO = "libgio-2.0.so.0";
 const OBJECT_T = objectT("borrowed");
+
 const READY_CALLBACK_T: CallbackDescriptor = callbackT([bufferT, bufferT, bufferT], voidT, {
     hasUserData: true,
     userDataArgIndex: 3,
@@ -40,11 +41,13 @@ const READY_CALLBACK_T: CallbackDescriptor = callbackT([bufferT, bufferT, buffer
 });
 
 const gTaskNew = bind(GIO, "g_task_new", [OBJECT_T, OBJECT_T, READY_CALLBACK_T], objectT("full"));
+
 const gTaskPropagateValue = fn(GIO, "g_task_propagate_value", () => ({
     args: [{ type: OBJECT_T }, { type: VALUE_T }],
     returns: booleanT,
     canThrow: true,
 }));
+
 const gTaskIsValid = bind(GIO, "g_task_is_valid", [OBJECT_T, OBJECT_T], booleanT);
 const gTaskReturnValue = bind(GIO, "g_task_return_value", [OBJECT_T, CONST_VALUE_T], voidT);
 const gTaskReturnError = bind(GIO, "g_task_return_error", [OBJECT_T, ERROR_T], voidT);
@@ -72,11 +75,13 @@ const abortableFor = (cancellable: object | null): Abortable => {
 const taskFor = (instance: object, cancellable: object | null, ready: ReadyCallback | null): Task => {
     const result = {};
     const callback = ready === null ? null : () => ready(instance, result);
+
     const task = gTaskNew(
         getHandle(instance),
         cancellable === null ? null : getHandle(cancellable),
         wrapCallbackValue(READY_CALLBACK_T, callback),
     ) as Task;
+
     setHandle(result, task);
 
     return task;
@@ -180,6 +185,7 @@ const asyncVfuncInvoker = (
 ): VfuncInvoker => {
     return (instance, inputs) => {
         const finishOperation = (result: object): unknown => finish(instance, [result]);
+
         const startOperation = (cancellable: unknown, callback: unknown): void => {
             start(
                 instance,

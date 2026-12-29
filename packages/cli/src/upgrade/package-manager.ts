@@ -1,3 +1,4 @@
+import { isGtkxPackage } from "@gtkx/utils";
 import {
     assertCompleteRelease,
     type PackageReleases,
@@ -5,17 +6,15 @@ import {
     readReleases,
     type RegistryClient,
 } from "create-gtkx";
-import { isGtkxPackage } from "@gtkx/utils";
-import { dedupeDependencies, detectPackageManager, installDependencies, type PackageManager } from "nypm";
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { dedupeDependencies, detectPackageManager, installDependencies, type PackageManager } from "nypm";
 import { gt, lt, prerelease, rsort, valid } from "semver";
 import { z } from "zod";
 
 type SupportedName = RegistryClient["name"];
-
 type Installer = RegistryClient & { packageManager: PackageManager };
 
 const SUPPORTED_NAMES: readonly string[] = ["npm", "pnpm", "yarn"] satisfies SupportedName[];
@@ -30,7 +29,6 @@ const PeersSchema = z.object({
 });
 
 const NpmLockfileSchema = z.looseObject({ packages: z.record(z.string(), z.unknown()).optional() });
-
 const execFileAsync = promisify(execFile);
 
 const isSupportedName = (name: string): name is SupportedName => SUPPORTED_NAMES.includes(name);
@@ -166,6 +164,7 @@ const resolveTargetVersion = (
         requested === undefined
             ? newestFollowedRelease(releases, currentVersion)
             : requestedRelease(releases, requested);
+
     assertCompleteRelease(releases, version);
 
     return version;

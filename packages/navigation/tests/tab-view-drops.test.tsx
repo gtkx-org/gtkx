@@ -71,6 +71,7 @@ describe("tab view navigator drops", () => {
     it("refuses dropped files on the tab whose route the handler refuses", async () => {
         const asked: [string, boolean][] = [];
         const dropped: string[] = [];
+
         await render(
             <BoardsApp
                 extraDropTarget={{ actions: Gdk.DragAction.COPY, types: [Gdk.FileList] }}
@@ -87,11 +88,11 @@ describe("tab view navigator drops", () => {
                 }}
             />,
         );
+
         const files = Gdk.FileList.newFromArray([Gio.File.newForPath("/tmp/agenda.txt")]);
         await userEvent.drop(await findTab("Todo"), files);
         expect(asked).toContainEqual(["Todo", true]);
         expect(dropped).toEqual([]);
-
         await userEvent.drop(await findTab("Done"), files);
         expect(asked).toContainEqual(["Done", true]);
         expect(dropped).toEqual(["Done"]);
@@ -100,6 +101,7 @@ describe("tab view navigator drops", () => {
     it("performs the action the handler chooses on a target that only takes a move", async () => {
         const dropped: string[] = [];
         const actions: Gdk.DragAction[] = [];
+
         await render(
             <BoardsApp
                 extraDropTarget={{ actions: Gdk.DragAction.MOVE, types: [GObject.TYPE_STRING] }}
@@ -112,6 +114,7 @@ describe("tab view navigator drops", () => {
                 onDragEnd={(action) => actions.push(action)}
             />,
         );
+
         await userEvent.dragAndDrop(await screen.findByText("Card"), await findTab("Done"));
         expect(dropped).toEqual(["Done: card"]);
         expect(actions).toEqual([Gdk.DragAction.MOVE]);
@@ -119,6 +122,7 @@ describe("tab view navigator drops", () => {
 
     it("copies when the app gives no handler that chooses the action", async () => {
         const actions: Gdk.DragAction[] = [];
+
         await render(
             <BoardsApp
                 extraDropTarget={{
@@ -129,12 +133,14 @@ describe("tab view navigator drops", () => {
                 onDragEnd={(action) => actions.push(action)}
             />,
         );
+
         await userEvent.dragAndDrop(await screen.findByText("Card"), await findTab("Done"));
         expect(actions).toEqual([Gdk.DragAction.COPY]);
     });
 
     it("refuses a drop on a thumbnail of the overview", async () => {
         const dropped: string[] = [];
+
         await render(
             <BoardsApp
                 overview={{ open: true }}
@@ -148,9 +154,9 @@ describe("tab view navigator drops", () => {
                 }}
             />,
         );
+
         await userEvent.drop(await findThumbnail("Todo"), "card");
         expect(dropped).toEqual([]);
-
         await userEvent.drop(await findThumbnail("Done"), "card");
         expect(dropped).toEqual(["Done"]);
     });

@@ -125,6 +125,7 @@ const pruneEntries = (dir: string, names: string[]): void => {
     const ordered = keys
         .map((key) => ({ key, time: entryTime(join(dir, `${key}${ENTRY_SUFFIX}`)) }))
         .toSorted((left, right) => left.time - right.time);
+
     const expired = ordered.slice(0, keys.length - MAX_ENTRIES / 2);
 
     for (const entry of expired) {

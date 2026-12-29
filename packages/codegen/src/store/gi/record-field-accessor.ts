@@ -4,9 +4,7 @@ import type { GirEnum } from "../../gir/enum.js";
 import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
-import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import type { PrimitiveCategory } from "../../gir/primitives.js";
-import { type GirRecord, isGErrorRecord, isRefCountedRecord } from "../../gir/record.js";
 import type { FieldSlot } from "../../gir/size.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
@@ -27,6 +25,8 @@ import {
     primitiveCategoryThroughAliases,
     underlyingType,
 } from "../../analysis/type-shape.js";
+import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
+import { type GirRecord, isGErrorRecord, isRefCountedRecord } from "../../gir/record.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock } from "../../writer/emit.js";
 import { annotationSpec } from "./doc-spec.js";
@@ -177,6 +177,17 @@ type CountedArrayResolution = {
 };
 
 type CountedArrayShape = Pick<StructArrayAccessorOptions, "offset" | "lengthOffset" | "elementSize">;
+
+const callStateRecordsByLibrary: WeakMap<Library, ReadonlySet<GirRecord>> = new WeakMap();
+const unionTagsByNamespace: WeakMap<GirNamespace, ReadonlyMap<GirRecord, string>> = new WeakMap();
+const COUNT_FIELD_NAME = /^(?:n_|num_?)(?<counted>.+)$/u;
+
+const COUNT_CATEGORIES: Set<PrimitiveCategory | undefined> = new Set<PrimitiveCategory | undefined>([
+    "int32",
+    "uint32",
+]);
+
+const BIGINT_VIEW_NUMBER_CATEGORIES: Set<PrimitiveCategory | undefined> = new Set(["int64", "uint64"]);
 
 const embeddedRecordType = (
     context: ModuleContext,
@@ -352,8 +363,6 @@ const hasStorableElements = (context: ModuleContext, target: StructArrayTarget):
         : hasStorableLeaves(context, elementFields);
 };
 
-const callStateRecordsByLibrary: WeakMap<Library, ReadonlySet<GirRecord>> = new WeakMap();
-
 const getCallables = (namespace: GirNamespace): GirFunction[] => [
     ...namespace.functions,
     ...[...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => [
@@ -385,8 +394,6 @@ const collectCallStateRecords = (library: Library): ReadonlySet<GirRecord> => {
 
 const callStateRecordsFor = (library: Library): ReadonlySet<GirRecord> =>
     callStateRecordsByLibrary.getOrInsertComputed(library, collectCallStateRecords);
-
-const unionTagsByNamespace: WeakMap<GirNamespace, ReadonlyMap<GirRecord, string>> = new WeakMap();
 
 const findUnionTag = (context: ModuleContext, union: GirRecord): GirField | undefined => {
     const [tag, ...members] = union.fields;
@@ -531,12 +538,15 @@ const admitAccessibleField = (
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
     const hasArray = hasArrayAccessor(context, target);
     const hasAccessor = hasArray || isAccessibleFieldType(context, field.type);
+
     const isSettable =
         (field.writable || owner.isClassStruct) &&
         !isEmbeddedPointerRecordField(context, field) &&
         !isBookkeepingField(context, owner, field) &&
         (hasArray ? hasStorableElements(context, target) : isStorableField(context, field));
+
     const isNullable = !hasArray && isNullableField(context, owner, field);
+
     const isReadonly =
         !isInlineField(context, field) && isReadonlyResult(context, { ...field, transferOwnership: "none" });
 
@@ -583,11 +593,14 @@ const renderRecordFieldAccessor = (
     }
 
     const { field, jsName, isSettable, isNullable, isReadonly, tagSelection } = admitted;
+
     const doc = renderJsDoc(field.doc, undefined, {
         ...annotationSpec(context.docLinks, field.annotations),
         throws: throwsNoteFor(tagSelection),
     });
+
     const target: StructArrayTarget = { field, jsName, slot: slot.slot, siblingFields: owner.fields };
+
     const arrayAccessor =
         renderInlineArrayAccessor(context, target, isSettable) ??
         renderStructArrayAccessor(context, target, isSettable) ??
@@ -598,6 +611,7 @@ const renderRecordFieldAccessor = (
     }
 
     const isConst = isConstRecordPosition(context, { ...field, transferOwnership: "none" });
+
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, field.type, "none", {
             isInline: isInlineField(context, field),
@@ -813,8 +827,6 @@ const arrayLengthField = (
         ? siblingFields.filter((field) => !field.private)[arrayRef.lengthParameterIndex]
         : undefined;
 
-const COUNT_FIELD_NAME = /^(?:n_|num_?)(?<counted>.+)$/u;
-
 const sizesPointerArray = (context: ModuleContext, field: GirField, siblingFields: GirField[]): boolean => {
     const counted = COUNT_FIELD_NAME.exec(field.name)?.groups?.counted;
 
@@ -920,7 +932,6 @@ const renderElementReadObject = (context: ModuleContext, fields: GirField[], bas
 const renderElementWriteStatement = (context: ModuleContext, visit: InlineFieldVisit, valuePath: string): string => {
     const { jsName, descriptor, offset, slot } = visit;
     const valueExpr = `${valuePath}.${jsName}`;
-
     const write = fieldWriter(context);
 
     if (slot.bitWidth === undefined) {
@@ -957,7 +968,6 @@ const appendElementWriteStatements = (context: ModuleContext, options: ElementWr
 
 const countedArrayStatement = (context: ModuleContext, shape: CountedArrayShape): string => {
     context.addRuntimeInternalImport("readCountedArray");
-
     const args = [shape.offset, shape.lengthOffset, shape.elementSize].map(String).join(", ");
 
     return `const { length: __length, data: __array } = readCountedArray(getHandle(this), ${args});`;
@@ -1035,11 +1045,6 @@ const resolveStructArrayElements = (context: ModuleContext, fieldType: TypeId): 
     return { arrayType, elementFields };
 };
 
-const COUNT_CATEGORIES: Set<PrimitiveCategory | undefined> = new Set<PrimitiveCategory | undefined>([
-    "int32",
-    "uint32",
-]);
-
 const arrayLengthOffset = (
     context: ModuleContext,
     arrayRef: Extract<GirType, { kind: "carray" }>,
@@ -1108,6 +1113,7 @@ const resolveStructArray = (context: ModuleContext, target: StructArrayTarget): 
 
 const resolveCountedArray = (context: ModuleContext, target: StructArrayTarget): CountedArrayResolution | undefined => {
     const { field, slot, siblingFields } = target;
+
     const type =
         field.type === undefined || slot.bitWidth !== undefined || !field.readable
             ? undefined
@@ -1165,8 +1171,6 @@ const inlineArraySetterBlock = (options: InlineArrayAccessorOptions): string => 
 
     return renderBlock(`set ${jsName}(__value: ${writeType})`, body);
 };
-
-const BIGINT_VIEW_NUMBER_CATEGORIES: Set<PrimitiveCategory | undefined> = new Set(["int64", "uint64"]);
 
 const canWriteTypedArrayView = (context: ModuleContext, element: TypeId): boolean =>
     !BIGINT_VIEW_NUMBER_CATEGORIES.has(primitiveCategoryThroughAliases(context.library, element));
@@ -1266,14 +1270,17 @@ const renderCountedArrayAccessor = (context: ModuleContext, target: StructArrayT
     const { field, jsName, slot } = target;
     const { element, lengthOffset, stride, isTypedByteArray } = resolution;
     const readType = renderTsType(context, field.type, false);
+
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, element, "none", { isInline: true, isReceived: true }),
     );
+
     const value = wrapReturnValue(context, {
         ref: element,
         isNullable: false,
         valueExpression: `${fieldReader(context)}(__array, ${descriptor}, __index * ${String(stride)})`,
     });
+
     context.addRuntimeInternalImport("getHandle");
 
     const body = [
@@ -1290,9 +1297,11 @@ const renderCountedArrayAccessor = (context: ModuleContext, target: StructArrayT
 
 const tagCheckStatement = (context: ModuleContext, jsName: string, selection: TagSelection): string => {
     const tagName = toCamelIdentifier(selection.tagName);
+
     const descriptor = context.hoistDescriptor(
         renderDescriptor(context, selection.tagType, "none", { isReceived: true }),
     );
+
     const tag = `${fieldReader(context)}(getHandle(this), ${descriptor}, 0) as number`;
     const message = sourceStringLiteral(`Cannot read ${jsName} while ${tagName} selects another member`);
 
@@ -1305,6 +1314,7 @@ const tagCheckStatement = (context: ModuleContext, jsName: string, selection: Ta
 const getterBlock = (options: AccessorOptions): string => {
     const { context, jsName, readType, descriptor, slot, fieldType, isNullable, isReadonly, isConst, tagSelection } =
         options;
+
     const read = fieldReader(context);
     context.addRuntimeInternalImport("getHandle");
 

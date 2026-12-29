@@ -4,8 +4,8 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { useState } from "react";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { future } from "virtual:gtkx-config";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { expanderNamed, listRowByName } from "./helpers/expanders.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
@@ -25,7 +25,6 @@ type HeldTreeProps = Omit<TreeProps, "expandedIds"> & { initialIds: string[] };
 
 const renderLabel = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 const renderEntry = ({ item }: { item: string }): ReactNode => <GtkEntry accessibleLabel={item} />;
-
 const leaf = (id: string): ListItem<string> => ({ id, value: id });
 const branch = (id: string, children: ListItem<string>[]): ListItem<string> => ({ id, value: id, children });
 
@@ -50,15 +49,16 @@ const toggle = (name: string): Promise<void> => userEvent.click(expanderNamed(na
 describe.skipIf(future.v3KeptExpandedIds)("onExpandedChange without future.v3KeptExpandedIds", () => {
     it("warns once in development that it left out ids of expandedIds", async () => {
         const stderr = vi.spyOn(process.stderr, "write");
+
         onTestFinished(() => {
             stderr.mockRestore();
         });
+
         await render(<TreeList items={folders} defaultExpandedIds={["release", "docs"]} />);
         await toggle("mail");
         expect(stderr).not.toHaveBeenCalled();
         await toggle("release");
         expect(stderr).toHaveBeenCalledOnce();
-
         await render(<TreeList items={folders} defaultExpandedIds={["docs"]} />);
         expect(stderr).toHaveBeenCalledOnce();
     });
@@ -86,13 +86,14 @@ describe.each([
     describe.runIf(future.v3KeptExpandedIds)("expansion with future.v3KeptExpandedIds", () => {
         it("expands the rows inside a row again that collapses and expands", async () => {
             const onExpandedChange = vi.fn();
+
             await render(
                 <HeldTree items={folders} initialIds={["release", "docs"]} onExpandedChange={onExpandedChange} />,
             );
+
             await toggle("release");
             expect(onExpandedChange).toHaveBeenLastCalledWith(["docs"]);
             expect(screen.queryByText("docs")).toBeNull();
-
             await toggle("release");
             expect(onExpandedChange).toHaveBeenLastCalledWith(["docs", "release"]);
             expect(onExpandedChange).toHaveBeenCalledTimes(2);
@@ -111,14 +112,15 @@ describe.each([
 
         it("expands a row of expandedIds that loads later, also after the user expanded another", async () => {
             const onExpandedChange = vi.fn();
+
             const tree = (items: ListItem<string>[]) => (
                 <HeldTree items={items} initialIds={["release", "docs"]} onExpandedChange={onExpandedChange} />
             );
+
             const { rerender } = await render(tree([{ ...leaf("release"), isExpandable: true }, mail]));
             expect(onExpandedChange).not.toHaveBeenCalled();
             await toggle("mail");
             expect(onExpandedChange).toHaveBeenLastCalledWith(["release", "docs", "mail"]);
-
             await rerender(tree(folders));
             expect(screen.getByText("guide")).toBeVisible();
             expect(screen.getByText("inbox")).toBeVisible();
@@ -126,9 +128,11 @@ describe.each([
 
         it("keeps the id of a removed row and expands the row again when it returns", async () => {
             const onExpandedChange = vi.fn();
+
             const tree = (items: ListItem<string>[]) => (
                 <HeldTree items={items} initialIds={["release", "mail"]} onExpandedChange={onExpandedChange} />
             );
+
             const { rerender } = await render(tree(folders));
             await rerender(tree(folders.slice(0, 1)));
             await rerender(tree(folders));
@@ -138,13 +142,16 @@ describe.each([
 
         it("reports every row that expands or collapses before the next render", async () => {
             const onExpandedChange = vi.fn();
+
             await render(
                 <HeldTree items={folders} initialIds={["docs", "mail"]} onExpandedChange={onExpandedChange} />,
             );
+
             await act(() => {
                 listRowByName("release").setExpanded(true);
                 listRowByName("mail").setExpanded(false);
             });
+
             expect(onExpandedChange).toHaveBeenLastCalledWith(["docs", "release"]);
             expect(screen.getByText("guide")).toBeVisible();
             expect(screen.queryByText("inbox")).toBeNull();
@@ -154,9 +161,11 @@ describe.each([
     describe.skipIf(future.v3KeptExpandedIds)("expansion without future.v3KeptExpandedIds", () => {
         it("reports only the rows that show expanded", async () => {
             const onExpandedChange = vi.fn();
+
             await render(
                 <HeldTree items={folders} initialIds={["release", "docs"]} onExpandedChange={onExpandedChange} />,
             );
+
             await toggle("release");
             expect(onExpandedChange).toHaveBeenLastCalledWith([]);
             await toggle("release");
@@ -171,6 +180,7 @@ describe.each([
 
         it("is reported as cleared both at mount and when expandedIds collapses the row", async () => {
             const onSelectionChanged = vi.fn();
+
             const tree = (expandedIds: string[]) => (
                 <Tree
                     items={items}
@@ -179,11 +189,11 @@ describe.each([
                     expandedIds={expandedIds}
                 />
             );
+
             const { unmount } = await render(tree([]));
             expect(onSelectionChanged.mock.calls).toEqual([[[]]]);
             await unmount();
             onSelectionChanged.mockClear();
-
             const { rerender } = await render(tree(["work"]));
             expect(onSelectionChanged).not.toHaveBeenCalled();
             await rerender(tree([]));
@@ -192,9 +202,11 @@ describe.each([
 
         it("is reported as cleared when selectedIds lists it while another row or none was selected", async () => {
             const onSelectionChanged = vi.fn();
+
             const tree = (ids: string[]) => (
                 <Tree items={items} selectedIds={ids} onSelectionChanged={onSelectionChanged} expandedIds={[]} />
             );
+
             const { rerender } = await render(tree([]));
             await rerender(tree(selectedIds));
             expect(onSelectionChanged.mock.calls).toEqual([[[]]]);
@@ -205,6 +217,7 @@ describe.each([
 
         it("leaves the other selected rows when the user collapses the row, and stays cleared", async () => {
             const onSelectionChanged = vi.fn();
+
             await render(
                 <Tree
                     items={items}
@@ -214,6 +227,7 @@ describe.each([
                     defaultExpandedIds={["work"]}
                 />,
             );
+
             await toggle("work");
             expect(onSelectionChanged.mock.calls).toEqual([[["mail"]]]);
             await toggle("work");
@@ -222,6 +236,7 @@ describe.each([
 
         it("stays when expandedIds expands the row again that the user collapsed", async () => {
             const onSelectionChanged = vi.fn();
+
             await render(
                 <Tree
                     items={items}
@@ -230,6 +245,7 @@ describe.each([
                     expandedIds={["work"]}
                 />,
             );
+
             await toggle("work");
             expect(screen.queryAllByRole(role, { selected: true })).toHaveLength(1);
             expect(onSelectionChanged).not.toHaveBeenCalled();
@@ -243,6 +259,7 @@ describe.each([
             const expandedIds = ["release", "docs", "mail"];
             const others = [mail, leaf("notes")];
             const selectedIds = [name];
+
             const tree = (items: ListItem<string>[]) => (
                 <Tree
                     items={items}
@@ -252,6 +269,7 @@ describe.each([
                     renderCell={renderEntry}
                 />
             );
+
             const { rerender } = await render(tree([release, ...others]));
             await userEvent.type(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name }), "a");
             onSelectionChanged.mockClear();

@@ -1,11 +1,11 @@
-import { createServer } from "vite";
+import type { z } from "zod";
 import { spawnSync } from "node:child_process";
 import { mkdtempDisposableSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import type { z } from "zod";
 import type { configSchema } from "../src/config.js";
 import {
     type AgentsOptions,
@@ -51,19 +51,23 @@ import {
 import createConfigPlugin from "../src/vite-plugin.js";
 
 const project = () => mkdtempDisposableSync(join(tmpdir(), "gtkx-config-test-"));
+
 const config = (applicationId = "org.gtkx.test") =>
     `export default { applicationId: "${applicationId}", codegen: false };`;
 
 describe("project configuration", () => {
     it.each(["ts", "mjs", "json", "jsonc", "yaml"])("loads a %s project configuration", async (extension) => {
         using directory = project();
+
         const contents =
             extension === "yaml"
                 ? "applicationId: org.gtkx.test\ncodegen: false\n"
                 : extension.startsWith("json")
                   ? '{"applicationId":"org.gtkx.test","codegen":false}'
                   : config();
+
         writeFileSync(join(directory.path, `gtkx.config.${extension}`), contents);
+
         expect(await loadConfig(directory.path)).toMatchObject({
             root: directory.path,
             config: { applicationId: "org.gtkx.test", codegen: false },
@@ -72,18 +76,22 @@ describe("project configuration", () => {
 
     it("merges a defined configuration and applies an explicitly selected environment", async () => {
         using directory = project();
+
         const merged = mergeConfig(defineConfig({ applicationId: "org.gtkx.base" }), {
             applicationId: "org.gtkx.base",
             codegen: false,
         });
+
         expect(merged).toMatchObject({ applicationId: "org.gtkx.base", codegen: false });
         mkdirSync(join(directory.path, "config"));
         mkdirSync(join(directory.path, "shared"));
         writeFileSync(join(directory.path, "gtkx.config.ts"), 'export default { extends: "./shared" };');
+
         writeFileSync(
             join(directory.path, "shared/gtkx.config.json"),
             '{"applicationId":"org.gtkx.default","codegen":false}',
         );
+
         writeFileSync(
             join(directory.path, "config/custom.ts"),
             `export default {
@@ -91,9 +99,11 @@ describe("project configuration", () => {
             $development: { applicationId: "org.gtkx.development" },
         };`,
         );
+
         const selected = await loadConfig(directory.path, { configFile: "config/custom.ts", mode: "development" });
         expect(selected.config.applicationId).toBe("org.gtkx.development");
         expect((await loadConfig(directory.path)).config.applicationId).toBe("org.gtkx.default");
+
         expect((await loadConfig(directory.path, { configFile: "gtkx.config.ts" })).config.applicationId).toBe(
             "org.gtkx.default",
         );
@@ -101,6 +111,7 @@ describe("project configuration", () => {
 
     it("merges the mode blocks of both configurations and applies the one for the selected mode", async () => {
         using directory = project();
+
         const merged = mergeConfig(
             { applicationId: "org.gtkx.app", $development: { codegen: false, libraries: ["Gdk-4.0"] } },
             {
@@ -108,12 +119,15 @@ describe("project configuration", () => {
                 $production: { sourceMaps: false },
             },
         );
+
         writeFileSync(join(directory.path, "gtkx.config.json"), JSON.stringify(defineConfig(merged)));
+
         expect((await loadConfig(directory.path, { mode: "development" })).config).toEqual({
             applicationId: "org.gtkx.app.Devel",
             codegen: false,
             libraries: ["Gdk-4.0"],
         });
+
         expect((await loadConfig(directory.path, { mode: "production" })).config).toEqual({
             applicationId: "org.gtkx.app",
             sourceMaps: false,
@@ -123,29 +137,35 @@ describe("project configuration", () => {
     it("types defined and merged configurations so that a project can emit their declarations", () => {
         using directory = project();
         mkdirSync(join(directory.path, "node_modules/@gtkx"), { recursive: true });
+
         symlinkSync(
             fileURLToPath(new URL("..", import.meta.url)),
             join(directory.path, "node_modules/@gtkx/config"),
             "dir",
         );
+
         writeFileSync(join(directory.path, "package.json"), '{ "type": "module" }');
+
         writeFileSync(
             join(directory.path, "gtkx.config.ts"),
             `import { defineConfig, mergeConfig } from "@gtkx/config";
             export const shared = defineConfig({ applicationId: "org.gtkx.app" });
             export default mergeConfig(shared, { $development: { applicationId: "org.gtkx.app.Devel" } });`,
         );
+
         const result = spawnSync(
             fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url)),
             ["--module", "nodenext", "--skipLibCheck", "--declaration", "--emitDeclarationOnly", "gtkx.config.ts"],
             { cwd: directory.path, encoding: "utf8", timeout: 30_000 },
         );
+
         expect(result.stdout).toBe("");
         expect(result.status).toBe(0);
     });
 
     it("keeps the production application ID as the translation domain in every environment", () => {
         using directory = project();
+
         const script = `
             import assert from "node:assert/strict";
             import { mkdirSync, writeFileSync } from "node:fs";
@@ -166,20 +186,24 @@ describe("project configuration", () => {
             assert.deepEqual(await summary("production"), ["org.gtkx.app", false, "org.gtkx.app"]);
             assert.deepEqual(await summary("test"), ["org.gtkx.app", false, "org.gtkx.app"]);
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.stderr).toBe("");
         expect(result.status).toBe(0);
     });
 
     it("loads named ESM exports and configuration metadata", () => {
         using directory = project();
+
         writeFileSync(
             join(directory.path, "gtkx.config.mts"),
             'export const applicationId = "org.gtkx.named"; export const codegen = false; export const $meta = { name: "Named configuration" };',
         );
+
         const script = `
             import assert from "node:assert/strict";
             import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
@@ -187,10 +211,12 @@ describe("project configuration", () => {
             assert.equal(loaded.config.applicationId, "org.gtkx.named");
             assert.equal(loaded.config.codegen, false);
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.status).toBe(0);
     });
 
@@ -198,20 +224,25 @@ describe("project configuration", () => {
         using directory = project();
         const cache = join(directory.path, "cache");
         writeFileSync(join(directory.path, "gtkx.config.ts"), config());
+
         const script = `
             import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
             await loadConfig(${JSON.stringify(directory.path)});
             await loadConfig(${JSON.stringify(directory.path)});
         `;
+
         const loadInProcess = (): string[] => {
             const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
                 env: { ...process.env, NODE_COMPILE_CACHE: cache, NODE_DISABLE_COMPILE_CACHE: undefined },
                 encoding: "utf8",
                 timeout: 30_000,
             });
+
             expect(result.status).toBe(0);
+
             return readdirSync(cache, { encoding: "utf8", recursive: true }).toSorted();
         };
+
         const entries = loadInProcess();
         expect(entries).not.toHaveLength(0);
         expect(loadInProcess()).toEqual(entries);
@@ -219,6 +250,7 @@ describe("project configuration", () => {
 
     it("reloads native ESM configuration and recovers after invalid or missing imports", () => {
         using directory = project();
+
         const script = `
             import assert from "node:assert/strict";
             import { mkdirSync, writeFileSync } from "node:fs";
@@ -270,15 +302,18 @@ describe("project configuration", () => {
             write("directory/gtkx.config.ts", 'export default { applicationId: "org.gtkx.directory" };');
             assert.equal((await reloader.reload()).config.applicationId, "org.gtkx.directory");
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.status).toBe(0);
     });
 
     it("reports the file and line of an error in a configuration module", () => {
         using directory = project();
+
         const script = `
             import assert from "node:assert/strict";
             import { realpathSync, writeFileSync } from "node:fs";
@@ -301,10 +336,12 @@ describe("project configuration", () => {
             write("settings.js", ["export default {", "    codegen: false", '    applicationId: "org.gtkx.test",', "};"]);
             await assertLocated("settings.js:3");
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.stderr).toBe("");
         expect(result.status).toBe(0);
     });
@@ -312,6 +349,7 @@ describe("project configuration", () => {
     it("rejects CommonJS configuration entries while accepting linked external dependencies", () => {
         using directory = project();
         using external = project();
+
         const script = `
             import assert from "node:assert/strict";
             import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -335,22 +373,26 @@ describe("project configuration", () => {
             write("gtkx.config.ts", 'import applicationId from "external-settings"; export default { applicationId, codegen: false };');
             assert.equal((await loadConfig(root)).config.applicationId, "org.gtkx.external");
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.status).toBe(0);
     });
 
     it("reports graduated flags once per project and lets supervisors own their warnings", () => {
         using first = project();
         using second = project();
+
         for (const directory of [first, second]) {
             writeFileSync(
                 join(directory.path, "gtkx.config.ts"),
                 'export default { applicationId: "org.gtkx.test", codegen: false, future: { v2TreeShaking: true } };',
             );
         }
+
         const script = `
             import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
             const first = ${JSON.stringify(first.path)};
@@ -361,34 +403,42 @@ describe("project configuration", () => {
             await loadConfig(second);
             await loadConfig(second);
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.status).toBe(0);
         expect(result.stderr.match(/ignores graduated future flags/g)).toHaveLength(2);
     });
 
     it("accepts the v3ControlledRestore future flag without reporting it as graduated", async () => {
         using directory = project();
+
         writeFileSync(
             join(directory.path, "gtkx.config.ts"),
             'export default { applicationId: "org.gtkx.test", codegen: false, future: { v3ControlledRestore: true } };',
         );
+
         const script = `
             import { loadConfig } from ${JSON.stringify(new URL("../src/index.ts", import.meta.url).href)};
             await loadConfig(${JSON.stringify(directory.path)});
         `;
+
         const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
             encoding: "utf8",
             timeout: 30_000,
         });
+
         expect(result.stderr).toBe("");
         expect(result.status).toBe(0);
+
         writeFileSync(
             join(directory.path, "gtkx.config.ts"),
             'export default { applicationId: "org.gtkx.test", codegen: false, future: { v3ControlledRestore: "yes" } };',
         );
+
         await expect(loadConfig(directory.path)).rejects.toThrow();
     });
 
@@ -397,13 +447,16 @@ describe("project configuration", () => {
         const library = defineConfig({ libraries: ["Gio-2.0"], codegen: false });
         writeFileSync(join(directory.path, "gtkx.config.ts"), `export default ${JSON.stringify(library)};`);
         await expect(loadConfig(directory.path)).rejects.toThrow();
+
         expect(await loadConfig(directory.path, { defaultApplicationId: "org.gtkx.Library" })).toMatchObject({
             isApplication: false,
             translationDomain: "org.gtkx.Library",
             config: { applicationId: "org.gtkx.Library", libraries: ["Gio-2.0"] },
         });
+
         using application = project();
         writeFileSync(join(application.path, "gtkx.config.ts"), config());
+
         expect(await loadConfig(application.path, { defaultApplicationId: "org.gtkx.Library" })).toMatchObject({
             isApplication: true,
             config: { applicationId: "org.gtkx.test" },
@@ -419,6 +472,7 @@ describe("project configuration", () => {
         const nested = join(directory.path, "app");
         mkdirSync(nested);
         await expect(loadConfig(nested, { configFile: "../elsewhere.ts" })).rejects.toThrow();
+
         await expect(loadConfig(directory.path, { configFile: "elsewhere.ts" })).resolves.toMatchObject({
             config: { applicationId: "org.gtkx.test" },
         });
@@ -427,10 +481,12 @@ describe("project configuration", () => {
     it("takes glitter as a boolean and serves it through Vite in place of future.v3UseGlitter", async () => {
         const load = async (options: object) => {
             using directory = project();
+
             writeFileSync(
                 join(directory.path, "gtkx.config.json"),
                 JSON.stringify({ applicationId: "org.gtkx.test", codegen: false, ...options }),
             );
+
             const server = await createServer({
                 configFile: false,
                 root: directory.path,
@@ -438,14 +494,15 @@ describe("project configuration", () => {
                 server: { middlewareMode: true },
                 appType: "custom",
             });
+
             try {
                 return await server.ssrLoadModule("virtual:gtkx-config");
             } finally {
                 await server.close();
             }
         };
-        const future = { v3UseGlitter: true };
 
+        const future = { v3UseGlitter: true };
         await expect(load({})).resolves.toMatchObject({ future: { v3UseGlitter: false } });
         await expect(load({ future })).resolves.toMatchObject({ future });
         await expect(load({ glitter: true })).resolves.toMatchObject({ future });
@@ -456,6 +513,7 @@ describe("project configuration", () => {
     it("takes Vite plugins and no other Vite option", async () => {
         const load = async (vite: string) => {
             using directory = project();
+
             writeFileSync(
                 join(directory.path, "gtkx.config.ts"),
                 `const notes = () => ({ name: "notes" });
@@ -474,6 +532,7 @@ describe("project configuration", () => {
     it.each(["breaks", "preDepends"])("rejects RPM entries for the Debian-only %s relation", async (relation) => {
         using rejected = project();
         using accepted = project();
+
         const write = (root: string, entries: Record<string, string[]>) =>
             writeFileSync(
                 join(root, "gtkx.config.json"),
@@ -483,9 +542,11 @@ describe("project configuration", () => {
                     deploy: { relations: { [relation]: entries } },
                 }),
             );
+
         write(rejected.path, { deb: ["other"], rpm: ["other"] });
         write(accepted.path, { deb: ["other"] });
         await expect(loadConfig(rejected.path)).rejects.toThrow();
+
         await expect(loadConfig(accepted.path)).resolves.toMatchObject({
             config: { deploy: { relations: { [relation]: { deb: ["other"] } } } },
         });
@@ -494,6 +555,7 @@ describe("project configuration", () => {
     it.each(["deb", "rpm"])("takes only absolute destinations in deploy.%s.extraFiles", async (target) => {
         const load = async (destination: string) => {
             using directory = project();
+
             writeFileSync(
                 join(directory.path, "gtkx.config.json"),
                 JSON.stringify({
@@ -505,9 +567,11 @@ describe("project configuration", () => {
 
             return await loadConfig(directory.path);
         };
+
         await expect(load("/etc/example/policy.json")).resolves.toMatchObject({
             config: { deploy: { [target]: { extraFiles: { "/etc/example/policy.json": "policy.json" } } } },
         });
+
         for (const destination of ["etc/example/policy.json", "/etc/../policy.json", "/etc/example/", "/"]) {
             await expect(load(destination)).rejects.toThrow();
         }
@@ -516,6 +580,7 @@ describe("project configuration", () => {
     it("serves the resolved project configuration through Vite", async () => {
         using directory = project();
         writeFileSync(join(directory.path, "gtkx.config.ts"), config());
+
         const server = await createServer({
             configFile: false,
             root: directory.path,
@@ -523,6 +588,7 @@ describe("project configuration", () => {
             server: { middlewareMode: true },
             appType: "custom",
         });
+
         try {
             const result = await server.ssrLoadModule("virtual:gtkx-config");
             expect(result).toMatchObject({ applicationId: "org.gtkx.test", future: { v3ControlledRestore: false } });
@@ -533,10 +599,12 @@ describe("project configuration", () => {
 
     it("serves the future flags a configuration turns on through Vite", async () => {
         using directory = project();
+
         writeFileSync(
             join(directory.path, "gtkx.config.ts"),
             'export default { applicationId: "org.gtkx.test", codegen: false, future: { v3ControlledRestore: true } };',
         );
+
         const server = await createServer({
             configFile: false,
             root: directory.path,
@@ -544,6 +612,7 @@ describe("project configuration", () => {
             server: { middlewareMode: true },
             appType: "custom",
         });
+
         try {
             const result = await server.ssrLoadModule("virtual:gtkx-config");
             expect(result).toMatchObject({ future: { v3ControlledRestore: true } });
@@ -556,6 +625,7 @@ describe("project configuration", () => {
         using missingSignal = project();
         using shortRange = project();
         using accepted = project();
+
         const write = (root: string, controlledProps: unknown) =>
             writeFileSync(
                 join(root, "gtkx.config.json"),
@@ -565,12 +635,14 @@ describe("project configuration", () => {
                     elements: { config: { GtkScaleButton: { controlledProps } } },
                 }),
             );
+
         const value = { signal: "value-changed", reportedBy: ["notify::value"], range: ["lower", "upper"] };
         write(missingSignal.path, { value: { reportedBy: ["value-changed"] } });
         write(shortRange.path, { value: { signal: "value-changed", range: ["lower"] } });
         write(accepted.path, { value });
         await expect(loadConfig(missingSignal.path)).rejects.toThrow();
         await expect(loadConfig(shortRange.path)).rejects.toThrow();
+
         const server = await createServer({
             configFile: false,
             root: accepted.path,
@@ -578,6 +650,7 @@ describe("project configuration", () => {
             server: { middlewareMode: true },
             appType: "custom",
         });
+
         try {
             const result = await server.ssrLoadModule("virtual:gtkx-config");
             expect(result["controlledProps"]).toEqual({ GtkScaleButton: { value } });

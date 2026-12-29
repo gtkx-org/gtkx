@@ -4,10 +4,9 @@ import { z } from "zod";
 import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { readJsonFile } from "../../json.js";
 
-const namespaceIncludesSchema = z.object({ includes: z.record(z.string(), z.array(z.string())) });
-
 type NamespaceIncludes = Record<string, string[]>;
 
+const namespaceIncludesSchema = z.object({ includes: z.record(z.string(), z.array(z.string())) });
 const NAMESPACES_FILENAME = "namespaces.json";
 
 const collectNamespaceIncludes = (namespaces: Iterable<GirNamespace>): NamespaceIncludes =>

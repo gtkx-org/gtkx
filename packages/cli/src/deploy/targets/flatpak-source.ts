@@ -297,6 +297,7 @@ const appendPathFor = (vendoredPath: string | null, nodeExtensionPath: string): 
 
 const sourceBuildCommand = (settings: DeploySettings): string => {
     const configFile = projectRelative(settings, settings.configFile);
+
     assertInsideProject(settings, {
         destination: "the Flatpak build configuration",
         source: configFile,

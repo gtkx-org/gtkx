@@ -27,15 +27,16 @@ const measureHeap = async (): Promise<number> => {
 
 test("a signal connection holds only what tells it from the other connections to its signal", async () => {
     const actions = Array.from({ length: CONNECTIONS }, () => new Gio.SimpleAction({ name: "action" }));
+
     const connect = (): void => {
         for (const action of actions) {
             action.connect("notify::enabled", () => undefined);
         }
     };
+
     connect();
     const before = await measureHeap();
     connect();
     const perConnection = ((await measureHeap()) - before) / CONNECTIONS;
-
     expect(perConnection).toBeLessThan(1000);
 });

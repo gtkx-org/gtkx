@@ -62,6 +62,7 @@ type RecordTypeTargetOptions = {
 
 const BYTE_ARRAY_TYPE = "Uint8Array<ArrayBuffer>";
 const BYTE_VIEW_INPUT_TYPE = "Uint8Array | Uint8ClampedArray";
+
 const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
     int8: "Int8Array",
     uint8: BYTE_VIEW_INPUT_TYPE,
@@ -78,6 +79,7 @@ const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
     float64: "Float64Array",
     unichar: "Uint32Array",
 };
+
 const NUMBER_INPUT_CATEGORIES: Set<PrimitiveCategory> = new Set(["bigint64", "biguint64", "unichar"]);
 
 const willEmitEntity = (library: Library, type: EntityType): boolean =>
@@ -402,6 +404,7 @@ const recordTypeTarget = (
     options: RecordTypeTargetOptions = {},
 ): TsTypeTarget => {
     const { isInput = false, canAcceptReadonlyArrays = false, canAcceptTypedArrayViews = true } = options;
+
     const target: TsTypeTarget = {
         containerStyle: "record",
         callbackType: "((...args: unknown[]) => unknown)",

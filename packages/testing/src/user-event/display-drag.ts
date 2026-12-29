@@ -49,8 +49,8 @@ type DisplayDrag = {
 
 const POLL_MS = 1;
 const ROOT_WINDOW_DROP = "gtk-window-rootwindow-drop";
-
 const activeDrags: Set<() => Promise<void>> = new Set();
+const PULL_MOVES = 5;
 
 const endActiveDrags = async (): Promise<void> => {
     await Promise.all([...activeDrags].map((end) => end()));
@@ -99,9 +99,11 @@ const watchDrag = ({ watchers }: DisplayDrag, widget: Gtk.Widget): void => {
 
 const followDrag = (dragging: DisplayDrag, drag: Gdk.Drag): void => {
     dragging.drag = drag;
+
     drag.connect("dnd-finished", () => {
         dragging.isTaken = true;
     });
+
     drag.connect("cancel", () => {
         dragging.isTaken ??= false;
     });
@@ -113,6 +115,7 @@ const followBegunDrag = (dragging: DisplayDrag): boolean => {
             ...dragging.dragSources.map((source) => source.getDrag()),
             ...dragging.watchers.values().map((watcher) => watcher.getDrop()?.getDrag() ?? null),
         ];
+
         const drag = drags.find((candidate) => candidate !== null) ?? null;
 
         if (drag !== null) {
@@ -124,8 +127,6 @@ const followBegunDrag = (dragging: DisplayDrag): boolean => {
 };
 
 const hasEnded = ({ drag, isTaken }: DisplayDrag): boolean => drag === null || isTaken !== null;
-
-const PULL_MOVES = 5;
 
 const pullDrag = async (dragging: DisplayDrag, toward: Point): Promise<void> => {
     const deadline = now() + getConfig().asyncUtilTimeout;
@@ -159,6 +160,7 @@ const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?:
 
 const holdDrag = async (dragging: DisplayDrag, whileOver: WhileOver): Promise<void> => {
     const abandoned = Promise.withResolvers<never>();
+
     dragging.abandon = () => {
         abandoned.reject(new Error("The test ended while whileOver held a drag"));
     };
@@ -191,6 +193,7 @@ const dropDrag = async (
     }
 
     const isReordered = dragging.drag === null && isReordering(dragging.source);
+
     await runInAct(async () => {
         await setButton(pointer, display, false);
         await waitUntil(() => hasEnded(dragging), "The drop target did not finish the drop");
@@ -222,12 +225,15 @@ const withDisplayDrag = async <T>(source: Gtk.Widget, run: (dragging: DisplayDra
         isTaken: null,
         abandon: null,
     };
+
     const ended = Promise.withResolvers<void>();
+
     const end = (): Promise<void> => {
         dragging.abandon?.();
 
         return ended.promise;
     };
+
     activeDrags.add(end);
 
     try {

@@ -139,12 +139,13 @@ const itemComparatorTsType = (context: ModuleContext, fn: GirFunction, parameter
     }
 
     const itemType = `${context.qualify("GObject", "Object")} | null`;
-
     const items = itemComparatorParameters(context, fn, parameter);
     const ignored = callbackIgnoredParameters(context.library, callback);
+
     const parameters = inputParameters(context.library, callbackAsFunction(callback)).filter(
         ({ parameter: item }) => !ignored.has(item),
     );
+
     const args = parameters.map(({ parameter: item, index }) => {
         const tsType = items.has(item) ? itemType : renderTsType(context, item.type, item.nullable);
 

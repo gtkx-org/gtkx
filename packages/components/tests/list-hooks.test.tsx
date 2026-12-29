@@ -1,3 +1,4 @@
+import type * as Gio from "@gtkx/gi/gio";
 import {
     type ItemFactoryRenderArgs,
     ItemObject,
@@ -5,7 +6,6 @@ import {
     useItemFactory,
     useListModel,
 } from "@gtkx/components";
-import type * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkBox,
@@ -78,6 +78,7 @@ function useLog(model: Gio.ListModel, factory: Gtk.SignalListItemFactory, log: L
         const spliced = model.connect("items-changed", (position: number, removed: number, added: number) => {
             log.splices.push([position, removed, added]);
         });
+
         const setUp = factory.connect("setup", () => {
             log.setups += 1;
         });
@@ -99,6 +100,7 @@ function WordList({
     height = 400,
 }: WordListProps): ReactNode {
     const model = useListModel(items, { key: getKey });
+
     const render = useCallback(
         (args: ItemFactoryRenderArgs<Word>) =>
             shape === "word" ? (
@@ -108,6 +110,7 @@ function WordList({
             ),
         [log, shape],
     );
+
     const [factory, cells] = useItemFactory(render, { shouldRecycle });
     useLog(model, factory, log);
 
@@ -138,6 +141,7 @@ function StringWords({ model, mounted }: { model: Gtk.StringList; mounted: Set<s
         ),
         [mounted],
     );
+
     const [factory, cells] = useItemFactory(render);
 
     return (
@@ -154,6 +158,7 @@ const renderWords = async (items: Word[], props: Omit<WordListProps, "items" | "
     const log: Log = { mounts: [], renders: [], splices: [], setups: 0 };
     const draw = (next: Word[]): ReactNode => <WordList items={next} log={log} {...props} />;
     const { rerender, container } = await render(draw(items));
+
     const reset = (): void => {
         log.mounts.length = 0;
         log.renders.length = 0;
@@ -180,12 +185,10 @@ describe("useListModel", () => {
     it("splices only the rows that change and keeps the state of the others", async () => {
         const list = await renderWords(words("a", "b", "c"));
         await list.texts(["a:a", "b:b", "c:c"]);
-
         await list.to(words("a", "b", "c", "d"));
         await list.texts(["a:a", "b:b", "c:c", "d:d"]);
         expect(list.log.splices).toEqual([[3, 0, 1]]);
         expect(list.log.mounts).toEqual(["d"]);
-
         await list.to(words("a", "c", "d"));
         await list.texts(["a:a", "c:c", "d:d"]);
         expect(list.log.splices).toEqual([[1, 1, 0]]);
@@ -195,13 +198,14 @@ describe("useListModel", () => {
     it("moves rows with their state in one splice over the rows they cross", async () => {
         const list = await renderWords(words("a", "b", "c", "d", "e", "f", "g", "h", "i"));
         await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f", "g:g", "h:h", "i:i"]);
-
         await list.to(words("b", "a", "c", "d", "e", "f", "g", "i", "h"));
         await list.texts(["b:b", "a:a", "c:c", "d:d", "e:e", "f:f", "g:g", "i:i", "h:h"]);
+
         expect(list.log.splices).toEqual([
             [0, 2, 2],
             [7, 2, 2],
         ]);
+
         expect(list.log.mounts).toEqual([]);
     });
 
@@ -209,6 +213,7 @@ describe("useListModel", () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
         const list = await renderWords(words("a", "b", "c", "d", "e", "f"), { selectionRef });
         await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f"]);
+
         await act(() => {
             selectionRef.current?.setSelected(3);
         });
@@ -216,7 +221,6 @@ describe("useListModel", () => {
         await list.to(words("a", "d", "f"));
         await list.texts(["a:a", "d:d", "f:f"]);
         const selected = selectionRef.current?.getSelectedItem();
-
         expect(list.log.splices).toEqual([[1, 4, 1]]);
         expect(selected instanceof ItemObject ? selected.key : null).toBe("d");
         expect(list.log.mounts).toEqual([]);
@@ -227,6 +231,7 @@ describe("useListModel", () => {
         const items = words("a", "b", "c", "d", "e", "f");
         const list = await renderWords(items, { selectionRef });
         await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f"]);
+
         await act(() => {
             selectionRef.current?.setSelected(3);
         });
@@ -234,7 +239,6 @@ describe("useListModel", () => {
         await list.to(items.toReversed());
         await list.texts(["f:f", "e:e", "d:d", "c:c", "b:b", "a:a"]);
         const selected = selectionRef.current?.getSelectedItem();
-
         expect(selectionRef.current?.getSelected()).toBe(2);
         expect(selected instanceof ItemObject ? selected.key : null).toBe("d");
         expect(list.log.mounts).toEqual([]);
@@ -253,7 +257,6 @@ describe("useListModel", () => {
         const items = words(...Array.from({ length: count }, (_, index) => `w${String(index)}`));
         const list = await renderWords(items);
         await list.to(items.toReversed());
-
         expect(list.log.splices).toEqual(splices);
     });
 
@@ -261,7 +264,6 @@ describe("useListModel", () => {
         const items = words("a", "b");
         const list = await renderWords(items);
         await list.texts(["a:a", "b:b"]);
-
         await list.to([{ id: "a", text: "A" }, ...items.slice(1)]);
         await list.texts(["A:a", "b:b"]);
         expect(list.log.splices).toEqual([]);
@@ -278,7 +280,6 @@ describe("useItemFactory", () => {
     it("does not render a row that ignores its position when a row is inserted before it", async () => {
         const list = await renderWords(words("b", "c"));
         await list.texts(["b:b", "c:c"]);
-
         await list.to(words("a", "b", "c"));
         await list.texts(["a:a", "b:b", "c:c"]);
         expect(list.log.renders).toEqual(["a"]);
@@ -287,7 +288,6 @@ describe("useItemFactory", () => {
     it("renders again a row that reads its position when a row is inserted before it", async () => {
         const list = await renderWords(words("b", "c"), { shape: "position" });
         await list.texts(["0:b:b", "1:c:c"]);
-
         await list.to(words("a", "b", "c"));
         await list.texts(["0:a:a", "1:b:b", "2:c:c"]);
         expect(list.log.mounts).toEqual(["a"]);
@@ -299,14 +299,17 @@ describe("useItemFactory", () => {
             const viewRef = createRef<Gtk.ListView>();
             const ids = Array.from({ length: 2000 }, (_, index) => String(index));
             const list = await renderWords(words(...ids), { shouldRecycle, viewRef, height: 120 });
+
             await waitFor(() => {
                 expect(labelTexts(list.container)).toContain("0:0");
             });
+
             list.reset();
 
             await act(() => {
                 viewRef.current?.scrollTo(1999, Gtk.ListScrollFlags.NONE, null);
             });
+
             await waitFor(() => {
                 expect(labelTexts(list.container).some((text) => text.startsWith("1999:"))).toBe(true);
             });
@@ -321,12 +324,14 @@ describe("useItemFactory", () => {
             const [model] = useState(() =>
                 Gtk.TreeListModel.new(Gtk.StringList.new(["alpha", "beta"]), false, false, () => null),
             );
+
             const render = useCallback(
                 ({ item, row }: ItemFactoryRenderArgs<Gtk.StringObject>) => (
                     <GtkLabel label={`${String(row?.getDepth())}:${item.getString()}`} />
                 ),
                 [],
             );
+
             const [factory, cells] = useItemFactory(render);
 
             return (
@@ -363,6 +368,7 @@ describe("useItemFactory", () => {
                 {cells}
             </>
         );
+
         function Strings(): ReactNode {
             return drawTree(
                 useItemFactory(
@@ -381,6 +387,7 @@ describe("useItemFactory", () => {
         }
 
         const { container, rerender } = await render(<Strings />);
+
         await waitFor(() => {
             expect(labelTexts(container)).toEqual(["alpha", "beta"]);
         });
@@ -435,11 +442,13 @@ describe("useItemFactory", () => {
         await act(() => {
             parent.remove(view);
         });
+
         expect(mounted).toEqual(new Set(["one", "two"]));
 
         await act(() => {
             parent.append(view);
         });
+
         expect(screen.getByText("one")).toBe(one);
         expect(mounted).toEqual(new Set(["one", "two"]));
     });
@@ -457,6 +466,7 @@ describe("ListItemFactory", () => {
         async (shouldRecycle) => {
             const viewRef = createRef<Gtk.ListView>();
             const strings = Array.from({ length: 2000 }, (_, index) => String(index));
+
             const { container } = await render(
                 <GtkScrolledWindow minContentHeight={120} maxContentHeight={120} minContentWidth={200}>
                     <GtkListView
@@ -475,9 +485,11 @@ describe("ListItemFactory", () => {
             await act(() => {
                 viewRef.current?.scrollTo(1999, Gtk.ListScrollFlags.NONE, null);
             });
+
             await waitFor(() => {
                 expect(labelTexts(container).some((text) => text.startsWith("1999:"))).toBe(true);
             });
+
             const carried = labelTexts(container).filter((text) => {
                 const [shown, initial] = text.split(":");
 
@@ -565,6 +577,7 @@ describe("a list mounted into a shown window", () => {
     ])("paints the rows of %s in its first frame", async (_name, List) => {
         const viewRef = createRef<Gtk.ListView>();
         const late = { show: (): void => undefined };
+
         const { container } = await render(
             <Late
                 onReady={(show) => {
@@ -574,12 +587,10 @@ describe("a list mounted into a shown window", () => {
                 <List viewRef={viewRef} />
             </Late>,
         );
+
         const painted = firstPaint(container, viewRef);
-
         late.show();
-
         const paint = await painted;
-
         expect(paint.rows).toBeGreaterThan(0);
         expect(paint.empty).toBe(0);
     });

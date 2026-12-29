@@ -7,6 +7,8 @@ import { type InputParameter, inputParameters } from "../../analysis/param-struc
 import { primitiveCategoryFor } from "../../analysis/type-shape.js";
 import { FINISH_FUNC_OVERRIDES } from "../../gir/finish-func-overrides.js";
 
+type ExternalFinishOwner = { member: GirFunction; namespaceName: string; typeName: string };
+
 const ASYNC_SUFFIX = "_async";
 const FINISH_SUFFIX = "_finish";
 
@@ -117,6 +119,7 @@ const hasPromisifiableCallbacks = (library: Library, fn: GirFunction): boolean =
 
 const keptReadyCallback = (library: Library, fn: GirFunction): InputParameter | undefined => {
     const last = inputParameters(library, fn).at(-1);
+
     const isKept =
         last !== undefined &&
         isAsyncReadyCallback(library, getCallbackType(last.parameter)) &&
@@ -138,8 +141,6 @@ const isPromisifiableFinish = (library: Library, finishFn: GirFunction): boolean
 
     return only?.parameter.type !== undefined && library.nameFor(only.parameter.type)?.typeName === "AsyncResult";
 };
-
-type ExternalFinishOwner = { member: GirFunction; namespaceName: string; typeName: string };
 
 const externalFinishOwnerIn = (namespace: GirNamespace, finishFunc: string): ExternalFinishOwner | undefined => {
     const types = [...namespace.classes, ...namespace.interfaces, ...namespace.records];

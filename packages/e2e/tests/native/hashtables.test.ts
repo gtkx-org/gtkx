@@ -1,7 +1,5 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-
 import * as Regress from "@gtkx/gi/regress";
-
 import { expect, test } from "vitest";
 
 const utf8Table = () =>
@@ -26,6 +24,7 @@ test("integer hash tables return and accept exact contents", () => {
         [1, -1],
         [2, -2],
     ]);
+
     const returned = GIMarshallingTests.ghashtableIntNoneReturn();
     expect(returned instanceof Map).toBeTruthy();
     expect(returned).toEqual(expected);
@@ -62,6 +61,7 @@ test("floating point hash tables marshal values by pointer at both widths", () =
         ["1", 0.1],
         ["2", 0.2],
     ]);
+
     GIMarshallingTests.ghashtableDoubleIn(doubles);
     GIMarshallingTests.ghashtableFloatIn(doubles);
     expect(doubles.values().toArray()).toEqual([-0.1, 0, 0.1, 0.2]);
@@ -72,13 +72,16 @@ test("floating point hash tables reject values that are not numbers or do not fi
         // @ts-expect-error a string is not a float value
         GIMarshallingTests.ghashtableFloatIn(new Map([["-1", "nope"]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableFloatIn(new Map([["-1", 1e39]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error null is not a float value
         GIMarshallingTests.ghashtableDoubleIn(new Map([["-1", null]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a bigint is not a float value
         GIMarshallingTests.ghashtableDoubleIn(new Map([["-1", 1n]]));
@@ -92,12 +95,14 @@ test("64-bit integer hash tables marshal values by pointer", () => {
         ["1", 1n],
         ["2", 2n ** 32n],
     ]);
+
     const unsigned = new Map([
         ["-1", 2n ** 32n],
         ["0", 0n],
         ["1", 1n],
         ["2", 2n],
     ]);
+
     GIMarshallingTests.ghashtableInt64In(signed);
     GIMarshallingTests.ghashtableUint64In(unsigned);
     expect(signed.values().toArray()).toEqual([-1n, 0n, 1n, 2n ** 32n]);
@@ -111,6 +116,7 @@ test("64-bit integer hash tables accept exactly representable numbers", () => {
         ["1", 1],
         ["2", 2 ** 32],
     ]);
+
     GIMarshallingTests.ghashtableInt64In(numbers);
     expect(numbers.values().toArray()).toEqual([-1, 0, 1, 2 ** 32]);
 });
@@ -119,13 +125,16 @@ test("64-bit integer hash tables reject out-of-range and wrong typed values", ()
     expect(() => {
         GIMarshallingTests.ghashtableUint64In(new Map([["0", -1n]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableInt64In(new Map([["0", 2n ** 63n]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a string is not a 64-bit integer value
         GIMarshallingTests.ghashtableInt64In(new Map([["0", "nope"]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableInt64In(new Map([["0", 1.5]]));
     }).toThrow();
@@ -135,18 +144,23 @@ test("hash table integer entries reject fractional and out-of-range values", () 
     expect(() => {
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[1.5, 1]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[1, 1.5]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[2 ** 31, 1]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[1, -(2 ** 31) - 1]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[NaN, 1]]));
     }).toThrow();
+
     expect(() => {
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[Infinity, 1]]));
     }).toThrow();
@@ -158,6 +172,7 @@ test("enum hash tables round trip", () => {
         [2, GIMarshallingTests.ExtraEnum.VALUE2],
         [3, GIMarshallingTests.ExtraEnum.VALUE3],
     ]);
+
     const returned = GIMarshallingTests.ghashtableEnumNoneReturn();
     expect(returned instanceof Map).toBeTruthy();
     expect(returned).toEqual(expected);
@@ -171,10 +186,12 @@ test("hash table enum entries reject wrong types and values outside the storage 
         // @ts-expect-error a string is not an ExtraEnum member
         GIMarshallingTests.ghashtableEnumNoneIn(new Map([[1, "VALUE1"]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error 1.5 is not an ExtraEnum member
         GIMarshallingTests.ghashtableEnumNoneIn(new Map([[1, 1.5]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error -1 is not an ExtraEnum member
         GIMarshallingTests.ghashtableEnumNoneIn(new Map([[1, -1]]));
@@ -240,6 +257,7 @@ test("a hash table argument that is not a map of the declared entries throws a T
         const call = (): void => {
             Reflect.apply(fn, undefined, args);
         };
+
         expect(call).toThrow(TypeError);
     }
 });
@@ -249,10 +267,12 @@ test("a non-nullable hash table argument rejects null and undefined", () => {
         // @ts-expect-error the hash table parameter is not nullable
         GIMarshallingTests.ghashtableUtf8NoneIn(null);
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error the hash table parameter is not optional
         GIMarshallingTests.ghashtableUtf8NoneIn();
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error the hash table parameter is not nullable
         GIMarshallingTests.ghashtableIntNoneIn(null);
@@ -264,10 +284,12 @@ test("hash table arguments reject keys of the wrong type", () => {
         // @ts-expect-error a string is not an int key
         GIMarshallingTests.ghashtableIntNoneIn(new Map([["x", 1]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not an int key
         GIMarshallingTests.ghashtableIntNoneIn(new Map([[Symbol("k"), 1]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a number is not a utf8 key
         GIMarshallingTests.ghashtableUtf8NoneIn(new Map([[7, "1"]]));
@@ -279,6 +301,7 @@ test("hash table arguments reject values of the wrong type", () => {
         // @ts-expect-error a number is not a utf8 value
         GIMarshallingTests.ghashtableUtf8NoneIn(new Map([["-1", 7]]));
     }).toThrow();
+
     expect(() => {
         // @ts-expect-error a symbol is not a utf8 value
         GIMarshallingTests.ghashtableUtf8NoneIn(new Map([["-1", Symbol("v")]]));

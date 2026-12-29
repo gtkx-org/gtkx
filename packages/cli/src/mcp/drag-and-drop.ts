@@ -4,7 +4,6 @@ import type { TestingModule } from "./testing-loader.js";
 
 type DropPoint = Pick<DropOptions, "x" | "y">;
 type DropReport = { isDropped: boolean };
-
 type DragAndDropOutcome = { isHeld: true } | DropReport;
 
 type PausedDrag = Pick<HeldDrag, "moveTo"> & {
@@ -22,6 +21,7 @@ const startDrag = async (
 ): Promise<DragAndDropOutcome> => {
     const arrived = Promise.withResolvers<HeldDrag>();
     const released = Promise.withResolvers<void>();
+
     const report = testing.userEventReports.dragAndDrop(source, target, {
         ...at,
         whileOver: (drag) => {
@@ -30,6 +30,7 @@ const startDrag = async (
             return released.promise;
         },
     });
+
     const { moveTo } = await Promise.race([arrived.promise, report.then(() => arrived.promise)]);
     pausedDrag = { moveTo, released, report };
 

@@ -1,13 +1,9 @@
-import { tOpaquePointer, tPointerValue, tSizeOrAll } from "../../analysis/descriptor.js";
-import { callbackIgnoredParameters } from "../../analysis/callback-shape.js";
-import { isNullOnlyHashTable } from "../../analysis/hash-table-admission.js";
-import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
 import { camelCase, escapeIdentifierStart, sourceStringLiteral } from "@gtkx/utils";
-import { callbackAsFunction } from "../../gir/callback.js";
 import type { GirFunction } from "../../gir/function.js";
+import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { renderBlock } from "../../writer/emit.js";
+import { callbackIgnoredParameters } from "../../analysis/callback-shape.js";
 import {
     callbackBorrower,
     isConstRecordPosition,
@@ -25,6 +21,8 @@ import {
     withRecordPassing,
     withStringLengths,
 } from "../../analysis/descriptor-render.js";
+import { tOpaquePointer, tPointerValue, tSizeOrAll } from "../../analysis/descriptor.js";
+import { isNullOnlyHashTable } from "../../analysis/hash-table-admission.js";
 import {
     arrayLengthSources,
     closureAndDestroyIndices,
@@ -35,6 +33,7 @@ import {
     inputParameters,
     parameterIdentifier,
 } from "../../analysis/param-structure.js";
+import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
 import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import {
     isScalarRef,
@@ -42,6 +41,7 @@ import {
     primitiveCategoryThroughAliases,
     underlyingType,
 } from "../../analysis/type-shape.js";
+import { callbackAsFunction } from "../../gir/callback.js";
 import {
     type GirParameter,
     type GirReturnValue,
@@ -50,7 +50,7 @@ import {
     isOutParameter,
 } from "../../gir/parameter.js";
 import { resultClassParameter } from "../../gir/result-class-parameters.js";
-import type { TypeId } from "../../gir/type-id.js";
+import { renderBlock } from "../../writer/emit.js";
 import { getCallbackType, keptReadyCallback } from "./async.js";
 import { gtypeParamTsType } from "./gtype-binding.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
@@ -157,9 +157,23 @@ type PlanArgsContext = {
     lendsReadyArguments: boolean;
 };
 
+const LOOKED_UP_CALLBACK_DEPRECATION =
+    "/**\n * @deprecated Since 2.10. Pass `null`. The call never finds a function that JavaScript added. " +
+    "This overload will be removed in 3.0.\n */\n";
+
+const RESULT_CLASS = "C";
+
+const RESULT_BOOLEAN_FINISH_FUNCTIONS: Set<string | undefined> = new Set([
+    "gtk_source_search_context_backward_finish",
+    "gtk_source_search_context_forward_finish",
+]);
+
+const READY_CALLBACK_DEPRECATION =
+    "/**\n * @deprecated Since 2.3. Leave out the callback and await the returned promise. " +
+    "This overload will be removed in 3.0.\n */\n";
+
 const memberName = (girName: string): string => escapeIdentifierStart(camelCase(girName));
 const methodExportName = (fn: GirFunction): string => memberName(fn.name);
-
 const isNullableInput = (parameter: GirParameter): boolean => parameter.nullable || parameter.optional;
 
 const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameters: string): string => {
@@ -189,10 +203,6 @@ const renderMethodSignature = (
     return withNullableReceiver(context, fn, parameters);
 };
 
-const LOOKED_UP_CALLBACK_DEPRECATION =
-    "/**\n * @deprecated Since 2.10. Pass `null`. The call never finds a function that JavaScript added. " +
-    "This overload will be removed in 3.0.\n */\n";
-
 const lookedUpCallbackSignature = (context: ModuleContext, fn: GirFunction): string | undefined =>
     fn.parameters.some((parameter) => parameter.isLookedUpCallback)
         ? renderMethodSignature(context, {
@@ -218,10 +228,12 @@ const closureHandlerTsType = (context: ModuleContext, parameter: GirParameter): 
     }
 
     const fn = callbackAsFunction(type.value);
+
     const excludedParameters = new Set([
         ...callbackIgnoredParameters(context.library, type.value),
         ...fn.parameters.filter(({ cType }) => cType === "GError**"),
     ]);
+
     const signature = renderMethodSignature(context, fn, excludedParameters, "from-native");
 
     return `((${signature}) => ${renderMethodReturnType(context, fn, { excludedParameters, direction: "to-native" })})`;
@@ -254,6 +266,7 @@ const parameterAnnotation = (
 
     const isNullable = parameter.nullable || isForcedNullable;
     const handler = closureHandlerTsType(context, parameter);
+
     const base =
         direction === "to-native"
             ? renderParameterTsType(context, parameter.type, {
@@ -285,6 +298,7 @@ const omittableParameters = (
 const renderInputParameters = (context: ModuleContext, fn: GirFunction, options: InputParameterOptions): string => {
     const parameters = inputParameters(context.library, fn).filter(({ parameter }) => !options.shouldSkip(parameter));
     const isOptional = (parameter: GirParameter): boolean => parameter.optional || options.isOptionalExtra(parameter);
+
     const omittable = omittableParameters(
         parameters.map(({ parameter }) => parameter),
         isOptional,
@@ -294,10 +308,12 @@ const renderInputParameters = (context: ModuleContext, fn: GirFunction, options:
         .map(({ parameter, index }) => {
             const name = parameterIdentifier(parameter, index);
             const isPositionalOptional = isOptional(parameter) && !omittable.has(parameter);
+
             const nativeAnnotation = parameterAnnotation(context, fn, parameter, {
                 isForcedNullable: options.isNullableExtra(parameter) || isPositionalOptional,
                 direction: options.direction,
             });
+
             const annotation = options.isAbortable(parameter) ? `${nativeAnnotation} | AbortSignal` : nativeAnnotation;
 
             if (omittable.has(parameter)) {
@@ -391,8 +407,6 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
         isReadonly: isReadonlyResult(context, parameter),
     });
 };
-
-const RESULT_CLASS = "C";
 
 const resultClassBound = (context: ModuleContext, fn: GirFunction): string => {
     const outs = returnedOutParameters(context, fn);
@@ -501,11 +515,6 @@ const renderCancellableExpression = (parameters: GirParameter[], cancellableInde
 
     return parameter === undefined ? "null" : parameterIdentifier(parameter, cancellableIndex);
 };
-
-const RESULT_BOOLEAN_FINISH_FUNCTIONS: Set<string | undefined> = new Set([
-    "gtk_source_search_context_backward_finish",
-    "gtk_source_search_context_forward_finish",
-]);
 
 const shouldTrimFinishBoolean = (context: ModuleContext, finishFn: GirFunction): boolean =>
     finishFn.throws &&
@@ -620,6 +629,7 @@ const adaptedArguments = (context: ModuleContext, asyncFn: GirFunction, cancella
         closureIndices: closureAndDestroyIndices(asyncFn),
         lengthSources: arrayLengthSources(context.library, asyncFn),
     };
+
     const expressions = collectAdaptedArguments(promisify);
 
     if (asyncFn.instance !== undefined) {
@@ -696,6 +706,7 @@ const renderPromisifiedSignature = (
 
     const result = resultClassParameter(asyncFn) === undefined ? undefined : resultClassType(context, finishFn);
     const finishOuts = returnedOutParameters(context, finishFn);
+
     const finishReturn = shouldTrimFinishBoolean(context, finishFn)
         ? foldOutParamShape(
               undefined,
@@ -714,10 +725,6 @@ const renderPromisifiedSignature = (
                 : renderMethodSignature(context, asyncFn),
     };
 };
-
-const READY_CALLBACK_DEPRECATION =
-    "/**\n * @deprecated Since 2.3. Leave out the callback and await the returned promise. " +
-    "This overload will be removed in 3.0.\n */\n";
 
 const promiseBindingName = (context: ModuleContext, asyncFn: GirFunction, bindingName: string): string =>
     keptReadyCallback(context.library, asyncFn) === undefined ? bindingName : `${bindingName}ForPromise`;
@@ -1043,6 +1050,7 @@ const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex
 
     if (isGrowableArrayCallerOut(context, parameter)) {
         const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, argIndex);
+
         return {
             paramLiteral: paramDescriptorLiteral(`{ ...${descriptor}, isCallerAllocated: true }`, { direction: "out" }),
             inputExpr: undefined,
@@ -1150,6 +1158,7 @@ const planInParam = (
                 isConst: isConstRecordPosition(context, parameter),
             }),
         );
+
     const descriptor = isPointerValueParameter(context.library, parameter)
         ? tPointerValue(base)
         : withStringLengths(parameter, base, planContext.argIndex);

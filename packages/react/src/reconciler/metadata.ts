@@ -1,20 +1,4 @@
 import {
-    type AnyClass,
-    getClassType,
-    getDeclaredPropertyName,
-    TYPE_INVALID,
-    typeFromName,
-    typeInterfaces,
-    typeName,
-    typeParent,
-} from "@gtkx/runtime";
-import {
-    elementMetadataVersion,
-    type ElementPropertyEntry,
-    registeredElementProperties,
-    registeredElementSignals,
-} from "@gtkx/runtime/internal";
-import {
     BUILTIN_ELEMENTS,
     COMMITTED_PROPS,
     CONTROLLED_PROPS,
@@ -35,6 +19,22 @@ import {
     UNSUPPORTED_PROPS,
     WIDGET_SHOWING_PROPS,
 } from "@gtkx/config/elements";
+import {
+    type AnyClass,
+    getClassType,
+    getDeclaredPropertyName,
+    TYPE_INVALID,
+    typeFromName,
+    typeInterfaces,
+    typeName,
+    typeParent,
+} from "@gtkx/runtime";
+import {
+    elementMetadataVersion,
+    type ElementPropertyEntry,
+    registeredElementProperties,
+    registeredElementSignals,
+} from "@gtkx/runtime/internal";
 import { controlledProps, future, userEventSignals } from "virtual:gtkx-config";
 import type { ContentKind } from "./node.js";
 import {
@@ -93,16 +93,20 @@ const FLAGS = 1;
 const NEVER_NULL = 2;
 const ACCESSIBLE_TYPE = "GtkAccessible";
 const WIDGET_TYPE = "GtkWidget";
+
 const CONTENT_KINDS: Record<string, ContentKind> = {
     GtkLabel: "label",
     GtkTextBuffer: "buffer",
     GtkTextTag: "tag",
     GtkTextChildAnchor: "anchor",
 };
+
 const declaredControlledProps = mergeControlledProps(CONTROLLED_PROPS, controlledProps);
+
 const controlledPropTable: Record<string, Record<string, ControlledProp>> = future.v3ControlledRestore
     ? declaredControlledProps
     : {};
+
 const ancestryCache: Map<string, string[]> = new Map();
 const typeInfoCache: Map<string, TypeInfo> = new Map();
 const typeNames: Map<bigint, string | null> = new Map();
@@ -171,10 +175,12 @@ const accumulateAncestor = (info: TypeInfo, ancestor: string): void => {
     Object.assign(info.signals, registeredElementSignals[ancestor] ?? {});
     addAll(info.userEventSignals, userEventSignals[ancestor]);
     addAll(info.unsupportedProps, UNSUPPORTED_PROPS[ancestor]);
+
     addAll(
         future.v3ExactPropTypes ? info.unsupportedProps : info.flaggedUnsupportedProps,
         FLAGGED_UNSUPPORTED_PROPS[ancestor],
     );
+
     addAll(info.unresettableProps, UNRESETTABLE_PROPS[ancestor]);
     addAll(info.setupProps, SETUP_PROPS[ancestor]);
     addAll(info.committedProps, COMMITTED_PROPS[ancestor]);

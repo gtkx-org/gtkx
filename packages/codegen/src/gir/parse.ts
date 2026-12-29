@@ -7,7 +7,6 @@ type RawNode = Record<PropertyKey, unknown>;
  * https://github.com/gtkx-org/gtkx/issues/734
  */
 const XML_NODE_METADATA = XMLParser.getMetaDataSymbol().valueOf();
-
 const GIR_LABEL = "GIR file";
 
 const GIR_MALFORMED_REMEDY =

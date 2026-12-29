@@ -157,8 +157,8 @@ test("fields that point to an object or an opaque struct read null and cannot be
     const c = wrapHandle(alloc(16), Regress.TestStructC);
     const d = wrapHandle(alloc(40), Regress.TestStructD);
     const foo = wrapHandle(alloc(16), Regress.FooStruct);
-
     expect([c.obj, d.field, foo.priv]).toEqual([null, null, null]);
+
     expect([
         Reflect.set(c, "obj", new GObject.Object({})),
         Reflect.set(d, "field", new Regress.TestObj({})),
@@ -189,13 +189,16 @@ test("anonymous union numeric variants share their native representation", () =>
 test("class records come from registered native types", () => {
     const objectClass = wrapHandle(getHandle(GObject.ObjectClass.peek(Regress.TestObj)), Regress.TestObjClass);
     expect(objectClass.testSignal).toBe(GObject.signalLookup("test", Regress.TestObj));
+
     expect(objectClass.testSignalWithStaticScopeArg).toBe(
         GObject.signalLookup("test-with-static-scope-arg", Regress.TestObj),
     );
+
     const fundamentalClass = wrapHandle(
         getHandle(GObject.TypeClass.get(Regress.TestFundamentalObject)),
         Regress.TestFundamentalObjectClass,
     );
+
     expect(fundamentalClass.typeClass).toBeInstanceOf(GObject.TypeClass);
 });
 
@@ -203,6 +206,7 @@ test("classInit sets the fields of the new type's class struct", () => {
     const plain = GObject.signalLookup("test", Regress.TestObj);
     const staticScope = GObject.signalLookup("test-with-static-scope-arg", Regress.TestObj);
     let written: number[] = [];
+
     const Swapped = registerClass(class extends Regress.TestObj {}, {
         typeName: "GtkxRegressSwappedSignalsObj",
         classInit: (klass) => {
@@ -211,6 +215,7 @@ test("classInit sets the fields of the new type's class struct", () => {
             written = [klass.testSignal, klass.testSignalWithStaticScopeArg];
         },
     });
+
     const own = wrapHandle(getHandle(GObject.ObjectClass.peek(Swapped)), Regress.TestObjClass);
     const parent = wrapHandle(getHandle(GObject.ObjectClass.peek(Regress.TestObj)), Regress.TestObjClass);
     expect(written).toEqual([staticScope, plain]);

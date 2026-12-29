@@ -1,4 +1,5 @@
 import type { ColumnViewColumn, ColumnViewProps, ListItem, ListItemRenderArgs } from "@gtkx/components";
+import type { ReactNode } from "react";
 import { ColumnView, ListItemFactory, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
@@ -12,11 +13,11 @@ import {
     GtkTreeExpander,
 } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
 type Column = ColumnViewColumn<string>;
+
 type TableProps = Partial<
     Pick<
         ColumnViewProps<string>,
@@ -34,20 +35,24 @@ const tree: ListItem<string>[] = [
     { id: "music", value: "Music", children: [{ id: "album", value: "Album" }] },
     { id: "videos", value: "Videos" },
 ];
+
 const flat: ListItem<string>[] = tree.map(({ id, value }) => ({ id, value }));
+
 const longTree: ListItem<string>[] = Array.from({ length: 1000 }, (_, index) => ({
     id: String(index),
     value: `Folder ${String(index)}`,
     children: [{ id: `${String(index)}/child`, value: "Child" }],
 }));
-const long: ListItem<string>[] = longTree.map(({ id, value }) => ({ id, value }));
 
+const long: ListItem<string>[] = longTree.map(({ id, value }) => ({ id, value }));
 const nameColumn: Column = { id: "name", title: "Name", renderCell: ({ item }) => <GtkLabel label={item} /> };
+
 const sizeColumn: Column = {
     id: "size",
     title: "Size",
     renderCell: ({ item }) => <GtkLabel label={`Size of ${item}`} />,
 };
+
 const columns = [nameColumn, sizeColumn];
 const focusableColumns = columns.map((column) => ({ ...column, isFocusable: true }));
 
@@ -81,9 +86,7 @@ describe("the keys of a tree ColumnView", () => {
     it.each(["{Enter}", "{KP_Enter}"])("activates the focused row once with %s", async (key) => {
         const onActivate = vi.fn<(position: number) => void>();
         await render(drawTable({ items: tree, onActivate }));
-
         await press(`{ArrowDown}${key}`);
-
         expect(getFocus()).toBeInstanceOf(Gtk.TreeExpander);
         expect(onActivate.mock.calls.map(([position]) => position)).toEqual([1]);
     });
@@ -91,9 +94,7 @@ describe("the keys of a tree ColumnView", () => {
     it("selects the focused row with Space", async () => {
         const onSelectionChanged = vi.fn();
         await render(drawTable({ items: tree, defaultSelectedIds: [], onSelectionChanged }));
-
         await press("{Control>}{ArrowDown}{/Control}{Space}");
-
         expect(onSelectionChanged.mock.calls).toEqual([[["videos"]]]);
     });
 
@@ -101,6 +102,7 @@ describe("the keys of a tree ColumnView", () => {
         const onActivate = vi.fn();
         const onSelectionChanged = vi.fn();
         const onExpandedChange = vi.fn();
+
         await render(
             drawTable({
                 items: tree,
@@ -113,7 +115,6 @@ describe("the keys of a tree ColumnView", () => {
         );
 
         await press("{Control>}{Space}{/Control}{Shift>}{ArrowLeft}{/Shift}");
-
         expect(onExpandedChange.mock.calls).toEqual([[["music"]], [[]]]);
         expect(onActivate).not.toHaveBeenCalled();
         expect(onSelectionChanged).not.toHaveBeenCalled();
@@ -122,9 +123,7 @@ describe("the keys of a tree ColumnView", () => {
     it("does not activate a row that rowProps makes inactive", async () => {
         const onActivate = vi.fn();
         await render(drawTable({ items: tree, rowProps: () => ({ isActivatable: false }), onActivate }));
-
         await press("{Enter}");
-
         expect(onActivate).not.toHaveBeenCalled();
     });
 
@@ -133,6 +132,7 @@ describe("the keys of a tree ColumnView", () => {
         async (view) => {
             const onExpandedChange = vi.fn();
             const props = { accessibleLabel: "Folders", items: longTree, defaultExpandedIds: [], onExpandedChange };
+
             await render(
                 view === "ListView" ? (
                     <ScrollWrapper minContentHeight={200}>
@@ -145,7 +145,6 @@ describe("the keys of a tree ColumnView", () => {
 
             await press("{End}");
             await pressMore("{Control>}{Space}{/Control}");
-
             expect(getFocus()).toBeInstanceOf(Gtk.TreeExpander);
             expect(onExpandedChange.mock.calls).toEqual([[["999"]]]);
         },
@@ -155,7 +154,6 @@ describe("the keys of a tree ColumnView", () => {
 describe("the focusable cells of a ColumnView", () => {
     it("move the focus with the arrow keys, and keep the column on the way to rows that are not shown", async () => {
         await render(drawTable({ items: long, columns: focusableColumns }));
-
         await press("{ArrowRight}");
         expect(getFocusedText()).toBe("Folder 0");
         await pressMore("{ArrowRight}");
@@ -173,21 +171,19 @@ describe("the focusable cells of a ColumnView", () => {
         const onActivate = vi.fn<(position: number) => void>();
         const onSelectionChanged = vi.fn();
         await render(drawTable({ columns: focusableColumns, defaultSelectedIds: [], onActivate, onSelectionChanged }));
-
         await press("{ArrowRight}{Control>}{ArrowDown}{/Control}{Enter}{Space}");
-
         expect(onActivate.mock.calls.map(([position]) => position)).toEqual([1]);
         expect(onSelectionChanged.mock.calls).toEqual([[["videos"]]]);
     });
 
     it("take both keys while no cell shows anything", async () => {
         const onActivate = vi.fn();
+
         await render(
             drawTable({ columns: [{ ...nameColumn, isFocusable: true, renderCell: () => null }], onActivate }),
         );
 
         await press("{ArrowRight}{Enter}");
-
         expect(getFocus()?.getAccessibleRole()).toBe(Gtk.AccessibleRole.GRID_CELL);
         expect(onActivate).toHaveBeenCalledOnce();
     });
@@ -195,9 +191,7 @@ describe("the focusable cells of a ColumnView", () => {
     it("take the focus before the tree expander in their column", async () => {
         const onActivate = vi.fn();
         await render(drawTable({ items: tree, columns: focusableColumns, onActivate }));
-
         await press("{Enter}");
-
         expect(getFocus()?.getAccessibleRole()).toBe(Gtk.AccessibleRole.GRID_CELL);
         expect(getFocusedText()).toBe("Music");
         expect(onActivate).toHaveBeenCalledOnce();
@@ -207,11 +201,9 @@ describe("the focusable cells of a ColumnView", () => {
         const { rerender } = await render(drawTable({}));
         await press("{ArrowRight}");
         expect(getFocus()?.getAccessibleRole()).toBe(Gtk.AccessibleRole.ROW);
-
         await rerender(drawTable({ columns: focusableColumns }));
         await press("{ArrowRight}");
         expect(getFocusedText()).toBe("Music");
-
         await rerender(drawTable({}));
         const cells = screen.getAllByRole(Gtk.AccessibleRole.GRID_CELL);
         expect(cells.filter((cell) => cell.getFocusable())).toEqual([]);
@@ -225,9 +217,7 @@ describe("a focused widget in a cell of a ColumnView", () => {
     it("lets Enter activate the row when it leaves the key alone", async () => {
         const onActivate = vi.fn();
         await render(drawContent(<GtkBox focusable accessibleLabel="Swatch" />, onActivate));
-
         await userEvent.keyboard(screen.getByLabelText("Swatch"), "{Enter}");
-
         expect(onActivate).toHaveBeenCalledOnce();
     });
 
@@ -235,7 +225,6 @@ describe("a focused widget in a cell of a ColumnView", () => {
         const onActivate = vi.fn();
         const onClicked = vi.fn();
         await render(drawContent(<GtkButton label="Open" onClicked={onClicked} />, onActivate));
-
         await userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open" }), "{Enter}");
 
         await waitFor(() => {
@@ -277,9 +266,7 @@ describe("the cells of a ListItemFactory in a GtkColumnView", () => {
     it("take the focus and the keys when rowProps makes them focusable", async () => {
         const onActivate = vi.fn();
         await render(drawCells(() => ({ isFocusable: true }), onActivate));
-
         await press("{ArrowRight}{Enter}");
-
         expect(getFocus()?.getAccessibleRole()).toBe(Gtk.AccessibleRole.GRID_CELL);
         expect(onActivate).toHaveBeenCalledOnce();
     });
@@ -287,7 +274,6 @@ describe("the cells of a ListItemFactory in a GtkColumnView", () => {
     it("are focusable only while rowProps says so", async () => {
         const { rerender } = await render(drawCells(({ item }) => ({ isFocusable: item.getString() === "Videos" })));
         expect(cellFocusables()).toEqual([false, true]);
-
         await rerender(drawCells(() => ({ accessibleLabel: "Folder" })));
         expect(cellFocusables()).toEqual([false, false]);
     });
@@ -295,6 +281,7 @@ describe("the cells of a ListItemFactory in a GtkColumnView", () => {
     it("pass Enter from a GtkTreeExpander to the row", async () => {
         const onActivate = vi.fn();
         const model = Gtk.TreeListModel.new(Gtk.StringList.new(["Music"]), false, false, () => null);
+
         await render(
             <GtkColumnView accessibleLabel="Folders" onActivate={onActivate} model={<GtkNoSelection model={model} />}>
                 <GtkColumnViewColumn
@@ -314,7 +301,6 @@ describe("the cells of a ListItemFactory in a GtkColumnView", () => {
         );
 
         await userEvent.keyboard(screen.getByLabelText("Expander"), "{Enter}");
-
         expect(getFocus()).toBeInstanceOf(Gtk.TreeExpander);
         expect(onActivate).toHaveBeenCalledOnce();
     });

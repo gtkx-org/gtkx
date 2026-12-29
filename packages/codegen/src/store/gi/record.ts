@@ -1,11 +1,11 @@
 import { sanitizeTypeIdentifier, sourceStringLiteral } from "@gtkx/utils";
-import { type GirRecord, isBoxedRecord, isGErrorRecord } from "../../gir/record.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { isEmittableEntity } from "../../gir/emittable.js";
-import { indentMembers, privateName } from "../../writer/emit.js";
-import { type Callables, dedupeCallables, generateBindings, renderPlainTypeMembers } from "./callables.js";
 import { isBorrowedMiniObject, recordExpression } from "../../analysis/descriptor-render.js";
 import { isAdmittedRecord } from "../../analysis/record-admission.js";
+import { isEmittableEntity } from "../../gir/emittable.js";
+import { type GirRecord, isBoxedRecord, isGErrorRecord } from "../../gir/record.js";
+import { indentMembers, privateName } from "../../writer/emit.js";
+import { type Callables, dedupeCallables, generateBindings, renderPlainTypeMembers } from "./callables.js";
 import { getDoc } from "./doc-spec.js";
 import { declareFoldedClass } from "./folded.js";
 import { renderSourceGtype } from "./gtype-binding.js";
@@ -129,6 +129,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
 
     if (embedded.length > 0) {
         context.addRuntimeInternalImport("embeddedRecords");
+
         context.declare({
             name: className,
             code: `export interface ${className} {\n    readonly [embeddedRecords]?: ${embedded.join(" | ")};\n}`,

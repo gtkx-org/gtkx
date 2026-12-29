@@ -19,6 +19,7 @@ type Rows = {
 };
 
 const GROUP = "Group";
+
 const leaves = (names: string[]): ListItem<string>[] => names.map((name) => ({ id: name, value: name }));
 const isTree = (shape: Shape): boolean => shape === "tree" || shape === "column tree";
 
@@ -58,10 +59,13 @@ function drawView(shape: Shape, names: string[], mounts: string[]): ReactNode {
 
 const renderRows = async (shape: Shape, names: string[]): Promise<Rows> => {
     const mounts: string[] = [];
+
     const draw = (next: string[]): ReactNode => (
         <ScrollWrapper minContentHeight={400}>{drawView(shape, next, mounts)}</ScrollWrapper>
     );
+
     const { rerender, container } = await render(draw(names));
+
     const rows: Rows = {
         container,
         mounts,
@@ -71,6 +75,7 @@ const renderRows = async (shape: Shape, names: string[]): Promise<Rows> => {
         },
         texts: async (expected) => {
             const prefix = isTree(shape) ? [`${GROUP}:${GROUP}`] : [];
+
             await waitFor(() => {
                 const shown = labelTexts(container).filter((text) => text.includes(":"));
                 expect(shown).toEqual([...prefix, ...expected.map((name) => `${name}:${name}`)]);
@@ -129,9 +134,11 @@ describe.each<Shape>(["list", "tree"])("%s rows of a large reorder", (shape) => 
     it("show their own item and state", async () => {
         const names = Array.from({ length: 2000 }, (_, index) => String(index).padStart(4, "0"));
         const rows = await renderRows(shape, names);
+
         await waitFor(() => {
             expect(labelTexts(rows.container)).toContain("0000:0000");
         });
+
         await rows.to(names.toReversed());
 
         await waitFor(() => {
@@ -157,11 +164,13 @@ describe.each([1100, 2000])("list rows reversed across %i rows", (count) => {
     it("keep the keyboard focus on the row that had it", async () => {
         const ref = createRef<Gtk.ListView>();
         const names = Array.from({ length: count }, (_, index) => `row ${String(index)}`);
+
         const draw = (next: string[]): ReactNode => (
             <ScrollWrapper minContentHeight={400}>
                 <ListView ref={ref} items={leaves(next)} renderItem={({ item }) => <GtkLabel label={item} />} />
             </ScrollWrapper>
         );
+
         const { rerender } = await render(draw(names));
 
         await act(() => {
@@ -200,10 +209,12 @@ describe("Tree rows", () => {
     it("keep a branch expanded and its rows mounted when branches come and go above it", async () => {
         const mounts: string[] = [];
         const { rerender, container } = await render(draw([branch("p", ["p1", "p2"])], ["p"], mounts));
+
         const expectRows = (names: string[]) =>
             waitFor(() => {
                 expect(labelTexts(container)).toEqual(names.map((name) => `${name}:${name}`));
             });
+
         await expectRows(["p", "p1", "p2"]);
         mounts.length = 0;
         await rerender(draw([branch("q", ["q1"]), branch("p", ["p1", "p2"])], ["p"], mounts));
@@ -223,10 +234,12 @@ describe("Tree rows", () => {
         const mounts: string[] = [];
         const items = [branch("p", ["x", "y"]), branch("q", ["x"])];
         const { rerender, container } = await render(draw(items, ["p", "q"], mounts));
+
         const expectRows = (names: string[]) =>
             waitFor(() => {
                 expect(labelTexts(container)).toEqual(names.map((name) => `${name}:${name}`));
             });
+
         await expectRows(["p", "x", "y", "q", "x"]);
         mounts.length = 0;
         await rerender(draw([branch("p", ["y"]), branch("q", ["x"])], ["p", "q"], mounts));
@@ -255,10 +268,12 @@ describe("Section rows", () => {
     it("stay mounted when a section is inserted above theirs or moves", async () => {
         const mounts: string[] = [];
         const { rerender, container } = await render(draw([section("T", ["b", "c"])], mounts));
+
         const expectLabels = (labels: string[]) =>
             waitFor(() => {
                 expect(labelTexts(container)).toEqual(labels);
             });
+
         await expectLabels(["T:", "b:b", "c:c"]);
         mounts.length = 0;
         await rerender(draw([section("S", ["a"]), section("T", ["b", "c"])], mounts));

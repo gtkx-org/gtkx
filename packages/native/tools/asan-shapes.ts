@@ -13,6 +13,7 @@ type Binding = typeof Native;
 type Family = "call" | "callback" | "vfunc" | "signal";
 type Callable = (...args: never[]) => unknown;
 type Value = { kind: string; transfer: string; mode: string; signature?: Signature };
+
 type Signature = {
     label: string;
     args: Value[];
@@ -20,13 +21,16 @@ type Signature = {
     hasCallbacks: boolean;
     cells: Map<Family, { entry: string[]; exit: string[] }>;
 };
+
 type Marshalled =
     | ExternalObject<CompiledDescriptor>
     | ExternalObject<CompiledDescriptor>[]
     | ExternalObject<FunctionSignature>;
+
 type TakesMarshalled<Args extends unknown[]> = {
     [Index in keyof Args]: [Extract<Args[Index], Marshalled>] extends [never] ? never : true;
 }[number];
+
 type Marshalling = {
     [Name in keyof Binding]: Binding[Name] extends (...args: infer Args) => unknown
         ? true extends TakesMarshalled<Args>
@@ -53,11 +57,14 @@ const containers: Record<ArrayKind, string> = {
     garray: "garray",
     gbytearray: "gbytearray",
 };
+
 const boxedKinds: Partial<Record<string, string>> = { GValue: "gvalue", GError: "gerror", GClosure: "closure" };
+
 const fundamentalKinds: Partial<Record<string, string>> = {
     g_variant_unref: "variant",
     g_param_spec_unref: "paramspec",
 };
+
 const SIGNAL_HANDLER = "The handler for signal ";
 
 const kindFor = (descriptor: Descriptor): string => {
@@ -98,36 +105,58 @@ const kindFor = (descriptor: Descriptor): string => {
 };
 
 const getOwnership = (descriptor: Descriptor): string | undefined => {
-    if (descriptor.kind === "ref") return getOwnership(descriptor.innerDescriptor);
+    if (descriptor.kind === "ref") {
+        return getOwnership(descriptor.innerDescriptor);
+    }
+
     return "ownership" in descriptor ? descriptor.ownership : undefined;
 };
 
 const transferFor = (descriptor: Descriptor): string => {
     const value = descriptor.kind === "ref" ? descriptor.innerDescriptor : descriptor;
     const ownership = getOwnership(value);
-    if (ownership === undefined) return "-";
-    if (ownership === "borrowed") return "none";
-    if (value.kind === "array" && value.elementOwnership === "container") return "container";
+
+    if (ownership === undefined) {
+        return "-";
+    }
+
+    if (ownership === "borrowed") {
+        return "none";
+    }
+
+    if (value.kind === "array" && value.elementOwnership === "container") {
+        return "container";
+    }
+
     const element =
         value.kind === "array"
             ? getOwnership(value.itemDescriptor)
             : value.kind === "hashtable"
               ? (getOwnership(value.valueDescriptor) ?? getOwnership(value.keyDescriptor))
               : undefined;
+
     return element === "borrowed" ? "container" : ownership;
 };
 
 const modeFor = (descriptor: Descriptor): string => {
-    if (descriptor.kind === "ref") return descriptor.inout ? "inout" : "out";
+    if (descriptor.kind === "ref") {
+        return descriptor.inout ? "inout" : "out";
+    }
+
     return "isCallerAllocated" in descriptor && descriptor.isCallerAllocated ? "out-caller-allocated" : "in";
 };
 
 const cellsFor = (signature: Signature, family: Family): { entry: string[]; exit: string[] } => {
     const cached = signature.cells.get(family);
-    if (cached !== undefined) return cached;
+
+    if (cached !== undefined) {
+        return cached;
+    }
+
     const cell = (position: string, value: Value) => `${family}.${position} ${value.kind} ${value.transfer}`;
     const args = signature.args.filter((value) => value.kind !== "void");
     const inbound = family === "call" ? [] : args.filter((value) => value.mode === "in");
+
     const cells = {
         entry: inbound.map((value) => cell(family === "signal" ? "arg" : "in", value)),
         exit: [
@@ -135,7 +164,9 @@ const cellsFor = (signature: Signature, family: Family): { entry: string[]; exit
             ...(signature.returns.kind === "void" ? [] : [cell("return", signature.returns)]),
         ],
     };
+
     signature.cells.set(family, cells);
+
     return cells;
 };
 
@@ -146,13 +177,20 @@ const isBinding = (value: unknown): value is Binding =>
 
 const getRecordedShapes = (): RecordedShapes => {
     const shapes = globalThis.gtkxNativeShapes;
-    if (shapes === undefined) throw new Error("The native suite records shapes only through the ASan loader");
+
+    if (shapes === undefined) {
+        throw new Error("The native suite records shapes only through the ASan loader");
+    }
+
     return shapes;
 };
 
 const creditReleaseCheck = (): void => {
     const { pending, released } = getRecordedShapes();
-    for (const cell of pending) released.add(cell);
+
+    for (const cell of pending) {
+        released.add(cell);
+    }
 };
 
 const recordShapes = (binding: Binding): Binding => {
@@ -168,55 +206,84 @@ const recordShapes = (binding: Binding): Binding => {
             shapes.pending.add(cell);
         }
     };
+
     const valueFor = (descriptor: ExternalObject<CompiledDescriptor>): Value => {
         const value = values.get(descriptor);
-        if (value === undefined) throw new Error("The shape recorder did not see this descriptor compiled");
+
+        if (value === undefined) {
+            throw new Error("The shape recorder did not see this descriptor compiled");
+        }
+
         return value;
     };
+
     const signatureFor = (signature: ExternalObject<FunctionSignature>): Signature => {
         const recorded = signatures.get(signature);
-        if (recorded === undefined) throw new Error("The shape recorder did not see this signature bound");
+
+        if (recorded === undefined) {
+            throw new Error("The shape recorder did not see this signature bound");
+        }
+
         return recorded;
     };
+
     const invoked = (signature: Signature, family: Family, fn: Callable): Callable => {
         const { entry, exit } = cellsFor(signature, family);
+
         return function (this: unknown, ...args: never[]): unknown {
             record(entry);
             const result: unknown = Reflect.apply(fn, this, args);
             record(exit);
+
             return result;
         };
     };
+
     const callbackInput = (signature: Signature, index: number, input: unknown): unknown => {
         const callback = signature.args[index]?.signature;
+
         return callback !== undefined && isCallable(input) ? invoked(callback, "callback", input) : input;
     };
+
     const vfuncs = (list: RegisterClassVfunc[]): RegisterClassVfunc[] =>
         list.map((vfunc) => ({ ...vfunc, fn: invoked(signatureFor(vfunc.signature), "vfunc", vfunc.fn) }));
+
     const familyFor = (signature: Signature, options: FunctionOptions): Family | undefined => {
-        if (options.kind === "pointer") return "callback";
-        if (!options.genericMarshal) return undefined;
+        if (options.kind === "pointer") {
+            return "callback";
+        }
+
+        if (!options.genericMarshal) {
+            return undefined;
+        }
+
         return signature.label.startsWith(SIGNAL_HANDLER) ? "signal" : "callback";
     };
+
     const marshalled = <T>(position: string, descriptor: ExternalObject<CompiledDescriptor>, result: T): T => {
         const value = valueFor(descriptor);
         record([`${position} ${value.kind} ${value.transfer}`]);
+
         return result;
     };
+
     const wrappers: Pick<Binding, Marshalling | "compileDescriptor" | "registerClass"> = {
         compileDescriptor: (descriptor) => {
             const compiled = native.compileDescriptor(descriptor);
+
             values.set(compiled, {
                 kind: kindFor(descriptor),
                 transfer: transferFor(descriptor),
                 mode: modeFor(descriptor),
                 ...(descriptor.kind === "callback" ? { signature: signatureFor(descriptor.signature) } : {}),
             });
+
             return compiled;
         },
         bindFunction: (args, returns, label, layout, callback) => {
             const signature = native.bindFunction(args, returns, label, layout, callback);
             const recorded = args.map(valueFor);
+
             signatures.set(signature, {
                 label,
                 args: recorded,
@@ -224,13 +291,16 @@ const recordShapes = (binding: Binding): Binding => {
                 hasCallbacks: recorded.some((value) => value.signature !== undefined),
                 cells: new Map(),
             });
+
             return signature;
         },
         bindCall: (signature, target) => {
             const recorded = signatureFor(signature);
             const bound = native.bindCall(signature, target);
+
             return (options, collect, ...inputs) => {
                 const produce = options?.produce;
+
                 const result = !recorded.hasCallbacks
                     ? bound(options, collect, ...inputs)
                     : produce === undefined
@@ -239,13 +309,16 @@ const recordShapes = (binding: Binding): Binding => {
                             { ...options, produce: (index) => callbackInput(recorded, index, produce(index)) },
                             collect,
                         );
+
                 record(cellsFor(recorded, "call").exit);
+
                 return result;
             };
         },
         createFunction: (signature, callback, options) => {
             const recorded = signatureFor(signature);
             const family = familyFor(recorded, options);
+
             return native.createFunction(
                 signature,
                 family !== undefined && isCallable(callback) ? invoked(recorded, family, callback) : callback,

@@ -19,6 +19,7 @@ type View = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 type ViewProps = { viewRef: (view: View | null) => void; items: ListItem<number>[]; follows?: boolean };
 
 const VIEWPORT = 300;
+const alignments: ScrollAlignment[] = ["start", "center", "end"];
 
 const rowsUpTo = (count: number): ListItem<number>[] =>
     Array.from({ length: count }, (_, index) => ({ id: `row ${String(index)}`, value: index }));
@@ -60,8 +61,6 @@ const views: [string, (props: ViewProps) => ReactNode][] = [
         ),
     ],
 ];
-
-const alignments: ScrollAlignment[] = ["start", "center", "end"];
 
 const getRowPlace = (name: string): { start: number; middle: number; end: number; viewport: number } => {
     let row: Gtk.Widget = screen.getByText(name);
@@ -119,14 +118,17 @@ const required = <T,>(value: T | null): T => {
 
 const renderView = async (draw: (props: ViewProps) => ReactNode, items: ListItem<number>[], follows = false) => {
     const shown: { view: View | null } = { view: null };
+
     const viewRef = (view: View | null): void => {
         shown.view = view;
     };
+
     const drawScrolled = (next: ListItem<number>[]): ReactNode => (
         <GtkScrolledWindow name="scrolled" minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
             {draw({ viewRef, items: next, follows })}
         </GtkScrolledWindow>
     );
+
     const { rerender } = await render(drawScrolled(items));
     const window = screen.getByName("scrolled", { as: Gtk.ScrolledWindow });
     await frames(window, 3);
@@ -145,6 +147,7 @@ const scrollTo = async (window: Gtk.Widget, view: View, id: string, align?: Scro
     await act(() => {
         scrollToItem(view, id, { align });
     });
+
     await frames(window, 2);
 };
 
@@ -193,11 +196,9 @@ describe("scrollToItem", () => {
         await scrollTo(window, view, tallest);
         expectAligned(tallest, "nearest");
         expect(getRowPlace(tallest).start).toBeGreaterThan(0);
-
         await scrollTo(window, view, tallest, "center");
         await scrollTo(window, view, tallest);
         expectAligned(tallest, "center");
-
         await scrollTo(window, view, "row 500");
         expectAligned("row 500", "start");
     });
@@ -208,12 +209,14 @@ describe("scrollToItem", () => {
                 <Opening id="row 250" align={align} />
             </GtkScrolledWindow>,
         );
+
         await frames(screen.getByName("scrolled"), 3);
         expectAligned("row 250", align);
     });
 
     it("shows the row in a hidden list once the list appears", async () => {
         const shown: { view: Gtk.ListView | null } = { view: null };
+
         const draw = (isVisible: boolean): ReactNode => (
             <GtkBox name="box" heightRequest={VIEWPORT}>
                 <GtkScrolledWindow visible={isVisible} minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
@@ -227,6 +230,7 @@ describe("scrollToItem", () => {
                 </GtkScrolledWindow>
             </GtkBox>
         );
+
         const { rerender } = await render(draw(false));
         const box = screen.getByName("box");
         await scrollTo(box, required(shown.view), "row 300", "center");
@@ -237,10 +241,12 @@ describe("scrollToItem", () => {
 
     it("keeps to the last of the rows it is given in one frame", async () => {
         const { window, view } = await renderView(drawListView, rowsUpTo(2000));
+
         await act(() => {
             scrollToItem(view, "row 1500", { align: "start" });
             scrollToItem(view, "row 700", { align: "end" });
         });
+
         await frames(window, 2);
         expectAligned("row 700", "end");
     });
@@ -251,9 +257,11 @@ describe("scrollToItem", () => {
         await scrollTo(window, view, "row 50", "start");
         await scrollTo(window, view, "row 50", "start");
         const value = adjustment.getValue();
+
         await act(() => {
             adjustment.setValue(value + 500);
         });
+
         await frames(window, 3);
         expect(adjustment.getValue()).toBe(value + 500);
     });
@@ -262,7 +270,6 @@ describe("scrollToItem", () => {
         const { window, view, rerender } = await renderView(draw, rowsUpTo(300), true);
         const adjustment = window.getVadjustment();
         expect(adjustment.getValue()).toBe(adjustment.getUpper() - adjustment.getPageSize());
-
         await scrollTo(window, view, "row 150", "start");
         expectAligned("row 150", "start");
         await rerender(rowsUpTo(330));
@@ -272,6 +279,7 @@ describe("scrollToItem", () => {
     it("puts a row of a sectioned list at the top, and one in a nested row in the middle", async () => {
         const shown: { sectioned: Gtk.ListView | null; tree: Gtk.ListView | null } = { sectioned: null, tree: null };
         const items = rowsUpTo(200);
+
         await render(
             <GtkBox>
                 <GtkScrolledWindow name="scrolled" minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
@@ -306,15 +314,14 @@ describe("scrollToItem", () => {
                 </GtkScrolledWindow>
             </GtkBox>,
         );
+
         const window = screen.getByName("scrolled");
         await frames(window, 3);
         await scrollTo(window, required(shown.sectioned), "row 100", "start");
         expectAligned("row 100", "start");
-
         const tree = required(shown.tree);
         await scrollTo(window, tree, "child 250", "center");
         expectAligned("row 2250", "center");
-
         const before = tree.getVadjustment()?.getValue();
         expect(findPosition(tree, "child 100")).toBe(Gtk.INVALID_LIST_POSITION);
         await scrollTo(window, tree, "child 100", "start");
@@ -326,6 +333,7 @@ describe("scrollToItem", () => {
         ["right to left", Gtk.TextDirection.RTL],
     ] as const)("puts a row at the start of a horizontal list that runs from %s", async (_name, direction) => {
         const shown: { view: Gtk.ListView | null } = { view: null };
+
         await render(
             <GtkScrolledWindow name="scrolled" minContentWidth={VIEWPORT} maxContentWidth={VIEWPORT}>
                 <ListView
@@ -341,10 +349,10 @@ describe("scrollToItem", () => {
                 />
             </GtkScrolledWindow>,
         );
+
         const window = screen.getByName("scrolled");
         await frames(window, 3);
         const isRightToLeft = direction === Gtk.TextDirection.RTL;
-
         await scrollTo(window, required(shown.view), "row 150", "start");
         expectAligned("row 150", isRightToLeft ? "end" : "start");
         await scrollTo(window, required(shown.view), "row 150", "end");
@@ -355,6 +363,7 @@ describe("scrollToItem", () => {
 
     it("aligns a row of a ColumnView whose first cell is empty", async () => {
         const shown: { view: Gtk.ColumnView | null } = { view: null };
+
         await render(
             <GtkScrolledWindow name="scrolled" minContentHeight={VIEWPORT} maxContentHeight={VIEWPORT}>
                 <ColumnView
@@ -369,6 +378,7 @@ describe("scrollToItem", () => {
                 />
             </GtkScrolledWindow>,
         );
+
         const window = screen.getByName("scrolled");
         await frames(window, 3);
         await scrollTo(window, required(shown.view), "row 150", "start");
@@ -377,6 +387,7 @@ describe("scrollToItem", () => {
 
     it("throws for a view that no component renders", async () => {
         const shown: { view: Gtk.ListView | null } = { view: null };
+
         await render(
             <GtkListView
                 ref={(view) => {
@@ -385,6 +396,7 @@ describe("scrollToItem", () => {
                 model={<GtkNoSelection model={<GtkStringList strings={["a"]} />} />}
             />,
         );
+
         expect(() => scrollToItem(required(shown.view), "a", { align: "start" })).toThrow();
     });
 });

@@ -2,6 +2,13 @@ import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
 import { peekTypeClass, registerClassOption, wrapHandle } from "@gtkx/runtime/internal";
 import { Widget, WidgetClass as GeneratedWidgetClass } from "../gtk.js";
 
+/**
+ * The class structure for the GtkWidget type.
+ */
+interface WidgetClass extends GeneratedWidgetClass {}
+
+const peek = (type: bigint | AnyClass): WidgetClass => peekTypeClass(type, Widget) as WidgetClass;
+
 registerClassOption("cssName", (klass, name) => {
     if (!(klass.prototype instanceof Widget)) {
         throw new TypeError("cssName requires a GtkWidget parent");
@@ -12,14 +19,12 @@ registerClassOption("cssName", (klass, name) => {
     };
 });
 
-const peek = (type: bigint | AnyClass): WidgetClass => peekTypeClass(type, Widget) as WidgetClass;
-
 /**
  * The class structure for the GtkWidget type, with a static `peek` that returns the class
  * struct of any widget type so class-level introspection such as `getCssName` works outside a
  * `classInit` hook.
  */
-export const WidgetClass: WrapperClass<typeof GeneratedWidgetClass, WidgetClass> & {
+const WidgetClass: WrapperClass<typeof GeneratedWidgetClass, WidgetClass> & {
     /**
      * Returns the class struct of a widget type, referencing the class so it exists even before
      * the type's first instance. The reference is deliberately never released: once created, a
@@ -32,7 +37,4 @@ export const WidgetClass: WrapperClass<typeof GeneratedWidgetClass, WidgetClass>
     peek: typeof peek;
 } = Object.assign(GeneratedWidgetClass, { peek });
 
-/**
- * The class structure for the GtkWidget type.
- */
-export interface WidgetClass extends GeneratedWidgetClass {}
+export { WidgetClass };

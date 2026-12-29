@@ -1,5 +1,5 @@
-import { camelCase, kebabCase } from "@gtkx/utils";
 import type { ArgsDef, CommandDef } from "citty";
+import { camelCase, kebabCase } from "@gtkx/utils";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { applicationArgsHint, splitApplicationArgs } from "./application-args.js";
 import { resolveValue } from "./resolvable.js";
@@ -10,7 +10,6 @@ type ArgumentToken = Exclude<
 >;
 
 type OptionToken = Extract<ArgumentToken, { kind: "option" }>;
-
 type CommandShape = Pick<CommandDef, "args" | "subCommands">;
 
 type CommandArguments = {
@@ -83,6 +82,7 @@ const editDistance = (from: string, to: string): number => {
 const closestOption = (name: string, names: string[]): string | undefined => {
     const spelled = kebabCase(name);
     const maxDistance = Math.max(2, Math.floor(spelled.length / 3));
+
     const ranked = names
         .map((candidate) => ({ candidate, distance: editDistance(spelled, candidate) }))
         .filter(({ distance }) => distance <= maxDistance)
@@ -137,6 +137,7 @@ const assertKnownArgs = async (
     applicationCommand: string | undefined,
 ): Promise<void> => {
     const accepted = commandArguments(await resolveValue(definition.args ?? {}));
+
     const { tokens } = parseArgs({
         args: rawArgs,
         options: accepted.config,
@@ -144,13 +145,16 @@ const assertKnownArgs = async (
         tokens: true,
         strict: false,
     });
+
     const subCommands = await resolveValue(definition.subCommands ?? {});
     const positionals = tokens.filter((token) => token.kind === "positional");
     const [firstPositional] = positionals;
+
     const subCommand =
         firstPositional !== undefined && Object.hasOwn(subCommands, firstPositional.value)
             ? { name: firstPositional.value, index: firstPositional.index }
             : undefined;
+
     const selected = subCommand === undefined ? undefined : subCommands[subCommand.name];
 
     if (subCommand !== undefined && selected !== undefined) {
@@ -166,15 +170,16 @@ const assertKnownArgs = async (
     }
 
     const takesSubCommand = Object.keys(subCommands).length > 0;
+
     const unknown = [
         ...tokens.filter((token): token is OptionToken => token.kind === "option" && !isKnown(token, accepted)),
         ...(takesSubCommand ? [] : positionals.slice(accepted.positionals.length)),
     ];
+
     const [passed] = unknown.map((token) => rawArgs[token.index]);
 
     if (passed !== undefined) {
         const hint = applicationCommand === undefined ? undefined : applicationArgsHint(applicationCommand, passed);
-
         throw unknownArgumentsError(command, unknown, accepted, hint);
     }
 };
@@ -192,6 +197,7 @@ const withKnownArgs = <T extends ArgsDef>(
             splitApplicationArgs(context.rawArgs).cliArgs,
             forwardsApplicationArgs ? name : undefined,
         );
+
         await command.setup?.(context);
     },
 });

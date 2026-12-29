@@ -27,7 +27,6 @@ type GlitterRelease = {
 
 const PREFIX = "/usr";
 const INTROSPECTION_DIRS = ["share/gir-1.0", "lib/girepository-1.0"];
-
 const relationsSchema = z.object({ depends: z.array(z.string()), recommends: z.array(z.string()) });
 const packageRelationsSchema = z.object({ deb: relationsSchema, rpm: relationsSchema });
 const sourcesSchema = z.object({ url: z.string() });
@@ -77,6 +76,7 @@ const isGlitterIntrospection = (copies: string[], path: string): boolean =>
 const shareGlitter = ({ binaryName, glitter }: DeploySettings, files: DeployExtraFile[]): DeployExtraFile[] => {
     const appCopy = resolve(PREFIX, "lib", binaryName, GLITTER_DIRNAME);
     const appFiles = new Set(glitter.flatMap(({ dir }) => listFilesRecursive(dir)).map(({ rel }) => rel));
+
     const copies = glitterCopies(
         glitter,
         files.map((file) => file.destination),

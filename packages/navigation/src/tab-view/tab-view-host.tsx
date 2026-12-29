@@ -20,6 +20,7 @@ import type {
 } from "./types.js";
 import { HeaderBar } from "../shared/header-bar.js";
 import { getFocusedRoute, requireDescriptor } from "../shared/routes.js";
+import { useHasLoaded } from "../shared/use-has-loaded.js";
 import {
     findKey,
     findOwner,
@@ -32,7 +33,6 @@ import {
 } from "./page-registry.js";
 import { createRouteKey, focusedKey, hasRoute, TabViewActions } from "./tab-view-router.js";
 import { type NavigatorScene, TabScreens, useKeptScreens } from "./tab-view-screens.js";
-import { useHasLoaded } from "../shared/use-has-loaded.js";
 
 type State = TabViewNavigationState<ParamListBase>;
 type Route = State["routes"][number];
@@ -69,6 +69,14 @@ type TabViewHandle = {
     transferTab: (key: string, target: Adw.TabView, position?: number) => void;
 };
 
+type PageSync = (page: Adw.TabPage, previous: AppliedOptions, next: AppliedOptions) => void;
+
+type PagePlacement = {
+    position: number;
+    pinned: boolean;
+    parent?: PageRecord;
+};
+
 const TabViewContext = createContext<TabViewHandle | null>(null);
 
 /** Returns the surrounding tab view navigator's native view and page access. */
@@ -84,8 +92,6 @@ const useTabView = (): TabViewHandle => {
 
 const toIcon = (icon: TabViewIcon | null | undefined): Gio.Icon | null =>
     typeof icon === "string" ? Gio.ThemedIcon.new(icon) : (icon ?? null);
-
-type PageSync = (page: Adw.TabPage, previous: AppliedOptions, next: AppliedOptions) => void;
 
 const sync =
     <K extends keyof AppliedOptions>(key: K, set: (page: Adw.TabPage, value: AppliedOptions[K]) => void): PageSync =>
@@ -120,20 +126,16 @@ const applyPageOptions = (record: PageRecord, options: TabViewNavigationOptions)
     record.applied = next;
 };
 
-type PagePlacement = {
-    position: number;
-    pinned: boolean;
-    parent?: PageRecord;
-};
-
 const createPage = (view: Adw.TabView, store: PageStore, route: Route, placement: PagePlacement): PageRecord => {
     const host = new Adw.Bin();
     const pinnedCount = view.getNPinnedPages();
+
     const page = placement.pinned
         ? view.insertPinned(host, Math.min(placement.position, pinnedCount))
         : placement.parent !== undefined && findOwner(placement.parent.page) === view
           ? view.addPage(host, placement.parent.page)
           : view.insert(host, Math.min(Math.max(placement.position, pinnedCount), view.getNPages()));
+
     const record: PageRecord = {
         route,
         page,
@@ -283,7 +285,6 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
     const selectedPage = useProperty(view, "selectedPage");
     const focused = getFocusedRoute(state);
     const descriptor = requireDescriptor(descriptors, focused.key);
-
     const version = useSyncExternalStore(store.subscribe, store.getVersion, store.getVersion);
 
     if (menuModel != null && renderMenu !== undefined) {
@@ -368,7 +369,6 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
     useLayoutEffect(() => {
         syncPages(view, store, state, descriptors);
-
         const leftCount = state.routes.filter(({ key }) => hasLeft(store, key)).length;
 
         if (leftCount > 0 && leftCount < state.routes.length) {
@@ -431,7 +431,6 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
         const { key, name } = record.route;
         const isTaken = hasRoute(navigation.getState(), key) && !hasLeft(store, key);
         const route = { ...record.route, key: findKey(store, record) ?? (isTaken ? createRouteKey(name) : key) };
-
         navigation.dispatch({ type: "OPEN_TAB", payload: { ...route, position, pinned: page.getPinned() } });
         record.route = route;
         holdPage(store, record);
@@ -484,7 +483,6 @@ const TabViewHost = (props: TabViewHostProps): ReactNode => {
 
         const route: Route = { key: createRouteKey(target.name), name: target.name, params: target.params };
         const record = createPage(view, store, route, { position: view.getNPages(), pinned: false });
-
         navigation.dispatch({ type: "OPEN_TAB", payload: { ...route, position: view.getPagePosition(record.page) } });
 
         if (!hasRoute(navigation.getState(), route.key)) {

@@ -19,21 +19,24 @@ type ViewProps = RowMenuProps & {
     textDirection?: Gtk.TextDirection;
     onViewableItemsChanged?: (ids: string[]) => void;
 };
+
 type View = (props: ViewProps) => ReactNode;
 type TableProps = Partial<ViewProps> & { View: View; onRename?: (id: string | null) => void };
-
-const rows = (count: number): ListItem<string>[] =>
-    Array.from({ length: count }, (_, index) => ({ id: String(index), value: `row ${String(index)}` }));
-const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={30} />;
-const columns: ColumnViewColumn<string>[] = [
-    { id: "name", title: "Name", renderCell: renderRow },
-    { id: "size", title: "Size", renderCell: () => null },
-];
 
 const views: [string, View][] = [
     ["ListView", (props) => <ListView accessibleLabel="Rows" renderItem={renderRow} {...props} />],
     ["GridView", (props) => <GridView accessibleLabel="Rows" renderItem={renderRow} maxColumns={1} {...props} />],
     ["ColumnView", (props) => <ColumnView accessibleLabel="Rows" columns={columns} {...props} />],
+];
+
+const rows = (count: number): ListItem<string>[] =>
+    Array.from({ length: count }, (_, index) => ({ id: String(index), value: `row ${String(index)}` }));
+
+const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={30} />;
+
+const columns: ColumnViewColumn<string>[] = [
+    { id: "name", title: "Name", renderCell: renderRow },
+    { id: "size", title: "Size", renderCell: () => null },
 ];
 
 const Table = ({ View, items = rows(5), onSetupRowMenu, onRename, ...props }: TableProps): ReactNode => {
@@ -110,11 +113,9 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
         const onSetupRowMenu = vi.fn();
         const onRename = vi.fn();
         await render(<Table View={View} onSetupRowMenu={onSetupRowMenu} onRename={onRename} />);
-
         await userEvent.pointer(await findRow("row 2"), "[MouseRight]", { x: 20, y: 1 });
         expect(await screen.findByText("Rename 2")).toBeVisible();
         expect(onSetupRowMenu.mock.calls).toEqual([["2"]]);
-
         await userEvent.click(screen.getByText("Rename 2"));
         await waitFor(() => expect(onRename.mock.calls).toEqual([["2"]]));
         expect(getMenu()?.getVisible()).toBe(false);
@@ -125,6 +126,7 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
         const row = await findRow("row 3");
         await frames(getView(), 3);
         const [, bounds] = row.computeBounds(getView());
+
         const press = [...getView().observeControllers()].find(
             (controller) => controller instanceof Gtk.GestureLongPress,
         );
@@ -143,12 +145,9 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
         await userEvent.keyboard(getView(), "{ArrowDown}{ArrowDown}");
         const focus = getFocus();
         expect(focus?.isAncestor(row) === true || focus === row).toBe(true);
-
         await userEvent.keyboard(getView(), keys);
-
         expect(await screen.findByText("Rename 2")).toBeVisible();
         expect(getPointedArea()).toEqual(getArea(row));
-
         await userEvent.keyboard(screen.getByText("Rename 2"), "{Escape}");
         await waitFor(() => expect(getMenu()?.getVisible()).toBe(false));
         await frames(getView(), 3);
@@ -161,9 +160,7 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
         getView().grabFocus();
         await userEvent.keyboard(getView(), "{ArrowDown}");
         await scroll(3000);
-
         await userEvent.keyboard(getView(), "{Menu}");
-
         expect(await screen.findByText("Rename 1")).toBeVisible();
         expect(getPointedArea()).toEqual(getArea(await findRow("row 1")));
         expect(getScroll()).toBeLessThan(100);
@@ -172,6 +169,7 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
     it("leaves a right-click past the last row to the app", async () => {
         const onSetupRowMenu = vi.fn();
         const onPressed = vi.fn<() => void>();
+
         await render(
             <Table
                 View={View}
@@ -180,10 +178,9 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
                 controllers={<GtkGestureClick button={Gdk.BUTTON_SECONDARY} onPressed={() => onPressed()} />}
             />,
         );
+
         await findRow("row 0");
-
         await userEvent.pointer(getView(), "[MouseRight]", { x: 5, y: getView().getHeight() - 5 });
-
         expect(onPressed).toHaveBeenCalledTimes(1);
         expect(onSetupRowMenu).not.toHaveBeenCalled();
         expect(getMenu()?.getVisible()).toBe(false);
@@ -191,18 +188,18 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
 
     it("stays where it is while it follows the end of its items", async () => {
         const onViewableItemsChanged = vi.fn<(ids: string[]) => void>();
+
         await render(
             <Table View={View} items={rows(200)} shouldStickToEnd onViewableItemsChanged={onViewableItemsChanged} />,
         );
+
         await findRow("row 199");
         await scroll(3000);
         const id = String(onViewableItemsChanged.mock.lastCall?.[0][2]);
         const reported = onViewableItemsChanged.mock.calls.length;
-
         await userEvent.pointer(await findRow(`row ${id}`), "[MouseRight]");
         expect(await screen.findByText(`Rename ${id}`)).toBeVisible();
         await frames(getView(), 5);
-
         expect(getScroll()).toBe(3000);
         expect(onViewableItemsChanged.mock.calls).toHaveLength(reported);
     });
@@ -210,7 +207,6 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
     it("has no popover without a menu", async () => {
         await render(<Table View={View} rowMenu={null} />);
         await userEvent.pointer(await findRow("row 1"), "[MouseRight]");
-
         expect(getMenu()).toBeNull();
     });
 });
@@ -223,6 +219,7 @@ describe("the row menu of a tree", () => {
 
     it("opens for the nested row", async () => {
         const onSetupRowMenu = vi.fn();
+
         await render(
             <Table
                 items={tree}
@@ -236,7 +233,6 @@ describe("the row menu of a tree", () => {
         await userEvent.pointer(await findRow("Album"), "[MouseRight]");
         await userEvent.keyboard(await screen.findByText("Rename album"), "{Escape}");
         await userEvent.pointer(await findRow("Videos"), "[MouseRight]");
-
         expect(onSetupRowMenu.mock.calls).toEqual([["album"], ["videos"]]);
     });
 });
@@ -244,6 +240,7 @@ describe("the row menu of a tree", () => {
 describe("the row menu of a view with section headers", () => {
     it("leaves the headers alone", async () => {
         const onSetupRowMenu = vi.fn();
+
         await render(
             <ScrollWrapper>
                 <ListView
@@ -258,7 +255,6 @@ describe("the row menu of a view with section headers", () => {
 
         await userEvent.pointer(await screen.findByText("Today"), "[MouseRight]");
         expect(onSetupRowMenu).not.toHaveBeenCalled();
-
         await userEvent.pointer(await findRow("row 1"), "[MouseRight]");
         expect(onSetupRowMenu.mock.calls).toEqual([["1"]]);
     });

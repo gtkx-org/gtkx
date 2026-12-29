@@ -37,8 +37,7 @@ type Requirement = {
     library: string;
 };
 
-const describeRequirement = ({ identifier, library }: Requirement): string =>
-    identifier === library ? `${library} is listed` : `${library} depends on ${identifier}`;
+type BindingFlags = Record<(typeof BINDING_FLAGS)[number], boolean>;
 
 const BINDING_FLAGS = [
     "v3SignalHandlerArguments",
@@ -59,7 +58,10 @@ const BINDING_FLAGS = [
     "v3ProvidedObjectErrors",
 ] as const;
 
-type BindingFlags = Record<(typeof BINDING_FLAGS)[number], boolean>;
+const INTERNAL_NS_ID = 0;
+
+const describeRequirement = ({ identifier, library }: Requirement): string =>
+    identifier === library ? `${library} is listed` : `${library} depends on ${identifier}`;
 
 const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags => ({
     v3SignalHandlerArguments: future?.v3SignalHandlerArguments === true,
@@ -79,8 +81,6 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3ExactHandlerTypes: future?.v3ExactHandlerTypes === true,
     v3ProvidedObjectErrors: future?.v3ProvidedObjectErrors === true,
 });
-
-const INTERNAL_NS_ID = 0;
 
 const readRepositoryNode = (path: string): RawNode => {
     const root = parseGirFile(path);
@@ -159,6 +159,7 @@ class Library {
 
     private registerNamespace(header: NamespaceHeader, identifier: string): GirNamespace {
         const nsId = this.ensureNsId(header.name);
+
         const { typelibFile, ...library } = resolveNamespaceLibrary(
             identifier,
             header.girFile,

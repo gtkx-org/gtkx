@@ -1,4 +1,5 @@
 import type { GirAnnotations } from "./annotations.js";
+import type { ParseContext } from "./type-id.js";
 import {
     type ArrayLength,
     PARAMETER_ARRAY_LENGTH_OVERRIDES,
@@ -6,7 +7,6 @@ import {
 } from "./array-length-overrides.js";
 import { PARAMETER_C_TYPE_OVERRIDES } from "./c-type-overrides.js";
 import { PARAMETER_CLOSURE_HANDLERS, PARAMETER_CLOSURE_SIGNATURES } from "./closure-signatures.js";
-import type { ParseContext } from "./type-id.js";
 import {
     type DirectionOverride,
     PARAMETER_DIRECTION_OVERRIDES,
@@ -31,8 +31,8 @@ import { HANDED_OVER_PARAMETERS, RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAME
 import { SIZE_OR_ALL_PARAMETERS } from "./size-or-all-parameters.js";
 import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
 import { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES } from "./transfer-overrides.js";
-import { VARIANT_TYPE_PARAMETERS } from "./variant-type-parameters.js";
 import { typeRefFromNode } from "./type-ref.js";
+import { VARIANT_TYPE_PARAMETERS } from "./variant-type-parameters.js";
 
 type GirFunction = {
     name: string;
@@ -52,21 +52,6 @@ type GirFunction = {
 
 const DECLARED_FUNCTION_NAMES: WeakMap<GirFunction, string> = new WeakMap();
 
-const applyReturnOverrides = (
-    owner: string,
-    returnValue: GirReturnValue,
-    node: RawNode,
-    context: ParseContext,
-): void => {
-    const key = `${owner}:return`;
-    returnValue.transferOwnership = RETURN_TRANSFER_OVERRIDES.get(owner) ?? returnValue.transferOwnership;
-    returnValue.nullable =
-        NULLABILITY_OVERRIDES.get(key) ??
-        (returnValue.nullable ||
-            (context.hasNullableReturns && (V3_NULLABLE_RESULTS.has(key) || isNullDocumented(node))) ||
-            (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
-};
-
 const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]> = {
     in: "in",
     out: "out",
@@ -75,22 +60,42 @@ const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]
     "in caller-allocates": "in",
 };
 
+const applyReturnOverrides = (
+    owner: string,
+    returnValue: GirReturnValue,
+    node: RawNode,
+    context: ParseContext,
+): void => {
+    const key = `${owner}:return`;
+    returnValue.transferOwnership = RETURN_TRANSFER_OVERRIDES.get(owner) ?? returnValue.transferOwnership;
+
+    returnValue.nullable =
+        NULLABILITY_OVERRIDES.get(key) ??
+        (returnValue.nullable ||
+            (context.hasNullableReturns && (V3_NULLABLE_RESULTS.has(key) || isNullDocumented(node))) ||
+            (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
+};
+
 const applyParameterOverrides = (owner: string, parameters: GirParameter[], context: ParseContext): void => {
     for (const [index, parameter] of parameters.entries()) {
         const key = `${owner}:${parameter.name}`;
         parameter.transferOwnership = PARAMETER_TRANSFER_OVERRIDES.get(key) ?? parameter.transferOwnership;
         parameter.cType = PARAMETER_C_TYPE_OVERRIDES.get(key) ?? parameter.cType;
+
         const direction =
             PARAMETER_DIRECTION_OVERRIDES.get(key) ??
             (context.hasExactOutputs ? V3_PARAMETER_DIRECTION_OVERRIDES.get(key) : undefined);
+
         parameter.direction = direction === undefined ? parameter.direction : OVERRIDDEN_DIRECTIONS[direction];
         parameter.callerAllocates ||= direction?.endsWith(" caller-allocates") === true;
         parameter.isNeverNull = NULLABILITY_OVERRIDES.get(key) === false;
+
         parameter.nullable =
             NULLABILITY_OVERRIDES.get(key) ??
             (parameter.nullable ||
                 (context.hasNullableReturns && V3_NULLABLE_RESULTS.has(key)) ||
                 (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
+
         parameter.isSizeOrAll = SIZE_OR_ALL_PARAMETERS.has(key);
         parameter.isVariantTypeString = VARIANT_TYPE_PARAMETERS.has(key);
         parameter.isIgnoredTrust = IGNORED_TRUST_PARAMETERS.has(key);
@@ -104,6 +109,7 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
 const getArrayNode = (raw: RawNode, length: ArrayLength, parameters: GirParameter[]): RawNode => {
     const element = getChild(raw, "type");
     const pointerCType = attr(element, "c:type");
+
     const array = getChild(raw, "array") ?? {
         "@_zero-terminated": "0",
         "@_c:type": pointerCType,
@@ -236,10 +242,15 @@ const annotationsFor = (cIdentifier: string | undefined, declared: GirAnnotation
 
 const normalizeCallerArrayLengths = (fn: GirFunction, node: RawNode): void => {
     const parameters = getChildren(getChild(node, "parameters"), "parameter");
+
     for (const [index, raw] of parameters.entries()) {
-        if (fn.parameters[index]?.callerAllocates !== true) continue;
+        if (fn.parameters[index]?.callerAllocates !== true) {
+            continue;
+        }
+
         const length = intAttr(getChild(raw, "array") ?? {}, "length");
         const capacity = length === undefined ? undefined : fn.parameters[length];
+
         if (capacity?.direction === "out" && capacity.cType !== undefined) {
             capacity.direction = /\*|g(?:const)?pointer/.test(capacity.cType) ? "inout" : "in";
         }
@@ -282,6 +293,7 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
 const methodFromNode = (node: RawNode, owner: string, context: ParseContext): GirFunction => {
     const fn = functionFromNode(node, context);
     fn.instance ??= parameterFromNode({ "@_name": "self", type: { "@_name": owner } }, context);
+
     return fn;
 };
 

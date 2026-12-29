@@ -7,7 +7,6 @@ const destroySurface = (display: Gdk.Display): NativeHandle => {
     const surface = Gdk.Surface.newToplevel(display);
     const witness = finalizationWitness(surface);
     surface.destroy();
-
     expect(surface.isDestroyed()).toBe(true);
 
     return witness;
@@ -22,6 +21,5 @@ it("keeps a destroyed surface readable for as long as the application holds it",
 
     const witness = destroySurface(display);
     await gcUntil(() => !isNativeHandleAlive(witness));
-
     expect(isNativeHandleAlive(witness)).toBe(false);
 });

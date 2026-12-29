@@ -44,7 +44,6 @@ type QueryNotificationOptions = {
 
 /** Options for {@link findNotification}: which notification to find, and how long to wait for it. */
 type FindNotificationOptions = WaitForOptions & QueryNotificationOptions;
-
 type ShownNotification = { id: number; title: string; body: string; actions: string[] };
 type Button = { key: string; label: string };
 

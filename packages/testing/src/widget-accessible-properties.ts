@@ -39,6 +39,10 @@ type WidgetStates = {
     busy: boolean | undefined;
 };
 
+type HiddenCause = { widget: Gtk.Widget; cause: "hidden" | "unshown" | "transparent" };
+type TextProperty = Gtk.AccessibleProperty.LABEL | Gtk.AccessibleProperty.DESCRIPTION;
+type TextSource = "widget" | "reference" | "content";
+
 const EDITABLE_TEXT_PROPERTY = "text";
 const TEXT_PROPERTIES = ["label", EDITABLE_TEXT_PROPERTY, "title"];
 
@@ -66,6 +70,28 @@ const VALUE_PROPERTIES: Record<WidgetValueField, Gtk.AccessibleProperty> = {
     min: Gtk.AccessibleProperty.VALUE_MIN,
     max: Gtk.AccessibleProperty.VALUE_MAX,
 };
+
+const textDecoder = new TextDecoder();
+const TRAILING_NULS = /\0+$/;
+
+const MENU_ITEM_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
+    Gtk.AccessibleRole.MENU_ITEM,
+    Gtk.AccessibleRole.MENU_ITEM_CHECKBOX,
+    Gtk.AccessibleRole.MENU_ITEM_RADIO,
+]);
+
+const TEXT_RELATIONS: Record<TextProperty, Gtk.AccessibleRelation> = {
+    [Gtk.AccessibleProperty.LABEL]: Gtk.AccessibleRelation.LABELLED_BY,
+    [Gtk.AccessibleProperty.DESCRIPTION]: Gtk.AccessibleRelation.DESCRIBED_BY,
+};
+
+const RANGE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
+    Gtk.AccessibleRole.METER,
+    Gtk.AccessibleRole.PROGRESS_BAR,
+    Gtk.AccessibleRole.SCROLLBAR,
+    Gtk.AccessibleRole.SLIDER,
+    Gtk.AccessibleRole.SPIN_BUTTON,
+]);
 
 const readAccessibleWidgets = (accessible: Gtk.Accessible, relation: Gtk.AccessibleRelation): Gtk.Widget[] | null => {
     const owner = owningWidget(accessible);
@@ -106,9 +132,6 @@ const readFirstText = (widget: object, properties: string[]): string | null => {
 
     return null;
 };
-
-const textDecoder = new TextDecoder();
-const TRAILING_NULS = /\0+$/;
 
 const readPropertyText = (widget: Gtk.Accessible): string | null =>
     widget instanceof Gtk.Label
@@ -166,12 +189,6 @@ const accessibleDescendants = function* (accessible: Gtk.Accessible): Generator<
         }
     }
 };
-
-const MENU_ITEM_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
-    Gtk.AccessibleRole.MENU_ITEM,
-    Gtk.AccessibleRole.MENU_ITEM_CHECKBOX,
-    Gtk.AccessibleRole.MENU_ITEM_RADIO,
-]);
 
 const collectLabels = (widget: Gtk.Accessible): string[] => {
     const isIncludePresentation = MENU_ITEM_ROLES.has(widget.getAccessibleRole());
@@ -260,6 +277,7 @@ const comboRowDisplayValue = (widget: Adw.ComboRow): string => {
     }
 
     const factory = widget.getFactory();
+
     const current = dropDownFace(widget).find(
         (child) => child instanceof Gtk.ListView && child.getFactory() === factory,
     );
@@ -332,7 +350,6 @@ const getWidgetAccessibleName = (widget: Gtk.Accessible): string | null =>
     future.v3SpokenNames ? getSpokenName(widget) : getInferredName(widget);
 
 const getWidgetName = (widget: Gtk.Widget): string | null => widget.getName();
-
 const nonEmptyText = (text: string | null): string | null => (text === null || text === "" ? null : text);
 
 const readPlaceholderProperty = (widget: Gtk.Widget): string | null =>
@@ -379,8 +396,6 @@ const hasDisplayValue = (widget: Gtk.Widget): boolean =>
     hasEditableValue(widget) || widget.getAccessibleRole() === Gtk.AccessibleRole.COMBO_BOX;
 
 const isWidgetDisabled = (widget: Gtk.Widget): boolean => !widget.isSensitive();
-
-type HiddenCause = { widget: Gtk.Widget; cause: "hidden" | "unshown" | "transparent" };
 
 const findHiddenCause = (widget: Gtk.Widget): HiddenCause | null => {
     let current: Gtk.Widget | null = widget;
@@ -581,23 +596,6 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
 
     return targets === null || isSelfLabelling(widget, targets) ? null : labelledByText(widget, targets);
 };
-
-type TextProperty = Gtk.AccessibleProperty.LABEL | Gtk.AccessibleProperty.DESCRIPTION;
-
-type TextSource = "widget" | "reference" | "content";
-
-const TEXT_RELATIONS: Record<TextProperty, Gtk.AccessibleRelation> = {
-    [Gtk.AccessibleProperty.LABEL]: Gtk.AccessibleRelation.LABELLED_BY,
-    [Gtk.AccessibleProperty.DESCRIPTION]: Gtk.AccessibleRelation.DESCRIBED_BY,
-};
-
-const RANGE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
-    Gtk.AccessibleRole.METER,
-    Gtk.AccessibleRole.PROGRESS_BAR,
-    Gtk.AccessibleRole.SCROLLBAR,
-    Gtk.AccessibleRole.SLIDER,
-    Gtk.AccessibleRole.SPIN_BUTTON,
-]);
 
 const hasVisibleText = (text: string | null): text is string => text !== null && /\S/.test(text);
 

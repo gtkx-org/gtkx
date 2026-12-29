@@ -7,6 +7,14 @@ import { OperationCanceledError, ScaffoldAbortedError } from "./errors.js";
 import { PACKAGE_MANAGER_FLAG_DESCRIPTION } from "./package-managers.js";
 import { scaffold } from "./scaffolder.js";
 
+type OptionToken = Extract<
+    ReturnType<typeof parseArgs<{ tokens: true; strict: false }>>["tokens"][number],
+    { kind: "option" }
+>;
+
+type CreateCommandArgs = Pick<ParsedArgs<typeof CREATE_ARGS>, keyof typeof CREATE_ARGS>;
+type CreateOption = Exclude<(typeof CREATE_ARGS)[keyof typeof CREATE_ARGS], { type: "positional" }>;
+
 const CREATE_ARGS = {
     name: {
         type: "positional",
@@ -65,14 +73,6 @@ const CREATE_ARGS = {
         description: "Create the project without installing dependencies",
     },
 } as const satisfies ArgsDef;
-
-type OptionToken = Extract<
-    ReturnType<typeof parseArgs<{ tokens: true; strict: false }>>["tokens"][number],
-    { kind: "option" }
->;
-
-type CreateCommandArgs = Pick<ParsedArgs<typeof CREATE_ARGS>, keyof typeof CREATE_ARGS>;
-type CreateOption = Exclude<(typeof CREATE_ARGS)[keyof typeof CREATE_ARGS], { type: "positional" }>;
 
 const strictOption = (definition: CreateOption): ParseArgsOptionsConfig[string] => ({
     type: definition.type,
@@ -175,6 +175,7 @@ const runCreate = async (rawArgs: string[]): Promise<void> => {
         const args = parseCreateArguments(rawArgs);
         const isInteractive = args.interactive !== false && !args.yes && process.stdin.isTTY;
         assertSupportedNodeVersion();
+
         await scaffold({
             name: args.name,
             applicationId: args["application-id"],

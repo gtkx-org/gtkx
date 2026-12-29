@@ -58,10 +58,12 @@ function useSetting<
 function useSetting(schema: Omit<SettingsSchema, "path">, key: string): [unknown, (update: unknown) => void] {
     const { settings, store } = useSettingsScope(schema);
     const kind = getSettingKind(schema, key);
+
     const accessor = useMemo(
         () => resolveSettingAccessor(settings, schema.id, key, kind),
         [settings, schema.id, key, kind],
     );
+
     const subscribe = useCallback((listener: () => void) => store.subscribe(key, listener), [store, key]);
     const getSnapshot = (): unknown => store.read(key, accessor.get);
     const value = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

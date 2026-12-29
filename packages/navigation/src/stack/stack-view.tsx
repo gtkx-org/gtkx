@@ -14,8 +14,8 @@ import type {
     StackNavigationEventMap,
     StackNavigationHelpers,
 } from "./types.js";
-import { useDialogOrder } from "./dialog-order.js";
 import { useHasLoaded } from "../shared/use-has-loaded.js";
+import { useDialogOrder } from "./dialog-order.js";
 import { getPageRoutes, usePresentations } from "./page-state.js";
 import { StackDialog } from "./stack-dialog.js";
 import { StackPageContent } from "./stack-page-content.js";
@@ -106,6 +106,7 @@ const usePoppedHandler = (
                     source: routes.at(-1)?.key,
                     target: state.key,
                 });
+
                 requestSync();
             }
         });

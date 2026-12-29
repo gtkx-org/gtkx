@@ -1,5 +1,5 @@
-import { VariantType } from "@gtkx/gi/glib";
 import type { WrapperClass } from "@gtkx/runtime";
+import { VariantType } from "@gtkx/gi/glib";
 import {
     type $DBusNodeInfo,
     type DBusArgInfo,
@@ -8,6 +8,8 @@ import {
 } from "../gio.js";
 
 type DBusNodeInfo = GeneratedDBusNodeInfo;
+
+const { newForXml } = GeneratedDBusNodeInfo;
 
 const argSignatures = (args: DBusArgInfo[] | null): (string | null)[] => (args ?? []).map((arg) => arg.signature);
 
@@ -22,10 +24,9 @@ const nodeSignatures = (node: DBusNodeInfo): (string | null)[] => [
     ...(node.nodes ?? []).flatMap(nodeSignatures),
 ];
 
-const { newForXml } = GeneratedDBusNodeInfo;
-
 const parseNodeInfo = (xmlData: string): DBusNodeInfo => {
     const node = newForXml(xmlData);
+
     const invalid = nodeSignatures(node).find(
         (signature) => signature === null || !VariantType.stringIsValid(signature),
     );

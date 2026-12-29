@@ -29,6 +29,7 @@ const collectGarbage = (): void => {
 
 const watchForStalls = (): void => {
     const heartbeat = new Float64Array(new SharedArrayBuffer(Float64Array.BYTES_PER_ELEMENT));
+
     const beat = (): void => {
         heartbeat[0] = Date.now();
     };

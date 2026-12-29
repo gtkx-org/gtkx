@@ -41,73 +41,7 @@ import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type Constructor<T> = abstract new (...args: never[]) => T;
-
-class InsetChildBase extends Gtk.LayoutChild {
-    declare private value: number | undefined;
-
-    get inset(): number {
-        return this.value ?? 0;
-    }
-
-    set inset(inset: number) {
-        this.value = inset;
-        this.getLayoutManager()?.layoutChanged();
-    }
-}
-
-const InsetChild = registerClass(InsetChildBase, {
-    typeName: "GtkxInsetChild",
-    properties: {
-        inset: GObject.paramSpecDouble("inset", null, null, 0, 1000, 0, GObject.ParamFlags.READWRITE),
-    },
-});
-
 type InsetChild = InstanceType<typeof InsetChild>;
-
-const getInset = (child: Gtk.Widget): number => {
-    const layoutChild = child.getParent()?.getLayoutManager()?.getLayoutChild(child);
-
-    return layoutChild instanceof InsetChild ? layoutChild.inset : 0;
-};
-
-class InsetLayoutBase extends Gtk.LayoutManager {
-    protected override vfuncCreateLayoutChild(_widget: Gtk.Widget, forChild: Gtk.Widget): Gtk.LayoutChild {
-        return new InsetChild({ layoutManager: this, childWidget: forChild });
-    }
-
-    protected override vfuncMeasure(
-        widget: Gtk.Widget,
-        orientation: Gtk.Orientation,
-        forSize: number,
-    ): [number, number, number, number] {
-        const child = widget.getFirstChild();
-
-        if (child === null) {
-            return [0, 0, -1, -1];
-        }
-
-        const [minimum, natural] = child.measure(orientation, forSize);
-
-        return [minimum + getInset(child) * 2, natural + getInset(child) * 2, -1, -1];
-    }
-
-    protected override vfuncAllocate(widget: Gtk.Widget, width: number, height: number): void {
-        const child = widget.getFirstChild();
-
-        if (child !== null) {
-            child.allocate(width - getInset(child) * 2, height - getInset(child) * 2, -1, null);
-        }
-    }
-}
-
-const InsetLayout = registerClass(InsetLayoutBase, { typeName: "GtkxInsetLayout" });
-
-const InsetLayoutElement = createElementComponent("GtkxInsetLayout", InsetLayout);
-
-const InsetChildElement = createElementComponent<{ ref?: Ref<InsetChild | null>; children?: ReactNode }>(
-    "GtkxInsetChild",
-    InsetChild,
-);
 
 type ConstrainedBoxProps = {
     boxRef: RefObject<Gtk.Box | null>;
@@ -126,6 +60,10 @@ type GroupedLabelsProps = {
 type SizedLabelsProps = {
     mode: Gtk.SizeGroupMode;
 };
+
+type GuidedLabelBoxProps = { boxRef: RefObject<Gtk.Box | null>; margin: string | null; width: number };
+type NotedBoxProps = { boxRef: RefObject<Gtk.Box | null>; width: number; hasNote: boolean };
+type BuildLayout = (ref: RefObject<Gtk.Widget | null>, layoutManager?: GtkBoxProps["layoutManager"]) => ReactElement;
 
 const A = Gtk.ConstraintAttribute;
 const R = Gtk.ConstraintRelation;
@@ -154,6 +92,12 @@ const NARROW_WIDTH = 24;
 const WIDE_WIDTH = 160;
 const SHORT_HEIGHT = 10;
 const TALL_HEIGHT = 80;
+
+const getInset = (child: Gtk.Widget): number => {
+    const layoutChild = child.getParent()?.getLayoutManager()?.getLayoutChild(child);
+
+    return layoutChild instanceof InsetChild ? layoutChild.inset : 0;
+};
 
 const grouped = (...widgets: (Gtk.Widget | null)[]): Gtk.Widget[] => widgets.filter((widget) => widget !== null);
 
@@ -317,15 +261,15 @@ function VflBox({
     );
 }
 
-type GuidedLabelBoxProps = { boxRef: RefObject<Gtk.Box | null>; margin: string | null; width: number };
-
 function GuidedLabelBox({ boxRef, margin, width }: GuidedLabelBoxProps) {
     const [gap, setGap] = useState<Gtk.ConstraintGuide | null>(null);
     const [label, setLabel] = useState<Gtk.Label | null>(null);
+
     const guides = [
         margin !== null && <GtkConstraintGuide key={margin} />,
         <GtkConstraintGuide key="gap" ref={setGap} minWidth={width} natWidth={width} maxWidth={width} />,
     ];
+
     const constraints = gap &&
         label && [
             <GtkConstraint key="gap" target={gap} targetAttribute={A.START} sourceAttribute={A.START} />,
@@ -343,11 +287,10 @@ function GuidedLabelBox({ boxRef, margin, width }: GuidedLabelBoxProps) {
     );
 }
 
-type NotedBoxProps = { boxRef: RefObject<Gtk.Box | null>; width: number; hasNote: boolean };
-
 function NotedBox({ boxRef, width, hasNote }: NotedBoxProps) {
     const [title, setTitle] = useState<Gtk.Label | null>(null);
     const [note, setNote] = useState<Gtk.Label | null>(null);
+
     const constraints = [
         title && <GtkConstraint key={width} target={title} targetAttribute={A.WIDTH} constant={width} />,
         note && <GtkConstraint key="note" target={note} targetAttribute={A.WIDTH} constant={40} />,
@@ -493,8 +436,6 @@ const SpacedBox = ({ boxRef, spacing }: BoxRef & { spacing: number }) => (
     <GtkBox ref={boxRef} layoutManager={<GtkBoxLayout spacing={spacing} />} />
 );
 
-type BuildLayout = (ref: RefObject<Gtk.Widget | null>, layoutManager?: GtkBoxProps["layoutManager"]) => ReactElement;
-
 const buildLabelBox: BuildLayout = (ref, layoutManager) => (
     <GtkBox ref={ref as Ref<Gtk.Box>} layoutManager={layoutManager}>
         <GtkLabel label="First" />
@@ -635,6 +576,64 @@ const expectGroupedWide = async (app: ReactElement) => {
 
 const expectGroupOfTwoIsWide = () => expectGroupedWide(<GroupedLabels count={2} mode={Gtk.SizeGroupMode.HORIZONTAL} />);
 
+class InsetChildBase extends Gtk.LayoutChild {
+    declare private value: number | undefined;
+
+    get inset(): number {
+        return this.value ?? 0;
+    }
+
+    set inset(inset: number) {
+        this.value = inset;
+        this.getLayoutManager()?.layoutChanged();
+    }
+}
+
+const InsetChild = registerClass(InsetChildBase, {
+    typeName: "GtkxInsetChild",
+    properties: {
+        inset: GObject.paramSpecDouble("inset", null, null, 0, 1000, 0, GObject.ParamFlags.READWRITE),
+    },
+});
+
+class InsetLayoutBase extends Gtk.LayoutManager {
+    protected override vfuncCreateLayoutChild(_widget: Gtk.Widget, forChild: Gtk.Widget): Gtk.LayoutChild {
+        return new InsetChild({ layoutManager: this, childWidget: forChild });
+    }
+
+    protected override vfuncMeasure(
+        widget: Gtk.Widget,
+        orientation: Gtk.Orientation,
+        forSize: number,
+    ): [number, number, number, number] {
+        const child = widget.getFirstChild();
+
+        if (child === null) {
+            return [0, 0, -1, -1];
+        }
+
+        const [minimum, natural] = child.measure(orientation, forSize);
+
+        return [minimum + getInset(child) * 2, natural + getInset(child) * 2, -1, -1];
+    }
+
+    protected override vfuncAllocate(widget: Gtk.Widget, width: number, height: number): void {
+        const child = widget.getFirstChild();
+
+        if (child !== null) {
+            child.allocate(width - getInset(child) * 2, height - getInset(child) * 2, -1, null);
+        }
+    }
+}
+
+const InsetLayout = registerClass(InsetLayoutBase, { typeName: "GtkxInsetLayout" });
+const InsetLayoutElement = createElementComponent("GtkxInsetLayout", InsetLayout);
+
+const InsetChildElement = createElementComponent<{ ref?: Ref<InsetChild | null>; children?: ReactNode }>(
+    "GtkxInsetChild",
+    InsetChild,
+);
+
 describe("render - GtkConstraintLayout attach", () => {
     it("installs the layout manager on the host widget", async () => {
         const boxRef = await renderEmptyLayout();
@@ -651,6 +650,7 @@ describe("render - GtkConstraintLayout attach", () => {
 describe("render - GtkConstraint props", () => {
     it("allocates a child from its parent's width and follows window resizing", async () => {
         const boxRef = createRef<Gtk.Box>();
+
         await render(
             <ConstrainedBox
                 boxRef={boxRef}
@@ -673,6 +673,7 @@ describe("render - GtkConstraint props", () => {
                 )}
             />,
         );
+
         const box = boxRef.current;
         const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "A" });
         const window = button.getRoot();
@@ -683,6 +684,7 @@ describe("render - GtkConstraint props", () => {
 
         for (const width of [320, 480]) {
             window.setDefaultSize(width, 240);
+
             await waitFor(() => {
                 const [wasComputed, bounds] = button.computeBounds(box);
                 expect(wasComputed).toBe(true);
@@ -722,9 +724,7 @@ describe("render - GtkConstraint lifecycle", () => {
         const { unmount } = await render(<WidthBox boxRef={boxRef} constant={100} />);
         const layout = layoutFrom(boxRef);
         const constraint = onlyConstraint(boxRef);
-
         await unmount();
-
         expect(collectConstraints(layout)).toHaveLength(0);
         expect(constraint.isAttached()).toBe(false);
     });
@@ -749,6 +749,7 @@ describe("render - GtkConstraint lifecycle", () => {
         const boxRef = createRef<Gtk.Box>();
         const { rerender } = await render(<NotedBox boxRef={boxRef} width={80} hasNote={true} />);
         expect(collectConstraints(layoutFrom(boxRef))).toHaveLength(2);
+
         const criticals = await collectCriticals(() =>
             rerender(<NotedBox boxRef={boxRef} width={90} hasNote={false} />),
         );
@@ -785,13 +786,16 @@ describe("render - GtkConstraintGuide", () => {
         ["replaced", "outer"],
     ])("keeps the constraints on a guide when one before it is %s", async (_change, margin) => {
         const boxRef = createRef<Gtk.Box>();
+
         const expectChartAt = (start: number): Promise<void> =>
             waitFor(() => {
                 const [, bounds] = screen
                     .getByText("Chart", { as: Gtk.Label })
                     .computeBounds(boxRef.current as Gtk.Box);
+
                 expect(bounds.getX()).toBe(start);
             });
+
         const { rerender } = await render(<GuidedLabelBox boxRef={boxRef} margin={margin} width={100} />);
         await expectChartAt(100);
         await rerender(<GuidedLabelBox boxRef={boxRef} margin="inner" width={120} />);
@@ -844,6 +848,7 @@ describe("render - GtkConstraintLayout vfl", () => {
     it("removes only its described constraints when the prop goes away", async () => {
         const boxRef = createRef<Gtk.Box>();
         const constraintRef = createRef<Gtk.Constraint>();
+
         const constraints = (
             <GtkConstraint
                 ref={constraintRef}
@@ -853,6 +858,7 @@ describe("render - GtkConstraintLayout vfl", () => {
                 strength={S.REQUIRED}
             />
         );
+
         const { rerender } = await render(<VflBox boxRef={boxRef} lines={VFL_LINES} constraints={constraints} />);
         const layout = layoutFrom(boxRef);
         const independent = constraintRef.current;
@@ -977,6 +983,7 @@ describe("render - layout children of any layout manager", () => {
         const boxRef = createRef<Gtk.Box>();
         const buttonRef = createRef<Gtk.Button>();
         const childRef = createRef<InsetChild>();
+
         const inset = (value: number) => (
             <GtkBox ref={boxRef} layoutManager={<InsetLayoutElement />}>
                 <InsetChildElement ref={childRef} inset={value}>
@@ -984,14 +991,13 @@ describe("render - layout children of any layout manager", () => {
                 </InsetChildElement>
             </GtkBox>
         );
+
         const naturalWidth = (widget: Gtk.Widget | null) => widget?.measure(Gtk.Orientation.HORIZONTAL, -1)[1] ?? 0;
         const insetWidth = () => naturalWidth(boxRef.current) - naturalWidth(buttonRef.current);
-
         const { rerender } = await render(inset(12));
         const button = buttonRef.current as Gtk.Button;
         expect(childRef.current).toBe(button.getParent()?.getLayoutManager()?.getLayoutChild(button));
         expect(insetWidth()).toBe(24);
-
         await rerender(inset(20));
         expect(childRef.current?.inset).toBe(20);
         expect(insetWidth()).toBe(40);
@@ -1000,6 +1006,7 @@ describe("render - layout children of any layout manager", () => {
     it("configures the layout child of a layout manager passed as an instance on the first render", async () => {
         const buttonRef = createRef<Gtk.Button>();
         const childRef = createRef<Gtk.GridLayoutChild>();
+
         const criticals = await collectCriticals(async () => {
             await render(
                 <GtkBox layoutManager={new Gtk.GridLayout()}>
@@ -1009,9 +1016,9 @@ describe("render - layout children of any layout manager", () => {
                 </GtkBox>,
             );
         });
+
         const button = buttonRef.current as Gtk.Button;
         const cell = button.getParent()?.getLayoutManager()?.getLayoutChild(button);
-
         expect(criticals).toEqual([]);
         expect(cell).toHaveObjectProperty("column", 2);
         expect(cell).toHaveObjectProperty("row", 1);
@@ -1029,6 +1036,7 @@ describe("render - layout children of any layout manager", () => {
         async ({ manager }) => {
             const buttonRef = createRef<Gtk.Button>();
             const childRef = createRef<Gtk.GridLayoutChild>();
+
             const grid = (spacing: number) => (
                 <GtkBox layoutManager={manager(spacing)}>
                     <GtkGridLayoutChild ref={childRef} column={2} row={1}>
@@ -1036,6 +1044,7 @@ describe("render - layout children of any layout manager", () => {
                     </GtkGridLayoutChild>
                 </GtkBox>
             );
+
             const cell = () => {
                 const button = buttonRef.current as Gtk.Button;
 
@@ -1208,10 +1217,8 @@ describe("render - GtkOverlayLayoutChild position", () => {
     it("places a child from the size of the overlay and its own, and follows both", async () => {
         const { rerender } = await render(<Sheet position={center} />);
         await expectPinCentered(400);
-
         await rerender(<Sheet position={center} width={600} />);
         await expectPinCentered(600);
-
         await rerender(<Sheet position={center} width={600} label="a longer pin" />);
         await expectPinCentered(600);
     });
@@ -1219,10 +1226,8 @@ describe("render - GtkOverlayLayoutChild position", () => {
     it("moves a child when its position changes, and returns it to its alignment without one", async () => {
         const { rerender } = await render(<Sheet position={() => ({ x: 30, y: 40 })} />);
         await expectPinAt(30, 40);
-
         await rerender(<Sheet position={() => ({ x: -10.4, y: -5.6 })} />);
         await expectPinAt(-10, -6);
-
         await rerender(<Sheet />);
         await expectPinAt(0, 0);
     });
@@ -1242,14 +1247,18 @@ describe("render - GtkOverlayLayoutChild position", () => {
                 <GtkLabel label="Sheet" />
             </GtkOverlay>
         );
+
         const getSize = () => getBoundsIn("sheet", screen.getByName("chart")).slice(2);
+
         const criticals = await collectCriticals(async () => {
             const { rerender } = await render(chart(200, 100));
+
             await waitFor(() => {
                 expect(getSize()).toEqual([200, 100]);
             });
 
             await rerender(chart(1));
+
             await waitFor(() => {
                 const { width, height } = screen.getByName("chart").getPreferredSize()[0];
                 expect(getSize()[0]).toBe(width);
@@ -1257,12 +1266,14 @@ describe("render - GtkOverlayLayoutChild position", () => {
             });
 
             await rerender(chart(1, 1));
+
             await waitFor(() => {
                 const chartLabel = screen.getByName("chart");
                 const [width = 0] = getSize();
                 expect(getSize()[1]).toBe(chartLabel.measure(Gtk.Orientation.VERTICAL, width)[0]);
             });
         });
+
         expect(criticals).toEqual([]);
     });
 
@@ -1275,22 +1286,18 @@ describe("render - GtkOverlayLayoutChild position", () => {
 
             return true;
         };
+
         const position: Position = () => ({ x: 30, y: 40 });
         const { rerender } = await render(<Sheet position={position} />);
         await expectPinAt(30, 40);
-
         await rerender(<Sheet position={position} onGetChildPosition={placeAt100} />);
         await expectPinAt(100, 100);
-
         await rerender(<Sheet position={position} onGetChildPosition={() => false} />);
         await expectPinAt(30, 40);
-
         await rerender(<Sheet onGetChildPosition={placeAt100} />);
         await expectPinAt(100, 100);
-
         await rerender(<Sheet position={position} onGetChildPosition={placeAt100} />);
         await expectPinAt(100, 100);
-
         await rerender(<Sheet key="both" position={position} onGetChildPosition={placeAt100} />);
         await expectPinAt(100, 100);
     });
@@ -1310,12 +1317,16 @@ describe("render - GtkOverlay child alignment", () => {
                 <GtkLabel label="content" />
             </GtkOverlay>
         );
+
         const { rerender } = await render(view(Gtk.Align.START));
+
         await waitFor(() => {
             expect(screen.getByText("badge").getHeight()).toBeGreaterThan(0);
         });
+
         expect(getTop("badge")).toBe(0);
         await rerender(view(Gtk.Align.END));
+
         await waitFor(() => {
             expect(getTop("badge")).toBeGreaterThan(200);
         });
@@ -1327,13 +1338,17 @@ describe("render - GtkOverlay child alignment", () => {
                 <GtkLabel label="content" />
             </GtkOverlay>,
         );
+
         const badge = await screen.findByText("badge");
         const getLeft = (): number => badge.computeBounds(badge.getAncestor(Gtk.Overlay) ?? badge)[1].getX();
+
         await waitFor(() => {
             expect(badge.getWidth()).toBeGreaterThan(0);
         });
+
         expect(getLeft()).toBe(0);
         badge.halign = Gtk.Align.END;
+
         await waitFor(() => {
             expect(getLeft()).toBeGreaterThan(200);
         });
@@ -1390,12 +1405,14 @@ describe("render - layoutManager prop lifecycle", () => {
 
     it("lays a widget out as without the element when it was built with one", async () => {
         const [first, second] = [createRef<Gtk.Widget>(), createRef<Gtk.Widget>()];
+
         const ui = (layoutManager?: ReactElement) => (
             <GtkBox>
                 {buildLabelBox(first, layoutManager)}
                 {buildLabelBox(second)}
             </GtkBox>
         );
+
         const { rerender } = await render(ui(<GtkBoxLayout spacing={40} />));
         await rerender(ui());
         expect(measureNatural(first)).toEqual(measureNatural(second));
@@ -1404,6 +1421,7 @@ describe("render - layoutManager prop lifecycle", () => {
 
     it("keeps the props of the widget when the element comes and goes, and those that change in between", async () => {
         const boxRef = createRef<Gtk.Box>();
+
         const ui = (spacing: number, layoutManager?: ReactElement) => (
             <GtkBox
                 ref={boxRef}
@@ -1412,6 +1430,7 @@ describe("render - layoutManager prop lifecycle", () => {
                 layoutManager={layoutManager}
             />
         );
+
         const { rerender } = await render(ui(6));
         await rerender(ui(6, <GtkBoxLayout />));
         expect(boxRef.current).toHaveObjectProperty("spacing", 6);
@@ -1428,9 +1447,11 @@ describe("render - layoutManager prop lifecycle", () => {
     ])("resets a prop that is removed while the element is on $name", async ({ isMounted }) => {
         const boxRef = createRef<Gtk.Box>();
         const onNotifySpacing = vi.fn();
+
         const ui = (props: Pick<GtkBoxProps, "spacing" | "orientation" | "layoutManager">) => (
             <GtkBox ref={boxRef} onNotifySpacing={onNotifySpacing} {...props} />
         );
+
         const rendered = { spacing: 6, orientation: Gtk.Orientation.VERTICAL };
         const { rerender } = await render(ui(isMounted ? rendered : { ...rendered, layoutManager: <GtkBoxLayout /> }));
         await rerender(ui({ ...rendered, layoutManager: <GtkBoxLayout /> }));
@@ -1446,6 +1467,7 @@ describe("render - layoutManager prop lifecycle", () => {
         { name: "a layout manager", createLayoutManager: () => new Gtk.CenterLayout() },
     ])("lays out the widgets of a center box given $name", async ({ createLayoutManager }) => {
         const ref = createRef<Gtk.CenterBox>();
+
         const ui = (layoutManager?: GtkCenterBoxProps["layoutManager"]) => (
             <GtkCenterBox
                 ref={ref}
@@ -1454,6 +1476,7 @@ describe("render - layoutManager prop lifecycle", () => {
                 endWidget={<GtkLabel label="End" />}
             />
         );
+
         const { rerender } = await render(ui());
         const size = measureNatural(ref);
         await rerender(ui(createLayoutManager()));
@@ -1463,6 +1486,7 @@ describe("render - layoutManager prop lifecycle", () => {
 
     it("lays out the widgets of a center box that change while the element is there", async () => {
         const ref = createRef<Gtk.CenterBox>();
+
         const ui = (label: string, layoutManager?: ReactElement) => (
             <GtkCenterBox
                 ref={ref}
@@ -1471,6 +1495,7 @@ describe("render - layoutManager prop lifecycle", () => {
                 endWidget={<GtkLabel label="End" />}
             />
         );
+
         const { rerender } = await render(ui("Start"));
         const [width = 0] = measureNatural(ref);
         await rerender(ui("Start", <GtkCenterLayout />));
@@ -1482,6 +1507,7 @@ describe("render - layoutManager prop lifecycle", () => {
 
     it("places the children that a grid gets after its layout manager element is removed", async () => {
         const ref = createRef<Gtk.Grid>();
+
         const ui = (columns: string[], layoutManager?: ReactElement) => (
             <GtkGrid ref={ref} layoutManager={layoutManager} columnSpacing={columns.length}>
                 {columns.map((label) => (
@@ -1489,6 +1515,7 @@ describe("render - layoutManager prop lifecycle", () => {
                 ))}
             </GtkGrid>
         );
+
         const { rerender } = await render(ui(["One"]));
         await rerender(ui(["One"], <GtkGridLayout />));
         await rerender(ui(["One"]));
@@ -1499,6 +1526,7 @@ describe("render - layoutManager prop lifecycle", () => {
 
     it("moves the children that a fixed gets after its layout manager element is removed", async () => {
         const ref = createRef<Gtk.Fixed>();
+
         const ui = (labels: string[], layoutManager?: ReactElement) => (
             <GtkFixed ref={ref} layoutManager={layoutManager}>
                 {labels.map((label) => (
@@ -1506,21 +1534,25 @@ describe("render - layoutManager prop lifecycle", () => {
                 ))}
             </GtkFixed>
         );
+
         const { rerender } = await render(ui(["One"]));
         await rerender(ui(["One"], <GtkFixedLayout />));
         await rerender(ui(["One"]));
+
         const criticals = await collectCriticals(async () => {
             await rerender(ui(["One", "Two"]));
             const child = screen.getByText<Gtk.Label>("Two");
             ref.current?.move(child, 30, 40);
             await expectPositionAt(ref.current as Gtk.Fixed, child, 30, 40);
         });
+
         expect(criticals).toEqual([]);
     });
 
     it("keeps placing the children of a grid that is given a layout manager", async () => {
         const ref = createRef<Gtk.Grid>();
         const manager = new Gtk.GridLayout();
+
         const ui = (labels: string[]) => (
             <GtkGrid ref={ref} layoutManager={manager} columnSpacing={labels.length}>
                 {labels.map((label) => (
@@ -1528,6 +1560,7 @@ describe("render - layoutManager prop lifecycle", () => {
                 ))}
             </GtkGrid>
         );
+
         const { rerender } = await render(ui(["One"]));
         await collectCriticals(() => rerender(ui(["One", "Two"])));
         expect(ref.current).toHaveObjectProperty("columnSpacing", 2);
@@ -1538,6 +1571,7 @@ describe("render - layoutManager prop lifecycle", () => {
     it("keeps showing the children of a fixed that is given a layout manager", async () => {
         const manager = new Gtk.FixedLayout();
         const labels = Array.from({ length: 20 }, (_, index) => `Label ${String(index)}`);
+
         const ui = (shown: string[]) => (
             <GtkFixed layoutManager={manager}>
                 {shown.map((label) => (
@@ -1545,6 +1579,7 @@ describe("render - layoutManager prop lifecycle", () => {
                 ))}
             </GtkFixed>
         );
+
         const { rerender } = await render(ui([]));
         await collectCriticals(() => rerender(ui(labels)));
         await expectShown(...labels);
@@ -1563,9 +1598,11 @@ describe("render - layoutManager prop lifecycle", () => {
     it("takes back the layout manager object that an element stood in for", async () => {
         const boxRef = createRef<Gtk.Box>();
         const manager = new Gtk.BoxLayout();
+
         const ui = (layoutManager?: Gtk.LayoutManager | ReactElement) => (
             <GtkBox ref={boxRef} layoutManager={layoutManager} />
         );
+
         const { rerender } = await render(ui(manager));
         await rerender(ui(<GtkBoxLayout />));
         expect(boxRef.current?.getLayoutManager()).not.toBe(manager);
@@ -1626,6 +1663,7 @@ describe("render - AdwMultiLayoutView", () => {
 
     it("keeps showing the layout whose child is replaced", async () => {
         const ref = createRef<Adw.MultiLayoutView>();
+
         const view = (name: string) => (
             <AdwMultiLayoutView
                 ref={ref}
@@ -1641,10 +1679,13 @@ describe("render - AdwMultiLayoutView", () => {
                 }
             />
         );
+
         const { rerender } = await render(view("First"));
+
         await act(() => {
             ref.current?.setLayoutName("narrow");
         });
+
         await rerender(view("Second"));
         expect(ref.current?.getLayoutName()).toBe("narrow");
         expect(screen.queryByText("First")).toBeNull();
@@ -1688,6 +1729,7 @@ describe("render - AdwMultiLayoutView", () => {
                 contentSlot={<GtkLabel>Main</GtkLabel>}
             />
         );
+
         const { rerender } = await render(view(before, <GtkLabel>Side</GtkLabel>));
         await rerender(view(after, null));
         await rerender(view("mainOnly", null));
@@ -1704,6 +1746,7 @@ describe("render - SizeGroup widgets", () => {
         const first = createRef<Gtk.Label>();
         const second = createRef<Gtk.Label>();
         const group = createRef<Gtk.SizeGroup>();
+
         const view = (widgets: Gtk.Widget[]): ReactElement => (
             <GtkBox>
                 <GtkSizeGroup ref={group} widgets={widgets} />
@@ -1711,6 +1754,7 @@ describe("render - SizeGroup widgets", () => {
                 <GtkLabel ref={second} label="Same" />
             </GtkBox>
         );
+
         const { rerender } = await render(view([]));
         const firstWidget = first.current;
         const secondWidget = second.current;
@@ -1724,6 +1768,7 @@ describe("render - SizeGroup widgets", () => {
             expect(group.current?.getWidgets()).toHaveLength(1);
             expect(group.current?.getWidgets()[0]).toBe(widget);
         }
+
         await rerender(view([]));
         expect(group.current?.getWidgets()).toEqual([]);
     });

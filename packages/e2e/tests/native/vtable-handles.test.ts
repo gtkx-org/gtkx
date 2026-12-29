@@ -23,134 +23,28 @@ const gio = "libgio-2.0.so.0";
 const objectType = resolveType(gobject, "g_object_get_type");
 const listModelType = resolveType(gio, "g_list_model_get_type");
 const listStoreType = resolveType(gio, "g_list_store_get_type");
+
 const listModelSlot = {
     interfaceType: listModelType,
     byteOffset: 24,
     vtableSize: 40,
     label: "GListModel.get_n_items",
 };
+
 const objectArgument: Descriptor = { kind: "object", ownership: "borrowed", isCallScoped: false };
 const objectReturn: Descriptor = { kind: "object", ownership: "full", isCallScoped: false };
 const newStore = t.bind(gio, "g_list_store_new", [t.biguint64], t.object("full"));
 const append = t.bind(gio, "g_list_store_append", [t.object(), t.object()], t.void);
 const itemCount = t.bind(gio, "g_list_model_get_n_items", [t.object()], t.uint32);
+
 const newInstance = t.bind(
     gobject,
     "g_object_new_with_properties",
     [t.biguint64, t.uint32, t.buffer, t.buffer],
     t.object("full"),
 );
+
 let nextType = 0;
-const uniqueTypeName = (): string => `GtkxSharedVfunc${String(process.pid)}_${String(nextType++)}`;
-
-const symbol = (name: string): ExternalObject<Handle> => {
-    const handle = resolveSymbol(openLibrary("libc.so.6"), name, false);
-    if (handle == null) {
-        throw new Error(`Missing libc symbol ${name}`);
-    }
-    return handle;
-};
-
-const collect = async (references: WeakRef<object>[]): Promise<void> => {
-    const gc = globalThis.gc;
-    if (gc === undefined) {
-        throw new Error("Vtable ownership tests require --expose-gc");
-    }
-    for (let round = 0; round < 30 && references.some((reference) => reference.deref() !== undefined); round++) {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-        gc();
-    }
-    expect(references.every((reference) => reference.deref() === undefined)).toBe(true);
-};
-
-test("a compiled signature can call independent executable targets", () => {
-    const signature = bindFunction(
-        [compileDescriptor({ kind: "int32" })],
-        compileDescriptor({ kind: "int32" }),
-        "integer transform",
-        { argOrder: [0] },
-    );
-    const absolute = symbol("abs");
-    const upper = symbol("toupper");
-
-    expect(bindCall(signature, absolute)(undefined, undefined, -97)).toBe(97);
-    expect(bindCall(signature, upper)(undefined, undefined, 97)).toBe(65);
-    expect(bindCall(signature, absolute)(undefined, undefined, -5)).toBe(5);
-    expect(() => bindCall(signature, upper)(undefined, undefined)).toThrow();
-});
-
-test("an executable target retains its library after the library handle is collected", async () => {
-    const signature = bindFunction(
-        [compileDescriptor({ kind: "int32" })],
-        compileDescriptor({ kind: "int32" }),
-        "abs",
-        { argOrder: [0] },
-    );
-    const { target, references } = (() => {
-        const library = openLibrary("libc.so.6");
-        const target = resolveSymbol(library, "abs", false);
-        if (target == null) throw new Error("Missing libc symbol abs");
-        return {
-            target,
-            references: [new WeakRef(library)],
-        };
-    })();
-
-    await collect(references);
-    expect(bindCall(signature, target)(undefined, undefined, -42)).toBe(42);
-});
-
-const callbackField = (signature: ExternalObject<FunctionSignature>): Descriptor => ({
-    kind: "callback",
-    signature,
-    scope: "call",
-    hasUserData: false,
-    hasDestroy: false,
-    destroyKind: "destroyNotify",
-    releaseWithCompletion: false,
-});
-
-const readFunction = (signature: ExternalObject<FunctionSignature>, owner: ExternalObject<Handle>, offset: number) => {
-    const callback = readField(compileDescriptor(callbackField(signature)), owner, offset) as DecodedCallback | null;
-    if (callback === null) throw new Error("The vtable has no implementation");
-    return callback.function;
-};
-
-const countSignature = () =>
-    bindFunction([compileDescriptor(objectArgument)], compileDescriptor({ kind: "uint32" }), listModelSlot.label, {
-        argOrder: [0],
-    });
-
-const constantCount =
-    (count: number): (() => number) =>
-    () =>
-        count;
-
-test("registered interfaces share a signature and retain it after its JavaScript handle is collected", async () => {
-    const { types, references } = (() => {
-        const argument = compileDescriptor(objectArgument);
-        const returns = compileDescriptor({ kind: "uint32" });
-        const signature = bindFunction([argument], returns, listModelSlot.label, { argOrder: [0] });
-        const types = [17, 29].map((count) =>
-            registerClass(uniqueTypeName(), objectType, {
-                flags: 0,
-                vfuncs: [],
-                interfaces: [
-                    {
-                        type: listModelType,
-                        vtableSize: listModelSlot.vtableSize,
-                        vfuncs: [{ byteOffset: listModelSlot.byteOffset, signature, fn: constantCount(count) }],
-                    },
-                ],
-            }),
-        );
-
-        return { types, references: [new WeakRef(signature), new WeakRef(argument), new WeakRef(returns)] };
-    })();
-
-    await collect(references);
-    expect(types.map((type) => itemCount(newInstance(type, 0, null, null)))).toEqual([17, 29]);
-});
 
 const invalidSignatures = [
     {
@@ -176,6 +70,132 @@ const invalidSignatures = [
     },
 ];
 
+const uniqueTypeName = (): string => `GtkxSharedVfunc${String(process.pid)}_${String(nextType++)}`;
+
+const symbol = (name: string): ExternalObject<Handle> => {
+    const handle = resolveSymbol(openLibrary("libc.so.6"), name, false);
+
+    if (handle == null) {
+        throw new Error(`Missing libc symbol ${name}`);
+    }
+
+    return handle;
+};
+
+const collect = async (references: WeakRef<object>[]): Promise<void> => {
+    const gc = globalThis.gc;
+
+    if (gc === undefined) {
+        throw new Error("Vtable ownership tests require --expose-gc");
+    }
+
+    for (let round = 0; round < 30 && references.some((reference) => reference.deref() !== undefined); round++) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        gc();
+    }
+
+    expect(references.every((reference) => reference.deref() === undefined)).toBe(true);
+};
+
+const callbackField = (signature: ExternalObject<FunctionSignature>): Descriptor => ({
+    kind: "callback",
+    signature,
+    scope: "call",
+    hasUserData: false,
+    hasDestroy: false,
+    destroyKind: "destroyNotify",
+    releaseWithCompletion: false,
+});
+
+const readFunction = (signature: ExternalObject<FunctionSignature>, owner: ExternalObject<Handle>, offset: number) => {
+    const callback = readField(compileDescriptor(callbackField(signature)), owner, offset) as DecodedCallback | null;
+
+    if (callback === null) {
+        throw new Error("The vtable has no implementation");
+    }
+
+    return callback.function;
+};
+
+const countSignature = () =>
+    bindFunction([compileDescriptor(objectArgument)], compileDescriptor({ kind: "uint32" }), listModelSlot.label, {
+        argOrder: [0],
+    });
+
+const constantCount =
+    (count: number): (() => number) =>
+    () =>
+        count;
+
+test("a compiled signature can call independent executable targets", () => {
+    const signature = bindFunction(
+        [compileDescriptor({ kind: "int32" })],
+        compileDescriptor({ kind: "int32" }),
+        "integer transform",
+        { argOrder: [0] },
+    );
+
+    const absolute = symbol("abs");
+    const upper = symbol("toupper");
+    expect(bindCall(signature, absolute)(undefined, undefined, -97)).toBe(97);
+    expect(bindCall(signature, upper)(undefined, undefined, 97)).toBe(65);
+    expect(bindCall(signature, absolute)(undefined, undefined, -5)).toBe(5);
+    expect(() => bindCall(signature, upper)(undefined, undefined)).toThrow();
+});
+
+test("an executable target retains its library after the library handle is collected", async () => {
+    const signature = bindFunction(
+        [compileDescriptor({ kind: "int32" })],
+        compileDescriptor({ kind: "int32" }),
+        "abs",
+        { argOrder: [0] },
+    );
+
+    const { target, references } = (() => {
+        const library = openLibrary("libc.so.6");
+        const target = resolveSymbol(library, "abs", false);
+
+        if (target == null) {
+            throw new Error("Missing libc symbol abs");
+        }
+
+        return {
+            target,
+            references: [new WeakRef(library)],
+        };
+    })();
+
+    await collect(references);
+    expect(bindCall(signature, target)(undefined, undefined, -42)).toBe(42);
+});
+
+test("registered interfaces share a signature and retain it after its JavaScript handle is collected", async () => {
+    const { types, references } = (() => {
+        const argument = compileDescriptor(objectArgument);
+        const returns = compileDescriptor({ kind: "uint32" });
+        const signature = bindFunction([argument], returns, listModelSlot.label, { argOrder: [0] });
+
+        const types = [17, 29].map((count) =>
+            registerClass(uniqueTypeName(), objectType, {
+                flags: 0,
+                vfuncs: [],
+                interfaces: [
+                    {
+                        type: listModelType,
+                        vtableSize: listModelSlot.vtableSize,
+                        vfuncs: [{ byteOffset: listModelSlot.byteOffset, signature, fn: constantCount(count) }],
+                    },
+                ],
+            }),
+        );
+
+        return { types, references: [new WeakRef(signature), new WeakRef(argument), new WeakRef(returns)] };
+    })();
+
+    await collect(references);
+    expect(types.map((type) => itemCount(newInstance(type, 0, null, null)))).toEqual([17, 29]);
+});
+
 for (const target of ["class", "interface"]) {
     test.each(invalidSignatures)(
         `a ${target} vfunc rejects a $name signature before registering its type`,
@@ -193,6 +213,7 @@ for (const target of ["class", "interface"]) {
                             : [],
                 }),
             ).toThrow();
+
             expect(typeFromName(name)).toBe(0n);
             const type = registerClass(name, objectType, { flags: 0, vfuncs: [], interfaces: [] });
             expect(getType(newInstance(type, 0, null, null) as ExternalObject<Handle>)).toBe(type);
@@ -235,15 +256,16 @@ test("an interface target retains its owning class across handle collection", as
         const owner = getTypeClass(listStoreType, { interfaceType: listModelType, vtableSize: 40 });
         const signature = countSignature();
         const target = readFunction(signature, owner, listModelSlot.byteOffset);
+
         return {
             signature,
             target,
             references: [new WeakRef(owner)],
         };
     })();
+
     const store = newStore(objectType) as ExternalObject<Handle>;
     const item = newStore(objectType);
-
     await collect(references);
     expect(bindCall(signature, target)(undefined, undefined, store)).toBe(0);
     append(store, item);
@@ -253,6 +275,7 @@ test("an interface target retains its owning class across handle collection", as
 test("a class target retains its owning class across handle collection", async () => {
     const { signature, target, references } = (() => {
         const owner = getTypeClass(objectType);
+
         const signature = bindFunction(
             [
                 compileDescriptor({ kind: "biguint64", isDirectWord: false }),
@@ -263,7 +286,9 @@ test("a class target retains its owning class across handle collection", async (
             "GObject.constructor",
             { argOrder: [0, 1, 2] },
         );
+
         const target = readFunction(signature, owner, 16);
+
         return {
             signature,
             target,

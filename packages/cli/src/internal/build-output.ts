@@ -132,7 +132,6 @@ const resolveBuildOutDir = (
 ): string => {
     const selected = configured ?? DEFAULT_BUILD_OUT_DIR;
     const outDir = resolve(root, selected);
-
     assertSafeBuildLocation(root, outDir, deployOutDir);
 
     if (!isReusableBuildDirectory(outDir, isEarlierBuild)) {

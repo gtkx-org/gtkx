@@ -17,6 +17,7 @@ import { type ReactNode, useMemo, useState } from "react";
 
 const NavigationSplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode => {
     const [collapsed, setCollapsed] = useState(false);
+
     const condition = useMemo(
         () => Adw.BreakpointCondition.newLength(Adw.BreakpointConditionLengthType.MAX_WIDTH, 400, Adw.LengthUnit.SP),
         [],
@@ -73,6 +74,7 @@ const OverlaySplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
     const [showSidebar, setShowSidebar] = useState(true);
     const [start, setStart] = useState(true);
     const [startButton, setStartButton] = useState<Gtk.ToggleButton | null>(null);
+
     const condition = useMemo(
         () => Adw.BreakpointCondition.newLength(Adw.BreakpointConditionLengthType.MAX_WIDTH, 400, Adw.LengthUnit.SP),
         [],
@@ -153,7 +155,7 @@ const OverlaySplitDialog = ({ onClosed }: { onClosed: () => void }): ReactNode =
     );
 };
 
-export const SplitViewsPage = (): ReactNode => {
+const SplitViewsPage = (): ReactNode => {
     const [dialog, setDialog] = useState<"navigation" | "overlay" | null>(null);
 
     return (
@@ -185,3 +187,5 @@ export const SplitViewsPage = (): ReactNode => {
         </>
     );
 };
+
+export { SplitViewsPage };

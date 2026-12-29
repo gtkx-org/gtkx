@@ -24,79 +24,21 @@ type Splicing<T> = {
 };
 
 type ValuesListener = (changed: ReadonlySet<GObject.Object>) => void;
-
 type ListModelStore<T> = Gio.ListModel & KeyedListModel<T>;
 
-/**
- * The GObject a model from {@link useListModel} holds for one array item. The model creates one for a key when GTK
- * first asks for its row, and keeps it while the key stays in the array.
- */
-class ItemObject<T = unknown> extends GObject.Object {
-    /**
-     * The array item, as of the latest commit. It is a JavaScript field, not a GObject property, so a
-     * `Gtk.PropertyExpression` cannot read it.
-     */
-    readonly value: T;
-    /** The item's key. */
-    readonly key: ItemKey;
-
-    /**
-     * Creates the object for one item. {@link useListModel} creates them; an app reads them from the model.
-     *
-     * @param key The item's key.
-     * @param value The array item.
-     */
-    constructor(key: ItemKey, value: T) {
-        super();
-        this.key = key;
-        this.value = value;
-    }
-}
-
-class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
-    declare itemsChanged: Gio.ListModel["itemsChanged"];
-    current: ItemArray<T> = { items: [], keys: [] };
-    positions: Map<ItemKey, number> = new Map();
-    objects: Map<ItemKey, ItemObject<T>> = new Map();
-    splicing: Splicing<T> | null = null;
-    section: ItemObject | null = null;
-    shouldSplitMoves = false;
-    isSameValue: (previous: T, next: T) => boolean = Object.is;
-
-    vfuncGetItemType(): typeof ItemObject {
-        return ItemObjectClass;
-    }
-
-    vfuncGetNItems(): number {
-        const { splicing } = this;
-
-        return splicing === null
-            ? this.current.keys.length
-            : splicing.end + splicing.previous.keys.length - splicing.previousEnd;
-    }
-
-    vfuncGetItem(position: number): ItemObject<T> | null {
-        return itemAt(this, position);
-    }
-}
-
-const ItemObjectClass: typeof ItemObject = getSharedClass(Symbol.for("gtkx.components.item-object"), ItemObject, () =>
-    registerClass(ItemObject, { typeName: "GtkxItemObject" }),
-);
-const KeyedListModelClass = getSharedClass(Symbol.for("gtkx.components.keyed-list-model"), KeyedListModel, () =>
-    registerClass(KeyedListModel, { typeName: "GtkxKeyedListModel", implements: [Gio.ListModel] }),
-);
 const valuesListeners: Set<ValuesListener> = new Set();
 const sections: WeakMap<GObject.Object, ItemObject> = new WeakMap();
 
 function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | null {
     const { splicing } = model;
+
     const [array, index] =
         splicing === null
             ? [model.current, position]
             : position < splicing.end
               ? [splicing.next, position]
               : [splicing.previous, position - splicing.end + splicing.previousEnd];
+
     const key = array.keys[index];
 
     if (key === undefined) {
@@ -197,6 +139,7 @@ function applyItems<T>(
                     end: splice.start + splice.added,
                     previousEnd: splice.previousStart + splice.removed,
                 };
+
                 model.itemsChanged(splice.start, splice.removed, splice.added);
             }
         });
@@ -275,6 +218,67 @@ function useListModel<T>(items: readonly T[], options: ListModelOptions<T>): Gio
 
     return model;
 }
+
+/**
+ * The GObject a model from {@link useListModel} holds for one array item. The model creates one for a key when GTK
+ * first asks for its row, and keeps it while the key stays in the array.
+ */
+class ItemObject<T = unknown> extends GObject.Object {
+    /**
+     * The array item, as of the latest commit. It is a JavaScript field, not a GObject property, so a
+     * `Gtk.PropertyExpression` cannot read it.
+     */
+    readonly value: T;
+    /** The item's key. */
+    readonly key: ItemKey;
+
+    /**
+     * Creates the object for one item. {@link useListModel} creates them; an app reads them from the model.
+     *
+     * @param key The item's key.
+     * @param value The array item.
+     */
+    constructor(key: ItemKey, value: T) {
+        super();
+        this.key = key;
+        this.value = value;
+    }
+}
+
+class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
+    declare itemsChanged: Gio.ListModel["itemsChanged"];
+    current: ItemArray<T> = { items: [], keys: [] };
+    positions: Map<ItemKey, number> = new Map();
+    objects: Map<ItemKey, ItemObject<T>> = new Map();
+    splicing: Splicing<T> | null = null;
+    section: ItemObject | null = null;
+    shouldSplitMoves = false;
+    isSameValue: (previous: T, next: T) => boolean = Object.is;
+
+    vfuncGetItemType(): typeof ItemObject {
+        return ItemObjectClass;
+    }
+
+    vfuncGetNItems(): number {
+        const { splicing } = this;
+
+        return splicing === null
+            ? this.current.keys.length
+            : splicing.end + splicing.previous.keys.length - splicing.previousEnd;
+    }
+
+    vfuncGetItem(position: number): ItemObject<T> | null {
+        return itemAt(this, position);
+    }
+}
+
+const ItemObjectClass: typeof ItemObject = getSharedClass(Symbol.for("gtkx.components.item-object"), ItemObject, () =>
+    registerClass(ItemObject, { typeName: "GtkxItemObject" }),
+);
+
+const KeyedListModelClass = getSharedClass(Symbol.for("gtkx.components.keyed-list-model"), KeyedListModel, () =>
+    registerClass(KeyedListModel, { typeName: "GtkxKeyedListModel", implements: [Gio.ListModel] }),
+);
 
 export {
     applyItems,

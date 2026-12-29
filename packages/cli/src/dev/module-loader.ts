@@ -1,10 +1,10 @@
+import { normalizeError } from "@gtkx/utils";
 import { setSourceMapsSupport } from "node:module";
 import { styleText } from "node:util";
-import { normalizeError } from "@gtkx/utils";
 import { buildErrorMessage, createServerModuleRunner, type DevEnvironment, type EnvironmentModuleGraph } from "vite";
 import { ESModulesEvaluator, type ModuleEvaluator, ssrModuleExportsKey } from "vite/module-runner";
-import { withCommonJsExports } from "../internal/commonjs-exports.js";
 import type { ModuleExports, ModuleLoader } from "../internal/module-loads.js";
+import { withCommonJsExports } from "../internal/commonjs-exports.js";
 
 type DevModuleLoader = ModuleLoader & {
     close: () => Promise<void>;
@@ -61,6 +61,7 @@ const createModuleEvaluator = (moduleGraph: EnvironmentModuleGraph): ModuleEvalu
 const createModuleLoader = (environment: DevEnvironment): DevModuleLoader => {
     transformSavedCode(environment);
     setSourceMapsSupport(true, { nodeModules: true, generatedCode: true });
+
     const runner = createServerModuleRunner(environment, {
         hmr: false,
         sourcemapInterceptor: false,

@@ -1,11 +1,11 @@
 import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { getSharedLibrary } from "../../gir/namespace.js";
 import { tFn } from "../../analysis/descriptor.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
-import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
 import { inputParameters } from "../../analysis/param-structure.js";
+import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
+import { getSharedLibrary } from "../../gir/namespace.js";
 import { arrayLiteral, privateName, renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
 import { callableDoc } from "./callable-doc.js";
@@ -38,6 +38,12 @@ type NamespaceFunctionOptions = {
     finish: NamespaceFinish | undefined;
     exportName: string;
     bindingName: string;
+};
+
+type EnumStaticFunction = {
+    name: string;
+    exportName: string;
+    fn: GirFunction;
 };
 
 const DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES: Set<string> = new Set([
@@ -128,12 +134,6 @@ const isBindableNamespaceFunction = (context: ModuleContext, fn: GirFunction): b
 
 const isEmittableNamespaceFunction = (context: ModuleContext, fn: GirFunction): boolean =>
     isBindableNamespaceFunction(context, fn) && !takesUnobtainableArgument(context.library, fn);
-
-type EnumStaticFunction = {
-    name: string;
-    exportName: string;
-    fn: GirFunction;
-};
 
 const enumStaticFunctions = (context: ModuleContext, enumName: string): EnumStaticFunction[] => {
     const statics: EnumStaticFunction[] = [];
@@ -230,13 +230,15 @@ const renderNamespaceFunctionDeclaration = (options: NamespaceFunctionOptions): 
 
     const signature = renderMethodSignature(context, fn);
     const renderedReturnType = renderMethodReturnType(context, fn);
+
     const descriptorFreeSpec = DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES.has(fn.cIdentifier ?? "")
         ? context.addRuntimeInternalTypeImport("DescriptorFreePropertySpec")
         : undefined;
+
     const returnType =
         descriptorFreeSpec === undefined ? renderedReturnType : `${descriptorFreeSpec}<${renderedReturnType}>`;
-    const body = renderMethodBody(context, fn, { bindingExpression: bindingName, returnTypeOverride: returnType });
 
+    const body = renderMethodBody(context, fn, { bindingExpression: bindingName, returnTypeOverride: returnType });
     const generic = `${exportName}${resultClassTypeParameters(context, fn)}`;
     const header = (parameters: string): string => `export function ${generic}(${parameters}): ${returnType}`;
     const deprecatedSignature = lookedUpCallbackSignature(context, fn);

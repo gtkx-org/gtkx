@@ -16,25 +16,53 @@ import {
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
+
+const FAILING_TRANSITIONS = [
+    ["throws", '() => { throw new Error("Saving failed"); }'],
+    ["rejects", 'async () => { throw new Error("Saving failed"); }'],
+] as const;
+
+const ALL_EFFECTS = ["root effect", "content effect", "other root effect"];
+const ALL_CLEANUPS = ["content cleanup", "root cleanup", "other root cleanup"];
+
+const DEPLOY_CONFIG = {
+    applicationIcon: "icon.svg",
+    deploy: {
+        name: "Interrupted Example",
+        summary: "Exercises an interrupted deployment",
+        categories: ["Utility"],
+        description: ["An application used to exercise a deployment that a signal interrupts while it is running."],
+        developer: { name: "GTKX", email: "hello@gtkx.dev" },
+        license: "MIT",
+        homepage: "https://gtkx.dev",
+        node: { source: "host", shouldStrip: false },
+        tools: { nfpm: "tools/nfpm.mjs" },
+    },
+};
 
 const cliBin = (root: string, name = "gtkx.js") => join(root, "node_modules/@gtkx/cli/bin", name);
 
 const observeChild = (child: ChildProcess) => {
     let output = "";
+
     const capture = (chunk: Buffer) => {
         output += chunk.toString();
     };
+
     child.stdout?.on("data", capture);
     child.stderr?.on("data", capture);
+
     const exited = new Promise<Exit>((resolve, reject) => {
         child.once("exit", (code, signal) => resolve({ code, signal }));
         child.once("error", reject);
     });
+
     const waitForExit = (): Promise<Exit> => exited;
+
     const waitForFile = async (path: string): Promise<void> => {
         await Promise.race([
             expect.poll(() => statSync(path, { throwIfNoEntry: false })?.size ?? 0).toBeGreaterThan(0),
@@ -43,24 +71,31 @@ const observeChild = (child: ChildProcess) => {
             }),
         ]);
     };
+
     const stop = async (runner: ProcessIdentity | undefined): Promise<void> => {
         child.kill("SIGTERM");
+
         const timeout = setTimeout(() => {
             child.kill("SIGKILL");
+
             if (runner !== undefined && readProcessIdentity(runner.pid)?.startTime === runner.startTime) {
                 process.kill(runner.pid, "SIGKILL");
             }
         }, 5000);
+
         try {
             await waitForExit();
         } finally {
             clearTimeout(timeout);
+
             if (runner !== undefined && readProcessIdentity(runner.pid)?.startTime === runner.startTime) {
                 process.kill(runner.pid, "SIGKILL");
             }
         }
     };
+
     onTestFinished(() => stop(undefined));
+
     return { child, output: () => output, waitForExit, waitForFile, stop };
 };
 
@@ -231,18 +266,10 @@ const failingTransitionSource = (action: string): string =>
         </AdwApplication>
     );`;
 
-const FAILING_TRANSITIONS = [
-    ["throws", '() => { throw new Error("Saving failed"); }'],
-    ["rejects", 'async () => { throw new Error("Saving failed"); }'],
-] as const;
-
 const loggedLines = (logPath: string): string[] =>
     readFileSync(logPath, "utf8")
         .split("\n")
         .filter((line) => line.length > 0);
-
-const ALL_EFFECTS = ["root effect", "content effect", "other root effect"];
-const ALL_CLEANUPS = ["content cleanup", "root cleanup", "other root cleanup"];
 
 const withDevProcess = async (
     start: (root: string) => ChildProcess,
@@ -251,6 +278,7 @@ const withDevProcess = async (
     using project = createProject();
     const readyPath = join(project.root, "ready.txt");
     const cleanupPath = join(project.root, "cleanup.txt");
+
     project.write(
         "src/index.ts",
         `import { onExit } from "@gtkx/runtime";
@@ -259,9 +287,11 @@ const withDevProcess = async (
         writeFileSync(${JSON.stringify(readyPath)} + ".tmp", String(process.pid));
         renameSync(${JSON.stringify(readyPath)} + ".tmp", ${JSON.stringify(readyPath)});`,
     );
+
     await startDisplay();
     let runner: ProcessIdentity | undefined;
     const running = observeChild(start(project.root));
+
     try {
         await running.waitForFile(readyPath);
         const runnerPid = Number(readFileSync(readyPath, "utf8"));
@@ -275,6 +305,50 @@ const withDevProcess = async (
         await running.stop(runner);
     }
 };
+
+const blockingPluginSource = (hook: string, readyPath: string): string =>
+    `import { writeFileSync } from "node:fs";
+    export default {
+        plugins: [{
+            name: "block",
+            ${hook}() {
+                writeFileSync(${JSON.stringify(readyPath)}, "ready");
+                return new Promise(() => setInterval(() => undefined, 60_000));
+            },
+        }],
+    };`;
+
+const createDeployableProject = (config: Record<string, unknown> = {}) => {
+    const project = createProject({ ...DEPLOY_CONFIG, ...config });
+    project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+    project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
+    return project;
+};
+
+const createDeployProject = () => {
+    const project = createDeployableProject();
+    linkWorkspaceBindings(project.root);
+
+    const writeTool = (source: string): void => {
+        project.write("tools/nfpm.mjs", `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\n${source}`);
+        chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
+    };
+
+    writeTool('writeFileSync(process.argv[process.argv.indexOf("--target") + 1], "package");');
+
+    return { ...project, writeTool };
+};
+
+const outputFiles = (directory: string): Record<string, string> =>
+    Object.fromEntries(
+        readdirSync(directory, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => join(entry.parentPath, entry.name))
+            .map((path) => [path, createHash("sha256").update(readFileSync(path)).digest("hex")]),
+    );
+
+const stagedOutputs = (root: string): string[] => globSync(".gtkx/output-*", { cwd: root });
 
 describe("development process shutdown", () => {
     it.each(["SIGTERM", "SIGINT"] as const)("forwards %s and waits for application cleanup", async (signal) => {
@@ -293,9 +367,11 @@ describe("development process shutdown", () => {
         project.write("cleanup.log", "");
         project.write("src/index.tsx", quittingApplicationSource(logPath));
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
             expect(running.child.kill(signal)).toBe(true);
@@ -323,10 +399,12 @@ describe("development process shutdown", () => {
 
     it("stops when the application removes its own listener and sends the signal again", async () => {
         using project = createProject();
+
         const running = startSignalHandlingApplication(project, {
             signal: "SIGINT",
             end: "process.off(signal, handleSignal); process.kill(process.pid, signal);",
         });
+
         await running.waitForFile(running.logPath);
         expect(running.child.kill("SIGINT")).toBe(true);
         expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
@@ -345,6 +423,7 @@ describe("development process shutdown", () => {
     it("waits for the application's own SIGTERM listener before a restart", async () => {
         using project = createProject();
         const running = startSignalHandlingApplication(project, { signal: "SIGTERM" });
+
         try {
             await running.waitForFile(running.logPath);
             project.write("gtkx.config.ts", `${readFileSync(join(project.root, "gtkx.config.ts"), "utf8")}\n`);
@@ -358,16 +437,20 @@ describe("development process shutdown", () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         const launchesPath = join(project.root, "launches.txt");
+
         project.write(
             "src/index.ts",
             `import { appendFileSync, writeFileSync } from "node:fs";
             appendFileSync(${JSON.stringify(launchesPath)}, "x");
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
         );
+
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(readyPath);
             project.write("gtkx.config.ts", `${readFileSync(join(project.root, "gtkx.config.ts"), "utf8")}\n`);
@@ -386,6 +469,7 @@ describe("development process shutdown", () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         project.write("src/later.ts", 'export const later = "loaded";');
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
@@ -395,10 +479,13 @@ describe("development process shutdown", () => {
                 await import(/* @vite-ignore */ specifier);
             }`,
         );
+
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(readyPath);
             expect(running.child.kill("SIGINT")).toBe(true);
@@ -414,6 +501,7 @@ describe("development process shutdown", () => {
         const readyPath = join(project.root, "ready.txt");
         const launchesPath = join(project.root, "launches.txt");
         project.write("src/later.ts", 'export const later = "loaded";');
+
         project.write(
             "src/index.ts",
             `import { appendFileSync, writeFileSync } from "node:fs";
@@ -424,10 +512,13 @@ describe("development process shutdown", () => {
                 writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
             }`,
         );
+
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(readyPath);
             project.write("src/later.ts", 'export const later = "edited";');
@@ -445,6 +536,7 @@ describe("development process shutdown", () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
         const readyPath = join(project.root, "ready.txt");
         const cleanupPath = join(project.root, "cleanup.txt");
+
         project.write(
             "src/index.ts",
             `import { BusType, DBusCallFlags, busGetSync } from "@gtkx/gi/gio";
@@ -459,6 +551,7 @@ describe("development process shutdown", () => {
             writeFileSync(${JSON.stringify(readyPath)} + ".tmp", String(process.pid));
             renameSync(${JSON.stringify(readyPath)} + ".tmp", ${JSON.stringify(readyPath)});`,
         );
+
         const running = observeChild(
             spawn(
                 process.execPath,
@@ -469,15 +562,19 @@ describe("development process shutdown", () => {
                 },
             ),
         );
+
         let runner: ProcessIdentity | undefined;
+
         try {
             await running.waitForFile(readyPath);
             const runnerPid = Number(readFileSync(readyPath, "utf8"));
             runner = readProcessIdentity(runnerPid);
             const supervisorPid = running.child.pid;
+
             if (supervisorPid === undefined) {
                 throw new Error("The dev supervisor did not start");
             }
+
             process.kill(-supervisorPid, "SIGINT");
             expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
             expect(readFileSync(cleanupPath, "utf8")).toBe("bus available");
@@ -491,6 +588,7 @@ describe("development process shutdown", () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
         linkWorkspaceBindings(project.root);
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -511,10 +609,13 @@ describe("development process shutdown", () => {
                 </AdwApplication>
             );`,
         );
+
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(readyPath);
             expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
@@ -531,8 +632,10 @@ describe("development process shutdown", () => {
         project.write("src/index.tsx", commandLineApplicationSource(readyPath));
         await startDisplay();
         const primary = startCommand(project.root, "dev");
+
         try {
             await primary.waitForFile(readyPath);
+
             await Promise.all(
                 [
                     { args: [], code: 0 },
@@ -552,6 +655,7 @@ describe("development process shutdown", () => {
     it("reports once that the application quit while its entry was loading", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication } from "@gtkx/jsx/adw";
@@ -565,6 +669,7 @@ describe("development process shutdown", () => {
             );
             await quit.promise;`,
         );
+
         const running = startCommand(project.root, "dev", "--headless");
         expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
         expect(running.output().match(/Application quit/g)).toHaveLength(1);
@@ -580,10 +685,12 @@ describe("development process shutdown", () => {
         project.write("src/index.tsx", crashingApplicationSource(handle));
         const running = startCommand(project.root, "dev", "--headless");
         await expect.poll(running.output).toContain("Waiting for a change");
+
         project.write(
             "src/index.tsx",
             `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(readyPath)}, "ready");`,
         );
+
         await running.waitForFile(readyPath);
     });
 
@@ -607,6 +714,7 @@ describe("development process shutdown", () => {
         using project = createProject();
         const ownedPath = join(project.root, "owned.txt");
         linkWorkspaceBindings(project.root);
+
         project.write(
             "owner.mjs",
             `import * as Gio from "@gtkx/gi/gio";
@@ -618,6 +726,7 @@ describe("development process shutdown", () => {
             writeFileSync(${JSON.stringify(ownedPath)}, String(process.pid));
             setInterval(() => connection.getUniqueName(), 60_000);`,
         );
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -628,15 +737,20 @@ describe("development process shutdown", () => {
                 </AdwApplication>
             );`,
         );
+
         await startDisplay();
+
         const owner = observeChild(
             spawn(process.execPath, [join(project.root, "owner.mjs")], { cwd: project.root, stdio: "pipe" }),
         );
+
         try {
             await owner.waitForFile(ownedPath);
+
             const running = observeChild(
                 spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
             );
+
             try {
                 expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
                 expect(running.output()).toContain("Failed to register");
@@ -654,6 +768,7 @@ describe("development process shutdown", () => {
         using project = createProject();
         const effectsPath = join(project.root, "effects.txt");
         linkWorkspaceBindings(project.root);
+
         const entry = `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
             import { createRoot } from "@gtkx/react";
             import { appendFileSync } from "node:fs";
@@ -671,17 +786,21 @@ describe("development process shutdown", () => {
                     <AdwApplicationWindow><Content /></AdwApplicationWindow>
                 </AdwApplication>
             );`;
+
         project.write("src/index.tsx", entry);
         const effects = () => readFileSync(effectsPath, "utf8").trim().split("\n");
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(effectsPath);
             const [mounted] = effects();
             project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
             await expect.poll(() => effects().filter((line) => line.startsWith("mount "))).toHaveLength(2);
+
             expect(effects()).toEqual([
                 mounted,
                 mounted?.replace("mount", "cleanup"),
@@ -697,6 +816,7 @@ describe("development process shutdown", () => {
         const firstPath = join(project.root, "first.txt");
         const secondPath = join(project.root, "second.txt");
         linkWorkspaceBindings(project.root);
+
         const entry = `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
             import { createRoot } from "@gtkx/react";
             import { existsSync, writeFileSync } from "node:fs";
@@ -716,11 +836,14 @@ describe("development process shutdown", () => {
                     <AdwApplicationWindow><Content /></AdwApplicationWindow>
                 </AdwApplication>
             );`;
+
         project.write("src/index.tsx", entry);
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(firstPath);
             project.write("src/index.tsx", `${entry}\nconsole.log("edited");`);
@@ -734,16 +857,20 @@ describe("development process shutdown", () => {
     it("reports the signal that ended the application and stops with its status", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
+
         project.write(
             "src/index.ts",
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
             setTimeout(() => process.kill(process.pid, "SIGKILL"), 100);`,
         );
+
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(readyPath);
             expect(await running.waitForExit()).toEqual({ code: 137, signal: null });
@@ -757,14 +884,18 @@ describe("development process shutdown", () => {
         using project = createProject();
         const firstPath = join(project.root, "first.txt");
         const secondPath = join(project.root, "second.txt");
+
         const entry = `import { existsSync, writeFileSync } from "node:fs";
             writeFileSync(existsSync(${JSON.stringify(firstPath)}) ? ${JSON.stringify(secondPath)} : ${JSON.stringify(firstPath)}, "1");
             process.once("exit", () => process.kill(process.pid, "SIGKILL"));`;
+
         project.write("src/index.ts", entry);
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], { stdio: "pipe" }),
         );
+
         try {
             await running.waitForFile(firstPath);
             project.write("src/index.ts", `${entry}\nconsole.log("edited");`);
@@ -779,6 +910,7 @@ describe("development process shutdown", () => {
         await withDevProcess(
             (root) => {
                 const child = fork(cliBin(root, "gtkx-dev-runner.js"), [], { cwd: root, silent: true, execArgv: [] });
+
                 child.once("message", () => {
                     child.send({
                         entryPath: "src/index.ts",
@@ -786,6 +918,7 @@ describe("development process shutdown", () => {
                         workerDir: join(root, "node_modules"),
                     });
                 });
+
                 return child;
             },
             (child) => {
@@ -802,6 +935,7 @@ describe("built application shutdown", () => {
         const readyPath = join(project.root, "ready.txt");
         const cleanupPath = join(project.root, "cleanup.txt");
         linkWorkspaceBindings(project.root);
+
         project.write(
             "src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -821,14 +955,18 @@ describe("built application shutdown", () => {
                 </AdwApplication>
             );`,
         );
+
         await invoke(["build", "--cwd", project.root]);
         await startDisplay();
+
         for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
             rmSync(readyPath, { force: true });
             rmSync(cleanupPath, { force: true });
+
             const running = observeChild(
                 spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { stdio: "pipe" }),
             );
+
             await running.waitForFile(readyPath);
             expect(running.child.kill(signal)).toBe(true);
             expect(await running.waitForExit()).toEqual({ code: null, signal });
@@ -843,29 +981,37 @@ describe("built application shutdown", () => {
         project.write("src/index.tsx", quittingApplicationSource(logPath));
         await invoke(["build", "--cwd", project.root]);
         const cleanups = () => loggedLines(logPath).filter((line) => line.endsWith("cleanup"));
+
         const start = async (way: string) => {
             writeFileSync(logPath, "");
+
             const running = observeChild(
                 spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], {
                     stdio: "pipe",
                     env: { ...process.env, QUIT_BY: way },
                 }),
             );
+
             await expect.poll(() => loggedLines(logPath)).toEqual(expect.arrayContaining(ALL_EFFECTS));
+
             return running;
         };
+
         await startDisplay();
+
         for (const way of ["quit", "close", "action"]) {
             const running = await start(way);
             expect(await running.waitForExit()).toEqual({ code: 0, signal: null });
             expect(cleanups()).toEqual(ALL_CLEANUPS);
         }
+
         for (const signal of ["SIGTERM", "SIGINT"] as const) {
             const running = await start(signal);
             expect(running.child.kill(signal)).toBe(true);
             expect(await running.waitForExit()).toEqual({ code: null, signal });
             expect(cleanups()).toEqual(ALL_CLEANUPS);
         }
+
         const failing = await start("error");
         expect(await failing.waitForExit()).toEqual({ code: 1, signal: null });
         expect(cleanups()).toEqual(["root cleanup", "content cleanup"]);
@@ -877,69 +1023,14 @@ describe("built application shutdown", () => {
         project.write("src/index.tsx", failingTransitionSource(action));
         await invoke(["build", "--cwd", project.root]);
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { stdio: "pipe" }),
         );
+
         expect(await running.waitForExit()).toEqual({ code: 1, signal: null });
     });
 });
-
-const blockingPluginSource = (hook: string, readyPath: string): string =>
-    `import { writeFileSync } from "node:fs";
-    export default {
-        plugins: [{
-            name: "block",
-            ${hook}() {
-                writeFileSync(${JSON.stringify(readyPath)}, "ready");
-                return new Promise(() => setInterval(() => undefined, 60_000));
-            },
-        }],
-    };`;
-
-const DEPLOY_CONFIG = {
-    applicationIcon: "icon.svg",
-    deploy: {
-        name: "Interrupted Example",
-        summary: "Exercises an interrupted deployment",
-        categories: ["Utility"],
-        description: ["An application used to exercise a deployment that a signal interrupts while it is running."],
-        developer: { name: "GTKX", email: "hello@gtkx.dev" },
-        license: "MIT",
-        homepage: "https://gtkx.dev",
-        node: { source: "host", shouldStrip: false },
-        tools: { nfpm: "tools/nfpm.mjs" },
-    },
-};
-
-const createDeployableProject = (config: Record<string, unknown> = {}) => {
-    const project = createProject({ ...DEPLOY_CONFIG, ...config });
-    project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
-    project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
-
-    return project;
-};
-
-const createDeployProject = () => {
-    const project = createDeployableProject();
-    linkWorkspaceBindings(project.root);
-    const writeTool = (source: string): void => {
-        project.write("tools/nfpm.mjs", `#!${process.execPath}\nimport { writeFileSync } from "node:fs";\n${source}`);
-        chmodSync(join(project.root, "tools/nfpm.mjs"), 0o755);
-    };
-    writeTool('writeFileSync(process.argv[process.argv.indexOf("--target") + 1], "package");');
-
-    return { ...project, writeTool };
-};
-
-const outputFiles = (directory: string): Record<string, string> =>
-    Object.fromEntries(
-        readdirSync(directory, { recursive: true, withFileTypes: true })
-            .filter((entry) => entry.isFile())
-            .map((entry) => join(entry.parentPath, entry.name))
-            .map((path) => [path, createHash("sha256").update(readFileSync(path)).digest("hex")]),
-    );
-
-const stagedOutputs = (root: string): string[] => globSync(".gtkx/output-*", { cwd: root });
 
 describe("interrupted commands", () => {
     it.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("restores the previous build on %s", async (signal) => {
@@ -948,11 +1039,9 @@ describe("interrupted commands", () => {
         await invoke(["build", "--cwd", project.root]);
         const previous = outputFiles(join(project.root, "dist"));
         project.write("vite.config.ts", blockingPluginSource("generateBundle", readyPath));
-
         const running = startCommand(project.root, "build");
         await running.waitForFile(readyPath);
         running.child.kill(signal);
-
         expect(await running.waitForExit()).toEqual({ code: null, signal });
         expect(outputFiles(join(project.root, "dist"))).toEqual(previous);
         expect(stagedOutputs(project.root)).toEqual([]);
@@ -962,6 +1051,7 @@ describe("interrupted commands", () => {
         using project = createProject();
         await invoke(["build", "--cwd", project.root]);
         const previous = outputFiles(join(project.root, "dist"));
+
         project.write(
             "vite.config.ts",
             `export default {
@@ -979,7 +1069,6 @@ describe("interrupted commands", () => {
         const running = startCommand(project.root, "build");
         await expect.poll(() => existsSync(join(project.root, "dist/many")), { interval: 1 }).toBe(true);
         running.child.kill("SIGINT");
-
         expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
         expect(outputFiles(join(project.root, "dist"))).toEqual(previous);
         expect(stagedOutputs(project.root)).toEqual([]);
@@ -992,11 +1081,9 @@ describe("interrupted commands", () => {
         const previousBuild = outputFiles(join(project.root, "dist"));
         const previousDeployment = outputFiles(join(project.root, "build"));
         project.write("vite.config.ts", blockingPluginSource("generateBundle", readyPath));
-
         const running = startCommand(project.root, "deploy", "--target", "deb");
         await running.waitForFile(readyPath);
         running.child.kill("SIGINT");
-
         expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
         expect(outputFiles(join(project.root, "dist"))).toEqual(previousBuild);
         expect(outputFiles(join(project.root, "build"))).toEqual(previousDeployment);
@@ -1008,6 +1095,7 @@ describe("interrupted commands", () => {
         const readyPath = join(project.root, "ready.txt");
         await invoke(["deploy", "--cwd", project.root, "--target", "deb"]);
         const previous = outputFiles(join(project.root, "build"));
+
         project.writeTool(
             `writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));\nsetInterval(() => undefined, 60_000);`,
         );
@@ -1015,7 +1103,6 @@ describe("interrupted commands", () => {
         const running = startCommand(project.root, "deploy", "--target", "deb");
         await running.waitForFile(readyPath);
         running.child.kill("SIGTERM");
-
         expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGTERM" });
         expect(isProcessAlive(Number(readFileSync(readyPath, "utf8")))).toBe(false);
         expect(outputFiles(join(project.root, "build"))).toEqual(previous);
@@ -1029,11 +1116,9 @@ describe("interrupted commands", () => {
             const girFile = join(project.root, "gir/Probe-1.0.gir");
             mkdirSync(join(project.root, "gir"));
             execFileSync("mkfifo", [girFile]);
-
             const running = startCommand(project.root, command, ...args);
             await using _gir = await open(girFile, "w");
             running.child.kill("SIGINT");
-
             expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
         },
     );
@@ -1057,10 +1142,10 @@ describe("interrupted commands", () => {
                     env: { ...process.env, PATH: `${tools}:${process.env.PATH ?? ""}` },
                 }),
             );
+
             await running.waitForFile(readyPath);
             expect(stagedMessages()).toHaveLength(1);
             running.child.kill("SIGINT");
-
             expect(await running.waitForExit()).toEqual({ code: null, signal: "SIGINT" });
             expect(stagedMessages()).toEqual([]);
             expect(isProcessAlive(Number(readFileSync(readyPath, "utf8")))).toBe(false);
@@ -1074,12 +1159,14 @@ describe("interrupted commands", () => {
         mkdirSync(temporary);
         project.write("vite.config.ts", blockingPluginSource("configureServer", readyPath));
         await startDisplay();
+
         const running = observeChild(
             spawn(process.execPath, [cliBin(project.root), "dev", "--cwd", project.root], {
                 stdio: "pipe",
                 env: { ...process.env, TMPDIR: temporary },
             }),
         );
+
         await running.waitForFile(readyPath);
         expect(readdirSync(temporary)).not.toEqual([]);
         running.child.kill("SIGINT");

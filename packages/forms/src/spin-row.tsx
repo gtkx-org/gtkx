@@ -56,9 +56,11 @@ const useValueHandlers = (
         onChanged: (row) => {
             if (!isSyncing.current && GObject.signalGetInvocationHint(row.getAdjustment()) === null) {
                 const previousValue = row.getValue();
+
                 sync(() => {
                     commitText(row);
                 });
+
                 const value = row.getValue();
                 report(value);
 
@@ -94,12 +96,13 @@ function SpinRow<
 >(props: SpinRowProps<TFieldValues, TName, TTransformedValues>): ReactNode {
     const { field, fieldState } = useController<TFieldValues, TName, TTransformedValues>(props);
     const rowProps = widgetProps(props);
-
     const value = field.value ?? 0;
+
     const { binding, report } = useEditableFieldWidget(field, fieldState, rowProps, {
         value,
         read: (row: Adw.SpinRow) => row.getValue(),
     });
+
     const handlers = useValueHandlers(rowProps, report);
 
     return <AdwSpinRow {...rowProps} {...binding} {...handlers} value={value} />;

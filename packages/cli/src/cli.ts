@@ -11,6 +11,7 @@ try {
 }
 
 const { cliArgs, applicationArgs } = splitApplicationArgs(process.argv.slice(2));
+
 await runMain(createCommand({ applicationArgs, onError: printError }), {
     rawArgs: cliArgs,
     showUsage: showCommandUsage,

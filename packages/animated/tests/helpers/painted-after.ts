@@ -6,6 +6,7 @@ const paintedAfter = <T>(widget: Gtk.Widget, act: () => void, read: () => T): Pr
     widget.getFrameClock()?.once("after-paint", () => {
         resolve(read());
     });
+
     act();
 
     return promise;

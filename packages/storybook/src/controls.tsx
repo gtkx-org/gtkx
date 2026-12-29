@@ -8,9 +8,6 @@ import { isConditionalArgIncluded } from "./upstream.js";
 
 type ControlsProps = { argTypes: ArgTypes; args: Args; globals: Args; onChange: (update: Args) => void };
 
-const NO_SELECTION_ID = "no-selection";
-const NO_SELECTION_LABEL = "Choose option...";
-
 type ControlProps = {
     argument: string;
     title: string;
@@ -21,6 +18,9 @@ type ControlProps = {
     isDisabled: boolean;
     onChange: (update: Args) => void;
 };
+
+const NO_SELECTION_ID = "no-selection";
+const NO_SELECTION_LABEL = "Choose option...";
 
 const isObject = (value: unknown): value is Args =>
     value !== null && typeof value === "object" && !Array.isArray(value);
@@ -103,6 +103,7 @@ const NumberControl = ({
 
 const SelectControl = (props: Omit<ControlProps, "type">): ReactNode => {
     const { argument, title, value, options, settings, isDisabled, onChange } = props;
+
     if (
         !Array.isArray(options) ||
         options.length === 0 ||
@@ -120,6 +121,7 @@ const SelectControl = (props: Omit<ControlProps, "type">): ReactNode => {
     const values: unknown[] = options;
     const selected = values.findIndex((option) => Object.is(option, value));
     const labels = isObject(settings.labels) ? settings.labels : {};
+
     const items = [
         { id: NO_SELECTION_ID, value: NO_SELECTION_LABEL },
         ...values.map((option, index) => {

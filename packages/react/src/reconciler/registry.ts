@@ -161,7 +161,6 @@ type AppComponent = {
 };
 
 const ELEMENTS: Record<string, ElementConfig> = {};
-
 const APP_COMPONENTS: Record<string, AppComponent> = {};
 
 const mergeBehaviors = (base: ElementConfig, added: ElementBehavior[], isPrepended: boolean): ElementBehavior[] => {

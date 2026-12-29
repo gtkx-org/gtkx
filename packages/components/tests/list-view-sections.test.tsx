@@ -164,26 +164,31 @@ function StatefulSections({ listRef }: { listRef: RefObject<Gtk.ListView | null>
 describe("ListView sections", () => {
     it("accepts an empty source and switches between section and item renderers", async () => {
         expectTypeOf<ItemViewProps & { sections: ListSection<string, string>[] }>().not.toExtend<SectionedViewProps>();
+
         expectTypeOf<
             ItemViewProps & { renderHeader: ListSectionRenderer<string> }
         >().not.toExtend<SectionedViewProps>();
+
         expectTypeOf<{
             renderItem: () => null;
             columns: [];
             renderHeader: () => null;
         }>().not.toExtend<SectionedViewProps>();
+
         expectTypeOf<{
             renderItem: () => null;
             columns: [];
             sections: undefined;
             renderHeader: () => null;
         }>().not.toExtend<SectionedViewProps>();
-        expectTypeOf<"children">().not.toExtend<keyof ColumnViewProps>();
 
+        expectTypeOf<"children">().not.toExtend<keyof ColumnViewProps>();
         const ref = createRef<Gtk.ListView>();
+
         const { rerender } = await render(
             <ListView ref={ref} items={undefined} sections={undefined} renderHeader={null} renderItem={renderItem} />,
         );
+
         expect(ref.current?.getModel()).toHaveObjectProperty("nItems", 0);
 
         await rerender(
@@ -194,11 +199,10 @@ describe("ListView sections", () => {
                 renderHeader={({ section }) => <GtkLabel>{section.title}</GtkLabel>}
             />,
         );
-        await expectRowTexts(ref, ["Group", "One"]);
 
+        await expectRowTexts(ref, ["Group", "One"]);
         await rerender(<ListView ref={ref} items={[leaf("two", "Two")]} renderItem={renderItem} />);
         await expectRowTexts(ref, ["Two"]);
-
         await rerender(<ListView ref={ref} renderItem={renderItem} />);
         await expectRowTexts(ref, []);
         expect(ref.current?.getModel()).toHaveObjectProperty("nItems", 0);
@@ -206,9 +210,11 @@ describe("ListView sections", () => {
 
     it("shows headers whose content suspends under a boundary above the list once it resolves", async () => {
         const author = Promise.withResolvers<string>();
+
         const SignedHeader = ({ title }: { title: string }): ReactNode => (
             <GtkLabel>{`${use(author.promise)}: ${title}`}</GtkLabel>
         );
+
         await render(
             <Suspense fallback={<GtkLabel>Loading</GtkLabel>}>
                 <ListView
@@ -229,16 +235,19 @@ describe("ListView sections", () => {
 
     it("starts at the first section header when the sections overflow the viewport", async () => {
         const ref = createRef<Gtk.ListView>();
+
         const tall = ["A", "B", "C", "D"].map((name) => ({
             id: name,
             value: name,
             data: Array.from({ length: 6 }, (_, index) => leaf(`${name}${String(index)}`, `${name} ${String(index)}`)),
         }));
+
         await render(
             <ScrollWrapper minContentHeight={300} maxContentHeight={300}>
                 <ListView ref={ref} sections={tall} renderItem={renderItem} renderHeader={renderHeader} />
             </ScrollWrapper>,
         );
+
         const adjustment = (): Gtk.Adjustment => {
             const value = ref.current?.getVadjustment();
 
@@ -264,6 +273,7 @@ describe("ListView sections", () => {
 
     it("does not mix up component state between reordered sections", async () => {
         const ref = createRef<Gtk.ListView>();
+
         const draw = (groups: ListSection<string, Named>[]): ReactNode => (
             <ScrollWrapper>
                 <ListView
@@ -275,6 +285,7 @@ describe("ListView sections", () => {
                 />
             </ScrollWrapper>
         );
+
         const { rerender } = await render(draw(sections));
         await expectRowTexts(ref, ["H:One:One", "Parent 1", "Solo 1", "H:Two:Two", "Solo 2", "Parent 2"]);
         await rerender(draw(sections.toReversed()));
@@ -292,6 +303,7 @@ describe("ListView sections", () => {
 
     it("unmounts the cells of a section it drops while the test still holds their rows", async () => {
         const mounted = new Set<string>();
+
         const draw = (groups: ListSection<string, Named>[]): ReactNode => (
             <ScrollWrapper minContentHeight={500}>
                 <ListView<Named, string>
@@ -301,10 +313,10 @@ describe("ListView sections", () => {
                 />
             </ScrollWrapper>
         );
+
         const { rerender } = await render(draw(sections));
         const rows = await screen.findAllByRole(Gtk.AccessibleRole.LIST_ITEM);
         await rerender(draw(firstSectionOnly));
-
         expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
         expect(mounted).toEqual(new Set(["H:One", "Parent 1", "Solo 1"]));
     });
@@ -312,11 +324,13 @@ describe("ListView sections", () => {
     it("renders a header again when its section's value changes, and not for a new section around the same value", async () => {
         const ref = createRef<Gtk.ListView>();
         const headers: string[] = [];
+
         const renderCountedHeader = ({ section }: { section: string }): ReactNode => {
             headers.push(section);
 
             return <GtkLabel>{`H:${section}`}</GtkLabel>;
         };
+
         const draw = (groups: ListSection<string, Named>[]): ReactNode => (
             <ScrollWrapper minContentHeight={500}>
                 <ListView<Named, string>
@@ -327,13 +341,12 @@ describe("ListView sections", () => {
                 />
             </ScrollWrapper>
         );
+
         const { rerender } = await render(draw(sections));
         await expectRowTexts(ref, collapsedRows);
         headers.length = 0;
-
         await rerender(draw(sections.map((section) => ({ ...section }))));
         await rerender(draw([{ ...firstSection, value: "Uno" }, secondSection]));
-
         await expectRowTexts(ref, collapsedRows.with(0, "H:Uno"));
         expect(headers).toEqual(["Uno"]);
     });
@@ -342,7 +355,6 @@ describe("ListView sections", () => {
         const next = numberedSections("new", 5);
         const { ref, to } = await renderFixture({ groups: numberedSections("old", 9), expandedIds: [] });
         const criticals = await collectCriticals(() => to({ groups: next, expandedIds: [] }));
-
         expect(getItemKeys(getSelectionModel(ref))).toEqual(next.flatMap(({ data }) => data.map(({ id }) => id)));
         expect(criticals).toEqual([]);
     });

@@ -2,11 +2,13 @@ import { type BoxedDescriptor, boxedT, type FundamentalDescriptor, fundamentalT 
 
 const LIB = "libgobject-2.0.so.0,libglib-2.0.so.0";
 const VALUE_SIZE = 24;
+
 const VALUE_T: BoxedDescriptor = boxedT("GValue", {
     sharedLibrary: LIB,
     getTypeFnName: "g_value_get_type",
     size: VALUE_SIZE,
 });
+
 const CONST_VALUE_T: BoxedDescriptor = { ...VALUE_T, isConst: true };
 
 const ERROR_T: BoxedDescriptor = boxedT("GError", {

@@ -565,10 +565,12 @@ function useColorsModels(): { element: ReactNode; models: ColorsModels | null } 
     const [sorter, setSorter] = useState<Gtk.CustomSorter | null>(null);
     const [sortModel, setSortModel] = useState<Gtk.SortListModel | null>(null);
     const [selection, setSelection] = useState<Gtk.MultiSelection | null>(null);
+
     const models = useMemo(
         () => (colors && sorter && sortModel && selection ? { colors, sorter, sortModel, selection } : null),
         [colors, sorter, sortModel, selection],
     );
+
     const element = createPortal(
         <>
             <GtkMultiSelection

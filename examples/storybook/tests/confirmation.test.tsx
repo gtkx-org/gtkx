@@ -8,6 +8,7 @@ const { Default } = composeStories(stories);
 
 it("opens the native dialog and discards the draft", async () => {
     let discards = 0;
+
     await render(
         <Default
             onDiscard={() => {
@@ -18,7 +19,6 @@ it("opens the native dialog and discards the draft", async () => {
 
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Discard draft" }));
     await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Discard" }));
-
     expect(await screen.findByText("Draft discarded")).toBeVisible();
     expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Keep draft" })).toBeNull();
     expect(discards).toBe(1);

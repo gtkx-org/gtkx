@@ -1,3 +1,5 @@
+type DescriptorFreePropertySpec<TSpec> = TSpec & { readonly [descriptorFreePropertySpec]: true };
+
 const propertyMapOverride: unique symbol = Symbol("gtkx.propertyMapOverride");
 const writablePropertyMapOverride: unique symbol = Symbol("gtkx.writablePropertyMapOverride");
 const emulatedProperties: unique symbol = Symbol("gtkx.emulatedProperties");
@@ -6,8 +8,6 @@ const propertyWriteStart: unique symbol = Symbol("gtkx.propertyWriteStart");
 const propertyWriteComplete: unique symbol = Symbol("gtkx.propertyWriteComplete");
 const descriptorFreePropertySpec: unique symbol = Symbol("gtkx.descriptorFreePropertySpec");
 const declaredPropertyMember: unique symbol = Symbol("gtkx.declaredPropertyMember");
-
-type DescriptorFreePropertySpec<TSpec> = TSpec & { readonly [descriptorFreePropertySpec]: true };
 
 export type { DescriptorFreePropertySpec };
 export {

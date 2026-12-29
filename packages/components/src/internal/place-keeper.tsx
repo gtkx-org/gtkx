@@ -1,7 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import { Component, type ReactElement, type ReactNode } from "react";
-import { findRowPosition } from "../item-factory.js";
 import type { ItemView } from "./item-view.js";
+import { findRowPosition } from "../item-factory.js";
 import { afterLayout, whenMapped } from "./layout.js";
 import { findFocusedRow } from "./list-focus.js";
 

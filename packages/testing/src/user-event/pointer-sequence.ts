@@ -5,11 +5,11 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
 import { emitSignalByName, emulatedProperties, hasSignalListener } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
+import type { UserEventState } from "./state.js";
 import { ancestors, TOPLEVELS, traverse } from "../traversal.js";
 import { blockHandlers, unblockHandlers } from "./blocked-handlers.js";
 import { controllersOn, queryAllControllers, receivesEventsFor, runsFor } from "./controller.js";
 import { enterMenuItem, isMenuItem, trackMenuItemRest } from "./menu-item.js";
-import type { UserEventState } from "./state.js";
 
 type Point = { x: number; y: number };
 
@@ -24,14 +24,8 @@ type PointerOptions = {
     y?: number | undefined;
 };
 
-const pointerPoint = (widget: Gtk.Widget, options: PointerOptions = {}): Point => ({
-    x: options.x ?? widget.getWidth() / 2,
-    y: options.y ?? widget.getHeight() / 2,
-});
-
 type SequenceEvent = "press" | "motion" | "release";
 type GestureSignal = "begin" | "update" | "end" | "cancel" | "sequence-state-changed";
-
 type PointerGesture = Gtk.GestureClick | Gtk.GestureDrag | Gtk.GestureLongPress | Gtk.GestureStylus | Gtk.GestureSwipe;
 
 type NativeGesture = {
@@ -100,8 +94,36 @@ type PointerSequence = {
     isOnDisplay: boolean;
 };
 
+type PointerTool = Pick<PointerSequence, "tool" | "axes">;
+type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gtk.Widget; target: Gtk.Widget };
+type PointerFocus = { isPointer: boolean; point: Point };
+
 const TOP_LEFT: Point = { x: 0, y: 0 };
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
+
+const BUTTON_MASKS: Record<number, Gdk.ModifierType> = {
+    [Gdk.BUTTON_PRIMARY]: Gdk.ModifierType.BUTTON1_MASK,
+    [Gdk.BUTTON_MIDDLE]: Gdk.ModifierType.BUTTON2_MASK,
+    [Gdk.BUTTON_SECONDARY]: Gdk.ModifierType.BUTTON3_MASK,
+    8: Gdk.ModifierType.BUTTON4_MASK,
+    9: Gdk.ModifierType.BUTTON5_MASK,
+};
+
+const MOUSE: PointerTool = { tool: null, axes: new Map() };
+const OFF_WINDOW: Point = { x: -1, y: -1 };
+
+const MOTION_EVENT_READER_TYPE_NAMES = [
+    "GtkScrolledWindow",
+    "AdwTab",
+    "AdwTabBox",
+    "AdwTabOverviewScrollable",
+    "WebKitWebViewBase",
+];
+
+const pointerPoint = (widget: Gtk.Widget, options: PointerOptions = {}): Point => ({
+    x: options.x ?? widget.getWidth() / 2,
+    y: options.y ?? widget.getHeight() / 2,
+});
 
 const isSamePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
 
@@ -143,6 +165,7 @@ const patchMethods = <T extends object>(instance: T, methods: Partial<T>): (() =
         key,
         descriptor: Object.getOwnPropertyDescriptor(instance, key),
     }));
+
     Object.assign(instance, methods);
 
     return () => {
@@ -164,14 +187,6 @@ const runWithEventState = <T>(controller: Gtk.EventController, state: Gdk.Modifi
     } finally {
         restore();
     }
-};
-
-const BUTTON_MASKS: Record<number, Gdk.ModifierType> = {
-    [Gdk.BUTTON_PRIMARY]: Gdk.ModifierType.BUTTON1_MASK,
-    [Gdk.BUTTON_MIDDLE]: Gdk.ModifierType.BUTTON2_MASK,
-    [Gdk.BUTTON_SECONDARY]: Gdk.ModifierType.BUTTON3_MASK,
-    8: Gdk.ModifierType.BUTTON4_MASK,
-    9: Gdk.ModifierType.BUTTON5_MASK,
 };
 
 const eventStateFor = ({ modifiers, button }: PointerSequence, event: SequenceEvent): Gdk.ModifierType =>
@@ -455,6 +470,7 @@ const pressGesture = (sequence: PointerSequence, gesture: PointerGesture, owner:
         start: point,
         last: point,
     };
+
     const state = getGroupState(sequence, gesture);
     sequence.tracked.set(gesture, tracked);
     patchGesture(sequence, tracked);
@@ -515,12 +531,6 @@ const stylusSignalFor = (sequence: PointerSequence, event: SequenceEvent): "down
 
     return sequence.button === Gdk.BUTTON_PRIMARY ? "motion" : "proximity";
 };
-
-type PointerTool = Pick<PointerSequence, "tool" | "axes">;
-
-const MOUSE: PointerTool = { tool: null, axes: new Map() };
-
-const OFF_WINDOW: Point = { x: -1, y: -1 };
 
 const readAxis = ({ tool, axes }: PointerTool, surfacePoint: () => Point, axis: Gdk.AxisUse): [boolean, number] => {
     if (axis === Gdk.AxisUse.X || axis === Gdk.AxisUse.Y) {
@@ -615,6 +625,7 @@ const deliver = (sequence: PointerSequence, event: SequenceEvent): void => {
     const path = mappedPath(sequence.target);
     const pointIn = (widget: Gtk.Widget): Point => pointInWidget(sequence.widget, getHeldPoint(sequence), widget);
     const surfacePoint = (): Point => toSurfacePoint(native, pointIn(native));
+
     const handle = (gesture: PointerGesture, widget: Gtk.Widget): boolean =>
         gesture instanceof Gtk.GestureStylus
             ? handleStylusEvent(sequence, gesture, widget, event, pointIn(widget), surfacePoint)
@@ -677,6 +688,7 @@ const runStep = (sequence: PointerSequence, body: () => void): void => {
 
 const resetGestures = (sequence: PointerSequence, widget: Gtk.Widget): void => {
     sequence.stops = sequence.stops.filter((stop) => stop.widget !== widget);
+
     runStep(sequence, () => {
         for (const tracked of trackedOn(sequence, widget)) {
             stopCounting(tracked);
@@ -695,6 +707,7 @@ const unwatchResets = (sequence: PointerSequence): void => {
 
 const watchResets = (sequence: PointerSequence): void => {
     const path = mappedPath(sequence.target);
+
     const handlers = path.flatMap((widget) => {
         const reset = (): void => {
             if (!widget.isSensitive() || !widget.getMapped()) {
@@ -707,12 +720,15 @@ const watchResets = (sequence: PointerSequence): void => {
             { widget, id: widget.connect("unmap", reset) },
         ];
     });
+
     const disconnect = (): void => {
         for (const { widget, id } of handlers) {
             widget.disconnect(id);
         }
     };
+
     const signalId = GObject.signalLookup("map", Gtk.Widget);
+
     const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
         const popover = values.find((value) => GObject.typeCheckValueHolds(value, Gtk.Popover))?.getObject();
 
@@ -736,8 +752,6 @@ const watchResets = (sequence: PointerSequence): void => {
         GObject.signalRemoveEmissionHook(signalId, hookId);
     };
 };
-
-type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gtk.Widget; target: Gtk.Widget };
 
 const locatePress = (
     widget: Gtk.Widget,
@@ -772,14 +786,6 @@ const pointInWidget = (widget: Gtk.Widget, point: Point, receiver: Gtk.Widget): 
     return { x: converted.x, y: converted.y };
 };
 
-const MOTION_EVENT_READER_TYPE_NAMES = [
-    "GtkScrolledWindow",
-    "AdwTab",
-    "AdwTabBox",
-    "AdwTabOverviewScrollable",
-    "WebKitWebViewBase",
-];
-
 const isMotionEventReader = (widget: Gtk.Widget): boolean =>
     MOTION_EVENT_READER_TYPE_NAMES.some((name) => {
         const type = typeFromName(name);
@@ -808,8 +814,6 @@ const emitMotion = (
 
 const motionControllersFor = (widget: Gtk.Widget, target: Gtk.Widget): Gtk.EventControllerMotion[] =>
     queryAllControllers(widget, Gtk.EventControllerMotion).filter((controller) => runsFor(controller, widget, target));
-
-type PointerFocus = { isPointer: boolean; point: Point };
 
 const crossedControllersFor = (owner: Gtk.Widget, targets: (Gtk.Widget | undefined)[]): Gtk.EventControllerMotion[] =>
     owner.isSensitive()
@@ -954,6 +958,7 @@ const crossPointer = (state: UserEventState, location: PressLocation | null): vo
     }
 
     crossPaths(state, location);
+
     state.position =
         location === null
             ? null
@@ -974,6 +979,7 @@ const watchTarget = (state: UserEventState): void => {
     const handlerId = target.connect("unmap", () => {
         repickPointer(state);
     });
+
     state.unwatchTarget = () => {
         target.disconnect(handlerId);
     };
@@ -1011,8 +1017,10 @@ const hoverPhase = (
     pointer: PointerTool,
 ): boolean => {
     const { x, y } = pointInWidget(location.widget, location.point, owner);
+
     const surfacePoint = (): Point =>
         toSurfacePoint(location.native, pointInWidget(location.widget, location.point, location.native));
+
     let isConsumed = false;
 
     for (const controller of controllersOn(owner)) {
@@ -1033,6 +1041,7 @@ const hoverPhase = (
             runWithEventState(controller, modifiers, () =>
                 handleStylus(controller, pointer, surfacePoint, () => controller.emit("proximity", x, y)),
             );
+
             isConsumed = true;
         }
     }
@@ -1043,6 +1052,7 @@ const hoverPhase = (
 const hoverAt = (state: UserEventState, location: PressLocation, pointer: PointerTool): void => {
     crossPointer(state, location);
     const path = mappedPath(location.target);
+
     const visit = (owner: Gtk.Widget, phase: Gtk.PropagationPhase): boolean =>
         hoverPhase(location, owner, phase, state.modifierState, pointer);
 
@@ -1136,6 +1146,7 @@ const withoutCrossings = async <T>(
 ): Promise<T> => {
     const entered = [...state.pointerFocus.keys()];
     const signalIds = ["notify", ...crossings].map((signal) => GObject.signalLookup(signal, Gtk.EventControllerMotion));
+
     const applyToEntered = (apply: typeof blockHandlers): void => {
         for (const controller of entered) {
             for (const signalId of signalIds) {
@@ -1143,6 +1154,7 @@ const withoutCrossings = async <T>(
             }
         }
     };
+
     applyToEntered(blockHandlers);
 
     try {
@@ -1245,6 +1257,7 @@ const pressPointer = (sequence: PointerSequence): void => {
     }
 
     watchResets(sequence);
+
     runStep(sequence, () => {
         deliver(sequence, "press");
     });
@@ -1252,6 +1265,7 @@ const pressPointer = (sequence: PointerSequence): void => {
 
 const movePointer = (sequence: PointerSequence, offset: Point): void => {
     sequence.offset = offset;
+
     runStep(sequence, () => {
         deliver(sequence, "motion");
     });
@@ -1280,10 +1294,12 @@ const holdPointer = (sequence: PointerSequence): void => {
 
 const movePointerOnto = (sequence: PointerSequence, widget: Gtk.Widget, at: PointerOptions = {}): void => {
     const native = getNativeWidget(sequence.target);
+
     const [owner, point] =
         native !== null && native.getRoot() !== widget.getRoot()
             ? [native, OFF_WINDOW]
             : [widget, pointerPoint(widget, at)];
+
     const position = pointInWidget(owner, point, native ?? sequence.widget);
 
     if (isSamePoint(position, sequence.position)) {
@@ -1323,6 +1339,7 @@ const releasePointer = (sequence: PointerSequence): void => {
     runStep(sequence, () => {
         deliver(sequence, "release");
     });
+
     unwatchResets(sequence);
 };
 

@@ -19,13 +19,11 @@ const createSettings = (backend: Gio.SettingsBackend): Gio.Settings =>
 describe("readSetting and writeSetting", () => {
     it("reads and writes each kind of key with the type useSetting gives it", () => {
         const backend = Gio.memorySettingsBackendNew();
-
         writeSetting(schema, "count", 42, backend);
         writeSetting(schema, "theme", "dark", backend);
         writeSetting(schema, "wrap-mode", schema.values["wrap-mode"].char, backend);
         writeSetting(schema, "features", schema.values.features.second, backend);
         writeSetting(schema, "big-signed", 5, backend);
-
         const count = readSetting(schema, "count", backend);
         const theme = readSetting(schema, "theme", backend);
         const wrapMode = readSetting(schema, "wrap-mode", backend);
@@ -61,7 +59,6 @@ describe("readSetting and writeSetting", () => {
 
     it("throws when GSettings refuses the write, and keeps the stored value", () => {
         const backend = Gio.memorySettingsBackendNew();
-
         expect(() => writeSetting(schema, "level", 11, backend)).toThrow();
         expect(readSetting(schema, "level", backend)).toBe(5);
     });
@@ -69,9 +66,7 @@ describe("readSetting and writeSetting", () => {
     it("reads and writes one path of a relocatable schema", () => {
         const first = profile.at("/com/gtkx/test/useSetting/read-write/first/");
         const second = profile.at("/com/gtkx/test/useSetting/read-write/second/");
-
         writeSetting(first, "title", "first");
-
         expect(readSetting(first, "title")).toBe("first");
         expect(readSetting(second, "title")).toBe("untitled");
     });
@@ -84,9 +79,9 @@ describe("readSetting and writeSetting", () => {
         ): void => {
             writeSetting(toggled, key, !readSetting(toggled, key, backend), backend);
         };
+
         const handWritten = { id: schema.id, path: null, keys: { enabled: "b" } } as const satisfies SettingsSchema;
         const backend = Gio.memorySettingsBackendNew();
-
         toggle(schema, "enabled", backend);
         expect(createSettings(backend).getBoolean("enabled")).toBe(true);
         toggle(handWritten, "enabled", backend);
@@ -102,7 +97,9 @@ describe("readSetting and writeSetting", () => {
 
             return <GtkButton label={String(count)} onClicked={() => setCount((stored) => stored + 1)} />;
         };
+
         writeSetting(schema, "count", 0, backend);
+
         await render(
             <SettingsProvider schema={schema} backend={backend}>
                 <Count />

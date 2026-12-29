@@ -192,7 +192,6 @@ const separateKeys = (view: Adw.TabView): void => {
 
 const readExistingTabs = (view: Adw.TabView): ExistingTab[] => {
     separateKeys(view);
-
     const selected = view.getSelectedPage();
     const tabs: ExistingTab[] = [];
 

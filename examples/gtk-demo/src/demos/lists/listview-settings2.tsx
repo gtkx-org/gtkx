@@ -89,10 +89,12 @@ function SchemaSettings({ schemaId, onLoaded }: { schemaId: string; onLoaded: (s
             }
 
             const schema = GObject.getProperty(settings, "settingsSchema") as Gio.SettingsSchema;
+
             const keys = schema
                 .listKeys()
                 .toSorted((a, b) => a.localeCompare(b))
                 .map((name) => loadKeyItem(schema, settings, name));
+
             onLoaded({ schemaId, keys });
         },
         [schemaId, onLoaded],
@@ -219,13 +221,16 @@ function useSettings2Context(): Settings2ContextValue {
 function ListViewSettings2Provider({ children }: DemoProviderProps) {
     const [searchText, setSearchText] = useState("");
     const [isSearchActive, setIsSearchActive] = useState(false);
+
     const [schemaIds] = useState(
         () =>
             Gio.SettingsSchemaSource.getDefault()
                 ?.listSchemas(true)[0]
                 .toSorted((a, b) => a.localeCompare(b)) ?? [],
     );
+
     const [allSchemaKeys, setAllSchemaKeys] = useState<SchemaKeys[]>([]);
+
     const handleSchemaLoaded = useCallback((schema: SchemaKeys) => {
         setAllSchemaKeys((previous) =>
             [...previous.filter((item) => item.schemaId !== schema.schemaId), schema].toSorted((a, b) =>

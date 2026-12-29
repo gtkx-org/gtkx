@@ -77,7 +77,6 @@ type ResolvedOptions = {
 };
 
 type ScaffoldFile = { destination: string; contents: string };
-
 type ScaffoldChanges = string[];
 
 type ScaffoldPlan = {
@@ -104,6 +103,7 @@ const selfVersion = packageManifest.version;
 const GTKX_RANGE = `^${selfVersion}`;
 const ICON_TEMPLATE_NAME = "icon.svg";
 const TYPESCRIPT_VERSION = "^6.0.3";
+
 const DEPENDENCY_RANGES: Record<string, string | undefined> = {
     ...(JSON.parse(readFileSync(new URL("../dependency-ranges.json", import.meta.url), "utf8")) as Record<
         string,
@@ -114,6 +114,7 @@ const DEPENDENCY_RANGES: Record<string, string | undefined> = {
 };
 
 const DEPENDENCIES = ["@gtkx/cairo", "@gtkx/css", "@gtkx/runtime", "@gtkx/react", "react"];
+
 const DEV_DEPENDENCIES = [
     "@gtkx/cli",
     "@gtkx/config",
@@ -123,6 +124,7 @@ const DEV_DEPENDENCIES = [
     "@types/react",
     "vite",
 ];
+
 const TYPESCRIPT_DEV_DEPENDENCIES = ["@types/node", "typescript"];
 const TESTING_DEV_DEPENDENCIES = ["vitest"];
 
@@ -146,7 +148,6 @@ const INHERITED_SCRIPT_POLICY_VARS = ["npm_config_allow_scripts", "npm_config_al
 const LENIENT_PNPM_BUILDS_ENV = { pnpm_config_strict_dep_builds: "false" };
 const TESTING_TEMPLATES = new Set(["vitest.config.ts", "tests/app.test.tsx"]);
 const TYPESCRIPT_TEMPLATES = new Set(["tsconfig.json", "src/gtkx-env.d.ts"]);
-
 const APPLICATION_ID_FORMAT_ERROR = "Application ID must be reverse domain notation (e.g., com.example.myapp)";
 const PACKAGE_NAME_FORMAT_ERROR = "Package name must be a valid npm package name: lowercase, no spaces (e.g., my-app)";
 const APPLICATION_ID_PREFIX = "com.";
@@ -154,6 +155,8 @@ const APPLICATION_ID_SUFFIX = ".app";
 
 const APPLICATION_ID_SEGMENT_LIMIT =
     APPLICATION_ID_MAX_LENGTH - APPLICATION_ID_PREFIX.length - APPLICATION_ID_SUFFIX.length;
+
+const HOME_PREFIX = /^~(?=$|\/)/;
 
 const displayNameFromDirectory = (directoryName: string): string =>
     directoryName
@@ -188,10 +191,7 @@ const applicationIdSegment = (directoryName: string, name: string): string => {
 const suggestApplicationId = (directoryName: string, name: string): string =>
     `${APPLICATION_ID_PREFIX}${applicationIdSegment(directoryName, name)}${APPLICATION_ID_SUFFIX}`;
 
-const HOME_PREFIX = /^~(?=$|\/)/;
-
 const expandHome = (target: string): string => target.replace(HOME_PREFIX, homedir);
-
 const getDirectoryName = (target: string): string => basename(resolve(process.cwd(), target));
 
 const isDirEmpty = (dir: string): boolean => {
@@ -507,6 +507,7 @@ const resolveDisplayName = async (options: CreateOptions, directoryName: string)
     const value =
         options.displayName ??
         (options.isInteractive ? await promptDisplayName(directoryName) : displayNameFromDirectory(directoryName));
+
     const error = validateDisplayName(value);
 
     return error === undefined ? value.trim() : fail(error);
@@ -750,6 +751,7 @@ const writeDependencies = (root: string, devDependencies: string[]): void => {
             ...dependencyVersions(DEPENDENCIES),
             ...declaredDependencies(manifest.dependencies),
         };
+
         manifest.devDependencies = {
             ...dependencyVersions(devDependencies),
             ...declaredDependencies(manifest.devDependencies),
@@ -937,6 +939,7 @@ const checkRelease = async (
 ): Promise<void> => {
     const isYarnClassic =
         packageManager === "yarn" && (workspace === null ? isClassicYarnPin(pin) : isClassicYarn(workspace.root));
+
     const client: RegistryClient = {
         name: packageManager,
         command: packageManagerCommand(packageManager),

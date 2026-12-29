@@ -32,14 +32,6 @@ const groupRef = createRef<Adw.ToggleGroup>();
 const dialogRef = createRef<Adw.PreferencesDialog>();
 const carouselRef = createRef<Adw.Carousel>();
 
-const mounted = <T,>(ref: RefObject<T | null>): T => {
-    if (ref.current === null) {
-        throw new Error("The container was not mounted");
-    }
-
-    return ref.current;
-};
-
 const CONTAINERS: Container[] = [
     {
         name: "GtkStack",
@@ -107,6 +99,14 @@ const CONTAINERS: Container[] = [
     },
 ];
 
+const mounted = <T,>(ref: RefObject<T | null>): T => {
+    if (ref.current === null) {
+        throw new Error("The container was not mounted");
+    }
+
+    return ref.current;
+};
+
 const buildCarousel = (names: string[]): ReactNode => (
     <AdwWindow defaultWidth={300} defaultHeight={200}>
         <AdwCarousel ref={carouselRef}>
@@ -130,6 +130,7 @@ const paint = async (): Promise<void> => {
                 clock.once("after-paint", () => {
                     resolve();
                 });
+
                 mounted(carouselRef).queueDraw();
             }),
     );
@@ -154,9 +155,7 @@ describe("render - shown page", () => {
             const { rerender } = await renderChildren(from, (names) => build(names, onShown));
             show("c");
             onShown.mockClear();
-
             await rerender(to);
-
             expect(getShown()).toBe("c");
             expect(onShown).not.toHaveBeenCalled();
         });
@@ -172,15 +171,16 @@ describe("render - shown page", () => {
                 ))}
             </GtkStack>
         );
+
         const { rerender } = await renderChildren(["b", "c"], build);
+
         await act(() => {
             mounted(stackRef).setVisibleChildName("c");
         });
-        await userEvent.type(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "c" }), "Draft");
 
+        await userEvent.type(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "c" }), "Draft");
         await rerender(["a", "b", "c"]);
         await userEvent.keyboard(" text");
-
         expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "c" })).toHaveValue("Draft text");
     });
 });
@@ -200,11 +200,9 @@ describe("render - AdwCarousel order", () => {
         mounted(carouselRef).scrollTo(mounted(carouselRef).getNthPage(shown), false);
         await paint();
         expect(getCarouselPage()).toBe(names[shown]);
-
         await rerender(to);
         await paint();
         await paint();
-
         expect(getCarouselPage()).toBe(names[shown]);
     });
 
@@ -216,6 +214,7 @@ describe("render - AdwCarousel order", () => {
         await paint();
         const carousel = mounted(carouselRef);
         carousel.scrollTo(carousel.getNthPage(3), true);
+
         await waitFor(() => {
             expect(carousel.getPosition()).toBeGreaterThanOrEqual(position);
         });
@@ -225,6 +224,7 @@ describe("render - AdwCarousel order", () => {
         await waitFor(() => {
             expect(carousel.getPosition()).toBe(0);
         });
+
         await paint();
         expect(getCarouselPage()).toBe("d");
     });
@@ -232,12 +232,14 @@ describe("render - AdwCarousel order", () => {
     it("shows the first page of an order set before it is laid out", async () => {
         const Pages = (): ReactNode => {
             const [names, setNames] = useState(["a", "b"]);
+
             useLayoutEffect(() => {
                 setNames(["b", "a"]);
             }, []);
 
             return buildCarousel(names);
         };
+
         await render(<Pages />);
         await paint();
         await paint();

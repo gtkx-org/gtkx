@@ -41,6 +41,7 @@ const pollUntilSuccess = async <T>(
     let lastError: Error | null = null;
     let isPastDeadline = false;
     const deadline = Promise.withResolvers<typeof DEADLINE>();
+
     const timer = scheduleTimeout(() => {
         deadline.resolve(DEADLINE);
     }, timeout);

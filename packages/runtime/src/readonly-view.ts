@@ -1,5 +1,3 @@
-const embeddedRecords: unique symbol = Symbol("gtkx.embeddedRecords");
-
 type ReadonlyMember<T> = T extends (infer Element)[] ? ReadonlyView<Element>[] : ReadonlyView<T>;
 
 /**
@@ -10,5 +8,7 @@ type ReadonlyMember<T> = T extends (infer Element)[] ? ReadonlyView<Element>[] :
 type ReadonlyView<T> = T extends { readonly [embeddedRecords]?: infer Embedded extends keyof T }
     ? Readonly<Omit<T, Embedded>> & { readonly [Field in Embedded]: ReadonlyMember<T[Field]> }
     : Readonly<T>;
+
+const embeddedRecords: unique symbol = Symbol("gtkx.embeddedRecords");
 
 export { embeddedRecords, type ReadonlyView };

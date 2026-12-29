@@ -54,7 +54,6 @@ const generateElementComponentsSection = (
     });
 
     collectLazyElementExports(collector, lazyElements, elementDocLinksFor(library, targetNamespace));
-
     const source = collector.exportLines.join("\n\n");
 
     return { source, exportedNames: collector.exportedNames };
@@ -98,7 +97,6 @@ const collectLazyElementExports = (
     for (const spec of lazyElements) {
         collector.imports.addNamed(BUILTIN_COMPONENTS_MODULE, "createElementComponent", false);
         collector.imports.addNamed("react", "ReactNode", true);
-
         const classRef = lazyClassRef(collector, spec);
         collector.exportLines.push(renderLazyElementExport(spec, classRef, links));
         collector.exportedNames.add(spec.element);
@@ -116,7 +114,6 @@ const lazyClassRef = (collector: ExportCollector, spec: LazyElementSpec): string
 const renderLazyElementExport = (spec: LazyElementSpec, classRef: string, links: DocLinks): string => {
     const doc = getDoc(links, spec);
     const args = [sourceStringLiteral(spec.element), classRef];
-
     const factory = `/* @__PURE__ */ createElementComponent(${args.join(", ")})`;
     const component = `${doc}export const ${spec.element}: (props: ${spec.typeName}) => ReactNode = ${factory};`;
 
@@ -157,13 +154,11 @@ const renderCandidateExport = (
     const factoryProps = factoryElementPropTypeFor(glibName);
     const component = factoryProps === undefined ? resolveElementComponent(ancestry, components) : components[glibName];
     imports.addNamed("react", "ReactNode", true);
-
     const alias = `${namespace.name}$`;
     const specifier = externalPackageFor(namespace.name) ?? `@gtkx/gi/${namespace.name.toLowerCase()}`;
     imports.addNamespace(specifier, alias, false);
     const classRef = `${alias}.${sanitizeTypeIdentifier(klass.name)}`;
     const doc = getDoc(elementDocLinksFor(library, namespace), klass);
-
     const args = [sourceStringLiteral(glibName), classRef].join(", ");
     const element = renderElementComponent(imports, component, args);
 

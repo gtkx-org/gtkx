@@ -48,6 +48,19 @@ const galleryCondition = Adw.BreakpointCondition.parse("max-width: 550sp");
 const statusCondition = Adw.BreakpointCondition.parse("max-width: 450sp");
 const sidebarCondition = Adw.BreakpointCondition.parse("max-width: 400sp");
 
+const textStyles = [
+    ["Title 1", "title-1"],
+    ["Title 2", "title-2"],
+    ["Title 3", "title-3"],
+    ["Title 4", "title-4"],
+    ["Monospace", "monospace"],
+    ["Numeric (1234567890)", "numeric"],
+    ["Accent", "accent"],
+    ["Success", "success"],
+    ["Warning", "warning"],
+    ["Error", "error"],
+] as const;
+
 const ButtonStyles = ({ narrow }: { narrow: boolean }) => (
     <AdwPreferencesGroup
         title="Buttons"
@@ -148,7 +161,7 @@ const EntryStyles = ({ narrow }: { narrow: boolean }) => (
 const ToggleStyles = ({ narrow }: { narrow: boolean }) => (
     <AdwPreferencesGroup
         title="Toggle Groups"
-        description={'The "flat", "round" and "osd" style classes action can all be used together'}
+        description='The "flat", "round" and "osd" style classes action can all be used together'
     >
         <GtkBox spacing={6} homogeneous orientation={narrow ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL}>
             {["Flat", "Round", "OSD"].map((label) => (
@@ -167,9 +180,7 @@ const LinkedStyles = () => {
     return (
         <AdwPreferencesGroup
             title="Linked Controls"
-            description={
-                'The "linked" style on GtkBox and similar containers allows to visually join related button-like and entry-like widgets'
-            }
+            description='The "linked" style on GtkBox and similar containers allows to visually join related button-like and entry-like widgets'
         >
             <GtkBox spacing={6}>
                 <GtkBox tooltipText="linked" cssClasses={["linked"]}>
@@ -201,19 +212,6 @@ const LinkedStyles = () => {
         </AdwPreferencesGroup>
     );
 };
-
-const textStyles = [
-    ["Title 1", "title-1"],
-    ["Title 2", "title-2"],
-    ["Title 3", "title-3"],
-    ["Title 4", "title-4"],
-    ["Monospace", "monospace"],
-    ["Numeric (1234567890)", "numeric"],
-    ["Accent", "accent"],
-    ["Success", "success"],
-    ["Warning", "warning"],
-    ["Error", "error"],
-] as const;
 
 const StyledLabel = ({ label, styleClass }: { label: string; styleClass: string }) => (
     <GtkLabel
@@ -308,9 +306,7 @@ const CardStyles = () => (
 const AppIconStyles = () => (
     <AdwPreferencesGroup
         title="App Icons"
-        description={
-            'The "icon-dropshadow" style class ensures legibility when displaying app icons. For 32x32 and smaller app icons, "lowres-icon" should be used instead.'
-        }
+        description='The "icon-dropshadow" style class ensures legibility when displaying app icons. For 32x32 and smaller app icons, "lowres-icon" should be used instead.'
     >
         <GtkGrid rowSpacing={6} columnSpacing={12}>
             {[128, 64, 32].map((size, column) => (
@@ -336,7 +332,7 @@ const AppIconStyles = () => (
 const CheckStyles = () => (
     <AdwPreferencesGroup
         title="Check Buttons"
-        description={'The "selection-mode" style class can be used with GtkCheckButton to make them large and round'}
+        description='The "selection-mode" style class can be used with GtkCheckButton to make them large and round'
     >
         <GtkGrid rowSpacing={6} columnSpacing={12} halign={Gtk.Align.START}>
             {[false, true].map((selection, index) => (
@@ -466,7 +462,7 @@ const StatusStylesDialog = ({ onClose }: { onClose: () => void }) => {
                         <AdwStatusPage
                             iconName="welcome-symbolic"
                             title="Compact"
-                            description={'This status page has the "compact" style class'}
+                            description='This status page has the "compact" style class'
                             tooltipText="compact"
                             cssClasses={["compact"]}
                         >
@@ -542,7 +538,7 @@ const SidebarStylesDialog = ({ onClose }: { onClose: () => void }) => {
                     <AdwToolbarView top={<AdwHeaderBar />}>
                         <AdwStatusPage
                             title="Sidebar"
-                            description={'"navigation-sidebar" style class on GtkListBox or GtkListView'}
+                            description='"navigation-sidebar" style class on GtkListBox or GtkListView'
                         />
                     </AdwToolbarView>
                 </AdwNavigationPage>
@@ -616,13 +612,13 @@ const StyleDemoDialog = ({ onClose }: { onClose: () => void }) => {
                             />
                             <AdwSwitchRow
                                 title="Development Window"
-                                subtitle={'"devel" style class on GtkWindow'}
+                                subtitle='"devel" style class on GtkWindow'
                                 active={devel}
                                 onNotifyActive={(value) => setDevel(value ?? false)}
                             />
                             <AdwSwitchRow
                                 title="OSD Progress Bar"
-                                subtitle={'"osd" style class on GtkProgressBar'}
+                                subtitle='"osd" style class on GtkProgressBar'
                                 active={progress}
                                 onNotifyActive={(value) => setProgress(value ?? false)}
                             />
@@ -636,7 +632,7 @@ const StyleDemoDialog = ({ onClose }: { onClose: () => void }) => {
     );
 };
 
-export const StylesPage = () => {
+const StylesPage = () => {
     const [open, setOpen] = useState(false);
 
     return (
@@ -657,3 +653,5 @@ export const StylesPage = () => {
         </AdwToolbarView>
     );
 };
+
+export { StylesPage };

@@ -23,6 +23,7 @@ const HANDLED_EXIT_CODE = 7;
 const startFixture = (mode?: string): ChildProcess => {
     const args = mode === undefined ? FIXTURE_ARGS : [...FIXTURE_ARGS, mode];
     const child = spawn(process.execPath, args, { stdio: ["ignore", "pipe", "pipe"] });
+
     onTestFinished(() => {
         child.kill("SIGKILL");
     });

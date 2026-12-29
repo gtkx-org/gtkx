@@ -124,7 +124,6 @@ describe("stack - navigation", () => {
         await clickButton("Go to details");
         await clickButton("Back");
         await screen.findByText("Home Content");
-
         expect(stateLog.states.map(getRouteNames)).toEqual([["Home", "Details"], ["Home"]]);
     });
 
@@ -176,9 +175,11 @@ describe("stack - edge cases", () => {
     it("ignores Back, Escape and goBack on the root page", async () => {
         const ref = createNavigationContainerRef<RootParams>();
         let unhandledActions = 0;
+
         const onUnhandledAction = (): void => {
             unhandledActions += 1;
         };
+
         await renderStack({ container: { ref, onUnhandledAction } });
         expect(queryBackButton()).toBeNull();
         expect(ref.canGoBack()).toBe(false);
@@ -232,17 +233,21 @@ describe("stack - closing page", () => {
     it("keeps the latest header while the page animates away", async () => {
         const { rerender } = await renderStack({ isAnimated: true, details: { headerTitle: "Original Header" } });
         await clickButton("Go to details");
+
         await waitFor(() => {
             expectHidden("Home Content");
         });
+
         await rerender(buildStack({ isAnimated: true, details: { headerTitle: "Updated Header" } }));
         await screen.findByText("Updated Header");
         await clickButton("Go back");
         expectVisible("Updated Header");
         expectHidden("Original Header");
+
         await waitFor(() => {
             expectHidden("Updated Header");
         });
+
         expectVisible("Home Content");
     });
 

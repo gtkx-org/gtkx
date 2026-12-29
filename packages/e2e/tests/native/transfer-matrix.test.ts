@@ -82,6 +82,7 @@ test.each([
         const result = call(source);
         expect(result.map((value) => value.unpack())).toEqual([27, "Hello"]);
         expect(source.map((value) => value.unpack())).toEqual([27, "Hello"]);
+
         return [...source, ...result];
     });
 });
@@ -93,6 +94,7 @@ test("call.out carray-fixed<object> full: a fixed full-transfer object array yie
         expect(result[0]).toBeInstanceOf(Regress.TestObj);
         expect(result[1]).toBeInstanceOf(Regress.TestObj);
         expect(result[0]).not.toBe(result[1]);
+
         return result;
     });
 });

@@ -40,6 +40,59 @@ interface ApplicationActivity {
     idleDeadline?: number;
 }
 
+declare module "../gio.js" {
+    interface Application {
+        /**
+         * Starts a GTKX-managed application and resolves its command-line exit status after
+         * shutdown. Construct the application with `new Application(props)` or let
+         * the GTKX renderer construct it.
+         *
+         * @remarks
+         * Startup handles GLib command-line options, registration, activation, and forwarding
+         * to an existing instance. Build the UI in an `activate` handler; remote instances
+         * cannot own application windows.
+         *
+         * Node remains the outer event loop. A primary instance stays active while it owns
+         * application windows or has unmatched JavaScript `hold()` calls. With neither, it
+         * shuts down after the current JavaScript turn, respecting `inactivityTimeout` after
+         * the final release. Service instances initially wait up to ten seconds for activity.
+         * `quit()` forces shutdown regardless of windows or holds. Cleanup releases the
+         * process-wide default before this Promise resolves.
+         *
+         * Call `hold()` before asynchronous startup work and `release()` when it finishes;
+         * closing a window does not cancel an explicit hold. Holds persist across runs, and
+         * `release()` without a matching JavaScript hold throws. Native library holds other
+         * than GTK application window ownership cannot be observed by this managed loop.
+         *
+         * Options handled before registration and remote instances resolve immediately. The
+         * application remains the process-wide default until `quit()` releases it.
+         *
+         * A second concurrent call rejects unless the preceding run has already requested
+         * shutdown with `quit()`. Calling this method after `quit()` completes the pending
+         * cleanup before restarting. Subsequent runs register and activate the application
+         * without parsing the command line again. GLib's full native shutdown runs only once
+         * per instance; subsequent shutdowns emit `shutdown` and release the default, while
+         * registration remains until native finalization.
+         *
+         * @param argv Command-line arguments, starting with the program name, or `null` for no arguments.
+         * @returns GLib's command-line exit status after completion.
+         * @example
+         * ```ts
+         * const application = new Gtk.Application({ applicationId: "com.example.Notes" });
+         *
+         * application.on("activate", () => {
+         *     const window =
+         *         application.getActiveWindow() ?? new Gtk.ApplicationWindow({ application, title: "Notes" });
+         *     window.present();
+         * });
+         *
+         * process.exitCode = await application.runAsync(["notes", ...process.argv.slice(2)]);
+         * ```
+         */
+        runAsync(argv: readonly string[] | null): Promise<number>;
+    }
+}
+
 const derivedClasses: WeakMap<AnyClass<Application>, AnyClass<Application>> = new WeakMap();
 const derivedApplicationClasses: Set<AnyClass<ManagedApplication>> = new Set();
 const quitApplications: WeakSet<Application> = new WeakSet();
@@ -47,6 +100,8 @@ const shuttingDownApplications: WeakSet<Application> = new WeakSet();
 const applicationRuns: WeakMap<Application, ApplicationRun> = new WeakMap();
 const applicationActivity: WeakMap<Application, ApplicationActivity> = new WeakMap();
 const activeApplications: Set<Application> = new Set();
+const startedApplications: WeakSet<Application> = new WeakSet();
+const shutDownApplications: WeakSet<Application> = new WeakSet();
 
 const activityFor = (application: Application): ApplicationActivity =>
     applicationActivity.getOrInsertComputed(application, () => ({ holds: 0, uses: 0 }));
@@ -86,6 +141,7 @@ const scheduleApplicationCompletion = (application: Application): void => {
 
     if (remaining > 0) {
         run.idleTimer = setTimeout(() => updateApplicationActivity(application), Math.min(remaining, 2_147_483_647));
+
         return;
     }
 
@@ -94,6 +150,7 @@ const scheduleApplicationCompletion = (application: Application): void => {
     }
 
     run.cleanupScheduled = true;
+
     queueMicrotask(() => {
         if (applicationRuns.get(application) !== run) {
             return;
@@ -182,6 +239,7 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
                 }
 
                 finishApplication(this);
+
                 return;
             }
 
@@ -227,6 +285,7 @@ const deriveApplicationClass = <T extends Application>(base: AnyClass<T>): AnyCl
 const wrapApplicationConstructor = <C extends AnyClass<Application>>(base: C): C => {
     const createNative = (applicationId: string | null, flags: ApplicationFlags): Application =>
         Reflect.construct(wrapped, [{ applicationId, flags }]) as Application;
+
     const wrapped = new Proxy(base, {
         construct(target, args: unknown[], newTarget): Application {
             const derived = deriveApplicationClass(newTarget as AnyClass<Application>);
@@ -239,6 +298,7 @@ const wrapApplicationConstructor = <C extends AnyClass<Application>>(base: C): C
             return key === "new" ? createNative : Reflect.get(target, key, receiver);
         },
     });
+
     registerWrapperClass(wrapped, getClassType(base), getVfuncRegistry(base));
 
     return wrapped;
@@ -265,11 +325,6 @@ const quitActiveApplication = async (application: Application): Promise<void> =>
     application.quit();
     await run?.promise;
 };
-
-onTerminationSignal(() => Promise.all([...activeApplications].map(quitActiveApplication)));
-
-const startedApplications: WeakSet<Application> = new WeakSet();
-const shutDownApplications: WeakSet<Application> = new WeakSet();
 
 const startApplication = (application: ManagedApplication, argv: readonly string[]): number => {
     startedApplications.add(application);
@@ -343,11 +398,13 @@ const finishApplication = (application: Application): void => {
     if (!run) {
         tearDownApplication(application);
         releaseDefaultApplication(application);
+
         return;
     }
 
     if (run.starting) {
         run.quitRequested = true;
+
         return;
     }
 
@@ -371,6 +428,7 @@ const finishApplication = (application: Application): void => {
                 ? new AggregateError([run.startupFailure.error, error], "Application startup and shutdown failed")
                 : error,
         );
+
         return;
     } finally {
         applicationRuns.delete(application);
@@ -386,58 +444,7 @@ const finishApplication = (application: Application): void => {
     }
 };
 
-declare module "../gio.js" {
-    interface Application {
-        /**
-         * Starts a GTKX-managed application and resolves its command-line exit status after
-         * shutdown. Construct the application with `new Application(props)` or let
-         * the GTKX renderer construct it.
-         *
-         * @remarks
-         * Startup handles GLib command-line options, registration, activation, and forwarding
-         * to an existing instance. Build the UI in an `activate` handler; remote instances
-         * cannot own application windows.
-         *
-         * Node remains the outer event loop. A primary instance stays active while it owns
-         * application windows or has unmatched JavaScript `hold()` calls. With neither, it
-         * shuts down after the current JavaScript turn, respecting `inactivityTimeout` after
-         * the final release. Service instances initially wait up to ten seconds for activity.
-         * `quit()` forces shutdown regardless of windows or holds. Cleanup releases the
-         * process-wide default before this Promise resolves.
-         *
-         * Call `hold()` before asynchronous startup work and `release()` when it finishes;
-         * closing a window does not cancel an explicit hold. Holds persist across runs, and
-         * `release()` without a matching JavaScript hold throws. Native library holds other
-         * than GTK application window ownership cannot be observed by this managed loop.
-         *
-         * Options handled before registration and remote instances resolve immediately. The
-         * application remains the process-wide default until `quit()` releases it.
-         *
-         * A second concurrent call rejects unless the preceding run has already requested
-         * shutdown with `quit()`. Calling this method after `quit()` completes the pending
-         * cleanup before restarting. Subsequent runs register and activate the application
-         * without parsing the command line again. GLib's full native shutdown runs only once
-         * per instance; subsequent shutdowns emit `shutdown` and release the default, while
-         * registration remains until native finalization.
-         *
-         * @param argv Command-line arguments, starting with the program name, or `null` for no arguments.
-         * @returns GLib's command-line exit status after completion.
-         * @example
-         * ```ts
-         * const application = new Gtk.Application({ applicationId: "com.example.Notes" });
-         *
-         * application.on("activate", () => {
-         *     const window =
-         *         application.getActiveWindow() ?? new Gtk.ApplicationWindow({ application, title: "Notes" });
-         *     window.present();
-         * });
-         *
-         * process.exitCode = await application.runAsync(["notes", ...process.argv.slice(2)]);
-         * ```
-         */
-        runAsync(argv: readonly string[] | null): Promise<number>;
-    }
-}
+onTerminationSignal(() => Promise.all([...activeApplications].map(quitActiveApplication)));
 
 Application.prototype.runAsync = function (argv: readonly string[] | null): Promise<number> {
     if (!isDerivedApplication(this)) {
@@ -455,6 +462,7 @@ Application.prototype.runAsync = function (argv: readonly string[] | null): Prom
     }
 
     const deferred = Promise.withResolvers<number>();
+
     const run: ApplicationRun = {
         ...deferred,
         exitStatus: 0,

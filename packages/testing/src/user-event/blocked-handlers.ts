@@ -6,6 +6,7 @@ type HandlerAction = (instance: GObject.Object, signalId: number) => void;
 const bindHandlerMatch = (symbol: string): HandlerAction => {
     const uint = { type: t.uint32 };
     const unmatched = { type: t.buffer };
+
     const match = t.fn("libgobject-2.0.so.0", symbol, {
         args: [{ type: t.object("borrowed") }, uint, uint, uint, unmatched, unmatched, unmatched],
         returns: t.uint32,

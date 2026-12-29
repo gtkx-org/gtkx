@@ -18,6 +18,5 @@ it.each([
 ])("collects an animation from $name once nothing refers to it", async ({ create }) => {
     const animation = new WeakRef(create(new Gtk.Label()));
     await gcUntil(() => animation.deref() === undefined);
-
     expect(animation.deref()).toBeUndefined();
 });

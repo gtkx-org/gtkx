@@ -108,7 +108,6 @@ type ImageSize = {
 };
 
 type ContextApi = "gl" | "gles2" | "gles3";
-
 type PixelData = ArrayBufferView | number | null;
 
 type PixelBuffer = {
@@ -221,6 +220,22 @@ const COMPRESSED_BLOCK_STORE = [
     UNPACK_COMPRESSED_BLOCK_SIZE,
 ];
 
+const PACK_BUFFER: PixelBuffer = {
+    target: PIXEL_PACK_BUFFER,
+    binding: PIXEL_PACK_BUFFER_BINDING,
+    name: "PIXEL_PACK_BUFFER",
+    viewRefusal: "Reads into a typed array need no buffer bound to PIXEL_PACK_BUFFER",
+    offsetRefusal: "Reads at an offset need a buffer bound to PIXEL_PACK_BUFFER",
+};
+
+const UNPACK_BUFFER: PixelBuffer = {
+    target: PIXEL_UNPACK_BUFFER,
+    binding: PIXEL_UNPACK_BUFFER_BINDING,
+    name: "PIXEL_UNPACK_BUFFER",
+    viewRefusal: "Uploads from a typed array need no buffer bound to PIXEL_UNPACK_BUFFER",
+    offsetRefusal: "Uploads from an offset need a buffer bound to PIXEL_UNPACK_BUFFER",
+};
+
 const contextApi = (): ContextApi => {
     const version = versionString();
 
@@ -294,22 +309,6 @@ const packStore = (api: ContextApi): PixelStore => {
         skipRows: readInteger(PACK_SKIP_ROWS),
         skipImages: 0,
     };
-};
-
-const PACK_BUFFER: PixelBuffer = {
-    target: PIXEL_PACK_BUFFER,
-    binding: PIXEL_PACK_BUFFER_BINDING,
-    name: "PIXEL_PACK_BUFFER",
-    viewRefusal: "Reads into a typed array need no buffer bound to PIXEL_PACK_BUFFER",
-    offsetRefusal: "Reads at an offset need a buffer bound to PIXEL_PACK_BUFFER",
-};
-
-const UNPACK_BUFFER: PixelBuffer = {
-    target: PIXEL_UNPACK_BUFFER,
-    binding: PIXEL_UNPACK_BUFFER_BINDING,
-    name: "PIXEL_UNPACK_BUFFER",
-    viewRefusal: "Uploads from a typed array need no buffer bound to PIXEL_UNPACK_BUFFER",
-    offsetRefusal: "Uploads from an offset need a buffer bound to PIXEL_UNPACK_BUFFER",
 };
 
 const transferBytes = (api: ContextApi, buffer: PixelBuffer, pixels: PixelData, bytes: () => number): number => {
@@ -429,11 +428,8 @@ const compressedBytes = (data: PixelData, imageSize: number): number => {
 };
 
 const textureParameterValues = (pname: number): number => TEXTURE_PARAMETER_VALUES.get(pname) ?? 4;
-
 const pointParameterValues = (pname: number): number => POINT_PARAMETER_VALUES.get(pname) ?? 3;
-
 const patchParameterValues = (pname: number): number => PATCH_PARAMETER_VALUES.get(pname) ?? 4;
-
 const clearValueCount = (buffer: number): number => (buffer === DEPTH || buffer === STENCIL ? 1 : 4);
 
 export {
@@ -452,5 +448,4 @@ export {
     textureParameterValues,
     unpackedImageBytes,
 };
-
 export * from "./state.js";

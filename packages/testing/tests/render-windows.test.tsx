@@ -223,6 +223,7 @@ describe("teardown of a file", () => {
 
         await act(() => {
             createRoot(new Gtk.Box()).render(<Left name="box" />);
+
             createRoot().render(
                 <GtkApplication applicationId="org.gtkx.leftapplication">
                     <GtkApplicationWindow>

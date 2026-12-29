@@ -1,6 +1,5 @@
-import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
-import { bind as nativeBind, createFunction, isHandleReleasable, releaseHandle } from "./native.js";
 import type { Descriptor } from "./descriptor-types.js";
+import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
 import {
     type Arg,
@@ -12,8 +11,8 @@ import {
     isUnpackedArg,
     requiresInputArg,
 } from "./arg.js";
-import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall } from "./call.js";
 import { callLayout } from "./call-layout.js";
+import { type ArgumentRejection, type CallPlan, compileCallPlan, createCall } from "./call.js";
 import { wrapCallbackValue } from "./callback.js";
 import { toClosure, tryToClosure } from "./closure.js";
 import { toHashTableEntries } from "./collections.js";
@@ -21,6 +20,7 @@ import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
 import { fromNative, instanceToNative, isInstanceDescriptor, toNative } from "./native-value.js";
+import { bind as nativeBind, createFunction, isHandleReleasable, releaseHandle } from "./native.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
@@ -53,6 +53,7 @@ type ArgSpec = {
 
 type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
 type ConvertedArgSpec = ArgSpec & { convertInput: (input: unknown) => unknown };
+type SizedArrayPlan = ArgSpec & { arg: { type: Extract<Descriptor, { kind: "array" }> } };
 
 const NO_OUT_PARAMS: unknown[] = [];
 const encoder = new TextEncoder();
@@ -200,6 +201,7 @@ const countedCapacity = (plans: ArgSpec[], values: unknown[], length: number): n
         ({ arg: { type }, isRef }) =>
             !isRef && type.kind === "array" && type.arrayKind === "sized" && type.sizeParamIndex === length,
     );
+
     const array = source === undefined ? undefined : (values[source.index] as ArrayLike<unknown> | null | undefined);
 
     return array?.length ?? 0;
@@ -212,8 +214,6 @@ const getCapacity = (plans: ArgSpec[], values: unknown[], length: number): unkno
 
     return plans[length]?.isRef === true ? ((values[length] as Ref).value ?? 0) : values[length];
 };
-
-type SizedArrayPlan = ArgSpec & { arg: { type: Extract<Descriptor, { kind: "array" }> } };
 
 const isSizedArrayReference = (plan: ArgSpec): plan is SizedArrayPlan => {
     const { type } = plan.arg;
@@ -235,14 +235,23 @@ const buildNativeValues = (
             throw rejectArgument(plan.index, error);
         }
     });
+
     for (const { arg, index } of sizedArrays) {
         const length = arg.type.sizeParamIndex;
-        if (length === undefined) throw new TypeError("A caller-allocated array requires a capacity argument");
+
+        if (length === undefined) {
+            throw new TypeError("A caller-allocated array requires a capacity argument");
+        }
+
         const capacity = getCapacity(plans, values, length);
-        if (typeof capacity !== "number" && typeof capacity !== "bigint")
+
+        if (typeof capacity !== "number" && typeof capacity !== "bigint") {
             throw new TypeError("Array capacity must be an integer input");
+        }
+
         (values[index] as Ref).value = capacity;
     }
+
     return values;
 };
 
@@ -502,6 +511,7 @@ const bindNativeCallable = (
 
     const nativeArgTypes = buildNativeArgTypes(spec.args, spec.canThrow ?? false);
     const plans = compileCallPlan(nativeArgTypes, spec.returns);
+
     const descriptor = nativeBind(
         sharedLibrary,
         symbol,
@@ -528,11 +538,13 @@ const bindCallbackOwner = (
     if (spec.returns.kind !== "object" || spec.args.some((arg) => arg.direction !== undefined)) {
         throw new TypeError("A callback owner factory requires a GObject return and input arguments");
     }
+
     const callbacks = spec.args.flatMap((arg, index) =>
         arg.type.kind === "callback"
             ? [{ index, descriptor: arg.type, plan: compileCallbackDescriptor(arg.type) }]
             : [],
     );
+
     const invoke = bindNativeCallable(
         sharedLibrary,
         symbol,
@@ -546,28 +558,36 @@ const bindCallbackOwner = (
 
     return (...inputs) => {
         const handles: ExternalObject<Handle>[] = [];
+
         for (const { index, descriptor, plan } of callbacks) {
             const callback = inputs[index];
+
             if (callback == null) {
                 continue;
             }
+
             const handle = createFunction(plan.abi.signature, plan.encode(wrapCallbackValue(descriptor, callback)), {
                 kind: "pointer",
             });
+
             inputs[index] = handle;
             handles.push(handle);
         }
+
         const owner = invoke(...inputs);
+
         if (typeof owner === "object" && owner !== null) {
             objectCallbacks.set(owner, handles);
             keepWrapper(owner);
         }
+
         return owner;
     };
 };
 
 function fn(sharedLibrary: string, symbol: string, spec: FnSpec | (() => FnSpec)): (...inputs: unknown[]) => unknown {
     let bound: ((...inputs: unknown[]) => unknown) | undefined;
+
     const callable = (...inputs: unknown[]): unknown => {
         bound ??= bindNativeCallable(sharedLibrary, symbol, typeof spec === "function" ? spec() : spec, callable);
 

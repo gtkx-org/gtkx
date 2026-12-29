@@ -8,6 +8,10 @@ type Project = ReturnType<typeof createProject>;
 type Probe = { value: unknown; token: string };
 type Probes = { pid: number } & Record<string, Probe | undefined>;
 
+const themeContext = `
+    import { createContext } from "react";
+    export const ThemeContext = createContext<string | null>(null);`;
+
 const label = (name: string, value: string, imports = "", hooks = "") => `
     import { GtkLabel } from "@gtkx/jsx/gtk";
     import { useProbe } from "./probe.ts";
@@ -26,13 +30,10 @@ const themed = (name: string, value: string, source: string) =>
         `if (use(ThemeContext) === null) throw new Error("No ThemeContext provider");`,
     );
 
-const themeContext = `
-    import { createContext } from "react";
-    export const ThemeContext = createContext<string | null>(null);`;
-
 const writeProbedApp = (project: Project, imports: string, content: string) => {
     linkWorkspaceBindings(project.root);
     const probesPath = join(project.root, "probes.json");
+
     project.write(
         "src/probe.ts",
         `import { randomUUID } from "node:crypto";
@@ -58,6 +59,7 @@ const writeProbedApp = (project: Project, imports: string, content: string) => {
             return isSet;
         };`,
     );
+
     project.write(
         "src/index.tsx",
         `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -70,6 +72,7 @@ const writeProbedApp = (project: Project, imports: string, content: string) => {
             </AdwApplication>
         );`,
     );
+
     const probes = () => JSON.parse(readFileSync(probesPath, "utf8")) as Probes;
 
     return {
@@ -83,6 +86,7 @@ const writeProbedApp = (project: Project, imports: string, content: string) => {
 const openLoadingPage = async (project: Project, page: string) => {
     const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
     const loadingPath = join(project.root, "loading");
+
     project.write(
         "gtkx.config.ts",
         `import { existsSync, writeFileSync } from "node:fs";
@@ -98,7 +102,9 @@ const openLoadingPage = async (project: Project, page: string) => {
             vite: { plugins: [{ name: "gate", transform }] },
         };`,
     );
+
     project.write("src/page.tsx", page);
+
     project.write(
         "src/home.tsx",
         `import { Component, lazy, Suspense } from "react";
@@ -116,6 +122,7 @@ const openLoadingPage = async (project: Project, page: string) => {
             return isOpen ? <Boundary><Suspense><Page /></Suspense></Boundary> : null;
         };`,
     );
+
     const session = startDevSession(project.root);
     await expect.poll(() => existsSync(app.path) && app.value("Home")()).toBe(false);
     await expect.poll(session.output).toContain("HMR enabled");
@@ -128,19 +135,21 @@ const openLoadingPage = async (project: Project, page: string) => {
 describe("gtkx dev refreshes", () => {
     it("restarts for a saved tsconfig.json, so that the next edit finds the providers of its contexts", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Greeting } from "./greeting.tsx"; import { ThemeContext } from "./theme.ts";`,
             `<ThemeContext value="dark"><Greeting /></ThemeContext>`,
         );
+
         project.write("tsconfig.json", "{}");
         project.write("src/theme.ts", themeContext);
         project.write("src/greeting.tsx", themed("Greeting", `"first"`, "./theme.ts"));
+
         await app.run(async () => {
             const { pid } = app.probes();
             project.write("tsconfig.json", "{ }");
             await expect.poll(() => app.probes().pid).not.toBe(pid);
-
             project.write("src/greeting.tsx", themed("Greeting", `"second"`, "./theme.ts"));
             await expect.poll(app.value("Greeting")).toBe("second");
         });
@@ -148,13 +157,16 @@ describe("gtkx dev refreshes", () => {
 
     it("leaves the app alone when a lazy page that is not open is saved, and opens it with the saved code", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Home, ThemeContext } from "./home.tsx"; import { Status } from "./status.tsx";`,
             `<ThemeContext value="dark"><Status /><Home /></ThemeContext>`,
         );
+
         project.write("src/status.tsx", label("Status", `"first"`));
         project.write("src/page.tsx", label("Page", `"first"`));
+
         project.write(
             "src/home.tsx",
             `import { createContext, lazy, Suspense, use } from "react";
@@ -167,6 +179,7 @@ describe("gtkx dev refreshes", () => {
                 return useFlag("open") ? <Suspense><Page /></Suspense> : null;
             };`,
         );
+
         await app.run(async () => {
             await expect.poll(app.value("Home")).toBe("home");
             const { pid, Home } = app.probes();
@@ -174,7 +187,6 @@ describe("gtkx dev refreshes", () => {
             project.write("src/status.tsx", label("Status", `"second"`));
             await expect.poll(app.value("Status")).toBe("second");
             expect(app.probes().Page).toBeUndefined();
-
             project.write("open", "");
             await expect.poll(app.value("Page")).toBe("second");
             const { Page } = app.probes();
@@ -186,15 +198,18 @@ describe("gtkx dev refreshes", () => {
 
     it("keeps refreshing the app while a lazy page fails to load, and opens the page once it is fixed", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Home } from "./home.tsx"; import { Status } from "./status.tsx";`,
             `<Status /><Home />`,
         );
+
         const shared = `import { shared } from "./shared.ts";`;
         project.write("src/shared.ts", `export const shared = "first";`);
         project.write("src/status.tsx", label("Status", "shared", shared));
         project.write("src/page.tsx", label("Page", "shared", `${shared} throw new Error("Broken page");`));
+
         project.write(
             "src/home.tsx",
             `import { Component, lazy, Suspense } from "react";
@@ -212,13 +227,13 @@ describe("gtkx dev refreshes", () => {
                 return isOpen ? <Boundary key={String(isOpenAgain)}><Suspense><Page /></Suspense></Boundary> : null;
             };`,
         );
+
         await app.run(async () => {
             const { pid } = app.probes();
             project.write("open", "");
             await expect.poll(app.value("Home")).toBe(true);
             project.write("src/shared.ts", `export const shared = "second";`);
             await expect.poll(app.value("Status")).toBe("second");
-
             project.write("src/page.tsx", label("Page", "shared", shared));
             project.write("src/shared.ts", `export const shared = "third";`);
             await expect.poll(app.value("Status")).toBe("third");
@@ -249,7 +264,6 @@ describe("gtkx dev refreshes", () => {
         await expect.poll(session.output).toContain("Fast Refresh complete");
         project.write("loaded", "");
         await expect.poll(app.value("Failure")).toBe(true);
-
         project.write("src/page.tsx", label("Page", `"fixed"`));
         await expect.poll(app.value("Page")).toBe("fixed");
         await session.stop();
@@ -260,6 +274,7 @@ describe("gtkx dev refreshes", () => {
         const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
         const report = (text: string) => `export const report = ${JSON.stringify(text)};`;
         project.write("src/report.ts", report("first"));
+
         project.write(
             "src/home.tsx",
             `import { useEffect, useState } from "react";
@@ -271,6 +286,7 @@ describe("gtkx dev refreshes", () => {
                 return null;
             };`,
         );
+
         await app.run(async () => {
             await expect.poll(app.value("Home")).toBe("first");
             const { pid, Home } = app.probes();
@@ -282,14 +298,17 @@ describe("gtkx dev refreshes", () => {
 
     it("keeps the modules that import a saved component or stylesheet, and the contexts they export", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Home, ThemeContext } from "./home.tsx"; import { Reader } from "./reader.tsx";`,
             `<ThemeContext value="dark"><Reader /><Home /></ThemeContext>`,
         );
+
         project.write("src/home.css", ".home { color: red; }");
         project.write("src/greeting.tsx", label("Greeting", `"first"`));
         project.write("src/reader.tsx", themed("Reader", `"first"`, "./home.tsx"));
+
         project.write(
             "src/home.tsx",
             `import { createContext } from "react";
@@ -298,6 +317,7 @@ describe("gtkx dev refreshes", () => {
             export const ThemeContext = createContext<string | null>(null);
             export const Home = () => <Greeting />;`,
         );
+
         await app.run(async () => {
             await expect.poll(app.value("Greeting")).toBe("first");
             const { pid, Reader } = app.probes();
@@ -305,7 +325,6 @@ describe("gtkx dev refreshes", () => {
             await expect.poll(app.value("Greeting")).toBe("second");
             project.write("src/reader.tsx", themed("Reader", `"second"`, "./home.tsx"));
             await expect.poll(app.value("Reader")).toBe("second");
-
             project.write("src/home.css", ".home { color: blue; }");
             project.write("src/reader.tsx", themed("Reader", `"third"`, "./home.tsx"));
             await expect.poll(app.value("Reader")).toBe("third");
@@ -316,12 +335,15 @@ describe("gtkx dev refreshes", () => {
     it("reports the export that is not a component when an edit remounts what the providers of a context render", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+
         const theme = (value: string) =>
             `${label("Greeting", JSON.stringify(value))}
             import { createContext } from "react";
             export const ThemeContext = createContext("light");`;
+
         project.write("src/theme.tsx", theme("first"));
         project.write("src/counter.tsx", label("Counter", `"counter"`));
+
         project.write(
             "src/home.tsx",
             `import { GtkBox } from "@gtkx/jsx/gtk";
@@ -329,6 +351,7 @@ describe("gtkx dev refreshes", () => {
             import { Greeting, ThemeContext } from "./theme.tsx";
             export const Home = () => <ThemeContext value="dark"><GtkBox><Greeting /><Counter /></GtkBox></ThemeContext>;`,
         );
+
         const session = startDevSession(project.root);
         await expect.poll(session.output).toContain("HMR enabled");
         await expect.poll(app.value("Counter")).toBe("counter");
@@ -346,6 +369,7 @@ describe("gtkx dev refreshes", () => {
         const app = writeProbedApp(project, `import { Panel } from "./panel.tsx";`, "<Panel />");
         const draw = (text: string) => `export const text = ${JSON.stringify(text)};`;
         project.write("src/draw.ts", draw("first"));
+
         project.write(
             "src/meter.ts",
             `import * as Gtk from "@gtkx/gi/gtk";
@@ -356,6 +380,7 @@ describe("gtkx dev refreshes", () => {
             export const Meter = registerClass(MeterBase, { typeName: "ExampleMeter" });
             export const meterText = text;`,
         );
+
         project.write("src/panel.tsx", label("Panel", "meterText", `import { meterText } from "./meter.ts";`));
         const session = startDevSession(project.root);
         await expect.poll(session.output).toContain("HMR enabled");
@@ -371,13 +396,16 @@ describe("gtkx dev refreshes", () => {
     it("restarts for a component renamed after a module it imports was saved", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
+
         const home = (name: string) => `
             import { Greeting } from "./greeting.tsx";
             import { useProbe } from "./probe.ts";
             const ${name} = () => { useProbe("Home", ${JSON.stringify(name)}); return <Greeting />; };
             export { ${name} as Home };`;
+
         project.write("src/greeting.tsx", label("Greeting", `"first"`));
         project.write("src/home.tsx", home("First"));
+
         await app.run(async () => {
             project.write("src/greeting.tsx", label("Greeting", `"second"`));
             await expect.poll(app.value("Greeting")).toBe("second");
@@ -388,15 +416,18 @@ describe("gtkx dev refreshes", () => {
 
     it("refreshes every component that uses a saved module, also after one of them failed to load with it", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Failing } from "./failing.tsx"; import { Status } from "./status.tsx";`,
             "<Failing /><Status />",
         );
+
         const format = `import { format } from "./format.ts";`;
         project.write("src/format.ts", `export const format = () => "first";`);
         project.write("src/failing.tsx", label("Failing", "text", `${format} const text = format().toUpperCase();`));
         project.write("src/status.tsx", label("Status", "format()", format));
+
         await app.run(async () => {
             await expect.poll(app.value("Status")).toBe("first");
             const { pid } = app.probes();
@@ -404,14 +435,15 @@ describe("gtkx dev refreshes", () => {
             project.write("src/failing.tsx", label("Failing", "text", `${format} const text = format();`));
             await expect.poll(app.value("Failing")).toBe(2);
             await expect.poll(app.value("Status")).toBe(2);
-
             const loadedPath = join(project.root, "loaded");
             project.write("src/failing.tsx", "export const Failing = (;");
+
             project.write(
                 "src/format.ts",
                 `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(loadedPath)}, "");
                 export const format = () => "third";`,
             );
+
             await expect.poll(() => existsSync(loadedPath)).toBe(true);
             project.write("src/failing.tsx", label("Failing", "format()", format));
             await expect.poll(app.value("Failing")).toBe("third");
@@ -423,6 +455,7 @@ describe("gtkx dev refreshes", () => {
     it("builds a new element for an edit that changes a construct-only prop and keeps the component's state", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Shortcuts } from "./shortcuts.tsx";`, "<Shortcuts />");
+
         const shortcuts = (cssName: string) => `
             import * as Gio from "@gtkx/gi/gio";
             import * as Gtk from "@gtkx/gi/gtk";
@@ -446,7 +479,9 @@ describe("gtkx dev refreshes", () => {
                     />
                 );
             };`;
+
         project.write("src/shortcuts.tsx", shortcuts("first"));
+
         await app.run(async () => {
             const { pid, Shortcuts } = app.probes();
             project.write("src/shortcuts.tsx", shortcuts("second"));
@@ -460,6 +495,7 @@ describe("gtkx dev refreshes", () => {
     it("keeps the elements whose construct-only props an edit leaves alone", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Choices } from "./choices.tsx";`, "<Choices />");
+
         const choices = (text: string) => `
             import * as Gtk from "@gtkx/gi/gtk";
             import { GListStore } from "@gtkx/jsx/gio";
@@ -493,7 +529,9 @@ describe("gtkx dev refreshes", () => {
                     </GtkBox>
                 );
             };`;
+
         project.write("src/choices.tsx", choices("first"));
+
         await app.run(async () => {
             await expect.poll(app.value("Choices")).toBe("first 2 true");
             const { pid, Choices } = app.probes();
@@ -508,6 +546,7 @@ describe("gtkx dev refreshes", () => {
     it("keeps restoring the controlled prop of an element that an edit builds anew", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Search } from "./search.tsx";`, "<Search />");
+
         const search = (cssName: string) => `
             import { GtkSearchBar } from "@gtkx/jsx/gtk";
             import { useEffect, useRef, useState } from "react";
@@ -524,7 +563,9 @@ describe("gtkx dev refreshes", () => {
                 }, []);
                 return <GtkSearchBar ref={barRef} cssName=${JSON.stringify(cssName)} searchModeEnabled />;
             };`;
+
         project.write("src/search.tsx", search("first"));
+
         await app.run(async () => {
             await expect.poll(app.value("Search")).toBe("first true");
             const { pid, Search } = app.probes();
@@ -538,26 +579,31 @@ describe("gtkx dev refreshes", () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
         const suffix = (text: string) => `export const suffix = ${JSON.stringify(text)};`;
+
         const greeting = (text: string) =>
             `import { suffix } from "./suffix.ts"; export const greeting = ${JSON.stringify(text)} + suffix;`;
+
         const home = (value: string, imports = "") =>
             label("Home", value, `import { suffix } from "./suffix.ts"; ${imports}`);
+
         project.write("src/suffix.ts", suffix("!"));
         project.write("src/greeting.ts", greeting("hello"));
         project.write("src/home.tsx", home("suffix"));
+
         await app.run(async () => {
             const { pid, Home } = app.probes();
             project.write("src/home.tsx", home("greeting", `import { greeting } from "./greeting.ts";`));
             await expect.poll(app.value("Home")).toBe("hello!");
             project.write("src/greeting.ts", greeting("goodbye"));
             await expect.poll(app.value("Home")).toBe("goodbye!");
-
             const attemptedPath = join(project.root, "attempted");
+
             project.write(
                 "src/attempt.ts",
                 `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(attemptedPath)}, "");
                 export const attempt = "in the end ";`,
             );
+
             const later = `import { attempt } from "./attempt.ts"; import { later } from "./later.ts";`;
             project.write("src/home.tsx", home("attempt + later + suffix", later));
             await expect.poll(() => existsSync(attemptedPath)).toBe(true);
@@ -566,7 +612,6 @@ describe("gtkx dev refreshes", () => {
             rmSync(join(project.root, "src/greeting.ts"));
             project.write("src/suffix.ts", suffix("?"));
             await expect.poll(app.value("Home")).toBe("in the end later?");
-
             project.write("src/home.tsx", home("suffix"));
             await expect.poll(app.value("Home")).toBe("?");
             project.write("src/later.ts", `export const later = "never";`);
@@ -579,25 +624,32 @@ describe("gtkx dev refreshes", () => {
 
     it("loads modules again once the file that one of them could not import is created", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Home } from "./home.tsx"; import { LazyPage } from "./lazy-page.tsx";`,
             "<Home /><LazyPage />",
         );
+
         const attemptedPath = (name: string) => join(project.root, `attempted-${name}`);
+
         const attempt = (name: string, source: string) => {
             project.write(
                 `src/${name}-attempt.ts`,
                 `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(attemptedPath(name))}, "");`,
             );
+
             project.write(
                 `src/${name}-inner.ts`,
                 `import "./${name}-attempt.ts"; export { default as text } from ${JSON.stringify(source)};`,
             );
+
             project.write(`src/${name}.ts`, `export { text } from "./${name}-inner.ts";`);
         };
+
         project.write("package.json", JSON.stringify({ type: "module", imports: { "#/*": "./src/*" } }));
         attempt("lazy", "./lazy-text.ts");
+
         project.write(
             "src/lazy-page.tsx",
             `import { useEffect, useState } from "react";
@@ -612,7 +664,9 @@ describe("gtkx dev refreshes", () => {
                 return null;
             };`,
         );
+
         project.write("src/home.tsx", label("Home", `"home"`));
+
         await app.run(async () => {
             const { pid, Home } = app.probes();
 
@@ -643,6 +697,7 @@ describe("gtkx dev refreshes", () => {
         const code = (value: string) => `export const code = ${JSON.stringify(value)};`;
         project.write("src/code.ts", code("first"));
         project.write("src/home.tsx", label("Home", "code", imports));
+
         await app.run(async () => {
             const { pid } = app.probes();
             project.write("src/home.tsx", label("Home", `"none"`));
@@ -697,6 +752,7 @@ describe("gtkx dev refreshes", () => {
         const session = startDevSession(project.root);
         await expect.poll(() => existsSync(app.path)).toBe(true);
         await expect.poll(session.output).toContain("HMR enabled");
+
         for (const [source, path] of [
             ["./logo.png?url", "src/logo.png"],
             ["/data/template.txt?url", "data/template.txt"],
@@ -706,11 +762,13 @@ describe("gtkx dev refreshes", () => {
             project.write(path, "");
             await expect.poll(app.value("Home")).toBe(join(project.root, path));
         }
+
         await session.stop();
     });
 
     it("restarts for a saved module that the application uses or loads while its entry is still loading", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { useProbe } from "./probe.ts";
@@ -720,12 +778,15 @@ describe("gtkx dev refreshes", () => {
             const Entry = ({ value }) => { useProbe("Entry", value); return null; };`,
             "<Status /><Entry value={text} />",
         );
+
         const loadingPath = join(project.root, "loading");
         const loadingPid = () => Number(readFileSync(loadingPath, "utf8"));
+
         const gate = (wait: string) =>
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(loadingPath)}, String(process.pid));
             ${wait}`;
+
         project.write(
             "gtkx.config.ts",
             `import { readFileSync } from "node:fs";
@@ -736,14 +797,15 @@ describe("gtkx dev refreshes", () => {
                 vite: { plugins: [{ name: "gate", enforce: "pre", load }] },
             };`,
         );
+
         project.write("src/text.ts", `export const text = "first";`);
         project.write("src/status.tsx", label("Status", "text", `import { text } from "./text.ts";`));
         project.write("src/gate.ts", gate("await new Promise(() => setInterval(() => {}, 1000));"));
+
         await withSession("dev", project.root, loadingPath, async () => {
             const pid = loadingPid();
             project.write("src/text.ts", `export const text = "second";`);
             await expect.poll(loadingPid).toSatisfy((current: number) => current > 0 && current !== pid);
-
             project.write("src/gate.ts", gate(""));
             await expect.poll(() => existsSync(app.path)).toBe(true);
             await expect.poll(app.value("Entry")).toBe("second");
@@ -758,14 +820,17 @@ describe("gtkx dev refreshes", () => {
         project.write("src/styled.css", ".styled { color: red; }");
         project.write("src/theme.ts", `import "./styled.css"; export const theme = "styled";`);
         project.write("src/styled.ts", `export { theme } from "./theme.ts";`);
+
         project.write(
             "src/broken.ts",
             `import { writeFileSync } from "node:fs";
             writeFileSync(${JSON.stringify(join(project.root, "broken"))}, "");
             throw new Error("Not ready");`,
         );
+
         const home = (imports = "") => label("Home", "globalThis.effect ?? false", imports);
         project.write("src/home.tsx", home());
+
         await app.run(async () => {
             const initial = app.probes();
             expect(initial.Home?.value).toBe(false);
@@ -778,7 +843,6 @@ describe("gtkx dev refreshes", () => {
             await expect.poll(app.value("Home")).toBe(false);
             const { pid } = app.probes();
             expect(pid).not.toBe(initial.pid);
-
             project.write("src/home.tsx", label("Home", "theme", `import { theme } from "./styled.ts";`));
             await expect.poll(app.value("Home")).toBe("styled");
             expect(app.probes().pid).not.toBe(pid);
@@ -787,16 +851,20 @@ describe("gtkx dev refreshes", () => {
 
     it("restarts for a font that is replaced or created again, also while the page that imports it is not open", async () => {
         using project = createProject();
+
         const app = writeProbedApp(
             project,
             `import { Home } from "./home.tsx"; import { Pages } from "./pages.tsx";`,
             "<Home /><Pages />",
         );
+
         const probeFont = readFileSync(new URL("fixtures/probe.ttf", import.meta.url), "latin1");
         const inFont = (text: string) => Buffer.from(text, "utf16le").swap16().toString("latin1");
+
         const writeFont = (path: string, name: string) => {
             project.write(path, Buffer.from(probeFont.replaceAll(inFont("Probe"), inFont(name)), "latin1"));
         };
+
         const writeFontLabel = (path: string, name: string, font: string) => {
             project.write(
                 path,
@@ -810,10 +878,12 @@ describe("gtkx dev refreshes", () => {
                 ),
             );
         };
+
         writeFont("data/title.ttf", "Probe");
         writeFont("data/page.ttf", "Probe");
         writeFontLabel("src/home.tsx", "Home", "../data/title.ttf?font");
         writeFontLabel("src/page.tsx", "Page", "../data/page.ttf?font");
+
         project.write(
             "src/pages.tsx",
             `import { lazy, Suspense } from "react";
@@ -821,6 +891,7 @@ describe("gtkx dev refreshes", () => {
             const Page = lazy(async () => ({ default: (await import("./page.tsx")).Page }));
             export const Pages = () => (useFlag("open") ? <Suspense><Page /></Suspense> : null);`,
         );
+
         const session = startDevSession(project.root);
         await expect.poll(() => existsSync(app.path) && app.value("Home")()).toBe("GTKX Probe");
         await expect.poll(session.output).toContain("HMR enabled");
@@ -844,6 +915,7 @@ describe("gtkx dev refreshes", () => {
         const root = join(project.root, "apps/recipes");
         const probePath = join(root, "probe.json");
         const probe = () => JSON.parse(readFileSync(probePath, "utf8")) as { pid: number; isListed: boolean };
+
         const writeBadge = (family: string, imports = "") => {
             project.write(
                 "packages/ui/src/index.tsx",
@@ -862,14 +934,17 @@ describe("gtkx dev refreshes", () => {
                 };`,
             );
         };
+
         project.write(
             "apps/recipes/package.json",
             JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/ui": "*" } }),
         );
+
         project.write(
             "apps/recipes/gtkx.config.ts",
             'export default { applicationId: "org.gtkx.example", codegen: false };',
         );
+
         project.write(
             "apps/recipes/src/index.tsx",
             `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
@@ -881,6 +956,7 @@ describe("gtkx dev refreshes", () => {
                 </AdwApplication>
             );`,
         );
+
         project.write(
             "packages/ui/package.json",
             JSON.stringify({
@@ -890,10 +966,12 @@ describe("gtkx dev refreshes", () => {
                 peerDependencies: { "@gtkx/react": "*" },
             }),
         );
+
         project.write("packages/ui/fonts/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
         writeBadge('"Unlisted"');
         mkdirSync(join(project.root, "node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "node_modules/@studio/ui"), "dir");
+
         await withSession("dev", root, probePath, async () => {
             const { pid } = probe();
             expect(probe().isListed).toBe(false);

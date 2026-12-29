@@ -2,13 +2,13 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { hasSignalListener } from "@gtkx/runtime/internal";
+import type { UserEventState } from "./state.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { usageError } from "../usage-error.js";
 import { queryAllControllers, runsFor } from "./controller.js";
 import { turnWheel } from "./display-pointer.js";
 import { canUseDisplayPointer, useDisplayPointer } from "./display-press.js";
 import { wrapPointerEvent } from "./event-wrapper.js";
-import { locateTarget } from "./pointer-target.js";
 import {
     approachPointer,
     crossingSteps,
@@ -17,7 +17,7 @@ import {
     type PointerOptions,
     pressTargetFor,
 } from "./pointer-sequence.js";
-import type { UserEventState } from "./state.js";
+import { locateTarget } from "./pointer-target.js";
 
 /** A scroll along each axis, in wheel notches for scroll controllers and in pixels for a scrolled window. */
 type ScrollDelta = {
@@ -28,15 +28,14 @@ type ScrollDelta = {
 };
 
 type Scroll = { x: number; y: number; modifiers: Gdk.ModifierType };
-
 type DiscreteAxis = { pending: number; last: number };
+type ScrolledAxis = { adjustment: Gtk.Adjustment; delta: number };
 
 const NOTHING_SCROLLS =
     "Nothing on the widget or its ancestors receives the scroll, such as a Gtk.ScrolledWindow or a " +
     "Gtk.EventControllerScroll";
 
 const NOTCH_TAKERS = [Gtk.SpinButton, Gtk.Range, Gtk.ScaleButton, Gtk.Calendar, Gtk.ComboBox];
-
 const discreteAxes: WeakMap<Gtk.EventControllerScroll, [DiscreteAxis, DiscreteAxis]> = new WeakMap();
 
 const isOwnController = (controller: Gtk.EventControllerScroll): boolean => !hasSignalListener(controller);
@@ -78,6 +77,7 @@ const discreteAxesFor = (controller: Gtk.EventControllerScroll): [DiscreteAxis, 
         { pending: 0, last: 0 },
         { pending: 0, last: 0 },
     ];
+
     discreteAxes.set(controller, axes);
 
     return axes;
@@ -147,22 +147,24 @@ const moveBy = (adjustment: Gtk.Adjustment, delta: number): boolean => {
 const mayScroll = (scrollbar: Gtk.Widget, policy: Gtk.PolicyType): boolean =>
     scrollbar.getChildVisible() || policy === Gtk.PolicyType.EXTERNAL;
 
-type ScrolledAxis = { adjustment: Gtk.Adjustment; delta: number };
-
 const findScrolledAxes = (window: Gtk.ScrolledWindow, { x, y, modifiers }: Scroll): ScrolledAxis[] | null => {
     const horizontal = {
         adjustment: window.getHadjustment(),
         isScrollable: mayScroll(window.getHscrollbar(), window.hscrollbarPolicy),
     };
+
     const vertical = {
         adjustment: window.getVadjustment(),
         isScrollable: mayScroll(window.getVscrollbar(), window.vscrollbarPolicy),
     };
+
     const [dx, dy] = (modifiers & Gdk.ModifierType.SHIFT_MASK) === 0 ? [x, y] : [y, x];
+
     const axes = [
         { ...horizontal, delta: dx },
         { ...vertical, delta: dy },
     ].filter(({ delta, isScrollable }) => delta !== 0 && isScrollable);
+
     const isTaken = (x !== 0 || y !== 0) && (x === 0 || horizontal.isScrollable) && (y === 0 || vertical.isScrollable);
 
     return axes.length > 0 || isTaken ? axes : null;
@@ -252,6 +254,7 @@ const scroll = async (
 
             if (reachesLibraryScrolling(scrollTarget, scrolled) && canUseDisplayPointer(state, widget, at)) {
                 isHandled = true;
+
                 await useDisplayPointer(state, widget, at, (pointer, display) =>
                     turnWheel(pointer, display, { x: toNotches(scrolled.x), y: toNotches(scrolled.y) }),
                 );

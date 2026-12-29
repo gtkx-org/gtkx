@@ -11,8 +11,8 @@ import { GMenu, GMenuItem, GSimpleAction } from "@gtkx/jsx/gio";
 import { GtkApplication, GtkApplicationWindow, GtkBox, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { createRoot, quit, rootElement, useApplication } from "@gtkx/react";
 import { getInstanceType } from "@gtkx/runtime";
-import { APPLICATION_ID_IN_USE } from "@gtkx/utils";
 import { act, render, userEvent } from "@gtkx/testing";
+import { APPLICATION_ID_IN_USE } from "@gtkx/utils";
 import process from "node:process";
 import { createRef, StrictMode, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -83,8 +83,6 @@ const APP_FLAGS2 = Gio.ApplicationFlags.NON_UNIQUE;
 const uniqueAppId2 = createAppIdFactory("org.gtkx.accelkeyboard");
 const APP_FLAGS3 = Gio.ApplicationFlags.NON_UNIQUE;
 const uniqueAppId3 = createAppIdFactory("org.gtkx.actionaccelstest");
-const noop = (): null => null;
-const newWindowAction = <GSimpleAction name="new" onActivate={noop} />;
 const renderApplication = createApplicationRenderer("org.gtkx.useapplicationtest");
 const uniqueAppId4 = createAppIdFactory("org.gtkx.remoteapp");
 const mounted: Root[] = [];
@@ -114,6 +112,10 @@ const TEARDOWNS: Teardown[] = [
     },
 ];
 
+const noop = (): null => null;
+
+const newWindowAction = <GSimpleAction name="new" onActivate={noop} />;
+
 const requireWidget = <T,>(widget: T | null, name: string): T => {
     if (widget === null) {
         throw new Error(`${name} did not render`);
@@ -128,6 +130,7 @@ const renderMenu = async (
     const ref = createRef<Gio.Menu>();
     const root = createRoot({ ...rootElement });
     mounted.push(root);
+
     await act(() => {
         root.render(
             <GMenu ref={ref}>
@@ -289,6 +292,7 @@ const renderHarness = async (
     const labelRef = createRef<Gtk.Label>();
     const entryRef = createRef<Gtk.Entry>();
     const activations: (GLib.Variant | null)[] = [];
+
     const onActivate: ActivateHandler = (parameter) => {
         activations.push(parameter);
     };
@@ -378,6 +382,7 @@ const createProbeRoot = (): ProbeRoot => {
     const container: RootElement = { ...rootElement };
     const root = createRoot(container);
     const cleanups = { count: 0 };
+
     const onCleanup = (): void => {
         cleanups.count += 1;
     };
@@ -506,7 +511,6 @@ describe("render - Application main options", () => {
     it("throws when the options change after they are applied", async () => {
         const ref = createRef<Gtk.Application>();
         const rerender = await renderOptions(ref, [GREETING_OPTION]);
-
         await expect(rerender([GREETING_OPTION, COLOR_OPTION])).rejects.toThrow();
     });
 
@@ -534,6 +538,7 @@ describe("render - Application main options", () => {
                 { container: rootElement },
             ),
         ).rejects.toThrow(failure);
+
         expect(Gio.Application.getDefault()).toBeNull();
     });
 
@@ -601,9 +606,7 @@ describe("render - Application lifecycle", () => {
 
         const application = requireWidget(ref.current, "Application");
         expect(application.getWindows()).toHaveLength(1);
-
         await act(() => root.unmount());
-
         expect(application.getWindows()).toHaveLength(0);
         expect(Gio.Application.getDefault()).toBeNull();
     });
@@ -612,6 +615,7 @@ describe("render - Application lifecycle", () => {
         const events: string[] = [];
         const root = createRoot({ ...rootElement });
         mounted.push(root);
+
         const Child = (): null => {
             useEffect(() => {
                 events.push("mounted");
@@ -645,6 +649,7 @@ describe("render - Application lifecycle", () => {
         const windowRef = createRef<Adw.ApplicationWindow>();
         let cleanups = 0;
         let shutdowns = 0;
+
         const Window = (): ReactNode => {
             useEffect(
                 () => () => {
@@ -669,14 +674,12 @@ describe("render - Application lifecycle", () => {
             </AdwApplication>,
             { container: rootElement },
         );
+
         const application = requireWidget(appRef.current, "Application");
         const window = requireWidget(windowRef.current, "Application window");
-
         expect(application.getWindows()).toHaveLength(1);
         expect(shutdowns).toBe(0);
-
         await act(() => window.close());
-
         expect(application.getWindows()).toHaveLength(0);
         expect(shutdowns).toBe(1);
         expect(cleanups).toBe(1);
@@ -699,11 +702,10 @@ describe("render - Application lifecycle", () => {
             </AdwApplication>,
             { container: rootElement },
         );
-        const window = requireWidget(windowRef.current, "Application window");
 
+        const window = requireWidget(windowRef.current, "Application window");
         await act(() => window.close());
         await vi.waitFor(() => expect(Gio.Application.getDefault()).toBeNull());
-
         expect(shutdowns).toBe(1);
     });
 
@@ -724,11 +726,10 @@ describe("render - Application lifecycle", () => {
             </AdwApplication>,
             { container: rootElement },
         );
-        const window = requireWidget(windowRef.current, "Application window");
 
+        const window = requireWidget(windowRef.current, "Application window");
         await act(() => window.close());
         await vi.waitFor(() => expect(Gio.Application.getDefault()).toBeNull());
-
         expect(shutdowns).toBe(1);
     });
 
@@ -737,6 +738,7 @@ describe("render - Application lifecycle", () => {
         const root = createRoot({ ...rootElement });
         mounted.push(root);
         let cleanups = 0;
+
         const BackgroundWork = (): null => {
             const application = useApplication();
 
@@ -758,13 +760,11 @@ describe("render - Application lifecycle", () => {
                 </AdwApplication>,
             );
         });
-        const application = requireWidget(appRef.current, "Application");
 
+        const application = requireWidget(appRef.current, "Application");
         expect(Gio.Application.getDefault()).toBe(application);
         expect(cleanups).toBe(0);
-
         await act(() => application.release());
-
         expect(cleanups).toBe(1);
         expect(Gio.Application.getDefault()).toBeNull();
     });
@@ -782,15 +782,17 @@ describe("render - Application lifecycle", () => {
                 </AdwApplication>,
             );
         });
+
         const application = requireWidget(appRef.current, "Application");
+
         application.on("shutdown", () => {
             shutdowns += 1;
         });
+
         application.hold();
 
         try {
             await act(() => tearDown(root));
-
             expect(application.getWindows()).toHaveLength(0);
             expect(shutdowns).toBe(0);
             expect(Gio.Application.getDefault()).toBe(application);
@@ -804,6 +806,7 @@ describe("render - Application lifecycle", () => {
 
     it("releases its startup hold when rendering children fails", async () => {
         const failure = new Error("Application children failed");
+
         const BrokenChild = (): never => {
             throw failure;
         };
@@ -840,8 +843,8 @@ describe("render - Application lifecycle", () => {
                 </AdwApplication>,
             );
         });
-        const application = requireWidget(appRef.current, "Application");
 
+        const application = requireWidget(appRef.current, "Application");
         expect(activations).toBe(0);
         expect(application.getWindows()).toHaveLength(0);
 
@@ -869,14 +872,11 @@ describe("render - Application lifecycle", () => {
                 </AdwApplication>,
             );
         });
+
         const application = requireWidget(appRef.current, "Application");
-
         await act(() => application.activate());
-
         expect(application.getWindows()).toHaveLength(1);
-
         await act(() => root.unmount());
-
         expect(Gio.Application.getDefault()).toBeNull();
     });
 
@@ -914,6 +914,7 @@ describe("render - Application lifecycle", () => {
                 </AdwApplication>,
             );
         });
+
         const application = requireWidget(appRef.current, "Application");
 
         const { completion } = await act(() => {
@@ -921,14 +922,13 @@ describe("render - Application lifecycle", () => {
 
             return { completion: application.runAsync(["react-restart"]) };
         });
+
         expect(application.getWindows()).toHaveLength(1);
         expect(Gio.Application.getDefault()).toBe(application);
-
         application.hold();
 
         try {
             await act(() => root.unmount());
-
             expect(application.getWindows()).toHaveLength(0);
             expect(Gio.Application.getDefault()).toBe(application);
         } finally {

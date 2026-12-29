@@ -32,10 +32,12 @@ const codegen = defineCommand({
     async run({ args }) {
         const lockTimeoutMs = parseLockTimeout(args["lock-timeout"]);
         const cwd = resolveCwd(args);
+
         const context = await resolveCodegenContext(cwd, {
             configFile: args.config,
             defaultApplicationId: LIBRARY_APPLICATION_ID,
         });
+
         const isDisabled = context.config.codegen === false;
         checkForce(isDisabled, args.force);
 
@@ -52,12 +54,14 @@ const codegen = defineCommand({
                 lockTimeoutMs,
                 shouldExitOnSignal: true,
             });
+
             info(isRan ? "codegen: bindings generated" : "codegen: bindings up to date");
 
             return;
         }
 
         const startedAt = Date.now();
+
         const result = await runCodegen({
             cwd,
             resolved: context,
@@ -65,6 +69,7 @@ const codegen = defineCommand({
             lockTimeoutMs,
             shouldExitOnSignal: true,
         });
+
         const lines = formatCodegenResult(result, Date.now() - startedAt);
 
         for (const line of lines) {

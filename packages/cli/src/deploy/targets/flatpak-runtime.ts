@@ -34,7 +34,6 @@ const warnMissingLibraries = (payload: DeployPayload): void => {
     }
 
     const provided = new Set([...sharedLibrariesIn(location, settings), ...stage.map((file) => basename(file.rel))]);
-
     warnMissing(runtime, provided, listedLibraries(settings), "the flatpak fails to start");
     warnMissing(runtime, provided, stagedBinaries(settings, stage), "the flatpak cannot load that file");
 };

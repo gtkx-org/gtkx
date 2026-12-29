@@ -1,7 +1,7 @@
 import type { McpServer, ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { z } from "zod";
 import { errorMessage } from "@gtkx/utils";
+import { z } from "zod";
 import { ProtocolError } from "./protocol/errors.js";
 
 type ToolArgs<Shape extends Record<string, z.ZodType>> = { [K in keyof Shape]: z.output<Shape[K]> };
@@ -54,6 +54,7 @@ const defineTool = <Shape extends Record<string, z.ZodType>>(tool: Tool<Shape>):
 
 const registerTool = (server: McpServer, tool: Tool): void => {
     const inputSchema = z.strictObject(tool.inputSchema);
+
     const callback = ((args: ToolArgs<Record<string, z.ZodType>>) => runTool(tool.handler, args)) as ToolCallback<
         typeof inputSchema
     >;

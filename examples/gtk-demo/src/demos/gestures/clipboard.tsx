@@ -262,6 +262,7 @@ function useDragProviders(state: ClipboardState) {
     const createTextDragProvider = () => Gdk.ContentProvider.newForValue(sourceText);
     const createColorDragProvider = () => Gdk.ContentProvider.newForValue(sourceColor);
     const createFileDragProvider = () => (sourceFile ? Gdk.ContentProvider.newForValue(fileValue(sourceFile)) : null);
+
     const createFolderDragProvider = () =>
         sourceFolder ? Gdk.ContentProvider.newForValue(fileValue(sourceFolder)) : null;
 
@@ -486,6 +487,7 @@ const openFileDialog = async ({ dialog, window, cancellable, kind, setSource }: 
     try {
         const file =
             kind === "file" ? await dialog.open(window, cancellable) : await dialog.selectFolder(window, cancellable);
+
         setSource(file);
     } catch (error) {
         logError(error);
@@ -821,11 +823,13 @@ function ClipboardDemo() {
     const parentWindow = useParentWindow();
     const fileDialog = useClipboardFileDialog();
     const folderDialog = useClipboardFileDialog();
+
     const clipboardHandlers = useClipboardHandlers(state, textures, {
         parentWindow,
         file: fileDialog,
         folder: folderDialog,
     });
+
     const formats = useProperty(getClipboard(), "formats");
     const canPaste = formats ? canPasteFrom(formats) : false;
 

@@ -1,3 +1,6 @@
+import type { ListModel } from "@gtkx/gi/gio";
+import { ConnectFlags } from "@gtkx/gi/gobject";
+import { ListBox, type Widget } from "@gtkx/gi/gtk";
 import {
     connectNativeSignal,
     getHandle,
@@ -6,9 +9,6 @@ import {
     keepWrapper,
     t,
 } from "@gtkx/runtime/internal";
-import type { ListModel } from "@gtkx/gi/gio";
-import { ConnectFlags } from "@gtkx/gi/gobject";
-import { ListBox, type Widget } from "@gtkx/gi/gtk";
 import { Sidebar, type SidebarItem, SidebarSection } from "../adw.js";
 
 type WatchedLists = Map<ListBox, ListModel>;
@@ -103,6 +103,7 @@ Object.defineProperty(Sidebar.prototype, initializeWrapper, {
     value: function (this: Sidebar): void {
         const receiver = new WeakRef(this);
         const watched: WatchedLists = new Map();
+
         const update = (): void => {
             const sidebar = receiver.deref();
 
@@ -110,10 +111,12 @@ Object.defineProperty(Sidebar.prototype, initializeWrapper, {
                 watchLists(watched, sidebarLists(sidebar));
             }
         };
+
         update();
         keepWrapper(this);
         sidebarChildren.set(this, this.observeChildren().on("items-changed", update));
         this.getSections().on("items-changed", update, true);
+
         connectNativeSignal(
             this,
             "destroy",
@@ -124,6 +127,7 @@ Object.defineProperty(Sidebar.prototype, initializeWrapper, {
         );
     },
 });
+
 Object.defineProperty(SidebarSection.prototype, initializeWrapper, {
     value: function (this: SidebarSection): void {
         this.getSidebar();

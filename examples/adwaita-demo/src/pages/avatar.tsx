@@ -43,6 +43,7 @@ const firstNames = [
     "Thibault",
     "Wolfgang",
 ];
+
 const lastNames = [
     "Bailey",
     "Berat",
@@ -60,6 +61,7 @@ const lastNames = [
     "Urasawa",
     "Zwickelman",
 ];
+
 const randomName = () =>
     `${firstNames[Math.floor(Math.random() * firstNames.length)] ?? "Anna"} ${lastNames[Math.floor(Math.random() * lastNames.length)] ?? "Chen"}`;
 
@@ -86,11 +88,14 @@ const AvatarPage = () => {
     const openImage = async () => {
         const dialog = Gtk.FileDialog.new();
         dialog.setTitle("Select an Avatar");
+
         try {
             const file = await dialog.open(window, cancellable);
+
             if (cancellable.isCancelled()) {
                 return;
             }
+
             const texture = Gdk.Texture.newFromFile(file);
             const info = file.queryInfo("standard::display-name", Gio.FileQueryInfoFlags.NONE, cancellable);
             setImage(texture);
@@ -106,19 +111,26 @@ const AvatarPage = () => {
         const dialog = Gtk.FileDialog.new();
         dialog.setTitle("Save Avatar");
         dialog.setInitialName("avatar.png");
+
         try {
             const file = await dialog.save(window, cancellable);
+
             if (cancellable.isCancelled()) {
                 return;
             }
+
             if (!avatar) {
                 return;
             }
+
             const path = file.getPath();
+
             if (!path) {
                 notify("Choose a local file to save the avatar.");
+
                 return;
             }
+
             if (!avatar.drawToTexture(avatar.getScaleFactor()).saveToPng(path)) {
                 notify("Unable to save the avatar.");
             }

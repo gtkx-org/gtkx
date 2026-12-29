@@ -63,6 +63,7 @@ describe("split view - events", () => {
 
     it("opens the screen a usePreventRemove callback navigates to when the user goes back", async () => {
         const ref = createNavigationContainerRef<Params>();
+
         await renderSplit({
             container: { ref },
             callbacks: {
@@ -71,13 +72,16 @@ describe("split view - events", () => {
                 },
             },
         });
+
         await clickButton("Open personal");
         await clickButton("Open draft");
         await screen.findByText("Draft Content");
+
         const criticals = await collectCriticals(async () => {
             await clickButton("Back");
             await screen.findByText("Task 7");
         });
+
         expect(criticals).toEqual([]);
     });
 });

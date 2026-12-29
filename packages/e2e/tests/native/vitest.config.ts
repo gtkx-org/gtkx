@@ -1,17 +1,11 @@
 import { join } from "node:path";
 import { defineConfig, mergeConfig } from "vitest/config";
-import { bindingsCacheKey, sourceResolveConfig } from "../../../../vitest.config.base.js";
 import type { NativeTestContext } from "./context.d.ts";
+import { bindingsCacheKey, sourceResolveConfig } from "../../../../vitest.config.base.js";
 import { nativeCoverage, nativeTests } from "../../../native/tools/test-paths.js";
 
 const fixtureLibraries = join(nativeTests, "../../../../build/native-tests/gi-tests/build");
 const asanRuntime = process.env.LD_PRELOAD;
-
-if (asanRuntime === undefined || !process.env.ASAN_OPTIONS?.split(":").includes("detect_leaks=1")) {
-    throw new Error(
-        "Native E2E tests require AddressSanitizer and LeakSanitizer. Run pnpm exec nx run @gtkx/native:test-asan.",
-    );
-}
 
 const project = (name: string, include: string[], context: NativeTestContext) =>
     mergeConfig(
@@ -33,6 +27,12 @@ const project = (name: string, include: string[], context: NativeTestContext) =>
             },
         }),
     );
+
+if (asanRuntime === undefined || !process.env.ASAN_OPTIONS?.split(":").includes("detect_leaks=1")) {
+    throw new Error(
+        "Native E2E tests require AddressSanitizer and LeakSanitizer. Run pnpm exec nx run @gtkx/native:test-asan.",
+    );
+}
 
 export default defineConfig({
     root: nativeTests,

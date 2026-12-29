@@ -12,10 +12,9 @@ import { afterEach, assert, describe, expect, it } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
-const uniqueName = createTypeNameFactory("_");
-
 type Started = { cancellable: Gio.Cancellable | null; task: Gio.Task };
 
+const uniqueName = createTypeNameFactory("_");
 const started: Started[] = [];
 
 const DeferredInit = registerClass(
@@ -61,6 +60,7 @@ describe("cancelling a promisified method with an AbortSignal", () => {
         await expect(new DeferredInit().initAsync(GLib.PRIORITY_DEFAULT, AbortSignal.abort(reason))).rejects.toBe(
             reason,
         );
+
         expect(started).toEqual([]);
     });
 
@@ -68,11 +68,9 @@ describe("cancelling a promisified method with an AbortSignal", () => {
         const controller = new AbortController();
         const { pending, operation } = startInit(controller.signal);
         expect(operation.cancellable?.isCancelled()).toBe(false);
-
         controller.abort();
         expect(operation.cancellable?.isCancelled()).toBe(true);
         operation.task.returnBoolean(true);
-
         await expect(pending).rejects.toBe(controller.signal.reason);
         expect(controller.signal.reason).toBeInstanceOf(DOMException);
     });
@@ -81,15 +79,14 @@ describe("cancelling a promisified method with an AbortSignal", () => {
         const controller = new AbortController();
         const { pending, operation } = startInit(controller.signal);
         operation.task.setCheckCancellable(false);
-
         controller.abort("late");
         operation.task.returnBoolean(true);
-
         await expect(pending).rejects.toBe("late");
     });
 
     it("ignores an abort after the operation settled and releases its listener and cancellable", async () => {
         const controller = new AbortController();
+
         const references = (() => {
             const { pending, operation } = startInit(controller.signal);
             assert(operation.cancellable);
@@ -109,10 +106,8 @@ describe("cancelling a promisified method with an AbortSignal", () => {
         const cancellable = new Gio.Cancellable();
         const { pending, operation } = startInit(cancellable);
         expect(operation.cancellable).toBe(cancellable);
-
         cancellable.cancel();
         operation.task.returnBoolean(true);
-
         await expect(pending).rejects.toSatisfy(isCancelled);
     });
 
@@ -126,14 +121,15 @@ describe("cancelling a promisified method with an AbortSignal", () => {
         it("aborts a directory listing", async () => {
             directory = mkdtempSync(join(tmpdir(), "gtkx-abort-"));
             const controller = new AbortController();
+
             const pending = Gio.File.newForPath(directory).enumerateChildrenAsync(
                 "standard::name",
                 Gio.FileQueryInfoFlags.NONE,
                 GLib.PRIORITY_DEFAULT,
                 controller.signal,
             );
-            controller.abort();
 
+            controller.abort();
             await expect(pending).rejects.toBe(controller.signal.reason);
         });
 
@@ -141,6 +137,7 @@ describe("cancelling a promisified method with an AbortSignal", () => {
             directory = mkdtempSync(join(tmpdir(), "gtkx-abort-"));
             writeFileSync(join(directory, "source"), new Uint8Array(1 << 20));
             const controller = new AbortController();
+
             const pending = Gio.File.newForPath(join(directory, "source")).copyAsync(
                 Gio.File.newForPath(join(directory, "copy")),
                 Gio.FileCopyFlags.NONE,
@@ -148,8 +145,8 @@ describe("cancelling a promisified method with an AbortSignal", () => {
                 controller.signal,
                 () => {},
             );
-            controller.abort();
 
+            controller.abort();
             await expect(pending).rejects.toBe(controller.signal.reason);
         });
     });

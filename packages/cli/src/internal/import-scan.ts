@@ -34,6 +34,7 @@ const PARSER_MANIFEST = "vite/package.json";
 const UNKNOWN_PARSER = "unknown";
 const SCANNER_MODULES = ["./source-imports.js", "./import-scan.js"];
 const identity: { value: string | undefined } = { value: undefined };
+
 const cacheSchema = z.object({
     version: z.string(),
     dirs: z.record(z.string(), z.record(z.string(), z.array(z.string()).catch([])).catch({})),
@@ -77,7 +78,6 @@ const readCache = (path: string): ScanCache => {
 const pruneStaging = (path: string): void => {
     const dir = dirname(path);
     const prefix = `${basename(path)}.`;
-
     let names: string[];
 
     try {

@@ -1,5 +1,5 @@
-import { type Tree, Variant } from "@gtkx/gi/glib";
 import type { WrapperClass } from "@gtkx/runtime";
+import { type Tree, Variant } from "@gtkx/gi/glib";
 import { t } from "@gtkx/runtime/internal";
 import { type $SettingsBackend, SettingsBackend as GeneratedSettingsBackend } from "../gio.js";
 
@@ -42,6 +42,7 @@ const { flattenTree } = GeneratedSettingsBackend;
 const flattenChanges = (tree: Tree): [path: string, keys: string[], values: (Variant | null)[]] => {
     const [path, keys] = flattenTree(tree);
     const values: (Variant | null)[] = [];
+
     foreachEntry(tree, (_key: string, value: Variant | null) => {
         values.push(value);
 

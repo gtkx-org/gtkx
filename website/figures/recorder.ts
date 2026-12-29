@@ -5,20 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-const run = promisify(execFile);
+type ClipSize = { width: number; height: number };
+type ClipFiles = { video: string; poster: string };
+type OutputWatch = { next: (marker: string, timeout: number) => Promise<void> };
 
+const run = promisify(execFile);
 const OUTPUT = "HEADLESS-1";
 const SCALE = 2;
 const FRAME_RATE = 30;
 const TIMESTAMPS_PER_SECOND = 1000;
 const QUALITY = 36;
 const FRAME_BUFFER = 64 * 1024 * 1024;
-
-type ClipSize = { width: number; height: number };
-
-type ClipFiles = { video: string; poster: string };
-
-type OutputWatch = { next: (marker: string, timeout: number) => Promise<void> };
 
 const sway = (command: string): void => {
     execFileSync("swaymsg", [command], { stdio: "pipe" });
@@ -76,6 +73,7 @@ const encode = async (raw: string, { video, poster }: ClipFiles, workDir: string
 const recordClip = async (files: ClipFiles, performance: () => Promise<void>): Promise<void> => {
     const workDir = mkdtempSync(join(tmpdir(), "gtkx-clip-"));
     const raw = join(workDir, "raw.mkv");
+
     const encoder = spawn(
         "ffmpeg",
         [
@@ -100,13 +98,14 @@ const recordClip = async (files: ClipFiles, performance: () => Promise<void>): P
         ],
         { stdio: ["pipe", "ignore", "inherit"] },
     );
+
     const encoded = finished(encoder, "The frame encoder");
     let isRecording = true;
     let hasEncoderClosed = false;
     let frameCount = 0;
-
     encoded.catch(() => undefined);
     encoder.stdin.on("error", () => undefined);
+
     encoder.once("close", () => {
         hasEncoderClosed = true;
     });
@@ -185,6 +184,7 @@ const watchOutput = (child: ChildProcess): OutputWatch => {
 
             if (index !== -1) {
                 offset = index + marker.length;
+
                 return;
             }
 
@@ -196,6 +196,7 @@ const watchOutput = (child: ChildProcess): OutputWatch => {
 
             await new Promise<void>((resolve) => {
                 const timer = setTimeout(resolve, remaining);
+
                 notify = () => {
                     clearTimeout(timer);
                     resolve();

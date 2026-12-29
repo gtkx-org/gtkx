@@ -6,6 +6,13 @@ import { GtkPrintOperation, GtkPrintSettings } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { type ComponentProps, useEffect, useEffectEvent, useRef, useState } from "react";
 
+type PrintOperationProps = Pick<ComponentProps<typeof GtkPrintOperation>, "exportFilename" | "onDone"> & {
+    source: string;
+    action: Gtk.PrintOperationAction;
+    parent: Gtk.Window | null;
+    onError?: ((error: unknown) => void) | undefined;
+};
+
 const HEADER_HEIGHT = (10 * 72) / 25.4;
 const HEADER_GAP = (3 * 72) / 25.4;
 const FONT_SIZE = 12;
@@ -81,13 +88,6 @@ const drawPageBody = ({
     }
 };
 
-type PrintOperationProps = Pick<ComponentProps<typeof GtkPrintOperation>, "exportFilename" | "onDone"> & {
-    source: string;
-    action: Gtk.PrintOperationAction;
-    parent: Gtk.Window | null;
-    onError?: ((error: unknown) => void) | undefined;
-};
-
 const initializeSettings = (settings: Gtk.PrintSettings | null): void => {
     settings?.set(Gtk.PRINT_SETTINGS_OUTPUT_BASENAME, "gtk-demo");
 };
@@ -95,6 +95,7 @@ const initializeSettings = (settings: Gtk.PrintSettings | null): void => {
 const PrintOperation = ({ source, action, parent, onError, ...props }: PrintOperationProps) => {
     const pagination = useRef({ lines: source.split("\n"), linesPerPage: 0, numPages: 0 });
     const [operation, setOperation] = useState<Gtk.PrintOperation | null>(null);
+
     const runOperation = useEffectEvent((current: Gtk.PrintOperation) => {
         try {
             current.run(action, parent);

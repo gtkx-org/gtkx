@@ -121,7 +121,6 @@ describe("render - Assistant", () => {
         const assistant = requireWidget(ref.current);
         const page = assistant.getPage(requireWidget(content.current));
         await rerender(<App title="Updated" />);
-
         expect(assistant.getPage(requireWidget(content.current))).toBe(page);
         expect(page).toHaveObjectProperty("title", "Updated");
     });
@@ -181,7 +180,6 @@ describe("render - Assistant", () => {
 
         it("prepares the page Next moves to, and applies and closes from a confirmation page", async () => {
             const { assistant, confirm, onPrepare, onApply, onClose } = await renderFlow();
-
             await clickButton("Next");
             expect(onPrepare).toHaveBeenLastCalledWith(confirm.current, assistant);
             expect(getCurrentTitle(assistant)).toBe("Confirm");
@@ -192,7 +190,6 @@ describe("render - Assistant", () => {
 
         it("emits cancel from its Cancel button", async () => {
             const { onCancel } = await renderFlow();
-
             await clickButton("Cancel");
             expect(onCancel).toHaveBeenCalledOnce();
         });
@@ -204,7 +201,6 @@ describe("render - Assistant", () => {
             const { rerender } = await renderChildren(["First", "Last"], buildTitledAssistant(ref));
             const assistant = requireWidget(ref.current);
             await rerender(["First", "Middle", "Last"]);
-
             expect(ref.current).toBe(assistant);
             expect(getPageTitles(assistant)).toEqual(["First", "Middle", "Last"]);
         });
@@ -215,7 +211,6 @@ describe("render - Assistant", () => {
             const assistant = requireWidget(ref.current);
             await clickButton("Next");
             await rerender(["First", "Second", "Third"]);
-
             expect(getPageTitles(assistant)).toEqual(["First", "Second", "Third"]);
             expect(getCurrentTitle(assistant)).toBe("Third");
         });
@@ -225,7 +220,6 @@ describe("render - Assistant", () => {
             const { rerender } = await renderChildren(["A", "B", "C"], buildTitledAssistant(ref));
             const assistant = requireWidget(ref.current);
             await rerender(["A", "C"]);
-
             expect(getPageTitles(assistant)).toEqual(["A", "C"]);
             expect(screen.queryByText("B step")).toBeNull();
         });
@@ -235,9 +229,7 @@ describe("render - Assistant", () => {
             const { rerender } = await renderChildren(["A", "B", "C"], buildTitledAssistant(ref));
             const assistant = requireWidget(ref.current);
             await clickButton("Next");
-
             const criticals = await collectCriticals(() => rerender(["A", "C"]));
-
             expect(criticals).toEqual([]);
             expect(getPageTitles(assistant)).toEqual(["A", "C"]);
         });
@@ -246,9 +238,7 @@ describe("render - Assistant", () => {
             const ref = createRef<Gtk.Assistant>();
             const { rerender } = await renderChildren(["First", "Second", "Third"], buildTitledAssistant(ref));
             const assistant = requireWidget(ref.current);
-
             const criticals = await collectCriticals(() => rerender(["Third", "First", "Second"]));
-
             expect(criticals).toEqual([]);
             expect(getPageTitles(assistant)).toEqual(["Third", "First", "Second"]);
         });
@@ -277,13 +267,13 @@ describe("render - Assistant", () => {
             const { rerender } = await render(<App isBoxed={false} />);
             await rerender(<App isBoxed={true} />);
             const assistant = requireWidget(ref.current);
-
             expect(assistant.getNthPage(1)).toBe(middle.current);
             expect(getPageTitles(assistant)).toEqual(["A", "B", "C"]);
         });
 
         it("unmounts without a critical or preparing another page", async () => {
             const onPrepare = vi.fn();
+
             const { unmount } = await render(
                 createPortal(
                     <GtkAssistant onPrepare={onPrepare}>
@@ -296,11 +286,10 @@ describe("render - Assistant", () => {
                     rootElement,
                 ),
             );
+
             await clickButton("Next");
             onPrepare.mockClear();
-
             const criticals = await collectCriticals(unmount);
-
             expect(criticals).toEqual([]);
             expect(onPrepare).not.toHaveBeenCalled();
         });

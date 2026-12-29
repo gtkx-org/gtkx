@@ -349,6 +349,7 @@ describe("signal inout-parameters - GtkEditable::insert-text", () => {
     it("allows JSX observers to leave the insertion position unchanged", async () => {
         const entryRef = createRef<Gtk.Entry>();
         const received: unknown[][] = [];
+
         await render(
             <GtkEntry
                 ref={entryRef}
@@ -357,6 +358,7 @@ describe("signal inout-parameters - GtkEditable::insert-text", () => {
                 }}
             />,
         );
+
         const entry = entryRef.current;
 
         if (entry === null) {
@@ -366,7 +368,6 @@ describe("signal inout-parameters - GtkEditable::insert-text", () => {
         await act(() => entry.setText("hello"));
         expect(entry).toHaveDisplayValue("hello");
         await act(() => entry.insertText("!", 1, 2));
-
         expect(received.at(-1)).toEqual(["!", 1, 2, entry]);
         expect(entry).toHaveDisplayValue("he!llo");
     });
@@ -399,6 +400,7 @@ describe("signal arguments - GtkEditable::delete-text", () => {
     it("passes deletion positions before the JSX emitter instance", async () => {
         const entryRef = createRef<Gtk.Entry>();
         const received: unknown[][] = [];
+
         await render(
             <GtkEntry
                 ref={entryRef}
@@ -408,6 +410,7 @@ describe("signal arguments - GtkEditable::delete-text", () => {
                 }}
             />,
         );
+
         const entry = entryRef.current;
 
         if (entry === null) {
@@ -415,7 +418,6 @@ describe("signal arguments - GtkEditable::delete-text", () => {
         }
 
         await act(() => entry.deleteText(1, 4));
-
         expect(received).toEqual([[1, 4, entry]]);
         expect(entry).toHaveDisplayValue("ho");
     });
@@ -452,7 +454,9 @@ describe("handler props - results computed on demand", () => {
 
         return true;
     };
+
     const sizeAdjustment = () => <GtkAdjustment lower={0} upper={100} stepIncrement={1} value={5} />;
+
     const formattedSpins = [
         [
             "GtkSpinButton",
@@ -486,12 +490,15 @@ describe("handler props - results computed on demand", () => {
                 <GtkLabel label="Map" />
             </GtkOverlay>
         );
+
         const { rerender } = await render(overlay(100));
         const marker = screen.getByName("marker");
         const left = () => marker.getBounds()[1];
+
         await waitFor(() => {
             expect(left()).toBe(100);
         });
+
         await rerender(overlay(200));
 
         await waitFor(() => {
@@ -510,11 +517,11 @@ describe("handler props - results computed on demand", () => {
                 </GtkBox>
             );
         };
+
         await render(<Size />);
         const spin = screen.getByName("size");
         expect(spin).toHaveObjectProperty("text", "5 px");
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Points" }));
-
         expect(spin).toHaveObjectProperty("text", "5 pt");
     });
 
@@ -525,7 +532,6 @@ describe("handler props - results computed on demand", () => {
         await userEvent.clear(spin);
         await userEvent.type(spin, "7");
         await rerender(spinFor("pt"));
-
         expect(spin).toHaveObjectProperty("text", "7");
     });
 });
@@ -537,6 +543,7 @@ describe("handler props - signals a commit's writes emit", () => {
         ["no handler the render removes", "first", null, []],
     ])("runs %s for the hide that writing visible emits", async (_, before, after, expected) => {
         const calls: string[] = [];
+
         const label = (visible: boolean, handler: string | null) => (
             <GtkLabel
                 label="Status"
@@ -550,9 +557,9 @@ describe("handler props - signals a commit's writes emit", () => {
                 }
             />
         );
+
         const { rerender } = await render(label(true, before));
         await rerender(label(false, after));
-
         expect(calls).toEqual(expected);
     });
 });
@@ -632,7 +639,6 @@ describe("signal emit() - boxed arguments the signal passes by reference", () =>
         buffer.setText("alpha bravo charlie", -1);
         const at = (offset: number) => buffer.getIterAtOffset(offset);
         const offsets = (start: Gtk.TextIter, end: Gtk.TextIter) => [start.getOffset(), end.getOffset()];
-
         const [start, end] = [at(8), at(8)];
         view.emit("extend-selection", Gtk.TextExtendSelection.WORD, at(8), start, end);
         expect(offsets(start, end)).toEqual([6, 11]);
@@ -643,6 +649,7 @@ describe("signal emit() - boxed arguments the signal passes by reference", () =>
 
             return true;
         });
+
         const [start2, end2] = [at(8), at(8)];
         view.emit("extend-selection", Gtk.TextExtendSelection.WORD, at(8), start2, end2);
         expect(offsets(start2, end2)).toEqual([0, 5]);
@@ -653,17 +660,20 @@ describe("signal emit() - boxed arguments the signal passes by reference", () =>
         const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
         const buffer = view.getBuffer();
         buffer.setText("alpha bravo charlie\ndelta", -1);
+
         view.connect(
             "extend-selection",
             (granularity, location, start, end) =>
                 granularity === Gtk.TextExtendSelection.WORD &&
                 view.emit("extend-selection", Gtk.TextExtendSelection.LINE, location, start, end),
         );
+
         const [start, end] = [buffer.getIterAtOffset(8), buffer.getIterAtOffset(8)];
 
         expect(view.emit("extend-selection", Gtk.TextExtendSelection.WORD, buffer.getIterAtOffset(8), start, end)).toBe(
             true,
         );
+
         expect([start.getOffset(), end.getOffset()]).toEqual([0, 19]);
     });
 
@@ -671,7 +681,6 @@ describe("signal emit() - boxed arguments the signal passes by reference", () =>
         const buffer = new Gtk.TextBuffer();
         buffer.setText("alpha", -1);
         const location = buffer.getEndIter();
-
         buffer.emit("insert-text", location, " bravo", 6);
         expect(buffer.getText(buffer.getStartIter(), buffer.getEndIter(), false)).toBe("alpha bravo");
         expect(location.getOffset()).toBe(11);
@@ -822,6 +831,7 @@ describe("user event signals", () => {
         const handleRealize = recordCalls();
         const handleUnmap = recordCalls();
         const contexts: (Gdk.GLContext | null)[] = [];
+
         const area = (
             <GtkGLArea
                 onRealize={handleRealize}
@@ -831,12 +841,14 @@ describe("user event signals", () => {
                 }}
             />
         );
+
         const { rerender } = await render(tree(area));
+
         await waitFor(() => {
             expect(handleRealize.calls).toHaveLength(1);
         });
-        await rerender(<GtkBox />);
 
+        await rerender(<GtkBox />);
         expect(handleUnmap.calls).toHaveLength(1);
         expect(contexts).toEqual([expect.any(Gdk.GLContext)]);
     });
@@ -846,11 +858,14 @@ describe("user event signals", () => {
         ["added to a shown window", true],
     ])("runs realize and map handlers of a panel %s after its refs and layout effects", async (_, isAddedLater) => {
         const log: string[] = [];
+
         const Panel = () => {
             const label = useRef<Gtk.Label>(null);
+
             useLayoutEffect(() => {
                 log.push("layout effect");
             }, []);
+
             const record = (signal: string) => () => {
                 log.push(`${signal}, ref ${label.current === null ? "null" : "set"}`);
             };
@@ -861,6 +876,7 @@ describe("user event signals", () => {
                 </GtkBox>
             );
         };
+
         const { rerender } = await render(isAddedLater ? <GtkBox /> : <Panel />);
 
         if (isAddedLater) {
@@ -874,6 +890,7 @@ describe("user event signals", () => {
 
     it("runs a list item factory's setup handler in the commit that adds its list view to a shown window", async () => {
         const log: string[] = [];
+
         const List = () => {
             useLayoutEffect(() => {
                 log.push("layout effect");
@@ -892,7 +909,9 @@ describe("user event signals", () => {
                 />
             );
         };
+
         const { rerender } = await render(<GtkBox />);
+
         await rerender(
             <GtkBox>
                 <List />
@@ -907,6 +926,7 @@ describe("user event signals", () => {
     it("calls none of a removed widget's focus handlers while the focus moves out of it", async () => {
         const log: string[] = [];
         const editorRef = createRef<Gtk.Text>();
+
         const panel = (isEditing: boolean) => (
             <GtkBox>
                 {isEditing && (
@@ -930,12 +950,12 @@ describe("user event signals", () => {
                 <GtkButton label="Other" />
             </GtkBox>
         );
+
         const { rerender } = await render(panel(true));
         editorRef.current?.grabFocus();
         expect(editorRef.current).toHaveFocus();
         log.length = 0;
         await rerender(panel(false));
-
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Other" })).toHaveFocus();
         expect(log).toEqual(["unmap"]);
     });
@@ -945,6 +965,7 @@ describe("user event signals", () => {
             onNotifyText: recordCalls(),
             onNotifyCursorPosition: recordCalls<[number | null, Gtk.TextBuffer]>(),
         };
+
         const { rerender } = await render(<BufferProbe text="first" {...handlers} />);
         handlers.onNotifyText.calls.length = 0;
         handlers.onNotifyCursorPosition.calls.length = 0;
@@ -962,6 +983,7 @@ describe("user event signals", () => {
             onNotifyActive: recordCalls<[number | null, Adw.ToggleGroup]>(),
             onNotifyActiveName: recordCalls(),
         };
+
         const { rerender } = await render(<ToggleProbe activeName="one" {...handlers} />);
         handlers.onNotifyActive.calls.length = 0;
         handlers.onNotifyActiveName.calls.length = 0;
@@ -980,6 +1002,7 @@ describe("user event signals", () => {
             onNotifyBufferText: recordCalls(),
             onNotifyLength: recordCalls<[number | null, Gtk.EntryBuffer]>(),
         };
+
         const { rerender } = await render(<EntryProbe text="first" {...handlers} />);
         handlers.onNotifyText.calls.length = 0;
         handlers.onNotifyBufferText.calls.length = 0;
@@ -1054,6 +1077,7 @@ describe("user event signals", () => {
     it("tells a tab view's selection handler about the neighbour selected after removing the selected page", async () => {
         const handleSelected = recordCalls<[Adw.TabPage | null, Adw.TabView]>();
         const viewRef = createRef<Adw.TabView>();
+
         const { rerender } = await render(
             <TabsProbe titles={["one", "two", "three"]} viewRef={viewRef} onNotifySelectedPage={handleSelected} />,
         );
@@ -1078,12 +1102,15 @@ describe("user event signals", () => {
 
     it("does not echo a value the same commit writes after a child attach changed it", async () => {
         const handleName = recordCalls();
+
         const { rerender } = await render(
             <StackProbe names={["a", "b"]} visibleChildName="b" onNotifyVisibleChildName={handleName} />,
         );
+
         await rerender(
             <StackProbe names={["a", "b", "c"]} visibleChildName="c" onNotifyVisibleChildName={handleName} />,
         );
+
         await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
         expect(handleName.calls).toEqual([]);
     });
@@ -1199,11 +1226,13 @@ describe("handler props - a signal only the registered type has", () => {
 
     it("still connects a signal the registered class inherits", async () => {
         const activateLinks = recordCalls<[string]>();
+
         const shouldActivateLink = (uri: string): boolean => {
             activateLinks(uri);
 
             return true;
         };
+
         const beaconRef = createRef<InstanceType<typeof BeaconLabel>>();
         await render(<BeaconProbe ref={beaconRef} label="beacon" onActivateLink={shouldActivateLink} />);
 

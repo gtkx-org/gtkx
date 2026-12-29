@@ -100,6 +100,17 @@ type ServerLifecycle = {
 
 type AppWindow = { id: string; title: string | null };
 type AppWithWindows = AppInfo & { windows?: AppWindow[]; error?: string };
+type ClickResult = { isHandled?: boolean };
+type DragAndDropResult = { isDropped?: boolean; isHeld?: boolean };
+type ScrollResult = { isHandled?: boolean };
+type SlideResult = { value: number };
+
+type PressKeysResult = {
+    unhandledKeys?: string[];
+    heldModifiers?: string[];
+    keyWidgetId?: string;
+    focusableAncestorId?: string;
+};
 
 const { version } = packageManifest;
 const log: Logger = createLogger("mcp");
@@ -349,6 +360,25 @@ const screenshotShape = {
         ),
 };
 
+const REFUSED_DROP =
+    "Dragged onto the target, but no drop target there took the drop: they refused the content's type or the drag's " +
+    "actions, or their accept or drop handler refused it. If you dragged a column title onto another one, GTK did not " +
+    "reorder the columns.";
+
+const HELD_DRAG =
+    "Holding the drag over the target. Call gtkx_drag_and_drop again without `sourceWidgetId` to drop it there or on " +
+    "another widget. Until then, use only tools that read, as the others would move or press the same pointer.";
+
+const UNHANDLED_SCROLL =
+    "Scrolled, but nothing on the widget or its ancestors handled the scroll: no scroll handler took it, and no " +
+    "scrolled window could move further that way.";
+
+const UNHANDLED_CLICK =
+    "Clicked, but nothing on the widget or its ancestors handled the click. If a menu or popover was open, the click " +
+    "only closed it: click again. Widgets that handle clicks themselves, such as a color chooser's swatches, need a " +
+    "real pointer, which only a session started with --headless has, while no modifier is held and the widget is in " +
+    "view. If nothing changed, press {Space} or {Enter} on the widget with gtkx_press_keys.";
+
 function describeParams<Shape extends Record<string, z.ZodType>>(
     shape: Shape,
     descriptions: { [Key in keyof Shape]: string },
@@ -363,17 +393,22 @@ function describeParams<Shape extends Record<string, z.ZodType>>(
 
 const connectStdio = async (mcpServer: McpServer, stop: () => Promise<void>): Promise<() => void> => {
     const transport = new StdioServerTransport();
+
     const disconnected = (): void => {
         void stop().catch((error: unknown) => log.error(String(error)));
     };
+
     const dispose = (): void => {
         process.stdin.off("end", disconnected);
         process.stdin.off("close", disconnected);
     };
+
     process.stdin.on("end", disconnected);
     process.stdin.on("close", disconnected);
+
     try {
         await mcpServer.connect(transport);
+
         return dispose;
     } catch (error) {
         dispose();
@@ -415,7 +450,6 @@ const listAppsTool = (appRouter: AppRouter): Tool =>
         inputSchema: listAppsShape,
         handler: async ({ waitForApps, timeout }) => {
             await (waitForApps ? appRouter.waitForAnyApp(timeout) : appRouter.waitForStartupReconnect());
-
             const apps = appRouter.getApps();
             const appsWithWindows = await Promise.all(apps.map((app) => appWithWindows(appRouter, app)));
 
@@ -551,26 +585,6 @@ function buildInspectionTools(appRouter: AppRouter): Tool[] {
     ];
 }
 
-type ClickResult = { isHandled?: boolean };
-type DragAndDropResult = { isDropped?: boolean; isHeld?: boolean };
-type ScrollResult = { isHandled?: boolean };
-type SlideResult = { value: number };
-type PressKeysResult = {
-    unhandledKeys?: string[];
-    heldModifiers?: string[];
-    keyWidgetId?: string;
-    focusableAncestorId?: string;
-};
-
-const REFUSED_DROP =
-    "Dragged onto the target, but no drop target there took the drop: they refused the content's type or the drag's " +
-    "actions, or their accept or drop handler refused it. If you dragged a column title onto another one, GTK did not " +
-    "reorder the columns.";
-
-const HELD_DRAG =
-    "Holding the drag over the target. Call gtkx_drag_and_drop again without `sourceWidgetId` to drop it there or on " +
-    "another widget. Until then, use only tools that read, as the others would move or press the same pointer.";
-
 const dragAndDropText = ({ isDropped, isHeld }: DragAndDropResult): string => {
     if (isHeld === true) {
         return HELD_DRAG;
@@ -579,21 +593,11 @@ const dragAndDropText = ({ isDropped, isHeld }: DragAndDropResult): string => {
     return isDropped === false ? REFUSED_DROP : "Dragged and dropped";
 };
 
-const UNHANDLED_SCROLL =
-    "Scrolled, but nothing on the widget or its ancestors handled the scroll: no scroll handler took it, and no " +
-    "scrolled window could move further that way.";
-
 const slideText = (requested: number, value: number): string =>
     value === requested
         ? `Slid to ${String(value)}`
         : `Slid to ${String(requested)}, but the value is now ${String(value)}: the range rounded it, or the ` +
           "app kept a value of its own.";
-
-const UNHANDLED_CLICK =
-    "Clicked, but nothing on the widget or its ancestors handled the click. If a menu or popover was open, the click " +
-    "only closed it: click again. Widgets that handle clicks themselves, such as a color chooser's swatches, need a " +
-    "real pointer, which only a session started with --headless has, while no modifier is held and the widget is in " +
-    "view. If nothing changed, press {Space} or {Enter} on the widget with gtkx_press_keys.";
 
 const focusRedirectText = ({ keyWidgetId, focusableAncestorId }: PressKeysResult): string | null => {
     if (keyWidgetId === undefined) {
@@ -913,7 +917,6 @@ const registerTools = (
 };
 
 const stoppedServerError = (): Error => new Error("createMcpServer: a stopped server cannot be started again");
-
 const wasStopRequested = (state: ServerLifecycle): boolean => state.isStopRequested;
 
 function stopServer(state: ServerLifecycle): Promise<void> {
@@ -924,6 +927,7 @@ function stopServer(state: ServerLifecycle): Promise<void> {
     state.isStopRequested = true;
     state.appRouter.dispose();
     const startup = state.startup;
+
     const shutdown = (async (): Promise<void> => {
         if (startup !== null) {
             await Promise.allSettled([startup]);
@@ -1019,11 +1023,13 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     const serverProjectRoot = (): string | undefined => findProjectRoot(workingDirectory());
     const registry = new ConnectionRegistry();
     const socketServer = new SocketServer(registry, socketAddress);
+
     const appRouter = new AppRouter(registry, {
         serverProjectRoot,
         isServerProject: (projectRoot) => resolveProjectRoot(projectRoot) === serverProjectRoot(),
         openSocket: () => socketServer.start(),
     });
+
     registry.addEventListener("error", logSocketError);
 
     appRouter.addEventListener("appRegistered", (event) => {
@@ -1037,10 +1043,12 @@ const createMcpServer = (options: CreateMcpServerOptions): McpServerHandle => {
     });
 
     const mcpServer = new McpServer({ name: "gtkx-mcp", version: options.version }, { instructions: INSTRUCTIONS });
+
     const referenceProvider = createReferenceProvider({
         getAppRoot: () => appRouter.getProjectRoot(),
         getWorkingDirectory: workingDirectory,
     });
+
     registerTools(mcpServer, appRouter, referenceProvider, options.settings ?? DEFAULT_SETTINGS);
     registerReferenceResources(mcpServer, referenceProvider);
 
@@ -1097,6 +1105,7 @@ const parseServerArgs = (argv: string[]): ServerOptions => {
 async function main(options: ServerOptions = {}): Promise<McpServerHandle> {
     const settings = await resolveSettings(options);
     options.signal?.throwIfAborted();
+
     const server = createMcpServer({
         version,
         settings,
@@ -1104,12 +1113,16 @@ async function main(options: ServerOptions = {}): Promise<McpServerHandle> {
         ...(options.socketPath === undefined ? {} : { socketPath: options.socketPath }),
         ...(options.transport === undefined ? {} : { transport: options.transport }),
     });
+
     const stop = (): void => {
         void server.stop().catch((error: unknown) => log.error(String(error)));
     };
+
     const disposeShutdown =
         options.signal === undefined ? installGracefulShutdown({ onSignal: () => server.stop() }) : undefined;
+
     options.signal?.addEventListener("abort", stop, { once: true });
+
     try {
         await server.start();
     } catch (error) {
@@ -1117,11 +1130,13 @@ async function main(options: ServerOptions = {}): Promise<McpServerHandle> {
         disposeShutdown?.();
         throw error;
     }
+
     return {
         start: () => server.start(),
         stop: () => {
             options.signal?.removeEventListener("abort", stop);
             disposeShutdown?.();
+
             return server.stop();
         },
     };

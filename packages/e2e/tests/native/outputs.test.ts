@@ -1,6 +1,6 @@
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
-import * as GObject from "@gtkx/gi/gobject";
 import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,8 +46,10 @@ test("upstream closure parameters take functions, release them after the call an
         GIMarshallingTests.gclosureIn(constant);
         expect(Regress.testClosure(constant)).toBe(42);
         expect(Regress.testClosureOneArg(increment, 41)).toBe(42);
+
         return [new WeakRef(constant), new WeakRef(increment)];
     })();
+
     expect(Regress.testClosure(GIMarshallingTests.gclosureReturn())).toBe(42);
     expect(await didSettle(() => references.every((reference) => reference.deref() === undefined))).toBe(true);
 });
@@ -124,9 +126,7 @@ test("an output GIR leaves without a direction comes back as a value", () => {
     writeFileSync(path, "first\nsecond\n");
     const channel = GLib.IOChannel.newFile(path, "r");
     const line = GLib.String.new("");
-
     const [status, terminatorPos] = channel.readLineString(line);
-
     expect([status, terminatorPos]).toEqual([GLib.IOStatus.NORMAL, 5]);
     expect(line.str?.slice(0, terminatorPos)).toBe("first");
     channel.shutdown(false);

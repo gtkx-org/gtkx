@@ -1,12 +1,12 @@
+import type * as GObject from "@gtkx/gi/gobject";
+import * as Gio from "@gtkx/gi/gio";
+import { Variant } from "@gtkx/gi/glib";
 import {
     getObjectProperty,
     type ReadableProperties,
     type UndeclaredName,
     type WritableProperties,
 } from "@gtkx/runtime/internal";
-import * as Gio from "@gtkx/gi/gio";
-import { Variant } from "@gtkx/gi/glib";
-import type * as GObject from "@gtkx/gi/gobject";
 import { kebabCase } from "@gtkx/utils";
 import { useMemo } from "react";
 import { getPropertyName } from "../reconciler/metadata.js";
@@ -91,6 +91,7 @@ function useProperty<T extends Pick<GObject.Object, "__properties__" | "__type__
     const resolved = object ?? null;
     const name = (resolved === null ? undefined : getPropertyName(resolved, propertyName)) ?? kebabCase(propertyName);
     const proxy = useMemo(() => findRemoteOwner(resolved, propertyName), [resolved, propertyName]);
+
     const value = useObjectValue<object, unknown>(
         object,
         proxy === null ? `notify::${name}` : "g-properties-changed",

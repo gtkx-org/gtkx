@@ -74,6 +74,7 @@ test.each([
         ["1", "-1"],
         ["2", "-2"],
     ]);
+
     expect(replace(original)).toEqual(
         new Map([
             ["-1", "1"],
@@ -81,6 +82,7 @@ test.each([
             ["1", "1"],
         ]),
     );
+
     expect(original.get("1")).toBe("-1");
 });
 
@@ -100,6 +102,7 @@ test("handle replacement preserves the caller's objects and owns returned instan
     const replacement = GIMarshallingTests.BoxedStruct.inout(original);
     expect(replacement.long).toBe(0n);
     expect(original.long).toBe(42n);
+
     await expectReleased(async () => {
         const object = new GIMarshallingTests.Object({ int: 42 });
         const borrowed = GIMarshallingTests.Object.noneInout(object);
@@ -108,6 +111,7 @@ test("handle replacement preserves the caller's objects and owns returned instan
         expect(object.int).toBe(42);
         expect(borrowed.int).toBe(0);
         expect(owned.int).toBe(0);
+
         return [object, owned];
     });
 });
@@ -117,6 +121,7 @@ test("call.inout object full: C drops the caller's object and returns one the ca
         const original = new GIMarshallingTests.Object({ int: 42 });
         const replacement = GIMarshallingTests.Object.fullInout(original);
         expect([original.int, replacement.int]).toEqual([42, 0]);
+
         return [original, replacement];
     });
 });

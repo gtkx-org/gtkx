@@ -8,6 +8,7 @@ const getListOption = (rawArgs: string[], name: string): string[] | undefined =>
         tokens: true,
         strict: false,
     });
+
     const passed = tokens.flatMap((token) =>
         token.kind === "option" && token.name === name ? [token.value ?? ""] : [],
     );

@@ -8,11 +8,13 @@ import { afterAll, expect, test } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-opaque-handles-"));
 const library = join(directory, "libgtkx-opaque-handles.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -25,6 +27,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const create = t.bind(library, "gtkx_token_new", [], t.transferredBuffer);
@@ -37,7 +40,6 @@ const freed = t.bind(library, "gtkx_token_freed", [], t.uint32);
 test("refuses to transfer a handle C only lent, before C runs", () => {
     const before = freed() as number;
     const token = lend();
-
     expect(() => unref(token)).toThrow();
     expect([refs(token), freed()]).toEqual([1, before]);
 });
@@ -45,7 +47,6 @@ test("refuses to transfer a handle C only lent, before C runs", () => {
 test("transfers a handle C transferred in full once", () => {
     const before = freed() as number;
     const token = create();
-
     expect(refs(token)).toBe(1);
     unref(token);
     expect(() => unref(token)).toThrow();
@@ -55,7 +56,6 @@ test("transfers a handle C transferred in full once", () => {
 test("transfers the reference that ref returns for a lent handle", () => {
     const token = lend();
     const reference = ref(token);
-
     expect(refs(token)).toBe(2);
     unref(reference);
     expect(() => unref(reference)).toThrow();

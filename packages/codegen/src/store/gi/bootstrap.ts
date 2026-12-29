@@ -1,6 +1,6 @@
 import { sortStrings, sourceStringLiteral } from "@gtkx/utils";
-import type { GeneratedClass, ModuleContext } from "../../writer/context.js";
 import type { BindingFlags } from "../../gir/library.js";
+import type { GeneratedClass, ModuleContext } from "../../writer/context.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { PROJECT_LIBRARIES_FILENAME } from "../shared-store.js";
@@ -15,6 +15,16 @@ const CORE_WRAPPERS: Record<string, string[]> = {
     glib: ["Error", "Variant"],
     gobject: ["ParamSpec", "Value"],
 };
+
+const PACKAGE_TYPE_FLAGS = [
+    "v3WiderPropTypes",
+    "v3ExactNavigationTypes",
+    "v3TypedFormChoices",
+    "v3OptionalSchemaPath",
+    "v3ExactItemIds",
+    "v3ExactPropTypes",
+    "v3ExactHandlerTypes",
+] as const;
 
 const renderDependencyImports = (context: ModuleContext): string[] => [
     'import "../bootstrap.js";',
@@ -63,9 +73,11 @@ const renderGeneratedClasses = (context: ModuleContext): string => {
     }
 
     const prefix = commonTypeNamePrefix(classes);
+
     const names = classes.map(({ className, glibTypeName }) =>
         prefix + className === glibTypeName ? className : `${className}:${glibTypeName}`,
     );
+
     const args = [context.namespace.name, namespaceDirectory(context.namespace), prefix, names.join(" ")];
 
     return [
@@ -78,6 +90,7 @@ const renderGeneratedClasses = (context: ModuleContext): string => {
 const renderBootstrapModule = (context: ModuleContext): string => {
     const directory = namespaceDirectory(context.namespace);
     const coreWrappers = CORE_WRAPPERS[directory] ?? [];
+
     const retention =
         coreWrappers.length === 0
             ? []
@@ -99,16 +112,6 @@ const renderBootstrapModule = (context: ModuleContext): string => {
 };
 
 const renderStringArray = (values: string[]): string => `[${values.map(sourceStringLiteral).join(", ")}]`;
-
-const PACKAGE_TYPE_FLAGS = [
-    "v3WiderPropTypes",
-    "v3ExactNavigationTypes",
-    "v3TypedFormChoices",
-    "v3OptionalSchemaPath",
-    "v3ExactItemIds",
-    "v3ExactPropTypes",
-    "v3ExactHandlerTypes",
-] as const;
 
 const renderFutureTypes = (future: BindingFlags): string[] => {
     const flags = PACKAGE_TYPE_FLAGS.filter((flag) => future[flag]);

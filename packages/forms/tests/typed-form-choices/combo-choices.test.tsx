@@ -1,9 +1,9 @@
+import type { ListItem } from "@gtkx/components";
+import type { ReactNode } from "react";
 import { ComboRow, type ComboRowProps, useForm } from "@gtkx/forms";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwPreferencesGroup } from "@gtkx/jsx/adw";
 import { render, screen, userEvent } from "@gtkx/testing";
-import type { ListItem } from "@gtkx/components";
-import type { ReactNode } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 declare module "@gtkx/runtime" {
@@ -19,6 +19,7 @@ const SORTS = [
     { id: "newest", value: "Newest first" },
     { id: "oldest", value: "Oldest first" },
 ] as const;
+
 const FOLDERS = [{ id: "inbox", value: "Inbox" }];
 
 const SortForm = ({ onSort }: { onSort: (sort: Sort | null) => void }): ReactNode => {

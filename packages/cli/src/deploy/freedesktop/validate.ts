@@ -159,14 +159,17 @@ const validateMetainfo = (path: string, areWarningsFatal: boolean): void => {
     });
 
     const report = parse(stdout) as { Issues: Diagnostic[] } | null;
+
     const diagnostics = (report?.Issues ?? []).filter(
         (diagnostic) => diagnostic.severity !== PEDANTIC_SEVERITY || FATAL_WARNING_RULES.has(diagnostic.tag),
     );
+
     const errors = rulesIn(diagnostics, [ERROR_SEVERITY]);
     const warnings = rulesIn(diagnostics, [WARNING_SEVERITY]);
     const infos = rulesIn(diagnostics, [INFO_SEVERITY]);
     const rules = [...errors, ...warnings, ...infos];
     const notes = fatalNotes(diagnostics);
+
     assertNotFatal({
         subject,
         output:
@@ -180,6 +183,7 @@ const validateMetainfo = (path: string, areWarningsFatal: boolean): void => {
         notes,
         areWarningsFatal,
     });
+
     reportDiagnostics(subject, [...warnings, ...infos]);
 };
 

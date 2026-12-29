@@ -3,8 +3,6 @@ import { type ReactNode, type Ref, useCallback, useState } from "react";
 import { createPortal } from "../reconciler/root.js";
 import { createElementComponent } from "./element.js";
 
-const portalHost: unique symbol = Symbol("portal host");
-
 /** A movable place for elements, which {@link usePortalNode} creates. */
 type PortalNode = {
     /** The widget that GTKX moves with the elements inside it. */
@@ -25,6 +23,7 @@ type OutPortalProps = {
     node: PortalNode;
 };
 
+const portalHost: unique symbol = Symbol("portal host");
 const Outlet = createElementComponent<{ ref: Ref<Adw.Bin> }>("AdwBin", Adw.Bin);
 
 const moveHost = (host: Adw.Bin, outlet: Adw.Bin): void => {
@@ -70,6 +69,7 @@ const InPortal = ({ node, children }: InPortalProps): ReactNode => createPortal(
  */
 const OutPortal = ({ node }: OutPortalProps): ReactNode => {
     const host = node[portalHost];
+
     const show = useCallback(
         (outlet: Adw.Bin | null) => {
             if (outlet !== null) {

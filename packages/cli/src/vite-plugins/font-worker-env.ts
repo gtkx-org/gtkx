@@ -1,9 +1,9 @@
+import type { ConfigLoader } from "@gtkx/config";
 import type { UserConfig } from "vite";
 import type { Plugin } from "vitest/config";
-import type { ConfigLoader } from "@gtkx/config";
 import { viteProjectRoot } from "@gtkx/config/internal";
-import { stageProjectFonts } from "../internal/font-staging.js";
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
+import { stageProjectFonts } from "../internal/font-staging.js";
 import { prependXdgDataDir } from "../internal/xdg-data-dirs.js";
 
 function gtkxFontWorkerEnv(staging: RetainedStagingDir, loadConfig: ConfigLoader): Plugin {

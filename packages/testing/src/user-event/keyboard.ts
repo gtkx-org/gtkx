@@ -8,14 +8,14 @@ import type { UserEventState } from "./state.js";
 import { getEditableDelegate } from "../editable.js";
 import { createEvent, emitEvent } from "../fire-event.js";
 import { scheduleNextFrame } from "../frame-sync.js";
-import { ancestors, children, descendants } from "../traversal.js";
-import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
-import { getVisibleDialog, wrapEvent } from "./event-wrapper.js";
-import { patchMethods, runWithEventState } from "./pointer-sequence.js";
 import { now } from "../timers.js";
+import { ancestors, children, descendants } from "../traversal.js";
 import { usageError } from "../usage-error.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
+import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
+import { getVisibleDialog, wrapEvent } from "./event-wrapper.js";
+import { patchMethods, runWithEventState } from "./pointer-sequence.js";
 
 /** Options for `userEvent.tab`. */
 type TabOptions = {
@@ -35,9 +35,7 @@ type KeyStop = ControllerStop | CompletionStop;
 type KeyTarget = { root: Gtk.Root | null; focus: Gtk.Widget | null };
 type MatchingShortcut = { shortcut: Gtk.Shortcut; host: Gtk.Widget; index: number };
 type KeyPath = [Gtk.Widget, ...Gtk.Widget[]];
-
 type KeyRoute = { path: KeyPath; captureWidgets: Set<Gtk.Widget>; treeSearchTexts: Set<Gtk.Widget> };
-
 type KeyboardReport = { unhandledKeys: string[]; keyWidget: Gtk.Widget };
 type KeySource = { surface: Gdk.Surface; keyboard: Gdk.Device };
 
@@ -75,7 +73,6 @@ const LEVEL_MODIFIERS = [0, Gdk.ModifierType.SHIFT_MASK];
 const NO_TEXT_INPUT_MODIFIERS = Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 const DIALOG_OPENING_FRAMES = 2;
-
 const SHORTCUT_MANAGER_CONTROLLER_NAMES = ["gtk-shortcut-manager-capture", "gtk-shortcut-manager-bubble"];
 
 const MODIFIER_KEYVAL_TO_MASK: Record<number, number> = {
@@ -116,6 +113,18 @@ const MODIFIER_NAMES: [string, number][] = [
     ["Super", Gdk.ModifierType.SUPER_MASK],
     ["Hyper", Gdk.ModifierType.HYPER_MASK],
 ];
+
+const SEARCH_BAR_CAPTURE_NAME = "gtk-search-bar-capture";
+const ENTRY_COMPLETION_CLASS = "entry-completion";
+const FILE_CHOOSER_ENTRY_TYPE_NAME = "GtkFileChooserEntry";
+const CELL_EDITABLE_TYPE_NAME = "GtkCellEditableWidget";
+const EVENT_READING_LIBRARY_TYPE_NAMES = ["WebKitWebViewBase"];
+const TREE_SEARCH_MOVE_KEYVALS = new Set([Gdk.KEY_Up, Gdk.KEY_KP_Up, Gdk.KEY_Down, Gdk.KEY_KP_Down]);
+const TREE_SEARCH_REPEAT_KEYVALS = new Set([Gdk.KEY_g, Gdk.KEY_G]);
+const TREE_SEARCH_CANCEL_KEYVALS = new Set([Gdk.KEY_Escape, Gdk.KEY_Tab, Gdk.KEY_KP_Tab, Gdk.KEY_ISO_Left_Tab]);
+const SOURCE_COMPLETION_CONTROLLER_NAME = "gtk-source-completion";
+const SOURCE_COMPLETION_LIST_TYPE_NAME = "GtkSourceCompletionList";
+const SOURCE_COMPLETION_LIST_BOX_TYPE_NAME = "GtkSourceCompletionListBox";
 
 const heldModifiers = (state: UserEventState): string[] =>
     MODIFIER_NAMES.filter(([, mask]) => (state.modifierState & mask) !== 0).map(([name]) => name);
@@ -418,11 +427,6 @@ const didActivateMatchingShortcut = (
     return false;
 };
 
-const SEARCH_BAR_CAPTURE_NAME = "gtk-search-bar-capture";
-const ENTRY_COMPLETION_CLASS = "entry-completion";
-const FILE_CHOOSER_ENTRY_TYPE_NAME = "GtkFileChooserEntry";
-const CELL_EDITABLE_TYPE_NAME = "GtkCellEditableWidget";
-
 const isTextViewKeyController = (controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     controllersOn(widget)
         .filter((current) => current instanceof Gtk.EventControllerKey)
@@ -440,8 +444,6 @@ const isFontChooserForwarder = (controller: Gtk.EventController, widget: Gtk.Wid
 
 const isFileChooserForwarder = (_controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.FileChooserWidget || getWidgetTypeName(widget) === FILE_CHOOSER_ENTRY_TYPE_NAME;
-
-const EVENT_READING_LIBRARY_TYPE_NAMES = ["WebKitWebViewBase"];
 
 const isLibraryEventReader = (_controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     EVENT_READING_LIBRARY_TYPE_NAMES.some((name) => {
@@ -471,10 +473,6 @@ const REAL_EVENT_KEY_HANDLERS: ((controller: Gtk.EventController, widget: Gtk.Wi
 const needsRealKeyEvent = (controller: Gtk.EventController, widget: Gtk.Widget): boolean =>
     REAL_EVENT_KEY_HANDLERS.some((needsEvent) => needsEvent(controller, widget));
 
-const TREE_SEARCH_MOVE_KEYVALS = new Set([Gdk.KEY_Up, Gdk.KEY_KP_Up, Gdk.KEY_Down, Gdk.KEY_KP_Down]);
-const TREE_SEARCH_REPEAT_KEYVALS = new Set([Gdk.KEY_g, Gdk.KEY_G]);
-const TREE_SEARCH_CANCEL_KEYVALS = new Set([Gdk.KEY_Escape, Gdk.KEY_Tab, Gdk.KEY_KP_Tab, Gdk.KEY_ISO_Left_Tab]);
-
 const isTreeSearchPopover = (widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.Popover &&
     widget.getParent() instanceof Gtk.TreeView &&
@@ -483,10 +481,6 @@ const isTreeSearchPopover = (widget: Gtk.Widget): boolean =>
 const isTreeSearchMove = (keyval: number, modifiers: Gdk.ModifierType): boolean =>
     TREE_SEARCH_MOVE_KEYVALS.has(keyval) ||
     (TREE_SEARCH_REPEAT_KEYVALS.has(keyval) && (modifiers & Gdk.ModifierType.CONTROL_MASK) !== 0);
-
-const SOURCE_COMPLETION_CONTROLLER_NAME = "gtk-source-completion";
-const SOURCE_COMPLETION_LIST_TYPE_NAME = "GtkSourceCompletionList";
-const SOURCE_COMPLETION_LIST_BOX_TYPE_NAME = "GtkSourceCompletionListBox";
 
 const completionListFor = (controller: Gtk.EventController, widget: Gtk.Widget): Gtk.Widget | null =>
     controller.getName() === SOURCE_COMPLETION_CONTROLLER_NAME
@@ -682,20 +676,6 @@ const didInputMethodFilter = (
     );
 };
 
-class KeyEventSource extends Gtk.IMContext {
-    event: Gdk.KeyEvent | null = null;
-
-    protected override vfuncFilterKeypress(event: Gdk.Event): boolean {
-        this.event = event instanceof Gdk.KeyEvent ? event : null;
-
-        return false;
-    }
-}
-
-const KeyEventSourceClass = getSharedClass(Symbol.for("gtkx.testing.key-event-source"), KeyEventSource, () =>
-    registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" }),
-);
-
 const createKeyEvent = (
     widget: Gtk.Widget,
     action: KeyAction,
@@ -787,6 +767,7 @@ const didKeyControllerHandle = (
 ): boolean => {
     const event = createHeldKeyEvent(widget, action, modifiers);
     const keycode = event?.getKeycode() ?? 0;
+
     const restore = patchMethods<Gtk.EventControllerKey>(
         controller,
         event === null
@@ -1104,7 +1085,6 @@ const focusKeyTarget = async (widget: Gtk.Widget): Promise<void> => {
 const keyboard = (state: UserEventState, widget: Gtk.Widget, input: string): Promise<void> => {
     const steps = function* (): Generator<Step> {
         const window = widget.getRoot() ?? widget;
-
         yield () => focusKeyTarget(widget);
         yield* keySteps(window, state, parseKeyboardInput(input));
     };
@@ -1124,6 +1104,7 @@ const reportKeyboard = async (state: UserEventState, widget: Gtk.Widget, input: 
             const keyWindow = findKeyWindow(widget);
             keyWidget = keyWindow ? keyRouteThrough(keyWindow).path[0] : widget;
         };
+
         yield* keySteps(window, state, parseKeyboardInput(input), unhandled);
     };
 
@@ -1141,6 +1122,20 @@ const focusedKeyWidget = (): Gtk.Widget => {
 
     return getKeyFocus(window);
 };
+
+class KeyEventSource extends Gtk.IMContext {
+    event: Gdk.KeyEvent | null = null;
+
+    protected override vfuncFilterKeypress(event: Gdk.Event): boolean {
+        this.event = event instanceof Gdk.KeyEvent ? event : null;
+
+        return false;
+    }
+}
+
+const KeyEventSourceClass = getSharedClass(Symbol.for("gtkx.testing.key-event-source"), KeyEventSource, () =>
+    registerClass(KeyEventSource, { typeName: "GtkxTestingKeyEventSource" }),
+);
 
 export {
     characterActions,

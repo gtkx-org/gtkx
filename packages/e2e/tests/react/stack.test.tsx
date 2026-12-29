@@ -201,6 +201,7 @@ describe("render - Stack", () => {
             expect(screen.getByText("First Page")).toBeVisible();
             expect(screen.queryByText("Second Page")).toBeNull();
             await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Show second page" }));
+
             await waitFor(() => {
                 expect(stackRef.current).toBe(stack);
                 expect(stack).toHaveObjectProperty("visibleChildName", "page2");

@@ -113,8 +113,8 @@ const hasScalarPointer = (
             }
 
             const pointers = cTypePointerDepth(type.elementCType);
-
             const elementPointers = primitiveCategoryThroughAliases(library, type.element) === "pointer" ? 1 : 0;
+
             return pointers > elementPointers + (type === outerArray ? 1 : 0);
         })
     );

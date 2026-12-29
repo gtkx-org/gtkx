@@ -49,6 +49,7 @@ const applicationSourcePackages = (root: string): string[] =>
 const libraryPackages = (root: string): string[] => {
     const project = realpathSync(root);
     const found: Set<string> = new Set([project]);
+
     let level: [string, readonly DependencyField[]][] = existsSync(manifestPath(project))
         ? [[project, PROJECT_FIELDS]]
         : [];

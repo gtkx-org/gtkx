@@ -1,12 +1,12 @@
 import { sourceStringLiteral, toCamelIdentifier } from "@gtkx/utils";
 import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
-import { type GirRecord, isBoxedRecord, plainRecordTypeName } from "../../gir/record.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { inputParameters, parameterIdentifier } from "../../analysis/param-structure.js";
 import { renderParameterTsType } from "../../analysis/ts-type.js";
+import { type GirRecord, isBoxedRecord, plainRecordTypeName } from "../../gir/record.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { callableNote, callableSpec } from "./callable-doc.js";
@@ -102,6 +102,7 @@ const renderRecordConstructorPropsInterface = (
     const head = `export interface ${className}ConstructorProps`;
     const { slots } = computeRecordFieldSlots(context, record.fields, record.isUnion);
     const owner = recordFieldOwner(context, record);
+
     const lines = slots
         .map((entry) => renderRecordConstructorProp(context, owner, entry))
         .filter((line) => line !== undefined);
@@ -151,6 +152,7 @@ const delegatedRecordConstructor = (
     }
 
     const constructors = dedupeCallables(record.constructors).filter((callable) => callable.introspectable);
+
     const candidate =
         constructors.find((callable) => callable.parameters.length === 0) ??
         (isValueMarshalable(context, namespaceName, record)
@@ -173,6 +175,7 @@ const renderDelegatingConstructor = (
     const superCall = spec.isErrorSubclass ? ["super();"] : [];
     const qualified = `${context.namespace.name}.${spec.className}`;
     const nullMessage = sourceStringLiteral(`Cannot construct ${qualified}: ${qualified}.new returned null.`);
+
     const statements = callable.returnValue.nullable
         ? [
               `const __instance = ${call};`,
@@ -183,6 +186,7 @@ const renderDelegatingConstructor = (
 
     const delegation = `\`new ${qualified}(...)\` calls \`${qualified}.new(...)\` with the same arguments.`;
     const note = [delegation, callableNote(context, callable, undefined)].filter((text) => text !== undefined);
+
     const doc = renderJsDoc(callable.doc, note.join("\n\n"), {
         ...callableSpec(context, callable, {}),
         returns: undefined,
@@ -222,9 +226,11 @@ const renderFieldsConstructor = (
     hasFields = writes.length > 0,
 ): RecordConstructor => {
     const header = `constructor(props: ${constructorPropsRef(context, spec.className)} = {})`;
+
     const doc = hasFields
         ? renderPropsConstructorDoc(context, spec.className, "fields")
         : renderCreatingConstructorDoc(context, spec.className);
+
     const statements = [
         ...(spec.isErrorSubclass ? ["super();"] : []),
         `const __handle = ${handle};`,
@@ -288,7 +294,6 @@ const renderRecordConstructor = (
     }
 
     context.addRuntimeInternalImport("setHandle");
-
     const owner = recordFieldOwner(context, record);
     const writable = slots.filter((entry) => isWritableFieldSlot(context, owner, entry));
     const allocated = writable.filter((entry) => entry.slot.bitWidth === undefined);
@@ -322,6 +327,7 @@ const renderAllocation = (
     const fields = entries.map(
         (entry) => `{ descriptor: ${renderFieldDescriptor(context, entry)}, offset: ${String(entry.slot.byteOffset)} }`,
     );
+
     const values = entries.map((entry) => `props.${toCamelIdentifier(entry.field.name)}`);
 
     return `allocRecord(${context.hoistDescriptor(`[${fields.join(", ")}]`)}, [${values.join(", ")}], ${args})`;

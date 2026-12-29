@@ -1,8 +1,8 @@
 import { sanitizeTypeIdentifier, sourceStringLiteral, uniqBy } from "@gtkx/utils";
-import { type EnumMember, enumMemberKey, type GirEnum } from "../../gir/enum.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { hasAnnotations } from "../../gir/annotations.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
+import { type EnumMember, enumMemberKey, type GirEnum } from "../../gir/enum.js";
 import { indent, pure } from "../../writer/emit.js";
 import { callableDoc } from "./callable-doc.js";
 import { getDoc } from "./doc-spec.js";
@@ -32,6 +32,7 @@ const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
     );
 
     const errorDomain = enumeration.errorDomain;
+
     const companion: EnumCompanion = {
         statics: enumStaticFunctions(context, enumeration.name),
         gtype: renderSourceGtype(context, enumeration),

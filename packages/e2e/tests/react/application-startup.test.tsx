@@ -54,6 +54,7 @@ const LoggedAction = ({ events, name }: LoggedProps): ReactNode => {
 const renderApplication = async (element: ReactNode): Promise<void> => {
     const root = createRoot({ ...rootElement });
     mounted.push(root);
+
     await act(() => {
         root.render(element);
     });
@@ -101,9 +102,7 @@ describe("render - Application startup children", () => {
         );
 
         expect(events).toEqual(["startup", "service mounted, registered: true"]);
-
         await act(() => runningApplication().activate());
-
         expect(events.slice(2)).toEqual(["activate", "content mounted, registered: true"]);
     });
 
@@ -121,8 +120,8 @@ describe("render - Application startup children", () => {
                 <AdwApplicationWindow />
             </AdwApplication>,
         );
-        await act(() => runningApplication().quit());
 
+        await act(() => runningApplication().quit());
         expect(events).toEqual(["service mounted, registered: true", "activate", "shutdown", "service unmounted"]);
     });
 
@@ -146,6 +145,7 @@ describe("render - Application startup children", () => {
                 <AdwApplication applicationId={uniqueAppId()} flags={SERVICE_FLAGS} startupChildren={<Hold />} />
             </StrictMode>,
         );
+
         const application = runningApplication();
 
         await act(() => {
@@ -154,9 +154,7 @@ describe("render - Application startup children", () => {
         });
 
         expect(Gio.Application.getDefault()).toBe(application);
-
         await act(() => application.quit());
-
         expect(Gio.Application.getDefault()).toBeNull();
     });
 });
@@ -180,8 +178,8 @@ describe("render - Application actions", () => {
                 <AdwApplicationWindow />
             </AdwApplication>,
         );
-        runningApplication().activateAction("ping", null);
 
+        runningApplication().activateAction("ping", null);
         expect(events).toEqual(["menubar mounted, registered: true", `ping in ${applicationId}`]);
     });
 
@@ -197,9 +195,9 @@ describe("render - Application actions", () => {
                 onActivate={(application) => application.activateAction("ping", null)}
             />,
         );
+
         runningApplication().activateAction("ping", null);
         await act(() => runningApplication().activate());
-
         expect(events).toEqual([`ping in ${applicationId}`, `ping in ${applicationId}`]);
     });
 
@@ -250,7 +248,6 @@ describe("render - Application launches that do not start", () => {
     it("print the option context in --help and mount nothing", { timeout: 120_000 }, async () => {
         await run(process.execPath, [CLI, "build", HELP_FIXTURE, "--out", HELP_OUTPUT], { cwd: PACKAGE_ROOT });
         const { stdout } = await run(process.execPath, [`${HELP_OUTPUT}/bundle.mjs`, "--help"], { cwd: PACKAGE_ROOT });
-
         expect(stdout).toContain("[FILE…]");
         expect(stdout).toContain("Write Markdown notes kept as plain files.");
         expect(stdout).toContain("Notes are kept in the Documents folder.");

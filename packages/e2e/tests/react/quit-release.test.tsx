@@ -3,8 +3,9 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
-const fixturePath = (name: string): string => fileURLToPath(new URL(`../fixtures/${name}.ts`, import.meta.url));
 const TSX_LOADER = new URL("../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+
+const fixturePath = (name: string): string => fileURLToPath(new URL(`../fixtures/${name}.ts`, import.meta.url));
 
 const runFixture = async (name: string): Promise<string> => {
     const { stdout } = await promisify(execFile)(process.execPath, ["--import", TSX_LOADER, fixturePath(name)], {
@@ -21,6 +22,7 @@ describe("quit", () => {
 
     it("runs the overrides of instances native code holds with the objects their fields hold", async () => {
         const lines = (await runFixture("field-objects-quit")).trimEnd().split("\n");
+
         expect(lines.toSorted()).toEqual([
             "array true true",
             "cyclic",

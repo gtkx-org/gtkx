@@ -38,6 +38,7 @@ const mounted = (overlayRef: RefObject<Adw.ToastOverlay | null>): Adw.ToastOverl
 
 const observeStderr = () => {
     const write = vi.spyOn(process.stderr, "write");
+
     onTestFinished(() => {
         write.mockRestore();
     });
@@ -67,6 +68,75 @@ const renderToastHost = async (): Promise<ToastController> => {
     return captured.controller;
 };
 
+const renderWithoutOverlay = async (): Promise<ToastController> => {
+    const { result } = await renderHook(useToast, {
+        wrapper: ({ children }) => <ToastProvider>{children}</ToastProvider>,
+    });
+
+    return result.current;
+};
+
+const renderAfterOverlayUnmounts = async (): Promise<ToastController> => {
+    const captured: { controller: ToastController | null } = { controller: null };
+
+    const draw = (hasOverlay: boolean): ReactNode => (
+        <ToastProvider>
+            <Probe
+                onController={(controller) => {
+                    captured.controller = controller;
+                }}
+            />
+            {hasOverlay && (
+                <ToastOverlay>
+                    <GtkLabel>content</GtkLabel>
+                </ToastOverlay>
+            )}
+        </ToastProvider>
+    );
+
+    const { rerender } = await render(draw(true));
+    await rerender(draw(false));
+
+    if (captured.controller === null) {
+        throw new Error("probe did not capture the toast controller");
+    }
+
+    return captured.controller;
+};
+
+const ShowButton = ({ label, title }: { label: string; title: string }): ReactNode => {
+    const { show } = useToast();
+
+    return (
+        <GtkButton
+            label={label}
+            onClicked={() => {
+                show({ title, buttonLabel: "Undo" });
+            }}
+        />
+    );
+};
+
+const DismissButton = (): ReactNode => {
+    const { dismissAll } = useToast();
+
+    return <GtkButton label="Clear" onClicked={dismissAll} />;
+};
+
+const clickButton = (name: string) => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name }));
+
+const isToastIn = async (title: string, host: Gtk.Widget | null): Promise<boolean> => {
+    const toast = await screen.findByText(title);
+
+    return host !== null && toast.isAncestor(host);
+};
+
+const PreferencesContent = ({ children }: { children: ReactNode }): ReactNode => (
+    <AdwPreferencesPage title="General">
+        <AdwPreferencesGroup>{children}</AdwPreferencesGroup>
+    </AdwPreferencesPage>
+);
+
 describe("render - toast", () => {
     it("shows a toast with the given options and returns it", async () => {
         const controller = await renderToastHost();
@@ -91,9 +161,11 @@ describe("render - toast", () => {
     it("invokes onButtonClicked when the toast button is activated", async () => {
         const controller = await renderToastHost();
         let clickCount = 0;
+
         const onButtonClicked = (): void => {
             clickCount += 1;
         };
+
         controller.show({ title: "Undoable", buttonLabel: "Undo", onButtonClicked });
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Undo" }));
         expect(clickCount).toBe(1);
@@ -102,9 +174,11 @@ describe("render - toast", () => {
     it("dismisses a single toast and reports it through onDismissed", async () => {
         const controller = await renderToastHost();
         let dismissCount = 0;
+
         const onDismissed = (): void => {
             dismissCount += 1;
         };
+
         const toast = controller.show({ title: "Bye", onDismissed });
         toast.dismiss();
 
@@ -117,12 +191,15 @@ describe("render - toast", () => {
         const controller = await renderToastHost();
         let firstCount = 0;
         let secondCount = 0;
+
         const onFirst = (): void => {
             firstCount += 1;
         };
+
         const onSecond = (): void => {
             secondCount += 1;
         };
+
         controller.show({ title: "First", onDismissed: onFirst });
         controller.show({ title: "Second", onDismissed: onSecond });
         controller.dismissAll();
@@ -181,6 +258,7 @@ describe("render - toast", () => {
         const first = createRef<Adw.ToastOverlay>();
         const second = createRef<Adw.ToastOverlay>();
         const captured: { controller: ToastController | null } = { controller: null };
+
         const draw = (hasSecond: boolean): ReactNode => (
             <ToastProvider>
                 <Probe
@@ -198,6 +276,7 @@ describe("render - toast", () => {
                 )}
             </ToastProvider>
         );
+
         const { rerender } = await render(draw(true));
         captured.controller?.show({ title: "On second" });
         expect(await within(mounted(second)).findByText("On second")).toBeVisible();
@@ -209,6 +288,7 @@ describe("render - toast", () => {
     it("keeps targeting the overlay mounted last when an earlier one gets a new ref", async () => {
         const second = createRef<Adw.ToastOverlay>();
         const captured: { controller: ToastController | null } = { controller: null };
+
         const draw = (firstRef: (overlay: Adw.ToastOverlay | null) => void): ReactNode => (
             <ToastProvider>
                 <Probe
@@ -224,6 +304,7 @@ describe("render - toast", () => {
                 </ToastOverlay>
             </ToastProvider>
         );
+
         const { rerender } = await render(draw(() => undefined));
         await rerender(draw(() => undefined));
         captured.controller?.show({ title: "Still on second" });
@@ -259,43 +340,10 @@ describe("render - toast", () => {
     });
 });
 
-const renderWithoutOverlay = async (): Promise<ToastController> => {
-    const { result } = await renderHook(useToast, {
-        wrapper: ({ children }) => <ToastProvider>{children}</ToastProvider>,
-    });
-
-    return result.current;
-};
-
-const renderAfterOverlayUnmounts = async (): Promise<ToastController> => {
-    const captured: { controller: ToastController | null } = { controller: null };
-    const draw = (hasOverlay: boolean): ReactNode => (
-        <ToastProvider>
-            <Probe
-                onController={(controller) => {
-                    captured.controller = controller;
-                }}
-            />
-            {hasOverlay && (
-                <ToastOverlay>
-                    <GtkLabel>content</GtkLabel>
-                </ToastOverlay>
-            )}
-        </ToastProvider>
-    );
-    const { rerender } = await render(draw(true));
-    await rerender(draw(false));
-
-    if (captured.controller === null) {
-        throw new Error("probe did not capture the toast controller");
-    }
-
-    return captured.controller;
-};
-
 describe("render - toast after the provider unmounts", () => {
     it("returns an unattached toast without a warning", async () => {
         const captured: { controller: ToastController | null } = { controller: null };
+
         const { unmount } = await render(
             <ToastProvider>
                 <Probe
@@ -308,9 +356,9 @@ describe("render - toast after the provider unmounts", () => {
                 </ToastOverlay>
             </ToastProvider>,
         );
+
         await unmount();
         const stderr = observeStderr();
-
         expect(captured.controller?.show({ title: "Too late" })).toHaveObjectProperty("title", "Too late");
         expect(stderr).not.toHaveBeenCalled();
     });
@@ -320,7 +368,6 @@ describe.skipIf(future.v3ToastShowErrors)("render - toast without a mounted over
     it("returns an unattached toast, warns, and permits dismissal", async () => {
         const stderr = observeStderr();
         const controller = await renderWithoutOverlay();
-
         const toast = controller.show({ title: "Unattached" });
         expect(toast).toHaveObjectProperty("title", "Unattached");
         expect(screen.queryByText("Unattached")).toBeNull();
@@ -332,54 +379,20 @@ describe.skipIf(future.v3ToastShowErrors)("render - toast without a mounted over
 describe.runIf(future.v3ToastShowErrors)("render - toast without a mounted overlay (v3ToastShowErrors)", () => {
     it("throws before the overlay mounts", async () => {
         const controller = await renderWithoutOverlay();
-
         expect(() => controller.show({ title: "Unattached" })).toThrow();
     });
 
     it("throws after the overlay unmounts", async () => {
         const controller = await renderAfterOverlayUnmounts();
-
         expect(() => controller.show({ title: "Unattached" })).toThrow();
     });
 });
-
-const ShowButton = ({ label, title }: { label: string; title: string }): ReactNode => {
-    const { show } = useToast();
-
-    return (
-        <GtkButton
-            label={label}
-            onClicked={() => {
-                show({ title, buttonLabel: "Undo" });
-            }}
-        />
-    );
-};
-
-const DismissButton = (): ReactNode => {
-    const { dismissAll } = useToast();
-
-    return <GtkButton label="Clear" onClicked={dismissAll} />;
-};
-
-const clickButton = (name: string) => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name }));
-
-const isToastIn = async (title: string, host: Gtk.Widget | null): Promise<boolean> => {
-    const toast = await screen.findByText(title);
-
-    return host !== null && toast.isAncestor(host);
-};
-
-const PreferencesContent = ({ children }: { children: ReactNode }): ReactNode => (
-    <AdwPreferencesPage title="General">
-        <AdwPreferencesGroup>{children}</AdwPreferencesGroup>
-    </AdwPreferencesPage>
-);
 
 describe("toasts in a preferences dialog", () => {
     const renderPreferences = async (children: ReactNode, beside: ReactNode = null) => {
         const dialog = createRef<Adw.PreferencesDialog>();
         const overlay = createRef<Adw.ToastOverlay>();
+
         const element = (isOpen: boolean): ReactNode => (
             <ToastProvider>
                 <AdwWindow defaultWidth={600} defaultHeight={500}>
@@ -394,6 +407,7 @@ describe("toasts in a preferences dialog", () => {
                 </AdwWindow>
             </ToastProvider>
         );
+
         const { rerender } = await render(element(true), { container: rootElement });
 
         return { dialog: dialog.current, overlay, close: () => rerender(element(false)) };
@@ -435,12 +449,12 @@ describe("toasts in a preferences dialog", () => {
         dialog?.popSubpage();
         await clickButton("Show first");
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Undo" }));
-
         expect(await isToastIn("From the first", dialog)).toBe(true);
     });
 
     it("shows those raised elsewhere, while the dialog is open, in the window", async () => {
         const captured: { controller: ToastController | null } = { controller: null };
+
         const { dialog, overlay } = await renderPreferences(
             <PreferencesContent>
                 <GtkLabel>row</GtkLabel>
@@ -453,13 +467,13 @@ describe("toasts in a preferences dialog", () => {
         );
 
         captured.controller?.show({ title: "From the window" });
-
         expect(await isToastIn("From the window", dialog)).toBe(false);
         expect(await isToastIn("From the window", overlay.current)).toBe(true);
     });
 
     it("shows those raised by content portaled out of the dialog in the dialog", async () => {
         const captured: { controller: ToastController | null } = { controller: null };
+
         const { dialog } = await renderPreferences(
             <PreferencesContent>
                 {createPortal(
@@ -474,13 +488,13 @@ describe("toasts in a preferences dialog", () => {
         );
 
         captured.controller?.show({ title: "From a portal" });
-
         expect(await isToastIn("From a portal", dialog)).toBe(true);
     });
 
     it("prefers a ToastOverlay or a ToastProvider rendered in the dialog", async () => {
         const nested = createRef<Adw.ToastOverlay>();
         const own = createRef<Adw.ToastOverlay>();
+
         await renderPreferences(
             <PreferencesContent>
                 <ToastOverlay ref={nested}>
@@ -502,6 +516,7 @@ describe("toasts in a preferences dialog", () => {
 
     it("shows those raised once the dialog has closed in the window", async () => {
         const captured: { controller: ToastController | null } = { controller: null };
+
         const { overlay, close } = await renderPreferences(
             <PreferencesContent>
                 <Probe
@@ -511,15 +526,15 @@ describe("toasts in a preferences dialog", () => {
                 />
             </PreferencesContent>,
         );
+
         await close();
-
         captured.controller?.show({ title: "Finished" });
-
         expect(await isToastIn("Finished", overlay.current)).toBe(true);
     });
 
     it("needs no ToastProvider", async () => {
         const dialog = createRef<Adw.PreferencesDialog>();
+
         await render(
             <AdwWindow defaultWidth={600} defaultHeight={500}>
                 <AdwPreferencesDialog ref={dialog} onClosed={() => {}}>
@@ -532,12 +547,12 @@ describe("toasts in a preferences dialog", () => {
         );
 
         await clickButton("Rename");
-
         expect(await isToastIn("Renamed", dialog.current)).toBe(true);
     });
 
     it("works in a preferences window too", async () => {
         const window = createRef<Adw.PreferencesWindow>();
+
         await render(
             <AdwPreferencesWindow ref={window} defaultWidth={600} defaultHeight={500}>
                 <PreferencesContent>
@@ -548,7 +563,6 @@ describe("toasts in a preferences dialog", () => {
         );
 
         await clickButton("Rename");
-
         expect(await isToastIn("Renamed", window.current)).toBe(true);
     });
 });

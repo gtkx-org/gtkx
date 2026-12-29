@@ -46,12 +46,12 @@ describe("render - GtkSvg", () => {
     it("plays the SVG text a picture shows", async () => {
         const svg = createRef<Gtk.Svg>();
         await render(<GtkPicture paintable={<GtkSvg ref={svg} bytes={slide(50)} playing />} />);
-
         await expectPlayed(svg, 50);
     });
 
     it("plays and pauses with its playing prop", async () => {
         const svg = createRef<Gtk.Svg>();
+
         const sketch = (isPlaying: boolean) => (
             <GtkPicture
                 name="sketch"
@@ -60,44 +60,45 @@ describe("render - GtkSvg", () => {
                 paintable={<GtkSvg ref={svg} bytes={slide(50)} playing={isPlaying} />}
             />
         );
+
         const { rerender } = await render(sketch(false));
+
         await waitFor(() => {
             expect(screen.getByName("sketch").getWidth()).toBeGreaterThan(0);
         });
+
         expect(svg.current).toHaveObjectProperty("playing", false);
         expect(getDrawing(svg.current)).toEqual({ left: 0, width: 10, bottom: 10 });
-
         await rerender(sketch(true));
         await expectPlayed(svg, 50);
-
         await rerender(sketch(false));
         expect(svg.current).toHaveObjectProperty("playing", false);
     });
 
     it("keeps its object while the bytes are the same, and plays other bytes from their start", async () => {
         const svg = createRef<Gtk.Svg>();
+
         const sketch = (bytes: GLib.Bytes | Uint8Array) => (
             <GtkPicture name="sketch" paintable={<GtkSvg ref={svg} bytes={bytes} playing />} />
         );
+
         const { rerender } = await render(sketch(slide(50)));
         await expectPlayed(svg, 50);
         const first = svg.current;
-
         await rerender(sketch(slide(50)));
         expect(svg.current).toBe(first);
-
         await rerender(sketch(slide(70)));
         expect(svg.current).not.toBe(first);
         expect(first).toHaveObjectProperty("playing", false);
         expect(screen.getByName("sketch")).toHaveObjectProperty("paintable", svg.current);
         await expectPlayed(svg, 70);
-
         await rerender(sketch(GLib.Bytes.new(slide(30))));
         await expectPlayed(svg, 30);
     });
 
     it("keeps playing when its resource changes, and shows its bytes in place of a resource", async () => {
         const svg = createRef<Gtk.Svg>();
+
         const icon = (name: string, bytes?: Uint8Array) => (
             <GtkPicture
                 paintable={
@@ -105,17 +106,18 @@ describe("render - GtkSvg", () => {
                 }
             />
         );
+
         const { rerender } = await render(icon("bookmark-new"));
         const bookmark = getDrawing(svg.current);
         expect(bookmark).not.toBeNull();
-
         await rerender(icon("audio-volume-high"));
+
         await waitFor(() => {
             expect(svg.current).toHaveObjectProperty("playing", true);
         });
+
         expect(getDrawing(svg.current)).not.toBeNull();
         expect(getDrawing(svg.current)).not.toEqual(bookmark);
-
         await rerender(icon("audio-volume-high", slide(50)));
         await expectPlayed(svg, 50);
     });
@@ -125,29 +127,32 @@ describe("render - GtkSvg", () => {
         [false, 10],
     ])("shows its state in each SVG it loads when playing is %s", async (isPlaying, bottom) => {
         const svg = createRef<Gtk.Svg>();
+
         const icon = (bytes: Uint8Array, state: number) => (
             <GtkPicture paintable={<GtkSvg ref={svg} bytes={bytes} state={state} playing={isPlaying} />} />
         );
+
         const expectWidth = (width: number): Promise<void> =>
             waitFor(() => {
                 expect(getDrawing(svg.current)).toEqual({ left: 0, width, bottom });
             });
+
         const { rerender } = await render(icon(states(20), 1));
         await expectWidth(40);
-
         await rerender(icon(states(30), 1));
         expect(svg.current).toHaveObjectProperty("state", 1);
         await expectWidth(40);
-
         await rerender(icon(states(30), 0));
         await expectWidth(30);
     });
 
     it("shows a state it was given while it was paused", async () => {
         const svg = createRef<Gtk.Svg>();
+
         const icon = (state: number, isPlaying: boolean) => (
             <GtkPicture paintable={<GtkSvg ref={svg} bytes={states(20)} state={state} playing={isPlaying} />} />
         );
+
         const { rerender } = await render(icon(0, false));
         expect(getDrawing(svg.current)).toEqual({ left: 0, width: 20, bottom: 10 });
         await rerender(icon(1, false));
@@ -161,12 +166,13 @@ describe("render - GtkSvg", () => {
 
     it("loads with the features it is given", async () => {
         const svg = createRef<Gtk.Svg>();
+
         const icon = (features: Gtk.SvgFeatures) => (
             <GtkPicture paintable={<GtkSvg ref={svg} bytes={states(20)} features={features} />} />
         );
+
         const { rerender } = await render(icon(Gtk.SvgFeatures.EXTENSIONS));
         expect(getDrawing(svg.current)).toEqual({ left: 0, width: 20, bottom: 10 });
-
         await rerender(icon(Gtk.SvgFeatures.ANIMATIONS));
         expect(getDrawing(svg.current)).toEqual({ left: 0, width: 40, bottom: 10 });
     });
@@ -184,12 +190,11 @@ describe("render - GtkSvg", () => {
                 </GtkBox>
             );
         };
+
         const { rerender } = await render(<Sketch text="<svg><rect></svg>" />);
         expect(await screen.findByName("failure")).toBeVisible();
-
         await rerender(<Sketch key="valid" text={slide(50).toString()} />);
         expect(screen.queryByName("failure")).toBeNull();
-
         await rerender(<Sketch key="valid" text="<svg><rect></svg>" />);
         expect(await screen.findByName("failure")).toBeVisible();
     });
@@ -197,6 +202,7 @@ describe("render - GtkSvg", () => {
     it("plays only while the widget that shows it is on screen", async () => {
         const svg = createRef<Gtk.Svg>();
         const handleNotifyPlaying = vi.fn();
+
         const pages = (visibleChildName: string) => (
             <GtkStack visibleChildName={visibleChildName}>
                 <GtkStackPage name="sketch">
@@ -209,19 +215,20 @@ describe("render - GtkSvg", () => {
                 </GtkStackPage>
             </GtkStack>
         );
+
         const criticals = await collectCriticals(async () => {
             const { rerender, unmount } = await render(pages("other"));
             expect(svg.current).toHaveObjectProperty("playing", false);
-
             await rerender(pages("sketch"));
             await expectPlayed(svg, 50);
-
             await rerender(pages("other"));
+
             await waitFor(() => {
                 expect(svg.current).toHaveObjectProperty("playing", false);
             });
 
             await rerender(pages("sketch"));
+
             await waitFor(() => {
                 expect(svg.current).toHaveObjectProperty("playing", true);
             });
@@ -230,6 +237,7 @@ describe("render - GtkSvg", () => {
             await unmount();
             expect(shown).toHaveObjectProperty("playing", false);
         });
+
         expect(criticals).toEqual([]);
         expect(handleNotifyPlaying).not.toHaveBeenCalled();
     });
@@ -255,6 +263,7 @@ describe("render - GtkSvg", () => {
                 </>
             );
         };
+
         await render(<Sketch />);
 
         await waitFor(() => {

@@ -38,7 +38,6 @@ import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
 import { notifySpec, signalHandlerSpec } from "./doc-spec.js";
 import { isNullableInput, isRequiredParameter } from "./method.js";
-
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
 
 type SignalMapSpec = {
@@ -110,12 +109,14 @@ const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] 
     const args = context.addRuntimeInternalTypeImport("SignalEmitArguments");
     const result = context.addRuntimeInternalTypeImport("SignalEmitResult");
     const spec = { links: context.docLinks };
+
     const connect = renderBlock(
         `connect<TThis extends object, K extends ${signalName}<TThis>>(` +
             `this: TThis & ${receiver}<TThis, "connect">, ` +
             `signal: K, handler: ${handler}<TThis, K>, isAfter?: boolean): ${handlerId}`,
         "return connectSignalByName(this, signal, handler, isAfter);",
     );
+
     const emit = renderBlock(
         `emit<K extends ${emissionName}<TThis>, TThis extends object = this>(` +
             `this: TThis & ${receiver}<TThis, "emit">, ` +
@@ -161,20 +162,24 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
     context.addRuntimeInternalImport("installSignalDispatch");
     context.addRuntimeInternalImport("t");
     const callbackCases = signals.map((signal) => renderCallbackCase(context, klass, signal));
+
     const emitCases = signals
         .filter((signal) => canEmitSignal(context.library, signal))
         .map((signal) => renderEmitCase(context, signal));
+
     const callbackDefault = 'default:\n    throw new globalThis.Error("Unknown signal \'" + signal + "\'");';
     const emitDefault = 'default:\n    throw new globalThis.Error("Unknown signal \'" + sigName + "\'");';
     const callbackBody = indent([...callbackCases, callbackDefault].join("\n"), 1);
     const callbackSwitch = `switch (canonicalSignalName(signal)) {\n${callbackBody}\n}`;
     const emitBody = indent([...emitCases, emitDefault].join("\n"), 1);
     const emitSwitch = `switch (canonicalSignalName(sigName)) {\n${emitBody}\n}`;
+
     const members = [
         renderBlock("callback(signal: string): ReturnType<typeof t.callback>", callbackSwitch),
         renderBlock("emit(instance: object, sigName: string, args: unknown[]): unknown", emitSwitch),
         ...(context.library.future.v3SignalHandlerArguments ? ["hasUnpackedArguments: true"] : []),
     ];
+
     const names = signals.map((signal) => sourceStringLiteral(signal.name.replaceAll("_", "-"))).join(", ");
 
     const registration =
@@ -237,9 +242,11 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
 
     const signalEntries = signals.flatMap((signal) => {
         const value = renderEntry(context, signal);
+
         if (value === undefined) {
             return [];
         }
+
         const doc = renderJsDoc(signal.doc, undefined, signalHandlerSpec(context.docLinks, context.library, signal));
         const entry = `${doc}${sourceStringLiteral(signal.name)}: ${value};`;
 
@@ -309,7 +316,6 @@ const gobjectObjectMapRef = (context: ModuleContext, suffix: string): string => 
 const renderSignalMetadataInterface = (context: ModuleContext, klass: GirClass, className: string): string => {
     const map = `${className}${SIGNALS_SUFFIX}`;
     const emitMap = `${className}${SIGNAL_EMIT_SUFFIX}`;
-
     const lines = [`__signals__?: ${map};`, `__signalEmit__?: ${emitMap};`];
     appendSignalMemberMetadata({ context, klass, map, emitMap, lines });
 
@@ -322,6 +328,7 @@ const classSignalMemberNames = (context: ModuleContext, klass: GirClass): string
     }
 
     const names: Set<string> = new Set();
+
     const addSignals = (owner: GirClass): void => {
         for (const signal of owner.signals) {
             if (isEmittableSignal(context.library, signal)) {
@@ -331,6 +338,7 @@ const classSignalMemberNames = (context: ModuleContext, klass: GirClass): string
     };
 
     addSignals(klass);
+
     forEachAncestor(context, klass, (ancestor) => {
         addSignals(ancestor.klass);
     });
@@ -362,6 +370,7 @@ const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void 
 
 const renderSignalHandlerType = (context: ModuleContext, signal: GirCallable): string => {
     const handler = signalHandlerCallable(context.library, signal);
+
     const params = renderSignalHandlerParameters(context.library, handler, (ref, isNullable, _transfer, parameter) =>
         renderReceivedTsType(context, ref, {
             isNullable,
@@ -401,6 +410,7 @@ const renderSignalEmitEntry = (context: ModuleContext, signal: GirCallable): str
     if (!canEmitSignal(context.library, signal)) {
         return undefined;
     }
+
     const args = renderHandlerParameters(
         signalHandlerCallable(context.library, signal).parameters,
         (ref, nullable, transfer) =>
@@ -432,6 +442,7 @@ const renderCallbackCase = (context: ModuleContext, klass: GirClass, signal: Gir
 const renderEmitArgLiteral = (options: EmitArgOptions): string => {
     const { context, parameter, descriptor, name, value } = options;
     const required = isRequiredParameter(context, parameter) ? "isRequired: true, " : "";
+
     const input = isNullableInput(parameter)
         ? `value: ${value}`
         : `${required}name: ${sourceStringLiteral(name)}, value: ${value}`;

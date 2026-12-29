@@ -1,5 +1,5 @@
-import { FLAGGED_PROVIDED_OBJECTS, PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import type * as GObject from "@gtkx/gi/gobject";
+import { FLAGGED_PROVIDED_OBJECTS, PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import * as Gtk from "@gtkx/gi/gtk";
 import { typeFromName } from "@gtkx/runtime";
 import { constructFitted, getExactWrapperClass } from "@gtkx/runtime/internal";
@@ -13,8 +13,17 @@ import { ELEMENTS } from "./registry.js";
 type WidgetConstructor = new (props: Props) => GObject.Object;
 
 const log: Logger = createLogger("react");
-
 const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "visible"]);
+
+const STYLE_MANAGER_MESSAGE =
+    "<AdwStyleManager> constructs a style manager of its own, which libadwaita does not support beside the one it " +
+    "keeps for the display. Pass it as the styleManager prop of <AdwApplication> instead, which configures that one";
+
+const refusedObjects: Record<string, string> = future.v3ProvidedObjectErrors
+    ? { ...PROVIDED_OBJECTS, ...FLAGGED_PROVIDED_OBJECTS }
+    : PROVIDED_OBJECTS;
+
+const warnedTypes: Set<string> = new Set();
 
 const isClaimedByWidget = (value: unknown): boolean =>
     value instanceof Gtk.Widget || value instanceof Gtk.LayoutManager || value instanceof Gtk.Application;
@@ -49,15 +58,6 @@ const createObject = (typeName: string, type: bigint, input: Props): { object: G
         : { object: create(input), initialized: {} };
 };
 
-const STYLE_MANAGER_MESSAGE =
-    "<AdwStyleManager> constructs a style manager of its own, which libadwaita does not support beside the one it " +
-    "keeps for the display. Pass it as the styleManager prop of <AdwApplication> instead, which configures that one";
-
-const refusedObjects: Record<string, string> = future.v3ProvidedObjectErrors
-    ? { ...PROVIDED_OBJECTS, ...FLAGGED_PROVIDED_OBJECTS }
-    : PROVIDED_OBJECTS;
-const warnedTypes: Set<string> = new Set();
-
 const warnProvidedObject = (typeName: string): void => {
     const instead = FLAGGED_PROVIDED_OBJECTS[typeName];
 
@@ -66,6 +66,7 @@ const warnProvidedObject = (typeName: string): void => {
     }
 
     warnedTypes.add(typeName);
+
     log.warn(
         `<${typeName}> constructs an object that has no effect: ${instead} GTKX 3 will throw here; ` +
             "set future.v3ProvidedObjectErrors to throw now.",
@@ -108,7 +109,6 @@ const resolveElementNode = (
     }
 
     refuseProvidedObject(typeName);
-
     const input = constructInput(info, { ...props, ...routedObjects });
     const type = typeFromName(typeName);
     const { object, initialized } = createObject(typeName, type, input);

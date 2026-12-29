@@ -15,8 +15,8 @@ import { promisify } from "node:util";
 import { format } from "oxfmt";
 import { describe, expect, it } from "vitest";
 import { createVitest } from "vitest/node";
-import { createProject, linkWorkspaceBindings } from "./project.js";
 import { invoke } from "./invoke.js";
+import { createProject, linkWorkspaceBindings } from "./project.js";
 
 describe("gtkx codegen", () => {
     it("generates upstream bindings and documentation through their command arguments", async () => {
@@ -35,17 +35,20 @@ describe("gtkx codegen", () => {
         { name: "whose configuration sets no application ID", config: { codegen: false } },
     ])("tests a component library $name", async ({ config }) => {
         using project = createProject({ codegen: config === null });
+
         if (config === null) {
             rmSync(join(project.root, "gtkx.config.ts"));
         } else {
             project.write("gtkx.config.ts", `export default ${JSON.stringify(config)};`);
             linkWorkspaceBindings(project.root);
         }
+
         project.write(
             "src/badge.tsx",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             export const Badge = ({ label }: { label: string }) => <GtkLabel label={label} cssClasses={["badge"]} />;`,
         );
+
         project.write(
             "tests/badge.test.tsx",
             `import { render, screen } from "@gtkx/testing";
@@ -56,23 +59,27 @@ describe("gtkx codegen", () => {
                 expect(await screen.findByText("New")).toBeTruthy();
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
         } finally {
             await runner.close();
         }
+
         for (const path of ["AGENTS.md", "CLAUDE.md", ".gtkx/reference"]) {
             expect(existsSync(join(project.root, path))).toBe(false);
         }
@@ -83,16 +90,20 @@ describe("gtkx codegen", () => {
         { name: "whose configuration sets no application ID", config: { libraries: ["Gio-2.0"] } },
     ])("generates bindings and documentation for a component library $name", async ({ config }) => {
         using project = createProject({ codegen: true });
+
         if (config === null) {
             rmSync(join(project.root, "gtkx.config.ts"));
         } else {
             project.write("gtkx.config.ts", `export default ${JSON.stringify(config)};`);
         }
+
         expect(await invoke(["codegen", "--cwd", project.root])).toContain("codegen: bindings generated");
         expect(existsSync(join(project.root, "node_modules/@gtkx/gi/gtk/index.d.ts"))).toBe(true);
+
         for (const path of ["AGENTS.md", "CLAUDE.md", ".gtkx/reference"]) {
             expect(existsSync(join(project.root, path))).toBe(false);
         }
+
         await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
         expect(existsSync(join(project.root, "reference/index.md"))).toBe(true);
     });
@@ -100,11 +111,13 @@ describe("gtkx codegen", () => {
     it("refuses a selected configuration file that changes the bindings of the default one", async () => {
         const libraries = ["Gio-2.0"];
         using project = createProject({ codegen: true, libraries });
+
         const select = (config: Record<string, unknown>) =>
             project.write(
                 "gtkx.next.config.ts",
                 `export default ${JSON.stringify({ applicationId: "org.gtkx.next", libraries, agents: { reference: false, rules: false }, ...config })};`,
             );
+
         const generate = () => invoke(["codegen", "--cwd", project.root, "--config", "gtkx.next.config.ts"]);
         const bindings = () => realpathSync(join(project.root, "node_modules/@gtkx/gi"));
         await invoke(["codegen", "--cwd", project.root]);
@@ -128,11 +141,12 @@ describe("gtkx codegen", () => {
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx({ configFile: "gtkx.next.config.ts" })] };`,
         );
+
         await expect(
             createVitest({ root: project.root, config: join(project.root, "vitest.config.mjs"), watch: false }),
         ).rejects.toThrow();
-        expect(bindings()).toBe(generated);
 
+        expect(bindings()).toBe(generated);
         project.write("gtkx.config.ts", 'throw new Error("needs another environment");');
         select({ codegen: false });
         await generate();
@@ -145,9 +159,12 @@ describe("gtkx codegen", () => {
             libraries: ["Gio-2.0"],
             agents: { reference: false, rules: false },
         };
+
         using project = createProject({ codegen: true, ...base });
+
         const configure = (blocks: Record<string, unknown>) =>
             project.write("gtkx.config.ts", `export default ${JSON.stringify({ ...base, ...blocks })};`);
+
         const build = () => invoke(["build", "--cwd", project.root]);
         const bindings = () => realpathSync(join(project.root, "node_modules/@gtkx/gi"));
         project.write("src/index.ts", 'import "@gtkx/gi/gio";');
@@ -170,25 +187,30 @@ describe("gtkx codegen", () => {
             `export default ({ mode }) =>
                 ({ ...${JSON.stringify(base)}, future: { v3NullableGetters: mode === "production" } });`,
         );
-        await expect(build()).rejects.toThrow();
 
+        await expect(build()).rejects.toThrow();
         configure({ $test: { future: { v3NullableGetters: true } } });
+
         project.write(
             "vitest.config.mjs",
             'import gtkx from "@gtkx/cli/vitest-plugin"; export default { plugins: [gtkx()] };',
         );
+
         await expect(
             createVitest({ root: project.root, config: join(project.root, "vitest.config.mjs"), watch: false }),
         ).rejects.toThrow();
+
         expect(bindings()).toBe(generated);
     });
 
     it("loads one copy of the bindings in tests after they are regenerated", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
+
         project.write(
             "src/cancellable.ts",
             'import { Cancellable } from "@gtkx/gi/gio"; export const create = () => new Cancellable();',
         );
+
         const writeTest = (name: string) =>
             project.write(
                 "tests/bindings.test.ts",
@@ -197,11 +219,13 @@ describe("gtkx codegen", () => {
                 import { create } from "../src/cancellable.js";
                 test(${JSON.stringify(name)}, () => expect(create()).toBeInstanceOf(Cancellable));`,
             );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const runTests = async () => {
             const runner = await createVitest({
                 root: project.root,
@@ -209,8 +233,10 @@ describe("gtkx codegen", () => {
                 watch: false,
                 reporters: [],
             });
+
             try {
                 const results = await runner.start();
+
                 return results.testModules.map((module) => module.state());
             } finally {
                 await runner.close();
@@ -226,11 +252,13 @@ describe("gtkx codegen", () => {
 
     it("applies a changed React Compiler setting to the next test run", async () => {
         using project = createProject({ codegen: true });
+
         project.write(
             "src/reading.tsx",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             export const Reading = ({ source }: { source: { read: () => string } }) => <GtkLabel label={source.read()} />;`,
         );
+
         const writeTest = (expected: string) =>
             project.write(
                 "tests/reading.test.tsx",
@@ -246,11 +274,13 @@ describe("gtkx codegen", () => {
                     expect(await screen.findByText(${JSON.stringify(expected)})).toBeTruthy();
                 });`,
             );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runTests = async () => {
             const runner = await createVitest({
                 root: project.root,
@@ -258,8 +288,10 @@ describe("gtkx codegen", () => {
                 watch: false,
                 reporters: [],
             });
+
             try {
                 const results = await runner.start();
+
                 return results.testModules.map((module) => module.state());
             } finally {
                 await runner.close();
@@ -268,10 +300,12 @@ describe("gtkx codegen", () => {
 
         writeTest("first");
         expect(await runTests()).toEqual(["passed"]);
+
         project.write(
             "gtkx.config.ts",
             `export default ${JSON.stringify({ applicationId: "org.gtkx.example", codegen: true, agents: { reference: false, rules: false }, reactCompiler: false })};`,
         );
+
         writeTest("second");
         expect(await runTests()).toEqual(["passed"]);
     });
@@ -279,6 +313,7 @@ describe("gtkx codegen", () => {
     it("keeps what watch() returns current in a component that takes useForm from @gtkx/forms", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
+
         project.write(
             "src/preset-form.tsx",
             `import { EntryRow, useForm } from "@gtkx/forms";
@@ -294,6 +329,7 @@ describe("gtkx codegen", () => {
                 );
             };`,
         );
+
         project.write(
             "tests/preset-form.test.tsx",
             `import * as Gtk from "@gtkx/gi/gtk";
@@ -306,17 +342,20 @@ describe("gtkx codegen", () => {
                 expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }).getSensitive()).toBe(true);
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -327,6 +366,7 @@ describe("gtkx codegen", () => {
 
     it("gives signal handlers arrays without their lengths and dropped values under future.v3SignalHandlerArguments", async () => {
         using project = createProject({ codegen: true, future: { v3SignalHandlerArguments: true } });
+
         project.write(
             "tests/signals.test.tsx",
             `import * as Gdk from "@gtkx/gi/gdk";
@@ -375,17 +415,20 @@ describe("gtkx codegen", () => {
                 ).toEqual([["/tmp/notes.txt"]]);
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -399,6 +442,7 @@ describe("gtkx codegen", () => {
             codegen: true,
             future: { v3InterfaceMethodPrecedence: true, v3NullArrayReturns: true },
         });
+
         project.write(
             "tests/bindings.test.ts",
             `import * as Gio from "@gtkx/gi/gio";
@@ -427,17 +471,20 @@ describe("gtkx codegen", () => {
                 expect(new BareCertificate().getDnsNames()).toBeNull();
             });`,
         );
+
         project.write(
             "vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
         );
+
         const runner = await createVitest({
             root: project.root,
             config: join(project.root, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
             expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
@@ -450,14 +497,17 @@ describe("gtkx codegen", () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const app = join(project.root, "workspace/apps/notes");
+
         project.write(
             "workspace/apps/notes/package.json",
             JSON.stringify({ name: "notes", version: "1.0.0", type: "module", dependencies: { "@studio/kit": "*" } }),
         );
+
         project.write(
             "workspace/apps/notes/gtkx.config.ts",
             `export default ${JSON.stringify({ applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } })};`,
         );
+
         project.write(
             "workspace/apps/notes/src/reading.tsx",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
@@ -465,6 +515,7 @@ describe("gtkx codegen", () => {
                 <GtkLabel label={source.read()} widthChars={width} />
             );`,
         );
+
         project.write(
             "workspace/packages/kit/package.json",
             JSON.stringify({
@@ -474,13 +525,16 @@ describe("gtkx codegen", () => {
                 peerDependencies: { "@gtkx/react": "*" },
             }),
         );
+
         project.write(
             "workspace/packages/kit/src/badge.tsx",
             `import { GtkLabel } from "@gtkx/jsx/gtk";
             export const Badge = ({ source }: { source: { read: () => string } }) => <GtkLabel label={source.read()} />;`,
         );
+
         mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/kit", join(project.root, "workspace/node_modules/@studio/kit"), "dir");
+
         const writeMemoTest = (name: string, component: string, specifier: string) =>
             project.write(
                 `workspace/apps/notes/tests/${name}.test.tsx`,
@@ -496,8 +550,10 @@ describe("gtkx codegen", () => {
                     expect(await screen.findByText("first")).toBeTruthy();
                 });`,
             );
+
         writeMemoTest("reading", "Reading", "../src/reading.tsx");
         writeMemoTest("badge", "Badge", "@studio/kit");
+
         project.write(
             "workspace/apps/notes/tests/closure.test.tsx",
             `import type * as Gtk from "@gtkx/gi/gtk";
@@ -518,19 +574,23 @@ describe("gtkx codegen", () => {
                 expect(label).not.toBeNull();
             });`,
         );
+
         project.write(
             "workspace/apps/notes/vitest.config.mjs",
             `import gtkx from "@gtkx/cli/vitest-plugin";
             export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"] } };`,
         );
+
         const runner = await createVitest({
             root: app,
             config: join(app, "vitest.config.mjs"),
             watch: false,
             reporters: [],
         });
+
         try {
             const results = await runner.start();
+
             expect(
                 Object.fromEntries(results.testModules.map((module) => [basename(module.moduleId), module.state()])),
             ).toEqual({ "badge.test.tsx": "passed", "closure.test.tsx": "passed", "reading.test.tsx": "passed" });
@@ -552,6 +612,7 @@ describe("gtkx codegen", () => {
             "gtkx.config.ts",
             `export default ${JSON.stringify({ applicationId: "org.gtkx.example", libraries: ["Gio-2.0"], agents: { reference: false } })};`,
         );
+
         await invoke(["codegen", "--cwd", project.root]);
         expect(rules()).not.toContain(".gtkx/reference");
         expect(existsSync(join(project.root, ".gtkx/reference"))).toBe(false);
@@ -563,6 +624,7 @@ describe("gtkx codegen", () => {
         await invoke(codegen);
         rmSync(join(project.root, ".gtkx/reference/.codegen-fingerprint.json"));
         project.write("AGENTS.md", "# Project rules\n");
+
         project.write(
             "slow-writes.mjs",
             `import fs from "node:fs";
@@ -579,6 +641,7 @@ describe("gtkx codegen", () => {
             };
             syncBuiltinESMExports();`,
         );
+
         const start = () =>
             promisify(execFile)(process.execPath, [
                 "--import",
@@ -588,7 +651,6 @@ describe("gtkx codegen", () => {
             ]);
 
         await Promise.all([start(), start()]);
-
         expect(existsSync(join(project.root, ".gtkx/reference/gtk/button.md"))).toBe(true);
         const rules = readFileSync(join(project.root, "AGENTS.md"), "utf8");
         expect(rules).toContain("# Project rules");
@@ -598,6 +660,7 @@ describe("gtkx codegen", () => {
     it("documents the methods overrides declare on the element reference pages", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
         await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
+
         expect(readFileSync(join(project.root, "reference/gio/application.md"), "utf8")).toContain(
             "runAsync(argv: readonly string[] | null): Promise<number>\n",
         );
@@ -609,6 +672,7 @@ describe("gtkx codegen", () => {
         const object = readFileSync(join(project.root, "reference/gobject/object.md"), "utf8");
         expect(object).toContain("handler: TypedSignalHandler<TThis, K>, isAfter?: boolean): SignalHandlerId\n");
         expect(object).toContain("sigName: K, ...args: SignalEmitArguments<TThis, K>):");
+
         expect(readFileSync(join(project.root, "reference/gio/application.md"), "utf8")).toContain(
             "constructor(props?: Gio.ApplicationConstructorProps)\n",
         );
@@ -617,6 +681,7 @@ describe("gtkx codegen", () => {
     it("documents a property's getter returning what the property reads under future.v3NullableGetters", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"], future: { v3NullableGetters: true } });
         await invoke(["docs", "--cwd", project.root, "--out", "reference"]);
+
         expect(readFileSync(join(project.root, "reference/gio/themed-icon.md"), "utf8")).toContain(
             "getNames(): string[] | null\n",
         );
@@ -626,13 +691,14 @@ describe("gtkx codegen", () => {
         using project = createProject({ codegen: true, libraries: ["Gdk-4.0"] });
         const run = (args: string[]) => promisify(execFile)(process.execPath, args, { cwd: project.root });
         rmSync(join(project.root, "node_modules/@gtkx/cairo"));
-
         await run([join(project.root, "node_modules/@gtkx/cli/bin/gtkx.js"), "codegen"]);
+
         const { stdout } = await run([
             "--input-type=module",
             "--eval",
             'console.log(typeof (await import("@gtkx/gi/gdk")).Display);',
         ]);
+
         expect(stdout.trim()).toBe("function");
     });
 
@@ -647,11 +713,12 @@ describe("gtkx codegen", () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"], agents: { rules: true } });
         const agentsPath = join(project.root, "AGENTS.md");
         await invoke(["codegen", "--cwd", project.root]);
+
         const { code: wrapped } = await format("AGENTS.md", readFileSync(agentsPath, "utf8"), {
             proseWrap: "always",
         });
-        writeFileSync(agentsPath, wrapped);
 
+        writeFileSync(agentsPath, wrapped);
         await invoke(["codegen", "--cwd", project.root]);
         expect(readFileSync(agentsPath, "utf8")).toBe(wrapped);
     });
@@ -662,6 +729,7 @@ describe("gtkx codegen", () => {
         const hoisted = "node_modules/.pnpm/node_modules";
         const typescriptManifest = JSON.stringify({ name: "typescript", version: "6.0.3" });
         project.write(`${hoisted}/typescript/package.json`, typescriptManifest);
+
         const codegen = () =>
             promisify(execFile)(
                 process.execPath,
@@ -675,7 +743,6 @@ describe("gtkx codegen", () => {
         await codegen();
         expect(rules()).toContain("`vitest run`");
         expect(rules()).not.toContain("`tsc --noEmit`");
-
         project.write("node_modules/typescript/package.json", typescriptManifest);
         await codegen();
         expect(rules()).toContain("`tsc --noEmit`");
@@ -683,27 +750,26 @@ describe("gtkx codegen", () => {
 
     it("removes the agent rules it wrote once rules are disabled", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"], agents: { rules: true } });
+
         const configure = (rules: boolean) =>
             project.write(
                 "gtkx.config.ts",
                 `export default ${JSON.stringify({ applicationId: "org.gtkx.example", libraries: ["Gio-2.0"], agents: { rules } })};`,
             );
+
         const agentsPath = join(project.root, "AGENTS.md");
         const claudePath = join(project.root, "CLAUDE.md");
         await invoke(["codegen", "--cwd", project.root]);
         expect(existsSync(claudePath)).toBe(true);
-
         configure(false);
         await invoke(["codegen", "--cwd", project.root]);
         expect(existsSync(agentsPath)).toBe(false);
         expect(existsSync(claudePath)).toBe(false);
-
         project.write("AGENTS.md", "# Notes\n\nKeep this.\n");
         configure(true);
         await invoke(["codegen", "--cwd", project.root]);
         expect(readFileSync(agentsPath, "utf8")).toContain("gtkx-agent-rules");
         expect(readFileSync(agentsPath, "utf8")).toContain("https://gtkx.dev/v2/llms.txt");
-
         configure(false);
         await invoke(["codegen", "--cwd", project.root]);
         expect(readFileSync(agentsPath, "utf8")).toBe("# Notes\n\nKeep this.\n");

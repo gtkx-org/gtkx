@@ -5,8 +5,8 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
 import { future } from "virtual:gtkx-config";
+import { describe, expect, it } from "vitest";
 import type { TreeName } from "./helpers/trees.js";
 import { expanderCount, expanderNamed, listRowByName } from "./helpers/expanders.js";
 import { renderListView, renderStatefulListView } from "./helpers/list-fixtures.js";
@@ -22,6 +22,7 @@ const threads: ListItem<string>[] = [
     { id: "a", value: "Alpha", children: [{ id: "a1", value: "Alpha reply" }] },
     { id: "b", value: "Beta", children: [{ id: "b1", value: "Beta reply" }] },
 ];
+
 const parentWithChildren = parent([treeLeaf("Child 1"), treeLeaf("Child 2")]);
 const parentWithChild = parent([treeLeaf("Child")]);
 
@@ -37,7 +38,6 @@ const branchA = (): ListItem<TreeName> =>
 const branchC = (): ListItem<TreeName> => treeBranch("c", [treeLeaf("c0")]);
 const nestedTree = (): ListItem<TreeName>[] => [branchA(), treeLeaf("b"), branchC()];
 const shuffledTree = (): ListItem<TreeName>[] => [treeLeaf("z"), branchA(), branchC()];
-
 const grownTree = (): ListItem<TreeName>[] => [branchA(), treeBranch("b", [treeLeaf("b0"), treeLeaf("b1")]), branchC()];
 
 const growingTree = (leading: ListItem<TreeName>[]): ListItem<TreeName>[] => [
@@ -83,6 +83,23 @@ const expectNoDescription = (names: string[]): void => {
     }
 };
 
+function Threads({ rowProps }: { rowProps?: (() => ListRowProps) | undefined }): ReactNode {
+    const [expandedIds, setExpandedIds] = useState<string[]>([]);
+
+    return (
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            <GtkButton label="Before" />
+            <ListView<string>
+                items={threads}
+                expandedIds={expandedIds}
+                onExpandedChange={setExpandedIds}
+                rowProps={rowProps}
+                renderItem={({ item }) => <GtkLabel label={item} />}
+            />
+        </GtkBox>
+    );
+}
+
 describe("ListView tree expansion", () => {
     it("draws the children of the rows expandedIds lists and follows the prop without reporting it back", async () => {
         const reported: string[][] = [];
@@ -124,9 +141,11 @@ describe("ListView tree expansion", () => {
 
     it("expands and collapses the row whose expander the user clicks and reports it", async () => {
         let expandedIds: string[] = [];
+
         const onExpandedChange = (ids: string[]): void => {
             expandedIds = ids;
         };
+
         const { ref } = await renderStatefulListView<TreeName>(parentWithChildren, { onExpandedChange });
         await userEvent.click(expanderNamed("Parent"));
         await expectRowTexts(ref, ["Parent", "Child 1", "Child 2"]);
@@ -152,14 +171,15 @@ describe("ListView tree expansion", () => {
 
     it("unmounts the cells of the rows a collapse hides while the test still holds those rows", async () => {
         const mounted = new Set<string>();
+
         const { ref } = await renderStatefulListView<TreeName>(parentWithChildren, {
             expandedIds: ["parent"],
             renderItem: ({ item }) => <MountedText text={item.name} mounted={mounted} />,
         });
+
         await expectRowTexts(ref, ["Parent", "Child 1", "Child 2"]);
         const rows = screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM);
         await userEvent.click(expanderNamed("Parent"));
-
         expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
         expect(mounted).toEqual(new Set(["Parent"]));
     });
@@ -201,24 +221,28 @@ describe("ListView tree order", () => {
         await rerender(grownTree(), { expandedIds: ["a", "a0", "b"] });
         await expectRowTexts(ref, ["a", "a0", "a00", "a01", "a1", "b", "b0", "b1", "c"]);
     });
+
     it("collapses rows from the last one up, so no collapse shifts rows still waiting", async () => {
         const items = [
             treeBranch("a", [treeLeaf("a0"), treeLeaf("a1")]),
             treeBranch("b", [treeLeaf("b0"), treeLeaf("b1")]),
             treeBranch("c", [treeLeaf("c0"), treeLeaf("c1")]),
         ];
+
         const { ref, rerender } = await renderListView<TreeName>(items, { expandedIds: ["a", "b", "c"] });
         await expectRowTexts(ref, ["a", "a0", "a1", "b", "b0", "b1", "c", "c0", "c1"]);
         const removedAt: number[] = [];
         const model = getSelectionModel(ref);
+
         const handler = model.connect("items-changed", (position: number, removed: number) => {
-            if (removed > 0) removedAt.push(position);
+            if (removed > 0) {
+                removedAt.push(position);
+            }
         });
 
         await rerender(items, { expandedIds: ["b"] });
         await expectRowTexts(ref, ["a", "b", "b0", "b1", "c"]);
         model.disconnect(handler);
-
         expect(removedAt).toEqual([7, 1]);
     });
 
@@ -229,6 +253,7 @@ describe("ListView tree order", () => {
         const model = getSelectionModel(ref);
         const branches = [0, 3, 6].map((position) => getTreeRow(model, position));
         const changes: number[][] = [];
+
         const handler = model.connect("items-changed", (position: number, removed: number, added: number) => {
             changes.push([position, removed, added]);
         });
@@ -239,8 +264,8 @@ describe("ListView tree order", () => {
         await rerender(items, { expandedIds: ["c", "a", "b"] });
         await expectRowTexts(ref, ["a", "a0", "a1", "b", "b0", "b1", "c", "c0", "c1"]);
         model.disconnect(handler);
-
         expect([0, 3, 6].map((position) => getTreeRow(model, position))).toEqual(branches);
+
         expect(changes).toEqual([
             [1, 8, 2],
             [1, 2, 8],
@@ -272,15 +297,16 @@ describe("ListView tree structure changes", () => {
 
     it("unmounts the cells of a removed row's descendants while the test still holds their rows", async () => {
         const mounted = new Set<string>();
+
         const options = {
             expandedIds: ["parent"],
             renderItem: ({ item }: ListItemRenderArgs<TreeName>) => <MountedText text={item.name} mounted={mounted} />,
         };
+
         const { ref, rerender } = await renderListView<TreeName>([...parentWithChildren, treeLeaf("Other")], options);
         await expectRowTexts(ref, ["Parent", "Child 1", "Child 2", "Other"]);
         const rows = screen.getAllByRole(Gtk.AccessibleRole.LIST_ITEM);
         await rerender([treeLeaf("Other")], options);
-
         expect(rows.filter((row) => row.getParent() === null)).not.toEqual([]);
         expect(mounted).toEqual(new Set(["Other"]));
     });
@@ -314,12 +340,14 @@ describe("ListView tree structure changes", () => {
 describe("ListView tree rows that move", () => {
     it("expands and selects a moved row again by its id without reporting it", async () => {
         const reported: string[][] = [];
+
         const options = {
             expandedIds: ["a"],
             selected: ["a"],
             onExpandedChange: (ids: string[]) => reported.push(ids),
             onSelectionChanged: (ids: string[]) => reported.push(ids),
         };
+
         const branch = (id: string): ListItem<TreeName> => treeBranch(id, [treeLeaf(`${id}0`)]);
         const { ref, rerender } = await renderListView<TreeName>([branch("a"), branch("b"), treeLeaf("c")], options);
         await expectRowTexts(ref, ["a", "a0", "b", "c"]);
@@ -338,6 +366,7 @@ describe("ListView tree rows whose children load later", () => {
     const Thread = ({ loaded }: { loaded: Promise<string[]> }): ReactNode => {
         const [expandedIds, setExpandedIds] = useState<string[]>([]);
         const [replies, setReplies] = useState<string[] | undefined>();
+
         const thread: ListItem<string> = {
             id: "lunch",
             value: "Lunch on Friday",
@@ -402,23 +431,6 @@ describe("ListView tree expander accessibility", () => {
     });
 });
 
-function Threads({ rowProps }: { rowProps?: (() => ListRowProps) | undefined }): ReactNode {
-    const [expandedIds, setExpandedIds] = useState<string[]>([]);
-
-    return (
-        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-            <GtkButton label="Before" />
-            <ListView<string>
-                items={threads}
-                expandedIds={expandedIds}
-                onExpandedChange={setExpandedIds}
-                rowProps={rowProps}
-                renderItem={({ item }) => <GtkLabel label={item} />}
-            />
-        </GtkBox>
-    );
-}
-
 describe("ListView tree keyboard", () => {
     it.each([
         ["by default", undefined],
@@ -430,7 +442,6 @@ describe("ListView tree keyboard", () => {
         before.grabFocus();
         await userEvent.tab(before);
         await userEvent.keyboard("+");
-
         expect(await screen.findByText("Alpha reply")).toBeVisible();
     });
 });

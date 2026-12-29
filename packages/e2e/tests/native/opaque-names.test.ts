@@ -1,5 +1,5 @@
-import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { type Descriptor, t } from "@gtkx/runtime/internal";
+import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -8,13 +8,47 @@ import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
 
+type Emitter = {
+    hand: () => void;
+    emit: (signal: "handed", token: unknown) => void;
+    connect: (signal: "handed", handler: (token: unknown) => void) => number;
+    disconnect: (id: number) => void;
+};
+
 const directory = mkdtempSync(join(tmpdir(), "gtkx-opaque-names-"));
 const library = join(directory, "libgtkx-opaque-names.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const returns = (type: string, transfer = "none") =>
+    `<return-value transfer-ownership="${transfer}"><type name="${type}" c:type="${type === "none" ? "void" : "gpointer"}"/></return-value>`;
+
+const takes = (type: string, transfer = "none") =>
+    `<parameters><parameter name="token" transfer-ownership="${transfer}"><type name="${type}" c:type="gpointer"/></parameter></parameters>`;
+
+const fn = (name: string, identifier: string, body: string) =>
+    `<function name="${name}" c:identifier="${identifier}">${body}</function>`;
+
+const takesCallback = (type: string) =>
+    `<parameters>
+       <parameter name="callback" transfer-ownership="none" scope="call" closure="1"><type name="${type}" c:type="gpointer"/></parameter>
+       <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1"><type name="gpointer" c:type="gpointer"/></parameter>
+     </parameters>`;
+
+const refuses = (action: () => unknown): boolean => {
+    try {
+        action();
+    } catch {
+        return true;
+    }
+
+    return false;
+};
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -27,17 +61,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
-const returns = (type: string, transfer = "none") =>
-    `<return-value transfer-ownership="${transfer}"><type name="${type}" c:type="${type === "none" ? "void" : "gpointer"}"/></return-value>`;
-const takes = (type: string, transfer = "none") =>
-    `<parameters><parameter name="token" transfer-ownership="${transfer}"><type name="${type}" c:type="gpointer"/></parameter></parameters>`;
-const fn = (name: string, identifier: string, body: string) =>
-    `<function name="${name}" c:identifier="${identifier}">${body}</function>`;
-const takesCallback = (type: string) =>
-    `<parameters>
-       <parameter name="callback" transfer-ownership="none" scope="call" closure="1"><type name="${type}" c:type="gpointer"/></parameter>
-       <parameter name="user_data" transfer-ownership="none" nullable="1" allow-none="1"><type name="gpointer" c:type="gpointer"/></parameter>
-     </parameters>`;
+
 writeFileSync(
     join(directory, "GtkxNames-1.0.gir"),
     `<?xml version="1.0"?>
@@ -96,18 +120,15 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["GtkxNames-1.0"],
     girPath: resolveGirPath([directory], directory),
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
-type Emitter = {
-    hand: () => void;
-    emit: (signal: "handed", token: unknown) => void;
-    connect: (signal: "handed", handler: (token: unknown) => void) => number;
-    disconnect: (id: number) => void;
-};
+
 const GtkxNames = (await import(join(linkDir, "gtkxnames", "index.js"))) as {
     Emitter: { new: () => Emitter };
     tokenLend: () => unknown;
@@ -122,17 +143,8 @@ const GtkxNames = (await import(join(linkDir, "gtkxnames", "index.js"))) as {
     visit: (visitor: (token: unknown) => void) => void;
     sourceRefs: (source: () => unknown) => number;
 };
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
-const refuses = (action: () => unknown): boolean => {
-    try {
-        action();
-    } catch {
-        return true;
-    }
-
-    return false;
-};
 
 test("a call that takes a named handle refuses one of another name, an unnamed one or memory, before C runs", () => {
     const ticket = GtkxNames.ticketLend();
@@ -144,6 +156,7 @@ test("a call that takes a named handle refuses one of another name, an unnamed o
         refuses(() => GtkxNames.tokenRef(unnamed)),
         refuses(() => GtkxNames.tokenRef(new Int32Array(1))),
     ]).toEqual([true, true, true]);
+
     expect(GtkxNames.ticketRefs(ticket)).toBe(before);
     expect(GtkxNames.tokenRef(GtkxNames.tokenLend())).toBeGreaterThan(1);
 });
@@ -171,7 +184,6 @@ test("a typed array returned for a pointer throws a TypeError", () => {
 test("a call that takes a named handle over refuses one of another name and leaves it usable", () => {
     const ticket = GtkxNames.ticketNew();
     const before = GtkxNames.freed();
-
     expect(refuses(() => GtkxNames.tokenFree(ticket))).toBe(true);
     expect(GtkxNames.freed()).toBe(before);
     GtkxNames.ticketFree(ticket);
@@ -196,6 +208,7 @@ test("a callback receives a handle of the name its type declares and must return
 test("a signal gives its handler a handle of the name its type declares and refuses another on emission", () => {
     const emitter = GtkxNames.Emitter.new();
     const outcomes: boolean[] = [];
+
     const id = emitter.connect("handed", (token) => {
         outcomes.push(
             refuses(() => GtkxNames.ticketRefs(token)),
@@ -221,7 +234,6 @@ test("a descriptor written by hand cannot claim a name", () => {
 
     for (const descriptor of handWritten) {
         const claim = () => t.bind(library, "gtkx_names_token_lend", [], descriptor as Descriptor)();
-
         expect(refuses(() => GtkxNames.tokenRef(claim()))).toBe(true);
     }
 });

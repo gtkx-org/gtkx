@@ -132,6 +132,7 @@ const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Roll
     const base = commonDirectory(dirname(addon), libraries);
     const { assetsDir } = ctx.environment.config.build;
     const directory = posix.join(assetsDir, `${basename(addon, ADDON_EXTENSION)}-${pathDigest(root, addon)}`);
+
     const emit = (path: string): string =>
         ctx.emitFile({
             type: "asset",
@@ -139,6 +140,7 @@ const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Roll
             originalFileName: relative(root, realpathSync(path)),
             source: readFileSync(path),
         });
+
     libraries.forEach(emit);
 
     return {

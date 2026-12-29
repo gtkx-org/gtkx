@@ -8,12 +8,14 @@ import { watch } from "chokidar";
 import { openSync, readFileSync, statSync, watch as watchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Plugin } from "vite";
+import type { ProjectStaging } from "../internal/project-staging.js";
+import type { ProjectViteOptions } from "../internal/project-vite-options.js";
+import type { WatchedChange } from "./change-queue.js";
+import type { LoadedCatalogs } from "./loaded-catalogs.js";
 import type { ApplicationState, DevRunnerDeps } from "./runner.js";
 import { hasUnstagedFontImport } from "../internal/font-staging.js";
 import { writeWorkerEnv } from "../internal/worker-env.js";
 import { type WorkerSource, workerSourcesPath } from "../internal/worker-files.js";
-import type { ProjectStaging } from "../internal/project-staging.js";
-import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
 import {
     cacheTestingModule,
@@ -33,9 +35,7 @@ import {
     announceDevRunnerStarted,
     requestDevRunnerRestart,
 } from "./bootstrap.js";
-import type { WatchedChange } from "./change-queue.js";
 import { disconnectDevTools } from "./devtools.js";
-import type { LoadedCatalogs } from "./loaded-catalogs.js";
 import { AWAIT_WRITE_FINISH } from "./vite-dev-server.js";
 
 type DevRunnerDepsOptions = {
@@ -114,6 +114,7 @@ const watchApplicationRuns = (): void => {
 const watchApplicationShutdown = (onShutdown: () => void): void => {
     GObject.ObjectClass.peek(Gio.Application);
     const signalId = GObject.signalLookup("shutdown", Gio.Application);
+
     const hookId = GObject.signalAddEmissionHook(signalId, 0, (_hint, values) => {
         const application = values[0]?.getObject();
 
@@ -168,14 +169,17 @@ const watchWorkerSource = (source: WorkerSource, onChange: (change: WatchedChang
         persistent: false,
         awaitWriteFinish: AWAIT_WRITE_FINISH,
     });
+
     watcher.on("all", (event, path) => {
         if ((event === "add" || event === "change") && isWorkerSourceEdited(source)) {
             onChange({ event, path });
         }
     });
+
     watcher.on("error", (cause) => {
         error(`Worker or child module watch failed for ${source.path}`, cause);
     });
+
     watcher.once("ready", () => {
         if (isWorkerSourceEdited(source)) {
             onChange({ event: "change", path: source.path });
@@ -310,6 +314,7 @@ const createExitWhenIdle = (): ((code: number) => void) => {
     return (code) => {
         process.exitCode = code;
         process.channel?.unref();
+
         setTimeout(() => {
             warnAboutPendingWork(runnerResources);
             process.exit(code);

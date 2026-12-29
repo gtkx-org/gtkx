@@ -132,6 +132,7 @@ function getDebugMessageLog(): DebugMessage[] {
     const severities = new Uint32Array(count);
     const lengths = new Int32Array(count);
     const log = new Uint8Array(count * readInteger(MAX_DEBUG_MESSAGE_LENGTH));
+
     const fetched = glGetDebugMessageLog(
         count,
         log.byteLength,
@@ -142,6 +143,7 @@ function getDebugMessageLog(): DebugMessage[] {
         lengths,
         log,
     ) as number;
+
     const decoder = new TextDecoder();
     let offset = 0;
 
@@ -168,7 +170,6 @@ export {
     type ParameterValue,
     type ParameterValues,
 } from "./parameters.js";
-
 export {
     getShaderInfoLog,
     getProgramInfoLog,

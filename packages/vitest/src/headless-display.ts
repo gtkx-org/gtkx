@@ -44,7 +44,6 @@ type HeadlessOptions = {
 };
 
 type EnvSnapshot = Record<string, string | undefined>;
-
 type HeadlessExecutables = Record<keyof typeof HEADLESS_DISPLAY_TOOLS, string>;
 
 type ChildMonitor = {
@@ -115,6 +114,9 @@ const STATIC_HEADLESS_ENV = {
     ALSOFT_DRIVERS: "null",
     ALSOFT_LOGLEVEL: "0",
 };
+
+const SOCKET_TIMEOUT_MS = 15_000;
+const CONNECT_RETRY_MS = 10;
 
 const resolveHeadlessOptions = (provided: Partial<HeadlessOptions>): HeadlessOptions => {
     const size = provided.size ?? DEFAULT_HEADLESS_SIZE;
@@ -281,8 +283,6 @@ const firstFailure = (monitors: ChildMonitor[]): string | undefined => {
     return undefined;
 };
 
-const SOCKET_TIMEOUT_MS = 15_000;
-
 const missingMessage = (pending: ChildMonitor[], timeout: number): string =>
     `${pending.map((monitor) => monitor.label).join(", ")} did not become available within ${String(timeout)}ms\n` +
     pending.map((monitor) => monitor.read()).join("");
@@ -399,8 +399,6 @@ const watchCompositorExit = (child: ChildProcess, captured: CapturedStderr): (()
 const waitForDisplaySockets = ({ compositorMonitor, busMonitor }: DisplaySockets): Promise<void> =>
     waitForSockets({ monitors: [busMonitor, compositorMonitor] });
 
-const CONNECT_RETRY_MS = 10;
-
 const pause = (duration: number): Promise<void> =>
     new Promise((resolve) => {
         setTimeout(resolve, duration);
@@ -450,6 +448,7 @@ const exitFailure = (monitor: ChildMonitor): Promise<Error> =>
         }, SOCKET_TIMEOUT_MS);
 
         timer.unref();
+
         cleanups.push(() => {
             clearTimeout(timer);
         }, monitor.subscribe(settle));
@@ -517,9 +516,17 @@ const createHeadlessRuntime = (runtimeRoot: string): HeadlessRuntime => {
     try {
         chmodSync(runtimeDir, 0o700);
         const owner = readProcessIdentity(process.pid);
-        if (owner === undefined) throw new Error("Cannot identify the headless display owner");
+
+        if (owner === undefined) {
+            throw new Error("Cannot identify the headless display owner");
+        }
+
         const cleanupDirectory = cleanupDirectoryIdentity(runtimeDir);
-        if (cleanupDirectory === undefined) throw new Error("Cannot identify the headless runtime directory");
+
+        if (cleanupDirectory === undefined) {
+            throw new Error("Cannot identify the headless runtime directory");
+        }
+
         const markerPath = join(runtimeDir, HEADLESS_RUNTIME_MARKER);
         writeFileSync(markerPath, createHeadlessRuntimeMarker(runtimeDir, owner), { flag: "wx", mode: 0o600 });
         chmodSync(markerPath, 0o600);
@@ -545,16 +552,23 @@ const startHeadlessDisplay = async (
     const spawned: ChildProcess[] = [];
     const monitorStops: (() => void)[] = [];
     const removeRuntime = makeRemoveRuntime(env, runtime);
+
     const recordChild = (child: ChildProcess): void => {
         spawned.push(child);
         child.unref();
         const identity = child.pid === undefined ? undefined : readProcessIdentity(child.pid);
-        if (identity === undefined) return;
+
+        if (identity === undefined) {
+            return;
+        }
+
         runtime.helpers.push(identity);
         const pending = join(runtimeDir, `${HEADLESS_RUNTIME_MARKER}.tmp`);
+
         writeFileSync(pending, createHeadlessRuntimeMarker(runtimeDir, runtime.owner, runtime.helpers), {
             mode: 0o600,
         });
+
         renameSync(pending, join(runtimeDir, HEADLESS_RUNTIME_MARKER));
     };
 
@@ -580,9 +594,11 @@ const startHeadlessDisplay = async (
         await waitUntilConnectable(busMonitor);
         await waitUntilConnectable(compositorMonitor);
         const stopVirtualSeat = await startVirtualSeat(compositorSocketPath, () => exitFailure(compositorMonitor));
+
         const stopNotifications = await startNotificationService(`unix:path=${busSocketPath}`, () =>
             exitFailure(busMonitor),
         );
+
         runCleanups(monitorStops);
         const capturedStderr = captureCompositorStderr(compositor, join(runtimeDir, "compositor.stderr.log"));
         const stopExitWatch = watchCompositorExit(compositor, capturedStderr);

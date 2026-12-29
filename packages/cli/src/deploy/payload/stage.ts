@@ -69,6 +69,7 @@ const licenseDestination = (settings: DeploySettings): string => `${licenseDirFo
 const noticesDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/${NOTICES_FILENAME}`;
 const isIconAsset = (rel: string): boolean => rel === DIST_ICONS_DIR || rel.startsWith(`${DIST_ICONS_DIR}/`);
 const isLocaleAsset = (rel: string): boolean => rel === LOCALE_DIRNAME || rel.startsWith(`${LOCALE_DIRNAME}/`);
+
 const isSchemaAsset = (rel: string): boolean =>
     rel === COMPILED_SCHEMAS_FILENAME || (!rel.includes("/") && rel.endsWith(SCHEMA_SUFFIX));
 
@@ -137,6 +138,7 @@ const assertStagedArchitecture = (settings: DeploySettings, staged: StagedFile[]
     const expected = elfMachineFor(settings.arch.node);
     const node = join(libDirFor(settings), NODE_FILENAME);
     const copies = findGlitterCopies(staged.map((file) => file.rel));
+
     const binaries = staged.filter(
         ({ rel, linkTarget }) =>
             linkTarget === null &&

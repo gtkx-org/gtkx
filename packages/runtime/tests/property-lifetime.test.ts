@@ -40,6 +40,7 @@ async function collectUntilReleased(...references: WeakRef<object>[]): Promise<v
         await settle();
         globalThis.gc();
         await settle();
+
         if (references.every((reference) => reference.deref() === undefined)) {
             return;
         }
@@ -61,7 +62,6 @@ test("registered object properties release their values when the instance is col
     })();
 
     await collectUntilReleased(references.holder, references.payload);
-
     expect(references.holder.deref()).toBeUndefined();
     expect(references.payload.deref()).toBeUndefined();
 });
@@ -70,16 +70,12 @@ test("replacing and clearing registered object properties release the previous v
     const holder = new Holder({});
     const first = assignPayload(holder);
     const second = assignPayload(holder);
-
     await collectUntilReleased(first);
-
     expect(first.deref()).toBeUndefined();
     expect(holder.held).toBe(second.deref());
     expect(holder.held).toBeInstanceOf(Payload);
-
     holder.held = null;
     await collectUntilReleased(second);
-
     expect(second.deref()).toBeUndefined();
     expect(holder.held).toBeNull();
 });
@@ -88,6 +84,7 @@ test("rejected object properties preserve the current value without retaining ei
     const references = await (async () => {
         const holder = new Holder({});
         const accepted = assignPayload(holder);
+
         const rejected = (() => {
             const payload = new GObject.Object({});
 
@@ -99,7 +96,6 @@ test("rejected object properties preserve the current value without retaining ei
         })();
 
         await collectUntilReleased(rejected);
-
         expect(rejected.deref()).toBeUndefined();
         expect(holder.held).toBe(accepted.deref());
         expect(holder.held).toBeInstanceOf(Payload);
@@ -108,7 +104,6 @@ test("rejected object properties preserve the current value without retaining ei
     })();
 
     await collectUntilReleased(references.holder, references.accepted);
-
     expect(references.holder.deref()).toBeUndefined();
     expect(references.accepted.deref()).toBeUndefined();
 });
@@ -124,27 +119,25 @@ test("a JavaScript value that refers to the object whose property holds it does 
     })();
 
     await collectUntilReleased(references.chart, references.series);
-
     expect(references.chart.deref()).toBeUndefined();
     expect(references.series.deref()).toBeUndefined();
 });
 
 test("replacing a JavaScript value releases the previous one while native code holds the object", async () => {
     const store = new Gio.ListStore({ itemType: Chart });
+
     const first = (() => {
         const series = new Map<string, object>();
         store.append(new Chart({ series }));
 
         return new WeakRef(series);
     })();
-    const getChart = (): InstanceType<typeof Chart> => store.getItem(0) as InstanceType<typeof Chart>;
 
+    const getChart = (): InstanceType<typeof Chart> => store.getItem(0) as InstanceType<typeof Chart>;
     await collectUntilReleased(new WeakRef(getChart()));
     expect(getChart().series).toBe(first.deref());
     expect(getChart().series).toBeInstanceOf(Map);
-
     GObject.setProperty(getChart(), "series", null);
     await collectUntilReleased(first);
-
     expect(first.deref()).toBeUndefined();
 });

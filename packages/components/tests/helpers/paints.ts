@@ -14,6 +14,7 @@ const recordPaints = <T>(widget: Gtk.Widget, read: () => T): T[] => {
     };
 
     clock.on("paint", onPaint);
+
     onTestFinished(() => {
         clock.off("paint", onPaint);
     });

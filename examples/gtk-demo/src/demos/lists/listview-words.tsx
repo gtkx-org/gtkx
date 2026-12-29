@@ -129,6 +129,7 @@ function useWordsFileDialog(
     const [dialog, setDialog] = useState<Gtk.FileDialog | null>(null);
     const [isOpening, setIsOpening] = useState(false);
     const cancellable = useCancellable();
+
     const handleOpen = async () => {
         if (dialog === null || cancellable.cancellable === null) {
             return;
@@ -296,10 +297,12 @@ function ListViewWordsProvider({ window, children }: DemoProviderProps) {
     const [searchText, setSearchText] = useState("");
     const [loadError, setLoadError] = useState<string | null>(null);
     const initialWords = useInitialWords(setWords, setLoadError);
+
     const handleLoaded = useCallback((loaded: string[]) => {
         setWords(loaded);
         setSearchText("");
     }, []);
+
     const { handleOpen, isOpening, portal } = useWordsFileDialog(window, handleLoaded, setLoadError);
 
     const value = {

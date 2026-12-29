@@ -16,10 +16,6 @@ import {
 import { join, relative, sep } from "node:path";
 import { cleanUpByExit } from "./exit-cleanup.js";
 
-const STAGING_DIR = ".gtkx";
-
-const outputStagingDir = (root: string): string => join(root, STAGING_DIR);
-
 type OutputDirectoryOptions = {
     marker: string;
     preservedEntries?: readonly string[];
@@ -40,6 +36,10 @@ type PreviousOutput = {
     path: string;
     staging: DisposableDirectory;
 };
+
+const STAGING_DIR = ".gtkx";
+
+const outputStagingDir = (root: string): string => join(root, STAGING_DIR);
 
 const hasSymlinkComponent = (root: string, target: string): boolean => {
     let current = root;
@@ -135,7 +135,6 @@ const restoreOutputDirectory = (path: string, previous: PreviousOutput | null, m
     } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         const kept = previous === null ? "" : ` Its previous contents are kept in ${previous.path}.`;
-
         throw new Error(`Could not restore ${path}: ${reason}.${kept}`, { cause: error });
     }
 

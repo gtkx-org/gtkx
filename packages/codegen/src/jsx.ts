@@ -37,12 +37,14 @@ const runJsxCodegen = async (options: RunJsxCodegenOptions): Promise<RunJsxCodeg
     const builtin = await readBuiltinElements();
     const components = { ...builtin.components, ...options.userComponents };
     const lazyElements = [...builtin.lazyElements, ...options.userLazyElements];
+
     const userProps = Object.fromEntries(
         Object.entries(options.userProps).map(([name, ref]) => [
             name,
             { ...ref, composition: ref.composition ?? "intersection" },
         ]),
     );
+
     const props = { ...builtin.props, ...userProps };
     const omittedProps = mergeOmittedProps(builtin.omittedProps, options.userOmittedProps);
     const controlledProps = mergeControlledProps(builtin.controlledProps, options.userControlledProps);

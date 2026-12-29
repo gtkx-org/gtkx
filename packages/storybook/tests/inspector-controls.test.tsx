@@ -23,7 +23,6 @@ describe("native story controls", () => {
         await replaceControl("text", "Updated");
         await replaceControl("quantity", "7");
         await userEvent.selectOptions(screen.getByName("storybook-control-choice"), 3);
-
         expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^true$/);
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^Updated$/);
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^7$/);
@@ -33,6 +32,7 @@ describe("native story controls", () => {
 
     it("recovers a failed render when controls repair the arguments", async () => {
         const catalog = new StoryCatalog();
+
         await catalog.load([
             {
                 id: "inspector.stories.tsx",
@@ -44,15 +44,14 @@ describe("native story controls", () => {
                     }),
             },
         ]);
+
         await render(<Storybook catalog={catalog} />, { container: rootElement });
         await userEvent.click(screen.getByText("Increment local state"));
         await userEvent.click(screen.getByName("storybook-control-enabled"));
         expect(await screen.findByName("storybook-preview-error")).toBeVisible();
-
         await replaceControl("text", "Repaired");
         expect(screen.getByName("storybook-preview-error")).toBeVisible();
         await userEvent.click(screen.getByName("storybook-control-enabled"));
-
         expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^false$/);
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^Repaired$/);
         expect(screen.getByName("inspector-clicks")).toHaveTextContent(/^0$/);
@@ -65,7 +64,6 @@ describe("native story controls", () => {
         await replaceControl("text", "Edited");
         await userEvent.click(screen.getByText("Increment local state"));
         await userEvent.click(screen.getByText("Reset story"));
-
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^Initial$/);
         expect(screen.getByName("inspector-clicks")).toHaveTextContent(/^0$/);
         await replaceControl("text", "Edited again");
@@ -84,13 +82,12 @@ describe("native story controls", () => {
         for (const argument of ["text", "enabled", "quantity", "choice"]) {
             expect(screen.getByName(`inspector-${argument}`)).toHaveTextContent(/^unset$/);
         }
-        expect(screen.getByName("storybook-control-choice")).toHaveDisplayValue("Choose option...");
 
+        expect(screen.getByName("storybook-control-choice")).toHaveDisplayValue("Choose option...");
         await replaceControl("text", "Defined");
         await userEvent.click(screen.getByName("storybook-control-enabled"));
         await replaceControl("quantity", "5");
         await userEvent.selectOptions(screen.getByName("storybook-control-choice"), 2);
-
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^Defined$/);
         expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^true$/);
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^5$/);
@@ -171,6 +168,7 @@ describe("native story controls", () => {
         expect(
             within(screen.getByName("storybook-control-text")).getByRole(Gtk.AccessibleRole.TEXT_BOX),
         ).toHaveDisplayValue("Initial");
+
         expect(screen.getByName("storybook-control-choice")).toHaveDisplayValue("green");
         await userEvent.click(screen.getByText("Increment local state"));
         expect(screen.getByName("inspector-clicks")).toHaveTextContent(/^1$/);
@@ -228,7 +226,6 @@ describe("native story controls", () => {
         await showInspector(controlStories);
         await replaceControl("quantity", "999");
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^10$/);
-
         await replaceControl("quantity", "not a number");
         await replaceControl("quantity", "4");
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^4$/);
@@ -278,6 +275,7 @@ describe("native story controls", () => {
     it("passes arguments without an argTypes mapping through unchanged", async () => {
         const settings = Object.create(null) as Record<string, string>;
         settings.tone = "plain";
+
         await showInspector({
             default: {
                 title: "Unmapped",
@@ -302,9 +300,9 @@ describe("native story controls", () => {
             },
             Default: {},
         });
+
         const spin = within(screen.getByName("storybook-control-quantity")).getByRole(Gtk.AccessibleRole.SPIN_BUTTON);
         expect(spin).toHaveDisplayValue("0.25");
-
         await userEvent.keyboard(spin, "{ArrowUp}");
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^0.5$/);
         await replaceControl("quantity", "-0.75");
@@ -329,11 +327,9 @@ describe("native story controls", () => {
         expect(screen.queryByName("storybook-control-quantity")).toBeNull();
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^unset$/);
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^unset$/);
-
         await userEvent.click(screen.getByName("storybook-control-enabled"));
         expect(screen.getByName("storybook-control-text")).toBeVisible();
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^Initial$/);
-
         await userEvent.click(screen.getByName("storybook-story-inspector--compact"));
         expect(screen.getByName("storybook-control-quantity")).toBeVisible();
         expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^2$/);
@@ -344,6 +340,7 @@ describe("native story controls", () => {
             default: { ...controlMeta, args: { quantity: 0.25 }, argTypes: { quantity: { control: "number" } } },
             Default: {},
         });
+
         const control = within(screen.getByName("storybook-control-quantity")).getByRole(
             Gtk.AccessibleRole.SPIN_BUTTON,
         );

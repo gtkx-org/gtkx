@@ -10,6 +10,8 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
+type BaseConfig = { compilerOptions: { paths: Record<string, string[]> } };
+
 const packageDir = join(import.meta.dirname, "..");
 const workspaceRoot = join(packageDir, "..", "..");
 const overridesDir = join(packageDir, "overrides");
@@ -33,9 +35,8 @@ for (const entry of readdirSync(storeDir, { recursive: true, withFileTypes: true
     }
 }
 
-type BaseConfig = { compilerOptions: { paths: Record<string, string[]> } };
-
 const base = JSON.parse(readFileSync(join(workspaceRoot, "tsconfig.base.json"), "utf8")) as BaseConfig;
+
 const paths = Object.fromEntries(
     Object.entries(base.compilerOptions.paths).map(([specifier, targets]) => [
         specifier,

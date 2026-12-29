@@ -1,5 +1,5 @@
-import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { ConnectFlags } from "@gtkx/gi/gobject";
+import { connectNativeSignal, getHandle, initializeWrapper, isNativeHandleAlive } from "@gtkx/runtime/internal";
 import {
     ColumnView,
     FileChooserDialog,

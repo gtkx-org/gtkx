@@ -39,6 +39,7 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
         },
         async run({ args, rawArgs }) {
             reapStaleHeadlessDisplaysAtStartup();
+
             if (args.size !== undefined && !args.headless) {
                 throw new Error("--size requires --headless");
             }
@@ -58,14 +59,17 @@ const createStorybookCommand = (options: { signal?: AbortSignal; applicationArgs
                 configFile: args.config,
                 defaultApplicationId: LIBRARY_APPLICATION_ID,
             };
+
             const context = await resolveCodegenContext(cwd, configOptions);
             await ensureGeneratedIn(context, { shouldAnnounce: true, shouldExitOnSignal: true, mode: DEV_MODE });
             const entryPath = createStorybookEntry(cwd);
+
             const watch = await resolveConfigWatch(
                 cwd,
                 { ...configOptions, configFile: context.configFile },
                 context.configDependencies,
             );
+
             const execArgv = await resolveGlitterArgs(context.config, cwd);
             const applicationArgs = options.applicationArgs ?? splitApplicationArgs(rawArgs).applicationArgs;
             const headless = args.headless ? await startHeadlessDevDisplay(args.size) : undefined;

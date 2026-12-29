@@ -75,11 +75,13 @@ describe("cairo values crossing the GI boundary", () => {
         const snapshot = new Gtk.Snapshot();
         let target: Surface;
         let before: number;
+
         {
             using cr = snapshot.appendCairo(new Graphene.Rect().init(0, 0, 8, 8));
             target = cr.getTarget();
             before = target.getReferenceCount();
         }
+
         expect(target.getReferenceCount()).toBeLessThan(before);
         expect(snapshot.toNode()).toBeInstanceOf(Gsk.CairoNode);
     });
@@ -105,10 +107,13 @@ describe("cairo values crossing the GI boundary", () => {
         const expectedFaceClass = scaledFont.getType() === FontType.FT ? FtFontFace : FontFace;
         expect(scaledFont.getFontFace()).toBeInstanceOf(expectedFaceClass);
         const face = scaledFont.getFontFace();
+
         if (!(face instanceof FtFontFace)) {
             throw new TypeError("Expected the installed FreeType font backend");
         }
+
         const original = face.getSynthesize();
+
         try {
             face.setSynthesize(FtSynthesize.BOLD | FtSynthesize.OBLIQUE);
             expect(face.getSynthesize()).toBe(FtSynthesize.BOLD | FtSynthesize.OBLIQUE);
@@ -172,6 +177,7 @@ describe("PangoCairo text layout", () => {
         layout.setText("x", -1);
         layout.setAttributes(attributes);
         const failures: unknown[] = [];
+
         PangoCairo.contextSetShapeRenderer(layout.getContext(), () => {
             try {
                 cr[Symbol.dispose]();
@@ -179,6 +185,7 @@ describe("PangoCairo text layout", () => {
                 failures.push(error);
             }
         });
+
         PangoCairo.showLayout(cr, layout);
         expect(failures).toHaveLength(1);
         cr[Symbol.dispose]();
@@ -220,9 +227,11 @@ describe("GTK printing to cairo surfaces", () => {
         const path = join(outputDir, "export.pdf");
         const operation = new Gtk.PrintOperation({ exportFilename: path, nPages: 1 });
         const targets: Surface[] = [];
+
         operation.connect("draw-page", (context) => {
             targets.push(context.getCairoContext().getTarget());
         });
+
         operation.run(Gtk.PrintOperationAction.EXPORT, null);
         expect(targets).toHaveLength(1);
         expect(targets[0]).toBeInstanceOf(PdfSurface);

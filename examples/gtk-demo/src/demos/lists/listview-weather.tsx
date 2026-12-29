@@ -81,6 +81,8 @@ const listviewWeatherDemo: Demo = {
     defaultHeight: 400,
 };
 
+const getWeatherData = once(parseWeatherData);
+
 function matchWeatherCode(source: string, codes: WeatherCode[]): WeatherType | null {
     for (const { code, weatherType } of codes) {
         if (source.includes(code)) {
@@ -184,8 +186,6 @@ function parseWeatherData(): WeatherInfo[] {
 
     return state.data;
 }
-
-const getWeatherData = once(parseWeatherData);
 
 function renderWeatherItem({ item }: { item: WeatherInfo }) {
     return (

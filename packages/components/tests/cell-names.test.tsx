@@ -20,6 +20,7 @@ const MANY_STRINGS = Array.from({ length: 2000 }, (_, index) => `Item ${String(i
 const { promise: unresolved } = Promise.withResolvers<string>();
 
 const renderString: ListItemRenderer<Gtk.StringObject> = ({ item }) => <GtkLabel label={item.getString()} />;
+
 const nameCell: ListRowPropsResolver<Gtk.StringObject> = ({ item }) => ({
     accessibleLabel: `Cell ${item.getString()}`,
     accessibleDescription: `About ${item.getString()}`,
@@ -61,7 +62,6 @@ describe("rowProps of a ListItemFactory in a column", () => {
         const { rerender } = await render(<Table strings={["one", "two"]} rowProps={nameCell} />);
         expect(queryCell("Cell one")).toHaveAccessibleDescription("About one");
         expect(queryCell("Cell two")).toHaveAccessibleDescription("About two");
-
         await rerender(<Table strings={["three", "two"]} rowProps={nameCell} />);
         expect(queryCell("Cell three")).toHaveAccessibleDescription("About three");
         expect(queryCell("Cell two")).toHaveAccessibleDescription("About two");
@@ -72,9 +72,11 @@ describe("rowProps of a ListItemFactory in a column", () => {
         const viewRef = createRef<Gtk.ColumnView>();
         const rowProps = (): ListRowProps => ({ accessibleLabel: "Shared" });
         await render(<Table viewRef={viewRef} strings={MANY_STRINGS} rowProps={rowProps} />);
+
         await act(() => {
             viewRef.current?.scrollTo(MANY_STRINGS.length - 1, null, Gtk.ListScrollFlags.NONE, null);
         });
+
         expect(await screen.findByText("Item 1999")).toBeVisible();
 
         for (const cell of screen.getAllByRole(Gtk.AccessibleRole.GRID_CELL)) {
@@ -90,13 +92,10 @@ describe("rowProps of a ListItemFactory in a column", () => {
     it("leaves the cell to its content once the props are gone", async () => {
         const { rerender } = await render(<Table rowProps={nameCell} />);
         expect(queryCell("Cell one")).not.toBeNull();
-
         await rerender(<Table rowProps={() => ({})} />);
         expectUnnamed("one");
-
         await rerender(<Table rowProps={nameCell} />);
         expect(queryCell("Cell one")).not.toBeNull();
-
         await rerender(<Table />);
         expectUnnamed("one");
     });
@@ -106,7 +105,6 @@ describe("rowProps of a ListItemFactory in a column", () => {
         await rerender(<Table isVisible={false} rowProps={nameCell} />);
         await rerender(<Table rowProps={nameCell} />);
         expect(queryCell("Cell one")).toHaveAccessibleDescription("About one");
-
         await rerender(<Table isVisible={false} rowProps={nameCell} />);
         await rerender(<Table isVisible={false} />);
         await rerender(<Table />);

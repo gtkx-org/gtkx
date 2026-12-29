@@ -1,6 +1,6 @@
+import type { FutureTypes } from "@gtkx/runtime";
 import * as Gio from "@gtkx/gi/gio";
 import { Variant, type VariantInput, VariantType, type VariantValue } from "@gtkx/gi/glib";
-import type { FutureTypes } from "@gtkx/runtime";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 
@@ -10,6 +10,7 @@ type SettingsSchemaKeys = Record<string, string>;
 type SettingKindValue<S extends string> = S extends "enum" | "flags" ? number : VariantValue<S>;
 /** Value type a write of a key kind takes: `number` for `enum` and `flags`, otherwise what a GVariant packs from. */
 type SettingKindInput<S extends string> = S extends "enum" | "flags" ? number : VariantInput<S, "v3WiderPropTypes">;
+
 /** `T`, narrowed to the nicks or choices that `V` declares for key `P` of schema `K`. */
 type DeclaredValue<
     K extends SettingsSchemaKeys,
@@ -23,12 +24,14 @@ type DeclaredValue<
           ? WithChoices<T, C>
           : T
     : T;
+
 /** Value type of key `P`, looked up by its kind in schema `K`, that reads of that key return. */
 type SettingValue<
     K extends SettingsSchemaKeys,
     P extends keyof K,
     V extends SettingsSchemaValues = Record<never, never>,
 > = DeclaredValue<K, P, V, SettingKindValue<K[P] & string>>;
+
 /** Value type that writes of key `P`, looked up by its kind in schema `K`, take. */
 type SettingInput<
     K extends SettingsSchemaKeys,
@@ -38,9 +41,7 @@ type SettingInput<
 
 /** What the setter of a key takes: a value to write, or a function that returns one from the stored value. */
 type SettingUpdate<Value, Input = Value> = Input | ((stored: Value) => Input);
-
 type SettingsSchemaValues = Record<string, Readonly<Record<string, number>> | readonly string[]>;
-
 type SettingRange = { readonly min: number; readonly max: number } | { readonly min: bigint; readonly max: bigint };
 
 type WithChoices<T, C extends string> = T extends string

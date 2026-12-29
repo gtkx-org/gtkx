@@ -49,14 +49,18 @@ type CacheEntry = {
 
 type ReferenceCache = Map<string, CacheEntry>;
 
-if (parentPort === null) {
-    throw new Error("reference-worker must run in a worker thread");
-}
-
-const port = parentPort;
 const cache: ReferenceCache = new Map();
 const FRESHNESS_INTERVAL_MS = 2000;
 const FAILURE_RETRY_MS = 5000;
+
+const referenceFunctions: ReferenceFunctions = {
+    lookup: async (root, ...args) => (await currentReference(root)).lookup(...args),
+    namespaceOverview: async (root, ...args) => (await currentReference(root)).namespaceOverview(...args),
+    namespaces: async (root) => (await currentReference(root)).namespaces(),
+    overview: async (root) => (await currentReference(root)).overview(),
+    search: async (root, ...args) => (await currentReference(root)).search(...args),
+    symbolNames: async (root, ...args) => (await currentReference(root)).symbolNames(...args),
+};
 
 const watchFile = (path: string): WatchedFile => {
     try {
@@ -171,14 +175,11 @@ const currentReference = async (root: string): Promise<ApiReference> => {
     return (await revalidate(root, entry).pending).reference;
 };
 
-const referenceFunctions: ReferenceFunctions = {
-    lookup: async (root, ...args) => (await currentReference(root)).lookup(...args),
-    namespaceOverview: async (root, ...args) => (await currentReference(root)).namespaceOverview(...args),
-    namespaces: async (root) => (await currentReference(root)).namespaces(),
-    overview: async (root) => (await currentReference(root)).overview(),
-    search: async (root, ...args) => (await currentReference(root)).search(...args),
-    symbolNames: async (root, ...args) => (await currentReference(root)).symbolNames(...args),
-};
+if (parentPort === null) {
+    throw new Error("reference-worker must run in a worker thread");
+}
+
+const port = parentPort;
 
 createBirpc(referenceFunctions, {
     post: (data) => port.postMessage(data),

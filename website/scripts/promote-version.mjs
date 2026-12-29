@@ -2,7 +2,6 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-
 import { syncReferenceOutputs } from "./reference-outputs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -13,9 +12,16 @@ const SECTIONS = ["guide", "tutorial", "reference"];
 const AUTHORED_SECTIONS = ["guide", "tutorial"];
 const LINK_PATTERN = /\]\((\/[^)\s]*)\)/g;
 const SOURCE_LINK_PATTERN = /(https:\/\/github\.com\/gtkx-org\/gtkx\/(?:tree|blob))\/main(?=[/#)])/g;
+const SKIPPED_DIRECTORIES = new Set(["node_modules", "reference"]);
+
+const { values } = parseArgs({
+    options: {
+        to: { type: "string" },
+        "examples-ref": { type: "string" },
+    },
+});
 
 const readManifest = () => JSON.parse(readFileSync(manifestPath, "utf8"));
-
 const versionDirectory = (prefix) => join(website, prefix.replace(/^\//, ""));
 
 const requireSingle = (versions, status) => {
@@ -50,8 +56,6 @@ const createRewriter = (moves) => {
     };
 };
 
-const SKIPPED_DIRECTORIES = new Set(["node_modules", "reference"]);
-
 const markdownFiles = (directory) => {
     if (!existsSync(directory)) {
         return [];
@@ -78,6 +82,7 @@ const rewriteLinks = (rewrite) => {
 
     for (const file of [...markdownFiles(website), ...referenceReadmes()]) {
         const source = readFileSync(file, "utf8");
+
         const updated = source.replaceAll(LINK_PATTERN, (match, target) => {
             const rewritten = rewrite(target);
 
@@ -145,13 +150,6 @@ const pruneEmptyDirectory = (prefix) => {
     }
 };
 
-const { values } = parseArgs({
-    options: {
-        to: { type: "string" },
-        "examples-ref": { type: "string" },
-    },
-});
-
 if (values.to === undefined || !/^\/[A-Za-z0-9][A-Za-z0-9.-]*$/.test(values.to)) {
     throw new Error("Pass --to with the prefix the outgoing release moves to, for example --to /v1.");
 }
@@ -181,7 +179,6 @@ const retired = manifest.versions.filter((version) => version.status === "old");
 
 if (retired.length > 0) {
     const prefixes = retired.map((version) => version.prefix).join(", ");
-
     throw new Error(`Retire the old version served at ${prefixes} before promoting another release.`);
 }
 
@@ -247,17 +244,14 @@ incoming.aliases = [...(incoming.aliases ?? []), incoming.prefix];
 incoming.prefix = "";
 incoming.status = "current";
 incoming.label = "";
-
 incoming.examplesRef = values["examples-ref"];
 
 const others = manifest.versions.filter((version) => version !== incoming && version !== outgoing);
 
 manifest.versions = [incoming, outgoing, ...others];
-
 writeFileSync(manifestPath, `${JSON.stringify(manifest, undefined, 4)}\n`);
 syncReferenceOutputs(manifest.versions);
 rmSync(staging, { force: true, recursive: true });
-
 console.log(`Promoted the prerelease to the site root and moved GTKX ${outgoing.id} to ${values.to}.`);
 console.log(`Rewrote documentation links in ${changed} files.`);
 console.log(`Pinned source links on main to ${values["examples-ref"]} in ${pinned} files.`);

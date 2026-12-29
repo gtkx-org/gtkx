@@ -98,6 +98,7 @@ const RUNTIME_OWNED_LIFETIME_METHODS: Set<string> = new Set([
     "take_ref",
     "unref",
 ]);
+
 const RUNTIME_OWNED_LIFETIME_SYMBOLS: Set<string> = new Set(["g_closure_sink", "g_param_spec_sink"]);
 
 const renderInstanceMethodSignature: InstanceMemberRenderer = instanceMemberRenderer(
@@ -442,6 +443,7 @@ const renderPromisifiedCallable = (
     }
 
     const prefix = `${member.isStatic ? "static " : ""}${member.name}${resultClassTypeParameters(context, callable, finishFn)}`;
+
     const definition = renderPromisifiedDefinition(
         context,
         callable,

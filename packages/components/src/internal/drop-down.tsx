@@ -1,8 +1,8 @@
 import type * as Adw from "@gtkx/gi/adw";
+import type * as Pango from "@gtkx/gi/pango";
 import type { ElementType, ReactNode, Ref, RefObject } from "react";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import type * as Pango from "@gtkx/gi/pango";
 import { GtkBox, GtkImage, GtkLabel } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
 import { applyWrite, useLatestRef } from "@gtkx/react/internal";
@@ -330,10 +330,12 @@ function DropDownBase(props: DropDownBaseProps & DropDownComponentProps): ReactN
     const { expression = textExpression } = props;
     const renderLabel = useMemo(() => defaultRenderer(itemText, itemLabel), [itemText, itemLabel]);
     const renderFace = renderItem ?? renderLabel;
+
     const renderPopup = useMemo(
         () => renderListItem ?? (renderItem == null ? selectionMarkedRenderer(selected, renderLabel) : null),
         [renderListItem, renderItem, selected, renderLabel],
     );
+
     const cells = { state: collection.state, hasExpander: false, width: -1, height: -1, isFiltered: true };
     const [factory, faceCells] = useCollectionCells({ ...cells, render: renderFace });
     const [popupFactory, listCells] = useCollectionCells({ ...cells, render: renderPopup ?? renderFace });

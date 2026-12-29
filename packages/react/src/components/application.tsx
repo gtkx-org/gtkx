@@ -6,9 +6,9 @@ import {
     applicationId as configuredApplicationId,
     resourceBasePath as defaultResourceBasePath,
 } from "virtual:gtkx-config";
+import type { Props } from "../reconciler/registry.js";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
-import type { Props } from "../reconciler/registry.js";
 import { reconciler } from "../reconciler/host-config.js";
 import { onQuit, quit } from "../reconciler/root.js";
 import { addAppIconSearchPath } from "../utils/app-icons.js";
@@ -24,7 +24,6 @@ type ApplicationComponentProps = {
 };
 
 type ApplicationFailure = { error: unknown };
-
 type ApplicationStage = "idle" | "started" | "activated";
 
 type ApplicationLifecycle = {
@@ -39,7 +38,6 @@ type ApplicationLifecycle = {
 };
 
 const DefaultApplicationIdContext: Context<string> = createContext(configuredApplicationId);
-
 const STARTUP_PROPS = new Set(["actions", "menubar"]);
 
 const holdForStartup = (lifecycle: ApplicationLifecycle): void => {
@@ -48,6 +46,7 @@ const holdForStartup = (lifecycle: ApplicationLifecycle): void => {
     }
 
     lifecycle.application.hold();
+
     lifecycle.releaseStartup = (): void => {
         lifecycle.releaseStartup = null;
         lifecycle.application.release();
@@ -100,6 +99,7 @@ const startApplication = (
     const { application } = lifecycle;
     const completion = application.runAsync(commandLine(applicationId));
     const generation = lifecycle.generation;
+
     void completion.then(
         (exitStatus) => {
             if (isRemoteInstance(application)) {
@@ -146,6 +146,7 @@ const useApplicationLifecycle = (
         }
 
         const previous = currentLifecycle.current;
+
         const lifecycle: ApplicationLifecycle =
             previous?.application === application && !previous.settled
                 ? previous
@@ -172,6 +173,7 @@ const useApplicationLifecycle = (
             lifecycle.stage = "started";
             reconciler.flushSyncFromReconciler(() => setStage("started"));
         };
+
         const onActivate = (): void => {
             if (lifecycle.settled) {
                 lifecycle.generation += 1;
@@ -182,6 +184,7 @@ const useApplicationLifecycle = (
             lifecycle.stage = "activated";
             setStage("activated");
         };
+
         const onShutdown = (): void => {
             lifecycle.stage = "idle";
             lifecycle.hasCommitted = false;
@@ -189,10 +192,12 @@ const useApplicationLifecycle = (
             lifecycle.releaseStartup?.();
             reconciler.flushSyncFromReconciler(() => setStage("idle"));
         };
+
         application.on("startup", onStartup);
         application.on("activate", onActivate);
         application.on("open", onActivate);
         application.on("shutdown", onShutdown);
+
         const stopWatchingQuit = onQuit(() => {
             lifecycle.isQuitting = true;
         });
@@ -213,6 +218,7 @@ const useApplicationLifecycle = (
                     application.quit();
                 }
             };
+
             const onComplete = (): void => {
                 const hasShutDown = lifecycle.settled;
                 settle();
@@ -221,6 +227,7 @@ const useApplicationLifecycle = (
                     reconciler.flushSyncFromReconciler(quit);
                 }
             };
+
             const onFailure = (cause: unknown): void => {
                 settle();
 

@@ -8,8 +8,23 @@ import { join } from "node:path";
 import { afterAll, afterEach, expect, test } from "vitest";
 import { runFixture } from "./helpers/fixture-process.js";
 
+type Message = { level: number; domain: string; message: string };
+
 const directory = mkdtempSync(join(tmpdir(), "gtkx-log-writer-"));
 const library = join(directory, "libgtkx-log-writer.so");
+
+const recordMessages = (messages: Message[]): void => {
+    GLib.logSetWriterFunc((logLevel, fields) => {
+        messages.push({
+            level: logLevel,
+            domain: decoder.decode(fields.GLIB_DOMAIN ?? new Uint8Array()),
+            message: decoder.decode(fields.MESSAGE ?? new Uint8Array()),
+        });
+
+        return GLib.LogWriterOutput.HANDLED;
+    });
+};
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -24,6 +39,7 @@ execFileSync(resolveExecutable("gcc"), [
         .trim()
         .split(/\s+/),
 ]);
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 afterEach(() => GLib.logSetWriterDefault());
 
@@ -32,23 +48,9 @@ const logWarning = t.bind(library, "gtkx_log_warning", [t.string()], t.void);
 const refuseNull = t.bind(library, "gtkx_log_refuse_null", [t.string()], t.boolean);
 const decoder = new TextDecoder();
 
-type Message = { level: number; domain: string; message: string };
-
-const recordMessages = (messages: Message[]): void => {
-    GLib.logSetWriterFunc((logLevel, fields) => {
-        messages.push({
-            level: logLevel,
-            domain: decoder.decode(fields.GLIB_DOMAIN ?? new Uint8Array()),
-            message: decoder.decode(fields.MESSAGE ?? new Uint8Array()),
-        });
-        return GLib.LogWriterOutput.HANDLED;
-    });
-};
-
 test("a writer receives criticals and warnings, structured or not, with their domain and message", () => {
     const messages: Message[] = [];
     recordMessages(messages);
-
     logCritical("a structured critical");
     logWarning("a structured warning");
     refuseNull(null);
@@ -66,8 +68,10 @@ test("a writer receives criticals and warnings, structured or not, with their do
 
 test("a writer receives every field as bytes, and a field of no bytes as null", () => {
     const received: Record<string, Uint8Array | null>[] = [];
+
     GLib.logSetWriterFunc((_logLevel, fields) => {
         received.push(fields);
+
         return GLib.LogWriterOutput.HANDLED;
     });
 
@@ -110,27 +114,29 @@ test("a later writer replaces the earlier one", () => {
 
 test("a message the writer logs does not reach the writer again", () => {
     const messages: string[] = [];
+
     GLib.logSetWriterFunc((_logLevel, fields) => {
         messages.push(decoder.decode(fields.MESSAGE ?? new Uint8Array()));
         logWarning("logged by the writer");
+
         return GLib.LogWriterOutput.HANDLED;
     });
 
     logWarning("logged by the test");
-
     expect(messages).toEqual(["logged by the test"]);
 });
 
 test("GLib's default writer prints what the writer passes on, throws on or cannot be called for, and all once it is removed", async () => {
     const run = await runFixture("log-writer.ts", [library]);
-
     expect({ code: run.code, signal: run.signal }).toEqual({ code: 0, signal: null });
+
     expect(JSON.parse(run.stdout)).toEqual([
         "passed on by the writer",
         "kept by the writer",
         "the call threw",
         "after the failure",
     ]);
+
     for (const message of [
         "passed on by the writer",
         "logged on another thread",
@@ -141,6 +147,7 @@ test("GLib's default writer prints what the writer passes on, throws on or canno
     ]) {
         expect(run.stderr).toContain(message);
     }
+
     expect(run.stderr).not.toContain("kept by the writer");
     expect(run.stderr).not.toContain("after the failure");
 });

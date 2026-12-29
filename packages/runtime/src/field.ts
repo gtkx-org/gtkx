@@ -1,3 +1,5 @@
+import type { Descriptor } from "./descriptor-types.js";
+import { toNative } from "./native-value.js";
 import {
     alloc,
     allocWithFields,
@@ -10,8 +12,6 @@ import {
     writeField,
     writeValueField,
 } from "./native.js";
-import type { Descriptor } from "./descriptor-types.js";
-import { toNative } from "./native-value.js";
 import { compileDescriptor } from "./scalar-plan.js";
 import { withTextScope } from "./text.js";
 
@@ -62,6 +62,12 @@ const VALUE_KINDS: ReadonlySet<Descriptor["kind"]> = new Set<Descriptor["kind"]>
     "pointerValue",
 ]);
 
+const ANY_MEMORY: FieldAccess = { read: readField, write: writeField };
+const VALUE_MEMORY: FieldAccess = { read: readValueField, write: writeValueField };
+const valueFields = new WeakMap<Descriptor, StridedField>();
+const pointerFields = new WeakMap<Descriptor, StridedField>();
+const recordFields = new WeakMap<readonly RecordField[], CompiledRecordFields>();
+
 const isValueDescriptor = (descriptor: Descriptor): boolean =>
     VALUE_KINDS.has(descriptor.kind) ||
     ((descriptor.kind === "struct" || descriptor.kind === "boxed") &&
@@ -77,10 +83,6 @@ const valueDescriptor = (descriptor: Descriptor): Descriptor => {
 
     return descriptor;
 };
-
-const ANY_MEMORY: FieldAccess = { read: readField, write: writeField };
-
-const VALUE_MEMORY: FieldAccess = { read: readValueField, write: writeValueField };
 
 const fixedArrayEntries = <T>(value: FixedArrayValue<T>, expectedLength: number): Iterable<[number, T]> => {
     if (value.length !== expectedLength) {
@@ -105,9 +107,7 @@ const compileField = (descriptor: Descriptor, access: FieldAccess): StridedField
 };
 
 const compileValueField = (descriptor: Descriptor): StridedField => compileField(descriptor, VALUE_MEMORY);
-
 const compilePointerField = (descriptor: Descriptor): StridedField => compileField(descriptor, ANY_MEMORY);
-
 const fieldAt = (descriptor: Descriptor): StridedField => compileValueField(valueDescriptor(descriptor));
 
 const field = (descriptor: Descriptor, offset: number): Field => {
@@ -124,10 +124,6 @@ const field = (descriptor: Descriptor, offset: number): Field => {
         },
     };
 };
-
-const valueFields = new WeakMap<Descriptor, StridedField>();
-
-const pointerFields = new WeakMap<Descriptor, StridedField>();
 
 const valueField = (descriptor: Descriptor): StridedField =>
     valueFields.getOrInsertComputed(valueDescriptor(descriptor), compileValueField);
@@ -153,8 +149,6 @@ const writePointerField = (
 ): void => {
     pointerFieldAt(descriptor).write(handle, offset, value);
 };
-
-const recordFields = new WeakMap<readonly RecordField[], CompiledRecordFields>();
 
 const compileRecordFields = (fields: readonly RecordField[]): CompiledRecordFields => {
     const compiledFields = fields.map(({ descriptor, offset }) => ({

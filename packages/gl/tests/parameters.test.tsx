@@ -11,7 +11,6 @@ const APIS = [
 describe.each(APIS)("getParameter on %s", (_, allowedApis) => {
     it("reads a limit as a number", async () => {
         const size = await inGlContext(() => gl.getParameter(gl.MAX_TEXTURE_SIZE), allowedApis);
-
         expect(size).toBeGreaterThanOrEqual(2048);
     });
 
@@ -33,11 +32,13 @@ describe.each(APIS)("getParameter on %s", (_, allowedApis) => {
             gl.viewport(1, 2, 3, 4);
             gl.clearColor(0.25, 0.5, 0.75, 1);
             gl.colorMask(true, false, true, false);
+
             const result = {
                 viewport: gl.getParameter(gl.VIEWPORT),
                 clearColor: gl.getParameter(gl.COLOR_CLEAR_VALUE),
                 colorMask: gl.getParameter(gl.COLOR_WRITEMASK),
             };
+
             gl.colorMask(true, true, true, true);
             gl.viewport(viewport[0] ?? 0, viewport[1] ?? 0, viewport[2] ?? 0, viewport[3] ?? 0);
 
@@ -148,6 +149,7 @@ describe("getParameter on OpenGL ES, for the names that OpenGL lacks", () => {
             gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, 4, 4);
             gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, depthStencil);
             gl.hint(gl.GENERATE_MIPMAP_HINT, gl.NICEST);
+
             const values = {
                 color: [gl.RED_BITS, gl.GREEN_BITS, gl.BLUE_BITS, gl.ALPHA_BITS].map((name) => gl.getParameter(name)),
                 depth: gl.getParameter(gl.DEPTH_BITS),
@@ -155,6 +157,7 @@ describe("getParameter on OpenGL ES, for the names that OpenGL lacks", () => {
                 hint: gl.getParameter(gl.GENERATE_MIPMAP_HINT),
                 error: gl.getError(),
             };
+
             gl.hint(gl.GENERATE_MIPMAP_HINT, gl.DONT_CARE);
             gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
             gl.deleteFramebuffer(framebuffer);
@@ -181,12 +184,14 @@ describe.each(APIS)("getIndexedParameter on %s", (_, allowedApis) => {
             gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
             gl.bufferData(gl.UNIFORM_BUFFER, 64, null, gl.STATIC_DRAW);
             gl.bindBufferRange(gl.UNIFORM_BUFFER, 1, buffer, 0, 32);
+
             const result = {
                 buffer,
                 binding: gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 1),
                 start: gl.getIndexedParameter(gl.UNIFORM_BUFFER_START, 1),
                 size: gl.getIndexedParameter(gl.UNIFORM_BUFFER_SIZE, 1),
             };
+
             gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, 0);
             gl.deleteBuffer(buffer);
 
@@ -218,7 +223,6 @@ it("records INVALID_ENUM for a name the context lacks", async () => {
 
 it("throws without a current GdkGLContext", () => {
     Gdk.GLContext.clearCurrent();
-
     expect(() => gl.getParameter(gl.MAX_TEXTURE_SIZE)).toThrow(RangeError);
     expect(() => gl.getIndexedParameter(gl.UNIFORM_BUFFER_BINDING, 0)).toThrow(RangeError);
 });

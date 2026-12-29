@@ -8,6 +8,7 @@ import {
 } from "./native.js";
 
 type StorageHandle = ExternalObject<Handle>;
+
 type OutputStorage = {
     read: (handle: StorageHandle) => unknown;
     write: (handle: StorageHandle, value: unknown) => void;
@@ -27,7 +28,6 @@ const scalarSizes: Partial<Record<Descriptor["kind"], number>> = {
 };
 
 const scalarStorageSize = (descriptor: Descriptor): number | undefined => scalarSizes[descriptor.kind];
-
 const isScalarStorageDescriptor = (descriptor: Descriptor): boolean => scalarStorageSize(descriptor) !== undefined;
 
 const compileOutputStorage = (
@@ -37,6 +37,7 @@ const compileOutputStorage = (
     if (!isScalarStorageDescriptor(descriptor)) {
         return undefined;
     }
+
     const storageDescriptor = compiled();
 
     return {

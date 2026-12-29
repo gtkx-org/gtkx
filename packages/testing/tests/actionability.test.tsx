@@ -40,6 +40,7 @@ import {
 
 const initialConfig = { ...getConfig() };
 const liveDrags: Set<object> = new Set();
+
 const setupShortTimeout = (): void => {
     beforeEach(() => {
         configure({ actionabilityTimeout: 60 });
@@ -126,6 +127,7 @@ const renderHiddenMainWindow = async () => {
 
 const renderBackgroundedMainWindow = async () => {
     const clicks = callCounter();
+
     const tree = (isExtraOpen: boolean): ReactNode => (
         <>
             <MainWindow onClick={clicks.callback} />
@@ -136,6 +138,7 @@ const renderBackgroundedMainWindow = async () => {
             )}
         </>
     );
+
     const { rerender } = await render(tree(false), { container: rootElement });
     const main = await findMappedWindow("Main");
     await rerender(tree(true));
@@ -216,6 +219,35 @@ const renderModalDialog = async (dialogContent: ReactNode) => {
     ));
 
     return { ...rendered, dialog: await findMappedWindow("Dialog") };
+};
+
+const DialogOverMain = ({ onBump }: { onBump: () => void }): ReactNode => {
+    const [isOpen, setIsOpen] = useState(true);
+
+    return (
+        <AdwWindow title="Main" defaultWidth={400} defaultHeight={300}>
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton label="Bump main" onClicked={onBump} />
+                <GtkEntry text="before" />
+                <GtkLabel label="Hover me" controllers={<GtkEventControllerMotion onEnter={onBump} />} />
+                {isOpen ? (
+                    <AdwDialog
+                        title="Preferences"
+                        onClosed={() => {
+                            setIsOpen(false);
+                        }}
+                    >
+                        <GtkButton
+                            label="Done"
+                            onClicked={() => {
+                                setIsOpen(false);
+                            }}
+                        />
+                    </AdwDialog>
+                ) : null}
+            </GtkBox>
+        </AdwWindow>
+    );
 };
 
 describe("userEvent actionability - insensitive targets", () => {
@@ -517,14 +549,17 @@ describe("userEvent actionability - modal toplevels", () => {
         const deleteButton = new Gtk.Button({ label: "Delete" });
         deleteButton.connect("clicked", deletions.callback);
         sibling.setChild(deleteButton);
+
         onTestFinished(() => {
             sibling.destroy();
         });
+
         const saveButton = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
 
         await act(() => {
             sibling.present();
         });
+
         await userEvent.click(deleteButton);
         await expect(userEvent.click(saveButton)).rejects.toThrow();
         expect([saves.count, deletions.count]).toEqual([0, 1]);
@@ -533,40 +568,12 @@ describe("userEvent actionability - modal toplevels", () => {
             dialog.setVisible(false);
             dialog.setVisible(true);
         });
+
         await userEvent.click(saveButton);
         await expect(userEvent.click(deleteButton)).rejects.toThrow();
         expect([saves.count, deletions.count]).toEqual([1, 1]);
     });
 });
-
-const DialogOverMain = ({ onBump }: { onBump: () => void }): ReactNode => {
-    const [isOpen, setIsOpen] = useState(true);
-
-    return (
-        <AdwWindow title="Main" defaultWidth={400} defaultHeight={300}>
-            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-                <GtkButton label="Bump main" onClicked={onBump} />
-                <GtkEntry text="before" />
-                <GtkLabel label="Hover me" controllers={<GtkEventControllerMotion onEnter={onBump} />} />
-                {isOpen ? (
-                    <AdwDialog
-                        title="Preferences"
-                        onClosed={() => {
-                            setIsOpen(false);
-                        }}
-                    >
-                        <GtkButton
-                            label="Done"
-                            onClicked={() => {
-                                setIsOpen(false);
-                            }}
-                        />
-                    </AdwDialog>
-                ) : null}
-            </GtkBox>
-        </AdwWindow>
-    );
-};
 
 describe("userEvent actionability - pointer input", () => {
     setupShortTimeout();
@@ -601,6 +608,7 @@ describe("userEvent actionability - pointer input", () => {
         await expect(userEvent.longPress(button)).rejects.toThrow();
         expect(clicks.count).toBe(0);
         await userEvent.keyboard(button, "{Enter}");
+
         await waitFor(() => {
             expect(clicks.count).toBe(1);
         });
@@ -621,6 +629,7 @@ describe("userEvent actionability - pointer input", () => {
 
     it("reaches a widget of a covered window that grew, even once the timeout is over", async () => {
         const drops = returningCallCounter(true);
+
         const view = (width: number): ReactNode => (
             <>
                 <GtkWindow title="Cover" defaultWidth={400} defaultHeight={300} />
@@ -641,12 +650,11 @@ describe("userEvent actionability - pointer input", () => {
                 </GtkWindow>
             </>
         );
+
         const { rerender } = await render(view(300), { container: rootElement });
         await rerender(view(850));
         configure({ actionabilityTimeout: 0 });
-
         await userEvent.drop(screen.getByText("Target"), "note");
-
         expect(drops.count).toBe(1);
     });
 
@@ -678,9 +686,11 @@ describe("userEvent actionability - keyboard input", () => {
         await expect(userEvent.keyboard(entry, "k")).rejects.toThrow();
         expect(entry.getText()).toBe("before");
         await userEvent.keyboard(await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Main" }), "{Escape}");
+
         await waitFor(() => {
             expect(screen.queryByRole(Gtk.AccessibleRole.DIALOG, { name: "Preferences" })).toBeNull();
         });
+
         configure(initialConfig);
         await userEvent.type(entry, "!");
         expect(entry.getText()).toBe("before!");

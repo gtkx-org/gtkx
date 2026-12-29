@@ -39,6 +39,7 @@ function keepingListFocus(change: () => void, restoreRows?: () => void): void {
     const focused = Gtk.Window.listToplevels()
         .map(findListFocus)
         .filter((entry) => entry !== null);
+
     change();
 
     if (focused.some(({ focus }) => focus.getRoot() === null)) {

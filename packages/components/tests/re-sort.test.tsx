@@ -19,8 +19,38 @@ type SortableView = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 type ViewProps = { people: Person[]; onView?: ((view: SortableView | null) => void) | undefined };
 type View = (props: ViewProps) => ReactNode;
 
+const flatViews: [string, View][] = [
+    ["ListView", ({ people, onView }) => <ListView ref={onView} items={people} renderItem={renderName} />],
+    ["GridView", ({ people, onView }) => <GridView ref={onView} items={people} renderItem={renderName} />],
+    ["ColumnView", ({ people, onView }) => <ColumnView ref={onView} items={people} columns={columns} />],
+];
+
+const sectionedViews: [string, View][] = [
+    [
+        "ListView",
+        ({ people }) => (
+            <ListView<string, string>
+                sections={[{ id: "people", value: "People", data: people }]}
+                renderHeader={renderSection}
+                renderItem={renderName}
+            />
+        ),
+    ],
+    [
+        "ColumnView",
+        ({ people }) => (
+            <ColumnView<string, string>
+                sections={[{ id: "people", value: "People", data: people }]}
+                renderHeader={renderSection}
+                columns={columns}
+            />
+        ),
+    ],
+];
+
 const peopleUpTo = (count: number): Person[] => {
     let seed = 12345;
+
     const nextLetter = (): string => {
         seed = (seed * 1103515245 + 12345) % 2147483648;
 
@@ -36,7 +66,9 @@ const peopleUpTo = (count: number): Person[] => {
 const byName = (a: Person, b: Person): number => (a.value < b.value ? -1 : 1);
 const renderName = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 const renderSection = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} />;
+
 const columns = [{ id: "name", title: "Name", renderCell: renderName }];
+
 const getKey = (person: Person): string => person.id;
 const renderPerson = ({ item }: ItemFactoryRenderArgs<Person>): ReactNode => <GtkLabel label={item.value} />;
 
@@ -82,37 +114,9 @@ const FocusedOnOpen = ({ View, people }: { View: View; people: Person[] }): Reac
     );
 };
 
-const flatViews: [string, View][] = [
-    ["ListView", ({ people, onView }) => <ListView ref={onView} items={people} renderItem={renderName} />],
-    ["GridView", ({ people, onView }) => <GridView ref={onView} items={people} renderItem={renderName} />],
-    ["ColumnView", ({ people, onView }) => <ColumnView ref={onView} items={people} columns={columns} />],
-];
-
-const sectionedViews: [string, View][] = [
-    [
-        "ListView",
-        ({ people }) => (
-            <ListView<string, string>
-                sections={[{ id: "people", value: "People", data: people }]}
-                renderHeader={renderSection}
-                renderItem={renderName}
-            />
-        ),
-    ],
-    [
-        "ColumnView",
-        ({ people }) => (
-            <ColumnView<string, string>
-                sections={[{ id: "people", value: "People", data: people }]}
-                renderHeader={renderSection}
-                columns={columns}
-            />
-        ),
-    ],
-];
-
 const findLabels = (window: Gtk.ScrolledWindow, texts: ReadonlySet<string>): Gtk.Label[] => {
     const labels: Gtk.Label[] = [];
+
     const visit = (widget: Gtk.Widget): void => {
         if (widget instanceof Gtk.Label && texts.has(widget.getLabel())) {
             labels.push(widget);
@@ -122,6 +126,7 @@ const findLabels = (window: Gtk.ScrolledWindow, texts: ReadonlySet<string>): Gtk
             visit(child);
         }
     };
+
     visit(window);
 
     return labels;
@@ -149,11 +154,13 @@ const resort = async (count: number, content: (people: Person[]) => ReactNode) =
     const names = new Set(people.map((person) => person.value));
     const first = people[0]?.value;
     const ref = createRef<Gtk.ScrolledWindow>();
+
     const draw = (shown: Person[]): ReactNode => (
         <GtkScrolledWindow ref={ref} minContentHeight={200} maxContentHeight={200} minContentWidth={200}>
             {content(shown)}
         </GtkScrolledWindow>
     );
+
     const { rerender } = await render(draw(people));
     const window = ref.current;
 
@@ -187,15 +194,16 @@ describe("re-sorting a long list", () => {
             const { first, offset, window, mapped, sortedOffset } = await resort(count, (people) => (
                 <HookList people={people} isSelectable />
             ));
+
             const view = window.getChild();
             const selection = view instanceof Gtk.ListView ? view.getModel() : null;
             const sorted = peopleUpTo(count).toSorted(byName);
-
             expect(offset).not.toBeNull();
             expect(window.getVadjustment().getValue()).toBeGreaterThan(0);
             expect(mapped.length).toBeGreaterThan(0);
             expect(sortedOffset).toBe(offset);
             expect(focusedText(window)).toBe(first);
+
             expect(selection instanceof Gtk.SingleSelection ? selection.getSelected() : null).toBe(
                 sorted.findIndex((person) => person.value === first),
             );
@@ -219,7 +227,6 @@ describe("re-sorting a long list", () => {
     describe.each(sectionedViews)("%s with a section", (_name, View) => {
         it.each([300, 1000])("keeps the top row of %i rows at the top", async (count) => {
             const { offset, window, mapped, sortedOffset } = await resort(count, (people) => <View people={people} />);
-
             expect(offset).not.toBeNull();
             expect(window.getVadjustment().getValue()).toBeGreaterThan(0);
             expect(mapped.length).toBeGreaterThan(0);

@@ -1,3 +1,12 @@
+import type { Descriptor } from "./descriptor-types.js";
+import { callLayout } from "./call-layout.js";
+import { callbackFailure } from "./callback-error.js";
+import { toHashTableEntries } from "./collections.js";
+import { functionResolver, typeResolver } from "./descriptor-lifecycle.js";
+import { type CallbackDescriptor, isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
+import { foldedOutputLengthIndices } from "./folded-lengths.js";
+import { cairoPathConverter } from "./foreign-record.js";
+import { LIB } from "./library.js";
 import {
     type ExternalObject,
     getTypeClass,
@@ -10,27 +19,19 @@ import {
     type Descriptor as NativeDescriptor,
     type Ref,
 } from "./native.js";
-import type { Descriptor } from "./descriptor-types.js";
-import { callLayout } from "./call-layout.js";
-import { functionResolver, typeResolver } from "./descriptor-lifecycle.js";
-import { foldedOutputLengthIndices } from "./folded-lengths.js";
-import { cairoPathConverter } from "./foreign-record.js";
 import { identity, numericPlan } from "./numeric-plan.js";
-import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
-import { callbackFailure } from "./callback-error.js";
-import { type CallbackDescriptor, isGtypeDescriptor, opaqueTypeName } from "./descriptors.js";
-import { toHashTableEntries } from "./collections.js";
-import { LIB } from "./library.js";
-import { decodeText, decodeTextArray, encodeText } from "./text.js";
-import { describeValue } from "./value-description.js";
 import {
     compileOutputStorage,
     isScalarStorageDescriptor,
     type OutputStorage,
     type StorageHandle,
 } from "./output-storage.js";
+import { compileReferencePlan, type ReferencePlan } from "./reference-storage.js";
+import { decodeText, decodeTextArray, encodeText } from "./text.js";
+import { describeValue } from "./value-description.js";
 
 type Conversion = (value: unknown) => unknown;
+
 type PlanDefinition = {
     abi: NativeDescriptor;
     encode: Conversion;
@@ -39,11 +40,13 @@ type PlanDefinition = {
     storage?: OutputStorage;
     referenceStorage?: ReferencePlan;
 };
+
 type ScalarPlan = PlanDefinition & { readonly compiled: ExternalObject<CompiledDescriptor> };
 type CallbackPlanDefinition = PlanDefinition & { abi: Extract<NativeDescriptor, { kind: "callback" }> };
 type CallbackPlan = CallbackPlanDefinition & Pick<ScalarPlan, "compiled">;
 type DescriptorPlans = { args: ScalarPlan[]; returns: ScalarPlan };
 type Callback = (...args: unknown[]) => unknown;
+
 type CallbackShape = {
     argDescriptors: Descriptor[];
     returnDescriptor: Descriptor;
@@ -51,7 +54,21 @@ type CallbackShape = {
     canThrow?: boolean;
     name?: string;
 };
+
 type EnumDescriptor = Extract<Descriptor, { kind: "enum" | "flags" }>;
+
+type NumberView =
+    | Int8Array
+    | Uint8Array
+    | Int16Array
+    | Uint16Array
+    | Int32Array
+    | Uint32Array
+    | Float32Array
+    | Float64Array;
+
+type ResultEncoder = (returned: unknown, values: unknown[], decoded: unknown[]) => unknown;
+type NestedDescriptor = Extract<Descriptor, { kind: "array" | "hashtable" | "ref" | "callback" }>;
 
 const compilingDescriptors = new WeakSet<Descriptor>();
 const enumClasses: Map<bigint, ExternalObject<Handle>> = new Map();
@@ -61,14 +78,37 @@ const typeT: NativeDescriptor = { kind: "biguint64", isDirectWord: false, isType
 const pointerT: Descriptor = { kind: "struct", ownership: "borrowed" };
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 const signalDefaultReturn: unique symbol = Symbol("signalDefaultReturn");
+const enumEncoders: Map<bigint, Conversion> = new Map();
+
+const byteOutputLayouts: Set<Extract<Descriptor, { kind: "array" }>["arrayKind"]> = new Set([
+    "array",
+    "sized",
+    "fixed",
+    "cursor",
+    "garray",
+]);
+
+const booleanPlan: PlanDefinition = {
+    abi: integerT,
+    encode(value) {
+        if (typeof value !== "boolean") {
+            throw new TypeError("Expected a boolean");
+        }
+
+        return value ? 1 : 0;
+    },
+    decode: (value) => value !== 0,
+};
 
 const defaultAbiReturn = (descriptor: NativeDescriptor): unknown => {
     if (descriptor.kind === "bigint64" || descriptor.kind === "biguint64") {
         return 0n;
     }
+
     if (isScalarStorageDescriptor(descriptor)) {
         return 0;
     }
+
     if (descriptor.kind === "void") {
         return undefined;
     }
@@ -129,6 +169,7 @@ const enumClassFor = (gtype: bigint): ExternalObject<Handle> =>
     enumClasses.getOrInsertComputed(gtype, () => {
         const type = compileNativeDescriptor(typeT);
         const fundamentalCall = nativeBind(LIB, "g_type_fundamental", [type], type, { argOrder: [0] });
+
         if (registeredTypeName(nativeCall(fundamentalCall, [gtype]) as bigint) !== "GEnum") {
             throw new TypeError("Expected a registered enum type");
         }
@@ -139,9 +180,11 @@ const enumClassFor = (gtype: bigint): ExternalObject<Handle> =>
 const registeredMembership = (gtype: bigint): ((value: number) => boolean) => {
     const handle = enumClassFor(gtype);
     const pointer = compileDescriptor(pointerT).compiled;
+
     const valueCall = nativeBind(LIB, "g_enum_get_value", [pointer, compileNativeDescriptor(integerT)], pointer, {
         argOrder: [0, 1],
     });
+
     const declared = new Set<number>();
 
     return (value) => {
@@ -159,6 +202,7 @@ const enumMembership = (descriptor: EnumDescriptor): ((value: number) => boolean
 
         return (value) => (value & refusedBits) === 0;
     }
+
     if (descriptor.getTypeFnName === "") {
         return (value) => descriptor.members === undefined || descriptor.members.includes(value);
     }
@@ -179,8 +223,10 @@ const enumEncoder = (
         if (!Number.isSafeInteger(value)) {
             throw new TypeError(`Expected a value of type '${typeName()}', got ${describeValue(value)}`);
         }
+
         const number = value as number;
         contains ??= membership();
+
         if (number < minimum || number > maximum || !contains(number)) {
             throw new RangeError(`${number} is not a value of type '${typeName()}'`);
         }
@@ -198,8 +244,6 @@ const enumPlan = (descriptor: EnumDescriptor): PlanDefinition => ({
     ),
     decode: identity,
 });
-
-const enumEncoders: Map<bigint, Conversion> = new Map();
 
 const encodeEnum = (gtype: bigint, value: unknown): unknown =>
     enumEncoders.getOrInsertComputed(gtype, () =>
@@ -222,11 +266,14 @@ const encodeUnichar: Conversion = (value) => {
     if (value === "") {
         return 0;
     }
+
     if (typeof value === "number") {
         return codepoint(value);
     }
+
     const text = value as string;
     const point = text.toWellFormed().codePointAt(0) ?? 0;
+
     if (text.length !== (point > 0xff_ff ? 2 : 1)) {
         throw new TypeError("Expected a single Unicode character");
     }
@@ -242,14 +289,6 @@ const mapCollection = (convert: Conversion): Conversion => {
     return (value) => (value == null ? value : (value as readonly unknown[]).values().map(convert).toArray());
 };
 
-const byteOutputLayouts: Set<Extract<Descriptor, { kind: "array" }>["arrayKind"]> = new Set([
-    "array",
-    "sized",
-    "fixed",
-    "cursor",
-    "garray",
-]);
-
 const hasByteTransport = (descriptor: Extract<Descriptor, { kind: "array" }>, item: NativeDescriptor): boolean =>
     descriptor.arrayKind === "gbytearray" || (item.kind === "uint8" && byteOutputLayouts.has(descriptor.arrayKind));
 
@@ -257,7 +296,9 @@ const encodeTextArray: Conversion = (value) => {
     if (value == null) {
         return value;
     }
+
     const items = value as readonly unknown[];
+
     for (const item of items) {
         textValue(item);
     }
@@ -269,26 +310,19 @@ const arrayEncoder = (descriptor: Extract<Descriptor, { kind: "array" }>, encode
     if (descriptor.arrayKind === "gbytearray") {
         return encodeByteArray;
     }
+
     if (descriptor.itemDescriptor.kind === "string") {
         return encodeTextArray;
     }
 
     const convert = mapCollection(encode);
+
     return (value) => (ArrayBuffer.isView(value) ? value : convert(value));
 };
 
-type NumberView =
-    | Int8Array
-    | Uint8Array
-    | Int16Array
-    | Uint16Array
-    | Int32Array
-    | Uint32Array
-    | Float32Array
-    | Float64Array;
-
 const arrayDecoder = (descriptor: Extract<Descriptor, { kind: "array" }>, decodeItem: Conversion): Conversion => {
     const items = mapCollection(decodeItem);
+
     if (descriptor.itemDescriptor.kind === "string") {
         return (value) => (Array.isArray(value) ? items(value) : decodeTextArray(value as number | Uint8Array));
     }
@@ -297,8 +331,10 @@ const arrayDecoder = (descriptor: Extract<Descriptor, { kind: "array" }>, decode
         if (!ArrayBuffer.isView(value)) {
             return items(value);
         }
+
         const numbers = value as NumberView;
         const decoded: unknown[] = new Array(numbers.length);
+
         for (let index = 0; index < numbers.length; index++) {
             decoded[index] = decodeItem(numbers[index]);
         }
@@ -344,6 +380,7 @@ const referencePlan = (descriptor: Extract<Descriptor, { kind: "ref" }>): PlanDe
 
     if (storage === undefined) {
         const referenceStorage = compileReferencePlan(descriptor, inner.abi, inner.encode);
+
         return {
             abi,
             inner,
@@ -363,6 +400,7 @@ const referencePlan = (descriptor: Extract<Descriptor, { kind: "ref" }>): PlanDe
             if (value == null) {
                 return undefined;
             }
+
             const seed = (value as Ref).value;
 
             return seed == null ? null : inner.encode(seed);
@@ -402,8 +440,6 @@ const writeCallbackOutputs = (
     }
 };
 
-type ResultEncoder = (returned: unknown, values: unknown[], decoded: unknown[]) => unknown;
-
 const resultRejection = (owner: string, error: unknown): Error => {
     const reason = error instanceof Error ? error.message : String(error);
     const Rejection = error instanceof RangeError ? RangeError : TypeError;
@@ -429,6 +465,7 @@ const callbackAdapter = (shape: CallbackShape, plans: DescriptorPlans): ((callba
     const args = plans.args.filter((_, index) => index !== shape.userDataIndex);
     const result = plans.returns;
     const counts = foldedOutputLengthIndices(shape);
+
     const encode = ownedResultEncoder(shape.name, (returned, values, decoded) => {
         const encodedReturn = result.encode(returned);
         writeCallbackOutputs(args, values, decoded, counts);
@@ -439,6 +476,7 @@ const callbackAdapter = (shape: CallbackShape, plans: DescriptorPlans): ((callba
     const invoke = (callback: Callback, values: unknown[]): unknown => {
         const decoded = args.map((plan, index) => plan.decode(values[index]));
         const returned = callback(...decoded);
+
         if (returned === signalDefaultReturn) {
             return defaultAbiReturn(result.abi);
         }
@@ -458,17 +496,17 @@ const callbackAdapter = (shape: CallbackShape, plans: DescriptorPlans): ((callba
                 return invoke(callback, values);
             } catch (error) {
                 let failure: Error;
+
                 try {
                     failure = callbackFailure(shape.name ?? "callback", error);
                 } catch {
                     throw error;
                 }
+
                 throw failure;
             }
         };
 };
-
-type NestedDescriptor = Extract<Descriptor, { kind: "array" | "hashtable" | "ref" | "callback" }>;
 
 const mapEntries = (key: Conversion, item: Conversion): Conversion => {
     return (value) => {
@@ -484,9 +522,11 @@ const callbackScope = (
     if (descriptor.scope === "notified" && descriptor.hasDestroy !== true) {
         return "forever";
     }
+
     if (descriptor.scope !== undefined) {
         return descriptor.scope;
     }
+
     if (descriptor.hasDestroy === true) {
         return "notified";
     }
@@ -497,6 +537,7 @@ const callbackScope = (
 const callbackPlan = (descriptor: CallbackDescriptor): CallbackPlanDefinition => {
     const plans = compileDescriptors(descriptor.argDescriptors, descriptor.returnDescriptor);
     const adapt = callbackAdapter(descriptor, plans);
+
     return {
         abi: {
             kind: "callback",
@@ -547,6 +588,7 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
             if (isGtypeDescriptor(descriptor.valueDescriptor)) {
                 throw new TypeError("GType hash-table values are not supported");
             }
+
             const key = compileDescriptor(descriptor.keyDescriptor);
             const item = compileDescriptor(descriptor.valueDescriptor);
 
@@ -565,23 +607,13 @@ const nestedPlan = (descriptor: NestedDescriptor): PlanDefinition => {
     }
 };
 
-const booleanPlan: PlanDefinition = {
-    abi: integerT,
-    encode(value) {
-        if (typeof value !== "boolean") {
-            throw new TypeError("Expected a boolean");
-        }
-
-        return value ? 1 : 0;
-    },
-    decode: (value) => value !== 0,
-};
-
 const indirectPlan = (descriptor: Extract<Descriptor, { kind: "indirect" }>): PlanDefinition => {
     const inner = compileDescriptor(descriptor.innerDescriptor);
+
     if (!isScalarStorageDescriptor(inner.abi)) {
         throw new TypeError("An indirect descriptor requires a scalar value");
     }
+
     return {
         abi: toAbi({
             kind: "array",
@@ -597,6 +629,7 @@ const indirectPlan = (descriptor: Extract<Descriptor, { kind: "indirect" }>): Pl
 
 const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue" }>): PlanDefinition => {
     const inner = compileDescriptor(descriptor.innerDescriptor);
+
     const widths: Partial<Record<NativeDescriptor["kind"], number>> = {
         int8: 8,
         uint8: 8,
@@ -607,24 +640,38 @@ const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue"
         bigint64: 64,
         biguint64: 64,
     };
+
     const bits = widths[inner.abi.kind];
-    if (bits === undefined) throw new TypeError("A pointer value requires an integer descriptor");
+
+    if (bits === undefined) {
+        throw new TypeError("A pointer value requires an integer descriptor");
+    }
+
     const signed = inner.abi.kind.startsWith("int") || inner.abi.kind === "bigint64";
     const bigint = inner.abi.kind === "bigint64" || inner.abi.kind === "biguint64";
+
     return {
         abi: { kind: "biguint64", isDirectWord: true },
         encode(value) {
             const encoded = inner.encode(value);
-            if (typeof encoded !== "number" && typeof encoded !== "bigint")
+
+            if (typeof encoded !== "number" && typeof encoded !== "bigint") {
                 throw new TypeError("Expected an integer pointer value");
+            }
+
             const word = BigInt(encoded);
             const narrowed = signed ? BigInt.asIntN(bits, word) : BigInt.asUintN(bits, word);
-            if (narrowed !== word) throw new RangeError("Integer pointer value exceeds its declared range");
+
+            if (narrowed !== word) {
+                throw new RangeError("Integer pointer value exceeds its declared range");
+            }
+
             return BigInt.asUintN(64, word);
         },
         decode(value) {
             const word = value == null ? 0n : (value as bigint);
             const narrowed = signed ? BigInt.asIntN(bits, word) : BigInt.asUintN(bits, word);
+
             return inner.decode(bigint ? narrowed : Number(narrowed));
         },
     };
@@ -677,6 +724,7 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
         }
         case "object": {
             const { typeName, ...layout } = descriptor;
+
             return {
                 abi: {
                     ...layout,
@@ -689,6 +737,7 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
         }
         case "boxed": {
             const { abiFields, sharedLibrary, getTypeFnName, freeFnName, ...layout } = descriptor;
+
             return {
                 abi: {
                     ...layout,
@@ -708,9 +757,11 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
         }
         case "struct": {
             const { abiFields, sharedLibrary, copyFnName, freeFnName, copyStrategy, ...layout } = descriptor;
+
             if (copyStrategy !== undefined && copyStrategy !== "cairo-path") {
                 throw new TypeError(`Unsupported foreign record copy strategy '${copyStrategy}'`);
             }
+
             return {
                 abi: {
                     ...layout,
@@ -736,6 +787,7 @@ const buildPlan = (descriptor: Descriptor): PlanDefinition => {
         }
         case "fundamental": {
             const { sharedLibrary, refFnName, unrefFnName, typeName, ...layout } = descriptor;
+
             return {
                 abi: {
                     ...layout,
@@ -777,10 +829,13 @@ const compilePlan = <D extends Descriptor, P extends PlanDefinition>(
     if (compilingDescriptors.has(descriptor)) {
         throw new TypeError("Descriptor nesting must not contain cycles");
     }
+
     compilingDescriptors.add(descriptor);
+
     try {
         const plan = build(descriptor);
         let compiled: ExternalObject<CompiledDescriptor> | undefined;
+
         return {
             ...plan,
             get compiled() {

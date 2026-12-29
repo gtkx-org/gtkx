@@ -11,6 +11,18 @@ type GettextCatalog = {
 
 const CONTEXT_SEPARATOR = "\u{4}";
 const GETTEXT_RESOURCE_KEY = "__gtkx_gettext_catalog__";
+const catalogs: Map<string, GettextCatalog> = new Map();
+
+const gettextBackend: BackendModule = {
+    type: "backend",
+    init() {
+        return;
+    },
+    read(_language, namespace, callback) {
+        const domain = namespaceDomains[namespace] ?? translationDomain;
+        callback(null, { [GETTEXT_RESOURCE_KEY]: catalogs.getOrInsertComputed(domain, createCatalog) });
+    },
+};
 
 const createCatalog = (domain: string): GettextCatalog => ({
     gettext(msgid) {
@@ -28,25 +40,11 @@ const createCatalog = (domain: string): GettextCatalog => ({
     npgettext(context, msgid, msgidPlural, count) {
         const contextualSingular = contextualMsgid(context, msgid);
         const contextualPlural = contextualMsgid(context, msgidPlural);
-
         const translated = GLib.dngettext(domain, contextualSingular, contextualPlural, normalizeCount(count));
 
         return translated === contextualSingular || translated === contextualPlural ? undefined : translated;
     },
 });
-
-const catalogs: Map<string, GettextCatalog> = new Map();
-
-const gettextBackend: BackendModule = {
-    type: "backend",
-    init() {
-        return;
-    },
-    read(_language, namespace, callback) {
-        const domain = namespaceDomains[namespace] ?? translationDomain;
-        callback(null, { [GETTEXT_RESOURCE_KEY]: catalogs.getOrInsertComputed(domain, createCatalog) });
-    },
-};
 
 const normalizeCount = (count: number): bigint => {
     if (!Number.isSafeInteger(count) || count < 0) {
@@ -57,6 +55,7 @@ const normalizeCount = (count: number): bigint => {
 };
 
 const contextualMsgid = (context: string, msgid: string): string => `${context}${CONTEXT_SEPARATOR}${msgid}`;
+
 const isGettextCatalog = (value: unknown): value is GettextCatalog =>
     catalogs.values().some((catalog) => catalog === value);
 

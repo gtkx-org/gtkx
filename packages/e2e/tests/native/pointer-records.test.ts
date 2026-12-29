@@ -10,11 +10,19 @@ import { drainGC } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-pointer-records-"));
 const library = join(directory, "libgtkx-pointer-records.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const languageName = (languageTag: number): string | null => {
+    const [, language] = GtkxTags.toScriptAndLanguage(1, languageTag);
+
+    return language === null ? null : GtkxTags.languageToString(language);
+};
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -27,6 +35,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+
 writeFileSync(
     join(directory, "GtkxTags-1.0.gir"),
     `<?xml version="1.0"?>
@@ -60,23 +69,21 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["GtkxTags-1.0"],
     girPath: [directory],
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
+
 const GtkxTags = (await import(join(linkDir, "gtkxtags", "index.js"))) as {
     toScriptAndLanguage: (scriptTag: number, languageTag: number) => [number, object | null];
     languageToString: (language: object) => string;
 };
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
-const languageName = (languageTag: number): string | null => {
-    const [, language] = GtkxTags.toScriptAndLanguage(1, languageTag);
-
-    return language === null ? null : GtkxTags.languageToString(language);
-};
 
 test("a record GIR declares a pointer type returns the record the callee stores and leaves it to the callee", async () => {
     expect(GtkxTags.toScriptAndLanguage(7, 1)[0]).toBe(7);

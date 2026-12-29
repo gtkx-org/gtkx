@@ -14,7 +14,6 @@ test("fixed and strided fields share the same bounded native storage", () => {
     const storage = alloc(12);
     const field = t.field(t.int32, 4);
     const strided = t.fieldAt(t.int32);
-
     field.write(storage, 42);
     expect(strided.read(storage, 4)).toBe(42);
     strided.write(storage, 8, -7);
@@ -31,24 +30,23 @@ test("an allocation larger than the address space throws", () => {
 
 test("repeated field reads and writes leave no native memory behind", () => {
     const storage = alloc(4);
+
     const accessAll = (count: number): void => {
         for (let i = 0; i < count; i++) {
             write(storage, t.float32, 0, i);
             read(storage, t.float32, 0);
         }
     };
+
     accessAll(1000);
     const before = process.memoryUsage().rss;
-
     accessAll(100_000);
-
     expect(process.memoryUsage().rss - before).toBeLessThan(32 * 1024 * 1024);
 });
 
 test("string fields preserve Unicode, replacement, null and failed writes", () => {
     const storage = alloc(8);
     const string = t.string();
-
     expect(readPointerField(storage, string, 0)).toBeNull();
     writePointerField(storage, string, 0, "\u{FEFF}café");
     expect(readPointerField(storage, string, 0)).toBe("\u{FEFF}café");
@@ -65,7 +63,6 @@ test("wrappers retain their assigned handle across field operations", () => {
     const storage = alloc(4);
     setHandle(wrapper, storage);
     write(getHandle(wrapper), t.int32, 0, 17);
-
     expect(getHandle(wrapper)).toBe(storage);
     expect(read(storage, t.int32, 0)).toBe(17);
     expect(() => getHandle({})).toThrow(TypeError);

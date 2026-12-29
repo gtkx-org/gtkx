@@ -90,6 +90,7 @@ describe("split view - layout", () => {
 
     it.each(["Lists", "Draft"])("keeps the %s screen mounted when it hides and shows its header", async (name) => {
         const onMount = vi.fn();
+
         await render(
             <NavigationContainer>
                 <Split.Navigator initialRouteName="Draft">
@@ -102,6 +103,7 @@ describe("split view - layout", () => {
                 </Split.Navigator>
             </NavigationContainer>,
         );
+
         expectVisible(name);
         await clickButton("Hide header");
         expectHidden(name);

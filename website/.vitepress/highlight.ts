@@ -2,6 +2,8 @@ import type { Plugin } from "vite";
 import { codeToHtml, type ThemeRegistrationRaw } from "shiki";
 import { type Snippet, SNIPPETS } from "./snippets.js";
 
+type Spot = { id: string; start: number; end: number };
+
 const VIRTUAL_ID = "virtual:gtkx-snippets";
 const RESOLVED_ID = `\0${VIRTUAL_ID}`;
 
@@ -59,8 +61,6 @@ const THEME: ThemeRegistrationRaw = {
 
 const SPOT_MARKER = /\[\[(\w+):([^\]]+)\]\]/g;
 
-type Spot = { id: string; start: number; end: number };
-
 const extractSpots = (source: string): { code: string; spots: Spot[] } => {
     const spots: Spot[] = [];
     let code = "";
@@ -84,6 +84,7 @@ const extractSpots = (source: string): { code: string; spots: Spot[] } => {
 
 const highlight = async ([id, snippet]: [string, Snippet]): Promise<[string, { code: string; html: string }]> => {
     const { code, spots } = extractSpots(snippet.code);
+
     const html = await codeToHtml(code.replace(/\n$/, ""), {
         lang: snippet.lang,
         theme: THEME,

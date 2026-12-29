@@ -1,6 +1,5 @@
-import * as GLib from "@gtkx/gi/glib";
-
 import type { Ref } from "@gtkx/native";
+import * as GLib from "@gtkx/gi/glib";
 import { t } from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -11,11 +10,19 @@ import { afterAll, expect, test } from "vitest";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-text-buffer-"));
 const library = join(directory, "libgtkx-text-buffer.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
+const exchangeStrings = (): string[] => [
+    GLib.strdup("x".repeat(300)),
+    ...GLib.strsplit("first,second,third", ",", -1),
+    GLib.strjoinv("+", ["y".repeat(200), "z".repeat(200)]),
+];
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -28,6 +35,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 const relay = t.fn(library, "gtkx_text_relay", {
@@ -47,18 +55,14 @@ const relay = t.fn(library, "gtkx_text_relay", {
 
 const append = t.bind(library, "gtkx_text_append", [t.string(), t.ref(t.string("full"), true)], t.void);
 
-const exchangeStrings = (): string[] => [
-    GLib.strdup("x".repeat(300)),
-    ...GLib.strsplit("first,second,third", ",", -1),
-    GLib.strjoinv("+", ["y".repeat(200), "z".repeat(200)]),
-];
-
 test("a string argument stays intact while a later argument runs code that passes and returns strings", () => {
     const exchanged: string[][] = [];
     let written: unknown;
+
     const cell: Ref = {
         get value() {
             exchanged.push(exchangeStrings());
+
             return "seed:";
         },
         set value(value: unknown) {
@@ -67,7 +71,6 @@ test("a string argument stays intact while a later argument runs code that passe
     };
 
     append("outer ♥ text", cell);
-
     expect(written).toBe("seed:outer ♥ text");
     expect(exchanged).toEqual([exchangeStrings()]);
 });
@@ -77,11 +80,13 @@ test("a callback receives and returns strings while the call that runs it keeps 
 
     const joined = relay("outer", "inner ♥", (text) => {
         received.push(text);
+
         const nested = relay(
             "nested outer",
             "nested inner",
             (nestedText) => `${nestedText}!${exchangeStrings().length}`,
         );
+
         received.push(nested);
 
         return `${text.toUpperCase()}:${exchangeStrings().length}`;
@@ -94,7 +99,6 @@ test("a callback receives and returns strings while the call that runs it keeps 
 test("strings and string arrays larger than the shared buffer cross whole", () => {
     const long = "é".repeat(50_000);
     const items = Array.from({ length: 20_000 }, (_, index) => `item ${index}`);
-
     expect(GLib.strdup(long)).toBe(long);
     expect(GLib.strsplit(items.join(","), ",", -1)).toEqual(items);
     expect(GLib.strjoinv(",", items)).toBe(items.join(","));
@@ -109,8 +113,8 @@ test("a fixed-length string reference copies the string a call encodes into a bu
         [t.ref(t.string("borrowed", 8), true), t.string(), t.uint64],
         t.uint64,
     );
-    const destination: Ref = { value: "seed" };
 
+    const destination: Ref = { value: "seed" };
     expect(strlcpy(destination, "copied text", 8)).toBe(11);
     expect(destination.value).toBe("copied ");
 });

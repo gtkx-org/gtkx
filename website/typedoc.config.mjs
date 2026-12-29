@@ -6,15 +6,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(readFileSync(join(here, "versions.json"), "utf8"));
 const worktreeVersions = manifest.versions.filter((version) => version.reference.source === "worktree");
 
-if (worktreeVersions.length !== 1) {
-    throw new Error(
-        `versions.json must declare exactly one version built from the working tree, found ${worktreeVersions.length}.`,
-    );
-}
-
-const [worktreeVersion] = worktreeVersions;
-const referenceOut = join(worktreeVersion.prefix.replace(/^\//, ""), "reference");
-const referenceLink = `${worktreeVersion.prefix}/reference`;
 const publicModuleNames = {
     "@gtkx/animated": ["index"],
     "@gtkx/cairo": ["index"],
@@ -33,6 +24,16 @@ const publicModuleNames = {
     "@gtkx/testing": ["index"],
     "@gtkx/vitest": ["index"],
 };
+
+if (worktreeVersions.length !== 1) {
+    throw new Error(
+        `versions.json must declare exactly one version built from the working tree, found ${worktreeVersions.length}.`,
+    );
+}
+
+const [worktreeVersion] = worktreeVersions;
+const referenceOut = join(worktreeVersion.prefix.replace(/^\//, ""), "reference");
+const referenceLink = `${worktreeVersion.prefix}/reference`;
 
 export default {
     $schema: "https://typedoc.org/schema.json",

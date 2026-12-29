@@ -11,9 +11,7 @@ const TOLERANCE = 1;
 const horizontal: { isFromRight: boolean | null } = { isFromRight: null };
 
 const isNear = (pixels: number, place: number): boolean => Math.abs(pixels - place) <= TOLERANCE;
-
 const getEnd = (adjustment: Gtk.Adjustment): number => adjustment.getUpper() - adjustment.getPageSize();
-
 const isAtEnd = (adjustment: Gtk.Adjustment): boolean => adjustment.getValue() >= getEnd(adjustment) - TOLERANCE;
 
 function findRowPlace(

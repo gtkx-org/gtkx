@@ -10,6 +10,7 @@ const warnRemovedContent = (): void => {
     }
 
     hasWarned = true;
+
     log.warn(
         "Going back to the sidebar of a collapsed split view navigator removes its content screens. GTKX 3 will keep " +
             "them mounted; set future.v3KeptSplitViewContent to keep them now.",

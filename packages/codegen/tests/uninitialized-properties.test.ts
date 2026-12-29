@@ -9,9 +9,6 @@ import { resolveGirPath, resolveStore, runCodegen } from "../src/index.js";
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
 const girPath = resolveGirPath(undefined);
 
-const isInstalled = (library: string): boolean =>
-    girPath.some((directory) => existsSync(join(directory, `${library}.gir`)));
-
 const VTE_GIR = `<?xml version="1.0"?>
     <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
       xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
@@ -34,24 +31,6 @@ const VTE_GIR = `<?xml version="1.0"?>
       </namespace>
     </repository>`;
 
-const createProject = async (library: string) => {
-    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-uninitialized-"));
-    mkdirSync(join(directory.path, "node_modules", "@gtkx"), { recursive: true });
-    for (const name of ["runtime", "cairo", "native"]) {
-        symlinkSync(join(workspace, "packages", name), join(directory.path, "node_modules", "@gtkx", name), "dir");
-    }
-    writeFileSync(join(directory.path, "package.json"), '{"name":"uninitialized","version":"1.0.0","type":"module"}');
-    if (library === "Vte-3.91") {
-        writeFileSync(join(directory.path, "Vte-3.91.gir"), VTE_GIR);
-    }
-    await runCodegen({
-        libraries: [library],
-        girPath: resolveGirPath([directory.path], directory.path),
-        gi: resolveStore(directory.path).gi,
-    });
-    return directory;
-};
-
 const READS: [library: string, module: string, className: string, properties: string[], given?: string][] = [
     ["Flatpak-1.0", "flatpak", "Transaction", ["noInteraction"]],
     ["GUPnP-1.6", "gupnp", "Context", ["server"]],
@@ -62,12 +41,39 @@ const READS: [library: string, module: string, className: string, properties: st
     ["Vte-3.91", "vte", "Pty", ["fd"], "{ fd: 0 }"],
 ];
 
+const isInstalled = (library: string): boolean =>
+    girPath.some((directory) => existsSync(join(directory, `${library}.gir`)));
+
+const createProject = async (library: string) => {
+    const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-uninitialized-"));
+    mkdirSync(join(directory.path, "node_modules", "@gtkx"), { recursive: true });
+
+    for (const name of ["runtime", "cairo", "native"]) {
+        symlinkSync(join(workspace, "packages", name), join(directory.path, "node_modules", "@gtkx", name), "dir");
+    }
+
+    writeFileSync(join(directory.path, "package.json"), '{"name":"uninitialized","version":"1.0.0","type":"module"}');
+
+    if (library === "Vte-3.91") {
+        writeFileSync(join(directory.path, "Vte-3.91.gir"), VTE_GIR);
+    }
+
+    await runCodegen({
+        libraries: [library],
+        girPath: resolveGirPath([directory.path], directory.path),
+        gi: resolveStore(directory.path).gi,
+    });
+
+    return directory;
+};
+
 describe("a property whose getter reads what only init sets", () => {
     for (const [library, module, className, properties, given = "{}"] of READS) {
         it.skipIf(!isInstalled(library))(
             `throws on an uninitialized ${library} ${className} constructed from ${given} instead of ending the process`,
             async () => {
                 using directory = await createProject(library);
+
                 writeFileSync(
                     join(directory.path, "consumer.js"),
                     `import * as GObject from "@gtkx/gi/gobject";
@@ -88,6 +94,7 @@ describe("a property whose getter reads what only init sets", () => {
                     );
                     console.log(JSON.stringify(refused));`,
                 );
+
                 const output = execFileSync(process.execPath, ["consumer.js"], {
                     cwd: directory.path,
                     encoding: "utf8",

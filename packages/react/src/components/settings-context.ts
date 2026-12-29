@@ -17,6 +17,7 @@ type SettingsScope = {
 };
 
 type KeySubscription = { listeners: Set<() => void>; handler: SignalHandler };
+type SchemaSelector = Pick<SettingsSchema, "id"> & Partial<Pick<SettingsSchema, "path">>;
 
 const SettingsContext: Context<SettingsScope | null> = createContext<SettingsScope | null>(null);
 
@@ -26,6 +27,7 @@ const createSettingsStore = (settings: Gio.Settings): SettingsStore => {
 
     const connect = (key: string): KeySubscription => {
         const listeners = new Set<() => void>();
+
         const handler: SignalHandler = () => {
             values.delete(key);
 
@@ -33,8 +35,8 @@ const createSettingsStore = (settings: Gio.Settings): SettingsStore => {
                 listener();
             }
         };
-        const subscription = { listeners, handler };
 
+        const subscription = { listeners, handler };
         subscriptions.set(key, subscription);
         onSignal(settings, `changed::${key}`, handler);
         values.delete(key);
@@ -45,7 +47,6 @@ const createSettingsStore = (settings: Gio.Settings): SettingsStore => {
     return {
         subscribe: (key, listener) => {
             const subscription = subscriptions.get(key) ?? connect(key);
-
             subscription.listeners.add(listener);
 
             return () => {
@@ -64,15 +65,12 @@ const createSettingsStore = (settings: Gio.Settings): SettingsStore => {
             }
 
             const value = get();
-
             values.set(key, value);
 
             return value;
         },
     };
 };
-
-type SchemaSelector = Pick<SettingsSchema, "id"> & Partial<Pick<SettingsSchema, "path">>;
 
 const describeSchema = (schema: SchemaSelector): string =>
     schema.path == null ? `"${schema.id}"` : `"${schema.id}" at "${schema.path}"`;

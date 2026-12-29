@@ -31,6 +31,7 @@ const PACKAGE_MANAGERS = [
 ] as const;
 
 const PACKAGE_MANAGER_VALUES: PackageManager[] = PACKAGE_MANAGERS.map((manager) => manager.value);
+
 const PACKAGE_MANAGER_FLAG_DESCRIPTION =
     `Package manager (${PACKAGE_MANAGER_VALUES.join(", ")}; default without prompts: detected from the current ` +
     "directory or a parent, then from the command running the scaffold, otherwise pnpm)";

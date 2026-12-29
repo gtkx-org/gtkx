@@ -111,8 +111,10 @@ const loadFiles = async (state: StorybookState): Promise<void> => {
     const config = parseStorybookConfig(configModule?.default ?? (configPath === undefined ? {} : undefined));
     state.files = discoverStorybookFiles(root, configPath, config);
     pruneModules(state);
+
     const previewModule =
         state.files.previewPath === undefined ? undefined : await loadModule(state, state.files.previewPath);
+
     const preview = previewModule?.default;
 
     if (previewModule !== undefined && (typeof preview !== "object" || preview === null || Array.isArray(preview))) {
@@ -154,6 +156,7 @@ const invalidateChangedModules = (state: StorybookState, changedPath: string): v
         .keys()
         .filter((path) => path === changedPath || hasDependency(state, changedPath, new Set([path])))
         .toArray();
+
     invalidate(state.server, changedPath);
 
     for (const path of paths) {
@@ -173,6 +176,7 @@ const reload = async (state: StorybookState, changedPath?: string): Promise<void
             invalidateFailedLoad(state);
             await loadFiles(state);
         });
+
         state.hasFailedLoad = false;
     } catch (error) {
         state.hasFailedLoad = true;

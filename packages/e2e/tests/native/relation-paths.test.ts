@@ -9,11 +9,13 @@ import { runCodegen } from "../../../codegen/src/index.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-relation-paths-"));
 const library = join(directory, "libgtkx-relation-paths.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -26,6 +28,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+
 writeFileSync(
     join(directory, "GtkxPaths-1.0.gir"),
     `<?xml version="1.0"?>
@@ -50,21 +53,24 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["GtkxPaths-1.0"],
     girPath: [directory],
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
+
 const GtkxPaths = (await import(join(linkDir, "gtkxpaths", "index.js"))) as {
     pathsFind: (first: number, second: number) => [boolean, number[]];
     pathsClearedIds: () => number;
 };
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 test("a path the callee allocates through a GArray** returns its ids and is freed", () => {
     const cleared = GtkxPaths.pathsClearedIds();
-
     expect(GtkxPaths.pathsFind(0, 1)).toEqual([true, [0, 1]]);
     expect(GtkxPaths.pathsClearedIds() - cleared).toBe(2);
 });

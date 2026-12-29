@@ -13,11 +13,8 @@ const TARGET_SOURCES = [
 ];
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
-
 const byText = (left, right) => left.localeCompare(right);
-
 const referenceOutput = (prefix) => [PROJECT_ROOT, prefix.replace(/^\//, ""), "reference"].filter(Boolean).join("/");
-
 const versionsWithSource = (versions, source) => versions.filter((version) => version.reference.source === source);
 
 const neededOutputs = (versions, source) =>

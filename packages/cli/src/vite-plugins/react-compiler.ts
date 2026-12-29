@@ -22,13 +22,13 @@ type ReactCompilerState = {
 };
 
 type Rejection = { functionLocation: types.SourceLocation; reason: string; start: types.SourceLocation["start"] };
-
 type BabelToolchain = Awaited<ReturnType<typeof loadBabelToolchain>>;
 
 const NODE_MODULES = /(?:^|\/)node_modules\//;
 const MEMOIZABLE_SOURCE = /use[A-Z0-9]|use memo|use forget/;
 const JSX_MARK = "<";
 const ALL_FUNCTIONS = "all";
+
 const FORM_HOOK = {
     kind: "hook",
     returnType: {
@@ -46,6 +46,7 @@ const FORM_HOOK = {
         },
     },
 };
+
 const INCOMPATIBLE_HOOK = {
     kind: "hook",
     positionalParams: [],
@@ -60,6 +61,7 @@ const MODULE_TYPES = new Map<string, unknown>([
     ["@tanstack/react-table", { kind: "object", properties: { useReactTable: INCOMPATIBLE_HOOK } }],
     ["@tanstack/react-virtual", { kind: "object", properties: { useVirtualizer: INCOMPATIBLE_HOOK } }],
 ]);
+
 const babel: { toolchain: Promise<BabelToolchain> | undefined } = { toolchain: undefined };
 
 const loadBabelToolchain = async () => {
@@ -150,6 +152,7 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
     const hasJsx = language === "jsx" || language === "tsx";
     const names = new Map<types.SourceLocation, string>();
     const warnings = new Map<types.SourceLocation, string>();
+
     const logger = {
         logEvent: (_filename: string | null, event: LoggerEvent) => {
             const rejection = getRejection(event);
@@ -270,6 +273,7 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
                 const isReported = state.reported.has(path);
                 state.reported.add(path);
                 const cache = state.cache;
+
                 const output = await (cache === null
                     ? compileSource(code, id, options)
                     : cachedSource(cache, code, id, options));

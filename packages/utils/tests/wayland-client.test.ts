@@ -38,10 +38,12 @@ it("sends requests made in the same turn to the compositor together", async () =
     const directory = mkdtempSync(join(tmpdir(), "gtkx-wayland-client-"));
     const socketPath = join(directory, "wayland-0");
     const compositor = new Worker(COMPOSITOR, { eval: true, workerData: socketPath });
+
     onTestFinished(async () => {
         await compositor.terminate();
         rmSync(directory, { recursive: true });
     });
+
     await once(compositor, "message");
     const client = await connectWayland(socketPath, () => Promise.resolve(new Error("The compositor has gone")));
 
@@ -52,6 +54,5 @@ it("sends requests made in the same turn to the compositor together", async () =
     }
 
     client.close();
-
     expect(await once(compositor, "message")).toEqual([0]);
 });

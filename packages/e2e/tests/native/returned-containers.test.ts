@@ -12,71 +12,15 @@ import { didSettle, expectReleased } from "./helpers/memory.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-returned-containers-"));
 const library = join(directory, "libgtkx-returned-containers.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gio-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
-execFileSync(resolveExecutable("gcc"), [
-    "-shared",
-    "-fPIC",
-    "-fsanitize=address",
-    "-Wall",
-    "-Wextra",
-    "-Werror",
-    join(import.meta.dirname, "fixtures/returned-containers.c"),
-    "-o",
-    library,
-    ...compileFlags,
-]);
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
-
-const record = t.bind(library, "gtkx_returned_record", [t.object()], t.void);
-const isCurrent = t.bind(library, "gtkx_returned_is_current", [t.object()], t.boolean);
-const read = t.bind(library, "gtkx_returned_read", [], t.string("full"));
-const isFreed = t.bind(library, "gtkx_returned_is_freed", [], t.boolean);
-const sumOwned = t.bind(
-    library,
-    "gtkx_returned_sum_owned",
-    [t.callback([t.ref(t.int32)], t.sizedArray(t.float64, 0, "full"), { scope: "call" })],
-    t.float64,
-);
-const countOwned = t.bind(
-    library,
-    "gtkx_returned_count_owned",
-    [
-        t.callback([], t.hashTable(t.string("full"), t.object("full", undefined, "GCancellable"), "full"), {
-            scope: "call",
-        }),
-    ],
-    t.uint32,
-);
-const takeRecord = t.bind(
-    library,
-    "gtkx_returned_take_owned",
-    [t.callback([], t.struct("full"), { scope: "call" })],
-    t.boolean,
-);
-const takeSizedRecord = t.bind(
-    library,
-    "gtkx_returned_take_owned",
-    [t.callback([], t.struct("full", { size: 16, isValueSafe: true }), { scope: "call" })],
-    t.boolean,
-);
-const hasBorrowedRecord = t.bind(
-    library,
-    "gtkx_returned_has_borrowed",
-    [t.callback([], t.struct("borrowed", { size: 16 }), { scope: "call" })],
-    t.boolean,
-);
-const lendRecord = t.bind(
-    library,
-    "gtkx_returned_lend",
-    [t.callback([t.struct("borrowed", { size: 16 })], t.void, { scope: "call" })],
-    t.void,
-);
 
 let nextType = 0;
+
 const appInfoType = () =>
     registerClass(
         class extends GObject.Object implements Gio.AppInfoImpl {
@@ -90,15 +34,79 @@ const appInfoType = () =>
         { typeName: `GtkxReturnedTypes${String(process.pid)}_${String(nextType++)}`, implements: [Gio.AppInfo] },
     );
 
+execFileSync(resolveExecutable("gcc"), [
+    "-shared",
+    "-fPIC",
+    "-fsanitize=address",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    join(import.meta.dirname, "fixtures/returned-containers.c"),
+    "-o",
+    library,
+    ...compileFlags,
+]);
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const record = t.bind(library, "gtkx_returned_record", [t.object()], t.void);
+const isCurrent = t.bind(library, "gtkx_returned_is_current", [t.object()], t.boolean);
+const read = t.bind(library, "gtkx_returned_read", [], t.string("full"));
+const isFreed = t.bind(library, "gtkx_returned_is_freed", [], t.boolean);
+
+const sumOwned = t.bind(
+    library,
+    "gtkx_returned_sum_owned",
+    [t.callback([t.ref(t.int32)], t.sizedArray(t.float64, 0, "full"), { scope: "call" })],
+    t.float64,
+);
+
+const countOwned = t.bind(
+    library,
+    "gtkx_returned_count_owned",
+    [
+        t.callback([], t.hashTable(t.string("full"), t.object("full", undefined, "GCancellable"), "full"), {
+            scope: "call",
+        }),
+    ],
+    t.uint32,
+);
+
+const takeRecord = t.bind(
+    library,
+    "gtkx_returned_take_owned",
+    [t.callback([], t.struct("full"), { scope: "call" })],
+    t.boolean,
+);
+
+const takeSizedRecord = t.bind(
+    library,
+    "gtkx_returned_take_owned",
+    [t.callback([], t.struct("full", { size: 16, isValueSafe: true }), { scope: "call" })],
+    t.boolean,
+);
+
+const hasBorrowedRecord = t.bind(
+    library,
+    "gtkx_returned_has_borrowed",
+    [t.callback([], t.struct("borrowed", { size: 16 }), { scope: "call" })],
+    t.boolean,
+);
+
+const lendRecord = t.bind(
+    library,
+    "gtkx_returned_lend",
+    [t.callback([t.struct("borrowed", { size: 16 })], t.void, { scope: "call" })],
+    t.void,
+);
+
 test("a vfunc's borrowed array stays where its caller reads it until the vfunc returns other values", () => {
     const Info = appInfoType();
     const info = new Info();
     info.types = ["text/plain", "text/html"];
-
     record(getHandle(info));
     expect(isCurrent(getHandle(info))).toBe(true);
     expect(read()).toBe("text/plain,text/html");
-
     info.types = ["image/png"];
     expect(info.getSupportedTypes()).toEqual(["image/png"]);
     expect(isFreed()).toBe(true);
@@ -114,10 +122,10 @@ test("a vfunc's borrowed array belongs to the instance it was called on until th
         info.types = ["text/plain"];
         record(getHandle(info));
     })();
+
     expect(other.getSupportedTypes()).toEqual(["image/png"]);
     expect(isFreed()).toBe(false);
     expect(read()).toBe("text/plain");
-
     expect(await didSettle(() => isFreed() === true)).toBe(true);
 });
 
@@ -130,22 +138,22 @@ test("an owned table a callback returns that cannot be encoded makes the call th
     await expectReleased(() => {
         const object = new GObject.Object();
         const cancellable = new Gio.Cancellable();
-
         expect(() => countOwned(() => new Map([["object", getHandle(object)]]))).toThrow();
         expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
+
         return [object, cancellable];
     });
 });
 
 test("an owned record a callback returns that cannot be transferred makes the call throw", () => {
     const record = alloc(16);
-
     expect(() => takeRecord(() => record)).toThrow();
     expect(takeSizedRecord(() => record)).toBe(true);
 });
 
 test("a record a callback returns after the call that lent it has ended makes the call throw", () => {
     let lent: unknown = null;
+
     lendRecord((record: unknown) => {
         lent = record;
     });

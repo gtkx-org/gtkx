@@ -16,12 +16,6 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
 
-vi.mock("@gtkx/runtime", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@gtkx/runtime")>();
-
-    return { ...actual, typeName: vi.fn(actual.typeName) };
-});
-
 type Reading = InstanceType<typeof Reading>;
 type Thermometer = InstanceType<typeof Thermometer>;
 type Gauge = InstanceType<typeof Gauge>;
@@ -36,8 +30,6 @@ type LabelTargetProps = { object: Gtk.Label | null | undefined };
 type LabelTargetResult = RenderHookResult<string | undefined, LabelTargetProps>;
 type TickProbeProps = { button: Gtk.Button; tick: number; seen: number[] };
 
-const uniqueName = createTypeNameFactory("_");
-
 const READING_CASES: [ReadingProperty, number][] = [
     ["celsius", 21],
     ["dewPoint", 14],
@@ -47,6 +39,96 @@ const HUMIDITY_CASES: [HumidityProperty, number][] = [
     ["dewPoint", 12],
     ["heatIndex", 9],
 ];
+
+function TickProbeImpl({ button, tick, seen }: TickProbeProps): ReactNode {
+    useSignal(button, "clicked", () => {
+        seen.push(tick);
+    });
+
+    return <GtkLabel>{String(tick)}</GtkLabel>;
+}
+
+function ImmediateTickProbeImpl({ button, tick, seen }: TickProbeProps): ReactNode {
+    useSignal(
+        button,
+        "clicked",
+        () => {
+            seen.push(tick);
+        },
+        { isImmediate: true },
+    );
+
+    return <GtkLabel>{String(tick)}</GtkLabel>;
+}
+
+function ForwardedTickProbeImpl(
+    { button, tick, seen }: TickProbeProps,
+    ref: ForwardedRef<Gtk.Label | null>,
+): ReactNode {
+    useSignal(button, "clicked", () => {
+        seen.push(tick);
+    });
+
+    return <GtkLabel ref={ref}>{String(tick)}</GtkLabel>;
+}
+
+function deref<T>(ref: { current: T | null }): T {
+    const value = ref.current;
+
+    if (value === null) {
+        throw new Error("ref is null");
+    }
+
+    return value;
+}
+
+const renderMountedLabel = async (props: ComponentProps<typeof GtkLabel>): Promise<Gtk.Label> => {
+    const ref = createRef<Gtk.Label>();
+    await render(<GtkLabel ref={ref} {...props} />);
+
+    return deref(ref);
+};
+
+const renderLabelTarget = async (object: Gtk.Label | null | undefined): Promise<LabelTargetResult> =>
+    renderHook(({ object: target }: LabelTargetProps) => useProperty(target, "label"), {
+        initialProps: { object },
+    });
+
+const useCelsius = (reading: Reading) => useProperty(reading, "celsius");
+const useInstalledCaption = (gauge: Gauge) => useProperty(gauge, "caption");
+const useInheritedLabel = (gauge: Gauge) => useProperty(gauge, "label");
+const useBoxedColor = (swatch: Swatch) => useProperty(swatch, "color");
+const useDashedKey = (humidity: Humidity) => useProperty(humidity, "dewPoint");
+const useUnderscoredKey = (humidity: Humidity) => useProperty(humidity, "heatIndex");
+const useOptionalCelsius = (reading: Reading | null) => useProperty(reading, "celsius");
+const useMaybeLabel = (label: Gtk.Label | undefined) => useProperty(label, "label");
+
+const useUnknownLabelProperty = (label: Gtk.Label) =>
+    // @ts-expect-error "labl" is not a property of Gtk.Label
+    useProperty(label, "labl");
+
+const useMisspelledInstalledProperty = (reading: Reading) =>
+    // @ts-expect-error "celsuis" is not among the properties Reading installs
+    useProperty(reading, "celsuis");
+
+const usePlainField = (gauge: Gauge) =>
+    // @ts-expect-error "tally" is a plain field, not an installed property
+    useProperty(gauge, "tally");
+
+const useAnnotatedProperty = (annotated: Annotated) =>
+    // @ts-expect-error a properties map annotated Record<string, ParamSpec> declares no names
+    useProperty(annotated, "caption");
+
+const useMarkedCaption = (annotated: Annotated) => useProperty(annotated, GObject.undeclared("caption"));
+const useMarkedOptionalCaption = (annotated: Annotated | null) => useProperty(annotated, GObject.undeclared("caption"));
+
+vi.mock("@gtkx/runtime", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@gtkx/runtime")>();
+
+    return { ...actual, typeName: vi.fn(actual.typeName) };
+});
+
+const uniqueName = createTypeNameFactory("_");
 
 const ANNOTATED_PROPERTIES: Record<string, ParamSpec> = {
     caption: paramSpecString("caption", null, null, "none", ParamFlags.READWRITE),
@@ -131,88 +213,6 @@ const MemoTickProbe = memo(TickProbeImpl);
 const ImmediateTickProbe = memo(ImmediateTickProbeImpl);
 const ForwardedTickProbe = forwardRef<Gtk.Label | null, TickProbeProps>(ForwardedTickProbeImpl);
 
-function TickProbeImpl({ button, tick, seen }: TickProbeProps): ReactNode {
-    useSignal(button, "clicked", () => {
-        seen.push(tick);
-    });
-
-    return <GtkLabel>{String(tick)}</GtkLabel>;
-}
-
-function ImmediateTickProbeImpl({ button, tick, seen }: TickProbeProps): ReactNode {
-    useSignal(
-        button,
-        "clicked",
-        () => {
-            seen.push(tick);
-        },
-        { isImmediate: true },
-    );
-
-    return <GtkLabel>{String(tick)}</GtkLabel>;
-}
-
-function ForwardedTickProbeImpl(
-    { button, tick, seen }: TickProbeProps,
-    ref: ForwardedRef<Gtk.Label | null>,
-): ReactNode {
-    useSignal(button, "clicked", () => {
-        seen.push(tick);
-    });
-
-    return <GtkLabel ref={ref}>{String(tick)}</GtkLabel>;
-}
-
-function deref<T>(ref: { current: T | null }): T {
-    const value = ref.current;
-
-    if (value === null) {
-        throw new Error("ref is null");
-    }
-
-    return value;
-}
-
-const renderMountedLabel = async (props: ComponentProps<typeof GtkLabel>): Promise<Gtk.Label> => {
-    const ref = createRef<Gtk.Label>();
-    await render(<GtkLabel ref={ref} {...props} />);
-
-    return deref(ref);
-};
-
-const renderLabelTarget = async (object: Gtk.Label | null | undefined): Promise<LabelTargetResult> =>
-    renderHook(({ object: target }: LabelTargetProps) => useProperty(target, "label"), {
-        initialProps: { object },
-    });
-
-const useCelsius = (reading: Reading) => useProperty(reading, "celsius");
-const useInstalledCaption = (gauge: Gauge) => useProperty(gauge, "caption");
-const useInheritedLabel = (gauge: Gauge) => useProperty(gauge, "label");
-const useBoxedColor = (swatch: Swatch) => useProperty(swatch, "color");
-const useDashedKey = (humidity: Humidity) => useProperty(humidity, "dewPoint");
-const useUnderscoredKey = (humidity: Humidity) => useProperty(humidity, "heatIndex");
-const useOptionalCelsius = (reading: Reading | null) => useProperty(reading, "celsius");
-const useMaybeLabel = (label: Gtk.Label | undefined) => useProperty(label, "label");
-
-const useUnknownLabelProperty = (label: Gtk.Label) =>
-    // @ts-expect-error "labl" is not a property of Gtk.Label
-    useProperty(label, "labl");
-
-const useMisspelledInstalledProperty = (reading: Reading) =>
-    // @ts-expect-error "celsuis" is not among the properties Reading installs
-    useProperty(reading, "celsuis");
-
-const usePlainField = (gauge: Gauge) =>
-    // @ts-expect-error "tally" is a plain field, not an installed property
-    useProperty(gauge, "tally");
-
-const useAnnotatedProperty = (annotated: Annotated) =>
-    // @ts-expect-error a properties map annotated Record<string, ParamSpec> declares no names
-    useProperty(annotated, "caption");
-
-const useMarkedCaption = (annotated: Annotated) => useProperty(annotated, GObject.undeclared("caption"));
-const useMarkedOptionalCaption = (annotated: Annotated | null) => useProperty(annotated, GObject.undeclared("caption"));
-
 describe("useProperty", () => {
     it("reads the initial property value", async () => {
         const label = await renderMountedLabel({ label: "Hello" });
@@ -290,7 +290,6 @@ describe("useProperty", () => {
         const notifySignal = GObject.signalLookup("notify", Gtk.Label);
         const labelDetail = GLib.quarkFromString("label");
         expect(GObject.signalHasHandlerPending(label, notifySignal, labelDetail, true)).toBe(false);
-
         const { result, unmount } = await renderHook(() => useProperty(label, "label"));
         expect(result.current).toBe("Test");
         expect(GObject.signalHasHandlerPending(label, notifySignal, labelDetail, true)).toBe(true);
@@ -478,9 +477,11 @@ describe("useProperty (addressable names)", () => {
         expectTypeOf(useProperty<Gtk.Label, "label">)
             .parameter(0)
             .toEqualTypeOf<Gtk.Label | null | undefined>();
+
         expectTypeOf(useSignal<Gtk.Button, "clicked">)
             .parameter(0)
             .toEqualTypeOf<Gtk.Button | null | undefined>();
+
         expectTypeOf(useCelsius).returns.toEqualTypeOf<number>();
         expectTypeOf(useInstalledCaption).returns.toEqualTypeOf<string>();
         expectTypeOf(useInheritedLabel).returns.toEqualTypeOf<string>();
@@ -536,6 +537,7 @@ describe("useSignal (undeclared names)", () => {
     it("connects a signal by a marked name and gives the handler unknown arguments", async () => {
         const button = new Gtk.Button({});
         const seen: unknown[][] = [];
+
         await renderHook(() =>
             useSignal(button, GObject.undeclared("clicked"), (...args) => {
                 expectTypeOf(args).toEqualTypeOf<unknown[]>();
@@ -552,6 +554,7 @@ describe("useSignal (undeclared names)", () => {
 
     it("throws for a marked name GLib does not accept, without a critical", async () => {
         const button = new Gtk.Button({});
+
         const criticals = await collectCriticals(async () => {
             await expect(
                 renderHook(() => {
@@ -576,6 +579,7 @@ describe("useSignal (emission)", () => {
     it("fires the handler on emission", async () => {
         const button = new Gtk.Button();
         const calls: unknown[][] = [];
+
         const handler = (...args: unknown[]): void => {
             calls.push(args);
         };
@@ -594,9 +598,11 @@ describe("useSignal (emission)", () => {
     it("reads the latest handler without resubscribing", async () => {
         const button = new Gtk.Button();
         const seen: string[] = [];
+
         const first = (): void => {
             seen.push("first");
         };
+
         const second = (): void => {
             seen.push("second");
         };
@@ -640,8 +646,10 @@ describe("useSignal (emission)", () => {
 
     it("uses the updated handler for notifications emitted by the same commit", async () => {
         const seen: string[] = [];
+
         const SignalLabel = ({ value }: { value: string }): ReactNode => {
             const [label, setLabel] = useState<Gtk.Label | null>(null);
+
             useSignal(label, "notify::label", () => {
                 seen.push(value);
             });
@@ -651,7 +659,6 @@ describe("useSignal (emission)", () => {
 
         const { rerender } = await render(<SignalLabel value="first" />);
         await rerender(<SignalLabel value="second" />);
-
         expect(seen).toEqual(["second"]);
     });
 
@@ -659,6 +666,7 @@ describe("useSignal (emission)", () => {
         const Counter = (): ReactNode => {
             const [count, setCount] = useState(0);
             const [controller, setController] = useState<Gtk.EventControllerKey | null>(null);
+
             useSignal(controller, "key-pressed", () => {
                 setCount(count + 1);
 
@@ -675,20 +683,22 @@ describe("useSignal (emission)", () => {
 
         await render(<Counter />);
         await userEvent.keyboard(screen.getByLabelText("Count 0"), "{ArrowUp}{ArrowUp}");
-
         expect(screen.queryByLabelText("Count 2")).not.toBeNull();
     });
 
     it("runs the committed handler for a signal that constructing another element emits", async () => {
         const buffer = new Gtk.EntryBuffer();
+
         const Length = ({ unit }: { unit: string }): ReactNode => {
             const [length, setLength] = useState("empty");
+
             useSignal(buffer, "notify::length", () => {
                 setLength(`${buffer.getLength()} ${unit}`);
             });
 
             return <GtkLabel label={length} />;
         };
+
         const Page = ({ unit, isEntryShown }: { unit: string; isEntryShown: boolean }): ReactNode => (
             <GtkBox>
                 <Length unit={unit} />
@@ -699,7 +709,6 @@ describe("useSignal (emission)", () => {
         const { rerender } = await render(<Page unit="letters" isEntryShown={false} />);
         await rerender(<Page unit="characters" isEntryShown={false} />);
         await rerender(<Page unit="characters" isEntryShown />);
-
         expect(await screen.findByText("3 characters")).toBeInstanceOf(Gtk.Label);
     });
 });
@@ -708,6 +717,7 @@ describe("useSignal (targets)", () => {
     it("stays inactive for a null target and subscribes when one appears", async () => {
         const button = new Gtk.Button();
         const calls: unknown[][] = [];
+
         const handler = (...args: unknown[]): void => {
             calls.push(args);
         };
@@ -738,6 +748,7 @@ describe("useSignal (options and lifecycle)", () => {
     it("invokes the handler immediately when isImmediate is set", async () => {
         const button = new Gtk.Button();
         const calls: unknown[][] = [];
+
         const handler = (...args: unknown[]): void => {
             calls.push(args);
         };
@@ -764,6 +775,7 @@ describe("useSignal (options and lifecycle)", () => {
                 },
                 { isImmediate: true },
             );
+
             useSignal(
                 label,
                 "notify::label",
@@ -780,6 +792,7 @@ describe("useSignal (options and lifecycle)", () => {
     it("subscribes detailed signal names", async () => {
         const label = new Gtk.Label();
         const calls: unknown[][] = [];
+
         const handler = (...args: unknown[]): void => {
             calls.push(args);
         };
@@ -800,6 +813,7 @@ describe("useSignal (options and lifecycle)", () => {
     it("unsubscribes on unmount", async () => {
         const button = new Gtk.Button();
         const calls: unknown[][] = [];
+
         const handler = (...args: unknown[]): void => {
             calls.push(args);
         };
@@ -820,6 +834,7 @@ describe("useSignal (options and lifecycle)", () => {
     it("resubscribes when the signal name changes", async () => {
         const button = new Gtk.Button();
         const calls: unknown[][] = [];
+
         const handler = (...args: unknown[]): void => {
             calls.push(args);
         };

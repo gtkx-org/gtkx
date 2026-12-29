@@ -1,3 +1,13 @@
+type FenceProtection = {
+    block: string[];
+    fences: string[];
+    marker: string | undefined;
+    output: string[];
+};
+
+type TrailingClausePredicate = (separator: string, clause: string) => boolean;
+type SentenceTransform = (sentence: string, isLeading: boolean) => string;
+
 const FENCE_LINE = /^\s*(```|~~~)/;
 const CLEANUP_TOKEN = String.fromCodePoint(0xe0_01);
 const FENCE_TOKEN = String.fromCodePoint(0xe0_02);
@@ -24,8 +34,10 @@ const REFERENCE_RELEASE = /\brelease\s+(?:any\s+|the\s+|a\s+)?references?\b/i;
 const C_DESTROY_NOTIFY = /\bGDestroyNotify\b/;
 const CALLBACK_CLEANUP_CONFIGURATION = /\bspecify\s+(?:a|the)\s+way\s+to\s+(?:free|unref|release|destroy)\b/i;
 const HIDDEN_CLEANUP_PARAMETER = /\buser_data_free_func\b/i;
+
 const HIDDEN_CLEANUP_ALTERNATIVE =
     /^Alternatively,[^.!?]*\b(?:resources?|data)\b[^.!?]*\b(?:released|freed|destroyed)\b/i;
+
 const DIRECT_MEMORY_CLEANUP = /^(?:to\s+)?(?:free(?![-\s]+text\b)|unref)\b/i;
 const CLEANUP_DIRECTIVE = /\b(?:call(?:ed|ing)?|use|do not|drop)\b|\bdon't\b/i;
 const DIRECT_CLEANUP_START = /^(?:use|call|do not|don't|in particular|instead|alternatively|the only function)\b/i;
@@ -33,8 +45,10 @@ const SECOND_PERSON_CLEANUP_START = /^you\s+(?:should|must|need\s+to|have\s+to)\
 const RETURNED_CLEANUP_START = /^(?:(?:the|a|an)\s+)?returned\b/i;
 const RETURN_VALUE_CLEANUP_START = /^(?:the\s+)?return(?:ed)?\s+(?:value|result)\b/i;
 const RESULTING_CLEANUP_START = /^(?:the\s+)?resulting\s+`?\w+`?\s+(?:should|must)\s+be\s+(?:freed|unreffed)\b/i;
+
 const VALUE_CLEANUP_START =
     /^(?:(?:the|this|that|a|an|both)\s+)?`?(?:value|array|list|result|string|object|path|paths|reference)\b`?/i;
+
 const MEMORY_VALUE_CLEANUP_START = /^(?:(?:the|this|that|a|an|both)\s+)?`?(?:copy|contents?|pointer|memory)\b`?/i;
 const CALLER_OWNERSHIP = /\bbelongs?\s+to\s+(?:the\s+)?caller\b/i;
 const OWNED_BY_CALLER = /\bowned\s+by\s+(?:the\s+)?caller\b/i;
@@ -44,6 +58,7 @@ const OBJECT_OWNERSHIP = /\bobjects?\s+(?:are|is)\s+(?:referenced|owned)\b/i;
 const FILE_DESCRIPTOR = /\bfile descriptors?\b|`\w*fds?`/i;
 const TAKES_OWNERSHIP = /\btakes?\s+(?:the\s+)?ownership\b/i;
 const TRAILING_CLEANUP_CLAUSE = /,\s+(?:so|otherwise|and\s+(?:it|they)\s+(?:should|must|need|will|can|is|are))\b/i;
+
 const CLEANUP_CLAUSE_BOUNDARIES = [
     /[,;:]\s*/g,
     /(?:,\s*)?\b(?:which|that)\s+(?=(?:should|must|needs?|is|are|can)\b)/gi,
@@ -53,17 +68,24 @@ const CLEANUP_CLAUSE_BOUNDARIES = [
     /(?:,\s*)?\band\s+(?=(?:must|should)\s+(?:not\s+)?(?:free|unref)\b)/gi,
     /(?:,\s*)?\b(?:which|that)\s+(?=(?:[\w`]+\s+){1,3}takes?\s+ownership\b)/gi,
 ];
+
 const INSUBSTANTIAL_CLEANUP_PREFIX =
     /^(?:as such|for this reason|in general|otherwise|instead|in particular|alternatively)$/i;
+
 const CIRCUMSTANTIAL_CLEANUP_PREFIX =
     /^(?:on (?:success|failure|error)|in (?:the|this|that|either)(?:\s+\w+)*\s+case)$/i;
+
 const NOUN_PHRASE_CLEANUP_PREFIX = /^(?:the|this|that|these|those|a|an|both)\s+`?\w+`?(?:\s+`?\w+`?)?$/i;
+
 const DEPENDENT_CLEANUP_PREFIX =
     /^(?:if|when|unless|while|since|to|(?:likewise|similarly|also|and),?\s+(?:if|when|unless))\b/i;
+
 const RESULT_CLAUSE_START = /^(?:so\s+that|(?:so|and|but|or)\s+(?:if|when|whenever|unless|while|once|since))\b/i;
 const CONDITIONAL_CLAUSE_START = /^(?:if|when|whenever|unless|while|once|since\s+(?!\d))\b/i;
+
 const FINITE_VERB =
     /\b(?:is|are|was|were|has|have|had|does|do|did|will|would|can|could|shall|should|may|might|must)\b/i;
+
 const PARENTHETICAL_CLAUSE_WORDS = 2;
 const CLAUSE_SEPARATOR = /[,;:]/g;
 const FENCE_INTRODUCTION = /:\s*$/;
@@ -82,13 +104,6 @@ const fenceMarker = (line: string): string | undefined => {
     }
 
     return trimmed.startsWith("~~~") ? "~~~" : undefined;
-};
-
-type FenceProtection = {
-    block: string[];
-    fences: string[];
-    marker: string | undefined;
-    output: string[];
 };
 
 const startFenceOrCopyLine = (state: FenceProtection, line: string): void => {
@@ -147,7 +162,6 @@ const restoreFencedBlocks = (markdown: string, fences: string[]): string => {
 };
 
 const isFenceToken = (text: string): boolean => text.startsWith(FENCE_TOKEN) && text.endsWith(FENCE_TOKEN);
-
 const isCleanupCExample = (text: string): boolean => /\bg_\w+\s*\(/.test(text) && FENCED_CLEANUP_INSTRUCTION.test(text);
 
 const isCExampleIntroduction = (text: string): boolean =>
@@ -281,8 +295,6 @@ const cleanupClauseStarts = (sentence: string): number[] => {
         .toSorted((left, right) => right - left);
 };
 
-type TrailingClausePredicate = (separator: string, clause: string) => boolean;
-
 const conditionalRemainder = (clause: string): string | undefined => {
     const conditional = CONDITIONAL_CLAUSE_START.exec(clause);
 
@@ -360,8 +372,6 @@ const restoreCleanupCalls = (markdown: string, calls: string[]): string => {
     return restored;
 };
 
-type SentenceTransform = (sentence: string, isLeading: boolean) => string;
-
 const mapDocSentences = (markdown: string, transform: SentenceTransform): string => {
     let isLeading = true;
 
@@ -393,7 +403,6 @@ const stripManualMemoryManagement = (markdown: string): string => {
     const protectedFences = protectFencedBlocks(markdown, fences);
     const protectedMarkdown = stripCleanupParentheticals(protectCleanupCalls(protectedFences, calls));
     const stripped = mapDocSentences(protectedMarkdown, stripCleanupSentence);
-
     const compacted = stripped.replaceAll(EXCESS_BLANK_LINES, "\n\n");
 
     return restoreFencedBlocks(restoreCleanupCalls(compacted, calls), fences).trim();
@@ -437,6 +446,7 @@ const stripStandaloneMemoryManagement = (markdown: string): string => {
     const protectedFences = protectFencedBlocks(markdown, fences);
     const protectedMarkdown = stripCleanupCExamples(protectCleanupCalls(protectedFences, calls), fences);
     let shouldDropCleanupFence = false;
+
     const stripped = protectedMarkdown
         .split(BLANK_LINES)
         .map((part) => {
@@ -455,6 +465,7 @@ const stripStandaloneMemoryManagement = (markdown: string): string => {
             }
 
             const transformed = stripStandaloneParagraph(part);
+
             shouldDropCleanupFence =
                 transformed.trim().length === 0 &&
                 (DIRECT_MEMORY_CLEANUP.test(part.trimStart()) || FENCE_INTRODUCTION.test(part));

@@ -282,9 +282,50 @@ const cardItems = (column: string, due: MenuItem): MenuItem[] => [
     due,
 ];
 
+const itemString = (model: Gio.MenuModel, index: number, attribute: string): string | null => {
+    const [text] = model.getItemAttributeValue(index, attribute, null)?.dupString() ?? [null];
+
+    return typeof text === "string" ? text : null;
+};
+
+const requireWidget = <T extends Gtk.Widget>(ref: RefObject<T | null>): T => {
+    if (ref.current === null) {
+        throw new Error("Expected the widget to be mounted");
+    }
+
+    return ref.current;
+};
+
+const ThemeMenu = ({
+    menuRef,
+    selectorRef,
+    version,
+    hasThemeItem = true,
+}: {
+    menuRef: MenuRef;
+    selectorRef: RefObject<Gtk.Button | null>;
+    version: number;
+    hasThemeItem?: boolean;
+}) => (
+    <GtkPopoverMenu
+        ref={menuRef}
+        menuModel={
+            <GMenu
+                key={version}
+                items={[
+                    { section: hasThemeItem ? [{ custom: "theme" }] : [] },
+                    { label: "Zoom In", action: "win.zoom-in" },
+                ]}
+            />
+        }
+        customChildren={{ theme: <GtkButton ref={selectorRef} label="Theme" /> }}
+    />
+);
+
 describe("render - Menu items", () => {
     it("renders native menu item elements and replaces keyed snapshots", async () => {
         const menuRef = createRef<Gio.Menu>();
+
         const ItemMenu = ({ label }: { label: string }) => (
             <GtkPopoverMenu
                 menuModel={
@@ -294,6 +335,7 @@ describe("render - Menu items", () => {
                 }
             />
         );
+
         const { rerender, unmount } = await render(<ItemMenu label="Before" />);
         const menu = menuRef.current;
 
@@ -312,6 +354,7 @@ describe("render - Menu items", () => {
 
     it("moves keyed menu item elements", async () => {
         const menuRef = createRef<Gio.Menu>();
+
         const KeyedMenu = ({ labels }: { labels: string[] }) => (
             <GtkPopoverMenu
                 menuModel={
@@ -323,6 +366,7 @@ describe("render - Menu items", () => {
                 }
             />
         );
+
         const { rerender } = await render(<KeyedMenu labels={["a", "b", "c"]} />);
         await rerender(<KeyedMenu labels={["c", "a", "b"]} />);
         const menu = menuRef.current;
@@ -418,6 +462,7 @@ describe("render - Menu items", () => {
         const { menu, change } = await renderEntry(from);
         const changes = recordItemsChanged(menu);
         await change(to);
+
         expect(changes).toEqual([
             [1, 1, 0],
             [1, 0, 1],
@@ -433,7 +478,6 @@ describe("render - Menu items", () => {
         async (link) => {
             const { menu, change } = await renderEntry({ label: "Open" });
             const linkedLabel = () => itemLabel(requireLink(menu.getItemLink(1, link)), 0);
-
             await change({ label: "Open", [link]: <GMenu items={[{ label: "Today" }]} /> });
             expect(linkedLabel()).toBe("Today");
             await change({ label: "Open", [link]: <GMenu key="older" items={[{ label: "Older" }]} /> });
@@ -454,6 +498,7 @@ describe("render - Menu items", () => {
                 </>
             ),
         });
+
         const { menu, change } = await renderEntry(drawEntry("Today"));
         await change(drawEntry("Older"));
         expect(itemLabel(requireLink(submenuAt(menu, 1)), 0)).toBe("Older");
@@ -489,7 +534,6 @@ describe("render - Menu items", () => {
         const { menu, change } = await renderEntry({ emblem: draw("mail-read") });
         const icon = () => menu.getItemAttributeValue(1, Gio.MENU_ATTRIBUTE_ICON, null)?.print(false);
         const changes = recordItemsChanged(menu);
-
         expect(icon()).toContain("mail-read");
         await change({ emblem: draw("mail-read") });
         expect(changes).toEqual([]);
@@ -501,7 +545,6 @@ describe("render - Menu items", () => {
 
     it("replaces an entry when the child that a behavior attaches to it changes", async () => {
         const { menu, change } = await renderEntry({ label: "Open" });
-
         await change({ label: "Open", children: <GMenu items={[{ label: "Today" }]} /> });
         expect(itemLabel(requireLink(submenuAt(menu, 1)), 0)).toBe("Today");
         await change({ label: "Open" });
@@ -513,6 +556,7 @@ describe("render - Menu items", () => {
             badge: { text: "3", format: (text) => text },
             emblem: <GThemedIcon name="mail-read" />,
         });
+
         const { menu, change } = await renderEntry(drawEntry());
         const changes = recordItemsChanged(menu);
         await change(drawEntry());
@@ -525,7 +569,6 @@ describe("render - Menu items", () => {
             const { menu, change } = await renderEntry({ label: "Open", [link]: <RecentMenu /> });
             const today = buildMenu([{ label: "Today", action: "win.today" }]);
             const older = buildMenu([{ label: "Older", action: "win.older" }]);
-
             await change({ label: "Open", [link]: today });
             expect(menu.getItemLink(1, link)).toBe(today);
             await change({ label: "Open", [link]: older });
@@ -539,6 +582,7 @@ describe("render - Menu items", () => {
     it("keeps the section of an existing model when keyed entries change order", async () => {
         const menuRef = createRef<Gio.Menu>();
         const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
+
         const EditorMenu = ({ labels }: { labels: string[] }) => (
             <GtkTextView
                 extraMenu={
@@ -551,10 +595,10 @@ describe("render - Menu items", () => {
                 }
             />
         );
+
         const { rerender } = await render(<EditorMenu labels={["Cut", "Copy"]} />);
         await rerender(<EditorMenu labels={["Copy", "Cut"]} />);
         const menu = requireLink(menuRef.current);
-
         expect(sectionAt(menu, 0)).toBe(spelling);
         expect([itemLabel(menu, 1), itemLabel(menu, 2)]).toEqual(["Copy", "Cut"]);
     });
@@ -568,6 +612,7 @@ describe("render - Menu items", () => {
 
     it("writes the action and target of each detailed action form", async () => {
         const apostrophe = GLib.Variant.newString("Bob's notes.md");
+
         const cases: [string, GLib.Variant | null][] = [
             ["win.open", null],
             ["win.open::todo.md", GLib.Variant.newString("todo.md")],
@@ -575,6 +620,7 @@ describe("render - Menu items", () => {
             ["win.open(42)", GLib.Variant.newInt32(42)],
             [Gio.Action.printDetailedName("win.open", apostrophe), apostrophe],
         ];
+
         const model = await renderPopoverMenu(cases.map(([action]) => ({ label: action, action })));
 
         for (const [index, [, target]] of cases.entries()) {
@@ -640,6 +686,7 @@ describe("render - Menu item markup", () => {
                 }
             />,
         );
+
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
         expect(screen.getByText("Open")).toBeVisible();
     });
@@ -648,7 +695,6 @@ describe("render - Menu item markup", () => {
         const { rerender } = await render(<MarkupMenu useMarkup={true} />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
         expect(screen.getByText("Open")).toBeVisible();
-
         await rerender(<MarkupMenu useMarkup={false} />);
         expect(screen.getByText("<b>Open</b>")).toBeVisible();
         expect(screen.queryByText("Open")).toBeNull();
@@ -711,6 +757,7 @@ describe("render - Menu sections", () => {
     it("links an existing model as a section or submenu", async () => {
         const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
         const languages = buildMenu([{ label: "English", action: "win.english" }]);
+
         const model = await renderPopoverMenu([
             { label: "Insert Sketch…", action: "win.insert" },
             { section: spelling },
@@ -738,31 +785,34 @@ describe("render - Menu change notification", () => {
         const model = requireModel(ref.current);
         const changes = recordItemsChanged(model);
         await rerender(<ItemListApp menuRef={ref} items={["Open", "Save As", "Quit"]} />);
+
         expect(changes).toEqual([
             [1, 1, 0],
             [1, 0, 1],
         ]);
+
         expect(itemLabel(model, 1)).toBe("Save As");
     });
 
     it("replaces only the entry whose target or existing model changes", async () => {
         const ref = createRef<Gtk.PopoverMenu>();
         const spelling = buildMenu([{ label: "Correct", action: "win.correct" }]);
+
         const drawItems = (speed: number, section: Gio.MenuModel): MenuItem[] => [
             { label: "Open", action: "win.open" },
             { label: "Next", action: "win.speed", target: GLib.Variant.newDouble(speed) },
             { section },
         ];
+
         const draw = (items: MenuItem[]) => <GtkPopoverMenu ref={ref} menuModel={<GMenu items={items} />} />;
         const { rerender } = await render(draw(drawItems(1, spelling)));
         const model = requireModel(ref.current);
         const changes = recordItemsChanged(model);
-
         await rerender(draw(drawItems(1, spelling)));
         expect(changes.splice(0)).toEqual([]);
-
         await rerender(draw(drawItems(2, spelling)));
         expect(itemTarget(model, 1)).toBe("2.0");
+
         expect(changes.splice(0)).toEqual([
             [1, 1, 0],
             [1, 0, 1],
@@ -771,6 +821,7 @@ describe("render - Menu change notification", () => {
         const other = buildMenu([{ label: "Ignore", action: "win.ignore" }]);
         await rerender(draw(drawItems(2, other)));
         expect(sectionAt(model, 2)).toBe(other);
+
         expect(changes).toEqual([
             [2, 1, 0],
             [2, 0, 1],
@@ -818,7 +869,6 @@ describe("render - Menu change notification", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
         const entry = screen.getByText("Open");
         expect(entry).toBeVisible();
-
         await rerender(<FileMenuBar {...grown} />);
         expect(screen.getByText("Open")).toBe(entry);
         expect(entry).toBeVisible();
@@ -876,6 +926,7 @@ describe("render - Menu change notification", () => {
         { kind: "a custom item", due: { label: "Due Date", submenu: [{ custom: "calendar" }] } },
     ])("keeps the open submenu and its focus when the heading of a section with $kind changes", async ({ due }) => {
         const ref = createRef<Gtk.PopoverMenu>();
+
         const Card = ({ heading }: { heading: string }) => (
             <GtkButton label="Card">
                 <GtkPopoverMenu
@@ -885,6 +936,7 @@ describe("render - Menu change notification", () => {
                 />
             </GtkButton>
         );
+
         const { rerender } = await render(<Card heading="1 card" />);
         await act(() => ref.current?.popup());
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Move To" }));
@@ -918,6 +970,7 @@ describe("render - Menu change notification", () => {
     ])("keeps the open menu of a menu bar when $change that holds a custom item changes", async ({ items }) => {
         const barRef = createRef<Gtk.PopoverMenuBar>();
         const calendarRef = createRef<Gtk.Calendar>();
+
         const Bar = ({ zoom }: { zoom: string }) => (
             <GtkPopoverMenuBar
                 ref={barRef}
@@ -925,6 +978,7 @@ describe("render - Menu change notification", () => {
                 menuModel={<GMenu items={items(zoom)} />}
             />
         );
+
         const { rerender } = await render(<Bar zoom="100%" />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
         await rerender(<Bar zoom="110%" />);
@@ -952,6 +1006,7 @@ describe("render - Menu change notification", () => {
                 menuModel={<GMenu items={[{ label: "File", submenu: items(text) }]} />}
             />
         );
+
         const { rerender } = await render(<Bar text="100%" />);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "File" }));
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Recent" }));
@@ -964,6 +1019,7 @@ describe("render - Menu change notification", () => {
 
     it("shows the submenu the app asks for when the heading of its section changes too", async () => {
         const ref = createRef<Gtk.PopoverMenu>();
+
         const Card = ({ heading, submenu }: { heading: string; submenu: string }) => (
             <GtkButton label="Card">
                 <GtkPopoverMenu
@@ -975,6 +1031,7 @@ describe("render - Menu change notification", () => {
                 />
             </GtkButton>
         );
+
         const { rerender } = await render(<Card heading="1 card" submenu="main" />);
         await act(() => ref.current?.popup());
         await rerender(<Card heading="1 card" submenu="Move To" />);
@@ -1096,24 +1153,29 @@ describe("render - PopoverMenu in a widget that allocates its own children", () 
         ["GtkTextView", (menu: ReactNode) => <GtkTextView heightRequest={40}>{menu}</GtkTextView>],
     ])("opens a menu in a %s at its full height each time", async (_name, field) => {
         const menuRef = createRef<Gtk.PopoverMenu>();
+
         const view = (isOpen: boolean) =>
             field(
                 isOpen && (
                     <GtkPopoverMenu ref={menuRef} visible autohide={false} menuModel={<GMenu items={SECTIONS} />} />
                 ),
             );
+
         const { rerender } = await render(view(false));
 
         for (let opening = 0; opening < 3; opening++) {
             await rerender(view(true));
+
             await waitFor(() => {
                 expect(menuRef.current?.getMapped()).toBe(true);
             });
+
             await waitFor(() => {
                 const menu = menuRef.current;
                 const [, natural] = menu?.measure(Gtk.Orientation.VERTICAL, -1) ?? [];
                 expect(menu?.getHeight()).toBe(natural);
             });
+
             await rerender(view(false));
         }
     });
@@ -1122,6 +1184,7 @@ describe("render - PopoverMenu in a widget that allocates its own children", () 
 describe("render - PopoverMenu actions", () => {
     it("invokes a GSimpleAction referenced by a menu item", async () => {
         let activationCount = 0;
+
         const onActivate = (): void => {
             activationCount += 1;
         };
@@ -1222,7 +1285,9 @@ describe("render - PopoverMenu actions", () => {
             </GtkApplication>,
             { container: rootElement },
         );
+
         const window = requireWidget(windowRef);
+
         window.addActionEntries([
             {
                 name: "zoom-in",
@@ -1235,7 +1300,10 @@ describe("render - PopoverMenu actions", () => {
                 state: "false",
                 changeState(action, value) {
                     calls.push(["show-hidden", value?.unpack()]);
-                    if (value !== null) action.setState(value);
+
+                    if (value !== null) {
+                        action.setState(value);
+                    }
                 },
             },
         ]);
@@ -1249,6 +1317,7 @@ describe("render - PopoverMenu actions", () => {
             [true, "zoom-in", null],
             ["show-hidden", true],
         ]);
+
         expect(window.getActionState("show-hidden")?.unpack()).toBe(true);
         window.removeActionEntries([{ name: "zoom-in" }, { name: "show-hidden" }]);
         expect(window.listActions()).not.toContain("zoom-in");
@@ -1305,46 +1374,6 @@ describe("render - PopoverMenu actions", () => {
     });
 });
 
-const itemString = (model: Gio.MenuModel, index: number, attribute: string): string | null => {
-    const [text] = model.getItemAttributeValue(index, attribute, null)?.dupString() ?? [null];
-
-    return typeof text === "string" ? text : null;
-};
-
-const requireWidget = <T extends Gtk.Widget>(ref: RefObject<T | null>): T => {
-    if (ref.current === null) {
-        throw new Error("Expected the widget to be mounted");
-    }
-
-    return ref.current;
-};
-
-const ThemeMenu = ({
-    menuRef,
-    selectorRef,
-    version,
-    hasThemeItem = true,
-}: {
-    menuRef: MenuRef;
-    selectorRef: RefObject<Gtk.Button | null>;
-    version: number;
-    hasThemeItem?: boolean;
-}) => (
-    <GtkPopoverMenu
-        ref={menuRef}
-        menuModel={
-            <GMenu
-                key={version}
-                items={[
-                    { section: hasThemeItem ? [{ custom: "theme" }] : [] },
-                    { label: "Zoom In", action: "win.zoom-in" },
-                ]}
-            />
-        }
-        customChildren={{ theme: <GtkButton ref={selectorRef} label="Theme" /> }}
-    />
-);
-
 describe("render - Menu custom children", () => {
     it("writes GtkBuilder menu attributes onto items", async () => {
         const model = await renderPopoverMenu([
@@ -1376,30 +1405,28 @@ describe("render - Menu custom children", () => {
         const menu = requireWidget(menuRef);
         const selector = requireWidget(selectorRef);
         expect(selector.isAncestor(menu)).toBe(true);
-
         await rerender(<ThemeMenu menuRef={menuRef} selectorRef={selectorRef} version={1} />);
         expect(requireWidget(selectorRef)).toBe(selector);
         expect(selector.isAncestor(menu)).toBe(true);
-
         await rerender(<ThemeMenu menuRef={menuRef} selectorRef={selectorRef} version={1} hasThemeItem={false} />);
         expect(selector.getParent()).toBeNull();
-
         await rerender(<ThemeMenu menuRef={menuRef} selectorRef={selectorRef} version={1} />);
         expect(selector.isAncestor(menu)).toBe(true);
     });
 
     it("unparents a custom child that leaves customChildren", async () => {
         const selectorRef = createRef<Gtk.Button>();
+
         const Menu = ({ hasSelector }: { hasSelector: boolean }) => (
             <GtkPopoverMenu
                 menuModel={<GMenu items={[{ custom: "theme" }]} />}
                 customChildren={hasSelector ? { theme: <GtkButton ref={selectorRef} label="Theme" /> } : {}}
             />
         );
+
         const { rerender } = await render(<Menu hasSelector={true} />);
         const selector = requireWidget(selectorRef);
         expect(selector.getParent()).not.toBeNull();
-
         await rerender(<Menu hasSelector={false} />);
         expect(selector.getParent()).toBeNull();
     });
@@ -1407,6 +1434,7 @@ describe("render - Menu custom children", () => {
     it("moves a custom child into the popover a menu button builds for a new model", async () => {
         const buttonRef = createRef<Gtk.MenuButton>();
         const selectorRef = createRef<Gtk.Button>();
+
         const Menu = ({ version }: { version: number }) => (
             <GtkMenuButton
                 ref={buttonRef}
@@ -1415,6 +1443,7 @@ describe("render - Menu custom children", () => {
                 customChildren={{ theme: <GtkButton ref={selectorRef} label="Theme" /> }}
             />
         );
+
         const popover = (): Gtk.Popover => {
             const current = requireWidget(buttonRef).getPopover();
 
@@ -1424,10 +1453,10 @@ describe("render - Menu custom children", () => {
 
             return current;
         };
+
         const { rerender } = await render(<Menu version={0} />);
         const first = popover();
         expect(requireWidget(selectorRef).isAncestor(first)).toBe(true);
-
         await rerender(<Menu version={1} />);
         expect(popover()).not.toBe(first);
         expect(requireWidget(selectorRef).isAncestor(popover())).toBe(true);
@@ -1436,6 +1465,7 @@ describe("render - Menu custom children", () => {
     it("places a custom child in a menu bar submenu", async () => {
         const barRef = createRef<Gtk.PopoverMenuBar>();
         const selectorRef = createRef<Gtk.Button>();
+
         await render(
             <GtkPopoverMenuBar
                 ref={barRef}
@@ -1454,6 +1484,7 @@ describe("render - Menu custom children", () => {
         const barRef = createRef<Gtk.PopoverMenuBar>();
         const selectorRef = createRef<Gtk.Button>();
         const view: MenuItem = { label: "View", submenu: [{ custom: "theme" }] };
+
         const Bar = ({ hasView }: { hasView: boolean }) => (
             <GtkPopoverMenuBar
                 ref={barRef}
@@ -1461,6 +1492,7 @@ describe("render - Menu custom children", () => {
                 customChildren={{ theme: <GtkButton ref={selectorRef} label="Theme" /> }}
             />
         );
+
         const { rerender } = await render(<Bar hasView={false} />);
         await rerender(<Bar hasView />);
         expect(requireWidget(selectorRef).isAncestor(requireWidget(barRef))).toBe(true);

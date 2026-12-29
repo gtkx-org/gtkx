@@ -10,7 +10,6 @@ type Workspace = {
 };
 
 const PNPM_WORKSPACE_FILE = "pnpm-workspace.yaml";
-
 const PnpmWorkspaceSchema = z.looseObject({ packages: z.array(z.string()).optional() }).nullable();
 
 const workspacePatterns = (directory: string): string[] | null => {
@@ -35,9 +34,11 @@ const workspacePatterns = (directory: string): string[] | null => {
 
 const memberDirectories = (root: string, patterns: string[]): string[] => {
     const excluded = patterns.filter((pattern) => pattern.startsWith("!")).map((pattern) => pattern.slice(1));
+
     const included = patterns
         .filter((pattern) => !pattern.startsWith("!"))
         .map((pattern) => posix.join(pattern, MANIFEST_FILE));
+
     const members = globSync(included, { cwd: root, exclude: ["**/node_modules/**"] })
         .map(dirname)
         .filter((member) => !excluded.some((pattern) => matchesGlob(member, pattern)))

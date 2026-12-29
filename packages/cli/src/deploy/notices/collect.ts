@@ -31,6 +31,7 @@ const collectNotices = ({
 }: NoticeRequest): Record<DeployTargetName, NoticeSection[]> => {
     const lib = `lib/${settings.binaryName}`;
     const libraries = libraryNotices(settings);
+
     const bundled = (packageFiles: DeployExtraFile[]): NoticeSection[] => [
         ...(node === null ? [] : [nodeNotices(settings, node)]),
         ...bundledNotices(`${lib}/${BUNDLE_FILENAME}`, `${lib}/${BINDING_FILENAME}`, packages),
@@ -42,6 +43,7 @@ const collectNotices = ({
         ]),
         ...libraries,
     ];
+
     const source = [
         sdkNodeNotices(settings),
         ...builtGlitterNotices(settings),

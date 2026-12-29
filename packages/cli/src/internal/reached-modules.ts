@@ -12,16 +12,19 @@ const reachedModules = async (
 ): Promise<Set<string>> => {
     const importsByModule = Map.groupBy(imports, ({ importer }) => importer);
     const resolveId = createIdResolver(environment.getTopLevelConfig());
+
     const resolveRequest = async ({ source, importer }: ImportRequest): Promise<string[]> => {
         const id = await resolveId(environment, source, importer).catch(() => undefined);
 
         return id === undefined || isExcluded(id) ? [] : [id];
     };
+
     const resolveRequests = async (sources: ImportRequest[]): Promise<string[]> => {
         const resolved = await Promise.all(sources.map(resolveRequest));
 
         return resolved.flat();
     };
+
     const reached = new Set(await resolveRequests(requests));
 
     for (const id of reached) {

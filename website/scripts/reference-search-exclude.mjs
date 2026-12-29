@@ -108,12 +108,14 @@ const prepareReferenceSearch = (referenceDir, shouldRemoveDomAnimationExamples =
     for (const file of walk(referenceDir)) {
         const source = readFileSync(file, "utf8").replace(frontmatter, "");
         const body = shouldRemoveDomAnimationExamples ? source.replaceAll(domAnimationExample, "") : source;
+
         const fields = [
             ...searchMode(referenceDir, searchable, file),
             ...describe(body),
             "editLink: false",
             "lastUpdated: false",
         ];
+
         writeFileSync(file, `---\n${fields.join("\n")}\n---\n\n${body}`);
     }
 };

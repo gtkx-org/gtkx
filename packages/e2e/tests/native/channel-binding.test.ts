@@ -9,11 +9,13 @@ import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-channel-binding-"));
 const library = join(directory, "libgtkx-channel-binding.so");
+
 const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "glib-2.0"], {
     encoding: "utf8",
 })
     .trim()
     .split(/\s+/);
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -26,6 +28,7 @@ execFileSync(resolveExecutable("gcc"), [
     library,
     ...compileFlags,
 ]);
+
 writeFileSync(
     join(directory, "GtkxBinding-1.0.gir"),
     `<?xml version="1.0"?>
@@ -58,16 +61,20 @@ writeFileSync(
        </namespace>
      </repository>`,
 );
+
 const linkDir = join(directory, "link");
+
 await runCodegen({
     libraries: ["GtkxBinding-1.0"],
     girPath: resolveGirPath([directory], directory),
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
+
 const GtkxBinding = (await import(join(linkDir, "gtkxbinding", "index.js"))) as {
     bindingGetData: (length: number) => [boolean, Uint8Array];
     tlsConnectionGetChannelBindingData: (length: number) => [boolean, Uint8Array];
 };
+
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 test("a byte array the callee leaves empty reads as no bytes", () => {
@@ -76,7 +83,6 @@ test("a byte array the callee leaves empty reads as no bytes", () => {
 
 test("a byte array the callee appends to returns its bytes and is freed", () => {
     const bytes = Uint8Array.from({ length: 300 }, (_, index) => index % 251);
-
     expect(GtkxBinding.bindingGetData(300)).toEqual([true, bytes]);
 });
 

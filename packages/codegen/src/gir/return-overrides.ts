@@ -2,6 +2,8 @@ import type { GirEnum } from "./enum.js";
 import type { GirNamespace } from "./namespace.js";
 import type { GirParameter } from "./parameter.js";
 
+type PassedValue = Pick<GirParameter, "type" | "transferOwnership">;
+
 const FALLBACK_RETURN_OVERRIDES: Map<string, string> = new Map([
     ["GstPadProbeReturn", "GST_PAD_PROBE_PASS"],
     ["GstBusSyncReply", "GST_BUS_PASS"],
@@ -15,9 +17,7 @@ const FALLBACK_FUNCTIONS: Map<string, string> = new Map([
 ]);
 
 const FALLBACK_ARGUMENTS: Map<string, string> = new Map([["Gio.DBusMessageFilterFunction", "message"]]);
-
 const EMISSION_HOOKS: Map<string, string> = new Map([["GObject.SignalEmissionHook", "param_values"]]);
-
 const USER_DATA_IGNORED: Set<string> = new Set(["g_log_default_handler"]);
 
 const ERROR_RETURN_OVERRIDES: Map<string, string> = new Map([
@@ -29,6 +29,7 @@ const overriddenValue = (overrides: Map<string, string>, { glibTypeName, members
     if (glibTypeName === undefined) {
         return undefined;
     }
+
     const identifier = overrides.get(glibTypeName);
 
     return identifier === undefined ? undefined : members.find((member) => member.cIdentifier === identifier)?.value;
@@ -41,12 +42,8 @@ const errorReturnValue = (enumeration: GirEnum): string | undefined =>
     overriddenValue(ERROR_RETURN_OVERRIDES, enumeration);
 
 const fallbackFunctionFor = (name: string): string | undefined => FALLBACK_FUNCTIONS.get(name);
-
 const fallbackArgumentFor = (name: string): string | undefined => FALLBACK_ARGUMENTS.get(name);
-
 const emissionValuesFor = (name: string): string | undefined => EMISSION_HOOKS.get(name);
-
-type PassedValue = Pick<GirParameter, "type" | "transferOwnership">;
 
 const passesSameValue = (value: PassedValue, expected: PassedValue): boolean =>
     value.type?.nsId === expected.type?.nsId &&
@@ -74,8 +71,10 @@ const checkFallbackFunctions = (namespace: GirNamespace): void => {
         if (!name.startsWith(`${namespace.name}.`)) {
             continue;
         }
+
         const callback = namespace.callbacks.find((candidate) => `${namespace.name}.${candidate.name}` === name);
         const fallback = functions.find((candidate) => candidate.cIdentifier === cIdentifier);
+
         const parameters =
             fallback === undefined
                 ? []
@@ -102,6 +101,7 @@ const checkFallbackArguments = (namespace: GirNamespace): void => {
         if (!name.startsWith(`${namespace.name}.`)) {
             continue;
         }
+
         const callback = namespace.callbacks.find((candidate) => `${namespace.name}.${candidate.name}` === name);
         const parameter = callback?.parameters.find((candidate) => candidate.name === argument);
 

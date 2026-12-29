@@ -26,6 +26,5 @@ test.for(["@gtkx/runtime", "@gtkx/runtime/internal", "leaf"])(
 
 test("importing the runtime again after vi.resetModules() throws", async () => {
     vi.resetModules();
-
     await expect(import("@gtkx/runtime")).rejects.toThrow();
 });

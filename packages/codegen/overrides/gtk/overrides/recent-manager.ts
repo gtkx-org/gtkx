@@ -55,7 +55,6 @@ const STRING = t.string("borrowed");
 const BOOLEAN = t.boolean;
 const BYTE = t.uint8;
 const encoder = new TextEncoder();
-
 const methods: { addFull: RecentManager["addFull"] } = RecentManager.prototype;
 const { addFull } = methods;
 
@@ -88,10 +87,13 @@ function addFullFromObj(this: RecentManager, uri: string, fields: RecentDataObj)
         for (const [index, byte] of firstGroupText.entries()) {
             writePointerField(handle, BYTE, firstGroupOffset + index, byte);
         }
+
         writePointerTo(handle, RECENT_DATA_SIZE, firstGroupOffset, firstGroupText.length);
+
         for (const [index, group] of otherGroups.entries()) {
             writePointerField(handle, STRING, RECENT_DATA_SIZE + (index + 1) * POINTER_SIZE, group);
         }
+
         writePointerTo(handle, GROUPS_OFFSET, RECENT_DATA_SIZE, arraySize);
     }
 

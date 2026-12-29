@@ -28,7 +28,6 @@ const PARENT_PREFIX = /^(?:\.\.\/)+/;
 const ANY_DIRECTORY_PREFIX = "**/";
 
 const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
-
 const isMdx = (path: string): boolean => extname(path) === MDX_EXTENSION;
 
 const findConfigFile = (root: string, base: string, extensions: string[]): string | undefined =>
@@ -142,6 +141,7 @@ const discoverStorybookFiles = (
     }
 
     const workspaceRoot = searchForWorkspaceRoot(root);
+
     const paths = globSync(config.stories, {
         cwd: root,
         exclude: excludePatterns(config),
@@ -149,10 +149,13 @@ const discoverStorybookFiles = (
     })
         .filter((entry) => entry.isFile())
         .map((entry) => storyPath(workspaceRoot, resolve(entry.parentPath, entry.name)));
+
     const matched = sortStringsBy([...new Set(paths)], (path) => path);
+
     const stories = matched
         .filter((path) => !isMdx(path))
         .map((id) => ({ id, title: autoTitle(root, workspaceRoot, id) }));
+
     const skippedMdx = matched.filter(isMdx);
 
     return { configPath, previewPath, stories, skippedMdx };

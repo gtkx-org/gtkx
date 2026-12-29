@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type HostProps = { children: ReactNode };
+
 type DialogCase = {
     name: string;
     Host: (props: HostProps) => ReactNode;
@@ -37,6 +38,7 @@ const cases: DialogCase[] = [
 
 const findFocusedText = async (): Promise<Gtk.Widget> => {
     const entry = await screen.findByPlaceholderText("Text");
+
     await waitFor(() => {
         expect(entry.getFirstChild()).toHaveFocus();
     });
@@ -48,6 +50,7 @@ describe.each(cases)("$name that an Activity boundary shows again", ({ Host, pre
     it("takes the focus and closes on Escape", async () => {
         const dialog = createRef<Adw.Dialog>();
         const onClosed = vi.fn();
+
         const App = ({ isShown }: { isShown: boolean }) => {
             const [isOpen, setOpen] = useState(true);
 
@@ -70,23 +73,25 @@ describe.each(cases)("$name that an Activity boundary shows again", ({ Host, pre
                 </Host>
             );
         };
+
         const { rerender } = await render(<App isShown />, { container: rootElement });
         const entry = await findFocusedText();
         const shown = dialog.current;
 
         const criticals = await collectCriticals(async () => {
             await rerender(<App isShown={false} />);
+
             await waitFor(() => {
                 expect(shown?.getMapped()).toBe(false);
             });
-            expect(onClosed).not.toHaveBeenCalled();
 
+            expect(onClosed).not.toHaveBeenCalled();
             await rerender(<App isShown />);
             expect(await findFocusedText()).toBe(entry);
             await userEvent.keyboard("Typed");
             expect(entry).toHaveDisplayValue("Typed");
-
             await userEvent.keyboard("{Escape}");
+
             await waitFor(() => {
                 expect(entry.getMapped()).toBe(false);
             });
@@ -98,6 +103,7 @@ describe.each(cases)("$name that an Activity boundary shows again", ({ Host, pre
 
     it("opens when the boundary hid it before it had opened", async () => {
         const setShown = createRef<(isShown: boolean) => void>();
+
         const App = () => {
             const [isShown, set] = useState(false);
             useImperativeHandle(setShown, () => set);
@@ -112,13 +118,15 @@ describe.each(cases)("$name that an Activity boundary shows again", ({ Host, pre
                 </Host>
             );
         };
+
         await render(<App />, { container: rootElement });
+
         await act(() => {
             flushSync(() => setShown.current?.(true));
             flushSync(() => setShown.current?.(false));
         });
-        await act(() => setShown.current?.(true));
 
+        await act(() => setShown.current?.(true));
         expect(await findFocusedText()).toBeVisible();
     });
 });
@@ -129,12 +137,14 @@ it("destroys the window of a hidden dialog that React removes", async () => {
             <Activity mode={isShown ? "visible" : "hidden"}>{isRendered && <AdwDialog title="Hidden" />}</Activity>
         </PlainHost>
     );
+
     const { rerender } = await render(<App isShown isRendered />, { container: rootElement });
+
     const titles = () =>
         Gtk.Window.listToplevels().map((toplevel) => toplevel instanceof Gtk.Window && toplevel.getTitle());
+
     expect(titles()).toContain("Hidden");
     await rerender(<App isShown={false} isRendered />);
     await rerender(<App isShown={false} isRendered={false} />);
-
     expect(titles()).not.toContain("Hidden");
 });

@@ -23,6 +23,7 @@ const exitOnSignal = (): Disposable => {
                 dispose();
                 process.kill(process.pid, signal);
             });
+
             await stopRunningWork(signal);
         },
         onForce: () => void stopRunningWork("SIGKILL"),

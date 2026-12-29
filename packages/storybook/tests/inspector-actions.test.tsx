@@ -24,6 +24,7 @@ const failure = new Error("Callback failure");
 
 const showOrdinaryCallback = async (onEvent: () => unknown) => {
     const result = Promise.withResolvers<unknown>();
+
     await showInspector({
         default: {
             title: "Ordinary callback",
@@ -52,6 +53,7 @@ describe("native story actions", () => {
         "preserves ordinary callback results without recording actions",
         async (onEvent) => {
             const { result } = await showOrdinaryCallback(onEvent);
+
             await Promise.all([
                 expect(result).resolves.toBe(42),
                 userEvent.click(screen.getByText("Invoke ordinary callback")),
@@ -69,6 +71,7 @@ describe("native story actions", () => {
         () => Promise.reject(new Error("Callback failure")),
     ])("preserves ordinary callback errors without recording actions", async (onEvent) => {
         const { result } = await showOrdinaryCallback(onEvent);
+
         await Promise.all([
             expect(result).rejects.toThrow(),
             userEvent.click(screen.getByText("Invoke ordinary callback")),
@@ -82,7 +85,6 @@ describe("native story actions", () => {
         await showInspector({ default: eventMeta, Default: {} });
         await userEvent.click(screen.getByText("Trigger event"));
         await userEvent.click(screen.getByText("Trigger configured event"));
-
         expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(2);
         expect(screen.getByName("storybook-action-0")).toHaveTextContent("Explicit event");
         expect(screen.getByName("storybook-action-1")).toHaveTextContent("Configured event");
@@ -99,8 +101,8 @@ describe("native story actions", () => {
             },
             Default: {},
         });
-        await userEvent.click(screen.getByText("Trigger configured event"));
 
+        await userEvent.click(screen.getByText("Trigger configured event"));
         expect(screen.queryAllByName(/^storybook-action-/)).toHaveLength(0);
     });
 
@@ -113,8 +115,8 @@ describe("native story actions", () => {
             },
             Default: {},
         });
-        await userEvent.click(screen.getByText("Trigger event"));
 
+        await userEvent.click(screen.getByText("Trigger event"));
         expect(screen.getByName("inspector-result")).toHaveTextContent(/^Callback invoked$/);
         expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(1);
     });
@@ -122,6 +124,7 @@ describe("native story actions", () => {
     it("records a successful asynchronous callback once after it settles", async () => {
         const pending = Promise.withResolvers<undefined>();
         let completions = 0;
+
         await showInspector({
             default: {
                 ...eventMeta,
@@ -135,9 +138,10 @@ describe("native story actions", () => {
             },
             Default: {},
         });
-        await userEvent.click(screen.getByText("Trigger event"));
 
+        await userEvent.click(screen.getByText("Trigger event"));
         expect(screen.queryAllByName(/^storybook-action-/)).toHaveLength(0);
+
         await act(() => {
             pending.resolve(undefined);
         });
@@ -151,7 +155,6 @@ describe("native story actions", () => {
         await showInspector({ default: eventMeta, Default: {} });
         await userEvent.click(screen.getByText("Send complex payload"));
         await userEvent.click(screen.getByText("Trigger event"));
-
         expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(2);
         expect(screen.getByName("inspector-result")).toBeVisible();
         await userEvent.click(screen.getByText("Clear actions"));
@@ -163,7 +166,6 @@ describe("native story actions", () => {
     it("bounds history to the newest hundred events and clears it on reset and selection", async () => {
         await showInspector({ default: eventMeta, Default: {}, Alternate: {} });
         await userEvent.click(screen.getByText("Send event burst"));
-
         expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(100);
         expect(screen.queryByName("storybook-action-0")).toBeNull();
         expect(screen.getByName("storybook-action-104")).toBeRooted();
@@ -188,12 +190,13 @@ describe("native story actions", () => {
         "passes a callback outcome to the component as $status and records the action",
         async ({ status, received, onEvent }) => {
             const outcome = Promise.withResolvers<unknown>();
+
             await showInspector({
                 default: { ...outcomeMeta, args: { onEvent, onReceived: outcome.resolve } },
                 Default: {},
             });
-            await userEvent.click(screen.getByText("Invoke callback"));
 
+            await userEvent.click(screen.getByText("Invoke callback"));
             await expect(outcome.promise).resolves.toBe(received);
             expect(await screen.findByText(status)).toBeVisible();
             expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(1);
@@ -203,9 +206,11 @@ describe("native story actions", () => {
     it("leaves a rejection that the component ignores unhandled and keeps the preview", async () => {
         const unhandled = Promise.withResolvers<unknown>();
         process.on("unhandledRejection", unhandled.resolve);
+
         onTestFinished(() => {
             process.off("unhandledRejection", unhandled.resolve);
         });
+
         await showInspector({
             default: {
                 ...eventMeta,
@@ -214,8 +219,8 @@ describe("native story actions", () => {
             },
             Default: {},
         });
-        await userEvent.click(screen.getByText("Trigger event"));
 
+        await userEvent.click(screen.getByText("Trigger event"));
         await expect(unhandled.promise).resolves.toBe(failure);
         expect(screen.getByName("inspector-result")).toBeVisible();
         expect(screen.getAllByName(/^storybook-action-/)).toHaveLength(1);
@@ -228,11 +233,13 @@ describe("native story actions", () => {
         { operation: "select", outcome: "reject" },
     ])("ignores an old callback that $outcome after $operation", async ({ operation, outcome }) => {
         const pending = Promise.withResolvers<undefined>();
+
         await showInspector({
             default: outcomeMeta,
             Default: { args: { onEvent: () => pending.promise } },
             Healthy: {},
         });
+
         await userEvent.click(screen.getByText("Invoke callback"));
 
         if (operation === "reset") {
