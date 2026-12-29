@@ -1,7 +1,3 @@
-/**
- * Whether a parameter, keyed `<function>:<parameter>`, takes NULL, or a return value, keyed `<function>:return`, can be
- * NULL, in place of what its library's GIR records.
- */
 const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     /* TODO: Accept NULL, which removes the action widget, until GTK annotates this parameter as nullable.
      * Remove once every GTK release GTKX supports has the annotation.
@@ -67,26 +63,13 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["gst_analytics_mtd_type_get_name:type", true],
     ["gst_analytics_relation_meta_get_mtd:type", true],
-    /* Unregistering reads through the registration handle, but GIR marks every gpointer parameter nullable.
-     */
     ["polkit_agent_listener_unregister:registration_handle", false],
-    /* libadwaita annotates these nullable, but once a default response is set it looks NULL up in a string hash table,
-     * which crashes, and it has no other way to clear the default response.
-     * https://github.com/gtkx-org/gtkx/issues/1888
-     */
     ["adw_alert_dialog_set_default_response:response", false],
     ["adw_message_dialog_set_default_response:response", false],
-    /* Their libraries annotate these nullable, but the setters return early with a critical on NULL.
-     * https://github.com/gtkx-org/gtkx/issues/1892
-     */
     ["adw_alert_dialog_set_heading:heading", false],
     ["adw_message_dialog_set_heading:heading", false],
     ["gdk_memory_texture_builder_set_bytes:bytes", false],
     ["g_notification_set_body:body", false],
-    /* GIR marks these non-nullable already, but their properties hold NULL by default or are typed nullable, so the
-     * properties and their constructor and JSX props took a NULL that the setters refuse with a critical.
-     * https://github.com/gtkx-org/gtkx/issues/1892
-     */
     ["adw_animation_set_target:target", false],
     ["adw_carousel_set_scroll_params:params", false],
     ["adw_flap_set_reveal_params:params", false],
@@ -143,10 +126,6 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["gtk_window_set_display:display", false],
     ["panel_frame_set_visible_child:widget", false],
     ["shumate_vector_renderer_set_sprite_sheet:sprites", false],
-    /* libadwaita annotates these getters nullable, but they never return NULL: each property starts as an empty
-     * string, and its setter stores NULL as an empty string or refuses it, so the properties read no NULL.
-     * https://github.com/gtkx-org/gtkx/issues/1960
-     */
     ["adw_action_row_get_subtitle:return", false],
     ["adw_alert_dialog_get_heading:return", false],
     ["adw_avatar_get_text:return", false],
@@ -154,11 +133,6 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["adw_preferences_group_get_description:return", false],
     ["adw_status_page_get_description:return", false],
     ["adw_tab_page_get_tooltip:return", false],
-    /* These getters never return NULL before their object is disposed: the object creates the value when it is
-     * created or first read and keeps one, or the getter builds a new one on each call. Under
-     * `future.v3NullableGetters`, neither they nor their properties then read `null`.
-     * https://github.com/gtkx-org/gtkx/issues/1985
-     */
     ["adw_navigation_view_get_navigation_stack:return", false],
     ["adw_sidebar_get_sections:return", false],
     ["adw_spin_row_get_adjustment:return", false],
@@ -180,11 +154,6 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["gtk_text_view_get_buffer:return", false],
     ["gtk_widget_get_css_classes:return", false],
     ["pango_font_family_get_name:return", false],
-    /* Neither do these for an object as its library creates it: the object gets the value then, creates it when it is
-     * first read, or refuses or replaces NULL for it, or the getter returns an empty array. GTK annotates only
-     * `gtk_font_dialog_button_get_font_desc` nullable.
-     * https://github.com/gtkx-org/gtkx/issues/2238
-     */
     ["adw_application_window_get_dialogs:return", false],
     ["adw_leaflet_get_pages:return", false],
     ["adw_sidebar_get_items:return", false],
@@ -225,10 +194,6 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["nm_device_wifi_get_access_points:return", false],
     ["nm_device_wifi_p2p_get_peers:return", false],
     ["udisks_client_get_object_manager:return", false],
-    /* The documentation of these results mentions NULL, but describes something else, such as a NULL argument, or a
-     * NULL that no valid call gets.
-     * https://github.com/gtkx-org/gtkx/issues/2812
-     */
     ["AtkTextIface.get_bounded_ranges:return", false],
     ["atk_text_get_bounded_ranges:return", false],
     ["g_file_attribute_info_list_ref:return", false],
@@ -251,16 +216,11 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["poppler_annot_callout_line_copy:return", false],
     ["poppler_annot_callout_line_new:return", false],
     ["pseudo_tcp_socket_new:return", false],
-    /* GIR leaves this pointer without a direction and marks it nullable because the caller may pass NULL. The callee
-     * stores a string through it that is never NULL.
-     */
     ["xdp_portal_dynamic_launcher_get_icon:out_icon_format", false],
-    /* These calls set their output even when they return FALSE. */
     ["g_get_charset:charset", false],
     ["g_get_console_charset:charset", false],
     ["g_regex_match:match_info", false],
     ["g_regex_match_all:match_info", false],
-    /* A tag demuxer that asks for more data stores no tags. */
     ["GstTagDemuxClass.parse_tag:tags", true],
     /* TODO: Type these constructors as nullable, since they return NULL for input they cannot use or a service they
      * cannot reach, until their libraries annotate the returns as nullable. Remove each once every release of its
@@ -288,30 +248,13 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["GtkBuilderScopeInterface.create_closure:object", true],
 ]);
 
-/**
- * What a handler receives or returns that can be NULL, keyed as in {@link NULLABILITY_OVERRIDES}. The types include
- * `null` only under `future.v3ExactHandlerTypes`.
- *
- * TODO: Remove each once every GLib release that GTKX supports has the annotation.
- * https://github.com/gtkx-org/gtkx/issues/3180
- */
 const V3_NULLABLE_HANDLER_VALUES: ReadonlySet<string> = new Set([
-    /* The connection is NULL when none could be made or the one the name is on has closed. */
     "GBusNameLostCallback:connection",
     "GBusNameVanishedCallback:connection",
-    /* NULL answers the read with an error. */
     "GDBusInterfaceGetPropertyFunc:return",
 ]);
 
-/**
- * Results that can be NULL where neither GIR nor the documentation of the result tells codegen so: return values and
- * parameters, keyed as in {@link NULLABILITY_OVERRIDES}. They include `null` only under `future.v3NullableReturns`.
- *
- * TODO: Remove each once every release of its library that GTKX supports has the annotation.
- * https://github.com/gtkx-org/gtkx/issues/2812
- */
 const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
-    /* Only the description of the function says when the result is NULL, or nothing does. */
     "GAppInfoIface.get_supported_types:return",
     "GSettingsBackendClass.read:return",
     "GSettingsBackendClass.read_user_value:return",
@@ -348,7 +291,6 @@ const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
     "poppler_layers_iter_new:return",
     "poppler_structure_element_iter_get_child:return",
     "xdp_session_get_streams:return",
-    /* These throw, and also return NULL without an error when they find nothing or the user cancels. */
     "as_metadata_component_to_metainfo:return",
     "as_metadata_components_to_catalog:return",
     "g_tls_database_lookup_certificate_for_handle_finish:return",
@@ -376,10 +318,6 @@ const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
     "secret_service_prompt_finish:return",
     "secret_service_prompt_sync:return",
     "shumate_file_cache_get_tile_finish:return",
-    /* These return NULL for a component, property or time that lacks the value, which libical does not document.
-     * https://github.com/gtkx-org/gtkx/issues/2297
-     * https://github.com/gtkx-org/gtkx/issues/2922
-     */
     "i_cal_comp_iter_deref:return",
     "i_cal_comp_iter_next:return",
     "i_cal_comp_iter_prior:return",
@@ -470,31 +408,14 @@ const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
     "i_cal_timezone_get_display_name:return",
     "i_cal_timezone_get_location_from_vtimezone:return",
     "i_cal_timezone_get_tznames_from_vtimezone:return",
-    /* These outputs stay NULL for a page that was not loaded over HTTPS and for code without a syntax error.
-     * https://github.com/gtkx-org/gtkx/issues/2294
-     */
     "jsc_context_check_syntax:exception",
     "webkit_web_view_get_tls_info:certificate",
-    /* The pointer left the link. VTE's comment annotates both parameters in a place the scanner does not read, which
-     * also loses their names.
-     * https://github.com/gtkx-org/gtkx/issues/2289
-     * https://github.com/gtkx-org/gtkx/issues/2921
-     */
     "VteTerminal::hyperlink-hover-uri-changed:object",
     "VteTerminal::hyperlink-hover-uri-changed:p0",
 ]);
 
-/**
- * Construct properties, keyed `Namespace.Class:property`, whose constructor props take NULL where a write of the
- * property does not (`true`), or refuse it where a write takes it (`false`).
- */
 const CONSTRUCT_NULLABILITY_OVERRIDES: ReadonlyMap<string, boolean> = new Map([
-    /* A NULL state makes a GSimpleAction stateless. */
     ["Gio.SimpleAction:state", true],
-    /* Constructing a text view builds its default buffer, and a NULL buffer given at construction drops it, so the
-     * view's layout validates without a buffer: GTK 4 logs criticals and GTK 3 crashes. A NULL buffer written later
-     * gets a new default buffer from GTKX's text view override (#725).
-     */
     ["Gtk.TextView:buffer", false],
 ]);
 

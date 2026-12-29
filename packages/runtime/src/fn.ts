@@ -26,33 +26,14 @@ import { compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
 import { toValueHandle, tryToValueHandle, unpackValueHandle } from "./value.js";
 
-/** The signature a native function is bound against. */
 type FnSpec = {
-    /** The C arguments in declaration order, including the ones the callee writes into. */
     args: Arg[];
-    /** Descriptor for the C return value, packed first when output arguments are also returned. */
     returns: Descriptor;
-    /**
-     * The callee returns a value the bindings do not expose, so the call is made against the
-     * declared return type and the value is dropped instead of being packed into the result.
-     */
     isReturnSkipped?: boolean;
-    /** The function takes a trailing `GError**`, whose contents are thrown as an error on return. */
     canThrow?: boolean;
-    /**
-     * How many of `args` precede the callee's ellipsis, marking it variadic. Omitting it binds a
-     * fixed-arity call, which passes the wrong argument classes to a variadic callee on some
-     * architectures.
-     */
     fixedArgCount?: number;
-    /** The callee returns a `GValue`, returned as what it holds rather than as the value itself. */
     isReturnUnpacked?: boolean;
-    /**
-     * The callee's declaration rules out a NULL return, so a NULL return throws an `Error` with the symbol instead
-     * of returning `null`, as when a constructor fails a precondition.
-     */
     isReturnRequired?: boolean;
-    /** The returned GObject owns all bare callback arguments until its lifetime ends. */
     returnsCallbackOwner?: boolean;
 };
 
@@ -66,28 +47,17 @@ type ArgSpec = {
     inputIndex: number;
     isCount: boolean;
     isOutParam: boolean;
-    /**
-     * Turns wrappers in the input into their handles, or classes into GTypes. Undefined for an input the call takes
-     * as it is, and for one the call wraps, which the wrapper already turns into its native form.
-     */
     convertInput: ((input: unknown) => unknown) | undefined;
-    /**
-     * What the call turns the input into before anything else: a new `GValue` holding a value, a closure wrapping a
-     * function, or the bytes of a string. Undefined for an input the call takes as it is.
-     */
     wrapInput: ((input: unknown) => unknown) | undefined;
 };
 
-/** An argument whose input the call wraps before anything else. */
 type WrappedArgSpec = ArgSpec & { wrapInput: (input: unknown) => unknown };
-/** An argument whose input the call converts. */
 type ConvertedArgSpec = ArgSpec & { convertInput: (input: unknown) => unknown };
 
 const NO_OUT_PARAMS: unknown[] = [];
 const encoder = new TextEncoder();
 const objectCallbacks: WeakMap<object, ExternalObject<Handle>[]> = new WeakMap();
 
-/** Whether an input of this type is a GType, a native instance, or a container holding either. */
 const isConvertedInput = (descriptor: Descriptor): boolean =>
     isGtypeDescriptor(descriptor) ||
     isInstanceDescriptor(descriptor) ||
@@ -103,7 +73,6 @@ const inputConverterFor = (type: Descriptor): ((input: unknown) => unknown) | un
     return isConvertedInput(type) ? (input) => toNative(type, input) : undefined;
 };
 
-/** Stores the value, or every value an array or hash table holds, in a new `GValue`. */
 const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
     if (arg.type.kind === "array") {
         return (input) => (input as readonly unknown[] | null | undefined)?.map(toValueHandle);
@@ -119,10 +88,6 @@ const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
 const isByteArrayDescriptor = (descriptor: Descriptor): descriptor is Extract<Descriptor, { kind: "array" }> =>
     descriptor.kind === "array" && descriptor.itemDescriptor.kind === "uint8";
 
-/**
- * Encodes a string given for a byte array as UTF-8, into an array of numbers when the callee takes the bytes over,
- * since a typed array lends its own memory.
- */
 const textEncoderFor = (type: Extract<Descriptor, { kind: "array" }>): ((input: unknown) => unknown) => {
     const encode =
         type.ownership === "full"
@@ -230,10 +195,6 @@ const buildNativeValue = (spec: ArgSpec, inputs: unknown[], seeds: RefSeeds | un
     return inputValueFor(spec, inputs);
 };
 
-/**
- * The capacity to allocate for a caller-allocated array whose count an input array also holds. It
- * only sizes the allocation: the call checks that the allocation holds the count it passes.
- */
 const countedCapacity = (plans: ArgSpec[], values: unknown[], length: number): number => {
     const source = plans.find(
         ({ arg: { type }, isRef }) =>
@@ -244,10 +205,6 @@ const countedCapacity = (plans: ArgSpec[], values: unknown[], length: number): n
     return array?.length ?? 0;
 };
 
-/**
- * The capacity the length argument of a caller-allocated array passes: the count an input array
- * holds, an input, or what an in-out count passes in, which is zero when its cell holds null.
- */
 const getCapacity = (plans: ArgSpec[], values: unknown[], length: number): unknown => {
     if (plans[length]?.isCount === true) {
         return countedCapacity(plans, values, length);
@@ -256,7 +213,6 @@ const getCapacity = (plans: ArgSpec[], values: unknown[], length: number): unkno
     return plans[length]?.isRef === true ? ((values[length] as Ref).value ?? 0) : values[length];
 };
 
-/** A reference to an array its caller allocates, with a capacity another argument gives. */
 type SizedArrayPlan = ArgSpec & { arg: { type: Extract<Descriptor, { kind: "array" }> } };
 
 const isSizedArrayReference = (plan: ArgSpec): plan is SizedArrayPlan => {
@@ -321,7 +277,6 @@ const requiredInputs = (plans: ArgSpec[]): ArgSpec[] =>
 const wrappedInputs = (plans: ArgSpec[]): WrappedArgSpec[] =>
     plans.filter((plan): plan is WrappedArgSpec => plan.wrapInput !== undefined);
 
-/** Wraps in place the inputs the call converts before anything else, such as a value stored in a new `GValue`. */
 const wrapInputs = (wrapped: WrappedArgSpec[], inputs: unknown[], rejectArgument: ArgumentRejection): void => {
     for (const { index, inputIndex, wrapInput } of wrapped) {
         try {
@@ -352,7 +307,6 @@ const resizeInputs = (inputs: unknown[], argCount: number): unknown[] => {
     return inputs;
 };
 
-/** Builds the error for a NULL return that `label`'s declaration rules out, its stack starting at the caller of `entry`. */
 const nullReturnRejection =
     (label: string, entry: (...inputs: never[]) => unknown): (() => Error) =>
     () => {
@@ -383,7 +337,6 @@ const returnReader = (spec: FnSpec, rejectNullReturn: () => Error): ((nativeResu
     };
 };
 
-/** Converts in place the inputs of a call whose arguments each take the input at their own position. */
 const convertInputs = (
     converted: ConvertedArgSpec[],
     inputs: unknown[],
@@ -500,7 +453,6 @@ const releasedHandle = (
     }
 };
 
-/** Ends the records a call releases once it returns, so nothing reaches what they held. */
 const releasingCallable = (
     callable: (...inputs: unknown[]) => unknown,
     plans: ArgSpec[],
@@ -614,25 +566,6 @@ const bindCallbackOwner = (
     };
 };
 
-/**
- * Binds a native symbol, marshals inputs, and packs output arguments into the result.
- * Throws the reported `GError` when `spec.canThrow` is set, and an `Error` with the symbol for a
- * NULL return when `spec.isReturnRequired` is set. An argument that holds the element
- * count of a sized input or inout array takes no input: the call passes the number of elements
- * the array was encoded with, and throws a `RangeError` when arrays sharing one count differ in
- * length. An argument whose type is a native instance takes its wrapper, never a handle. A
- * `TypeError` or `RangeError` for an argument the call rejects identifies the symbol and the
- * parameter, and its stack starts where the returned function was called.
- *
- * @remarks
- * A plain specification binds immediately; malformed descriptors throw during binding. A
- * specification factory defers descriptor construction and binding until the first invocation,
- * so defining the callable does not load its shared library.
- *
- * @param sharedLibrary Shared library containing the symbol.
- * @param symbol C symbol to bind.
- * @param spec Argument and return descriptors, or a factory for deferred binding.
- */
 function fn(sharedLibrary: string, symbol: string, spec: FnSpec | (() => FnSpec)): (...inputs: unknown[]) => unknown {
     let bound: ((...inputs: unknown[]) => unknown) | undefined;
     const callable = (...inputs: unknown[]): unknown => {

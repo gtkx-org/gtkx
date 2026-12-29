@@ -31,12 +31,6 @@ const viewDirIn = (nodeModules: string, store: ViewedStore): string | null => {
     return isOwnStore || canonicalPath(viewDir) === canonicalPath(store.storeDir) ? null : viewDir;
 };
 
-/**
- * Where a project keeps its view of a store written into another `node_modules`, such as the root of a pnpm
- * workspace: `.gtkx/gi` or `.gtkx/jsx` in the real directory of its own `node_modules`, the paths a single
- * project's store takes, which package managers leave alone on install. Null when the store was written into the
- * project's own `node_modules`, whose link then exposes the whole store.
- */
 const storeViewDir = (projectRoot: string, store: ViewedStore): string | null =>
     viewDirIn(projectNodeModules(projectRoot), store);
 
@@ -156,11 +150,6 @@ const writeNamespaceView = (view: NamespaceView): void => {
     removeStaleEntries(view.viewDir, exports);
 };
 
-/**
- * Gives a `node_modules` whose projects share stores written into another `node_modules` a view of them: a package
- * exporting the namespaces of the projects' libraries and their GIR dependencies, linked to the shared bindings,
- * with declaration-only stubs for the other namespaces so the projects cannot import them.
- */
 const writeStoreView = (gi: ViewedStore, jsx: ViewedStore | null, nodeModules: string, libraries: string[]): void => {
     const includes = readNamespaceIncludes(gi.storeDir);
 
@@ -180,11 +169,6 @@ const writeStoreView = (gi: ViewedStore, jsx: ViewedStore | null, nodeModules: s
     }
 };
 
-/**
- * Updates the views of the projects sharing stores, after their bindings or the libraries they share changed.
- * Projects that reach one `node_modules`, such as through a symlink, share its view, which exports the libraries of
- * them all. A recorded project whose packages no longer resolve these stores keeps its own.
- */
 const writeSharedStoreViews = (gi: ViewedStore, jsx: ViewedStore | null, projects: [string, SharedProject][]): void => {
     const storeNodeModules = dirname(dirname(gi.storeDir));
     const sharing = projects.filter(([root]) => resolvesStoreIn(root, storeNodeModules));
@@ -199,7 +183,6 @@ const writeSharedStoreViews = (gi: ViewedStore, jsx: ViewedStore | null, project
     }
 };
 
-/** Restores a project's views of the stores it shares, and their links, when an install removed them. */
 const ensureStoreViews = (owner: string, gi: ViewedStore, jsx: ViewedStore | null): void => {
     const nodeModules = projectNodeModules(owner);
     const views = (jsx === null ? [gi] : [gi, jsx]).flatMap((store) => {

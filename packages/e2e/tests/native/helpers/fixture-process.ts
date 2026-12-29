@@ -2,15 +2,10 @@ import { resolveExecutable } from "@gtkx/utils";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-/** How a fixture process ended, and what it wrote. */
 type FixtureRun = { code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string };
 
 const loader = new URL("../../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
-/**
- * Runs the script `name` from the fixtures directory with `args` in a process of its own, which dumps no core and
- * inherits no `DISPLAY` or `PULSE_SERVER`, and resolves with how it ended and what it wrote.
- */
 const runFixture = async (name: string, args: string[]): Promise<FixtureRun> => {
     const child = spawn(
         resolveExecutable("sh"),

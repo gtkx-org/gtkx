@@ -44,10 +44,6 @@ const disposeTabBox = (box: Widget): void => {
     }
 };
 
-/* libadwaita's tab boxes keep a plain pointer to their TabBar, and the tabs a box drops when the bar is destroyed
- * still follow their pages, so a retained tab and box crash at the view's next selection change. Dispose the
- * boxes with the bar.
- */
 Object.defineProperty(TabBar.prototype, initializeWrapper, {
     value: function (this: TabBar): void {
         const boxes = tabBoxes(this);

@@ -22,7 +22,6 @@ type NumericPlan = {
     decode: (value: unknown) => unknown;
 };
 
-/** The conversion of a value that crosses the boundary unchanged, which collections skip. */
 const identity = (value: unknown): unknown => value;
 const exactLimit = 2 ** 53;
 const float32Maximum = (2 - 2 ** -23) * 2 ** 127;

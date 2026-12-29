@@ -130,11 +130,6 @@ const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, i
     }
 };
 
-/**
- * A slot for a breakpoint of a window or dialog, which libadwaita can only add. A breakpoint added or moved before
- * others is added again with them, so a later one keeps priority, and a removed one loses its condition, so libadwaita
- * unapplies it and matches it no more, until it is added again.
- */
 const breakpoints = slot<BreakpointHost, Adw.Breakpoint>("breakpoints", Adw.Breakpoint, {
     attach: (host, breakpoint, info) => {
         const condition = takeActivityHidden(breakpoint)?.get("condition");
@@ -235,7 +230,6 @@ type ShortcutsLibrary = {
     refuse: (error: Error) => void;
 };
 
-/** GTK's shortcuts window, whose elements throw on a change GTK cannot make. */
 const GTK_SHORTCUTS: ShortcutsLibrary = {
     name: "GTK",
     keyAdvice: "the shortcuts window, or the outermost shortcuts element, a key that changes with its content",
@@ -244,22 +238,12 @@ const GTK_SHORTCUTS: ShortcutsLibrary = {
     },
 };
 
-/**
- * libadwaita's shortcuts dialog, whose elements throw on a change libadwaita cannot make under
- * `future.v3ChildPlacementErrors`, and log a warning in development otherwise.
- */
 const ADW_SHORTCUTS: ShortcutsLibrary = {
     name: "libadwaita",
     keyAdvice: "the shortcuts dialog a key that changes with its sections and items",
     refuse: reportUnsupportedPlacement,
 };
 
-/**
- * A slot for the children of a shortcuts element that `add` appends. Its library has no way to remove or move one, so
- * the slot gives the library's `refuse` an error when a child is added before another, moved, or removed while its
- * parent stays. A change that `refuse` lets through leaves the children the library holds as they are, an added one
- * last.
- */
 const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
     library: ShortcutsLibrary,
     childClass: abstract new (...args: never[]) => C,
@@ -293,10 +277,6 @@ const shortcutsSlot = <P extends GObject.Object, C extends GObject.Object>(
     );
 };
 
-/**
- * Widgets that build their own content, which the child setter they inherit replaces, by GLib type name. Subtypes
- * inherit an entry.
- */
 const CONTENT_BUILDING_TYPES = [
     "AdwAboutDialog",
     "AdwAboutWindow",
@@ -351,11 +331,6 @@ const contentReplacingSlot = <P extends Gtk.Widget>(
         }),
     );
 
-/**
- * Behaviors for the widget prop `prop` of a widget that builds its own content, given an element or a widget. Its
- * library shows the widget in place of that content, as `show` does, so they report it as a place its library does not
- * support.
- */
 const contentReplacingProp = <P extends Gtk.Widget>(prop: string, show: ShowContent<P>): ElementBehavior[] => {
     const placement = `cannot be passed as ${prop} of`;
 
@@ -380,11 +355,6 @@ const contentReplacingProp = <P extends Gtk.Widget>(prop: string, show: ShowCont
     ];
 };
 
-/**
- * Behaviors for a child, and for the widget prop `prop` its children fill, of a widget that builds its own content. Its
- * library shows either in place of that content, as `show` does, so they report it as a place its library does not
- * support.
- */
 const contentReplacingChild = <P extends Gtk.Widget>(prop: string, show: ShowContent<P>): ElementBehavior[] => [
     contentReplacingSlot("children", "cannot be a child of", show),
     ...contentReplacingProp(prop, show),
@@ -444,7 +414,6 @@ const preferencesPages = methodSlot<PreferencesHost, Adw.PreferencesPage>(
     "remove",
 );
 
-/** The element of a subpage opens and closes it; the slot keeps the stack in JSX order. */
 const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.NavigationPage, {
     attach: (host, _page, info) => {
         recordSubpages(host, info.children as readonly Adw.NavigationPage[]);
@@ -463,7 +432,6 @@ const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogRespon
     dialog.setResponseEnabled(response.id, response.isEnabled ?? true);
 };
 
-/** Runs `move`, which moves items of `sidebar`, and selects its item again: a sidebar selects another one it still has. */
 const keepingSelectedItem = (sidebar: Adw.Sidebar | null, move: () => void): void => {
     const item = sidebar?.getSelectedItem() ?? null;
     move();
@@ -491,10 +459,6 @@ const sidebarItems = indexedSlot<Adw.SidebarSection, Adw.SidebarItem>(
 
 const inactiveToggles: WeakSet<Adw.Toggle> = new WeakSet();
 
-/**
- * A slot for the toggles of a group, which makes a toggle it is given active when no other is. A toggle that was not
- * active when it left the group stays inactive when it returns.
- */
 const toggles = appending(
     slot<Adw.ToggleGroup, Adw.Toggle>("children", Adw.Toggle, {
         attach: (group, toggle) => {
@@ -515,10 +479,6 @@ const toggles = appending(
     }),
 );
 
-/**
- * Runs `move` and selects `row` again when it is the selected row. A list forgets its selected row when it removes it,
- * but the row stays marked as selected, and `selectRow` does nothing for such a row.
- */
 const keepingSelectedRow = (list: Gtk.ListBox, row: Gtk.ListBoxRow, move: () => void): void => {
     const isSelected = list.getSelectedRow() === row;
 
@@ -533,10 +493,6 @@ const keepingSelectedRow = (list: Gtk.ListBox, row: Gtk.ListBoxRow, move: () => 
     }
 };
 
-/**
- * Runs `move` and selects `child` again when it is the only selected one, as {@link keepingSelectedRow} does. When
- * several are selected, the flow box does not tell which one the focus enters at, and they all stay selected.
- */
 const keepingSelectedChild = (flow: Gtk.FlowBox, child: Gtk.FlowBoxChild, move: () => void): void => {
     const [selected, ...others] = flow.getSelectedChildren();
     const isSelected = selected === child && others.length === 0;
@@ -561,11 +517,6 @@ const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, TabExtraDropTarge
     null,
 );
 
-/**
- * GTK 4.22 updates the label widget's mnemonic mode without refreshing the check button's
- * accessible label. Reassigning the existing label refreshes that native accessibility property.
- * https://github.com/GNOME/gtk/blob/4.22.4/gtk/gtkcheckbutton.c#L1161
- */
 const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     "useUnderline",
     (button, useUnderline) => {
@@ -578,11 +529,6 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     false,
 );
 
-/**
- * Writes a switch's `state` apart from its `active`, each of which GTK gives the value of the other. While the element
- * passes `state`, a handler that returns whether GTKX is writing stops `state-set` whenever GTKX writes `active`, since
- * the element's own handler doesn't run then and GTK would copy the value. Without `state`, it follows `active`.
- */
 const switchState: ElementBehavior<Gtk.Switch> = {
     update: (self, { state: previous }, { state }) => {
         if (state === previous) {
@@ -608,10 +554,6 @@ const switchState: ElementBehavior<Gtk.Switch> = {
 const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
 const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
 
-/**
- * Takes `im` off the controller, which resets it, before it takes the client widget: a `GtkSource.VimIMContext` must
- * keep the widget while its command bar is open, and logs a critical when it is reset without one.
- */
 const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
     controller.setImContext(null);
     im.setClientWidget(null);
@@ -649,10 +591,6 @@ const followClientWidget = (controller: Gtk.EventControllerKey): void => {
     });
 };
 
-/**
- * Sets the controller's input method, and once React has placed the controller in its widget, makes that widget the
- * input method's client while it is realized, as GTK's own text widgets do.
- */
 const keyControllerInputMethod = holdingOneChild(
     slot<Gtk.EventControllerKey, Gtk.IMContext>("children", Gtk.IMContext, {
         attach: (controller, im) => {
@@ -688,12 +626,10 @@ const tabInsertionPosition = (view: Adw.TabView, info: PlaceInfo): number => {
     return successor instanceof Gtk.Widget ? view.getPagePosition(view.getPage(successor)) : view.getNPages();
 };
 
-/** The props of the page elements that gave up the page their container showed, which it shows again with a new child. */
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
 
 type PagedContainer = Gtk.Notebook | Gtk.Assistant;
 
-/** Inserts a page for `child` with `insert`, and shows it when it replaces the page that `container` showed. */
 const insertShownPage = (container: PagedContainer, info: PlaceInfo, insert: () => number): number => {
     const position = insert();
 
@@ -704,7 +640,6 @@ const insertShownPage = (container: PagedContainer, info: PlaceInfo, insert: () 
     return position;
 };
 
-/** Records whether `container` shows the page of `child`, which is about to go, for {@link insertShownPage}. */
 const recordShownPage = (container: PagedContainer, child: Gtk.Widget, props: Props): void => {
     if (container.getNthPage(container.getCurrentPage()) === child) {
         selectedReplacedPages.add(props);
@@ -785,10 +720,6 @@ const attachTabPage = (view: Adw.TabView, child: Gtk.Widget, info: PlaceInfo): A
     return page;
 };
 
-/**
- * Closes `page`, whose element has `props`, and takes its child out of the bin that the closed page keeps it in, so that
- * another page can hold the child.
- */
 const closeTabPage = (view: Adw.TabView, page: Adw.TabPage, props: Props): void => {
     const bin = page.getChild().getParent();
 
@@ -827,9 +758,6 @@ const reorderTabPages = (view: Adw.TabView, children: readonly GObject.Object[])
     }
 };
 
-// GTK 4.22 places the header and cells of a column moved to a later position, or inserted before others, one
-// widget too far, so their focus and accessible order disagree with the column order. Moving a column to an
-// earlier position orders them correctly, so columns are only appended or moved toward the start.
 const orderColumns = (view: Gtk.ColumnView, children: readonly GObject.Object[]): void => {
     const columns = view.getColumns();
 
@@ -840,21 +768,12 @@ const orderColumns = (view: Gtk.ColumnView, children: readonly GObject.Object[])
     }
 };
 
-/**
- * Adds `child` with the title its `<AdwViewStackPage>` gives it, if any, because an `AdwInlineViewSwitcher` reads the
- * title as soon as the page is added.
- */
 const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPlaceInfo): Adw.ViewStackPage => {
     const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
 
     return typeof title === "string" ? stack.addTitled(child, null, title) : stack.add(child);
 };
 
-/**
- * libadwaita goes on using a page removed while it fades out, which crashes the app, but not a page that is hidden
- * first. Hiding the visible page would report that the stack shows no page, so that one is only removed.
- * https://gitlab.gnome.org/GNOME/libadwaita/-/issues/1163
- */
 const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
     if (stack.getVisibleChild() !== child) {
         stack.getPage(child).setVisible(false);
@@ -865,11 +784,6 @@ const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
 
 const watchedSwitchers: WeakSet<Adw.InlineViewSwitcher> = new WeakSet();
 
-/**
- * Takes the content from `tab`, which its switcher dropped. A drag that is over the tab then leaves it, which stops the
- * timer that opens the page of the tab: libadwaita stops it only when it frees the toggle, and the JavaScript object
- * of the toggle holds that until it is garbage-collected.
- */
 const emptyDroppedTab = (tab: Adw.Toggle): void => {
     const controller = tab.getChild()?.observeControllers().getItem(0);
 
@@ -880,14 +794,6 @@ const emptyDroppedTab = (tab: Adw.Toggle): void => {
     tab.setChild(null);
 };
 
-/**
- * Takes the content from the tabs of `switcher` whenever it drops them, which it does with all of them before it builds
- * them again for a change of its pages or its stack.
- *
- * TODO: libadwaita 1.9 never frees the child of a toggle, which is the label and icon of a tab of the switcher. Remove
- * once a libadwaita release frees it and GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/2771
- */
 const watchDroppedTabs = (switcher: Adw.InlineViewSwitcher): void => {
     const group = switcher.getFirstChild();
 
@@ -927,10 +833,6 @@ const distanceFromCenter = (carousel: Adw.Carousel, page: Gtk.Widget): number =>
     return Math.hypot(center.x - carousel.getWidth() / 2, center.y - carousel.getHeight() / 2);
 };
 
-/**
- * The page `carousel` came to rest on, or the one it showed when it was last laid out if it has not scrolled to a page
- * it still has. Its position does not name that page once its pages change.
- */
 const findShownPage = (carousel: Adw.Carousel): Gtk.Widget | undefined => {
     const page = shownPages.get(carousel);
 
@@ -941,10 +843,6 @@ const findShownPage = (carousel: Adw.Carousel): Gtk.Widget | undefined => {
               .at(0);
 };
 
-/**
- * Calls `onScroll` if `carousel` scrolls before its next layout. A running scroll moves the carousel in the update phase
- * of each frame, while a change of its pages moves it in the layout phase that follows.
- */
 const watchScroll = (carousel: Adw.Carousel, clock: Gdk.FrameClock, onScroll: () => void): void => {
     carousel.on("notify::position", onScroll);
     clock.once(
@@ -1059,10 +957,6 @@ const refuseUnscrollableChild = (clamp: GObject.Object, child: unknown): void =>
     }
 };
 
-/**
- * Refuses a widget that is not `GtkScrollable` as the `child` prop of an `AdwClampScrollable`, given as an element or a
- * widget, as the slot for its children does: libadwaita binds the scrolling properties of its child.
- */
 const scrollableChildProp: ElementBehavior = {
     attach: (clamp, child, info) => {
         if (info.slot === "child") {
@@ -1076,13 +970,6 @@ const scrollableChildProp: ElementBehavior = {
     },
 };
 
-/**
- * The slots of a multi-layout view, named by the prop that fills them.
- *
- * TODO: libadwaita 1.9 can replace the child of a slot but not remove it, so an empty widget takes the place of a
- * removed child. Remove the child itself once a libadwaita release that GTKX requires can do that.
- * https://github.com/gtkx-org/gtkx/issues/2914
- */
 const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     attach: (view, child, info) => {
         const id = getSlotId(info.slot);
@@ -1115,14 +1002,6 @@ const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
         overlay.queueAllocate();
     });
 
-/**
- * A slot for the overlay children of an overlay.
- *
- * TODO: GTK 4.22 allocates only the child when its alignment changes, while the overlay places the child by that
- * alignment, so the child stays where it was. Remove the handlers once a GTK release allocates the overlay too and
- * GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/2576
- */
 const overlaySlot = (name: string) =>
     slot<Gtk.Overlay, Gtk.Widget>(name, Gtk.Widget, {
         attach: (overlay, child, info) => {
@@ -1173,7 +1052,6 @@ const menuItemAttributes = Object.entries(MENU_ITEM_ATTRIBUTES).map(([prop, attr
     }),
 );
 
-/** A link of a menu item, which takes its model from an element or as the value of the prop. */
 const menuItemLink = (
     prop: "submenu" | "section",
     setter: "setSubmenu" | "setSection",
@@ -1239,7 +1117,6 @@ const watchLinkedModels = (
     }
 };
 
-/** With `isBar`, `model` holds entries of a menu bar, whose menus GTK has to add before a custom child can go in one. */
 const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio.MenuModel, isBar: boolean): void => {
     if (state.models.has(model)) {
         return;
@@ -1382,7 +1259,6 @@ const customChildSlots: ElementBehavior<CustomChildHost> = {
 const isCustomChildHost = (object: GObject.Object | null): object is CustomChildHost =>
     object instanceof Gtk.PopoverMenu || object instanceof Gtk.PopoverMenuBar || object instanceof Gtk.MenuButton;
 
-/** Removes the entry at `index` of the rendered `menu`, and gives a menu that it empties its custom children again. */
 const removeEntry = (menu: Gio.Menu, index: number): void => {
     const menuHost = findMenuHost(menu);
     const { host } = menuHost;
@@ -1411,12 +1287,6 @@ const layoutManagerSlot = holdingOneChild(
 
 const presentedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 
-/**
- * Presents `popover` each time the window or popover around it is laid out while it is open, which gives it the size
- * and place its content and its parent need. GTK leaves this to the parent of a popover: a layout manager does it for
- * every popover of its widget, while a widget that allocates its own children, such as an entry, a label or a text
- * view, only does it for the popovers it creates.
- */
 const presentWithLayout = (popover: Gtk.Popover): void => {
     if (presentedPopovers.has(popover)) {
         return;
@@ -1505,15 +1375,6 @@ const closePopover = (popover: Gtk.Popover, isWritten: boolean): void => {
     }
 };
 
-/**
- * GTK can only show a popover whose parent's window is on screen: a popover shown without a parent crashes, and one
- * shown before the compositor has shown its window blocks the application, waiting for a placement that never comes.
- * A popover also closes when its content outgrows the size it was placed at, so it opens after the commit has applied
- * its content. `defaultVisible` opens it the same way when it is created, and `visible={false}` closes it and cancels
- * an opening that is still waiting. While an `Activity` boundary hides the popover, opening and closing it only
- * update what the boundary reveals, and the reveal opens it the same way. Under `future.v3ControlledRestore`, removing
- * `visible` leaves the popover as it is.
- */
 const popoverVisibility: ElementBehavior<Gtk.Popover> = {
     update: (popover, prev, next) => {
         const revealed = revealedVisibility(popover);
@@ -1569,7 +1430,6 @@ const placeOverlayChild = (child: Gtk.Widget, allocation: Gdk.Rectangle): boolea
     return true;
 };
 
-/** Places the children of `overlay` that give their own position, after the `onGetChildPosition` handler it has. */
 const placePositionedChildren = (overlay: Gtk.Overlay): void => {
     positioningOverlays.add(overlay);
     overlay.off("get-child-position", placeOverlayChild).on("get-child-position", placeOverlayChild);
@@ -1591,13 +1451,6 @@ const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
 
 const scalesPlacingMarks: WeakSet<Gtk.Scale> = new WeakSet();
 
-/**
- * Places the marks of `scale` again when its range changes, or once the scale is back on screen.
- *
- * TODO: GTK 4.22 allocates only the trough of a scale whose range changes, so its marks stay where the former range put
- * them. Remove once a GTK release allocates the marks too and GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/2386
- */
 const placeMarksInRange = (scale: Gtk.Scale): void => {
     if (scalesPlacingMarks.has(scale)) {
         return;
@@ -1626,14 +1479,6 @@ const placeMarksInRange = (scale: Gtk.Scale): void => {
 
 const viewsRealizedUnwrapped: WeakSet<Gtk.TextView> = new WeakSet();
 
-/**
- * Keeps `view` from wrapping its text while GTK realizes it, which happens between its parent's `realize` and `map`.
- *
- * TODO: GTK 4.22 lays out the paragraph of the cursor when it realizes a text view, which has no width then, so it wraps
- * the paragraph after every word, and a long one takes seconds. Remove once a GTK release waits for the width and GTKX
- * requires it.
- * https://github.com/gtkx-org/gtkx/issues/3186
- */
 const realizeUnwrapped = (view: Gtk.TextView): void => {
     if (viewsRealizedUnwrapped.has(view)) {
         return;
@@ -1663,10 +1508,6 @@ const realizeUnwrapped = (view: Gtk.TextView): void => {
     });
 };
 
-/**
- * Formats the value of a realized spin button again with the new `onOutput` handler a render gives it, as GTK does when
- * the value changes, unless the user is editing its text.
- */
 const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
     update: (spin, prev, next) => {
         if (!Object.is(prev.onOutput, next.onOutput) && spin.getRealized() && focusWithin(spin) === null) {
@@ -1687,13 +1528,11 @@ const actionGroupPrefix = (props: Props): string => (props[ACTION_GROUP_PREFIX_P
 const actionGroupsFor = (widget: Gtk.Widget): Map<Gio.ActionGroup, string> =>
     heldActionGroups.getOrInsertComputed(widget, () => new Map());
 
-/** Gives `prefix` of `widget` the last action group the widget holds under it, or none when no group has it. */
 const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
     const holding = [...actionGroupsFor(widget)].findLast(([, held]) => held === prefix);
     widget.insertActionGroup(prefix, holding?.[0] ?? null);
 };
 
-/** Moves an action group that a widget holds from its previous prefix to its new one. */
 const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
     update: (group, prev, next) => {
         const widget = actionGroupWidgets.get(group);
@@ -2153,9 +1992,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     notebook.reorderChild(child, info.index);
                 },
                 detach: (notebook, child, info) => {
-                    // TODO: GTK 4.22 reports a removed page at the wrong position, which crashes a list view that
-                    // shows the notebook's pages. Remove this check once a GTK release reports the position the page
-                    // had and GTKX requires it. https://github.com/gtkx-org/gtkx/issues/2615
+                    /* TODO: GTK 4.22 reports a removed page at the wrong position, which crashes a list view that
+                     * shows the notebook's pages. Remove this check once a GTK release reports the position the page
+                     * had and GTKX requires it. https://github.com/gtkx-org/gtkx/issues/2615
+                     */
                     if (!info.isParentRemoved) {
                         recordShownPage(notebook, child, info.props);
                         notebook.detachTab(child);

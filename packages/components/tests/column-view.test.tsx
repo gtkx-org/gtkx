@@ -146,10 +146,6 @@ const drawSections = (ref: RefObject<Gtk.ColumnView | null>, groups: ListSection
     </ScrollWrapper>
 );
 
-/**
- * Counts the reads of the cells that show an item of the selection model, and those of the model it wraps. Other
- * views do not count: one that an earlier test unmounted unbinds its cells whenever it is garbage collected.
- */
 const countReads = (selection: Gtk.NoSelection) => {
     const reads = { cellItems: 0, cellPositions: 0 };
     const model = selection.getModel();

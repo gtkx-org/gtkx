@@ -28,10 +28,6 @@ const countEntries = (cache: string): number => {
     }
 };
 
-/**
- * Removes compile caches that running processes may still write to. Each is renamed first, because removing a directory
- * fails when it gains a file meanwhile.
- */
 const reapCompileCaches = (candidates: string[]): string[] => {
     const removed: string[] = [];
 
@@ -50,10 +46,6 @@ const reapCompileCaches = (candidates: string[]): string[] => {
     return removed;
 };
 
-/**
- * Turns on Node.js's compile cache in the directory that all projects share. Node.js names an entry after the path of
- * its module and never removes one, so the cache starts over once it holds more than {@link MAX_ENTRIES}.
- */
 const enableToolchainCompileCache = (): void => {
     const caches = findCompileCaches();
     const entries = caches.reduce((total, cache) => total + countEntries(cache), 0);

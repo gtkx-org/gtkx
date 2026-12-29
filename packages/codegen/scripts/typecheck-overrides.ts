@@ -17,10 +17,6 @@ const storeDir = realpathSync(join(workspaceRoot, "node_modules", "@gtkx", "gi")
 const outputDir = join(workspaceRoot, "build", "overrides-typecheck");
 const mirrorDir = join(outputDir, "gi");
 
-// The store's modules import the declarations emitted from these overrides, and an emitted augmentation checked
-// beside its source merges with it into overloads, which TypeScript relates with their generics erased, hiding
-// errors. The mirror links the store's package.json and every declaration except those, so rootDirs resolves each
-// override module to its source, and @gtkx/gi resolves to the mirror so the store loads once.
 const isMirrored = (file: string): boolean =>
     file === "package.json" ||
     (file.endsWith(".d.ts") &&

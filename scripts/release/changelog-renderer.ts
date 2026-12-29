@@ -9,14 +9,6 @@ const UPGRADE_NOTES: Record<string, string> = {
 
 const HEADING_EMOJI = /^### \p{Extended_Pictographic}\uFE0F?\s+/gmu;
 
-/**
- * Nx release changelog renderer for `CHANGELOG.md`.
- *
- * Extends the default renderer so each entry lists breaking changes before features and fixes, has
- * no emoji in its headings, and opens with a note linking to the upgrade guide when the release has
- * one. A release that has such a note and no changes of its own, as a stable release cut straight
- * from its last prerelease does, shows the note alone instead of Nx's "version bump only" text.
- */
 export default class ChangelogRenderer extends DefaultChangelogRenderer {
     override async render(): Promise<string> {
         this.preprocessChanges();

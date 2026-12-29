@@ -52,7 +52,6 @@ const formatRoleList = (roles: Iterable<Gtk.AccessibleRole>): string => {
 const isWidgetClass = (type: WidgetType | undefined): boolean =>
     type === undefined || typeIsA(getClassType(type), getClassType(Gtk.Widget));
 
-/** Every object a role query searches: the mapped widgets, with the objects they expose when `type` admits those. */
 const roleCandidates = (container: Container, type: WidgetType | undefined): IteratorObject<Gtk.Accessible> =>
     isWidgetClass(type) ? traverse(container) : traverseAccessibles(container);
 

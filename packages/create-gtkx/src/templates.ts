@@ -20,7 +20,9 @@ type TemplateContext = {
 
 const TEMPLATES_DIR = join(import.meta.dirname, "templates");
 
-// Yarn PnP reports relative `parentPath`s for recursive listings: https://github.com/yarnpkg/berry/issues/7315
+/* TODO: List one directory at a time until Yarn PnP stops reporting relative `parentPath`s for recursive listings.
+ * https://github.com/yarnpkg/berry/issues/7315
+ */
 const listFiles = (directory: string, prefix: string): string[] =>
     readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
         const relative = `${prefix}${entry.name}`;

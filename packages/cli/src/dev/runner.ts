@@ -67,7 +67,6 @@ type DevRunnerDeps = {
     watchWorkerSources(sources: Map<string, WorkerSource>, onChange: (change: WatchedChange) => void): void;
     isWorkerSourceEdited(source: WorkerSource): boolean;
     getApplicationRegistrationState(): ApplicationState;
-    /** When the runner began to read the project, in milliseconds since the epoch. */
     startedAt: number;
     hasStoreChanged(): boolean;
     installShutdownHandlers(onSignal: (signal: NodeJS.Signals) => void): void;
@@ -125,7 +124,6 @@ type DevSession = TrackedModules & {
     refreshTracker: RefreshTracker;
     failure: FailureTracker;
     pendingSaves: Map<string, string>;
-    /** The modules whose last import an edit dropped, which stay loaded until the next process. */
     unimported: Set<EnvironmentModuleNode>;
     schemaFiles: Set<string>;
     savedSchemas: Set<string>;
@@ -161,7 +159,6 @@ const REFRESH_DROP_REASONS: ReadonlyMap<string, string> = new Map([
 ]);
 const NONE_REJECTED: ReadonlySet<EnvironmentModuleNode> = new Set();
 
-/** What to print of `cause`: Vite logs the error of a module it loads without its causes. */
 const unreportedDetail = (server: ViteDevServer, cause: unknown): unknown =>
     cause instanceof Error && server.config.logger.hasErrorLogged(cause)
         ? `${cause.message.replace(/\n.*/s, "")}${formatCauses(cause)}`
@@ -193,7 +190,6 @@ const didPass = async (check: Promise<void>, failure: string): Promise<boolean> 
     return true;
 };
 
-/** Restarts the process, unless catalogs or schemas that changed are broken: the next process could not load them. */
 const requestRestart = async (session: DevSession): Promise<void> => {
     if (
         (!session.hasPendingCatalogChange || (await didPass(checkCatalogs(session), "Translation catalogs failed"))) &&
@@ -254,7 +250,6 @@ const isLoaded = (module: EnvironmentModuleNode): boolean => module.ssrModule !=
 const isRequested = (session: DevSession, module: EnvironmentModuleNode): boolean =>
     isLoaded(module) || (module.id !== null && session.requested.has(module.id));
 
-/** Tells whether the application runs the module or is still loading it, perhaps with the code from before a save. */
 const isInUse = (session: DevSession, module: EnvironmentModuleNode): boolean =>
     isLoaded(module) || (isRequested(session, module) && module.ssrError === null);
 
@@ -268,10 +263,6 @@ const registersComponents = ({ session, rejected }: RefreshWalk, module: Environ
     session.registrations.has(module.id) &&
     !rejected.has(module);
 
-/**
- * Lists the importers that hold what `module` last exported or threw. One that has yet to call its `import()` of the
- * module holds neither, and loads the saved code when it does.
- */
 const importersHolding = (session: DevSession, module: EnvironmentModuleNode): EnvironmentModuleNode[] =>
     isRequested(session, module)
         ? [...module.importers]
@@ -335,10 +326,6 @@ const invalidatePlan = (session: DevSession, plan: RefreshPlan): void => {
     }
 };
 
-/**
- * Loads each boundary of the plan, and throws the first error after the others loaded: a later save that fixes the
- * failed one loads only that one. A repeated registration restarts the application instead.
- */
 const loadBoundaries = async (session: DevSession, plan: RefreshPlan): Promise<LoadedModules> => {
     const loaded: LoadedModules = new Map();
     let failure: { boundary: EnvironmentModuleNode; cause: unknown } | undefined;
@@ -606,7 +593,6 @@ const savesAwaiting = (session: DevSession, createdPath: string): string[] =>
         .filter(([, missingName]) => isMissingImport(createdPath, missingName))
         .map(([changedPath]) => changedPath);
 
-/** Lists the modules that failed to load because the created file was missing. */
 const modulesAwaiting = (session: DevSession, createdPath: string): EnvironmentModuleNode[] =>
     session.moduleGraph.idToModuleMap
         .values()
@@ -617,10 +603,6 @@ const modulesAwaiting = (session: DevSession, createdPath: string): EnvironmentM
         })
         .toArray();
 
-/**
- * Refreshes the saves that wait for the created file together with the modules that failed without it: each of those
- * keeps the import that it could not resolve until it loads again.
- */
 const retryFailedLoads = async (
     session: DevSession,
     createdPath: string,
@@ -748,7 +730,6 @@ const currentSchemaFiles = (session: DevSession): Set<string> =>
         ...loadedSchemas(session).keys(),
     ]);
 
-/** Lists the schemas that were saved, deleted, newly imported or no longer imported since the process started. */
 const changedSchemas = (session: DevSession): Set<string> =>
     currentSchemaFiles(session).symmetricDifference(session.schemaFiles).union(session.savedSchemas);
 
@@ -943,7 +924,6 @@ const watchProjectFiles = (session: DevSession): void => {
     });
 };
 
-/** Reports the files that were saved after the runner began to read the project, before its watcher could. */
 const reportMissedSaves = ({ server: { watcher }, deps: { startedAt } }: DevSession): void => {
     for (const [directory, names] of Object.entries(watcher.getWatched())) {
         for (const path of names.map((name) => join(directory, name))) {
@@ -985,7 +965,6 @@ const stopForSignal = async (session: DevSession): Promise<void> => {
     session.deps.exit(isClosed ? 0 : 1);
 };
 
-/** Stops the runner. If the running application listens for the signal itself, waits until the application quits. */
 const onShutdownSignal =
     (session: DevSession): ((signal: NodeJS.Signals) => void) =>
     (signal) => {
@@ -1201,7 +1180,6 @@ const trackModuleImports = ({ imports, importScan, requested }: TrackedModules):
     },
     transform(_code, id) {
         const path = stripQuery(id);
-        // Vite skips `load` above when a plugin of the project loads the module.
         requested.add(id);
         importScan.update(path);
 

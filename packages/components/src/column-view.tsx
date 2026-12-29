@@ -100,10 +100,6 @@ const getSortTarget = (view: Gtk.ColumnView | null, sortColumn: string | null | 
     return column === null ? null : { view, column };
 };
 
-/**
- * Reports the sort that the user chose, and returns whether it did. GTK also announces the sorts that a render makes,
- * by applying `sortColumn` or by taking out the sorted column, which are not reported.
- */
 const didEmitSortChanged = (sorter: Gtk.ColumnViewSorter | null, sort: SortProps): boolean => {
     if (sorter === null || isApplyingWrite()) {
         return false;
@@ -157,7 +153,6 @@ const useColumnSorting = (
     });
 };
 
-/** Follows the window that shows the view even while none of its cells shows anything. */
 const useWatchedRoot = (view: Gtk.ColumnView | null): void => {
     const watch = (): void => {
         if (view !== null) {

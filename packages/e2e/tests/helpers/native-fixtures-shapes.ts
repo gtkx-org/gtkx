@@ -12,10 +12,6 @@ import { boxedKinds, fundamentalKinds, kindFor, transferFor } from "../../../nat
 
 type Direction = "to C" | "to JavaScript";
 
-/**
- * Every position the shape recorder reports, with the directions a value takes there: to C when JavaScript gives it
- * over, to JavaScript when C does.
- */
 const shapePositions: Record<string, Direction[]> = {
     "call.in": ["to C"],
     "call.inout": ["to C", "to JavaScript"],
@@ -36,10 +32,6 @@ const shapePositions: Record<string, Direction[]> = {
     "gvalue.set": ["to C"],
 };
 
-/**
- * Shape cells the native suite cannot exercise, each group with the reason. A cell gives a position, a kind and a
- * transfer as the recorder reports them, such as `vfunc.return fundamental full`.
- */
 const shapeExclusions: { reason: string; cells: string[] }[] = [
     {
         reason: "A match info points into its subject string, which JavaScript owns, so the native layer refuses to give C one in full in any position (validate_flow in packages/native/src/ffi/codec/admission.rs). Binding such a function throws.",
@@ -47,17 +39,8 @@ const shapeExclusions: { reason: string; cells: string[] }[] = [
     },
 ];
 
-/**
- * Cells that need a release check but that no test can check, each group with the reason, in the form of
- * `shapeExclusions`.
- */
 const releaseExclusions: { reason: string; cells: string[] }[] = [];
 
-/**
- * Whether a cell has a GObject or a fundamental, such as a variant or a param spec. LeakSanitizer cannot report
- * such a value while a JavaScript wrapper still points at it, so a test that marshals the cell must then await
- * `expectReleased`.
- */
 const needsReleaseCheck = (cell: string): boolean =>
     cell
         .split(/[ <>,]/)
@@ -88,7 +71,6 @@ const getOwnerships = (): Ownership[] => {
     return ownerships as Ownership[];
 };
 
-/** A shape or cell without the elements of its container, so `call.return glist<object> full` becomes `call.return glist full`. */
 const withoutElements = (shape: string): string =>
     shape
         .split(" ")
@@ -97,11 +79,6 @@ const withoutElements = (shape: string): string =>
 
 const isDescriptor = (value: unknown): value is Descriptor => typeof value === "object" && value !== null;
 
-/**
- * The kinds and transfers the code generator's descriptor builders can emit, such as `glist container`, with container
- * kinds stripped of their elements. Each builder runs with every native ownership, and the runtime lowers what it emits
- * to the descriptor the native layer receives, which the recorder's own classification names.
- */
 const getShapeVocabulary = (): Set<string> => {
     const ownerships = getOwnerships();
     const elements = (container: (element: string) => string) =>

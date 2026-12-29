@@ -67,12 +67,6 @@ const isGtkxServer = (key: string, server: unknown): boolean => {
     return isDeepStrictEqual(args.slice(-SERVER_COMMAND.length), SERVER_COMMAND);
 };
 
-/**
- * Adds a server that starts the app's own `gtkx mcp` through the workspace's package manager to the
- * workspace root's `.mcp.json`, where AI clients opened at the repository root look for it. Other servers and
- * the file's indentation stay. When the file already has a GTKX server, such as an earlier app's, no second one
- * is added: the GTKX servers of a session share one socket, and that server drives every running app.
- */
 const addWorkspaceMcpServer = (workspace: Workspace, name: string): WorkspaceMcpResult => {
     const path = join(workspace.root, MCP_CONFIG_FILE);
     const server = WORKSPACE_SERVERS[workspace.packageManager](workspace, name);

@@ -1,21 +1,3 @@
-/**
- * Runs a built GTKX app and `smoke-bun-deno-glib.ts` on Bun and Deno inside a private headless
- * display. On each runtime the GLib check must exit with status 0 on its own, and the app, started
- * from `dist/bundle.mjs` in the current directory, must open its window, exit with status 0 once
- * that window is closed and end on `SIGTERM`. The same app built with
- * `gtkx.untouched-environment.config.ts` into `untouched-environment/dist` must open its window too,
- * and so must the one built with `gtkx.glitter.config.ts` into `glitter/dist`, on the GTK and
- * libadwaita in that folder.
- * `src/asset-check.tsx`, built into `asset-check/dist` and, with that config, into
- * `untouched-environment/asset-check/dist`, must report that GTK finds the application icon and the
- * font it bundles. `src/fork-check.ts`, built into `fork-check/dist`, must exit with status 0 after
- * printing the reply of the child it forks, whose entry the build emitted and which imports GTKX
- * itself. `src/relaunch-check.tsx`, built into `relaunch-check/dist`, must open its window again after
- * it calls `relaunch`. On Bun, `smoke-bun-arrays.ts` must find a new array in JavaScriptCore's fast
- * storage once wrappers can be collected. On Deno, which runs no collection while a program is idle,
- * the runtime suite's `last-holder.ts`, built into `last-holder/dist`, must see the connections it
- * ignored close. Needs `bun` and `deno` on `PATH`.
- */
 import { resolveExecutable } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";

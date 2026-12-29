@@ -747,7 +747,6 @@ const resolveIconResourceId = async (
     return { id: virtualIconId(resolved), moduleSideEffects: true };
 };
 
-/** Resolves a `?font` or `?url` import in development, where Vite loads even one that names a missing file. */
 const resolveServedFileId = async (ctx: ResolveContext, request: ResolveRequest): Promise<ResolvedModuleId> => {
     const resolved = await ctx.resolve(request.source, request.importer, { ...request.options, skipSelf: true });
 

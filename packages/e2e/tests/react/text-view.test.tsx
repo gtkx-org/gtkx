@@ -1590,7 +1590,6 @@ const buildSizedTags = (hasInner: boolean) => (
     <GtkTextTag sizePoints={40}>{hasInner ? <GtkTextTag sizePoints={8}>small</GtkTextTag> : "small"}</GtkTextTag>
 );
 
-/** An editor that tags the first characters of each line, as many as `TAGGED_LENGTH`. */
 const TaggedLinesEditor = ({ initial }: { initial: string }) => {
     const [text, setText] = useState(initial);
 
@@ -1621,13 +1620,11 @@ const renderTaggedLinesEditor = async (initial: string): Promise<Gtk.TextView> =
 const numberedLines = (first: number, last: number): string[] =>
     Array.from({ length: last - first }, (_line, index) => `${String(first + index).padStart(4, "0")} text\n`);
 
-/** The text of `buffer`, with a dot for each character that no tag or more than one covers. */
 const taggedText = (buffer: Gtk.TextBuffer): string =>
     [...getBufferText(buffer)]
         .map((char, offset) => (buffer.getIterAtOffset(offset).getTags().length === 1 ? char : "."))
         .join("");
 
-/** What {@link taggedText} gives for a {@link TaggedLinesEditor} that shows `text`. */
 const taggedLineStarts = (text: string): string =>
     text
         .split("\n")
@@ -1774,7 +1771,6 @@ const lookupTag = (buffer: Gtk.TextBuffer, name: string): Gtk.TextTag => {
     return tag;
 };
 
-/** The text of `buffer`, with a dot for each character that the tag called `name` does not cover. */
 const textTagged = (buffer: Gtk.TextBuffer, name: string): string =>
     [...getBufferText(buffer)].map((char, offset) => (hasTagAtOffset(buffer, name, offset) ? char : ".")).join("");
 
@@ -1952,7 +1948,6 @@ const locateText = (view: Gtk.TextView, text: string): Gdk.Rectangle => {
     return view.getIterLocation(start);
 };
 
-/** A scrolled text view with a button over the start of each of `marks`. */
 const buildNote =
     (marks: string[]) =>
     ({ lines, leftMargin = 0 }: Note): ReactElement => (
@@ -1979,7 +1974,6 @@ const originIn = (view: Gtk.TextView, widget: Gtk.Widget): [number, number] => {
     return [bounds.getX(), bounds.getY()];
 };
 
-/** Waits until the button over each of `marks` is on its text. */
 const expectOverText = (marks: string[]): Promise<void> =>
     waitFor(() => {
         const view = getNoteView();

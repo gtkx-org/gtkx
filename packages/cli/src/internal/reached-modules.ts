@@ -4,11 +4,6 @@ import { stripQuery } from "../vite-plugins/strip-query.js";
 
 type ImportRequest = Pick<SourceImport, "source"> & Partial<SourceImport>;
 
-/**
- * Lists the ids of the modules that `requests` name and of those that they import in turn, which `imports` records. It
- * resolves each import as Vite does in `environment`, and skips one that does not resolve: loading its module reports
- * that. It does not follow a module for which `isExcluded` returns true, or list it.
- */
 const reachedModules = async (
     environment: Environment,
     requests: ImportRequest[],

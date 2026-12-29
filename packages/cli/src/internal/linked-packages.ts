@@ -14,19 +14,8 @@ const PACKAGE_FIELDS: readonly DependencyField[] = ["dependencies", "optionalDep
 const ALL_FIELDS: readonly DependencyField[] = [...PROJECT_FIELDS, "peerDependencies"];
 const APPLICATION_SOURCE_DEPENDENCIES: readonly string[] = ["@gtkx/i18n", "@gtkx/react"];
 
-/**
- * Whether the resolved `directory` of a dependency lies outside any `node_modules`, so that the package manager
- * linked it from source.
- */
 const isLinkedSource = (directory: string): boolean => !directory.split(sep).includes("node_modules");
 
-/**
- * Lists the packages the project at `root` links from source, transitively, as resolved directories outside any
- * `node_modules`: workspace packages, and `link:` or `file:` directory dependencies that the package manager
- * links rather than copies. The project's own dependencies are followed through `dependencies`,
- * `devDependencies` and `optionalDependencies`, and each linked package's through `dependencies`,
- * `optionalDependencies` and `peerDependencies`. GTKX packages are never followed.
- */
 const linkedSourcePackages = (root: string): string[] => {
     const project = realpathSync(root);
     const sources: Set<string> = new Set([project]);
@@ -54,20 +43,9 @@ const linkedSourcePackages = (root: string): string[] => {
 const usesApplicationSources = (manifest: Manifest): boolean =>
     ALL_FIELDS.some((field) => APPLICATION_SOURCE_DEPENDENCIES.some((name) => manifest[field]?.[name] !== undefined));
 
-/**
- * Lists the packages linked from source into the project at `root` (see {@link linkedSourcePackages}) that depend
- * on `@gtkx/react` or `@gtkx/i18n`. Vite loads and bundles their sources as part of the application, so their
- * messages, asset imports and GSettings schemas belong to the application's catalogs and declarations.
- */
 const applicationSourcePackages = (root: string): string[] =>
     linkedSourcePackages(root).filter((directory) => usesApplicationSources(readManifest(directory)));
 
-/**
- * Lists the packages that depend on `@gtkx/react` or `@gtkx/i18n` and that the project at `root` uses, installed or
- * linked, as resolved directories: its own dependencies first, then theirs, one level at a time. The project's
- * dependencies are followed through `dependencies`, `devDependencies` and `optionalDependencies`, and each listed
- * package's through `dependencies`, `optionalDependencies` and `peerDependencies`. GTKX packages are never followed.
- */
 const libraryPackages = (root: string): string[] => {
     const project = realpathSync(root);
     const found: Set<string> = new Set([project]);

@@ -110,7 +110,6 @@ import {
 } from "./text.js";
 
 type PropDelta = { name: string; value: unknown; prevValue: unknown };
-/** What waits for the end of the commit: `take` writes a prop, after the value it had, `replaced`, has left its place. */
 type Handover = { replaced?: unknown; take: () => void };
 type LeftHolder = { holder: WeakRef<GObject.Object>; name: string };
 type StackPage = Gtk.StackPage | Adw.ViewStackPage;
@@ -131,16 +130,10 @@ const TITLEBAR_PROP = "titlebar";
 const LAYOUT_MANAGER_PROP = "layoutManager";
 const PAGE_NAME_PROP = "name";
 
-/**
- * A write of `true` to an anchored prop waiting for the widget to be on screen: written unseen by any handler when a
- * default or a reveal asked for it, and also made while the prop is left out when they did.
- */
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 
-/** The layout manager a widget has of its own, and the props React removed since the widget last got another one. */
 type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
 
-/** A popover that opened, and whether GTK found room for it, which it decides as it lays out the next frame. */
 type ShownPopover = { isPlaced: boolean };
 const accessibleDirty: Map<ElementNode, Props | null> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
@@ -201,7 +194,6 @@ const nearestProp = (name: string, candidates: string[]): string | undefined => 
 const isSlotName = (info: TypeInfo, name: string): boolean =>
     info.behaviors.some((behavior) => slotNameFor(behavior) === name);
 
-/** Whether `value` is one that React renders nothing for, such as `false` or an empty array. */
 const isEmptyNode = (value: unknown): boolean =>
     value === undefined ||
     value === null ||
@@ -211,10 +203,6 @@ const isEmptyNode = (value: unknown): boolean =>
 
 const wrapperPrototype = (typeName: string): object => getExactWrapperClass(typeFromName(typeName), typeName).prototype;
 
-/**
- * Whether an element passed as `name` has a place on the type: a property or setter that holds its object, or a
- * behavior whose `attach` can claim it. A hand-written `attach` has no slot, so it can claim any.
- */
 const canPlaceElement = (info: TypeInfo, name: string): boolean =>
     isKnownProp(info, wrapperPrototype(info.typeName), name) ||
     info.behaviors.some((behavior) => behavior.attach !== undefined && (slotNameFor(behavior) ?? name) === name);
@@ -248,13 +236,6 @@ const unknownNotifyError = (typeName: string, info: TypeInfo, name: string): Err
     return new Error(`The handler prop '${name}' of <${typeName}> matches no property of ${typeName}. ${hint}`);
 };
 
-/**
- * Throws for a prop named in `names` that the lazy element `typeName` does not take, including the construct-only
- * props its container sets and handlers for signals it does not have or properties it does not have. It runs before
- * the container creates the object, which a page with no children never gets, so the prop is reported whether or not
- * the page has a child. A behavior whose `update` may consume props it does not name leaves the other names to the
- * check {@link applyAdoptedProps} makes once the object exists.
- */
 const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void => {
     const info = typeInfoFor(typeName);
     const consumed = new Set(info.behaviors.map(valuePropFor).filter((name) => name !== undefined));
@@ -280,17 +261,12 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
     }
 };
 
-/** The error for a prop that `typeName` inherits but its library does not support. */
 const unsupportedPropError = (typeName: string, name: string): Error =>
     new Error(
         `<${typeName}> does not support ${name}: its library crashes the process or logs criticals when the property ` +
             "is set.",
     );
 
-/**
- * Throws for a prop that the library of `typeName` does not support, and warns in development about one that throws
- * only under `future.v3ExactPropTypes`.
- */
 const refuseUnsupportedProp = (typeName: string, info: TypeInfo, name: string): void => {
     if (info.unsupportedProps.has(name)) {
         throw unsupportedPropError(typeName, name);
@@ -302,10 +278,6 @@ const refuseUnsupportedProp = (typeName: string, info: TypeInfo, name: string): 
     }
 };
 
-/**
- * Whether `target` has a property or setter to write the prop to. A slot and a prop the element does not know have
- * none: they take a value React renders nothing for as they take `null`, and an unknown prop throws for any other.
- */
 const isWritableProp = (
     target: SignalTarget,
     info: TypeInfo,
@@ -327,11 +299,6 @@ const isWritableProp = (
     return false;
 };
 
-/**
- * The signal that the handler prop `name` of `typeName` connects to on `object`, or on an object of that type before
- * it exists. An `onNotify…` handler is for a property of the element or a readable property GObject finds on its type.
- * Throws for a handler matching no such property or signal.
- */
 const signalForHandler = (typeName: string, info: TypeInfo, name: string, object: GObject.Object | null): string => {
     if (name === NOTIFY_PREFIX) {
         return "notify";
@@ -389,10 +356,6 @@ const writeProperty = (object: GObject.Object, name: string, value: unknown): vo
     }
 };
 
-/**
- * Gives `widget` the layout manager `manager` and keeps the widget's own one, which a grid and a fixed go on using for
- * their children. A center box only tells its layout manager about a widget when that widget changes.
- */
 const setLayoutManager = (widget: Gtk.Widget, manager: Gtk.LayoutManager | null): void => {
     const current = widget.getLayoutManager();
     const own = ownLayouts.get(widget);
@@ -440,23 +403,14 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
     });
 };
 
-/**
- * Whether an element routed to `name` fills it on `node`: the host no longer sees the prop, but it is still passed and
- * not to be reset.
- */
 const isRoutedSlot = (node: ElementNode, name: string): boolean => (node.placements.get(name)?.length ?? 0) > 0;
 
-/** The default the property behind `name` declares on `object` in its param spec, `undefined` without one. */
 const declaredDefault = (object: GObject.Object, name: string): unknown => {
     const property = getPropertyName(object, name);
 
     return property === undefined ? undefined : getObjectPropertyDefault(object, property);
 };
 
-/**
- * Gives a removed prop the default its property declares, `null` included. A property that never holds null keeps its
- * last value instead of a `null` default, and one whose setter refuses its default keeps its last value.
- */
 const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void => {
     if (info.unresettableProps.has(name)) {
         return;
@@ -470,21 +424,15 @@ const resetPlain = (object: GObject.Object, info: TypeInfo, name: string): void 
     }
 };
 
-/** Whether `value` removes the prop `name`, as `null` does for one that keeps its value when removed. */
 const isRemoved = (info: TypeInfo, name: string, value: unknown): boolean =>
     value === undefined || (value === null && info.unresettableProps.has(name));
 
-/** Whether `object` no longer takes `name`, which its library accepts only until it registers or realizes the object. */
 const isPastSetup = (object: GObject.Object, info: TypeInfo, name: string): boolean =>
     info.setupProps.has(name) &&
     (object instanceof Gtk.Widget
         ? object.getRealized()
         : object instanceof Gio.Application && object.getIsRegistered());
 
-/**
- * Whether `object` keeps the value it has for `name` when given `value`, because it no longer takes the prop. Warns in
- * development when `value` is another one.
- */
 const keepsSetupValue = (object: GObject.Object, info: TypeInfo, name: string, value: unknown): boolean => {
     if (!isPastSetup(object, info, name)) {
         return false;
@@ -520,10 +468,6 @@ const setOrReset = (object: GObject.Object, info: TypeInfo, name: string, value:
     }
 };
 
-/**
- * Gives the `-set` property that GTK turned on for the removed prop `name`, such as `hexpandSet`, the value `next`
- * passes for it or its default, so the widget again follows what it follows without the prop.
- */
 const releaseSetProp = (object: GObject.Object, info: TypeInfo, name: string, next: Props): void => {
     const setProp = info.setProps.get(name);
 
@@ -532,11 +476,9 @@ const releaseSetProp = (object: GObject.Object, info: TypeInfo, name: string, ne
     }
 };
 
-/** The props that `name` kept from showing and that return once `value` clears it, as a button's `label` does. */
 const returningProps = (info: TypeInfo, name: string, value: unknown): readonly string[] =>
     (value === undefined || value === null ? info.exclusiveProps.get(name) : undefined) ?? [];
 
-/** Whether a child of `node` takes the place of what `name` shows, as a button's child does of its `label`. */
 const isReplacedByChild = (node: ElementNode, info: TypeInfo, name: string): boolean =>
     info.behaviors.some(
         (behavior) =>
@@ -546,21 +488,11 @@ const isReplacedByChild = (node: ElementNode, info: TypeInfo, name: string): boo
 
 const placedChildName = ({ adopted, object }: PlacedChild): unknown => Reflect.get(adopted ?? object, "name");
 
-/**
- * Whether `value`, given to `name`, is the name of a child `node` does not hold, for a prop that takes the name of one of its children,
- * such as a preferences dialog's `visiblePageName`. The widget warns when such a value is written, so GTKX leaves it
- * unwritten and gives its own warning when the commit ends.
- */
 const namesMissingChild = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
     info.childNamingProps.has(name) &&
     typeof value === "string" &&
     !(node.placements.get(DEFAULT_SLOT) ?? []).some((entry) => placedChildName(entry) === value);
 
-/**
- * Writes a rendered value, leaving `true` for an anchored prop, such as a menu button's `active`, until the widget is
- * on screen and revealed, the name of a child the element does not hold, such as a preferences dialog's
- * `visiblePageName`, until that child is placed, and a prop whose place a child takes until that child leaves.
- */
 const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: unknown): void => {
     if (
         !namesMissingChild(node, info, name, value) &&
@@ -571,14 +503,9 @@ const writeRendered = (node: ElementNode, info: TypeInfo, name: string, value: u
     }
 };
 
-/** The list model held by `property` of `node`, whose items are the children a prop holds the position of. */
 const childModel = (node: ElementNode, property: string): Gio.ListModel =>
     Reflect.get(node.object, property) as Gio.ListModel;
 
-/**
- * Whether `value`, given to `name`, refers to a child `node` does not hold: a name no child has, or a position past
- * its last child.
- */
 const refersToMissingChild = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean => {
     const property = info.childPositionProps.get(name);
 
@@ -592,10 +519,6 @@ const waitingHandlerKey = (prop: string): string => `waiting:${prop}`;
 const isWaitingDefault = (node: ElementNode, name: string): boolean =>
     node.props[name] === undefined && waitingDefaults.get(node)?.has(name) === true;
 
-/**
- * The value `node` asks `name` to hold: the rendered one, or the value of its `default*` prop while that default waits
- * for the child it refers to.
- */
 const referencedValue = (node: ElementNode, name: string): unknown =>
     isWaitingDefault(node, name) ? node.props[defaultPropName(name)] : node.props[name];
 
@@ -604,10 +527,6 @@ const stopWaiting = (node: ElementNode, name: string): void => {
     disconnectHandler(node, waitingHandlerKey(name));
 };
 
-/**
- * Leaves the `default*` value of `name` waiting for the child it refers to, until that child is placed or the user
- * changes the prop, which the default then no longer starts.
- */
 const waitForChild = (node: ElementNode, name: string): void => {
     waitingDefaults.getOrInsertComputed(node, () => new Set()).add(name);
     connectHandler(
@@ -623,10 +542,6 @@ const waitForChild = (node: ElementNode, name: string): void => {
     );
 };
 
-/**
- * Writes the value `node` asks `name` to hold now that the child it refers to is placed, wherever the widget holds
- * another value. A default that waited for that child is written this once.
- */
 const writeReferencedChild = (node: ElementNode, name: string): void => {
     const value = referencedValue(node, name);
     stopWaiting(node, name);
@@ -644,10 +559,6 @@ const writeReferencedChild = (node: ElementNode, name: string): void => {
     }
 };
 
-/**
- * Writes the props of `node` that name the child `entry` placed, such as the page a preferences dialog shows, so a
- * child placed after the prop was rendered is still the one it names.
- */
 const writeNamedChild = (node: ElementNode, entry: PlacedChild): void => {
     for (const name of typeInfoFor(node.typeName).childNamingProps) {
         const value = referencedValue(node, name);
@@ -660,10 +571,6 @@ const writeNamedChild = (node: ElementNode, entry: PlacedChild): void => {
 
 const positionHandlerKey = (prop: string): string => `position:${prop}`;
 
-/**
- * Whether the renderer's change to `model`, which added `added` items at `position`, placed the child `name` of `node`
- * refers to: the one at its position, or for a waiting default, any child at that position.
- */
 const placesReferencedChild = (
     node: ElementNode,
     name: string,
@@ -683,11 +590,6 @@ const placesReferencedChild = (
     return typeof position === "number" && typeof added === "number" && value >= position && value < position + added;
 };
 
-/**
- * Watches the models holding the children whose position a prop of `node` holds, such as a notebook's `pages`, while
- * the element passes that prop or its `default*` prop, so the commit whose placement adds the child at that position
- * writes it. Changes the renderer does not make, such as the user reordering tabs, write nothing.
- */
 const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): void => {
     for (const [name, property] of info.childPositionProps) {
         if (next[name] === undefined && next[defaultPropName(name)] === undefined) {
@@ -711,10 +613,6 @@ const watchChildPositions = (node: ElementNode, info: TypeInfo, next: Props): vo
     }
 };
 
-/**
- * Writes the props whose child the commit placed at the position they hold, such as a notebook's `page`, wherever the
- * widget holds another value.
- */
 const flushPlacedPositions = (): void => {
     for (const [node, names] of placedPositions) {
         runCommitWork(node, () => {
@@ -740,7 +638,6 @@ const applyBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
 const isBufferText = (node: ElementNode, name: string): node is ElementNode & { object: Gtk.TextBuffer } =>
     name === TEXT_PROP && node.contentKind === "buffer" && node.object instanceof Gtk.TextBuffer;
 
-/** Writes `text` to `buffer`, keeping the cursor and selection of `editable`, which shows it, within the new text. */
 const applyEntryBufferText = (buffer: Gtk.EntryBuffer, editable: Gtk.Editable, text: string): void => {
     if (hasSameText(buffer, TEXT_PROP, text)) {
         return;
@@ -759,11 +656,6 @@ const isEntryBufferText = (
 ): node is ElementNode & { object: Gtk.EntryBuffer; bufferEditable: Gtk.Editable } =>
     name === TEXT_PROP && node.object instanceof Gtk.EntryBuffer && node.bufferEditable !== null;
 
-/**
- * Whether `value`, given to `name`, would show the window of `node` before {@link flushWindows} does, while the commit
- * that mounts it still has to give it its titlebar, which GTK gives a realized window only with a warning, or to write
- * what it shows.
- */
 const showsMountingWindow = (node: ElementNode, name: string, value: unknown): boolean =>
     name === VISIBLE_PROP &&
     value === true &&
@@ -863,22 +755,11 @@ const writeActive = (node: ElementNode, value: unknown): void => {
     });
 };
 
-/**
- * Whether the button of `node` is active and nothing else in the commit writes its `active`: the prop has not changed,
- * and {@link flushControlledProps} does not write it as a controlled one.
- */
 const keepsActive = (node: ElementNode): boolean =>
     Reflect.get(node.object, ACTIVE_PROP) === true &&
     !changedActives.has(node) &&
     (node.props[ACTIVE_PROP] === undefined || !Object.hasOwn(typeInfoFor(node.typeName).controlledProps, ACTIVE_PROP));
 
-/**
- * Regroups the check and toggle buttons whose `group` prop the commit changed, and those that name one of them. Every
- * one of them leaves its group first, and the button that another one names joins before it, so the groups depend only
- * on the props and not on the order React updates the buttons in. GTK deselects the others of a group when a button
- * becomes active, not when an active one joins, so they join inactive. Those that were active then become so again, and
- * the `active` props that the commit changed are written last.
- */
 const flushGroups = (): void => {
     for (const button of changedGroups.keys()) {
         for (const node of groupedButtons) {
@@ -908,7 +789,6 @@ const flushGroups = (): void => {
     });
 };
 
-/** Whether `value` is a widget or a layout manager in a place of its own, of which it has one at a time. */
 const isHeld = (value: unknown): value is Gtk.Widget | Gtk.LayoutManager =>
     (value instanceof Gtk.Widget && value.getParent() !== null) ||
     (value instanceof Gtk.LayoutManager && value.getWidget() !== null);
@@ -917,11 +797,6 @@ const queueHandover = (node: ElementNode, name: string, handover: Handover): voi
     pendingHandovers.getOrInsertComputed(node, () => new Map()).set(name, handover);
 };
 
-/**
- * Takes the widgets and layout managers that the commit replaces on the elements in place out of them, once React has
- * updated and removed every element, so {@link flushObjectProps} and {@link flushHandovers} can place them elsewhere.
- * A prop that refers to a widget placed elsewhere, such as `mnemonicWidget`, leaves it there.
- */
 const releaseHandovers = (): void => {
     for (const [node, handovers] of pendingHandovers) {
         for (const [name, { replaced }] of handovers) {
@@ -938,10 +813,6 @@ const releaseHandovers = (): void => {
     }
 };
 
-/**
- * Gives the elements in place the widgets, layout managers and names that others had when React updated them, and
- * returns the elements among them it gave a layout manager.
- */
 const flushHandovers = (): ElementNode[] => {
     const managed: ElementNode[] = [];
 
@@ -960,10 +831,6 @@ const flushHandovers = (): ElementNode[] => {
     return managed;
 };
 
-/**
- * Clears `name`, which names `node` among its siblings, and leaves the rendered name to {@link flushHandovers}: a
- * sibling that React updates or removes later in the commit may still have it.
- */
 const yieldName = (node: ElementNode, name: string): void => {
     const { object } = node;
 
@@ -985,7 +852,6 @@ const yieldName = (node: ElementNode, name: string): void => {
     });
 };
 
-/** Clears the names of `node`, which React inserts in a parent that stays, as {@link yieldName} does. */
 const yieldNames = (node: ElementNode): void => {
     for (const name of typeInfoFor(node.typeName).siblingNameProps) {
         if (typeof node.props[name] === "string") {
@@ -994,10 +860,6 @@ const yieldNames = (node: ElementNode): void => {
     }
 };
 
-/**
- * Records the widgets and layout managers that the props of `node`, which React removes, hold. They stay there, since
- * a removed element such as a visible navigation page can remain on screen, until another element takes them.
- */
 const leaveHeldValues = (node: ElementNode): void => {
     for (const name of heldProps.get(node) ?? []) {
         const value = node.props[name];
@@ -1008,11 +870,6 @@ const leaveHeldValues = (node: ElementNode): void => {
     }
 };
 
-/**
- * Takes the functions that props such as `drawFunc` gave the object of `node`, which React removes, out of it: GTK
- * holds them until it finalizes the object, which never happens to one that its function refers to. It waits for the
- * end of the commit, so a model that takes another filter or sorter does not first list its items without one.
- */
 const releaseFunctions = (node: ElementNode): void => {
     for (const behavior of typeInfoFor(node.typeName).behaviors) {
         const prop = valuePropFor(behavior);
@@ -1025,10 +882,6 @@ const releaseFunctions = (node: ElementNode): void => {
     }
 };
 
-/**
- * Takes `value` out of the removed elements that {@link leaveHeldValues} recorded for it. A window is unrealized first
- * when `value` is its titlebar, which GTK takes off a realized window only with a warning.
- */
 const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
     for (const { holder, name } of leftHolders.get(value) ?? []) {
         const object = holder.deref();
@@ -1047,13 +900,6 @@ const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
     leftHolders.delete(value);
 };
 
-/**
- * Places the native object that `node` passes as a prop. On an element React has not committed yet, the write waits
- * for the end of the commit that inserts it, so a render React abandons leaves the object free for the render React
- * tries next. So does the write of a widget or a layout manager that another element may still have, as
- * {@link releaseHandovers} says. The end of the commit also regroups a button whose `group` changed, as
- * {@link flushGroups} says.
- */
 const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevValue }: PropDelta): void => {
     const isGroup = name === GROUP_PROP && isGroupedButton(node.object);
 
@@ -1089,10 +935,6 @@ const placeObjectProp = (node: ElementNode, info: TypeInfo, { name, value, prevV
     }
 };
 
-/**
- * Visits the names given a value in `prev` or `next`, those that `next` leaves out first: resetting a prop can clear
- * another one, as resetting a button's `label` clears its `iconName`, which `next` may write.
- */
 const eachChangedName = (prev: Props, next: Props, visit: (name: string) => void): void => {
     for (const name in prev) {
         if (next[name] === undefined) {
@@ -1127,17 +969,12 @@ const isEquatableValue = (value: unknown): value is EquatableValue =>
 const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
     prev.length === next.length && prev.every((item, index) => isSameNativeValue(item, next[index]));
 
-/** Whether two date-times, which `equal` compares as instants, also have the same local time. */
 const isSameLocalTime = (prev: unknown, next: unknown): boolean =>
     !(prev instanceof GLib.DateTime && next instanceof GLib.DateTime) || prev.getUtcOffset() === next.getUtcOffset();
 
 const isSameBytes = (prev: Uint8Array, next: Uint8Array): boolean =>
     prev.length === next.length && prev.every((byte, index) => byte === next[index]);
 
-/**
- * Whether two values are the same native object, or two of one class whose `equal` method finds them equal, as for
- * `Gdk.RGBA`. Arrays and byte arrays are the same when their items are.
- */
 const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
     Object.is(prev, next) ||
     (Array.isArray(prev) && Array.isArray(next) && isSameArray(prev, next)) ||
@@ -1157,7 +994,6 @@ const isDeclaredConstructOnlyChange = (info: TypeInfo, name: string, change: Pro
     !isDeepEqual(change.prev[name], change.next[name]) &&
     !isSameNativeValue(change.prev[name], change.next[name]);
 
-/** Finds a prop that differs between `prev` and `next` and that only a newly built element of the type accepts. */
 const findConstructOnlyChange = (typeName: string, prev: Props, next: Props): string | undefined => {
     const info = typeInfoFor(typeName);
     const change: PropChange = { prev, next };
@@ -1207,10 +1043,6 @@ const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, n
     return consumed;
 };
 
-/**
- * Queues `node`, which the commit changed, for {@link flushCommittedHooks} when a behavior of its type has `committed`
- * or a prop of its type takes the name of a child.
- */
 const queueCommittedHooks = (node: ElementNode, info: TypeInfo): void => {
     if ((info.hasCommittedHook || info.childNamingProps.size > 0) && !isUncommitted(node)) {
         changedElements.add(node);
@@ -1240,20 +1072,12 @@ const runCommittedHooks = (node: ElementNode): void => {
     }
 };
 
-/**
- * Runs the `committed` hooks of the elements the commit changed, once each, after the rest of the commit's work. In
- * development, it then warns about the props of each that name a child the element does not hold.
- */
 const flushCommittedHooks = (): void => {
     drain(changedElements, (node) => {
         runCommitWork(node, runCommittedHooks);
     });
 };
 
-/**
- * Writes a prop that sets others, such as a text tag's `font`, and then the ones the element also passes, such as
- * `weight`, once the first changed or one of the others was removed.
- */
 const rewriteShorthands = (node: ElementNode, info: TypeInfo, { prev, next }: PropChange): void => {
     for (const [name, parts] of info.shorthandProps) {
         const isPartRemoved = parts.some((part) => prev[part] !== undefined && next[part] === undefined);
@@ -1286,7 +1110,6 @@ const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange
     rewriteShorthands(node, info, change);
 };
 
-/** Writes the props of `node` to its object, which has those in `prev`. */
 const rewriteProps = (node: ElementNode, prev: Props): void => {
     applyValueEntries(node, typeInfoFor(node.typeName), { prev, next: node.props }, node.behaviorProps);
 };
@@ -1324,7 +1147,6 @@ const applyHandlers = (target: SignalTarget, info: TypeInfo, prev: Props, next: 
     });
 };
 
-/** Whether GTK may rewrite accessible attributes itself when the prop `name` of an element of the type changes. */
 const mayRewriteAccessible = (info: TypeInfo, name: string): boolean =>
     !UNWRITTEN_PROPS.has(name) &&
     !isNeutralWidgetProp(info, name) &&
@@ -1349,11 +1171,6 @@ const changesRewritingProp = (info: TypeInfo, prev: Props, next: Props): boolean
         (name) => isChangedProp(name, prev, next) && mayRewriteAccessible(info, name),
     );
 
-/**
- * Writes the accessible props of `object`, all of them for a new element or when the update changes a prop through
- * which GTK may rewrite accessible attributes itself, as a label does its accessible label when its text changes. Any
- * other update writes only the accessible props that changed.
- */
 const applyAccessible = (object: GObject.Object, info: TypeInfo, prev: Props | null, next: Props): void => {
     if (!info.isAccessible) {
         return;
@@ -1412,11 +1229,9 @@ const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
     }
 };
 
-/** The props of `node` that open a popover: `visible` on the popover itself, or anchored props such as `active`. */
 const popoverProps = (node: ElementNode, info: TypeInfo): string[] =>
     node.object instanceof Gtk.Popover ? [VISIBLE_PROP] : [...info.anchoredProps];
 
-/** Follows the popover that `name`, one of the {@link popoverProps} of `node`, just opened until GTK has placed it. */
 const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void => {
     const { object } = node;
     const isOpen = (): boolean => Reflect.get(object, name) === true;
@@ -1436,10 +1251,6 @@ const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void =
     }
 };
 
-/**
- * Whether GTK closed the popover of `node` for lack of room since React last rendered the element. Opening it again
- * would only make GTK close it again.
- */
 const isRefusedOpening = (node: ElementNode, value: unknown): boolean =>
     value === true && shownPopovers.get(node)?.isPlaced === false;
 
@@ -1503,10 +1314,6 @@ const warnControlledSwitches = (node: ElementNode, info: TypeInfo, prev: Props, 
     }
 };
 
-/**
- * Rejects a `default*` value that is a number but not a finite one, which no property takes, while React renders the
- * element, where an error boundary catches it, instead of when the commit writes it.
- */
 const checkDefaultValues = (typeName: string, info: TypeInfo, props: Props): void => {
     for (const name of Object.keys(info.defaultProps)) {
         const value = props[name];
@@ -1517,10 +1324,6 @@ const checkDefaultValues = (typeName: string, info: TypeInfo, props: Props): voi
     }
 };
 
-/**
- * Runs the behaviors of the element and writes its `style` and `cssClasses`, and returns the names of the props that
- * this leaves nothing to write for.
- */
 const applyConsumedProps = (node: ElementNode, info: TypeInfo, prev: Props, next: Props): Set<string> => {
     const consumed = runBehaviorUpdates(node, info, prev, next);
 
@@ -1533,10 +1336,6 @@ const applyConsumedProps = (node: ElementNode, info: TypeInfo, prev: Props, next
     return consumed;
 };
 
-/**
- * Applies `next` to the element. On an update the render's handlers are connected before any prop is written, so they
- * hear the signals the writes emit; when the element is created, they are connected after its initial props.
- */
 const applyElementProps = (node: ElementNode, prev: Props, next: Props, initialized?: Props): void => {
     const info = typeInfoFor(node.typeName);
 
@@ -1583,17 +1382,9 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     }
 };
 
-/**
- * Applies `next` to the object a lazy node adopted, connecting the handlers before the writes on an update and after
- * them when `isAdopting`, as {@link applyElementProps} does for an element.
- */
 const isStackPage = (object: GObject.Object): object is StackPage =>
     object instanceof Gtk.StackPage || object instanceof Adw.ViewStackPage;
 
-/**
- * Renames the other page of the stack of `page` that has `name`, which React may rename later in the commit. The name in
- * between is unique because `GtkStack` also warns about two pages without one.
- */
 const takePageName = (page: StackPage, name: unknown): void => {
     const child = page.getChild();
     const stack = child.getParent();
@@ -1612,7 +1403,6 @@ const takePageName = (page: StackPage, name: unknown): void => {
     }
 };
 
-/** Gives the pages that {@link takePageName} renamed and React did not their names again. */
 const restorePageNames = (): void => {
     for (const [page, { name, interim }] of takenPageNames) {
         takenPageNames.delete(page);
@@ -1671,10 +1461,6 @@ const applyAdoptedProps = (
     }
 };
 
-/**
- * Whether the construct prop `name` of `node` returns to `value` when something else changes it, which `null` does not
- * do for a prop that the object fills itself, nor any value for one that the object no longer takes.
- */
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
     value !== undefined &&
     !(value === null && info.selfFilledProps.has(name)) &&
@@ -1685,7 +1471,6 @@ const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value
     !isSkippedValueName(name, info, node.behaviorProps) &&
     !Array.isArray(value);
 
-/** The objects of the elements passed as props of `node` that another prop or a child can keep from showing. */
 const routedExclusiveProps = (node: ElementNode, info: TypeInfo): [string, unknown][] =>
     [...node.placements]
         .filter(([slot, entries]) => info.exclusiveProps.has(slot) && entries.length > 0)
@@ -1699,13 +1484,6 @@ const restorableProps = (node: ElementNode): [string, unknown][] => {
     );
 };
 
-/**
- * Runs a write that places a native object on `node`, or takes one off it, then restores the construct props that the
- * write changed, and those named in `returning`, which another prop or a child kept from showing until this write.
- * Props that kept their value through the placement are left alone, so a value the user changed survives, while
- * controlled props return to their rendered value either way. An element React has not committed yet has all its
- * construct props restored once React commits it.
- */
 const placeDependingProps = (node: ElementNode, write: () => void, returning: readonly string[] = []): void => {
     if (isUncommitted(node)) {
         write();
@@ -1726,11 +1504,6 @@ const placeDependingProps = (node: ElementNode, write: () => void, returning: re
     committedControlled.add(node);
 };
 
-/**
- * Gives `widget` the layout manager of its `layoutManager` element, or its own one again without an element. The props
- * that the widget keeps in its layout manager, such as `spacing`, keep their rendered values, and those that React
- * removed while another layout manager was in use get their defaults.
- */
 const placeLayoutManager = (widget: Gtk.Widget, placed: Gtk.LayoutManager | undefined): void => {
     const node = elementNodes.get(widget);
     const own = ownLayouts.get(widget);
@@ -1775,13 +1548,6 @@ const restoreDependentProps = (node: ElementNode): void => {
     });
 };
 
-/**
- * Queues for the end of the commit the work for `node`, which React commits for the first time by inserting it or an
- * element above it: placing the native objects its props pass, restoring every construct prop that construction or
- * its children left at another value, writing its `default*` props, checking its controlled props, applying its
- * accessibility props, loading the rule of its `style`, setting the text its text children give and running the
- * `committed` hooks of its behaviors. The property notifications held for it until then are delivered after the commit.
- */
 const commitElement = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
     markCommitted(node);
@@ -1813,10 +1579,6 @@ const commitElement = (node: ElementNode): void => {
     }
 };
 
-/**
- * Places the native objects that the props of the elements the commit inserted pass, and returns the elements among
- * them it gave a layout manager.
- */
 const flushObjectProps = (): ElementNode[] => {
     const managed: ElementNode[] = [];
 
@@ -1836,10 +1598,6 @@ const flushObjectProps = (): ElementNode[] => {
     return managed;
 };
 
-/**
- * Restores the construct props of the elements the commit inserted, then those that placing native objects changed on
- * the elements already in place.
- */
 const flushDependentProps = (): void => {
     for (const node of insertedElements) {
         runCommitWork(node, restoreDependentProps);
@@ -1850,10 +1608,6 @@ const flushDependentProps = (): void => {
     });
 };
 
-/**
- * Writes the `default*` props of the elements the commit inserted, children first, once their props, text, styles and
- * accessibility are in place.
- */
 const flushDefaultProps = (): void => {
     drain(insertedElements, (node) => {
         runCommitWork(node, writeDefaultProps);
@@ -1878,12 +1632,6 @@ const controlledValues = (node: ElementNode, info: TypeInfo): [string, unknown][
             reachableValue(node.object, node.props[name], controlled),
         ]);
 
-/**
- * Whether writing `true` to `name`, a prop that shows something anchored to the widget, is left for later: until the
- * reveal while an `Activity` boundary hides the widget, and otherwise until the commit is over and the widget is on
- * screen, when it is written as rendered. Writing `false` is never left for later, so what a commit closes is closed
- * before what it opens is shown.
- */
 const isDeferredOpening = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean => {
     const widget = node.object;
 
@@ -1903,11 +1651,6 @@ const isAppliedByBehavior = (node: ElementNode, info: TypeInfo, { name, value, p
         runBehaviorUpdates(node, info, { ...node.props, [name]: prevValue }, { ...node.props, [name]: value }),
     ).has(name);
 
-/**
- * Writes `value` to the controlled prop `name` of `node`. The text a buffer mounts with leaves the cursor after it, as
- * its `defaultText` does: moving the cursor makes GTK lay out its paragraph, which takes seconds for a long one in a
- * view that has no size yet.
- */
 const writeControlledValue = (node: ElementNode, name: string, value: unknown): void => {
     if (!isBufferText(node, name)) {
         writeValue(node.object, name, value);
@@ -1975,10 +1718,6 @@ const revealForActivity = (node: ElementNode): void => {
     }
 };
 
-/**
- * The elements below `node`, parents first, without those that another boundary hides and what is below them, which the
- * reveal of that boundary takes care of.
- */
 const elementsBelow = (node: AnyNode): ElementNode[] =>
     childNodes(node).flatMap((child) => {
         if (isBoundaryHidden(child)) {
@@ -1988,23 +1727,11 @@ const elementsBelow = (node: AnyNode): ElementNode[] =>
         return child.kind === ELEMENT_KIND ? [child, ...elementsBelow(child)] : elementsBelow(child);
     });
 
-/** Whether the object of `node` has a `visible` of its own, as a widget, a column or a sidebar item does. */
 const hidesThroughVisible = (node: ElementNode): boolean => hasProperty(typeInfoFor(node.typeName), VISIBLE_PROP);
 
-/** The widget of `node` when a page shows it, which hides without its page going away; `null` otherwise. */
 const getPageContent = ({ object, parent }: ElementNode): Gtk.Widget | null =>
     object instanceof Gtk.Widget && parent !== null && isPageNode(parent) && !parent.isParentOwned ? object : null;
 
-/**
- * Hides `node` while an `Activity` boundary hides it, closing what its anchored props show and the popovers of the
- * elements below it, which GTK would otherwise close after the commit as if the user had. Until the boundary reveals
- * it, the renderer's writes of those props and of `visible` update what the renderer shows for it instead of the
- * widget, and the reveal applies that, so the element shows what it would show had it never been hidden. An element
- * the boundary never hid, such as one inserted in the revealing commit, is left as it is. A `visible` an element
- * behavior consumes, such as a popover's, is applied by that behavior, and an anchored prop opens once the widget is on
- * screen. What a page shows is hidden as {@link hidePageContent} says instead of through `visible`. These are renderer
- * writes, so the handlers of the user's changes don't run.
- */
 const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => {
     const content = getPageContent(node);
 
@@ -2040,12 +1767,6 @@ const applyActivityVisibility = (node: ElementNode, isHidden: boolean): void => 
     }
 };
 
-/**
- * Writes the controlled props of `node` that the widget holds at another value. A prop an element behavior consumes is
- * applied by that behavior, as when the prop changes from the widget's value to the rendered one, a prop that shows
- * something anchored to the widget waits until the widget is on screen, a prop set to the name of a child the element does not
- * hold waits until that child is placed, and a popover GTK has no room for stays closed until React renders it again.
- */
 const settleControlledProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
 
@@ -2070,11 +1791,6 @@ const settleControlledProps = (node: ElementNode): void => {
     }
 };
 
-/**
- * Writes the controlled props of `nodes` that the widget holds at another value, nearest type first, such as a spin
- * button's `value` before its `text`. The elements those writes changed are checked once more, so props that depend
- * on each other settle, and a value the widget keeps refusing ends the check instead of repeating it.
- */
 const settleControlledNodes = (nodes: Set<ElementNode>): void => {
     const pending = [...nodes];
     nodes.clear();
@@ -2088,10 +1804,6 @@ const settleControlledNodes = (nodes: Set<ElementNode>): void => {
     });
 };
 
-/**
- * Writes the controlled props of the elements the commit rendered wherever the widget holds another value, after
- * the commit's children and object props are in place.
- */
 const flushControlledProps = (): void => {
     settleControlledNodes(committedControlled);
 };
@@ -2155,13 +1867,6 @@ const hasGivenProp = (names: Record<string, unknown>, props: Props): boolean =>
 const isOpeningWanted = (node: ElementNode, name: string, { isUncontrolled }: Opening): boolean =>
     node.props[name] === true || (node.props[name] === undefined && isUncontrolled);
 
-/**
- * Writes `true` to `name`, a prop that shows something anchored to `widget`, once the widget is on screen, then checks
- * the element's controlled props again, so those the write changed elsewhere, such as the `visible` of the popover a
- * menu button opens, return to their rendered value. An element has one waiting write, which takes in the later
- * requests: it is made while the element renders `true`, or leaves the prop out after a default or a reveal asked for
- * it, and an `Activity` boundary that hides the element takes it over.
- */
 const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, request: Opening): void => {
     const pending = pendingOpenings.get(node);
 
@@ -2198,19 +1903,6 @@ const writeOnScreen = (node: ElementNode, widget: Gtk.Widget, name: string, requ
     });
 };
 
-/**
- * Writes the values of the `default*` props of `node` once React commits it, with its children and object props in
- * place, so a render React abandons leaves its widget alone; the controlled props those writes change elsewhere, such
- * as the value of a spin button whose adjustment takes a default, are checked afterwards. Each value is written even
- * when the widget already reports it, which pins values the widget otherwise picks itself, such as an unset paned
- * position. A default an element behavior consumes, such as a popover's `defaultVisible`, is applied by that
- * behavior, and a default of `true` for a prop that shows something anchored to the widget, such as a menu button's
- * `defaultActive`, is written once the widget is on screen, or recorded for the reveal while an `Activity` boundary
- * hides the widget. In development, it also warns about a prop given with its default, and about controlled props
- * passed without a handler that reports the user's change, unless the user cannot change them where they are. Objects
- * that no known widget edits, such as an adjustment, are left out of that check: the widget that uses one reports its
- * changes.
- */
 const writeDefaultProps = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
     const { object } = node;
@@ -2250,7 +1942,6 @@ const writeDefaultProps = (node: ElementNode): void => {
     }
 };
 
-/** Shows the window of `node`, holding the signals of its widgets as {@link whileInserting} says. */
 const showMountedWindow = (node: ElementNode): void => {
     const widgets = [node, ...elementsBelow(node)].filter(({ object }) => object instanceof Gtk.Widget);
 
@@ -2261,20 +1952,12 @@ const showMountedWindow = (node: ElementNode): void => {
     });
 };
 
-/**
- * Shows the windows that the commit mounts with `visible` or `defaultVisible`, once everything else that the commit
- * writes is in place.
- */
 const flushWindows = (): void => {
     drain(mountingWindows, (node) => {
         runCommitWork(node, showMountedWindow);
     });
 };
 
-/**
- * Writes `values`, which an animation gives props of `node` between two renders, as an update that changes only them
- * does, and keeps them as the props of `node`. {@link flushAnimatedProps} finishes the writes.
- */
 const applyAnimatedProps = (node: ElementNode, values: Props): void => {
     const info = typeInfoFor(node.typeName);
     const prev = node.props;
@@ -2294,10 +1977,6 @@ const applyAnimatedProps = (node: ElementNode, values: Props): void => {
     node.props = next;
 };
 
-/**
- * The props an update of React from `prev` to `next` gives an element or page whose props are `current`: a value that
- * an animation wrote stays unless the update changes the prop.
- */
 const keepAnimatedProps = (current: Props, prev: Props, next: Props): Props => {
     if (current === prev) {
         return next;
@@ -2308,7 +1987,6 @@ const keepAnimatedProps = (current: Props, prev: Props, next: Props): Props => {
     return { ...next, ...Object.fromEntries(kept) };
 };
 
-/** Does for the writes of {@link applyAnimatedProps}, once for all of them, what the end of a commit does for its own. */
 const flushAnimatedProps = (): void => {
     flushGroups();
     releaseHandovers();
@@ -2321,13 +1999,8 @@ const flushAnimatedProps = (): void => {
     scheduleQueuedNotifies();
 };
 
-/** Whether the user changed a controlled prop that has not been restored yet. */
 const hasControlledChanges = (): boolean => changedControlled.size > 0;
 
-/**
- * Restores the controlled props the user changed to their last rendered value. Call it once React has committed the
- * updates the change caused, so a handler that renders the new value keeps it.
- */
 const restoreControlledProps = (): void => {
     drain(changedControlled, settleControlledProps);
     drain(committedControlled, settleControlledProps);

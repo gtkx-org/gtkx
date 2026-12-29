@@ -35,10 +35,6 @@ type FieldBinding = Pick<ControllerRenderProps, "ref" | "disabled" | "onBlur">;
 
 type EditableFieldBinding = FieldBinding & Pick<ControllerRenderProps, "name" | "onChange">;
 
-/**
- * The form's value of a field, and how to read the value its row shows. The row is read after each commit that passes a
- * new object, so create one in every render: a commit can change what the row can show and keep the form's value.
- */
 type ShownValue<Widget, Value> = {
     value: Value;
     read: (widget: Widget) => Value;
@@ -57,7 +53,6 @@ type FieldWidgetBinding<Widget extends FieldWidget> = {
 
 type EditableFieldWidgetBinding<Widget extends FieldWidget, Value> = {
     binding: FieldWidgetBinding<Widget>;
-    /** Stores the value the row shows after an edit, which ends the mark of a value the row could not show. */
     report: (value: Value) => void;
 };
 

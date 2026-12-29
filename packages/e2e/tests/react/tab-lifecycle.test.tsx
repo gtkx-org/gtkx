@@ -54,7 +54,6 @@ const collectUntilReleased = async (reference: WeakRef<object>): Promise<void> =
 
 type ThumbnailPick = (picture: Gtk.Picture, page: Adw.TabPage) => object | null;
 
-/** Holds what `pick` returns for the thumbnail of the page titled "Kept", and witnesses each page with a thumbnail. */
 const holdFromThumbnails = (pick: ThumbnailPick): { held: (object | null)[]; pages: NativeHandle[] } => {
     const held: (object | null)[] = [];
     const pages = screen.getAllByRole(Gtk.AccessibleRole.IMG, { hidden: true }).flatMap((picture) => {

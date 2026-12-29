@@ -4,10 +4,6 @@ const OPTION_HEADERS = new Set(["Option", "Tool"]);
 const FIGURE_IMAGE = /<img class="(result-(?:light|dark))" src="([^"]+)" width="(\d+)"([^>]*)>/g;
 const PHONE_COLUMN = 400;
 
-/**
- * Marks tables whose first header is "Option" or "Tool" with `option-table` and labels each cell with its column
- * header, so the phone stylesheet can stack every row into an entry.
- */
 const optionTables = (md: MarkdownRenderer): void => {
     md.core.ruler.push("gtkx_option_tables", (state) => {
         let table: (typeof state.tokens)[number] | undefined;
@@ -53,10 +49,6 @@ const optionTables = (md: MarkdownRenderer): void => {
     });
 };
 
-/**
- * Wraps each window capture in a `figure.result` that is wider than a phone column in a link to the image, so phone
- * readers can open it at full size.
- */
 const figureLinks = (md: MarkdownRenderer): void => {
     md.core.ruler.push("gtkx_figure_links", (state) => {
         for (const token of state.tokens) {

@@ -61,7 +61,6 @@ const runBundle = async (root: string, outDir = "dist"): Promise<string> => {
     return stdout;
 };
 
-/** Compiles an addon whose export is what the C function `callee` returns. */
 const compileAddon = (output: string, callee: string, args: string[]): void => {
     compileShared(
         output,

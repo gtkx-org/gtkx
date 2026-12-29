@@ -51,10 +51,6 @@ type RecordConstructorSpec = {
     isErrorSubclass: boolean;
 };
 
-/**
- * A record's constructor member, and the JSDoc that the record's exported constant repeats. A constructor whose JSDoc
- * documents its parameters gives them too, for the constant's construct signature to declare by name.
- */
 type RecordConstructor = { doc: string; member: string; parameters?: string };
 
 const isWritableFieldSlot = (
@@ -145,11 +141,6 @@ const isDelegableConstructor = (
     returnedOutParameters(context, callable).length === 0 &&
     matchStaticFinishFunction(context, callable, [...record.constructors, ...record.functions]) === undefined;
 
-/**
- * The `new` constructor that `new Record(...)` delegates to, following GJS (`gi/boxed.cpp`): a boxed record
- * that GTKX cannot build itself calls its zero-argument constructor when it has one, and otherwise its `new`
- * constructor with the given arguments unless it can be allocated directly.
- */
 const delegatedRecordConstructor = (
     context: ModuleContext,
     namespaceName: string,
@@ -312,10 +303,6 @@ const renderRecordConstructor = (
     );
 };
 
-/**
- * Allocates the record and writes the fields `entries` lists from the constructor's props in the same native call, or
- * allocates it alone when there are none.
- */
 const renderAllocation = (
     context: ModuleContext,
     record: GirRecord,

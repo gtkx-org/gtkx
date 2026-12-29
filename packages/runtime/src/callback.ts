@@ -37,7 +37,6 @@ type CallbackSpec = {
     userDataIndex?: number;
 };
 
-/** How calls that a descriptor describes reach a function. Every function wrapped for the descriptor shares it. */
 type CallbackPlan = {
     effectiveTypes: Descriptor[];
     returnDescriptor: Descriptor;
@@ -206,10 +205,6 @@ const haveOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean 
 const haveRefOutParamArgs = (effectiveTypes: Descriptor[], start: number): boolean =>
     effectiveTypes.slice(start).some(hasRefOutParamArg);
 
-/**
- * Converts what a callback gives C as a result or output. A function given for a `GObject.Closure` becomes a new
- * closure, floating when C takes ownership of it, as one a C implementation returns from `g_cclosure_new()` is.
- */
 const resultToNative = (descriptor: Descriptor, value: unknown): unknown =>
     typeof value === "function" && isClosureDescriptor(descriptor)
         ? newClosure(value as ClosureCallback, descriptor.ownership === "full")

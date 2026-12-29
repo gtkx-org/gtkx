@@ -6,9 +6,7 @@ import { renderBlock } from "../../writer/emit.js";
 import { PROJECT_LIBRARIES_FILENAME } from "../shared-store.js";
 import { renderOverrideImports } from "./overrides.js";
 
-/** What a store's own bootstrap opens and declares. */
 type StoreBootstrap = {
-    /** The shared libraries to open, in their order, or null to open those of the project a process runs in. */
     sharedLibraries: string[] | null;
     future: BindingFlags;
 };
@@ -57,10 +55,6 @@ const commonTypeNamePrefix = (classes: GeneratedClass[]): string => {
     return common;
 };
 
-/**
- * The statements a namespace's `@gtkx/gi` module registers its classes and interfaces with. They are not in the
- * bootstrap, which also loads for the namespaces that depend on it without loading its classes.
- */
 const renderGeneratedClasses = (context: ModuleContext): string => {
     const classes = context.generatedClasses;
 
@@ -106,7 +100,6 @@ const renderBootstrapModule = (context: ModuleContext): string => {
 
 const renderStringArray = (values: string[]): string => `[${values.map(sourceStringLiteral).join(", ")}]`;
 
-/** The `future` flags that types of GTKX's packages follow. */
 const PACKAGE_TYPE_FLAGS = [
     "v3WiderPropTypes",
     "v3ExactNavigationTypes",
@@ -117,7 +110,6 @@ const PACKAGE_TYPE_FLAGS = [
     "v3ExactHandlerTypes",
 ] as const;
 
-/** Declares the flags that types of GTKX's packages follow, since those packages are compiled before a project sets them. */
 const renderFutureTypes = (future: BindingFlags): string[] => {
     const flags = PACKAGE_TYPE_FLAGS.filter((flag) => future[flag]);
 
@@ -132,11 +124,6 @@ const renderFutureTypes = (future: BindingFlags): string[] => {
           ];
 };
 
-/**
- * The store's own bootstrap, which every namespace bootstrap imports first. It registers the store's namespaces and
- * location, so a second copy of a namespace fails before it registers a class, then opens the shared libraries of
- * the libraries a project lists, in their order, before any namespace opens GTK.
- */
 const renderStoreBootstrapModule = (directories: string[], future: BindingFlags): string =>
     [
         'import { openLibraries, registerGeneratedBindings } from "@gtkx/runtime/internal";',
@@ -147,10 +134,6 @@ const renderStoreBootstrapModule = (directories: string[], future: BindingFlags)
         "",
     ].join("\n");
 
-/**
- * The shared libraries that the store's bootstrap opens. `gtkx build` and Vitest replace the lookup of the project a
- * process runs in with the libraries of the project they run for.
- */
 const renderSharedLibrariesModule = (sharedLibraries: string[] | null): string =>
     sharedLibraries === null
         ? [

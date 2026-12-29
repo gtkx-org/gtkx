@@ -25,7 +25,6 @@ type ApplicationComponentProps = {
 
 type ApplicationFailure = { error: unknown };
 
-/** How far the run of an application has come, which decides what its element renders. */
 type ApplicationStage = "idle" | "started" | "activated";
 
 type ApplicationLifecycle = {
@@ -39,7 +38,6 @@ type ApplicationLifecycle = {
     releaseStartup: (() => void) | null;
 };
 
-/** The ID of the application elements below that are given none. */
 const DefaultApplicationIdContext: Context<string> = createContext(configuredApplicationId);
 
 const STARTUP_PROPS = new Set(["actions", "menubar"]);
@@ -127,10 +125,6 @@ const startApplication = (
     );
 };
 
-/**
- * Runs `start` once React has ended the commit in progress, during which it commits nothing else. What mounts when the
- * application starts is then in place before GLib activates the application, which it does right after `startup`.
- */
 const runAfterCommit = (start: () => void): void => {
     queueMicrotask(() => {
         reconciler.flushSyncFromReconciler(start);
@@ -319,5 +313,4 @@ const createApplicationElement = (Component: NamedComponent<Props>): NamedCompon
 const createApplicationComponent = (Component: NamedComponent<Props>): NamedComponent<ApplicationComponentProps> =>
     createPortaledComponent(createApplicationElement(Component));
 
-/** @internal */
 export { createApplicationComponent, DefaultApplicationIdContext };

@@ -63,7 +63,6 @@ const scroll = (value: number): Promise<void> =>
         getWindow().getVadjustment().setValue(value);
     });
 
-/** Whether the row that shows the label is at least partly in the viewport of its list. */
 const isShown = (label: Gtk.Widget): boolean => {
     const list = label.getAncestor(Gtk.ListBase);
     let row = label;
@@ -81,7 +80,6 @@ const isShown = (label: Gtk.Widget): boolean => {
     return bounds.getY() < list.getHeight() && bounds.getY() + bounds.getHeight() > 0;
 };
 
-/** Returns the texts of the rows on screen, in the order of their numbers. */
 const getShown = (): string[] =>
     screen
         .getAllByText(/^row -?\d+$/, { as: Gtk.Label })
@@ -302,7 +300,6 @@ describe("onViewableItemsChanged", () => {
     });
 });
 
-/** A list that loads a page at each edge it reaches, up to `limit` pages in all. */
 const Paged = ({ Rows, onLoad, limit, ...rest }: PagedProps): ReactNode => {
     const [{ first, count }, setPages] = useState<Pages>({ first: 0, count: PAGE });
     const load = (edge: "start" | "end") => (): void => {

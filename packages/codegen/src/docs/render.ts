@@ -39,10 +39,8 @@ import {
     stripStandaloneMemoryManagement,
 } from "../writer/memory-management.js";
 
-/** What the tags of a documentation comment say, in Markdown. */
 type DocNotes = {
     params: { name: string; text: string }[];
-    /** The tags that a page shows as a label with their text, such as `Returns`. */
     labeled: { label: string; text: string }[];
     deprecated: { since: string | undefined; text: string } | undefined;
     since: string | undefined;
@@ -102,10 +100,6 @@ const HEADING_LINE = /^#{1,5}\s/;
 const LEADING_NAMESPACES = ["Adw", "Gtk"];
 const WHITESPACE_RUN = /\s+/g;
 
-/**
- * A context for the documented namespace that qualifies the types it mentions with their namespace, as reference pages
- * show them.
- */
 class DocsSignatureContext extends ModuleContext {
     override qualify(namespaceName: string, name: string): string {
         return `${namespaceName}.${name}`;
@@ -116,7 +110,6 @@ class DocsSignatureContext extends ModuleContext {
     }
 }
 
-/** A context for the page of an element, whose documentation refers to a signal by the prop that handles it. */
 class ElementSignatureContext extends DocsSignatureContext {
     override get docLinks(): DocLinks {
         return elementDocLinksFor(this.library, this.namespace);
@@ -319,7 +312,6 @@ const noteBlocks = (notes: DocNotes): string[] => [
     ...notes.examples.map((example) => `**Example**\n\n${example}`),
 ];
 
-/** The notes of a GIR entry, whose documentation `spec` holds as the library wrote it. */
 const specNotes = ({ links, identifiers, params, returns, throws, deprecated, since }: JsDocSpec): DocNotes => ({
     params: (params ?? []).map(({ name, doc }) => ({ name, text: inlineValueMarkdown(links, doc, identifiers) })),
     labeled: [

@@ -101,13 +101,10 @@ type PropertyEntryOptions = {
     hiddenAccessor: ResolvedAccessor | undefined;
 };
 
-/** An element that places a child in a container and holds its properties there. */
 type ChildPlacement = {
     container: string;
-    /** The prop of the container that takes the element, when that is not `children`. */
     slot?: string;
     element: string;
-    /** The props of the element that an example shows. */
     props: string;
 };
 

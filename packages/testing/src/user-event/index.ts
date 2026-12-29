@@ -419,13 +419,10 @@ const silently =
         await helper(...args);
     };
 
-/** Whether anything on the widget or its ancestors is known to have handled a click. */
 type ClickReport = { isHandled: boolean };
 
-/** Whether a drop target took the drop at the end of a drag, or GTK reordered the dragged tab or column. */
 type DragAndDropReport = { isDropped: boolean };
 
-/** Whether a scroll controller or a scrolled window on the widget or its ancestors handled a scroll. */
 type ScrollReport = { isHandled: boolean };
 
 /**
@@ -466,12 +463,6 @@ const userEvent: UserEvent = {
     setup: (options?: UserEventOptions): UserEvent => createInstance(createInitialState(), options ?? {}),
 };
 
-/**
- * `userEvent.click`, `userEvent.keyboard`, `userEvent.scroll` and `userEvent.dragAndDrop` with the default instance's
- * state, reporting whether anything on the target or its ancestors handled the input, the widget the keys went to, the
- * modifiers that state still holds, and whether a drop target took the drop, for tools that tell an agent when its
- * input had no effect, went elsewhere or will be modified.
- */
 const userEventReports = {
     click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
         isHandled: await click(defaultState, target, options),
@@ -491,10 +482,6 @@ const userEventReports = {
     heldModifiers: (): string[] => heldModifiers(defaultState),
 };
 
-/**
- * Releases the modifiers and buttons the default instance still holds and forgets where its pointer is, so they do not
- * affect the next test.
- */
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.shiftedKeys.clear();

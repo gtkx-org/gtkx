@@ -30,13 +30,10 @@ import { installedSchemaSpecifier, readInstalledSchema } from "./installed.js";
 import { createSchemaResolver, type ParsedSchemaFile, parseSchemaFile, type RawSchemaFile } from "./parser.js";
 import { GTKX_SCHEMA_TYPES_HEADER, renderEnvModule, renderSchemaTypes } from "./render.js";
 
-/** Schema files, each with a module that imports it, unless it was loaded on its own. */
 type ImportedSchemas = ReadonlyMap<string, string | undefined>;
 
 type SchemaTypes = {
-    /** The schemas the project's modules import. */
     schemaFiles: string[];
-    /** Why some of them could not be typed. */
     errors: Error[];
 };
 
@@ -88,7 +85,6 @@ const isRelativeImport = (source: string): boolean => source.startsWith("./") ||
 const schemaFileFor = ({ importer, source }: SourceImport): string | null =>
     isRelativeImport(source) && source.endsWith(SCHEMA_SUFFIX) ? resolve(dirname(importer), source) : null;
 
-/** Maps the schema files `imports` name, whether or not they exist, to a module that imports each. */
 const importedSchemas = (imports: SourceImport[]): Map<string, string> =>
     new Map(
         imports.flatMap((entry) => {
@@ -104,17 +100,12 @@ const schemaError = (filePath: string, importer: string | undefined, cause: unkn
     return new Error(`Cannot use the GSettings schema ${filePath}${origin}: ${errorMessage(cause)}`, { cause });
 };
 
-/** Maps the schema files that `imports` name in the source directories of the project at `root`. */
 const sourceSchemas = (root: string, imports: SourceImport[]): Map<string, string> => {
     const sourceDirs = projectSourceDirs(root);
 
     return importedSchemas(imports.filter(({ importer }) => sourceDirs.some((dir) => isPathWithin(dir, importer))));
 };
 
-/**
- * Lists the existing schema files that `imports`, those of the project at `root`, name: first the ones its source
- * directories import, then the ones only its other modules do, such as its tests.
- */
 const projectSchemaFiles = (root: string, imports: SourceImport[]): string[] => {
     const files = [sourceSchemas(root, imports), importedSchemas(imports)].flatMap((schemas) =>
         sortStrings(schemas.keys()),
@@ -129,10 +120,6 @@ const hasSeveralSchemas = (imports: SourceImport[]): boolean => {
     return new Set(schemas.map(({ importer, source }) => resolve(dirname(importer), source))).size > 1;
 };
 
-/**
- * Lists the existing schema files that the module at `entry` reaches (see {@link reachedModules}), or none if `imports`
- * name fewer than two, whose order does not matter.
- */
 const entrySchemaFiles = async (
     environment: Environment,
     entry: string,
@@ -149,10 +136,6 @@ const entrySchemaFiles = async (
     );
 };
 
-/**
- * Lists the files to compile together: the first of each file name in `entrySchemas`, which {@link entrySchemaFiles}
- * lists, and then in {@link projectSchemaFiles}.
- */
 const stagedSchemaFiles = (root: string, imports: SourceImport[], entrySchemas: string[] = []): string[] =>
     uniqBy([...entrySchemas, ...projectSchemaFiles(root, imports)], (path) => basename(path));
 
@@ -253,10 +236,6 @@ const uniqueSchemaFiles = (schemaFiles: string[]): string[] => {
     return [...owners.values()];
 };
 
-/**
- * Throws unless the schema at `filePath` is the one {@link stagedSchemaFiles} lists under its file name, or an
- * identical copy of it.
- */
 const requireStagedSchema = (root: string, imports: SourceImport[], entrySchemas: string[], filePath: string): void => {
     const staged = stagedSchemaFiles(root, imports, entrySchemas).filter(
         (path) => basename(path) === basename(filePath),
@@ -265,10 +244,6 @@ const requireStagedSchema = (root: string, imports: SourceImport[], entrySchemas
     uniqueSchemaFiles([...staged, filePath]);
 };
 
-/**
- * Stages the files of `schemaFiles` that compile with those in `dir`, an earlier one first, and maps each other one to
- * the error it causes.
- */
 const stageCompatibleSchemas = (dir: string, schemaFiles: string[]): Map<string, unknown> => {
     try {
         for (const filePath of schemaFiles) {
@@ -293,11 +268,6 @@ const stageCompatibleSchemas = (dir: string, schemaFiles: string[]): Map<string,
     return rejected.size < schemaFiles.length ? stageCompatibleSchemas(dir, [...rejected.keys()]) : rejected;
 };
 
-/**
- * Compiles the first of each file name in `schemaFiles` and passes the folder with the result to `use`. A schema that
- * does not compile with those before it is left out, unless it is in `loaded`: then this throws an error that identifies
- * the module that imports it.
- */
 const withCompiledSchemas = <T>(schemaFiles: string[], loaded: ImportedSchemas, use: (dir: string) => T): T =>
     withStagingDir("schemas-compile", (dir) => {
         const files = uniqBy(schemaFiles, (path) => basename(path));
@@ -311,7 +281,6 @@ const withCompiledSchemas = <T>(schemaFiles: string[], loaded: ImportedSchemas, 
         return use(dir);
     });
 
-/** Replaces the compiled schemas in `target` with those of {@link withCompiledSchemas}. */
 const compileSchemaFiles = (target: string, schemaFiles: string[], loaded: ImportedSchemas): void => {
     withCompiledSchemas(schemaFiles, loaded, (dir) => {
         const compiled = join(dir, COMPILED_SCHEMAS_FILENAME);
@@ -445,14 +414,6 @@ const emitEnvModule = (root: string, imports: SourceImport[], settingsSchemas: r
     );
 };
 
-/**
- * Scans the modules of the project at `rootDir`, tests included, for the import declarations it needs. `emit` writes
- * them: `node_modules/.gtkx/env.d.ts` for asset imports and for the installed schemas `settingsSchemas` names, and a
- * `<name>.gschema.d.xml.ts` beside every GSettings schema a module imports, which TypeScript resolves for an import of
- * the schema under `allowArbitraryExtensions`. A schema that cannot be typed keeps the declarations it last had. `emit`
- * removes the declarations GTKX wrote for schemas that nothing imports any more. A caller that watches the project
- * passes each changed module to `scan.update` and emits again.
- */
 const createSchemaEnv = (rootDir: string, settingsSchemas: readonly string[]): SchemaEnv => {
     const scan = scanProjectImports(rootDir, projectImportDirs(rootDir));
     let typedSchemas = findTypedSchemaFiles(rootDir);

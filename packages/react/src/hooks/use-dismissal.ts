@@ -4,7 +4,6 @@ import { useLayoutEffect } from "react";
 import { warnDismissal, watchDismissal } from "../utils/dismissal.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
-/** Warns when the toolkit reports, through `close-attempt`, a close GTKX refused for the app. */
 const useRefusedCloseWarning = (
     object: GObject.Object | null,
     isRefusing: boolean,
@@ -30,10 +29,6 @@ const useRefusedCloseWarning = (
     }, [object, isRefusing, key, messageRef]);
 };
 
-/**
- * Warns when the user dismisses a rendered object through `signal` and, once the app's handlers ran, `check` still
- * finds it open in React. The check never runs after the component unmounts.
- */
 const useDismissalWatch = (
     object: GObject.Object | null,
     signal: string,

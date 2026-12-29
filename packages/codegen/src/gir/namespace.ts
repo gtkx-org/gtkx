@@ -173,13 +173,6 @@ const collectEnums = (namespaceNode: RawNode): GirEnum[] => [
     ...getChildren(namespaceNode, "bitfield").map((bitfield) => enumFromNode(bitfield, "bitfield")),
 ];
 
-/**
- * The shared library a namespace's bindings load its functions from, as its GIR or typelib gives it.
- *
- * @returns The library, or undefined when the namespace's typelib gives none, as GObject Introspection's own GIRs for
- * libraries such as Xlib do: codegen then binds none of the namespace's functions.
- * @throws If neither the GIR nor a typelib gives the library.
- */
 const getSharedLibrary = (namespace: GirNamespace): string | undefined => {
     if (namespace.searchedTypelibs !== undefined) {
         throw new Error(
@@ -193,7 +186,6 @@ const getSharedLibrary = (namespace: GirNamespace): string | undefined => {
     return namespace.sharedLibrary;
 };
 
-/** The functions a namespace declares, with the constructors, methods and functions of its classes, interfaces and records. */
 const getCallables = (namespace: GirNamespace): GirFunction[] => {
     const owners = [...namespace.classes, ...namespace.interfaces, ...namespace.records];
 

@@ -74,7 +74,6 @@ const amount = (proposed: unknown): string => {
     return [whole.replaceAll(/\B(?=(\d{3})+$)/g, ","), ...decimals].join(".");
 };
 
-/** What a user types into the middle of a text whose handler moves its separators, with `|` where the cursor stands. */
 const REGROUPED_TEXTS = [
     { from: "12|34 5678", typed: "3456", to: "1234 56|34 5678", format: cardNumber },
     { from: "1234| 5678", typed: "5566", to: "1234 5566| 5678", format: cardNumber },
@@ -163,7 +162,6 @@ const fieldText = (): Gtk.Text => {
     return text;
 };
 
-/** Spies on the reads of a text buffer's whole text, returning a function that counts those made since it last ran. */
 const watchTextReads = (): (() => number) => {
     const spies = [
         vi.spyOn(Gtk.TextBuffer.prototype, "text", "get"),
@@ -498,7 +496,6 @@ const CASES: ControlledCase<boolean | number | string>[] = [
     },
 ];
 
-/** Hides the text of the text view's buffer from `offset` to its end, as an editor that folds a section does. */
 const hideTextFrom = async (offset: number): Promise<Gtk.TextBuffer> => {
     const buffer = mounted(textViewRef).getBuffer();
     const tag = new Gtk.TextTag({ invisible: true });
@@ -557,14 +554,12 @@ const typeIntoEntry = async (
 
 const withoutCursor = (marked: string): string => marked.replaceAll("|", "");
 
-/** The text of `field`, with `|` where its cursor stands. */
 const markedText = ({ read, cursor }: TypedField): string => {
     const text = String(read());
 
     return `${text.slice(0, cursor())}|${text.slice(cursor())}`;
 };
 
-/** Types `text` into `field` at the `|` of `marked`, waiting for the field to show each character as `format` leaves it. */
 const typeSlowly = async (
     field: TypedField,
     marked: string,

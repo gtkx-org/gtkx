@@ -249,13 +249,8 @@ const MEMBER_KIND_SET: ReadonlySet<string> = new Set(API_MEMBER_KINDS);
 
 const DEFAULT_SEARCH_LIMIT = 20;
 
-/**
- * A qualified query for the type-only `$` export of a class, interface or record, such as `Gtk.$Button`, captured
- * up to the `$`.
- */
 const TYPE_ONLY_EXPORT_QUERY = /^([^.]+\.)\$(?=[^.]+$)/;
 
-/** The kinds of symbol whose generated module also exports it as a type named with a leading `$`. */
 const TYPE_ONLY_EXPORT_KINDS: ReadonlySet<string> = new Set(["class", "interface", "record"]);
 
 const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMemberKind => MEMBER_KIND_SET.has(kind);
@@ -652,7 +647,6 @@ class ApiReference {
         this.indexFunctions(namespace, documentedFunctions);
     }
 
-    /** Indexes the namespace's functions, except those an override with its own documentation replaces. */
     private indexFunctions(namespace: GirNamespace, documentedFunctions: Set<string>): void {
         if (namespace.sharedLibrary === undefined) {
             return;

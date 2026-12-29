@@ -30,7 +30,6 @@ const { MULTIPLE, SINGLE } = Gtk.SelectionMode;
 
 type GestureLog = { signals: string[]; offsets: number[] };
 
-/** A drag gesture and the signals it emits, with the horizontal offsets it reports. */
 const recordDrag = (button?: number): [ReactNode, GestureLog] => {
     const log: GestureLog = { signals: [], offsets: [] };
 
@@ -47,7 +46,6 @@ const recordDrag = (button?: number): [ReactNode, GestureLog] => {
     ];
 };
 
-/** Renders content below a button, which has the focus, in a box with a drag gesture. */
 const renderInDragged = async (content: ReactNode, button?: number): Promise<GestureLog> => {
     const [gesture, log] = recordDrag(button);
     await render(

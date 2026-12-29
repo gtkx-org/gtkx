@@ -32,7 +32,6 @@ type DiscoveredNamespace = {
     shell: GirNamespace;
 };
 
-/** A GIR identifier to load and the configured library that depends on it. */
 type Requirement = {
     identifier: string;
     library: string;
@@ -41,7 +40,6 @@ type Requirement = {
 const describeRequirement = ({ identifier, library }: Requirement): string =>
     identifier === library ? `${library} is listed` : `${library} depends on ${identifier}`;
 
-/** The `future` flags that change the generated bindings. */
 const BINDING_FLAGS = [
     "v3SignalHandlerArguments",
     "v3InterfaceMethodPrecedence",
@@ -61,10 +59,8 @@ const BINDING_FLAGS = [
     "v3ProvidedObjectErrors",
 ] as const;
 
-/** The `future` flags that change the generated bindings, each resolved to whether it is on. */
 type BindingFlags = Record<(typeof BINDING_FLAGS)[number], boolean>;
 
-/** Resolves the `future` flags that change the generated bindings from a project's `future` config. */
 const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags => ({
     v3SignalHandlerArguments: future?.v3SignalHandlerArguments === true,
     v3InterfaceMethodPrecedence: future?.v3InterfaceMethodPrecedence === true,
@@ -392,12 +388,10 @@ class Library {
         return this.girFilesValue;
     }
 
-    /** The `future` flags that change the generated bindings. */
     public get future(): BindingFlags {
         return this.futureValue;
     }
 
-    /** The typelibs read for the shared library of a namespace whose GIR gives none. */
     public get typelibFiles(): string[] {
         return this.typelibFilesValue;
     }

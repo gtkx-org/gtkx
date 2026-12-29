@@ -218,7 +218,6 @@ function typeName(type: bigint): string | null {
     return (gTypeName(type) ?? null) as string | null;
 }
 
-/** Returns whether `value` is a typed wrapper whose GType is or descends from `gtype`. */
 function valueIsA(value: unknown, gtype: bigint): boolean {
     return isTypedClass(value) && typeIsA(value.__type__, gtype);
 }

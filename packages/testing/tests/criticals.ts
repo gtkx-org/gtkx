@@ -3,10 +3,6 @@ import * as GLib from "@gtkx/gi/glib";
 const COLLECTED_LEVELS = GLib.LogLevelFlags.LEVEL_CRITICAL | GLib.LogLevelFlags.LEVEL_WARNING;
 const decoder = new TextDecoder();
 
-/**
- * Runs `run` and returns the messages of the criticals and warnings logged on the main thread while it runs, which
- * GLib then does not print. It replaces any function set with `GLib.logSetWriterFunc` and removes it when done.
- */
 const collectCriticals = async (run: () => void | Promise<void>): Promise<string[]> => {
     const criticals: string[] = [];
     GLib.logSetWriterFunc((logLevel, fields) => {

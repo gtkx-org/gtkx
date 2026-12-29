@@ -1,10 +1,6 @@
 import type { GirFunction } from "./function.js";
 import type { GirParameter } from "./parameter.js";
 
-/**
- * The GType parameters, keyed by `<C identifier>:<parameter>`, that name the class of the instance or value a call
- * returns. GIR types such a result as the base type every class the parameter accepts derives from.
- */
 const RESULT_CLASS_PARAMETERS: Set<string> = new Set([
     "g_initable_newv:object_type",
     "g_object_newv:object_type",
@@ -29,7 +25,6 @@ const RESULT_CLASS_PARAMETERS: Set<string> = new Set([
     "wp_transition_new_closure:type",
 ]);
 
-/** The parameter whose GType is the class of what `fn` returns, which its declaration types the result from. */
 const resultClassParameter = (fn: GirFunction): GirParameter | undefined =>
     fn.parameters.find((parameter) => RESULT_CLASS_PARAMETERS.has(`${fn.cIdentifier ?? ""}:${parameter.name}`));
 

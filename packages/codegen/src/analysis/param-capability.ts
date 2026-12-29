@@ -132,10 +132,6 @@ const baseIndirection = (
     return type === undefined ? undefined : typeIndirection(context, type, hasOutIndirection);
 };
 
-/**
- * The pointers a parameter's C type declares, including the one inside the C type of a record that GIR declares a
- * pointer type, such as HarfBuzz's `hb_language_t`.
- */
 const declaredIndirection = (context: ModuleContext, parameter: GirParameter): number | undefined => {
     const cType = parameter.cType;
 
@@ -215,7 +211,6 @@ const hasDetachedClosure = (parameter: GirParameter, index: number): boolean => 
     return notifyIndex !== undefined && notifyIndex !== index + (userDataIndex === undefined ? 1 : 2);
 };
 
-/** Whether a transfer transfers a record nothing can release, or a `GPtrArray` of records nothing can copy out of it. */
 const isRefusedTransfer = (context: ModuleContext, ref: TypeId | undefined, transfer: ParameterTransfer): boolean => {
     if (ref === undefined || transferOwnership(transfer) !== "full") {
         return false;
@@ -335,7 +330,6 @@ const isDestroyNotify = (context: ModuleContext, parameter: GirParameter): boole
     return type?.kind === "callback" && type.namespace.name === "GLib" && type.value.name === "DestroyNotify";
 };
 
-/** A `GDestroyNotify` that no callback owns releases the call's data later, so the callee keeps a borrowed array past the call. */
 const hasArrayKeptUntilNotify = (context: ModuleContext, callable: GirFunction): boolean => {
     const claimed = closureAndDestroyIndices(callable);
 

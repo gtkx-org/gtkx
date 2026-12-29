@@ -233,25 +233,6 @@ function resolveVtableOwner(key: string, instance: object, slot: ResolvedSlot): 
         : vtableOwner(instanceType, slot);
 }
 
-/**
- * Calls a virtual-function slot for a generated `vfunc` member.
- *
- * @remarks
- * The slot comes from the nearest generated wrapper in the instance's ancestry, so `super`
- * calls the replaced implementation without re-entering the override. If that wrapper does
- * not implement the interface owning the slot, use the interface's default vtable: a subclass
- * adopted the interface, replacing that default.
- *
- * Arguments follow the override convention. Pure out parameters are omitted and returned
- * instead; multiple outputs form a tuple.
- *
- * @param owner Wrapper class or interface declaring the slot.
- * @param key Generated member name, such as `vfuncMeasure`.
- * @param instance Instance to invoke the slot on.
- * @param inputs Arguments passed to the slot.
- * @throws If the owner declares no matching slot, the instance has no wrapper ancestor,
- * the resolved vtable slot is empty, or an argument the slot requires is `null`.
- */
 function callVfunc(owner: AnyClass, key: string, instance: object, inputs: unknown[]): unknown {
     const slot = resolveOwnerSlot(owner, key);
     const vtable = resolveVtableOwner(key, instance, slot);

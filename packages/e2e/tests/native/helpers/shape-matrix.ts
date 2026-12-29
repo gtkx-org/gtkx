@@ -961,13 +961,8 @@ const GLib = (await import(join(linkDir, "glib", "index.js"))) as {
     logRemoveHandler: (domain: string, handler: number) => void;
 };
 
-/** Each container a fixture function returns, named by its cell in the leak coverage matrix. */
 const returnedContainers = containerReturns.map(({ cell, jsName }) => ({ cell, call: Shapes[jsName] }));
 
-/**
- * Fails the test unless garbage collection releases every value `produce` returns and the fixture then holds no
- * object, reference-counted record or variant it created.
- */
 const expectFixtureReleased = async (
     produce: () => Iterable<object> | PromiseLike<Iterable<object>>,
 ): Promise<void> => {

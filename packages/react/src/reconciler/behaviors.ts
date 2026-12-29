@@ -11,12 +11,10 @@ import { applyWrite } from "./signals.js";
 import { hasSameText, TEXT_PROP, writeEditableText } from "./text.js";
 
 type SlotPlaceInfo = PlaceInfo & {
-    /** GLib type name of the child element, the page's own when a page element such as `<AdwViewStackPage>` holds it. */
     typeName: string;
 };
 
 type SlotMoveInfo = SlotPlaceInfo & {
-    /** Position the child held, before the move, among the slot's children the same behavior holds. */
     previousIndex: number;
 };
 
@@ -60,7 +58,6 @@ type IndexedChildHost<C extends GObject.Object> = GObject.Object & {
     insert: (child: C, position: number) => unknown;
 };
 
-/** Runs `move`, which takes `child` out of `parent` and inserts it again, and keeps the state GTK would drop. */
 type KeepingState<P, C> = (parent: P, child: C, move: () => void) => void;
 
 type RowHost = Gtk.Widget & { remove: (row: Gtk.Widget) => void };
@@ -179,11 +176,6 @@ const holdsOneChild = (behavior: ElementBehavior): boolean => singleChildBehavio
 
 const commitAttachingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 
-/**
- * Marks `behavior` as attaching children that the parent's own disposal leaves in place, as `setParent` does. Such a
- * child placed in an element React has not committed is attached when React commits that element, so a render React
- * abandons leaves no child attached to its objects.
- */
 const attachingOnCommit = (behavior: ElementBehavior): ElementBehavior => {
     commitAttachingBehaviors.add(behavior);
 
@@ -194,7 +186,6 @@ const attachesOnCommit = (behavior: ElementBehavior): boolean => commitAttaching
 
 const keepingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 
-/** Marks `behavior` as placing children that its parent never gives back, so a boundary that hides one leaves it there. */
 const keepingChildren = (behavior: ElementBehavior): ElementBehavior => {
     keepingBehaviors.add(behavior);
 
@@ -205,11 +196,6 @@ const keepsChildren = (behavior: ElementBehavior): boolean => keepingBehaviors.h
 
 const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 
-/**
- * Marks `behavior` as adding every child at the same end of the parent, whatever its position. Its children are put in
- * order by removing and adding them one at a time, so a parent that shows one of them, and shows the next one it is
- * given once it has lost that one, goes on showing it.
- */
 const appending = (behavior: ElementBehavior): ElementBehavior => {
     appendingBehaviors.add(behavior);
 
@@ -220,10 +206,6 @@ const appendsChildren = (behavior: ElementBehavior): boolean => appendingBehavio
 
 const replacedProps: WeakMap<object, readonly string[]> = new WeakMap();
 
-/**
- * Marks `behavior` as placing a child where the widget otherwise shows `props`, as a button's child takes the place of
- * its `label`. The child shows while both are rendered, and the props return to their rendered value when it leaves.
- */
 const replacing = <P extends GObject.Object>(
     props: readonly string[],
     behavior: ElementBehavior<P>,
@@ -233,7 +215,6 @@ const replacing = <P extends GObject.Object>(
     return behavior;
 };
 
-/** The props whose place a child of `behavior` takes. */
 const replacedPropsFor = (behavior: ElementBehavior): readonly string[] => replacedProps.get(behavior) ?? [];
 
 const slotNameFor = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
@@ -307,7 +288,6 @@ const value = <P extends GObject.Object, V>(
     return behavior;
 };
 
-/** The prop that `behavior` applies when {@link value} made it, which is the only prop its `update` consumes. */
 const valuePropFor = (behavior: ElementBehavior): string | undefined => valueProps.get(behavior);
 
 const clearList = <P extends GObject.Object, I>(object: P, items: I[], hooks: ListHooks<P, I>): void => {
@@ -418,14 +398,6 @@ const contentSetterSlot = <P extends ContentSetter<C>, C extends Gtk.Widget = Gt
 const isChildOf = (parent: Gtk.Widget, object: GObject.Object | null | undefined): object is Gtk.Widget =>
     object instanceof Gtk.Widget && object.getParent() === parent;
 
-/**
- * Moves `child`, the first child of `parent`, after `sibling` by moving the widgets up to `sibling` before it.
- *
- * TODO: GTK 4.22 tells a model from `observeChildren()` that a first child it moves was added, so the model counts one
- * child too many. Remove once a GTK release reports the move and GTKX requires it.
- * https://github.com/GNOME/gtk/blob/4.22.5/gtk/gtkwidget.c#L6327
- * https://github.com/gtkx-org/gtkx/issues/3035
- */
 const moveFirstChildAfter = (parent: Gtk.Widget, child: Gtk.Widget, sibling: Gtk.Widget): void => {
     for (
         let next = child.getNextSibling();
@@ -436,10 +408,6 @@ const moveFirstChildAfter = (parent: Gtk.Widget, child: Gtk.Widget, sibling: Gtk
     }
 };
 
-/**
- * Places `child` among the children of `parent` after the sibling React gives it, or before the next one when it has
- * none. A child that `parent` holds already stays in it, so it keeps its window, its GL context and its gestures.
- */
 const insertInOrder = (parent: Gtk.Widget, child: Gtk.Widget, info: PlaceInfo): void => {
     const sibling = isChildOf(parent, info.sibling) ? info.sibling : null;
 
@@ -490,7 +458,6 @@ const methodSlot = <P extends GObject.Object, C extends GObject.Object>(
     remove: MethodKey<P, C>,
 ): ElementBehavior => appending(slot<P, C>(slotName, childClass, methodHooks(add, remove)));
 
-/** A slot of a parent that keeps its children in no order, so adding or moving a child leaves the others as they are. */
 const unorderedSlot = <P extends GObject.Object, C extends GObject.Object>(
     slotName: string,
     childClass: ChildClass<C>,

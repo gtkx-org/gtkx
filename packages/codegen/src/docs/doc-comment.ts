@@ -1,9 +1,7 @@
 import ts from "typescript";
 import type { DocNotes } from "./render.js";
 
-/** What a documentation comment written in TypeScript says, as the reference pages show it. */
 type DocComment = {
-    /** The description, followed by the remarks. */
     doc: string;
     notes: DocNotes;
 };
@@ -80,7 +78,6 @@ const nodeTag = (tag: ts.JSDocTag): DocTag => {
     };
 };
 
-/** Reads the documentation comments of parsed declarations. */
 const nodeDocComment = (nodes: readonly ts.Node[]): DocComment => {
     const comments = nodes.flatMap((node) => ts.getJSDocCommentsAndTags(node).filter(ts.isJSDoc));
 
@@ -90,7 +87,6 @@ const nodeDocComment = (nodes: readonly ts.Node[]): DocComment => {
     );
 };
 
-/** Reads the documentation comments of checked symbols, with those that they inherit, as an editor does. */
 const symbolDocComment = (checker: ts.TypeChecker, symbols: readonly ts.Symbol[]): DocComment =>
     toDocComment(
         symbols.map((symbol) => ts.displayPartsToString(symbol.getDocumentationComment(checker))),

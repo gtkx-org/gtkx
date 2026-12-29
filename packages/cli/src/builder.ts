@@ -92,8 +92,6 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
                     entryFileNames: chunkFileNames,
                     chunkFileNames,
                     keepNames: true,
-                    // An update can replace the files of a running app, which then loads its remaining chunks from the
-                    // new build. With shortened names, such a chunk could bind another export instead of failing.
                     minifyInternalExports: false,
                 },
             },

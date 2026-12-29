@@ -27,7 +27,6 @@ type Marshalled =
 type TakesMarshalled<Args extends unknown[]> = {
     [Index in keyof Args]: [Extract<Args[Index], Marshalled>] extends [never] ? never : true;
 }[number];
-/** The native functions that take a compiled descriptor or signature, each of which the recorder must wrap. */
 type Marshalling = {
     [Name in keyof Binding]: Binding[Name] extends (...args: infer Args) => unknown
         ? true extends TakesMarshalled<Args>
@@ -36,10 +35,6 @@ type Marshalling = {
         : never;
 }[keyof Binding];
 
-/**
- * The cells a process marshalled, those marshalled since its running test started, and those marshalled by a test before
- * a release check passed.
- */
 type RecordedShapes = { exercised: Set<string>; pending: Set<string>; released: Set<string> };
 
 declare global {
@@ -58,16 +53,13 @@ const containers: Record<ArrayKind, string> = {
     garray: "garray",
     gbytearray: "gbytearray",
 };
-/** The kinds of the records the native layer marshals with a codec of their own. */
 const boxedKinds: Partial<Record<string, string>> = { GValue: "gvalue", GError: "gerror", GClosure: "closure" };
-/** The kinds of the fundamentals the native layer marshals with a codec of their own, by their unref function. */
 const fundamentalKinds: Partial<Record<string, string>> = {
     g_variant_unref: "variant",
     g_param_spec_unref: "paramspec",
 };
 const SIGNAL_HANDLER = "The handler for signal ";
 
-/** The kind of a descriptor, with the kinds of its elements, such as `glist<object>`. */
 const kindFor = (descriptor: Descriptor): string => {
     switch (descriptor.kind) {
         case "int8":
@@ -110,7 +102,6 @@ const getOwnership = (descriptor: Descriptor): string | undefined => {
     return "ownership" in descriptor ? descriptor.ownership : undefined;
 };
 
-/** The GIR transfer of a descriptor: `none`, `container` or `full`, or `-` for a value without an owner. */
 const transferFor = (descriptor: Descriptor): string => {
     const value = descriptor.kind === "ref" ? descriptor.innerDescriptor : descriptor;
     const ownership = getOwnership(value);
@@ -150,29 +141,20 @@ const cellsFor = (signature: Signature, family: Family): { entry: string[]; exit
 
 const isCallable = (value: unknown): value is Callable => typeof value === "function";
 
-/** Whether a loaded module is GTKX's native binding. */
 const isBinding = (value: unknown): value is Binding =>
     typeof value === "object" && value !== null && "compileDescriptor" in value;
 
-/** The shape cells the ASan loader's recorder has seen this process marshal, and those a release check covered. */
 const getRecordedShapes = (): RecordedShapes => {
     const shapes = globalThis.gtkxNativeShapes;
     if (shapes === undefined) throw new Error("The native suite records shapes only through the ASan loader");
     return shapes;
 };
 
-/** Credits the cells marshalled since the running test started to the release check that just passed. */
 const creditReleaseCheck = (): void => {
     const { pending, released } = getRecordedShapes();
     for (const cell of pending) released.add(cell);
 };
 
-/**
- * Wraps the native binding so that every value it marshals records its shape cell, `<position> <kind> <transfer>`,
- * such as `call.return glist<object> container`. A value C passes to a JavaScript callback, vfunc or signal handler
- * counts when C invokes it. The recorder finds descriptors and signatures through weak maps and keeps only their
- * shapes, so it holds no reference to a descriptor, a signature or a wrapper.
- */
 const recordShapes = (binding: Binding): Binding => {
     const native = { ...binding };
     const shapes: RecordedShapes = { exercised: new Set(), pending: new Set(), released: new Set() };

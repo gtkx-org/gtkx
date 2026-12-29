@@ -16,7 +16,6 @@ import {
 import type { PageRecord, PageStore, ScreenStore, TabScene } from "./page-registry.js";
 import { createScreenStore, dropScreens, keepScreens, releaseScreens, setOutlet, showScene } from "./page-registry.js";
 
-/** The scene of a tab before the contexts around its navigator are known. */
 type NavigatorScene = Omit<TabScene, "contexts">;
 
 type TabSceneProps = {
@@ -30,13 +29,11 @@ type HeldTabProps = {
 
 type TabScreenProps = {
     record: PageRecord;
-    /** The scene as the navigator that keeps the screen mounted renders it, while the tab belongs to that navigator. */
     ownScene?: TabScene;
 };
 
 type TabScreensProps = {
     store: PageStore;
-    /** The scenes of the tabs the navigator renders. */
     scenes: ReadonlyMap<PageRecord, NavigatorScene>;
 };
 
@@ -48,10 +45,8 @@ type TabViewScreenOwnerProps = {
 
 const ScreenOwnerContext = createContext<ScreenStore | null>(null);
 
-/** Returns the store of the nearest {@link TabViewScreenOwner}, or `null` outside one. */
 const useScreenOwner = (): ScreenStore | null => use(ScreenOwnerContext);
 
-/** Renders a screen inside the contexts around the navigator that holds its tab. */
 const TabSceneContent = ({ scene }: TabSceneProps): ReactNode => {
     const { holder } = scene;
     const lastHolder = useRef(holder);
@@ -73,7 +68,6 @@ const TabSceneContent = ({ scene }: TabSceneProps): ReactNode => {
     );
 };
 
-/** Keeps the screen of a tab mounted, whichever navigator holds the tab. */
 const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
     const [movedScene, show] = useState<TabScene | undefined>(undefined);
     const scene = ownScene ?? (record.holder === record.home ? undefined : movedScene);
@@ -89,10 +83,6 @@ const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
     );
 };
 
-/**
- * Ties a tab to the navigator it belongs to: passes the screen to what keeps it mounted, if that is not this
- * navigator, and has the navigators the tab moved out of drop its route once the screen no longer depends on them.
- */
 const HeldTab = ({ record, scene }: HeldTabProps): ReactNode => {
     const { holder } = scene;
     const contexts = new Map<Context<unknown>, unknown>();
@@ -120,10 +110,6 @@ const HeldTab = ({ record, scene }: HeldTabProps): ReactNode => {
     return null;
 };
 
-/**
- * Keeps the screens of the navigator's tabs mounted while it is. An `Activity` that hides the navigator cleans up its
- * other effects too, so only the insertion effect tells that React removes it.
- */
 const useKeptScreens = (store: PageStore): void => {
     useInsertionEffect(
         () => () => {
@@ -161,7 +147,6 @@ const NavigatorScreens = ({ store, scenes }: TabScreensProps): ReactNode => {
     );
 };
 
-/** Renders the screens a navigator keeps mounted, and transfers those of its tabs that another place does. */
 const TabScreens = (props: TabScreensProps): ReactNode => (
     <FiberProvider>
         <NavigatorScreens {...props} />

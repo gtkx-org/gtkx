@@ -18,7 +18,6 @@ const delay = (ms: number): Promise<void> =>
         }, ms);
     });
 
-/** Resolves in the next turn of the event loop. */
 const nextTurn = (): Promise<void> =>
     new Promise((resolve) => {
         setImmediate(resolve);

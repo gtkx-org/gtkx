@@ -106,10 +106,6 @@ async function unfinalized(names: string[]): Promise<string[]> {
     return names.filter((name) => !finalized.has(name));
 }
 
-/**
- * Mounts a collection view, unmounts it, after hiding it when `hidden` is given, and expects its flattened model,
- * root store, first group, first row and, for a tree, the first row's children to be finalized.
- */
 async function expectModelsReleased(shown: ViewDraw, hidden?: ViewDraw): Promise<void> {
     const { names, rerender } = await renderWatched(shown);
 

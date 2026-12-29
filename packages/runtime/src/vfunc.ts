@@ -9,24 +9,17 @@ import { getTypeClass } from "./native.js";
 import { getInterfaceVfuncRegistry, getVfuncRegistry, isDerivedType, type VfuncDescriptor } from "./registry.js";
 import { typeName } from "./type.js";
 
-/** A class struct slot that the class's library requires and that JavaScript cannot fill. */
 type UnfillableSlot = {
-    /** Name of the slot's field in the struct. */
     name: string;
-    /** Byte offset of the slot within the struct. */
     byteOffset: number;
-    /** The methods that together keep the library from calling the slot; empty when nothing does. */
     substitutes: string[];
 };
 
-/** Matches the name of a method that implements or calls a virtual function. */
 const VFUNC_METHOD_PATTERN: RegExp = /^vfunc[A-Z0-9]/;
 
-/** Types an instance with the slots that keep `registerClass` from accepting any subclass of its class. */
 const unfillableSlots: unique symbol = Symbol("gtkx.unfillableSlots");
 const unfillableSlotRegistry: WeakMap<AnyClass, UnfillableSlot[]> = new WeakMap();
 
-/** Registers the slots of a library's class that its subclasses have to inherit filled or do without. */
 function registerUnfillableSlots(cls: AnyClass, slots: UnfillableSlot[]): void {
     unfillableSlotRegistry.set(cls, slots);
 }
@@ -34,13 +27,6 @@ function registerUnfillableSlots(cls: AnyClass, slots: UnfillableSlot[]): void {
 const isReplaced = ({ substitutes }: UnfillableSlot, methods: ReadonlyMap<string, unknown>): boolean =>
     substitutes.length > 0 && substitutes.every((methodName) => methods.has(methodName));
 
-/**
- * Refuses a class that would leave a slot empty that its library calls and JavaScript cannot fill.
- *
- * @param klass The class `registerClass` registers.
- * @param parentType The GType it extends. One that `registerClass` registered has passed this check itself.
- * @param methods The methods the class brings, by name.
- */
 function assertRequiredSlots(klass: AnyClass, parentType: bigint, methods: ReadonlyMap<string, unknown>): void {
     if (isDerivedType(parentType)) {
         return;
@@ -91,10 +77,6 @@ function vfuncArg(descriptor: Descriptor, isFoldedLength: boolean): Arg {
     return { type: descriptor };
 }
 
-/**
- * The arguments of a virtual function's call, with the instance, unless the slot takes none, first. The instance and
- * the arguments the descriptor requires are required.
- */
 function vfuncArgs(descriptor: VfuncDescriptor): Arg[] {
     const lengths = foldedOutputLengthIndices(descriptor);
 

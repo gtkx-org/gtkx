@@ -4,7 +4,6 @@ import { defineConfig } from "vite";
 
 const BENCHMARKS = globSync("**/*.bench.{ts,tsx}", { cwd: "bench" });
 
-/** Bundles the benchmarks with GTKX, as `gtkx build` bundles an app, so that they measure what apps ship. */
 export default defineConfig({
     plugins: gtkx(),
     define: { "process.env.NODE_ENV": JSON.stringify("production") },

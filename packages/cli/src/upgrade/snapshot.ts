@@ -19,11 +19,6 @@ const isUnchanged = (path: string, contents: Buffer | null): boolean => {
     return current === null || contents === null ? current === contents : current.equals(contents);
 };
 
-/**
- * Records the files an upgrade can change: every member's `package.json`, and the package manager settings
- * and lockfiles at the workspace root. `restore` puts back each one that changed since, deleting the ones
- * that did not exist, and returns their paths.
- */
 const snapshotUpgradeFiles = (workspace: Workspace): FileSnapshot => {
     const paths = [
         ...workspace.members.map(manifestPath),

@@ -15,7 +15,6 @@ const SUMMARY = [
     "build the libraries. Each copy has the license texts in its licenses directory.",
 ];
 
-/** The notices of the copies of Glitter among the files that a package installs at `paths`. */
 const glitterNotices = (settings: DeploySettings, paths: string[]): NoticeSection[] => {
     const files = glitterCopies(settings.glitter, paths).map((copy) => `${copy}/*`);
 
@@ -39,7 +38,6 @@ const glitterNotices = (settings: DeploySettings, paths: string[]): NoticeSectio
     }));
 };
 
-/** The notices of a Flatpak whose manifest builds Glitter from source. */
 const builtGlitterNotices = (settings: DeploySettings): NoticeSection[] =>
     settings.glitter.map(({ version, sourcesUrl }) => ({
         title: TITLE,

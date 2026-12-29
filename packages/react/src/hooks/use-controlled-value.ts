@@ -12,7 +12,6 @@ type ControlledValue<P extends GObject.Object, V> = {
     read: (object: P) => unknown;
     write: (object: P, value: V) => void;
     canApply?: (object: P, value: V) => boolean;
-    /** The element type of the children the value names; in development, a name that none of them has then warns. */
     namedChildType?: string;
     observe?: (object: P) => Gio.ListModel | null;
 };
@@ -59,7 +58,6 @@ const warnRestored = (object: GObject.Object, prop: string, value: unknown, hand
     );
 };
 
-/** Keeps `handler` connected to the object that `find` returns, which can be another one after each render. */
 const useCurrentSignal = (find: () => GObject.Object | null, signal: string, handler: () => void): void => {
     const connected = useRef<GObject.Object | null>(null);
 
@@ -91,10 +89,6 @@ const useCurrentSignal = (find: () => GObject.Object | null, signal: string, han
     );
 };
 
-/**
- * Keeps `prop` of the object at `value`, and returns a function that schedules another check. In development,
- * restoring a value the user dismissed warns with `dismissedThrough`, the app's prop that reports the change.
- */
 const useControlledValue = <P extends GObject.Object, V>(
     objectRef: RefObject<P | null>,
     value: V | undefined,

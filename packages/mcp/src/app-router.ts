@@ -21,11 +21,8 @@ type ProjectMatcher = (projectRoot: string) => boolean;
 type AppMatcher = (info: AppInfo) => boolean;
 
 type AppRouterOptions = {
-    /** Returns the root of the project the server started in, or `undefined` when it started outside one. */
     serverProjectRoot: () => string | undefined;
-    /** Whether a directory an app reports belongs to the server's project. */
     isServerProject: ProjectMatcher;
-    /** Opens the app socket, resolving at once when it is already open. */
     openSocket: () => Promise<void>;
 };
 
@@ -34,7 +31,6 @@ type RegisteredApp = {
     connection: ProtocolConnection;
 };
 
-/** How long an app may take to answer a request, beyond the wait the request asks of it. */
 const REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_APP_TIMEOUT_MS = 10_000;
 const STORYBOOK_APPLICATION_ID_SUFFIX = ".Storybook";
@@ -311,11 +307,6 @@ class AppRouter extends EventTarget {
             .toArray();
     }
 
-    /**
-     * The app a request without a target goes to: for a server started inside a project, the project's app or else
-     * its Storybook explorer, the last connected of several copies, and never another project's app; for a server
-     * started outside a project, the first connected app.
-     */
     getDefaultApp(): RegisteredApp | undefined {
         const apps = [...this.apps.values()];
 
@@ -332,11 +323,6 @@ class AppRouter extends EventTarget {
         return this.getDefaultApp()?.info.projectRoot;
     }
 
-    /**
-     * Opens the app socket unless it is open, and records when it started accepting connections, which starts the
-     * apps' reconnect window. Rejects while another GTKX MCP server owns the socket; a later call claims it once
-     * that server has stopped.
-     */
     async listen(): Promise<void> {
         if (this.isDisposed) {
             throw routerStoppedError();
@@ -359,12 +345,6 @@ class AppRouter extends EventTarget {
         }
     }
 
-    /**
-     * Opens the app socket like `listen`, then resolves once the apps that were running when the socket started
-     * listening have had their first client reconnect interval to register. In that interval it waits for the
-     * interval to end, then, until two reconnect intervals after the socket started, for every connection accepted
-     * by then to register and for the project's app; after the interval it resolves at once.
-     */
     async waitForStartupReconnect(): Promise<void> {
         await this.listen();
         const wait = this.startupReconnectWait();
@@ -381,10 +361,6 @@ class AppRouter extends EventTarget {
         }
     }
 
-    /**
-     * Opens the app socket like `listen` and resolves with the first app registered, waiting up to `timeout` when
-     * none is.
-     */
     async waitForAnyApp(timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
         await this.listen();
         const app = this.apps.values().next();
@@ -392,15 +368,6 @@ class AppRouter extends EventTarget {
         return app.done === true ? this.requireRegistration(() => true, timeout) : app.value.info;
     }
 
-    /**
-     * Opens the app socket like `listen` and resolves with the app a request is routed to, waiting up to `timeout`
-     * for it to register. When several apps match the target, it is the one from the server's project, or else the
-     * one that connected last. Without a target this is the app `getDefaultApp` picks, and a server started inside a
-     * project rejects when none from its project registers in time. While the project's app is expected back the wait
-     * holds out for it instead of settling for its Storybook explorer: for `timeout` after it disconnects, and, for a
-     * request in the first client reconnect interval after the socket starts listening, until two reconnect intervals
-     * after it started.
-     */
     async waitForApp(target: AppTarget, timeout: number = DEFAULT_APP_TIMEOUT_MS): Promise<AppInfo> {
         await this.listen();
 
@@ -417,11 +384,6 @@ class AppRouter extends EventTarget {
         return this.requireRegistration((info) => matchesTarget(info, target), timeout);
     }
 
-    /**
-     * Sends a request to the app `waitForApp` resolves, and rejects when the app has not answered within
-     * `REQUEST_TIMEOUT_MS` more than `requestedWait`, the milliseconds the request asks the app to wait, such as a
-     * query's timeout.
-     */
     async sendToApp<T>(
         target: AppTarget,
         method: string,

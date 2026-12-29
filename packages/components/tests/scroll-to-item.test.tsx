@@ -63,7 +63,6 @@ const views: [string, (props: ViewProps) => ReactNode][] = [
 
 const alignments: ScrollAlignment[] = ["start", "center", "end"];
 
-/** Returns where the row of an item is in the viewport of its list, along the direction the list scrolls in. */
 const getRowPlace = (name: string): { start: number; middle: number; end: number; viewport: number } => {
     let row: Gtk.Widget = screen.getByText(name);
     let list = row.getParent();

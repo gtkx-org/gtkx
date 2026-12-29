@@ -6,7 +6,6 @@ import { createRetainedStagingDir } from "../internal/staging-dir.js";
 import { prependXdgDataDir } from "../internal/xdg-data-dirs.js";
 import { storybookApplicationId } from "./entry.js";
 
-/** Stages the application's icons under the explorer's application ID, by which a story's component looks them up. */
 const prepareExplorerIconDir = (root: string, { applicationId, applicationIcon }: ApplicationConfig): void => {
     const source = resolveApplicationIcon(root, applicationId, applicationIcon);
     const shareDir = createRetainedStagingDir("icons").retain();

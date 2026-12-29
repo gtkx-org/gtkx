@@ -19,7 +19,6 @@ const linkVariables = (library: string, directory: string): NodeJS.ProcessEnv =>
     };
 };
 
-// The linker of the cross toolchain cannot read the GLib of a current distribution, so the addon links Glitter's.
 const portableEnvironment = (): NodeJS.ProcessEnv => {
     const glib = join(GLITTER_LIB_DIR, "glib");
 

@@ -123,7 +123,6 @@ const describePointerTarget = (target: Gtk.Widget | null): string =>
 
 const blocked = (reason: string | null): Failure | null => (reason === null ? null : { reason, pointerTarget: null });
 
-/** The widget and its ancestors up to its native, such as the popover it is in, from which GTK picks pointer targets. */
 const getPickChain = (widget: Gtk.Widget): Gtk.Widget[] => {
     const chain = [widget, ...ancestors(widget)];
 
@@ -150,10 +149,6 @@ const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
 
 const findEventActionabilityFailure = (widget: Gtk.Widget): Failure | null => blocked(findActionabilityFailure(widget));
 
-/**
- * Creates the check of a pointer helper, which also waits for the first layout of a widget without a size. A layout can
- * leave the widget without one, so the frame after the check first met the widget that way ends the wait.
- */
 const createPointerFailureFinder = (): FailureFinder => {
     let isLaidOut = false;
 
@@ -193,14 +188,9 @@ const actionabilityError = (widget: Gtk.Widget, timeout: number, failure: Failur
     return error;
 };
 
-/**
- * The widget a real pointer would reach in place of the target of a refused pointer helper: the nearest ancestor
- * that can receive pointer input, when the error says the target is inside one that cannot.
- */
 const getPointerTarget = (reason: unknown): Gtk.Widget | null =>
     (reason instanceof Error ? pointerTargets.get(reason) : undefined) ?? null;
 
-/** Waits until the widget that `findWidget` returns by then can receive input, and returns that widget. */
 const waitForActionable = async (findWidget: () => Gtk.Widget, findFailure: FailureFinder): Promise<Gtk.Widget> => {
     const timeout = getConfig().actionabilityTimeout;
     const deadline = now() + timeout;
@@ -220,11 +210,9 @@ const waitForActionable = async (findWidget: () => Gtk.Widget, findFailure: Fail
     return widget;
 };
 
-/** Waits until a pointer could reach the widget, as {@link wrapPointerEvent} does. */
 const waitForPointer = (widget: Gtk.Widget): Promise<Gtk.Widget> =>
     runWithActEnvironment(false, () => waitForActionable(() => widget, createPointerFailureFinder()));
 
-/** Waits until the widget that `findWidget` returns by then can receive keys, as {@link wrapEvent} does. */
 const waitForKeys = (findWidget: () => Gtk.Widget): Promise<Gtk.Widget> =>
     runWithActEnvironment(false, async () => {
         await waitForMenuItemRest();
@@ -238,28 +226,14 @@ const dispatchAfter = (wait: () => Promise<Gtk.Widget>, steps: Iterable<Step>): 
         await runStepsInAct(steps);
     });
 
-/**
- * Runs the steps in turn once the pointer has rested on the menu item it last moved over and the widget can receive
- * input, as {@link runStepsInAct} does.
- */
 const wrapEvent = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
     dispatchAfter(() => waitForKeys(() => widget), steps);
 
-/**
- * Runs the steps in turn, as {@link runStepsInAct} does, once the widget can receive input and a pointer could reach it:
- * GTK has laid it out, and it is not behind an open Adwaita dialog or inside a widget of its window or popover whose
- * can-target property is off.
- */
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> => wrapPointerSteps(widget, steps);
 
-/** Like {@link wrapPointerEvent}, for steps that depend on what the ones before them did. */
 const wrapPointerSteps = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
     dispatchAfter(() => waitForPointer(widget), steps);
 
-/**
- * Joins steps between which React commits only the state their handlers set as they run, and GTK lays out nothing: a
- * click's release must land on the widget that took its press, even one that an animation moves.
- */
 const joinSteps =
     (...steps: Step[]): Step =>
     async () => {

@@ -7,7 +7,6 @@ import { compileDescriptors, type DescriptorPlans } from "./scalar-plan.js";
 import { withTextScope } from "./text.js";
 
 type CallPlan = DescriptorPlans & {
-    /** Arguments holding the element count of an input or inout array, which the native call takes from the array. */
     countIndices: ReadonlySet<number>;
 };
 
@@ -16,7 +15,6 @@ const compileCallPlan = (argDescriptors: Descriptor[], returnDescriptor: Descrip
     countIndices: foldedInputLengthIndices({ argDescriptors, returnDescriptor }),
 });
 
-/** Turns the error thrown for the argument at `index` into the one the call throws. */
 type ArgumentRejection = (index: number, error: unknown) => unknown;
 
 const collect = (...received: unknown[]): unknown[] => received;

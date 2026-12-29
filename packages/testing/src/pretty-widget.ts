@@ -216,7 +216,6 @@ const createWidgetPlugin = (options: PrettyWidgetOptions): NewPlugin => ({
         formatWidget(widget, indentation, 0, { getId: options.getId, config, maxDepth: options.maxDepth }),
 });
 
-/** Prints widgets in snapshots as their widget tree, in the format of {@link prettyWidget}. */
 const widgetSnapshotSerializer: NewPlugin = createWidgetPlugin({});
 
 const resolveMaxLength = (options: PrettyWidgetOptions): number => {

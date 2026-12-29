@@ -155,7 +155,6 @@ const assignedValues = (binding: ResolvedBinding): NodePath[] =>
         ),
     ].filter((value) => value !== null);
 
-/** Whether `path` may hold a `require` function, which code assigns or chooses at run time to hide it from bundlers. */
 const mayResolve = (path: NodePath, seen: Set<ResolvedBinding> = new Set()): boolean => {
     if (isResolvingCallee(path) || isResolvingCommonJs(path)) {
         return true;
@@ -236,7 +235,6 @@ const scanLoads = (chunk: Rollup.OutputChunk, text: ChunkText): LoadScan => {
     return scan;
 };
 
-/** Finds what the modules of `chunk` load with `import()`, `require`, `createRequire` or `import.meta.resolve`. */
 const runtimeLoads = (chunk: Rollup.OutputChunk, requireNames: string[] = []): LoadScan => {
     const mentions = requireNames.map((name) => String.raw`(?<![\w$])${RegExp.escape(name)}(?![\w$])`);
     const canLoad = new RegExp([RUNTIME_LOAD, ...mentions].join("|"));
@@ -259,7 +257,6 @@ const unresolvedImport = (module: string, specifier: string): Error =>
         `${module} imports ${specifier}, which cannot be resolved. Install the package that provides it or correct the import.`,
     );
 
-/** Lists the modules `chunk` imports that the build does not bundle, apart from those that `scanned` holds. */
 const unbundledImports = ({ ctx, root, chunk, emitted }: Check, scanned: Load[]): Load[] =>
     chunk.imports
         .filter((specifier) => !emitted.has(specifier) && !isBuiltin(specifier))
@@ -386,7 +383,6 @@ const templatePath = (path: NodePath<types.TemplateLiteral>, file: string): Loca
     return directory === null ? null : { directory, segments: [path] };
 };
 
-/** Finds the paths that a module builds from its own location. */
 const scanLocations = (id: string, code: string): LocationScan => {
     const scan: LocationScan = { files: [], computed: [] };
     const collect = (path: NodePath, located: LocatedPath | null): void => {
@@ -421,7 +417,6 @@ const scanLocations = (id: string, code: string): LocationScan => {
     return scan;
 };
 
-/** Finds the files that a module loads by a path relative to itself with `createRequire` or `import.meta.resolve`. */
 const scanRequiredFiles = (id: string, code: string): string[] => {
     const files: string[] = [];
 
@@ -439,7 +434,6 @@ const scanRequiredFiles = (id: string, code: string): string[] => {
     return files;
 };
 
-/** Lists the files that the module `id` loads by a path relative to itself, other than with an import. */
 const locatedFiles = (id: string, code: string): string[] =>
     code.includes(MODULE_LOCATION_MARKER) ? [...scanLocations(id, code).files, ...scanRequiredFiles(id, code)] : [];
 
@@ -481,11 +475,6 @@ const locatedMessage = (root: string, importer: string, files: string[]): string
         "the data at build time.",
     ].join(" ");
 
-/**
- * Checks what the module `importer` loads outside the bundle. A load that a `try` block guards stays in the output with a
- * warning, and so does a function of a dependency that loads a file of its own. An addon that the app can import itself
- * fails the build.
- */
 const checkLoads = async (check: Check, importer: string, loads: Load[]): Promise<void> => {
     const { ctx, root, chunk, leftOutLoads } = check;
     const module = relative(root, importer);

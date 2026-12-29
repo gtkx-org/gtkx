@@ -319,7 +319,6 @@ function VflBox({
 
 type GuidedLabelBoxProps = { boxRef: RefObject<Gtk.Box | null>; margin: string | null; width: number };
 
-/** A label placed after a guide `width` pixels wide, with another guide before that one when `margin` is set. */
 function GuidedLabelBox({ boxRef, margin, width }: GuidedLabelBoxProps) {
     const [gap, setGap] = useState<Gtk.ConstraintGuide | null>(null);
     const [label, setLabel] = useState<Gtk.Label | null>(null);
@@ -346,7 +345,6 @@ function GuidedLabelBox({ boxRef, margin, width }: GuidedLabelBoxProps) {
 
 type NotedBoxProps = { boxRef: RefObject<Gtk.Box | null>; width: number; hasNote: boolean };
 
-/** A box whose note keeps its constraint until the ref reports that the note is gone. */
 function NotedBox({ boxRef, width, hasNote }: NotedBoxProps) {
     const [title, setTitle] = useState<Gtk.Label | null>(null);
     const [note, setNote] = useState<Gtk.Label | null>(null);
@@ -504,7 +502,6 @@ const buildLabelBox: BuildLayout = (ref, layoutManager) => (
     </GtkBox>
 );
 
-/** Widgets whose class declares a layout manager, sets it up for each instance, or makes one for each instance. */
 const OWN_LAYOUTS: { name: string; build: BuildLayout }[] = [
     { name: "GtkBox", build: buildLabelBox },
     {

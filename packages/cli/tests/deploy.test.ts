@@ -81,7 +81,6 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
     await flatpak("install", "--user", "--noninteractive", "--no-related", repository, `runtime/${ref}`);
 };
 
-/** Compiles a shared library that links each soname in `needed`, whether or not the system has that library. */
 const compileLinked = (directory: string, name: string, needed: string[], args: string[] = []): string => {
     using stubs = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-stubs-"));
     const output = join(directory, name);
@@ -97,14 +96,12 @@ const compileLinked = (directory: string, name: string, needed: string[], args: 
 const ELF_MACHINES = { arm64: 183, x64: 62 };
 const FOREIGN_ARCH = process.arch === "arm64" ? "x64" : "arm64";
 
-/** Marks a compiled library as one for the architecture that the tests do not run on. */
 const retarget = (path: string): void => {
     const library = readFileSync(path);
     library.writeUInt16LE(ELF_MACHINES[FOREIGN_ARCH], 0x12);
     writeFileSync(path, library);
 };
 
-/** Gives a project that generates its own bindings an addon of `@gtkx/native` for each architecture. */
 const installAddons = (root: string, addons: Record<string, string>): void => {
     const native = join(root, "node_modules/.pnpm/@gtkx+native@0.0.0/node_modules/@gtkx/native");
     rmSync(native);
@@ -117,11 +114,6 @@ const installAddons = (root: string, addons: Record<string, string>): void => {
     }
 };
 
-/**
- * Serves one package as the npm registry that the CLI downloads from.
- *
- * @returns The paths that the registry is asked for.
- */
 const serveRegistry = async (name: string, version: string, tarball: Buffer): Promise<string[]> => {
     const requests: string[] = [];
     const server = createServer((request, response) => {
@@ -147,7 +139,6 @@ const serveRegistry = async (name: string, version: string, tarball: Buffer): Pr
     return requests;
 };
 
-/** Packs the libraries of an installed Glitter as the package for {@link FOREIGN_ARCH}, with dependencies of its own. */
 const packForeignGlitter = (installed: string, directory: string): Buffer => {
     const base = join(directory, "package/base");
     mkdirSync(base, { recursive: true });
@@ -189,7 +180,6 @@ const createCompileCacheProject = (node: Record<string, unknown> = {}) => {
     return project;
 };
 
-/** Deploys the app's manifests and lays its files out as the AppImage mounts them. */
 const stageApp = async (root: string): Promise<{ launcher: string; appRun: string }> => {
     await invoke(["deploy", "--cwd", root, "--print-manifests", "--target", "appimage"]);
     const build = join(root, "build", process.arch);
@@ -256,7 +246,6 @@ const packageDepends = async (
     return { deb: depends("deb"), rpm: depends("rpm"), output };
 };
 
-/** Creates an app whose `src/report.ts` is the entry of a helper command. Both load GTKX. */
 const createHelperProject = (config: Record<string, unknown>, deploy: Record<string, unknown>) => {
     const project = createProject({
         applicationIcon: "icon.svg",
@@ -286,12 +275,6 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
     return project;
 };
 
-/**
- * Deploys an app with a helper command that `gtkx build --out` wrote, so that each is built with a copy of Glitter. The
- * RPM package also holds the helper outside its prefix, and the helper brings a library of its own.
- *
- * @param glitterLibraries - The libraries that only the helper's copy of Glitter has.
- */
 const deployHelperCommand = async (
     glitterLibraries: string[] = [],
 ): Promise<{ root: string; build: string; output: string }> => {
@@ -321,12 +304,6 @@ const deployHelperCommand = async (
     return { root: project.root, build: join(project.root, "build", process.arch), output };
 };
 
-/**
- * Deploys an app for the architecture that the tests do not run on, with the directory `helpers` in which
- * `gtkx build --out` wrote the helper command `report`. The Debian package also holds that command outside its prefix.
- *
- * @returns A function that lists the binaries below a directory of the build, each with its architecture.
- */
 const deployHelpers = async (
     future: Record<string, unknown>,
     writeHelpers: (helpers: string) => void = () => {},
@@ -360,7 +337,6 @@ const deployHelpers = async (
     };
 };
 
-/** What each file of {@link writeVendor} is in a package: the target of a link, or null for a file of its own. */
 const VENDORED_FILES = {
     "docs/notes.txt": null,
     "lib/libstudio.so": "libstudio.so.1.2",
@@ -371,7 +347,6 @@ const VENDORED_FILES = {
     "lib64/libstudio.so.1.2": "../lib/libstudio.so.1.2",
 };
 
-/** Writes `vendor`, a directory with relative and absolute links to its own files and a link that leads out of it. */
 const writeVendor = (project: ReturnType<typeof createProject>): void => {
     const vendor = join(project.root, "vendor");
     project.write("vendor/lib/libstudio.so.1.2", "library\n");

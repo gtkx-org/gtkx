@@ -125,7 +125,6 @@ const configuredNfpmTool = (root: string, override: string): DeployTool => ({
     isPresent: () => tryResolveExecutable(configuredNfpm(root, override)) !== undefined,
 });
 
-/** Finds the directory that an installed Flatpak ref is deployed in, or returns null when it is not installed. */
 const findFlatpakRef = (ref: string): string | null => {
     const flatpak = tryResolveExecutable(FLATPAK.command);
 
@@ -138,7 +137,6 @@ const findFlatpakRef = (ref: string): string | null => {
     return status === 0 ? stdout.trim() : null;
 };
 
-/** Finds the 64-bit libatomic that the dynamic loader uses, or returns undefined when it is not installed. */
 const findLibatomic = (): string | undefined =>
     LIBATOMIC_ENTRY.exec(spawnSync("/sbin/ldconfig", ["-p"], { encoding: "utf8" }).stdout)?.[1];
 

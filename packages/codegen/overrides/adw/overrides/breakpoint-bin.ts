@@ -25,11 +25,6 @@ const deferFocusedBins = (): boolean => {
     return true;
 };
 
-/* libadwaita's breakpoint bins register a weak pointer on the focused widget at each breakpoint change but never
- * store or clear it, so a focused widget that outlives its bin writes into the freed bin when it is finalized.
- * Breakpoints apply and unapply during that change, so keep every bin holding a focus allocated until the focused
- * widget is finalized. Internal bins of windows and dialogs have no wrapper, hence the emission hooks.
- */
 typeClassRef(Breakpoint);
 for (const signal of ["apply", "unapply"]) {
     signalAddEmissionHook(signalLookup(signal, Breakpoint), 0, deferFocusedBins);

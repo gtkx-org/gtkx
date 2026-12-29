@@ -302,14 +302,9 @@ const renderClassMembers = (
     return { members };
 };
 
-/**
- * The instance fields of a class that get accessors: those of a fundamental type, whose instance struct holds state no
- * method returns, such as the range of a numeric `GParamSpec`, after the parent instance the struct starts with.
- */
 const instanceFieldSlots = (context: ModuleContext, klass: GirClass): RecordFieldSlot[] =>
     isFundamentalClass(context, klass) ? computeRecordFieldSlots(context, klass.fields).slots.slice(1) : [];
 
-/** The owner of the instance fields of a fundamental type, whose instances are reference-counted. */
 const instanceFieldOwner = (klass: GirClass): FieldOwner => ({
     fields: klass.fields,
     isRefCounted: true,
@@ -397,7 +392,6 @@ const appendClassRegistrations = (context: ModuleContext, klass: GirClass, targe
     appendClassStructRegistration(context, klass, targetName);
 };
 
-/** The class struct that the wrapper of a class registers, which `classInit` receives with its ancestors' members. */
 const registeredClassStruct = (library: Library, { klass, namespace }: ResolvedAncestor): GirRecord | undefined => {
     const typeStruct = klass.glibTypeStruct;
 
@@ -421,11 +415,6 @@ const appendClassStructRegistration = (context: ModuleContext, klass: GirClass, 
     context.collectRegistration(`registerClassStruct(${targetName}, ${sanitizeTypeIdentifier(record.name)});`);
 };
 
-/**
- * Types the class struct `classInit` receives for a subclass as the struct the class registers with every one its
- * ancestors register, as `registerClass` composes them. A class that registers none and implements an interface
- * restates its parent's, which takes precedence over the one the interface's prerequisite has.
- */
 const appendClassStructDeclaration = (
     context: ModuleContext,
     klass: GirClass,
@@ -455,11 +444,6 @@ const appendClassStructDeclaration = (
     });
 };
 
-/**
- * Types an instance with the slots that keep `registerClass` from accepting a subclass. GIR does not say whether a
- * library's own subclass fills them, so each states that it has none, which takes precedence over what the prerequisite
- * of an interface has, and `registerClass` finds out.
- */
 const appendUnfillableSlotDeclaration = (context: ModuleContext, klass: GirClass, className: string): void => {
     const [own = [], ...inherited] = Array.from(
         ancestorChain(context.library, klass, context.namespace.name),

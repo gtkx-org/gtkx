@@ -175,10 +175,6 @@ const hasInlineElementStride = (context: ModuleContext, array: CArrayType): bool
     }
 };
 
-/**
- * Whether a parameter is a caller-allocated `GArray` or `GByteArray`, which the caller creates empty and the callee
- * grows in place.
- */
 const isGrowableArrayCallerOut = (context: ModuleContext, parameter: GirParameter): boolean => {
     const type = underlyingType(context.library, parameter.type);
     return (

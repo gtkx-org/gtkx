@@ -17,7 +17,6 @@ type LazyElementSpec = {
 
 const lazyElementNames: Set<string> = new Set();
 
-/** Records the GLib type names of the elements marked `isLazy`, which {@link isLazyElement} reads. */
 const setLazyElements = (names: string[]): void => {
     lazyElementNames.clear();
 
@@ -26,7 +25,6 @@ const setLazyElements = (names: string[]): void => {
     }
 };
 
-/** Whether the type named `glibName` is marked `isLazy`, so only a parent container creates its objects. */
 const isLazyElement = (glibName: string | undefined): boolean =>
     glibName !== undefined && lazyElementNames.has(glibName);
 
@@ -63,10 +61,6 @@ const createLazyElementSpec = (context: GirIndex, element: string, entry: GirTyp
     };
 };
 
-/**
- * The concrete classes that the lazy elements name or that descend from one, since subtypes inherit the setting, keyed
- * by GLib type name. Abstract ones export no component.
- */
 const lazyEntries = (context: GirIndex, lazyElements: string[]): [string, GirTypeEntry][] => {
     const lazy = new Set(lazyElements);
 

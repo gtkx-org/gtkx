@@ -19,7 +19,6 @@ setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
 
 const COLUMNS = 10;
-/** Few enough that GTK keeps a row for each. */
 const strings = Array.from({ length: 200 }, (_, index) => String(index));
 
 const measureHeap = async (): Promise<number> => {
@@ -58,7 +57,6 @@ const drawBox = (columns: number): ReactNode => (
     </GtkScrolledWindow>
 );
 
-/** Measures the heap that each text takes in the columns that `draw` adds to the first one. */
 const measureText = async (draw: (columns: number) => ReactNode): Promise<number> => {
     const { rerender, unmount } = await render(draw(1));
     const before = await measureHeap();

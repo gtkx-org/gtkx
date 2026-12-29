@@ -2,10 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { WrittenCatalog } from "../i18n/catalogs.js";
 
-/** The content of the catalogs that the runner loaded, with the messages that GTKX has merged into them since. */
 type LoadedCatalogs = {
     record: (paths: string[]) => void;
-    /** Follows the merges of catalogs that the runner loaded, and not those of a catalog that was saved after that. */
     recordMerges: (catalogs: WrittenCatalog[]) => void;
     isCurrent: (path: string) => boolean;
 };

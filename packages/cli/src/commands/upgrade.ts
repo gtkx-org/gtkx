@@ -37,10 +37,6 @@ const report = (root: string, plan: UpgradePlan): void => {
     }
 };
 
-/**
- * Exempts GTKX's packages from the release-age gate in the workspace root's package manager settings, so a
- * release published within the gate installs. Yarn 1 has no such gate.
- */
 const exemptFromReleaseAgeGate = (installer: Installer): void => {
     const changed = installer.isYarnClassic ? [] : writeReleaseAgeExemptions(installer.root, installer.name);
 
@@ -49,10 +45,6 @@ const exemptFromReleaseAgeGate = (installer: Installer): void => {
     }
 };
 
-/**
- * Refuses an upgrade whose outcome is known before any file changes: a release older than a GTKX package
- * the workspace lists, or a peer range the plan cannot move that excludes the release.
- */
 const assertUpgradable = (workspace: Workspace, plan: UpgradePlan, version: string): void => {
     const newer = workspace.members
         .flatMap(listedGtkxPackages)
@@ -98,10 +90,6 @@ const assertInstalledVersion = (workspace: Workspace, version: string): void => 
     }
 };
 
-/**
- * Writes the plan and installs it. When that fails, or leaves a GTKX package on another version, puts back the files
- * that changed and, if the install replaced GTKX packages, the ones those files select.
- */
 const applyOrRestore = async (
     workspace: Workspace,
     installer: Installer,

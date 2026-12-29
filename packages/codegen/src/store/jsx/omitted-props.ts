@@ -28,7 +28,6 @@ const mergeOmittedProps = (...maps: OmittedProps[]): OmittedProps => {
     return merged;
 };
 
-/** Leaves `props` out of the generated element props, with those that only `future.v3ExactPropTypes` leaves out. */
 const setOmittedProps = (props: OmittedProps, future: BindingFlags): void => {
     omittedProps.clear();
     const omitted = future.v3ExactPropTypes ? mergeOmittedProps(props, FLAGGED_UNSUPPORTED_PROPS) : props;

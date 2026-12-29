@@ -16,11 +16,6 @@ let openScopes = 0;
 let isInvalidTextRefused = false;
 let hasWarnedOfInvalidText = false;
 
-/**
- * Runs `run` in a scope of the buffer shared with native code. The text written there while `run`
- * runs, by the runtime or by native code, stays in place until `run` returns and then gives its
- * space back, so a call made meanwhile, such as one from a callback, writes past it.
- */
 const withTextScope = <T>(run: () => T): T => {
     const mark = end.getUint32(0, true);
     openScopes += 1;
@@ -32,11 +27,6 @@ const withTextScope = <T>(run: () => T): T => {
     }
 };
 
-/**
- * Encodes `value` as UTF-8 into the buffer shared with native code while a scope is open and the
- * buffer has room, and into a new array otherwise. Native code copies the bytes before the call
- * runs.
- */
 const encodeText = (value: string): Uint8Array => {
     if (openScopes === 0) {
         return encoder.encode(value);
@@ -55,10 +45,6 @@ const encodeText = (value: string): Uint8Array => {
     return encoder.encode(value);
 };
 
-/**
- * Makes a string native code returns that is not valid UTF-8 throw, as GJS does and as `future.v3InvalidTextErrors`
- * asks, instead of reading as text with replacement characters.
- */
 const refuseInvalidText = (): void => {
     isInvalidTextRefused = true;
 };
@@ -88,18 +74,9 @@ const decode = (bytes: Uint8Array): string => {
     return text;
 };
 
-/**
- * Decodes a string native code returned: the offset of its bytes in the shared buffer, which a
- * NUL ends, or the bytes themselves when they did not fit there.
- */
 const decodeText = (value: number | Uint8Array): string =>
     typeof value === "number" ? decode(textBuffer.subarray(value, textBuffer.indexOf(0, value))) : decode(value);
 
-/**
- * Decodes the strings of a string array native code returned: one text that holds them separated
- * by NULs, given as the offset in the shared buffer of its length, a little-endian 32-bit count of
- * the bytes that follow, or as the text's bytes when it did not fit there.
- */
 const decodeTextArray = (value: number | Uint8Array): string[] => {
     const text =
         typeof value === "number" ? textBuffer.subarray(value + 4, value + 4 + lengths.getUint32(value, true)) : value;

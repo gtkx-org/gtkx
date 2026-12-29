@@ -4,14 +4,12 @@ import { createLogger, type Logger } from "@gtkx/utils";
 import { useLayoutEffect, useState } from "react";
 import type { CellStoreOptions } from "../item-factory.js";
 
-/** The size of the deprecated estimates; `-1` leaves a dimension to the cell. */
 type CellSize = {
     width: number;
     height: number;
 };
 
 type SizedCellsOptions = CellSize & {
-    /** Whether the cells of a column view take the keyboard focus; unset leaves it to their row props. */
     isFocusable?: boolean | undefined;
 };
 
@@ -35,18 +33,12 @@ function warnEstimatedSize(size: CellSize): void {
     );
 }
 
-/**
- * GTK makes a list item unfocusable when the first child it gets takes the focus itself. The components keep their
- * rows focusable unless told otherwise, so a list item is made focusable before it gets a child. A column view keeps
- * its cells unfocusable, except those of a focusable column, which take the focus as soon as GTK moves it to a new row.
- */
 function startFocusable(host: SizedHost, isFocusable: boolean): void {
     if (host instanceof Gtk.ListItem && (isFocusable || !(host instanceof Gtk.ColumnViewCell))) {
         host.setFocusable(true);
     }
 }
 
-/** Gives an empty cell a blank of the estimated size, which it keeps until its content renders. */
 function fillEmpty(host: SizedHost, size: CellSize): void {
     if (!isEstimated(size) || host.getChild() !== null) {
         return;
@@ -65,10 +57,6 @@ function resizePlaceholder(host: SizedHost, size: CellSize): void {
     }
 }
 
-/**
- * Creates the cell store of a list component once, with the work it does on each new or bound host, and keeps the
- * blanks of the deprecated estimates at the latest estimate and the cells of a column as focusable as it says.
- */
 function useSizedCells<C extends { store: { records: ReadonlyMap<SizedHost, unknown> } }>(
     create: (options: CellStoreOptions<SizedHost>) => C,
     { width, height, isFocusable }: SizedCellsOptions,

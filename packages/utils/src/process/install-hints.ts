@@ -4,15 +4,11 @@ type PackageFamily = "arch" | "debian" | "fedora" | "suse" | "unknown";
 
 type FamilyPackages = Partial<Record<PackageFamily, string>>;
 
-/** A command-line tool GTKX runs from `PATH`, described for messages that report it missing. */
 type ExternalTool = {
-    /** Executable name looked up on `PATH`. */
     command: string;
-    /** What the tool does, phrased to follow its name, as in "builds the Flatpak". */
     purpose: string;
 };
 
-/** The executables every GTKX headless display runs: its Wayland compositor and its D-Bus session bus. */
 const HEADLESS_DISPLAY_TOOLS: Record<"compositor" | "bus", ExternalTool> = {
     compositor: { command: "sway", purpose: "provides the headless Wayland display" },
     bus: { command: "dbus-daemon", purpose: "provides the private D-Bus session bus" },
@@ -138,7 +134,6 @@ const installHints = (tool: string, family: PackageFamily): string[] => {
 
 const pad = (text: string): string => text.padEnd(DETAIL_COLUMN);
 
-/** Lists each tool with its purpose and how to install it on the running distribution, aligned for a terminal. */
 const missingToolLines = (tools: readonly ExternalTool[]): string[] => {
     const family = detectPackageFamily();
 

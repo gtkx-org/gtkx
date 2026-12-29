@@ -66,16 +66,10 @@ import { computeRecordFieldSlots } from "./record-layout.js";
 type VtableKind = "class" | "interface";
 type VfuncMemberMode = "implementation" | "requirement" | "signature";
 
-/**
- * What makes one method that returns a promise out of the slot that starts an asynchronous operation and the slot that
- * finishes it, under `future.v3AsyncVfuncs`.
- */
 type AsyncPair = {
     finish: VtableSlot;
     readyCallback: GirParameter;
-    /** The parameter that the method takes as an `AbortSignal`. */
     cancellable: GirParameter | undefined;
-    /** The parameter that the bytes the method resolves with fill. */
     buffer: GirParameter | undefined;
 };
 
@@ -129,11 +123,9 @@ type Vtable = {
     slots: VtableSlot[];
 };
 
-/** A slot that a class's library requires and that no member fills. */
 type UnfillableSlot = {
     name: string;
     byteOffset: number;
-    /** The members that together keep the library from calling the slot. */
     substitutes: string[];
 };
 
@@ -160,7 +152,6 @@ const SIGNAL_DOC = "a signal that aborts when the caller cancels the operation";
 
 const vfuncMemberName = (fieldName: string): string => `vfunc${pascalCase(fieldName)}`;
 
-/** The vtable slots a member stands for, as its documentation lists them. */
 const slotLabel = ({ field, pair }: VtableSlot): string =>
     pair === undefined
         ? `\`${field.name}\` vtable slot`
@@ -290,7 +281,6 @@ const renderSlotParamDescriptor = (
     });
 };
 
-/** Who borrows a slot's records: no one for an async method, which gets copies to use after the slot returns. */
 const slotBorrower = (pair: AsyncPair | undefined): { borrower?: "vfunc" } =>
     pair === undefined ? { borrower: "vfunc" } : {};
 
@@ -408,7 +398,6 @@ const buildVtable = (context: ModuleContext, namespaceName: string, klass: GirCl
     };
 };
 
-/** A slot as the method that invokes it, which GIR tells more about, or else as a function named as its field. */
 const slotCallable = (klass: GirClass, slot: VtableSlot): GirFunction =>
     klass.methods.find((method) => method.name === slot.vfunc?.invoker) ?? {
         ...callbackAsFunction(slot.callback),
@@ -416,10 +405,6 @@ const slotCallable = (klass: GirClass, slot: VtableSlot): GirFunction =>
         parameters: slot.callback.parameters.slice(slot.hasInstanceArg ? 1 : 0),
     };
 
-/**
- * The buffer that the caller of an async slot lends for the operation to fill, as `Gio.InputStream.read_async` takes
- * one, with its size as the next parameter.
- */
 const lentBuffer = (context: ModuleContext, callback: GirCallback): GirParameter | undefined => {
     const { future } = context.library;
 
@@ -453,10 +438,6 @@ const asyncPairFor = (context: ModuleContext, slot: VtableSlot, finish: VtableSl
           };
 };
 
-/**
- * Under `future.v3AsyncVfuncs`, makes one slot of each slot that starts an asynchronous operation and the slot that
- * finishes it, found as {@link matchAsyncFinish} finds the finish function of an async function.
- */
 const pairAsyncSlots = (context: ModuleContext, klass: GirClass, slots: VtableSlot[]): VtableSlot[] => {
     if (!context.library.future.v3AsyncVfuncs) {
         return slots;
@@ -584,7 +565,6 @@ const unfillableSlots = (context: ModuleContext, namespaceName: string, klass: G
     });
 };
 
-/** The slots, as `registerUnfillableSlots` takes them, for which `registerClass` refuses a subclass. */
 const renderUnfillableSlots = (context: ModuleContext, klass: GirClass): string | undefined => {
     const slots = unfillableSlots(context, context.namespace.name, klass);
 
@@ -599,7 +579,6 @@ const renderUnfillableSlots = (context: ModuleContext, klass: GirClass): string 
               .join(", ")}]`;
 };
 
-/** The names of the slots that no subclass in JavaScript can do without or fill. */
 const unfillableSlotNames = (context: ModuleContext, namespaceName: string, klass: GirClass): string[] =>
     unfillableSlots(context, namespaceName, klass)
         .filter(({ substitutes }) => substitutes.length === 0)
@@ -716,13 +695,11 @@ const callableVfuncSlots = (context: ModuleContext, namespaceName: string, klass
     return vtable.slots.filter((slot) => isCallableSlot(slot) && !inherited.has(slotIdentity(slot)));
 };
 
-/** The callbacks of the virtual methods a class or interface adds, which a subclass implements and calls up to. */
 const vfuncSlotCallbacks = (context: ModuleContext, namespaceName: string, klass: GirClass): GirCallback[] =>
     callableVfuncSlots(context, namespaceName, klass).flatMap(({ callback, pair }) =>
         pair === undefined ? [callback] : [callback, pair.finish.callback],
     );
 
-/** The member a class or interface declares for one of the virtual methods it adds, by the method's name. */
 const vfuncMemberKey = (
     context: ModuleContext,
     namespaceName: string,
@@ -772,7 +749,6 @@ const slotDocParameters = (context: ModuleContext, slot: VtableSlot): GirParamet
         );
 };
 
-/** Whether the method for a paired slot does not take a parameter: the ready callback and the buffer. */
 const isLeftOut = ({ pair }: VtableSlot, parameter: GirParameter): boolean =>
     pair !== undefined && (parameter === pair.readyCallback || parameter === pair.buffer);
 
@@ -793,7 +769,6 @@ const slotReturnsDoc = (context: ModuleContext, slot: VtableSlot, isSuccessPrima
     });
 };
 
-/** What {@link asyncResultType} resolves with, as documentation. */
 const asyncResultDoc = (context: ModuleContext, { buffer, finish }: AsyncPair): string | undefined =>
     buffer === undefined
         ? slotReturnsDoc(context, finish, isSuccessResult(context, finish))
@@ -841,7 +816,6 @@ const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
 
 const isCallableSlot = (slot: VtableSlot): boolean => !UNCALLABLE_SLOT_KEYS.has(slot.key);
 
-/** The parameters of an override of the slot in its C signature. */
 const slotInputParameters = (context: ModuleContext, slot: VtableSlot): GirParameter[] => {
     const parameters = slotParamPlan(context, slot.callback).parameters.slice(slot.hasInstanceArg ? 1 : 0);
     const folded = foldedLengthParameters(context.library, slot.callback);
@@ -875,11 +849,9 @@ const vfuncSlotSignature = (context: ModuleContext, slot: VtableSlot, isOptional
     return { header: `${slot.key}${isOptional ? "?" : ""}(${signature}): ${returnType}`, returnType };
 };
 
-/** Whether the result of a slot only says that the operation succeeded, since a failure throws. */
 const isSuccessResult = (context: ModuleContext, { callback }: VtableSlot): boolean =>
     callback.throws && primitiveCategoryFor(context.library, callback.returnValue.type) === "boolean";
 
-/** What the method for a paired slot resolves with, which leaves out a boolean that only says the operation succeeded. */
 const asyncResultType = (context: ModuleContext, { buffer, finish }: AsyncPair): string =>
     buffer === undefined ? slotResultType(context, finish, isSuccessResult(context, finish)) : "Uint8Array";
 
@@ -973,13 +945,11 @@ const isVtableSlotEligible = (context: ModuleContext, callback: GirCallback): bo
     );
 };
 
-/** The positions of the arguments, besides the instance, that a call through the slot refuses `null` for. */
 const requiredArgIndices = (context: ModuleContext, slot: VtableSlot, parameters: GirParameter[]): number[] =>
     parameters.flatMap((parameter, index) =>
         (index > 0 || !slot.hasInstanceArg) && isRequiredParameter(context, parameter) ? [index] : [],
     );
 
-/** Where an override with the C signature takes the arguments that the runtime adapts for the method of a paired slot. */
 const renderAsyncPair = (context: ModuleContext, vtable: Vtable, slot: VtableSlot, pair: AsyncPair): string => {
     const inputs = slotInputParameters(context, slot);
     const positions = [

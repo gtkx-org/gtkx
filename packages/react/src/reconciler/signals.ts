@@ -9,7 +9,6 @@ type NotifyBinding = { property: string | null };
 
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
 
-/** The signals that end the work an object still does for an element React removed, the `last` of them after the rest. */
 type EndSignals = { names: ReadonlySet<string>; last: string };
 
 type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
@@ -29,7 +28,6 @@ const insertedHandlers: Set<HandlerRecord> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
-/** Whether the renderer's part of React's render phase is running, as {@link whileRendering} runs it. */
 const isRendering = (): boolean => renderingDepth > 0;
 
 const isApplyingWrite = (): boolean => pendingWrites.length > 0;
@@ -48,11 +46,6 @@ const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
 const applyWrite: <T>(property: string, write: () => T) => T = runWrite;
 const applyMutation = <T>(write: () => T): T => runWrite(null, write);
 
-/**
- * Runs `render`, the renderer's part of React's render phase, such as creating an instance or placing its first
- * children. The signals that work makes the objects of the render's new elements emit reach their handlers before React
- * commits them, as GTK setting up the items of a new list item factory does.
- */
 const whileRendering = <T>(render: () => T): T => {
     renderingDepth += 1;
 
@@ -79,21 +72,10 @@ const whileMarked = (marked: Set<HandlerRecord>, targets: readonly SignalTarget[
     }
 };
 
-/**
- * Runs `change`, which GTKX makes to elements React is removing before it unparents them, without calling the handlers
- * of `targets` for the signals it causes.
- */
 const whileSilenced = (targets: readonly SignalTarget[], change: () => void): void => {
     whileMarked(silencedHandlers, targets, change);
 };
 
-/**
- * Runs `attach`, which places `targets`, the widgets React commits for the first time, in a parent that stays, or shows
- * their window. The signals that this makes them emit, such as `realize` and `map`, reach their handlers after the
- * commit and its layout effects, like the notifications that placing children causes, except those whose handlers
- * return a value to GTK, which run at once. The signals of other objects placed with them, such as a list item
- * factory's `setup`, run at once.
- */
 const whileInserting = (targets: readonly SignalTarget[], attach: () => void): void => {
     whileMarked(insertedHandlers, targets, attach);
 };
@@ -146,7 +128,6 @@ const isUnchangedSincePlacement = (record: HandlerRecord, property: string): boo
 const isConnected = (record: HandlerRecord): boolean =>
     record.owner.handlers.values().some((connected) => connected === record);
 
-/** Delivers the notifications and signals that commits queued for after their layout effects. */
 const flushQueuedNotifies = (): void => {
     isFlushScheduled = false;
     const signals = queuedSignals.splice(0);
@@ -181,21 +162,12 @@ const recordValuesBeforePlacement = (target: SignalTarget): void => {
     }
 };
 
-/**
- * Attaches, detaches or reorders a child of `target`. Signals the change causes stay blocked, but property
- * notifications are queued and delivered after the commit, unless the commit writes the property itself or the
- * value of a property `target` notifies ends up unchanged.
- */
 const applyPlacement = <T>(target: SignalTarget, write: () => T): T => {
     recordValuesBeforePlacement(target);
 
     return runWrite(CHILD_PLACEMENT, write);
 };
 
-/**
- * Drops the notifications of `property` that child placement queued for `object`, for a property the commit leaves at
- * the value its prop asks for.
- */
 const settleQueuedNotifies = (object: GObject.Object, property: string): void => {
     const name = canonicalName(property);
 
@@ -206,10 +178,6 @@ const settleQueuedNotifies = (object: GObject.Object, property: string): void =>
     }
 };
 
-/**
- * Delivers, after the commit's layout effects, the notifications that its child attaches and detaches caused and
- * that no later write in the commit superseded, and the signals held by {@link whileInserting}.
- */
 const scheduleQueuedNotifies = (): void => {
     if (isFlushScheduled) {
         return;
@@ -256,10 +224,6 @@ const handleNotify = (
     return deliver();
 };
 
-/**
- * Holds the notification of `record`, whose element React has not committed, until {@link releaseNotifies}, unless
- * the renderer is writing the notified property.
- */
 const holdNotify = (
     record: HandlerRecord,
     notify: NotifyBinding,
@@ -278,10 +242,6 @@ const holdNotify = (
     return undefined;
 };
 
-/**
- * Queues the notifications held for `owner`, an element React now commits, to be delivered after the commit like
- * those that placing children causes.
- */
 const releaseNotifies = (owner: SignalTarget): void => {
     for (const [record, byProperty] of heldNotifies.get(owner) ?? []) {
         for (const [property, deliver] of byProperty) {
@@ -343,17 +303,6 @@ const wrapHandler =
         return deliver();
     };
 
-/**
- * Connects `handler` to `signal` under the key `prop`, reusing the native connection while the signal and object stay
- * the same. A blockable handler, the default for configured user-event signals, doesn't run while the renderer writes.
- * The handler of an element React has not committed is not called for property notifications, which are held and
- * delivered after the commit that inserts the element, like those that placing children causes, nor for other signals,
- * except those that the render creating the element makes its objects emit within {@link whileRendering}, so a render
- * React abandons reports nothing once it ends. The signals that a widget emits while the commit that first inserts it
- * places it or shows its window, such as `realize` and `map`, wait until that commit's layout effects have run, as
- * {@link whileInserting} says; those of other objects, and those whose handlers return a value, do not.
- * With `isAfter`, the handler runs after the signal's default handler and every handler connected without it.
- */
 const connectHandler = (
     target: SignalTarget,
     prop: string,
@@ -389,7 +338,6 @@ const connectHandler = (
     target.handlers.set(prop, record);
 };
 
-/** Makes `object` the object of `target`, and moves the handlers of `target` to it. */
 const moveSignalTarget = (target: SignalTarget, object: GObject.Object): void => {
     target.object = object;
 
@@ -410,7 +358,6 @@ const disconnectHandler = (target: SignalTarget, prop: string): void => {
     target.handlers.delete(prop);
 };
 
-/** Disconnects the handlers of `target`, except those of the signals in `kept`. */
 const disconnectHandlersExcept = (target: SignalTarget, kept: ReadonlySet<string>): void => {
     for (const [prop, { signal }] of target.handlers) {
         if (!kept.has(getSignalBaseName(signal))) {
@@ -432,11 +379,6 @@ const retainUntil = (record: HandlerRecord, last: string): void => {
     onSignal(record.object, last, release);
 };
 
-/**
- * Disconnects every handler `target` holds. With `ending`, the handlers of the signals it names stay connected until
- * the object emits the last of them once, so an application unmounted by `quit()` still runs its `shutdown` handler
- * when GLib shuts it down, and a drag source removed during a drag its `drag-end` handler when the drag ends.
- */
 const disconnectAllHandlers = (target: SignalTarget, ending: EndSignals | null = null): void => {
     for (const record of target.handlers.values()) {
         queuedNotifies.delete(record);

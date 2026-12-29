@@ -11,7 +11,6 @@ import { PlaceKeeper } from "./place-keeper.js";
 
 type SelectionOptions = {
     collection: Collection;
-    /** Another object each time the expansion is applied: GTK deselects the rows that a collapse hides. */
     expansion: object;
     view: ItemView | null;
     selectedIds?: readonly string[] | null | undefined;
@@ -22,9 +21,7 @@ type SelectionOptions = {
 
 type LastSelection = {
     selection: Gtk.SelectionModel | null;
-    /** The ids the app holds: those it passed last, or those reported to it since. */
     key: string | null;
-    /** The ids the app passed last. */
     requested: readonly string[];
 };
 
@@ -184,11 +181,6 @@ function hasSelectionDrifted(actual: number[], planned: number[]): boolean {
     return actual.length !== planned.length || planned.some((position, index) => actual[index] !== position);
 }
 
-/**
- * The mode a view shows its selection in. Given neither ids nor a handler, the view holds an empty selection that
- * nothing reads, so it selects nothing: GTK's arrow keys select an unselected focused row instead of moving the focus,
- * and move it only when the row cannot be selected.
- */
 function shownMode(
     mode: Gtk.SelectionMode | null | undefined,
     selectedIds: readonly string[] | null | undefined,

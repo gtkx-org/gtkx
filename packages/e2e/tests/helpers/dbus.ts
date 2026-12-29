@@ -1,6 +1,5 @@
 import * as Gio from "@gtkx/gi/gio";
 
-/** Opens a connection of its own to the test's private session bus. */
 export const openConnection = (): Promise<Gio.DBusConnection> => {
     const address = process.env.DBUS_SESSION_BUS_ADDRESS;
 

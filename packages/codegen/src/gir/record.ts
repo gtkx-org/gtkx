@@ -27,10 +27,6 @@ type GirRecord = {
     isUnion: boolean;
 };
 
-/**
- * Whether a method releases the record it is called on with everything the record owns, as `gst_rtsp_transport_free`
- * does. A record without a GType whose GIR gives no free function is released through it.
- */
 const isFreeMethod = (method: GirFunction): boolean =>
     method.name === "free" && method.introspectable && method.parameters.length === 0;
 
@@ -87,14 +83,9 @@ const isBoxedRecord = (record: GirRecord): record is GirRecord & { glibGetType: 
 
 const isRefCountedRecord = (record: GirRecord): boolean => record.methods.some((method) => method.name === "ref");
 
-/** Whether a record is GLib's `GError`, which GTKX binds as a JavaScript `Error`. */
 const isGErrorRecord = (namespaceName: string, record: GirRecord): boolean =>
     namespaceName === "GLib" && record.glibGetType === "g_error_get_type";
 
-/**
- * The name a plain record's values have, by which a parameter of another record refuses them: its C type, or its
- * qualified name when GIR gives none.
- */
 const plainRecordTypeName = (namespaceName: string, record: GirRecord): string =>
     record.cType ?? `${namespaceName}.${record.name}`;
 

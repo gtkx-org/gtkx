@@ -11,10 +11,8 @@ import { ConnectFlags } from "@gtkx/gi/gobject";
 import { ListBox, type Widget } from "@gtkx/gi/gtk";
 import { Sidebar, type SidebarItem, SidebarSection } from "../adw.js";
 
-/** The lists of a sidebar's rows, each with the model that reports its children for as long as something holds it. */
 type WatchedLists = Map<ListBox, ListModel>;
 
-/** The model that reports the children of each sidebar, which change when the sidebar replaces its view. */
 const sidebarChildren: WeakMap<Sidebar, ListModel> = new WeakMap();
 
 const getData = t.fn("libgobject-2.0.so.0", "g_object_get_data", () => ({

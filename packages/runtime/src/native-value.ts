@@ -41,7 +41,6 @@ type InstanceKind = "object" | "struct" | "boxed" | "matchInfo" | "fundamental";
 type MarshalledKind = InstanceKind | "array" | "hashtable";
 type MarshalledDescriptor = Extract<Descriptor, { kind: MarshalledKind }>;
 
-/** Whether a value of this type is a native instance, which native code takes as its handle. */
 function isInstanceDescriptor(descriptor: Descriptor): boolean {
     switch (descriptor.kind) {
         case "object":
@@ -210,14 +209,6 @@ function hashTableFromNative(descriptor: HashTableDescriptor, value: unknown): u
     );
 }
 
-/**
- * Converts a raw value returned from native code into its JavaScript form,
- * wrapping object, struct, boxed, and fundamental handles and recursively
- * converting arrays and hash tables according to the descriptor.
- *
- * @param descriptor Describes the native type of the value.
- * @param value The raw native value to convert.
- */
 function fromNative(descriptor: Descriptor, value: unknown): unknown {
     if (descriptor.kind === "callback") {
         return callbackFromNative(descriptor, value as DecodedCallback | null);
@@ -262,7 +253,6 @@ function collectionToNative(descriptor: ArrayDescriptor, value: unknown): unknow
     return value == null ? null : mapCollection(descriptor, value, itemToNative);
 }
 
-/** Converts an array element, refusing a missing native instance, since an array cannot hold null in its place. */
 function itemToNative(descriptor: Descriptor, item: unknown): unknown {
     return isInstanceDescriptor(descriptor) ? getHandle(item as object) : toNative(descriptor, item);
 }
@@ -280,19 +270,9 @@ function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unk
     ]);
 }
 
-/** Returns the handle of a native instance, or `null` for a missing one. */
 const instanceToNative = (instance: unknown): ExternalObject<Handle> | null =>
     instance == null ? null : getHandle(instance);
 
-/**
- * Converts a JavaScript value into the raw form native code expects, unwrapping
- * object, struct, boxed, and fundamental wrappers back to their handles,
- * resolving a class passed for a GType to the GType it was registered under, and
- * recursively converting arrays and maps according to the descriptor.
- *
- * @param descriptor Describes the native type to convert to.
- * @param value The JavaScript value to convert.
- */
 function toNative(descriptor: Descriptor, value: unknown): unknown {
     if (isGtypeDescriptor(descriptor)) {
         return coerceGType(value);

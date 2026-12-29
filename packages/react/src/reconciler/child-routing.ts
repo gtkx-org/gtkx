@@ -54,7 +54,6 @@ const contentSuccessor = (owner: ElementNode, siblings: readonly ElementChild[])
 const propOwner = (parent: ElementNode | LazyNode | null): ElementNode | null =>
     parent?.kind === LAZY_KIND ? parent.propertyHost : parent;
 
-/** The element that holds the children of `parent`, and their slot there, or `null` when no element does. */
 const getPlace = (parent: ParentNode): [owner: ElementNode, slot: string] | null => {
     if (parent.kind === ELEMENT_KIND) {
         return [parent, DEFAULT_SLOT];
@@ -66,7 +65,6 @@ const getPlace = (parent: ParentNode): [owner: ElementNode, slot: string] | null
     return owner === null ? null : [owner, parent.kind === PROP_KIND ? parent.slot : DEFAULT_SLOT];
 };
 
-/** Takes `node` out of the element that holds it while a boundary keeps it out, and puts it back in its place after. */
 const syncPlacement = (node: PlaceableNode, parent: ParentNode): void => {
     const place = getPlace(parent);
 
@@ -81,11 +79,6 @@ const syncPlacement = (node: PlaceableNode, parent: ParentNode): void => {
     }
 };
 
-/**
- * Hides `node` when a boundary hides it, and shows it as rendered otherwise. An object with a `visible` of its own hides
- * through it, text, tags and marks leave the text around them, and any other object leaves the element that holds it,
- * except for the nodes that hide through their children.
- */
 const syncVisibility = (node: AnyNode): void => {
     if (node.kind === PROP_KIND) {
         return;
@@ -108,7 +101,6 @@ const syncVisibility = (node: AnyNode): void => {
     }
 };
 
-/** Hides `node`, which React hides, once it has the parent that decides how, or is committed without one. */
 const hideNode = (node: AnyNode): void => {
     markHidden(node);
 
@@ -117,14 +109,12 @@ const hideNode = (node: AnyNode): void => {
     }
 };
 
-/** Shows `node`, which React reveals, as it would be had no boundary hidden it. */
 const revealNode = (node: AnyNode): void => {
     if (markRevealed(node)) {
         syncVisibility(node);
     }
 };
 
-/** Puts `node` among the children of `parent`, and hides it there when a boundary hides it. */
 const insertNode = <T extends ElementChild>(
     parent: ParentNode & { children: T[] },
     node: T,

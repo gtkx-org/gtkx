@@ -27,7 +27,6 @@ const findDialog = (): Gtk.FileChooserDialog => {
     return dialog;
 };
 
-/** Reaches the list of files from the focus, which GTK gives to the list, and not through the chooser around it. */
 const findFocusedFiles = async (): Promise<Gtk.ListView> =>
     waitFor(() => {
         const focus = findDialog().getFocus();

@@ -1,7 +1,6 @@
 import type { AnyClass } from "@gtkx/runtime";
 import { awaitInitialization, runInitialization } from "@gtkx/runtime/internal";
 
-/** Runs a `vfuncInitAsync` that returns a promise, whose outcome no finish method records. */
 const awaitVfuncInit = async (instance: object, initialize: () => unknown): Promise<unknown> => {
     const [outcome] = await Promise.allSettled([awaitInitialization(instance, initialize)]);
 
@@ -23,12 +22,6 @@ const INITIALIZERS = {
     vfuncInitFinish: runInitialization,
 };
 
-/**
- * Makes the methods that initialize an object record whether they succeed, since the other methods that a registered
- * class inherits from an initializable one throw until then.
- *
- * @internal Called by the generated `Gio.Initable` and `Gio.AsyncInitable` mixins.
- */
 function extendInitable<T extends AnyClass>(layer: T): T {
     const initializers =
         "vfuncInitFinish" in layer.prototype ? INITIALIZERS : { ...INITIALIZERS, vfuncInitAsync: awaitVfuncInit };

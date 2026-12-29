@@ -41,7 +41,6 @@ const section = (name: string, data: ListItem<string>[]): ListSection<string, st
     data,
 });
 
-/** An entry that holds what the user types, and logs in `log` when it mounts and unmounts. */
 function Note({ name, log }: { name: string; log: string[] }): ReactNode {
     useEffect(() => {
         log.push(`+${name}`);
@@ -84,7 +83,6 @@ function drawView(shape: Shape, items: ListItem<string>[], log: string[], isVisi
 
 const getEntry = (name: string): Gtk.Entry => screen.getByLabelText(name, { as: Gtk.Entry });
 
-/** Expects the entry to hold the text the user typed and, once GTK has painted the change, the keyboard focus. */
 async function expectDraft(container: Gtk.Widget, entry: Gtk.Entry): Promise<void> {
     await frames(container, 3);
     expect(entry).toBeRooted();
@@ -92,7 +90,6 @@ async function expectDraft(container: Gtk.Widget, entry: Gtk.Entry): Promise<voi
     expect(entry.getRoot()?.getFocus()?.isAncestor(entry)).toBe(true);
 }
 
-/** Watches the first item of the list on screen, and the entry of its row. */
 function watchRows(): string[] {
     const entry = getEntry("a");
     const view = entry.getAncestor(Gtk.ListBase);
@@ -106,7 +103,6 @@ function watchRows(): string[] {
     return [watch("item", item), watch("entry", entry)];
 }
 
-/** Watches a widget and every widget in it. */
 function watchTree(widget: Gtk.Widget | null): string[] {
     const names: string[] = [];
 

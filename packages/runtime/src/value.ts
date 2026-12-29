@@ -406,11 +406,6 @@ const lentBoxedPlan = (type: bigint): ReturnType<typeof compileDescriptor> =>
         return compileDescriptor(structT("borrowed", size === undefined ? {} : { size }));
     });
 
-/**
- * Reads the boxed value held by a GValue its caller lends, in place rather than as a copy, wrapped in the class its
- * GType resolves to. Its fields are read-only. The value ends with the GValue: once the callback that received the
- * GValue returns, every use of it throws.
- */
 function getLentBoxedValue(value: ExternalObject<Handle>): object | null {
     const type = getValueType(value);
     const boxed = readField(lentBoxedPlan(type).compiled, value, VALUE_DATA_OFFSET) as ExternalObject<Handle> | null;
@@ -418,11 +413,6 @@ function getLentBoxedValue(value: ExternalObject<Handle>): object | null {
     return boxed === null ? null : wrapHandle(boxed, getWrapperClass(type));
 }
 
-/**
- * Duplicates the boxed value held by a GValue and returns the copy wrapped in the
- * class its GType resolves to, or null when the GValue holds no boxed type.
- * A `GByteArray` payload is copied into a `Uint8Array` instead of being wrapped.
- */
 function getBoxedValue(value: ExternalObject<Handle>): object | null {
     const type = getValueType(value);
 
@@ -443,16 +433,6 @@ function getBoxedValue(value: ExternalObject<Handle>): object | null {
     return wrapHandle(boxed, getWrapperClass(type));
 }
 
-/**
- * Stores a boxed object, or null, into a GValue that holds a boxed type. A GValue holding
- * `G_TYPE_VALUE` also takes any other {@link JsValue}, which is boxed into a nested `GObject.Value`
- * of the GType inferred from it, one holding a `GByteArray` also takes the bytes as a
- * `Uint8Array` or an array of byte values, and one holding a `GClosure` also takes a function,
- * which becomes a closure that receives its arguments from their `GValue`s.
- * @param value Handle of an initialized value to write into.
- * @param boxed The boxed instance, bytes, or {@link JsValue} to store.
- * @throws {ValueMarshalError} When the value cannot hold what was passed.
- */
 function setBoxedValue(value: ExternalObject<Handle>, boxed: JsValue | object): void {
     const type = getValueType(value);
 
@@ -830,13 +810,6 @@ const marshalFailure = (jsValue: unknown): string =>
 const wrapperGType = (jsValue: unknown): bigint =>
     typeof jsValue === "object" && jsValue !== null ? resolveGtype(jsValue) : TYPE_INVALID;
 
-/**
- * Marshals a value passed where a `GObject.Value` is expected into a value handle: an already-built
- * value yields its own handle, and any other {@link JsValue} is stored in a new one initialized to the
- * GType inferred from it.
- * @param jsValue Value to store, or an already-built `GObject.Value`.
- * @throws {ValueMarshalError} When no GType can be inferred from the value.
- */
 function toValueHandle(jsValue: unknown): ExternalObject<Handle> {
     const wrapperType = wrapperGType(jsValue);
 
@@ -856,17 +829,11 @@ function toValueHandle(jsValue: unknown): ExternalObject<Handle> {
     return value;
 }
 
-/** Whether `jsValue` is a `GObject.Value`. */
 const isValueInstance = (jsValue: unknown): jsValue is object => valueIsA(jsValue, resolveBoxedType(VALUE_T));
 
-/**
- * Converts what `source` holds into `dest`, copying between compatible types and otherwise through the transform GLib
- * registers between them, and returns whether that was possible: never for a `source` that holds no type.
- */
 const transformValue = (source: ExternalObject<Handle>, dest: ExternalObject<Handle>): boolean =>
     getValueType(source) !== TYPE_INVALID && (gValueTransform(source, dest) as boolean);
 
-/** Same as {@link toValueHandle}, but passes a null or undefined value through as no value at all. */
 const tryToValueHandle = (jsValue: unknown): ExternalObject<Handle> | undefined =>
     jsValue == null ? undefined : toValueHandle(jsValue);
 
@@ -913,11 +880,6 @@ function toValue(descriptor: Descriptor, value: unknown): ExternalObject<Handle>
     return gValue;
 }
 
-/**
- * Wraps an array in a pointer `GValue` of `type` for one call, such as a signal emission, as {@link toValueForType}
- * does, and returns it with the number of elements the array was encoded with: the count native code measured, never
- * a length JavaScript states.
- */
 function toCountedArrayValue(
     descriptor: ArrayDescriptor,
     jsValue: unknown,
@@ -936,11 +898,6 @@ function toCountedArrayValue(
     return { value, count: count ?? 0 };
 }
 
-/**
- * Converts a JavaScript value to a `GValue` of `type`, marshalling it with `descriptor`. A pointer `GValue` that is
- * `isCallScoped`, used only for the call it is made for, such as a signal emission, may hold a record lent to a
- * callback; any other one keeps the records it holds alive on its own, and refuses a lent one.
- */
 function toValueForType(
     descriptor: Descriptor,
     jsValue: unknown,
@@ -976,11 +933,6 @@ function toValueForType(
     return value;
 }
 
-/**
- * Same as {@link toValueForType} for a GValue a signal emission uses, except that a boxed value of a boxed `type` goes
- * into the GValue by reference, as `g_signal_emit` passes a parameter whose type has `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the
- * GValue sees and changes the caller's record, and the GValue keeps that record alive.
- */
 function toStaticValueForType(descriptor: Descriptor, jsValue: unknown, type: bigint): ExternalObject<Handle> {
     if (descriptor.kind !== "boxed" || typeFundamental(type) !== TYPE_BOXED) {
         return toValueForType(descriptor, jsValue, type, true);
@@ -992,11 +944,6 @@ function toStaticValueForType(descriptor: Descriptor, jsValue: unknown, type: bi
     return value;
 }
 
-/**
- * Same as {@link intoValue}, except that a record of the boxed type `value` holds goes in by reference, as
- * `g_signal_emit` passes a parameter whose type has `G_SIGNAL_TYPE_STATIC_SCOPE`: code that reads the GValue
- * sees and changes the caller's record, and the GValue keeps that record alive.
- */
 function intoStaticValue(value: ExternalObject<Handle>, jsValue: unknown): void {
     const type = getValueType(value);
     const isRecord = typeof jsValue === "object" && jsValue !== null && resolveGtype(jsValue) === type;
@@ -1008,18 +955,6 @@ function intoStaticValue(value: ExternalObject<Handle>, jsValue: unknown): void 
     }
 }
 
-/**
- * Reads what a `GObject.Value` holds as its JavaScript form, wrapping an object, boxed, param, variant,
- * or fundamental payload in the class registered for its GType, and returning a string, number,
- * `bigint`, boolean, or array of strings for the rest.
- *
- * A value of any other type reads as the string its type's registered transform to `gchararray`
- * produces. GStreamer registers one for its value types, so a fraction reads as `'30000/1001'`, a
- * list of formats as `'{ "RGBA", "NV12" }'`, and an integer range as `'[16,4096]'`.
- * @param value Handle of an initialized value to read.
- * @throws {Error} When the GType it holds has no JavaScript form and no transform to a string, such as a
- * non-null `gpointer`.
- */
 function fromValue(value: ExternalObject<Handle>): unknown {
     const type = getValueType(value);
     const get = resolveValueGetter(type);
@@ -1031,7 +966,6 @@ function fromValue(value: ExternalObject<Handle>): unknown {
     return get(value);
 }
 
-/** Returns what a `GValue` holds, or `null` for no value or one that holds no type. */
 const unpackValueHandle = (handle: ExternalObject<Handle> | null): unknown => {
     if (handle === null || getValueType(handle) === TYPE_INVALID) {
         return null;

@@ -22,7 +22,6 @@ import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type Watch = (object: GObject.Object) => void;
 
-/** Renders elements with functions that refer to `object`, the object that `setObject` was given as their ref. */
 type Elements = (object: GObject.Object | null, setObject: (object: GObject.Object | null) => void) => ReactNode;
 
 const words = Gtk.StringList.new(["alpha", "bravo"]);

@@ -9,7 +9,6 @@ import { createRef } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 const { MENU_ITEM } = Gtk.AccessibleRole;
-/** How long GTK waits in milliseconds before a pointer that rests on a menu item opens its submenu. */
 const SUBMENU_DELAY = 80;
 
 const popup = createRef<Gtk.PopoverMenu>();

@@ -18,7 +18,6 @@ type OpenTabAction = Extract<TabViewActionType, { type: "OPEN_TAB" }>;
 type OpenPayload = OpenTabAction["payload"] & Pick<Route, "state">;
 type Placement = Pick<State, "routes" | "index" | "pinnedKeys" | "parents">;
 
-/** A page already in the native view when the navigator mounts. */
 type ExistingTab = {
     route: Route;
     pinned: boolean;
@@ -26,13 +25,9 @@ type ExistingTab = {
     selected: boolean;
 };
 
-/** What the router asks about the native view of its navigator. */
 type NativeTabs = {
-    /** Returns the pages already in the view when the navigator mounts, in view order. */
     readExistingTabs: () => readonly ExistingTab[];
-    /** Returns whether the tab of a route moved to another navigator. */
     hasLeft: (key: string) => boolean;
-    /** Forgets the tab that left with a route key, which another tab takes. */
     forgetTab: (key: string) => void;
 };
 
@@ -238,7 +233,6 @@ const focusRoute = (state: State, route: Route, params: object | undefined, sele
     return routes === state.routes && index === state.index ? state : { ...state, routes, index };
 };
 
-/** Opens a tab, or selects the one of `present`, the routes whose tabs have not left, that the payload asks for. */
 const openTab = (
     state: State,
     present: readonly Route[],
@@ -426,9 +420,6 @@ const existingPlacement = (tabs: readonly ExistingTab[], { routeParamList }: Rou
     ),
 });
 
-// React Navigation asks the screen of every route an action removes, and keeps a navigator's first state from its
-// parent. It does neither for the state a router returns when the route names change, which it checks on each render,
-// so a state without route names goes through `getStateForRouteNamesChange` in the next one.
 const UNSETTLED_ROUTE_NAMES: string[] = [];
 
 const freshState = (placement: Placement, routeNames: string[]): State => ({
@@ -447,7 +438,6 @@ const withoutLeftTabs = (state: State, hasLeft: NativeTabs["hasLeft"], replaceme
         .filter((route) => hasLeft(route.key))
         .reduce((next, { key }) => closeOne(next, key, replacement) ?? next, state);
 
-/** Creates the router factory of a tab view navigator. */
 const createTabViewRouter =
     ({ readExistingTabs, hasLeft, forgetTab }: NativeTabs): TabViewRouterFactory =>
     (options) => ({

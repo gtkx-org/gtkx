@@ -22,14 +22,10 @@ type DirScan = {
     unparsed: Set<string>;
 };
 
-/** The imports of a project's modules, kept current one file at a time. */
 type ImportScan = {
     getImports: () => SourceImport[];
-    /** Lists the modules that do not parse, whose imports are those they last had. */
     getUnparsed: () => string[];
-    /** Reads the file at `path` again after it was added, changed or removed, and returns whether its imports changed. */
     update: (path: string) => boolean;
-    /** Saves the imports for the next scan of the project. */
     save: () => void;
 };
 
@@ -173,10 +169,6 @@ const toSourceImports = (scans: ReadonlyMap<string, DirScan>): SourceImport[] =>
     );
 };
 
-/**
- * Reads the imports of every module in `dirs`, by default the source directories of the project at `root`, and saves
- * them, so that a module that no longer parses in a later scan still counts with the imports it last had.
- */
 const scanProjectImports = (root: string, dirs: readonly string[] = projectSourceDirs(root)): ImportScan => {
     const cache = readCache(scanCachePath(root));
     const scans = new Map(dirs.map((dir) => [dir, scanSourceDir(dir, cache.dirs[dir])]));

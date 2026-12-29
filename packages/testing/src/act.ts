@@ -12,16 +12,12 @@ type ActCallback<T> = () => T | PromiseLike<T>;
 /** Runs a callback inside React's act environment and settles with its result once updates flush. */
 type ActImplementation = <T>(callback: ActCallback<T>) => PromiseLike<T>;
 
-/** A callback's settled result, either directly or once its returned promise settles. */
 type ActOutcome<T> = PromiseSettledResult<T> | Promise<PromiseSettledResult<T>>;
 
-/** One input event of a helper, or a part of one. */
 type Step = () => unknown;
 
-/** A call that needs React's act environment on, because it runs act, or off, because it waits. */
 type ActEnvironment = { isActing: boolean };
 
-/** How many turns of the event loop an act scope of a helper flushes for while the app goes on setting state. */
 const FLUSH_TURNS = 10;
 
 const environments: Set<ActEnvironment> = new Set();
@@ -60,11 +56,6 @@ const rethrowUncaught = (reason: unknown): never => {
     throw reason;
 };
 
-/**
- * Whether an act scope rejected with this value because React collected it as an uncaught error, such as a render
- * or commit error no error boundary caught, rather than because the act callback threw it. Outside act, React
- * passes such errors to the root's `onUncaughtError`; several collected together arrive as one `AggregateError`.
- */
 const isUncaughtError = (reason: unknown): boolean =>
     typeof reason === "object" && reason !== null && uncaughtErrors.has(reason);
 
@@ -88,10 +79,6 @@ const applyActEnvironment = (): void => {
     );
 };
 
-/**
- * Turns React's act environment on or off until the returned function is called. Calls can overlap and end in any
- * order: the environment is on while one of them acts, and is what it was before the first once the last one ends.
- */
 const enterActEnvironment = (isActing: boolean): (() => void) => {
     const environment: ActEnvironment = { isActing };
 
@@ -128,11 +115,6 @@ const flushSynchronously = (): void => {
     void reactAct(() => undefined);
 };
 
-/**
- * Ends a flush that React goes on with, as it flushes until a turn of the event loop queues nothing. A synchronous act
- * call flushes once more and removes the queue, which ends React's flush in the next turn. When React has collected
- * errors, that call throws them and leaves the queue to a second one.
- */
 const endFlush = (leave: () => void): Promise<void> => {
     try {
         flushSynchronously();
@@ -144,11 +126,6 @@ const endFlush = (leave: () => void): Promise<void> => {
     return nextTurn();
 };
 
-/**
- * Settles as the flush of an act scope does. React rejects with an uncaught error while it still flushes, which would
- * take the updates and errors of the next scope, so that scope waits until the flush has ended. The error does not
- * wait: it has to reach the caller before the application quits because React unmounted it.
- */
 const settleFlush = async <T>(flushed: Promise<T>, leave: () => void): Promise<T> => {
     try {
         const result = await flushed;
@@ -180,7 +157,10 @@ const act: ActImplementation = <T>(callback: ActCallback<T>): PromiseLike<T> => 
     let scope: PromiseLike<PromiseSettledResult<T>>;
 
     try {
-        // React's act leaves its queue installed when the callback throws, so later updates never render: https://github.com/react/react/issues/38031
+        /* TODO: Settle the callback inside React's act until act stops leaving its queue installed when the callback
+         * throws, which keeps later updates from rendering.
+         * https://github.com/react/react/issues/38031
+         */
         scope = reactAct(() => {
             attempt.outcome = settle(callback);
 
@@ -215,7 +195,6 @@ const act: ActImplementation = <T>(callback: ActCallback<T>): PromiseLike<T> => 
     };
 };
 
-/** Waits for the flush of a helper's act scope, and ends it when the app goes on setting state. */
 const limitFlush = async (flushed: Promise<unknown>, leave: () => void): Promise<void> => {
     const isFlushed = await Promise.race([flushed.then(() => true), nextTurns(FLUSH_TURNS).then(() => false)]);
 
@@ -224,7 +203,6 @@ const limitFlush = async (flushed: Promise<unknown>, leave: () => void): Promise
     }
 };
 
-/** Runs a step in an act scope of its own, which commits the state it set. */
 const runInScope = async (step: Step): Promise<void> => {
     const stepped = Promise.withResolvers<void>();
     const leave = enterActEnvironment(true);
@@ -235,7 +213,6 @@ const runInScope = async (step: Step): Promise<void> => {
     unwrap(outcome);
 };
 
-/** Runs a step once the scopes opened before it have ended, because React supports no overlapping act scopes. */
 const runInNextScope = (step: Step): Promise<void> => {
     const run = async (): Promise<void> => {
         await lastFlush;
@@ -247,13 +224,6 @@ const runInNextScope = (step: Step): Promise<void> => {
     return lastScope;
 };
 
-/**
- * Runs the steps in turn, committing the state each one set before the next one runs, as React does between two input
- * events, then waits for the frame that lays out what they committed. The turn of the event loop after a step runs the
- * timers its handlers started without a delay and the sources GTK queued, and commits what they set. It has a scope of
- * its own, because an error React collected in the step has to reach the caller before that turn, in which the
- * application can quit. Work that goes on setting state is left to continue after a few of its updates.
- */
 const runStepsInAct = (steps: Iterable<Step>): Promise<void> =>
     runWithActEnvironment(false, async () => {
         for (const step of steps) {
@@ -264,7 +234,6 @@ const runStepsInAct = (steps: Iterable<Step>): Promise<void> =>
         await runInNextScope(scheduleNextFrames);
     });
 
-/** Runs a single step as {@link runStepsInAct} does. */
 const runInAct = (step: Step): Promise<void> => runStepsInAct([step]);
 
 export {

@@ -59,12 +59,6 @@ const isServerConfigFile = (config: ResolvedConfig, changedPath: string): boolea
     return envFilesForMode(config).includes(changedPath);
 };
 
-/**
- * Leaves it to the dev runner to choose which modules of the running application load again. Vite drops the importers of
- * a changed module along with it, and each would then run a second time beside the copy that the application still uses.
- * Here only those that failed to load go with it, since the changed module can be what they failed for. Each module that
- * is dropped leaves `requested`, the ids of the modules that the application asked for.
- */
 const keepLoadedModules = ({ environments }: ViteDevServer, requested: Set<string>): void => {
     const { moduleGraph } = environments.ssr;
     const invalidateModule = moduleGraph.invalidateModule.bind(moduleGraph);
@@ -86,10 +80,6 @@ const keepLoadedModules = ({ environments }: ViteDevServer, requested: Set<strin
     };
 };
 
-/**
- * Leaves it to the dev runner to restart after a change to the server's configuration. Vite would replace the server in
- * this process and close the watcher that the runner listens to.
- */
 const keepServer = (server: ViteDevServer): void => {
     server.restart = () => Promise.resolve();
 };
@@ -133,7 +123,6 @@ const createDevLogger = (): DevLogger => {
     };
 };
 
-/** Watches the project and the packages it links, and calls `onWatching` once the server watches each of their files. */
 const createProjectWatch = (root: string, deployOutDir: string | undefined, onWatching: () => void): ProjectWatch => {
     const isIgnored = createWatchIgnore(root, deployOutDir);
     let isWatching = false;
@@ -141,7 +130,6 @@ const createProjectWatch = (root: string, deployOutDir: string | undefined, onWa
         isPathWithin(root, path) && lstatSync(path, { throwIfNoEntry: false }) === undefined;
 
     return {
-        // The chokidar 3 in Vite counts an absent path twice, such as `.env` or `public`, and is then ready too early.
         ignored: (path, stats) => isIgnored(path, stats) || (!isWatching && isAbsent(path)),
         plugin: {
             name: "gtkx:dev-watch",

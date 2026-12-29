@@ -45,7 +45,6 @@ const sortStore = t.bind(
 
 const appendItem = t.bind("libgio-2.0.so.0", "g_list_store_append", [t.object(), t.object()], t.void);
 
-/** Creates a labeled list of three actions and returns its handle, which does not keep its wrapper. */
 function createListHandle() {
     const list: LabeledObject & Gio.ListStore = Gio.ListStore.new(Gio.SimpleAction);
     list.label = "created";
@@ -57,7 +56,6 @@ function createListHandle() {
     return getHandle(list);
 }
 
-/** Labels the wrapper with which the object of `handle` comes back from a store that holds it only meanwhile. */
 function labelThroughStore(handle: ReturnType<typeof getHandle>): void {
     const holder = Gio.ListStore.new(GObject.Object);
     appendItem(getHandle(holder), handle);

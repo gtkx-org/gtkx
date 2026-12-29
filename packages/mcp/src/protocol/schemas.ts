@@ -18,7 +18,6 @@ type SerializedWidget = {
     hiddenChildren?: number;
 };
 
-/** The summary of an accessible object that is not a widget, which has none of the fields only widgets have. */
 type SerializedObject = Omit<
     SerializedWidget,
     "isSensitive" | "isVisible" | "cssClasses" | "children" | "hiddenChildren"
@@ -33,7 +32,6 @@ type SerializedProperty = {
 
 type AppInfo = z.output<typeof RegisterParamsSchema>;
 
-/** Which running app a request is for: every value given must match, and without any it is the default app. */
 type AppTarget = { applicationId?: string | undefined; pid?: number | undefined };
 
 type ServerRequestParams<Method extends keyof typeof ServerRequestParamsSchemas> = z.infer<
@@ -62,7 +60,6 @@ const widgetPointParams: z.ZodObject<{
 }> = z.object({ widgetId: z.string(), x: z.number().optional(), y: z.number().optional() });
 
 const DEFAULT_SUBTREE_DEPTH = 8;
-/** How long an app's MCP client waits after losing or failing to reach the server before connecting again. */
 const RECONNECT_DELAY_MS = 2000;
 const MAX_SUBTREE_WIDGETS = 30;
 

@@ -219,7 +219,6 @@ const docIdentifiers = (callable: GirFunction, renames?: Map<string, string>): M
 const canCallableThrow = (callable: GirFunction, finishFn: GirFunction | undefined): boolean =>
     callable.throws || finishFn?.throws === true;
 
-/** The library's documentation of a callable, or what it says of the promise when `finishFn` makes it return one. */
 const callableDescription = (callable: GirFunction, finishFn: GirFunction | undefined): string | undefined =>
     finishFn === undefined || callable.doc === undefined ? callable.doc : promiseDoc(callable.doc);
 

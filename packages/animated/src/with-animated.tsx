@@ -115,10 +115,6 @@ const getDependencies = (props: Lookup): Set<FluidValue> => {
     return dependencies;
 };
 
-/**
- * Writes the `values` that differ from those in `applied`, which then holds them, and returns whether the component has
- * none of them left to render.
- */
 const didApplyChanges = (instance: object | null, values: Lookup, applied: Lookup): boolean => {
     const changed = Object.entries(values).filter(([name, value]) => !isDeepEqual(value, applied[name]));
 
@@ -133,10 +129,6 @@ const didApplyChanges = (instance: object | null, values: Lookup, applied: Looku
     return isApplied;
 };
 
-/**
- * The children the element holds once React has committed `rendered`: React leaves each text that it rendered the same
- * in `previous` as an animation wrote it since.
- */
 const collectChildren = (rendered: unknown, previous: unknown, applied: unknown): unknown => {
     if (Object.is(rendered, previous)) {
         return applied;
@@ -159,7 +151,6 @@ const collectRendered = (rendered: Lookup, previous: Lookup, applied: Lookup): v
     }
 };
 
-/** Commits the re-renders and loads the styles that a frame's writes ask for, before GTK lays out and paints it. */
 const finishFrame = (): void => {
     if (rerenders.size > 0) {
         commitSync(() => {

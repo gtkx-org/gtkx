@@ -321,7 +321,6 @@ type TabViewHeaderProps = {
 type TabViewNavigationHelpers = NavigationHelpers<ParamListBase, TabViewNavigationEventMap> &
     TabViewActionHelpers<ParamListBase>;
 
-/** Events the tab view navigator emits, with the focus event it repeats for a screen that moved to it. */
 type TabViewEmittedEventMap = TabViewNavigationEventMap &
     Pick<EventMapCore<TabViewNavigationState<ParamListBase>>, "focus">;
 

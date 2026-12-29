@@ -8,17 +8,8 @@ import { applyWrite, connectHandler, disconnectHandler } from "./signals.js";
 
 type StyleState = SignalTarget & { ownedClasses: Set<string> };
 
-/**
- * A provider holding the rules of a fixed group of slots. GTK parses all the text a provider loads, at a cost that grows
- * faster than its rule count, so a changed rule reloads only its own sheet. Every provider also adds to the cost of each
- * style lookup, so slots share one per group rather than having one each.
- */
 type StyleSheet = { load: ((rules: string[]) => void) | null; slots: StyleSlot[] };
 
-/**
- * The class of one widget and its rule: `css` is the text its sheet holds, and `renderedCss` the text a new element was
- * rendered with, for {@link commitStyle} to load.
- */
 type StyleSlot = { className: string; css: string; renderedCss: string; sheet: StyleSheet };
 
 const CLASS_PREFIX = "gtkx-s";
@@ -92,7 +83,6 @@ const createSlot = (): StyleSlot => {
 
 const styleClass = (widget: Gtk.Widget): string | null => styles.get(widget)?.className ?? null;
 
-/** The class of `widget` and the rule its `style` last applied, through a commit or an animation. */
 const styleRuleFor = (widget: Gtk.Widget): Pick<StyleSlot, "className" | "css"> | undefined => styles.get(widget);
 
 const releaseStyle = (widget: Gtk.Widget): void => {
@@ -151,10 +141,6 @@ const renderStyle = (widget: Gtk.Widget, style: unknown): void => {
     slot.renderedCss = scopedRule(slot.className, style as object);
 };
 
-/**
- * Loads the rule of the `style` a new element was rendered with, once React commits the element. Each load restyles
- * every widget on the display, and React can render over many main-loop iterations or discard what it rendered.
- */
 const commitStyle = (widget: Gtk.Widget): void => {
     const slot = styles.get(widget);
 
@@ -193,10 +179,6 @@ const addCssClasses = (widget: Gtk.Widget, state: StyleState, names: Set<string>
     }
 };
 
-/**
- * Puts back the declared classes that GTK or other code takes off `widget`, as soon as its `css-classes` notification
- * says so.
- */
 const holdDeclaredCssClasses = (widget: Gtk.Widget, state: StyleState, declared: Set<string>): void => {
     if (declared.size === 0) {
         disconnectHandler(state, DECLARED_CLASSES_HANDLER);
@@ -220,11 +202,6 @@ const holdDeclaredCssClasses = (widget: Gtk.Widget, state: StyleState, declared:
     );
 };
 
-/**
- * Writes the classes the element starts and stops declaring. The notification handler takes the new classes after the
- * additions, which a new element therefore makes unheard, and before the removals, so it does not put back a class
- * the element stops declaring.
- */
 const reconcileCssClasses = (widget: Gtk.Widget, state: StyleState, prev: unknown, next: unknown): void => {
     const before = cssClassNames(prev);
     const declared = cssClassNames(next);

@@ -23,18 +23,10 @@ const warnReturnedAgain = (fdList: object): void => {
     );
 };
 
-/**
- * Lets `Gio.exportDBusObject` close the file descriptors a method returns once the reply is sent, as
- * `future.v3ClosedReplyDescriptors` asks.
- */
 function closeReplyDescriptors(): void {
     replyDescriptors.areClosed = true;
 }
 
-/**
- * Returns whether to close the descriptors in `fdList`, which an exported D-Bus method returned, once the reply is
- * sent, as `closeReplyDescriptors` asks. Otherwise it logs a warning in development about a list returned before.
- */
 function areReplyDescriptorsClosed(fdList: object): boolean {
     if (!replyDescriptors.areClosed) {
         warnReturnedAgain(fdList);

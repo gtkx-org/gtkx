@@ -40,10 +40,6 @@ function missingTestingPackageError(cause: unknown): Error {
     );
 }
 
-/**
- * Loads the application's `@gtkx/testing` through `loader` on first use and reuses the module, or the
- * failure to find it, afterwards.
- */
 function cacheTestingModule(loader: TestingModuleLoader): TestingModuleLoader {
     let loading: Promise<TestingModule> | null = null;
 

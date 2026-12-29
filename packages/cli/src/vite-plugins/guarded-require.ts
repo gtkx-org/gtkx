@@ -38,7 +38,6 @@ const literalString = (path: NodePath): string | null => {
     return path.node.quasis[0]?.value.cooked ?? null;
 };
 
-/** Whether `path` is inside the block of a `try` statement that catches what the block throws. */
 const isGuarded = (path: NodePath): boolean =>
     path.findParent(
         ({ key, parent }) => key === GUARDED_BLOCK && parent.type === "TryStatement" && parent.handler != null,
@@ -61,7 +60,6 @@ const requireCalls = (id: string, code: string): RequireCall[] => {
     return calls;
 };
 
-/** Lists the modules that `importer` loads with `require`, and whether every such call for a module is guarded. */
 const requiredModules = async (ctx: Rollup.PluginContext, importer: string): Promise<Map<string, boolean>> => {
     const required: Map<string, boolean> = new Map();
     const code = ctx.getModuleInfo(importer)?.code ?? "";
@@ -78,7 +76,6 @@ const requiredModules = async (ctx: Rollup.PluginContext, importer: string): Pro
     return required;
 };
 
-/** Whether an entry reaches the module `id` without a guarded `require` on the way. */
 const isReachedUnguarded = async (
     ctx: Rollup.PluginContext,
     id: string,

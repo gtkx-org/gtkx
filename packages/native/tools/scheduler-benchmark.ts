@@ -1,8 +1,3 @@
-/**
- * Runs an isolated lower-bound experiment for copying GLib scheduling policy into JavaScript, then
- * measures the runloop backend `@gtkx/native` installs: libuv under Node, or the Node-API backend
- * when a build of `hide-libuv.c` is preloaded.
- */
 import { init, quit } from "@gtkx/native";
 import { execFileSync } from "node:child_process";
 import { mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";

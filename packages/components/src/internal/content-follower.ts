@@ -4,27 +4,19 @@ import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
 import { getEnd, isAtEnd, isNear } from "./scrolling.js";
 
-/** The line at the top of a text view. */
 type TopLine = {
     mark: Gtk.TextMark;
-    /** The end of the line, which meets its start once the line has left, or `null` for an empty last line. */
     endMark: Gtk.TextMark | null;
-    /** Where the line starts, in pixels from the start of the viewport. */
     start: number;
 };
 
 type ContentFollower = {
     window: Gtk.ScrolledWindow | null;
     surface: Gdk.Surface | null;
-    /** Whether the user left the window at its end, so that it follows its content. */
     isFollowing: boolean;
-    /** The top line of a text view that the window follows, or `null` until the window has moved to its end. */
     topLine: TopLine | null;
-    /** Where the end was when GTK last set the bounds of the adjustment. */
     end: number;
-    /** Whether the follower itself is moving the window. */
     isMoving: boolean;
-    /** Whether the window waits for the next frame to move on to an end that its last move put further on. */
     isWaiting: boolean;
     onLayout: () => void;
 };
@@ -37,7 +29,6 @@ function forgetTopLine(follower: ContentFollower): void {
     follower.topLine = null;
 }
 
-/** Records the line that is at the top of a text view, or will be once it has moved to the value. */
 function recordTopLine(follower: ContentFollower, window: Gtk.ScrolledWindow, value: number): void {
     const view = window.getChild();
     forgetTopLine(follower);
@@ -52,11 +43,6 @@ function recordTopLine(follower: ContentFollower, window: Gtk.ScrolledWindow, va
     }
 }
 
-/**
- * Whether a move off the end is GTK's own. A text view moves itself, inside and outside frames, to keep its top line in
- * place as the lines above it change height or leave, and to another line once that line has left. A scroll by the user
- * or the app moves the line.
- */
 function hasKeptTopLine({ topLine }: ContentFollower, window: Gtk.ScrolledWindow): boolean {
     const view = window.getChild();
 
@@ -95,13 +81,6 @@ function observeScroll(follower: ContentFollower, window: Gtk.ScrolledWindow): v
     }
 }
 
-/**
- * Moves a window that follows its content back to its end once GTK has laid it out. A text view measures lines as it
- * comes to show them, and then ends further on. The window moves on to that end in the next frame, since GTK lays out a
- * frame only so many times, and a text view can take one line more each time. The top line is recorded before the move,
- * since GTK keeps the line that it finds there before it has measured it, and again after it if the lines turned out
- * shorter and GTK moved the window back to their end.
- */
 function settle(follower: ContentFollower, window: Gtk.ScrolledWindow): void {
     const adjustment = window.getVadjustment();
     const clock = window.getFrameClock();
@@ -129,12 +108,6 @@ function settle(follower: ContentFollower, window: Gtk.ScrolledWindow): void {
     }
 }
 
-/**
- * Follows on when GTK sets other bounds for a window that was at its end until then. A text view that measures lines
- * above its top line, or that takes another size, keeps to the end it had before, and only then sets the bounds of the
- * new one. It also measures lines, and so moves its end on, while the user or the app is scrolling it there. All of this
- * can happen outside frames, so this asks for the layout that moves the window.
- */
 function observeBounds(follower: ContentFollower, window: Gtk.ScrolledWindow): void {
     const adjustment = window.getVadjustment();
 
@@ -202,7 +175,6 @@ function attach(follower: ContentFollower, window: Gtk.ScrolledWindow | null): v
     }
 }
 
-/** Keeps a scrolled window at the end of content that is not a list view, as `useStickToEnd` does. */
 function useContentFollower(window: Gtk.ScrolledWindow | null): void {
     const adjustment = useProperty(window, "vadjustment") ?? null;
     const [follower] = useState(createFollower);

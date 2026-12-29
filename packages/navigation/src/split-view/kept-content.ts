@@ -16,10 +16,6 @@ const warnRemovedContent = (): void => {
     );
 };
 
-/**
- * Returns whether going back to the sidebar keeps the content screens of a split view navigator, which it does in
- * collapsed panes under `future.v3KeptSplitViewContent`. Without the flag it logs a warning in development.
- */
 const isContentKept = (isCollapsed: boolean): boolean => {
     if (isCollapsed && !future.v3KeptSplitViewContent) {
         warnRemovedContent();

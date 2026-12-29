@@ -8,7 +8,6 @@ import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
-/** An SVG of a square whose left edge moves from 0 to `to` when it plays. */
 const slide = (to: number): Buffer =>
     Buffer.from(
         '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
@@ -17,10 +16,6 @@ const slide = (to: number): Buffer =>
             "</rect></svg>",
     );
 
-/**
- * An SVG that shows a bar of `width` in its first state and one of 40 in its second, beside a bar that moves down by 50
- * when it plays.
- */
 const states = (width: number): Buffer =>
     Buffer.from(
         '<svg xmlns="http://www.w3.org/2000/svg" xmlns:gpa="https://www.gtk.org/grappa" gpa:version="1" ' +
@@ -42,7 +37,6 @@ const getDrawing = (svg: Gtk.Svg | null) => {
         : { left: bounds.getX(), width: bounds.getWidth(), bottom: bounds.getY() + bounds.getHeight() };
 };
 
-/** Waits until the square of `svg` has reached `left`, where its animation ends. */
 const expectPlayed = (svg: { current: Gtk.Svg | null }, left: number): Promise<void> =>
     waitFor(() => {
         expect(getDrawing(svg.current)).toEqual({ left, width: 10, bottom: 10 });

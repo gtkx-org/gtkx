@@ -7,7 +7,6 @@ import { useState } from "react";
 
 const ESCAPE_KEYVAL = Gdk.KEY_Escape;
 
-/** Keeps an Escape that the content leaves unhandled from the widgets around it. */
 const EscapeGuard = (): ReactNode => (
     <GtkEventControllerKey
         propagationPhase={Gtk.PropagationPhase.BUBBLE}
@@ -21,7 +20,6 @@ const isFocusInside = (content: Gtk.Widget | null): boolean => {
     return content !== null && focus !== null && (focus === content || focus.isAncestor(content));
 };
 
-/** Keeps Escape from an `AdwDialog` whose content does not have the focus, where an {@link EscapeGuard} misses it. */
 const OuterEscapeGuard = (): ReactNode => {
     const [controller, setController] = useState<Gtk.EventControllerKey | null>(null);
 

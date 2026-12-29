@@ -1,7 +1,6 @@
 import type { DeployFileAssociation, DeploySettings } from "../types.js";
 import { element, renderDocument, text, type XmlNode } from "./xml.js";
 
-/* An XML namespace is a fixed identifier, not a URL to fetch: shared-mime-info only recognizes this exact string. */
 const MIME_INFO_NAMESPACE = "http://www.freedesktop.org/standards/shared-mime-info";
 
 const mimeTypeNode = (association: DeployFileAssociation): XmlNode =>

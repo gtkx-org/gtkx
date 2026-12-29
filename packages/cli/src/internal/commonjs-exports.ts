@@ -11,10 +11,6 @@ const getAccessors = (source: object): PropertyDescriptorMap =>
         ]),
     );
 
-/**
- * Adds to the namespace Node gives a CommonJS module the properties of `module.exports` that Node does not find in its
- * source, which the build reads too. A thenable keeps Node's namespace, since loading the module would await it.
- */
 const withCommonJsExports = (namespace: ModuleExports): ModuleExports => {
     const exports = namespace[COMMONJS_EXPORTS];
 

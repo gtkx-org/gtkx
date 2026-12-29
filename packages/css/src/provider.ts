@@ -116,11 +116,6 @@ const attachParsingErrorLogger = (provider: CssProvider, log: Logger, subject: s
     };
 };
 
-/**
- * Registers a provider and returns the function that loads `rules` into it in place of those it holds. Outside
- * production, what GTK rejects in a rule is logged once, until a load leaves that rule out, with the file and line
- * that the rule's inline source map gives.
- */
 const createRuleLoader = (log: Logger, subject: string, options?: Partial<ProviderOptions>): RuleLoader => {
     const provider = registerProviderForDefaultDisplay(options);
     const track = process.env.NODE_ENV === "production" ? undefined : attachParsingErrorLogger(provider, log, subject);

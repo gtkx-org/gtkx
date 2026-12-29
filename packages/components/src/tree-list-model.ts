@@ -8,7 +8,6 @@ import { applyItems, createListModel, ItemObjectClass, type KeyGetter, type List
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
     key: KeyGetter<T>;
-    /** Whether an item renders the same as the item it replaces under its key; `Object.is` when not given. */
     isSameValue?: ((previous: T, next: T) => boolean) | undefined;
 };
 
@@ -23,7 +22,6 @@ type Tree<T> = {
     model: Gtk.TreeListModel;
 };
 
-/** A level of the tree: a keyed store whose moves leave the rows they cross in place, so those keep their tree rows. */
 function createLevel<T>(
     items: readonly T[],
     key: KeyGetter<T>,
@@ -36,7 +34,6 @@ function createLevel<T>(
     return level;
 }
 
-/** Answers GTK's question whether a row can expand, with the model of its children, and remembers the answer. */
 function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object): ListModelStore<T> | null {
     if (state === undefined || !(object instanceof ItemObjectClass)) {
         return null;
@@ -56,12 +53,6 @@ function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object):
     return model;
 }
 
-/**
- * Gives every level GTK asked about the children `getChildren` now returns. GTK remembers that a row cannot expand, so
- * a row that turns from a leaf into a row that can expand, or back, is removed and added again for GTK to ask anew.
- *
- * @param findRow Finds the tree row of the level's item at an index, which has none while its parent is collapsed.
- */
 function syncChildren<T>(
     state: TreeState<T>,
     model: ListModelStore<T>,
@@ -104,11 +95,6 @@ function syncChildren<T>(
     }
 }
 
-/**
- * GTK keeps the function that creates a row's children for as long as the tree model lives, and the options it reads
- * can reach the tree model through the component's closures, so the function reaches `state` only weakly: a strong
- * reference would keep the tree model alive after the component unmounts.
- */
 function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T>>): Tree<T> {
     const state: TreeState<T> = { root, children: new WeakMap(), options };
     const owner = new WeakRef(state);

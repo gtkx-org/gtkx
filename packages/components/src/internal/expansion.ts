@@ -36,7 +36,6 @@ function warnDroppedIds(): void {
     );
 }
 
-/** The ids `onExpandedChange` reports: those of every row that shows expanded, or under the flag every kept id. */
 function reportedIds(state: CollectionState): readonly string[] {
     return future.v3KeptExpandedIds ? state.keptIds : expandedIds(state);
 }
@@ -80,13 +79,6 @@ function applyControlledExpansion(context: ExpansionContext, requested: readonly
     }
 }
 
-/**
- * Keeps GTK's tree expansion on the rows `expandedIds` names, or on the rows the user last expanded when the expansion
- * is left to the user, after every change to it or to the data, and reports the rows the user expands or collapses. A
- * row that a change re-creates, such as a tree row that moves, is expanded again by its id.
- *
- * @returns Another object each time the expansion is applied, which can hide rows or show others.
- */
 function useExpansion(options: ExpansionOptions): object {
     const { collection } = options;
     const { value: requested, onChange: onExpandedChange } = useHeldIds({

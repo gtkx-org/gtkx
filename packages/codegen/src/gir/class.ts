@@ -41,7 +41,6 @@ type GirClass = {
     vfuncs: GirVirtualMethod[];
 };
 
-/** The C type of a class's or interface's type struct, such as `GtkWidgetClass`, which declares its virtual methods. */
 const typeStructCType = (node: RawNode): string => {
     const name = attr(node, "name") ?? "";
     const cType = attr(node, "c:type") ?? "";
@@ -65,7 +64,6 @@ const signalsFromNode = (node: RawNode, context: ParseContext): GirSignal[] =>
         return { ...callable, isDetailed: isAttrTrue(signal, "detailed") };
     });
 
-/** The fields of a class's instance struct, read-only as GJS reads the fields of an instance. */
 const instanceFieldsFromNode = (node: RawNode, context: ParseContext): GirField[] =>
     collectFields(node, context, attr(node, "c:type")).map((field) => ({ ...field, writable: false }));
 

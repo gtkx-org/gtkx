@@ -254,7 +254,6 @@ function validated<Params>(
     };
 }
 
-/** Handles a request that acts on a widget, or on an accessible object that a widget exposes. */
 function targeted<Params extends WidgetParams>(
     schema: ParamsSchema<Params>,
     handler: TargetedHandler<Params, Target>,
@@ -266,7 +265,6 @@ function targeted<Params extends WidgetParams>(
     });
 }
 
-/** Handles a request that only a widget can take. */
 function widgetTargeted<Params extends WidgetParams>(
     schema: ParamsSchema<Params>,
     handler: TargetedHandler<Params, WidgetTarget>,
@@ -311,7 +309,6 @@ const requireWidget = (registry: WidgetRegistry, widgetId: string): Gtk.Widget =
     return widget;
 };
 
-/** Summarizes a widget with its subtree, or an accessible object that a widget exposes, which then keeps its ID. */
 const serializeTarget = (
     registry: WidgetRegistry,
     testing: TestingModule,
@@ -355,10 +352,6 @@ const focusableAncestor = (widget: Gtk.Widget): Gtk.Widget | null => {
     return null;
 };
 
-/**
- * Whether keys meant for a widget that cannot take focus went to a widget other than it, one inside it, or its
- * nearest focusable ancestor: to the window's focus widget, the window, or an open popover that holds GTK's grab.
- */
 const isMisdirected = (widget: Gtk.Widget, keyWidget: Gtk.Widget, ancestor: Gtk.Widget | null): boolean =>
     !canTakeFocus(widget) && keyWidget !== widget && !keyWidget.isAncestor(widget) && keyWidget !== ancestor;
 

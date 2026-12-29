@@ -355,8 +355,6 @@ const renderIntrinsicElementProps = (entry: GlibNamedClass, context: RenderPropB
         return props;
     }
 
-    // To relate `ComponentProps<T>` types, TypeScript intersects the props of every intrinsic element, and reports TS2590
-    // when one of them is a union.
     context.imports.addNamed("@gtkx/react/internal", "AllUnionFields", true);
 
     return `AllUnionFields<${props}>`;

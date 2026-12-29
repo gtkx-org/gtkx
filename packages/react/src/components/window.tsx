@@ -18,11 +18,6 @@ type WindowComponentProps = PresentedProps<Gtk.Window> & {
 
 const mountedWindows: WeakSet<Gtk.Window> = new WeakSet();
 
-/**
- * Presents the window when it is first mounted, unless the app renders it with `visible={false}`, or without `visible`
- * but with `defaultVisible={false}`. When an `Activity` boundary reveals it later, it is presented again only if the
- * reveal left it visible.
- */
 const usePresentWindow = (props: Props): ((window: Gtk.Window) => void) => {
     const propsRef = useLatestRef(props);
 
@@ -115,5 +110,4 @@ const createPreferencesWindowComponent = (Component: NamedComponent<Props>): Nam
     createWindowComponent(withToastTarget(Component));
 
 export { createPresentedWindowComponent };
-/** @internal */
 export { createPreferencesWindowComponent, createWindowComponent };

@@ -71,7 +71,6 @@ type InputParameterOptions = {
     shouldSkip: (parameter: GirParameter) => boolean;
     isOptionalExtra: (parameter: GirParameter) => boolean;
     isNullableExtra: (parameter: GirParameter) => boolean;
-    /** Whether the parameter also accepts an `AbortSignal`, which a promisified function turns into its cancellable. */
     isAbortable: (parameter: GirParameter) => boolean;
     direction: TypeDirection;
 };
@@ -99,7 +98,6 @@ type MethodReturnTypeOptions = {
 type PromisifiedSignature = {
     signature: string;
     returnType: string;
-    /** The signature of the overload that takes the ready callback the function keeps. */
     callbackSignature: string | undefined;
 };
 
@@ -191,12 +189,10 @@ const renderMethodSignature = (
     return withNullableReceiver(context, fn, parameters);
 };
 
-/** Deprecates the overload that takes a function for a callback that the callee looks up by its address. */
 const LOOKED_UP_CALLBACK_DEPRECATION =
     "/**\n * @deprecated Since 2.10. Pass `null`. The call never finds a function that JavaScript added. " +
     "This overload will be removed in 3.0.\n */\n";
 
-/** The signature of the overload that takes a function for a callback `fn` looks up by its address, when it has one. */
 const lookedUpCallbackSignature = (context: ModuleContext, fn: GirFunction): string | undefined =>
     fn.parameters.some((parameter) => parameter.isLookedUpCallback)
         ? renderMethodSignature(context, {
@@ -210,10 +206,6 @@ const isValueRead = (parameter: GirParameter): boolean =>
 
 const isBytesRead = (parameter: GirParameter): boolean => parameter.direction === "in";
 
-/**
- * The function that a closure parameter takes, where the override tables name the callback it is invoked as. A closure
- * gets no location for an error, so it receives the callback's arguments without that one.
- */
 const closureHandlerTsType = (context: ModuleContext, parameter: GirParameter): string | undefined => {
     if (parameter.closureSignature !== undefined) {
         return renderParameterTsType(context, parameter.closureSignature);
@@ -400,7 +392,6 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
     });
 };
 
-/** The type parameter that stands for the class or GType a result-class parameter is given. */
 const RESULT_CLASS = "C";
 
 const resultClassBound = (context: ModuleContext, fn: GirFunction): string => {
@@ -418,11 +409,6 @@ const resultClassBound = (context: ModuleContext, fn: GirFunction): string => {
     });
 };
 
-/**
- * The type parameters of a call whose result is an instance of the class its GType parameter names: the class or GType
- * the call is given, whose instances extend the type GIR gives the result, which `finishFn` returns for an
- * asynchronous call. Empty for any other call.
- */
 const resultClassTypeParameters = (context: ModuleContext, fn: GirFunction, finishFn?: GirFunction): string => {
     if (resultClassParameter(fn) === undefined) {
         return "";
@@ -435,10 +421,6 @@ const resultClassTypeParameters = (context: ModuleContext, fn: GirFunction, fini
     return `<${RESULT_CLASS} extends ${constraint}>`;
 };
 
-/**
- * The result of a result-class call: an instance of each class the call is given, so a union of classes gives a union
- * of instances, and the type GIR gives the result for a bare GType.
- */
 const resultClassType = (context: ModuleContext, boundFn: GirFunction): string => {
     const bound = resultClassBound(context, boundFn);
     const anyClass = context.addRuntimeTypeImport("AnyClass");
@@ -450,10 +432,6 @@ const resultClassType = (context: ModuleContext, boundFn: GirFunction): string =
 const isNullableResult = (context: ModuleContext, value: { type?: TypeId | undefined; nullable: boolean }): boolean =>
     value.nullable && !isEmptyWhenNull(underlyingType(context.library, value.type));
 
-/**
- * What `fn` returns. Under `future.v3NullableGetters`, a property's getter returns what the property reads, so it can
- * return `null` where reading the property can.
- */
 const getReturnValue = (context: ModuleContext, fn: GirFunction): GirReturnValue => {
     const property = context.library.future.v3NullableGetters ? findGetterProperty(context, fn) : undefined;
 
@@ -524,7 +502,6 @@ const renderCancellableExpression = (parameters: GirParameter[], cancellableInde
     return parameter === undefined ? "null" : parameterIdentifier(parameter, cancellableIndex);
 };
 
-/* Unlike other throwing finish functions, these return FALSE without an error when the search finds no match. */
 const RESULT_BOOLEAN_FINISH_FUNCTIONS: Set<string | undefined> = new Set([
     "gtk_source_search_context_backward_finish",
     "gtk_source_search_context_forward_finish",
@@ -738,22 +715,13 @@ const renderPromisifiedSignature = (
     };
 };
 
-/** Deprecates the overload that takes the ready callback a promisified function keeps. */
 const READY_CALLBACK_DEPRECATION =
     "/**\n * @deprecated Since 2.3. Leave out the callback and await the returned promise. " +
     "This overload will be removed in 3.0.\n */\n";
 
-/**
- * Name of the binding that a promisified function's promise calls: `bindingName`, unless the function keeps its ready
- * callback, whose arguments that binding does not lend.
- */
 const promiseBindingName = (context: ModuleContext, asyncFn: GirFunction, bindingName: string): string =>
     keptReadyCallback(context.library, asyncFn) === undefined ? bindingName : `${bindingName}ForPromise`;
 
-/**
- * Renders a promisified function that `header` declares from a signature and a return type, with a deprecated
- * overload that takes the ready callback when the function keeps it.
- */
 const renderPromisifiedDefinition = (
     context: ModuleContext,
     asyncFn: GirFunction,
@@ -813,7 +781,6 @@ const isAsyncReadyCallback = (context: ModuleContext, parameter: GirParameter): 
     );
 };
 
-/** Refuses each GVariant type string the callee would pass to GLib unchecked, before the call. */
 const renderVariantTypeChecks = (context: ModuleContext, fn: GirFunction): string[] =>
     fn.parameters.flatMap((parameter, index) => {
         if (!parameter.isVariantTypeString) {
@@ -916,11 +883,6 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
     };
 };
 
-/**
- * The descriptors that lend a ready callback its source object and result, which a promise needs only until its finish
- * function returns. The operation can then end as soon as it has reported back, instead of when JavaScript collects the
- * result.
- */
 const lentReadyArgDescriptors = (context: ModuleContext, parameter: GirParameter): Map<number, string> | undefined => {
     const callback = underlyingType(context.library, getCallbackType(parameter));
 
@@ -978,10 +940,6 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction, lendsReadyArgumen
 const isSkippedPlanParameter = (parameter: GirParameter, index: number, closureIndices: Set<number>): boolean =>
     parameter.isVarargs || closureIndices.has(index);
 
-/**
- * Whether a call refuses `null` and `undefined` for the parameter: it is not nullable, and its value reaches C as a
- * pointer.
- */
 const isRequiredParameter = (context: ModuleContext, parameter: GirParameter): boolean =>
     !isNullableInput(parameter) &&
     (!isScalarRef(context.library, parameter.type) ||
@@ -1153,7 +1111,6 @@ const planInoutParam = (
     };
 };
 
-/** The descriptor of a hash table that a call takes only `null` for: a handle no function returns. */
 const nullOnlyDescriptor = (context: ModuleContext, parameter: GirParameter): string | undefined => {
     if (!isNullOnlyHashTable(context.library, parameter)) {
         return undefined;
@@ -1208,7 +1165,6 @@ const planInParam = (
     };
 };
 
-/** Whether the type is a `GValue`, or an array or hash table of them. */
 const holdsValues = (context: ModuleContext, ref: TypeId): boolean => {
     const type = context.library.typeFor(ref);
     const element = type?.kind === "hashtable" ? type.value : collectionElement(type);
@@ -1216,14 +1172,12 @@ const holdsValues = (context: ModuleContext, ref: TypeId): boolean => {
     return isValueType(context, ref) || (element !== undefined && isValueType(context, element));
 };
 
-/** Whether the call itself converts the argument, to a new `GValue` or to a closure, before anything else. */
 const isConvertedByCall = (context: ModuleContext, parameter: GirParameter): boolean => {
     const ref = parameter.type;
 
     return ref !== undefined && (isClosureType(context, ref) || (isValueRead(parameter) && holdsValues(context, ref)));
 };
 
-/** The conversion the call makes to the argument before anything else: to a new `GValue`, or to a closure. */
 const inputConversionOptions = (
     context: ModuleContext,
     parameter: GirParameter,

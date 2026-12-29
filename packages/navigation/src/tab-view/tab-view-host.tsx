@@ -266,7 +266,6 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
     }
 };
 
-/** Renders the screen of a tab, which stays mounted when a move gives the tab another route key. */
 const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
     const hasLoaded = useHasLoaded(isFocused || descriptor.options.lazy === false);
 

@@ -24,16 +24,10 @@ const sway = (command: string): void => {
     execFileSync("swaymsg", [command], { stdio: "pipe" });
 };
 
-/**
- * Sizes the headless output to one window at {@link SCALE}, so a tiled window is the whole frame.
- */
 const fitDisplay = ({ width, height }: ClipSize): void => {
     sway(`output ${OUTPUT} resolution ${width * SCALE}x${height * SCALE} scale ${SCALE}`);
 };
 
-/**
- * Tiles every window, which makes it fill the output without a shadow or rounded corners.
- */
 const fillDisplay = (): void => {
     sway('[title=".*"] floating disable');
 };
@@ -79,13 +73,6 @@ const encode = async (raw: string, { video, poster }: ClipFiles, workDir: string
     await run("ffmpeg", ["-loglevel", "error", "-y", "-sseof", "-1", "-i", raw, "-update", "1", poster]);
 };
 
-/**
- * Records the headless output while `performance` runs, then writes the clip and its last frame as a poster.
- *
- * Frames are stamped with their arrival time to the millisecond, so an uneven capture rate does not change the
- * clip's pace and no frame shares a timestamp with the one before it.
- * A write error on the encoder's input is reported through its exit code.
- */
 const recordClip = async (files: ClipFiles, performance: () => Promise<void>): Promise<void> => {
     const workDir = mkdtempSync(join(tmpdir(), "gtkx-clip-"));
     const raw = join(workDir, "raw.mkv");
@@ -168,9 +155,6 @@ const recordClip = async (files: ClipFiles, performance: () => Promise<void>): P
     }
 };
 
-/**
- * Follows a child's output and resolves each `next` call once `marker` appears after the previous match.
- */
 const watchOutput = (child: ChildProcess): OutputWatch => {
     let text = "";
     let offset = 0;

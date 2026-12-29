@@ -27,7 +27,6 @@ const kept = rows.filter((_, index) => index % 200 === 7);
 const renderText = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 const columns = [{ id: "name", title: "Name", renderCell: renderText }];
 
-/** Groups the rows by their place in the unfiltered list, and leaves out the groups without a row. */
 const toGroups = (items: Row[], size: number): Group[] =>
     [...Map.groupBy(items, ({ id }) => `group ${String(Math.floor(Number(id) / size))}`)].map(([id, data]) => ({
         id,

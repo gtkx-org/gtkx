@@ -16,7 +16,6 @@ import type { ModuleContext } from "../writer/context.js";
 import { nodeDocComment } from "./doc-comment.js";
 import type { PageMember } from "./override-members.js";
 
-/** A class, interface, record or enum whose page lists the members its bindings declare. */
 type BindingMemberOwner =
     | { kind: "class" | "interface"; klass: GirClass }
     | { kind: "record"; record: GirRecord }
@@ -132,10 +131,6 @@ const memberEntry = ({ source, node }: ParsedMember): PageMember => ({
     ...nodeDocComment([node]),
 });
 
-/**
- * The declaration `@gtkx/runtime` publishes for a member of one of its exported types, with its documentation, as an
- * editor shows it on a generated value whose type includes that type.
- */
 const runtimeMemberBlock = (typeName: string, memberName: string): string => {
     const origin = fileURLToPath(import.meta.url);
     const entry = ts.resolveModuleName("@gtkx/runtime", origin, RUNTIME_COMPILER_OPTIONS, ts.sys).resolvedModule;
@@ -225,13 +220,6 @@ const ownerBlocks = (context: ModuleContext, owner: BindingMemberOwner): string[
     }
 };
 
-/**
- * The members the bindings declare on a class, interface, record or enum beyond what its GIR entry describes: its
- * constructor, the GType on the prototype of a type no ancestor class has it for, the GType of an enum, the signal
- * methods of `GObject.Object`, and the name of a `GLib.Error`. Each is read from the declaration the emitter renders
- * for it, or from `@gtkx/runtime` for an enum, so its signature and documentation are the ones the generated `.d.ts`
- * gives.
- */
 const bindingMembersFor = (context: ModuleContext, owner: BindingMemberOwner): PageMember[] =>
     parseMembers(ownerBlocks(context, owner)).map(memberEntry);
 

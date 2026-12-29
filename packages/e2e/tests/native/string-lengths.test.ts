@@ -47,7 +47,6 @@ const emit = t.bind(
     t.void,
 );
 
-/** The texts a handler receives when C emits the first `size` bytes of `text` with `length`, counted in `unit`. */
 const received = (text: string, size: number, length: number, unit: "bytes" | "characters" = "bytes"): string[] => {
     const emitter = new TextEmitter();
     const texts: string[] = [];

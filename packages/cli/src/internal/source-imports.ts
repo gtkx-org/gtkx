@@ -10,10 +10,8 @@ type SourceImport = {
     source: string;
 };
 
-/** What a module imports when it runs. */
 type RuntimeImports = {
     sources: ReadonlySet<string>;
-    /** Those of `sources` that it takes nothing from and imports only for the effects of running them. */
     effects: ReadonlySet<string>;
 };
 
@@ -67,7 +65,6 @@ const discoverSourceFiles = (dir: string, exclude: readonly string[] = PROJECT_F
         (path) => path,
     );
 
-/** Whether {@link discoverSourceFiles} lists the file at `path` under `dir` while it exists. */
 const isSourceFileIn = (dir: string, path: string): boolean => {
     const file = relative(dir, path);
 
@@ -79,29 +76,16 @@ const isSourceFileIn = (dir: string, path: string): boolean => {
     );
 };
 
-/**
- * Lists the roots of the workspace packages the application at `root` uses from source (see
- * {@link applicationSourcePackages}), each spelled from `root` so paths relative to the application read as they
- * do in the workspace.
- */
 const sourcePackageRoots = (root: string): string[] => {
     const project = realpathSync(root);
 
     return applicationSourcePackages(project).map((directory) => resolve(root, relative(project, directory)));
 };
 
-/**
- * Lists the source directories of the application at `root`: its own, then those of the workspace packages it
- * uses from source.
- */
 const projectSourceDirs = (root: string, packages: readonly string[] = sourcePackageRoots(root)): string[] => [
     ...new Set([root, ...packages].map(sourceDirFor)),
 ];
 
-/**
- * Lists the directories whose modules import the project's assets and schemas: the application at `root` as a whole,
- * its tests included, then the source directories of the workspace packages it uses from source.
- */
 const projectImportDirs = (root: string): string[] => [
     ...new Set([root, ...sourcePackageRoots(root).map(sourceDirFor)]),
 ];
@@ -225,10 +209,6 @@ const parseRuntimeImportsIn = (path: string): RuntimeImports | null => {
 
 const importsIn = (path: string): SourceImport[] => parseImportsIn(path) ?? [];
 
-/**
- * Lists the modules the declaration file at `path` refers to: those it imports or re-exports, type-only ones included,
- * and those its `import()` types name.
- */
 const declarationImportsIn = (path: string): SourceImport[] => {
     const parsed = parseSync(path, readFileSync(path, "utf8"), { lang: "dts" });
     const sources = staticImportSources(parsed.module);

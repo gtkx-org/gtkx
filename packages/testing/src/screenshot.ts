@@ -111,11 +111,6 @@ const getOriginInNative = (popover: Gtk.Popover, native: Gtk.Native): Graphene.P
         : new Graphene.Point({ x: parentOrigin.x + origin.x, y: parentOrigin.y + origin.y });
 };
 
-/**
- * Locates a popover from its popup surface. `Gtk.Widget.computeBounds` across surfaces returns the popup's
- * position in its parent surface, which ignores the parent's shadow margin and, for a nested popover, where
- * the parent popover is.
- */
 const getOriginInTarget = (popover: Gtk.Popover, target: Gtk.Widget): Graphene.Point | null => {
     const native = target.getNative();
     const origin = native === null ? null : getOriginInNative(popover, native);
@@ -129,7 +124,6 @@ const getOriginInTarget = (popover: Gtk.Popover, target: Gtk.Widget): Graphene.P
     return hasPoint ? point : null;
 };
 
-/** Draws a popover where it is on screen: its paintable starts at its border, outside the padding of its own CSS node. */
 const appendPopover = (snapshot: Gtk.Snapshot, target: Gtk.Widget, popover: Gtk.Popover): void => {
     const origin = getOriginInTarget(popover, target);
     const paintable = new Gtk.WidgetPaintable({ widget: popover });

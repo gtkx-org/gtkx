@@ -44,7 +44,6 @@ const { COPY, MOVE } = Gdk.DragAction;
 const { VERTICAL } = Gtk.Orientation;
 const { COLUMN_HEADER, TAB } = Gtk.AccessibleRole;
 
-/** The widget a pointer lands on at the widget's center, as text can be inside one that takes its pointer input. */
 const pointerTargetAt = (widget: Gtk.Widget): Gtk.Widget => {
     let target = widget;
 
@@ -337,7 +336,6 @@ describe("drags of column titles", () => {
         return { getOrder: () => getColumns().map((column) => column.getTitle()), getColumns };
     };
 
-    /** Watches whether the title claims a press, which keeps GTK from reordering the columns for a user too. */
     const watchClaims = (title: Gtk.Accessible): (() => boolean) => {
         const states: Gtk.EventSequenceState[] = [];
         getController(title, Gtk.GestureClick).connect("sequence-state-changed", (_sequence, state) => {
@@ -456,7 +454,6 @@ describe("drops by MIME type", () => {
 
 type FolderProps = { onDrop: (place: string, text: string | null) => void; isTarget?: boolean };
 
-/** Opens the folder once a drag has rested on it, as file managers do. */
 const Folder = ({ onDrop, isTarget = true }: FolderProps) => {
     const [isOver, setIsOver] = useState(false);
     const [isOpen, setIsOpen] = useState(false);

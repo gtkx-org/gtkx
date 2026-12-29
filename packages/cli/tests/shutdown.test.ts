@@ -167,7 +167,6 @@ const crashingApplicationSource = (handle: string): string =>
         </AdwApplication>
     );`;
 
-/** An app that handles `signal` itself: its listener logs that it is done after `delayMs`, then runs `end`. */
 const signalHandlingApplicationSource = (
     logPath: string,
     { signal, delayMs = 200, end = "quit();" }: { signal: NodeJS.Signals; delayMs?: number; end?: string },

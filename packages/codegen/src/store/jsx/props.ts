@@ -50,7 +50,6 @@ type IntrinsicElementScope = {
     namespace: GirNamespace;
 };
 
-/** The class or interface that declares a property, with its namespace. */
 type DeclaringType = {
     klass: GirClass;
     namespace: GirNamespace;
@@ -118,7 +117,6 @@ const notifyDoc = (property: GirProperty, jsName: string, links: DocLinks): stri
 
 const controlledPropNames: Map<string, Set<string>> = new Map();
 
-/** Records the controlled props, keyed by GLib type name, that {@link isControlledProp} reads. */
 const setControlledProps = (table: Record<string, Record<string, ControlledProp>>): void => {
     controlledPropNames.clear();
 
@@ -127,7 +125,6 @@ const setControlledProps = (table: Record<string, Record<string, ControlledProp>
     }
 };
 
-/** Whether the type whose chain is `classes` emits `signal`, which may have a detail such as `notify::value`. */
 const hasSignal = (classes: GirClass[], signal: string): boolean => {
     const [name = "", detail] = signal.split("::");
 
@@ -146,7 +143,6 @@ const hasSignal = (classes: GirClass[], signal: string): boolean => {
 const hasProp = (classes: GirClass[], jsName: string): boolean =>
     classes.some(({ properties }) => properties.some((property) => toCamelIdentifier(property.name) === jsName));
 
-/** The classes whose members every object of the type has: its chain and, for an interface, those of what it requires. */
 const getMemberChain = (context: GirIndex, entry: GirTypeEntry): GirClass[] => {
     const required = entry.isInterface ? entry.klass.prerequisites : [];
 
@@ -166,7 +162,6 @@ const getMemberChain = (context: GirIndex, entry: GirTypeEntry): GirClass[] => {
     ];
 };
 
-/** The classes of the widget the user edits an object through: the object itself, or the text view showing a buffer. */
 const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => {
     const view = context.index.get("GtkTextView");
 
@@ -175,10 +170,6 @@ const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => 
         : getChain(context, view);
 };
 
-/**
- * Throws unless every entry of `table` is keyed by the name of a type of `library`, lists a property that the type
- * declares or inherits and that can be written after construction, and lists only signals and props its objects have.
- */
 const validateControlledProps = (library: Library, table: Record<string, Record<string, ControlledProp>>): void => {
     const context = buildGirIndex(library);
 
@@ -233,14 +224,9 @@ const validateControlledProps = (library: Library, table: Record<string, Record<
     }
 };
 
-/** Whether `jsName` is a controlled prop of the type named `glibName`, which gives it a `default*` prop. */
 const isControlledProp = (glibName: string | undefined, jsName: string): boolean =>
     glibName !== undefined && controlledPropNames.get(glibName)?.has(jsName) === true;
 
-/**
- * The properties the controlled-prop table lists for `klass` that `klass` inherits instead of declaring, such as a
- * window's `visible`, paired with their prop names. Their `default*` props belong to `klass`.
- */
 const inheritedControlledProperties = (
     library: Library,
     klass: GirClass,
@@ -266,7 +252,6 @@ const inheritedControlledProperties = (
     return inherited;
 };
 
-/** Describes the `default*` prop of the controlled prop `jsName`. */
 const defaultPropDoc = (jsName: string): string =>
     `Gives \`${jsName}\` its value when the element is created, once its children and object props are in place, ` +
     "and then leaves it uncontrolled: the user's changes stay, and later changes to this prop are ignored, so give " +
@@ -289,10 +274,6 @@ const renderObjectPropType = (
     return `${tsType} | ReactElement`;
 };
 
-/**
- * The types an optional prop takes beside its property's: `undefined` leaves the prop out, and `null` is written to the
- * property, so it is accepted where the property takes `null` when written.
- */
 const optionalValueTypes = (library: Library, property: GirProperty): string =>
     isNullablePropertyWrite({ library }, property) ? " | null | undefined" : " | undefined";
 
@@ -505,7 +486,6 @@ const isObjectProp = (library: Library, property: GirProperty): boolean => {
     return isGObjectType(library, property.type);
 };
 
-/** Whether only widgets have the type: subclasses of `GtkWidget`, and implementers of an interface that requires it. */
 const isWidgetType = (library: Library, type: GirType | undefined): boolean => {
     if (type?.kind === "interface") {
         return type.value.prerequisites.some((name) =>
@@ -521,20 +501,11 @@ const isWidgetType = (library: Library, type: GirType | undefined): boolean => {
     );
 };
 
-/**
- * Whether a property of GTK or libadwaita holds a widget without showing it, so an element passed to it would build a
- * widget that is shown nowhere. Nothing says which properties of other libraries show their widget.
- */
 const isWidgetReferenceProp = (library: Library, declaring: DeclaringType, property: GirProperty): boolean =>
     ["Adw", "Gtk"].includes(declaring.namespace.name) &&
     WIDGET_SHOWING_PROPS[getGlibName(declaring.klass) ?? ""]?.includes(toCamelIdentifier(property.name)) !== true &&
     isWidgetType(library, property.type === undefined ? undefined : library.typeFor(property.type));
 
-/**
- * Whether an object prop also takes an element, which builds the object it holds. It takes none for a window or an
- * application, nor for an object of a lazy element's class, such as a tab page, which only a parent container creates.
- * Under `future.v3ExactPropTypes`, neither does a prop that only refers to a widget shown elsewhere.
- */
 const isReactElementProp = (library: Library, declaring: DeclaringType, property: GirProperty): boolean => {
     if (
         !isObjectProp(library, property) ||
@@ -556,7 +527,6 @@ const isReactElementProp = (library: Library, declaring: DeclaringType, property
     );
 };
 
-/** Whether a constructor of `klass` takes the value of `property`, as a signal adapter takes the player it watches. */
 const isConstructorArgument = (klass: GirClass, property: GirProperty): boolean =>
     klass.constructors.some((constructor) =>
         constructor.parameters.some(
@@ -564,11 +534,6 @@ const isConstructorArgument = (klass: GirClass, property: GirProperty): boolean 
         ),
     );
 
-/**
- * Whether a read-only property holds a non-widget object its owner keeps, which JSX configures through an
- * element of the property's class: its getter returns a non-null object without transferring ownership, and no
- * constructor takes the object from the caller.
- */
 const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirProperty): boolean => {
     const getter = declaring.methods.find((method) => method.name === property.getter);
     const resolved = property.type === undefined ? undefined : library.typeFor(property.type);
@@ -585,7 +550,6 @@ const isParentOwnedProp = (library: Library, declaring: GirClass, property: GirP
     );
 };
 
-/** Whether a parent-owned prop of some element holds an object of `klass`, so an element of `klass` configures it. */
 const isParentOwnedClass = (library: Library, klass: GirClass): boolean =>
     [...library.namespaces.values()]
         .flatMap(({ classes, interfaces }) => [...classes, ...interfaces])
@@ -601,7 +565,6 @@ const isParentOwnedClass = (library: Library, klass: GirClass): boolean =>
             }),
         );
 
-/** Props a class redeclares as constructable over a parent-owned prop of one of its ancestors. */
 const shadowedParentOwnedProps = (library: Library, klass: GirClass, namespace: GirNamespace): string[] => {
     const inherited = new Set(
         ancestorChain(library, klass, namespace.name)

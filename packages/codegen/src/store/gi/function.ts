@@ -29,7 +29,6 @@ type NamespaceFinish = {
 
 type BindingOptions = {
     isConstructor?: boolean;
-    /** Whether the binding's caller is a promise, to which the binding lends the ready callback's arguments. */
     isForPromise?: boolean;
 };
 
@@ -65,7 +64,6 @@ const DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES: Set<string> = new Set([
 
 const CALLBACK_OWNER_FACTORIES: Set<string> = new Set(["gtk_custom_layout_new"]);
 
-/** The binding of `fn`, which throws for a NULL return when `fn` is a constructor that GIR declares never returns one. */
 const renderFnExpression = (
     context: ModuleContext,
     fn: GirFunction,
@@ -96,10 +94,6 @@ const renderFnExpression = (
     });
 };
 
-/**
- * Appends the binding of `fn` to the module, and the one its promise calls when it is promisified, and returns the name
- * of the former. Nothing is appended when `fn` cannot be bound.
- */
 const appendNativeBindings = (
     context: ModuleContext,
     fn: GirFunction,
@@ -126,7 +120,6 @@ const appendNativeBindings = (
     return bindingName;
 };
 
-/** Whether GTKX can call a namespace function, whatever the records and handles it takes. */
 const isBindableNamespaceFunction = (context: ModuleContext, fn: GirFunction): boolean =>
     fn.introspectable &&
     fn.shadowedBy === undefined &&
@@ -142,10 +135,6 @@ type EnumStaticFunction = {
     fn: GirFunction;
 };
 
-/**
- * Namespace functions GIR moves onto an enumeration or error domain, which become its statics under
- * the member name, as in GJS, while keeping their namespace export.
- */
 const enumStaticFunctions = (context: ModuleContext, enumName: string): EnumStaticFunction[] => {
     const statics: EnumStaticFunction[] = [];
 
@@ -203,7 +192,6 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
     appendBootstrapRegistration(context, fn, exportName);
 };
 
-/** Name of the module-private constant holding the native binding of a C function. */
 const nativeBindingName = (cIdentifier: string): string => privateName(toCamelIdentifier(cIdentifier));
 
 const matchNamespaceFinish = (context: ModuleContext, fn: GirFunction): NamespaceFinish | undefined => {

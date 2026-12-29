@@ -85,7 +85,6 @@ const getController = <T extends Gtk.EventController>(
     return controller;
 };
 
-/** The controllers of a widget, in the order GTK runs them. */
 const controllersOn = function* (widget: Gtk.Widget): Generator<Gtk.EventController> {
     const controllers = widget.observeControllers();
     const count = controllers.getNItems();
@@ -112,15 +111,10 @@ const findEventLimit = (widget: Gtk.Widget): Gtk.Widget | undefined =>
 const receivesEventsFor = (owner: Gtk.Widget, limit: Gtk.PropagationLimit, target: Gtk.Widget): boolean =>
     limit === Gtk.PropagationLimit.NONE || findEventLimit(owner) === findEventLimit(target);
 
-/** Whether GTK runs a controller of `owner` for an event on `target`: its phase is not none and its limit admits it. */
 const runsFor = (controller: Gtk.EventController, owner: Gtk.Widget, target: Gtk.Widget): boolean =>
     controller.getPropagationPhase() !== Gtk.PropagationPhase.NONE &&
     receivesEventsFor(owner, controller.getPropagationLimit(), target);
 
-/**
- * Returns the controllers of the given type that GTK runs for an event on the target, on the target or its nearest
- * ancestor that has one, or null when there are none.
- */
 const queryControllerOwner = <T extends Gtk.EventController>(
     target: Gtk.Accessible,
     controllerType: ControllerConstructor<T>,

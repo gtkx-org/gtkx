@@ -1,21 +1,10 @@
 import { camelCase } from "@gtkx/utils";
 import { enumMemberKey } from "../gir/enum.js";
 
-/** How the documentation of one namespace renders the links it holds. */
 type DocLinks = {
-    /**
-     * The name to show for the function, method, constructor or virtual method a `func`, `method`, `ctor`, `vfunc`
-     * or `id` link points at: the member the bindings generate for it, otherwise its C name.
-     */
     callable: (kind: string, target: string) => string;
-    /**
-     * The name the bindings generate for a C symbol, such as `gtk_widget_show`, `GtkWidget` or `GTK_ALIGN_START`, when
-     * they declare it.
-     */
     symbol: (cName: string) => string | undefined;
-    /** The name to show for a signal of a type: the one the documentation's reader listens to it by. */
     signal: (owner: string, signal: string) => string;
-    /** The URL of the manual the namespace's relative links and images point into, when it is known. */
     manual: string | undefined;
 };
 
@@ -77,11 +66,6 @@ const nameSignal = (target: string, links: DocLinks): string => {
     return `\`${links.signal(owner, signal.join("::"))}\``;
 };
 
-/**
- * Resolves a relative link or image of a library's documentation against its manual, or keeps only the link's text or the
- * image's alternative text when the manual is unknown or the link leads to a section of the page the documentation came
- * from.
- */
 const renderMarkdownLink = (image: string, text: string, href: string, manual: string | undefined): string => {
     if (URL_SCHEME_PATTERN.test(href)) {
         return `${image}[${text}](${href})`;
@@ -100,7 +84,6 @@ const renderTypeRef = (name: string, member: string | undefined): string => {
     return member.startsWith("::") ? renderSignal(target) : renderMemberLink("property", target);
 };
 
-/** Names the type a reference spells, which can be a plural such as `GValues`, or the member of it. */
 const nameTypeRef = (name: string, member: string | undefined, links: DocLinks): string => {
     const type = links.symbol(name);
 
@@ -157,7 +140,6 @@ const docBookToMarkdown = (text: string): string => {
     return replaceDocBookTags(text).replaceAll(BLANK_LINE_RUN_PATTERN, "\n\n").trim();
 };
 
-/** Replaces each block between two delimiters, given its body, and the text around the blocks. */
 const replaceDelimited = (
     raw: string,
     bounds: [string, string],
@@ -204,10 +186,6 @@ const stripHtmlComments = (text: string): string => {
     return current;
 };
 
-/**
- * Converts gtk-doc or gi-docgen documentation to Markdown. `sanitize` reads the C symbols and signals the text refers to
- * as the documentation spells them; the result has the names `links` gives them.
- */
 const gtkDocToMarkdown = (
     raw: string,
     links: DocLinks,

@@ -48,7 +48,6 @@ test("rendering", async ({ bench }) => {
         });
     };
 
-    /** GTKX releases collected widgets in a turn of the event loop, which a benchmark's iterations do not take. */
     const release = async (): Promise<void> => {
         await setImmediate();
     };

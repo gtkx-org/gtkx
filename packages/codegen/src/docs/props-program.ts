@@ -239,12 +239,6 @@ const resolveExports = (options: PropsProgramOptions, resolver: PropsResolver): 
         return { glibName, name: ref.export, fileName: resolved.resolvedFileName };
     });
 
-/**
- * Checks the modules that declare the element props, without the packages they import, whose declarations are not the
- * project's to correct.
- *
- * @returns The name and text of every source the program read, imported packages included.
- */
 const checkSources = (program: ts.Program, modules: DeclarationModules): [string, string][] => {
     const sources = program
         .getSourceFiles()

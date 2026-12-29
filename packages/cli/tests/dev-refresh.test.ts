@@ -30,10 +30,6 @@ const themeContext = `
     import { createContext } from "react";
     export const ThemeContext = createContext<string | null>(null);`;
 
-/**
- * Writes an app that shows `content`. In its modules `useProbe` reports a value together with a token that lasts as
- * long as the state of the component, and `useFlag` returns whether the test wrote the file it names.
- */
 const writeProbedApp = (project: Project, imports: string, content: string) => {
     linkWorkspaceBindings(project.root);
     const probesPath = join(project.root, "probes.json");
@@ -84,7 +80,6 @@ const writeProbedApp = (project: Project, imports: string, content: string) => {
     };
 };
 
-/** Starts an application that opens a lazy page, and holds the transform of the page until the file `loaded` exists. */
 const openLoadingPage = async (project: Project, page: string) => {
     const app = writeProbedApp(project, `import { Home } from "./home.tsx";`, "<Home />");
     const loadingPath = join(project.root, "loading");

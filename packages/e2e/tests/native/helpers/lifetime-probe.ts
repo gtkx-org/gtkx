@@ -120,11 +120,9 @@ const defaults = (id: number): number => probeDefaults(id) as number;
 const disposedMeasure = (id: number): number => probeDisposedMeasure(id) as number;
 const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
-/** Emits "disposing" on an object native code holds without giving the object to JavaScript. */
 const emitHeldDisposing = (index: number): void => {
     emitHeld(index);
 };
-/** Creates an instance in native code and drops it there, so JavaScript never holds it, and returns its id. */
 const createAndDropNatively = (type: bigint): number => createAndDrop(type) as number;
 const holdNatively = (object: GObject.Object): void => {
     hold(getHandle(object));

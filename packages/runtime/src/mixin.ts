@@ -100,13 +100,6 @@ function createMixinMembers(mixin: Mixin): object {
     return mixin(emptyReceiver).prototype;
 }
 
-/**
- * Copies each mixin's prototype members onto the target class prototype, skipping
- * any member already defined anywhere in the target's class chain.
- *
- * @param target The class whose prototype receives the mixin members.
- * @param mixins The mixins to apply, in order.
- */
 function installMixins(target: AnyClass, mixins: Mixin[], inheritedOverrideNames: Iterable<string> = []): void {
     const inheritedOverrides = new Set(inheritedOverrideNames);
 
@@ -122,7 +115,6 @@ function isProtectedLayerMember(parent: AnyClass, key: string | symbol, inherite
     );
 }
 
-/** Creates a subclass of `parent` with its name, whose prototype has the described members. */
 function createLayer(parent: AnyClass, members: PropertyDescriptorMap): AnyClass {
     const layer: AnyClass = class extends parent {};
     Object.defineProperty(layer, "name", { value: parent.name });
@@ -145,7 +137,6 @@ function createMixinLayer(parent: AnyClass, members: object, inheritedNames: Rea
     return layer;
 }
 
-/** Puts `layer`, a subclass of `target`'s parent, between the two. */
 function insertLayer(target: AnyClass, layer: AnyClass): void {
     Object.setPrototypeOf(target.prototype, layer.prototype);
     Object.setPrototypeOf(target, layer);

@@ -22,7 +22,6 @@ type GlitterRelease = {
     relations: z.infer<typeof packageRelationsSchema>[];
     notices: string[];
     sourcesUrl: string;
-    /** The folder of the modules that build the release in a Flatpak, or null when they are to be downloaded. */
     flatpakDir: string | null;
 };
 
@@ -33,10 +32,6 @@ const relationsSchema = z.object({ depends: z.array(z.string()), recommends: z.a
 const packageRelationsSchema = z.object({ deb: relationsSchema, rpm: relationsSchema });
 const sourcesSchema = z.object({ url: z.string() });
 
-/**
- * Reads the files that a release has for GTK and again for each library in an archive of its own, such as `depends.json`
- * and `depends-vte.json`.
- */
 const readParts = (dir: string, name: string): string[] =>
     sortStrings(readdirSync(dir).filter((file) => file.startsWith(name))).map((file) =>
         readFileSync(join(dir, file), "utf8"),
@@ -70,26 +65,15 @@ const resolveGlitterReleases = async (
     );
 };
 
-/** Lists the directories in which the files at `paths` hold a copy of Glitter, whether the app uses Glitter or not. */
 const findGlitterCopies = (paths: string[]): string[] =>
     paths.filter((path) => path.endsWith(`/${GLITTER_LOADER_PATH}`)).map(dirname);
 
-/**
- * Lists the directories in which the files at `paths` hold a copy of Glitter: the app's own, and that of each helper
- * command. It lists none for an app that uses the system's GTK, which has no release in `glitter`.
- */
 const glitterCopies = (glitter: GlitterRelease[], paths: string[]): string[] =>
     glitter.length === 0 ? [] : findGlitterCopies(paths);
 
-/** Tells whether `path` is a GIR file or typelib of one of `copies` of Glitter. No packaged program loads these. */
 const isGlitterIntrospection = (copies: string[], path: string): boolean =>
     copies.some((copy) => INTROSPECTION_DIRS.some((dir) => isPathWithin(join(copy, dir), path)));
 
-/**
- * Replaces the copy of Glitter of each helper command among `files` with a link to the loader of the app's copy, which
- * opens the libraries beside the file that the link leads to. A copy stays when it has a file that the app's lacks, such
- * as a library that only the helper uses.
- */
 const shareGlitter = ({ binaryName, glitter }: DeploySettings, files: DeployExtraFile[]): DeployExtraFile[] => {
     const appCopy = resolve(PREFIX, "lib", binaryName, GLITTER_DIRNAME);
     const appFiles = new Set(glitter.flatMap(({ dir }) => listFilesRecursive(dir)).map(({ rel }) => rel));

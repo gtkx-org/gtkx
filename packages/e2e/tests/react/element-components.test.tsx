@@ -41,7 +41,6 @@ const Broken = (): ReactNode => {
     throw new Error("Broken");
 };
 
-/** The components and host elements that React reports from a component inside the element up to the root. */
 const reportedAncestors = async (element: ElementType): Promise<string[]> => {
     const stacks: string[] = [];
     await render(

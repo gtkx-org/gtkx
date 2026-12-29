@@ -43,7 +43,6 @@ const resolveLibraries = (libraries: LibrarySelection): string[] => {
     return [...new Set([...missing, ...selected])];
 };
 
-/** The libraries of a resolved selection that GTKX does not bind by default, in the selection's order. */
 const listedLibraries = (libraries: string[]): string[] =>
     libraries.filter((library) => !DEFAULT_LIBRARIES.includes(library));
 

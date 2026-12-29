@@ -2,12 +2,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "./config-error.ts";
 
-/**
- * Reads the gettext domain that the `package.json` in `directory` declares as `gtkx.translationDomain`.
- *
- * @returns The declared domain, or `null` when the directory has no `package.json` or the file declares none.
- * @throws When `gtkx` is not an object, or `gtkx.translationDomain` is not a string.
- */
 const declaredTranslationDomain = (directory: string): string | null => {
     const path = join(directory, "package.json");
 

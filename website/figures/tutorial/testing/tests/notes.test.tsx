@@ -843,7 +843,9 @@ describe("Notes", () => {
         ).toBeDefined();
 
         chmodSync(path, 0o644);
-        // chokidar drops a permission change within 50 ms of another change: https://github.com/gtkx-org/gtkx/issues/2201
+        /* TODO: Write the note again until chokidar stops dropping a permission change within 50 ms of another change.
+         * https://github.com/gtkx-org/gtkx/issues/2201
+         */
         writeFileSync(path, readFileSync(path));
 
         expect(

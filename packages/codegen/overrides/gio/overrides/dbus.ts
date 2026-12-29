@@ -406,7 +406,6 @@ const readInterface = (xml: string, interfaceName: string): Introspected => {
     };
 };
 
-/** What each interface in use declares, by its name and the XML it was read from. */
 const introspections: Map<string, WeakRef<Introspected>> = new Map();
 const finalizers = new FinalizationRegistry<string>((key) => {
     if (introspections.get(key)?.deref() === undefined) {
@@ -484,7 +483,6 @@ const packProperty = (iface: Introspected, implementation: object, name: string)
 const isOnlyInvalidated = (iface: Introspected, name: string): boolean =>
     declared(iface, iface.properties, "property", name).emitsChangedSignal === "invalidates";
 
-/** The packed values of the readable properties whose changes the interface reports. */
 const packReportedProperties = (iface: Introspected, implementation: object): Map<string, Variant> =>
     new Map(
         iface.properties

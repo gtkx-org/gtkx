@@ -98,7 +98,6 @@ const requireWidget = <T extends Gtk.Widget>(widget: T | null): T => {
     return widget;
 };
 
-/** Mounts an owner between two lists of its model, unmounts them together, and returns the owner and a list. */
 async function unmountListedOwner(Owner: ComponentType<ModelOwnerProps>): Promise<WeakRef<Gtk.Widget>[]> {
     const list = createRef<Gtk.ListView>();
     const owner = createRef<Gtk.Widget>();

@@ -34,10 +34,6 @@ const arrayLiteral = (elements: string[]): string => {
 
 const pure = (expression: string): string => `/* @__PURE__ */ ${expression}`;
 
-/**
- * Name of a module-private declaration. The `$` keeps it apart from every exported name, because exported names come
- * from GIR and C identifiers, which never contain one.
- */
 const privateName = (name: string): string => `$${name}`;
 
 export {

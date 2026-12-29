@@ -1,8 +1,5 @@
 import { parseArgs } from "node:util";
 
-/**
- * Collects the comma-separated values of every occurrence of an option, of which citty keeps only the last.
- */
 const getListOption = (rawArgs: string[], name: string): string[] | undefined => {
     const { tokens } = parseArgs({
         args: rawArgs,

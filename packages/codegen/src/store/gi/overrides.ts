@@ -108,13 +108,6 @@ const OVERRIDES: Record<string, Override[]> = {
     webkit: [{ module: "print-operation", exports: [], needsBootstrap: true }],
 };
 
-/**
- * The fields of reference-counted records that stay writable, by namespace directory and record: their library
- * documents them as the caller's to set and offers no function that sets them. Applications and elements set a
- * buffer's timestamps and offsets (https://gstreamer.freedesktop.org/documentation/gstreamer/gstbuffer.html), and
- * codec subclasses provide their frames' timestamps
- * (https://gstreamer.freedesktop.org/documentation/video/gstvideodecoder.html).
- */
 const WRITABLE_SHARED_FIELDS: Record<string, Record<string, string[]>> = {
     gst: {
         Buffer: ["pts", "dts", "duration", "offset", "offset_end"],
@@ -124,11 +117,6 @@ const WRITABLE_SHARED_FIELDS: Record<string, Record<string, string[]>> = {
     },
 };
 
-/**
- * The values of a union's tag under which each member that holds a pointer holds what its library put there, by
- * namespace directory, union and member. GIR identifies a union's tag but not which member each value selects; these come
- * from each library's headers and free functions (`gdk_event_free` in GTK 3, `poppler_action_free`).
- */
 const UNION_MEMBER_TAGS: Record<string, Record<string, Record<string, string[]>>> = {
     gdk: {
         Event: {
@@ -177,17 +165,14 @@ const OVERRIDES_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", ".
 
 const namespaceOverrides = (directory: string): Override[] => OVERRIDES[directory] ?? [];
 
-/** Path of the TypeScript source of one of a namespace's override modules, such as `glib/overrides/variant.ts`. */
 const overrideModulePath = (directory: string, module: string): string =>
     join(OVERRIDES_ROOT, directory, "overrides", `${module}.ts`);
 
 const overrideIndexPath = (directory: string): string => join(OVERRIDES_ROOT, directory, "index.ts");
 
-/** The fields of a reference-counted record that its library documents as the caller's to set. */
 const writableSharedFields = (directory: string, recordName: string): readonly string[] =>
     WRITABLE_SHARED_FIELDS[directory]?.[recordName] ?? [];
 
-/** The names of the tag values that select each member of a union that holds a pointer, by member. */
 const unionMemberTags = (directory: string, unionName: string): Readonly<Record<string, readonly string[]>> =>
     UNION_MEMBER_TAGS[directory]?.[unionName] ?? {};
 

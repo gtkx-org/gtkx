@@ -109,7 +109,6 @@ const handle = (state: ShutdownState, signal: NodeJS.Signals): void => {
     finish(state, signal, false);
 };
 
-/** Installs process shutdown handlers and returns a disposer for callers with a shorter lifetime. */
 function installGracefulShutdown(options: GracefulShutdownOptions): () => void {
     const state: ShutdownState = {
         options,

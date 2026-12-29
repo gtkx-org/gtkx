@@ -40,7 +40,6 @@ const copyBuiltPackage = (root: string, destination: string): void => {
     cpSync(join(root, "dist"), join(destination, "dist"), { recursive: true });
 };
 
-/** Installs codegen without renderer and native artifacts in a project, and returns the arguments that run its CLI. */
 const installCodegen = (projectRoot: string): string[] => {
     const modules = join(projectRoot, "node_modules");
     const codegen = join(modules, "@gtkx/codegen");

@@ -493,7 +493,6 @@ const writeDocs = (options: DocsOptions): DocsResult => {
     return { isRegenerated: true, namespaces };
 };
 
-/** Removes the pages `writeDocs` generated into `outDir`, and the directory once nothing else is left in it. */
 const removeDocs = (outDir: string): void => {
     const manifest = readDocsManifest(join(outDir, MANIFEST_FILENAME));
 

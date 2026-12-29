@@ -29,7 +29,6 @@ const SOURCE_MAP_OPTIONS: SourceMapOptions = { inline: true, sourcesContent: fal
 const URL_PLACEHOLDER_RE = /\0gtkx-css-url:(\d+)\0/;
 const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
 
-/** Tells whether the module at a path belongs to a component library rather than to the project that uses it. */
 type LibraryModuleTest = (path: string) => boolean;
 
 type BundledStylesheet = {

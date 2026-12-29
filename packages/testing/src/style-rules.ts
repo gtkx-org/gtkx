@@ -4,7 +4,6 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { styleRuleFor } from "@gtkx/react/internal";
 import postcss from "postcss";
 
-/** CSS as GTK prints it, with longhands only and one spelling for each value, and why it rejected the rest. */
 type PrintedCss = { text: string; errors: string[] };
 
 const UNSTYLED = { className: "unstyled", css: "" };
@@ -50,11 +49,6 @@ const readDeclarations = (css: string): Map<string, string> => {
     return declarations;
 };
 
-/**
- * Compares the declarations of `style` with the ones the widget's `style` prop last applied, both as GTK prints them.
- *
- * @throws When GTK rejects a declaration of `style`, or when it has none.
- */
 const compareStyle = (widget: Gtk.Widget, style: Style): { expected: string; applied: string; isApplied: boolean } => {
     const { className, css } = styleRuleFor(widget) ?? UNSTYLED;
     const expected = printExpectedStyle(className, style);

@@ -157,6 +157,7 @@
                 "default",
                 "^production",
                 "sharedGlobals",
+                "{workspaceRoot}/scripts/eslint/**/*",
                 "{workspaceRoot}/pnpm-lock.yaml",
                 {
                     "dependentTasksOutputFiles": "**/*.{d.ts,d.mts}",

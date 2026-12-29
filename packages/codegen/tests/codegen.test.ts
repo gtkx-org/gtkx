@@ -257,7 +257,6 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
 };
 
-/** Consumer statements that must compile, or fail to compile when `isAccepted` is false, one per line. */
 const expectedLines = (lines: string[], isAccepted: boolean): string[] =>
     isAccepted ? lines : lines.flatMap((line) => ["// @ts-expect-error", line]);
 
@@ -286,7 +285,6 @@ const deprecatedCalls = (root: string, source: string): boolean[] => {
     return calls;
 };
 
-/** The documentation of the props that each parameter of the functions `source` exports takes. */
 const propDocumentation = (root: string, source: string): Record<string, Record<string, string>[]> => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
@@ -630,7 +628,6 @@ const runUnbound = (cwd: string): unknown =>
         ),
     );
 
-/** Writes a GIR file that includes another library and has a function that no library of the system has. */
 const writeProgramGir = (dir: string, library: string, include: string): void => {
     const [name = "", version = ""] = library.split("-");
     const [includedName = "", includedVersion = ""] = include.split("-");
@@ -653,7 +650,6 @@ const writeProgramGir = (dir: string, library: string, include: string): void =>
 
 const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
 
-/** Installs a Glitter package that has a GIR file for each of `libraries` in its folder, such as `gir`. */
 const installGlitter = (root: string, version: string, libraries: Record<string, string>): void => {
     for (const name of ["@gtkx/glitter", GLITTER_PLATFORM]) {
         const directory = join(root, "node_modules", name);

@@ -11,7 +11,6 @@ const createFlag = (isInitial: boolean) => {
     };
 };
 
-/** Returns the router factory `create` makes once, whose routers read whether the panes are collapsed as they act. */
 const useCollapsibleRouter = <RouterFactory>(
     create: (isCollapsed: () => boolean) => RouterFactory,
     isCollapsed: boolean,

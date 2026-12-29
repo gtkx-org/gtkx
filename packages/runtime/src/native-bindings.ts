@@ -17,13 +17,10 @@ import {
 } from "@gtkx/native";
 
 type BoundCall = {
-    /** The native function bound to the signature and its target, which the first use resolves. */
     function: () => BoundFunction;
 };
 type BindVfuncOptions = {
-    /** The type whose class holds the vtable: an instance's class, or an interface's default vtable. */
     vtableType: bigint;
-    /** The interface whose vtable in the class of `vtableType` holds the slot. */
     interfaceType?: bigint;
     byteOffset: number;
     vtableSize?: number;
@@ -57,14 +54,6 @@ const libraryFor = (candidates: string): ExternalObject<LibraryHandle> => {
     throw new Error(`Failed to load library '${candidates}': ${reason}`, { cause: failure });
 };
 
-/**
- * Opens shared libraries in the given order, ahead of the first call into them, so each is loaded before every library
- * opened after it, as gtk4-layer-shell must be before GTK.
- *
- * @param sharedLibraries Each entry gives a library as a GIR `shared-library` attribute does: comma-separated
- * candidates, of which the first that opens is used.
- * @throws If none of an entry's candidates can be opened.
- */
 const openLibraries = (sharedLibraries: readonly string[]): void => {
     for (const sharedLibrary of sharedLibraries) {
         libraryFor(sharedLibrary);

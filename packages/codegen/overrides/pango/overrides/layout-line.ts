@@ -1,10 +1,6 @@
 import { t } from "@gtkx/runtime/internal";
 import { LayoutLine } from "../pango.js";
 
-/**
- * GIR gives the number of ranges as the length of the array, which holds two 32-bit integers for each: a start and an
- * end. The call reads each pair as one 64-bit integer, so that the length counts the elements.
- */
 const getXRanges = t.fn("libpango-1.0.so.0", "pango_layout_line_get_x_ranges", () => ({
     args: [
         {

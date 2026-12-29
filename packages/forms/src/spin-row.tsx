@@ -9,11 +9,6 @@ import { useEditableFieldWidget, widgetProps } from "./internal/field.js";
 
 type ValueHandlers = Pick<AdwSpinRowProps, "onChanged" | "onNotifyValue" | "onOutput">;
 
-/**
- * Handlers that report the value of a spin row to `report`, also after each edit of its text. An edit makes GTK read
- * the number from the text as it does when the user commits it, except that GTK then leaves the text as it is. Text
- * that GTK or `onOutput` writes to show a value is not an edit.
- */
 const useValueHandlers = (
     { onChanged, onNotifyValue, onOutput }: ValueHandlers,
     report: (value: number) => void,

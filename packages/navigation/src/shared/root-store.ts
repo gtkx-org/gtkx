@@ -20,10 +20,6 @@ const entries: WeakMap<object, RootEntry> = new WeakMap();
 const entryFor = (containerRef: object): RootEntry =>
     entries.getOrInsertComputed(containerRef, () => ({ snapshot: EMPTY_SNAPSHOT, listeners: new Set() }));
 
-/**
- * Records what changed in the container `containerRef` is attached to, its root state or the options of its focused
- * screen, and notifies the readers of that ref.
- */
 const publishRoot = (containerRef: object, changes: Partial<RootSnapshot>): void => {
     const entry = entryFor(containerRef);
     entry.snapshot = { ...entry.snapshot, ...changes };
@@ -33,7 +29,6 @@ const publishRoot = (containerRef: object, changes: Partial<RootSnapshot>): void
     }
 };
 
-/** Forgets the container `containerRef` was attached to, once it is gone, and notifies the readers of that ref. */
 const clearRoot = (containerRef: object): void => {
     publishRoot(containerRef, EMPTY_SNAPSHOT);
 };

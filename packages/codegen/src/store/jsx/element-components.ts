@@ -123,10 +123,6 @@ const renderLazyElementExport = (spec: LazyElementSpec, classRef: string, links:
     return `${doc}${spec.typeSource}\n\n${component}`;
 };
 
-/**
- * Renders the call that creates an element's component, applying a built-in `component`. An app's own is left to the
- * renderer, which applies it when the element first renders, so that its module can import the generated elements.
- */
 const renderElementComponent = (
     imports: ImportsBuilder,
     component: ElementComponent | undefined,

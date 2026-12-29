@@ -3,19 +3,12 @@ import { execFileSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-/** The name of the directories that libraries install their GIR files in. */
 const GIR_DIRECTORY = "gir-1.0";
 const SYSTEM_GIR_PATH = `/usr/share/${GIR_DIRECTORY}`;
 const SYSTEM_TYPELIB_PATHS = ["/usr/lib64/girepository-1.0", "/usr/lib/girepository-1.0"];
 
 const searchPath = (value: string | undefined): string[] => (value ?? "").split(":").filter((path) => path.length > 0);
 
-/**
- * The directories that `resolveGirPath` of `@gtkx/codegen` documents. For a project that `usesGlitter`, those that
- * pkg-config reports are left out when GObject Introspection's development files are not installed.
- *
- * @throws If pkg-config is installed but fails while being queried.
- */
 const resolveGirDirs = (configGirPath: string[] | undefined, root: string, usesGlitter: boolean): string[] => {
     const paths: string[] = [];
 
@@ -87,14 +80,6 @@ const queryPkgConfigGirDirs = (usesGlitter: boolean): string[] => {
     );
 };
 
-/**
- * The system directories to search for typelibs, in precedence order: `GI_TYPELIB_PATH`, which GObject Introspection
- * searches first, then the typelibdir pkg-config reports for gobject-introspection-1.0, then
- * `/usr/lib64/girepository-1.0` and `/usr/lib/girepository-1.0`. Duplicates are dropped. For a project that
- * `usesGlitter`, the typelibdir is left out when GObject Introspection's development files are not installed.
- *
- * @throws If pkg-config is installed but fails while being queried.
- */
 const resolveTypelibPath = (usesGlitter: boolean): string[] => {
     const envPath = searchPath(process.env.GI_TYPELIB_PATH);
     const pkgConfig = resolvePkgConfig();

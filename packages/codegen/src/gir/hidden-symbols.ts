@@ -237,11 +237,6 @@ const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([
     "PangoXft.RendererClass.composite_trapezoids",
 ]);
 
-/**
- * Slots of an abstract class's struct that its library calls without checking for an implementation, each with the slots
- * whose implementations together keep the library from calling it. Where the bindings omit such a slot, `registerClass`
- * refuses a subclass that inherits it empty. GIR does not say which slots a library requires.
- */
 const REQUIRED_VTABLE_SLOTS: ReadonlyMap<string, Record<string, readonly string[]>> = new Map<
     string,
     Record<string, readonly string[]>
@@ -254,7 +249,6 @@ const REQUIRED_VTABLE_SLOTS: ReadonlyMap<string, Record<string, readonly string[
     ["Soup.AuthClass", { update: [] }],
 ]);
 
-/** Record fields keyed by `<record C type>.<field>`, which GIR declares as one value where the record holds an array. */
 const HIDDEN_FIELDS: Set<string> = new Set([
     "GFileAttributeInfoList.infos",
     "GOutputMessage.vectors",
@@ -272,10 +266,6 @@ const KEEP_CALLBACK_INSTALLED =
     "It never finds a callback that JavaScript added, so the callback stays installed. Have the callback ignore the " +
     "calls you no longer need instead.";
 
-/**
- * Functions whose callbacks can never do their work in JavaScript, keyed by C identifier, with the reason and what to
- * do instead. They are deprecated since 2.10, and move to `HIDDEN_SYMBOLS` in 3.0.
- */
 const UNUSABLE_CALLBACK_SYMBOLS: Map<string, string> = new Map([
     ["atspi_device_listener_remove_callback", KEEP_CALLBACK_INSTALLED],
     ["atspi_event_listener_deregister_from_callback", KEEP_CALLBACK_INSTALLED],
@@ -292,10 +282,6 @@ const UNUSABLE_CALLBACK_SYMBOLS: Map<string, string> = new Map([
     ],
 ]);
 
-/**
- * Callback parameters, keyed by `<C identifier>:<parameter>`, that the callee looks up by address among the callbacks
- * it holds. Each call gives a JavaScript function a new address, so the callee only ever finds `null`.
- */
 const LOOKED_UP_CALLBACKS: ReadonlySet<string> = new Set(["gst_debug_remove_log_function:func"]);
 
 export {

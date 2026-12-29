@@ -189,7 +189,6 @@ const generateFoldedInterface = (
 
 const makerName = (className: string): string => `make${className}`;
 
-/** Types the methods `registerInterface` defines on the interface's prototype. */
 const renderInterfacePrototype = (
     context: ModuleContext,
     className: string,
@@ -300,7 +299,6 @@ const appendInterfaceTypes = (
     return impl.name;
 };
 
-/** The type a class fills to adopt the interface, when the interface has vtable slots to fill. */
 const renderInterfaceImplDeclaration = (
     context: ModuleContext,
     iface: GirClass,

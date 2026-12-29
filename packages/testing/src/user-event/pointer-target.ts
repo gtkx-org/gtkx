@@ -5,13 +5,8 @@ import { usageError } from "../usage-error.js";
 import { describeWidget, waitForPointer } from "./event-wrapper.js";
 import type { PointerOptions } from "./pointer-sequence.js";
 
-/** The widget a pointer helper acts on and the point in it, whose missing coordinates the helper defaults. */
 type PointerTarget = { widget: Gtk.Widget; at: PointerOptions };
 
-/**
- * The bounds of an accessible object in the widget that exposes it, or null when it reports none. As GTK reads them, an
- * object gives its bounds in its accessible parent's coordinates, and in the widget's when that parent reports none.
- */
 const getObjectBounds = (object: Gtk.Accessible): Bounds | null => {
     const [hasBounds, x, y, width, height] = object.getBounds();
 
@@ -25,11 +20,6 @@ const getObjectBounds = (object: Gtk.Accessible): Bounds | null => {
     return { x: x + (origin?.x ?? 0), y: y + (origin?.y ?? 0), width, height };
 };
 
-/**
- * Finds where a pointer helper acts. A widget is acted on at the given point. Any other accessible object is acted on in
- * the widget that exposes it, once that has been laid out: the point counts from the top-left corner of the object's
- * bounds, and a missing coordinate is their middle.
- */
 const locateTarget = async (target: Gtk.Accessible, at: PointerOptions = {}): Promise<PointerTarget> => {
     if (target instanceof Gtk.Widget) {
         return { widget: target, at };

@@ -23,7 +23,6 @@ type ReferenceApi = Pick<
     "lookup" | "namespaceOverview" | "namespaces" | "overview" | "search" | "symbolNames"
 >;
 
-/** What the worker answers: the methods of a project's API reference, after the root of the project to document. */
 type ReferenceFunctions = {
     [Method in keyof ReferenceApi]: (
         root: string,
@@ -120,7 +119,6 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
     return { reference, watched };
 };
 
-/** Keeps only the message of a failed load: a configuration file can throw an error that cannot be cloned to a thread. */
 const throwMessage = (error: unknown): never => {
     throw new Error(errorMessage(error));
 };

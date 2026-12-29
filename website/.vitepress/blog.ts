@@ -2,9 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 
-/**
- * A blog post as listed in the blog index, the blog sidebar and the RSS feed.
- */
 export interface BlogPost {
     url: string;
     title: string;
@@ -45,9 +42,6 @@ const frontmatterDate = (url: string, frontmatter: Record<string, unknown>): str
 const displayDate = (date: string): string =>
     new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" });
 
-/**
- * Reads a post's listing metadata from its front matter.
- */
 export const blogPost = (url: string, frontmatter: Record<string, unknown>): BlogPost => {
     const date = frontmatterDate(url, frontmatter);
 
@@ -61,16 +55,9 @@ export const blogPost = (url: string, frontmatter: Record<string, unknown>): Blo
     };
 };
 
-/**
- * Whether a post dated `date` (YYYY-MM-DD) is public on `today`. A post dated after the build day (UTC) stays out of
- * the build, so a release announcement appears with the first deploy on or after its date.
- */
 export const isPublished = (date: string, today: Date = new Date()): boolean =>
     date <= today.toISOString().slice(0, 10);
 
-/**
- * Orders posts newest first.
- */
 export const sortPosts = (posts: BlogPost[]): BlogPost[] =>
     posts.toSorted((left, right) => right.date.localeCompare(left.date) || left.url.localeCompare(right.url));
 
@@ -91,9 +78,6 @@ const readAllBlogPosts = (srcDir: string): { file: string; post: BlogPost }[] =>
         }));
 };
 
-/**
- * Reads every published post under `blog/` for configuration that runs before VitePress can load content.
- */
 export const readBlogPosts = (srcDir: string, today: Date = new Date()): BlogPost[] =>
     sortPosts(
         readAllBlogPosts(srcDir)
@@ -101,9 +85,6 @@ export const readBlogPosts = (srcDir: string, today: Date = new Date()): BlogPos
             .filter((post) => isPublished(post.date, today)),
     );
 
-/**
- * Lists the source files of posts dated after `today`, relative to `srcDir`, for `srcExclude`.
- */
 export const unpublishedBlogFiles = (srcDir: string, today: Date = new Date()): string[] =>
     readAllBlogPosts(srcDir)
         .filter(({ post }) => !isPublished(post.date, today))
@@ -145,9 +126,6 @@ const blogFeed = (siteUrl: string, description: string, posts: BlogPost[]): stri
     ].join("\n");
 };
 
-/**
- * Renders the blog's posts as an RSS 2.0 feed, described by the blog index's front matter.
- */
 export const readBlogFeed = (srcDir: string, siteUrl: string): string => {
     const index = `/${BLOG_ROOT}/`;
     const description = frontmatterText(index, readFrontmatter(join(srcDir, BLOG_ROOT, "index.md")), "description");

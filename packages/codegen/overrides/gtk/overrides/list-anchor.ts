@@ -4,7 +4,6 @@ import { type Adjustment, checkVersion, ColumnView, GridView, ListScrollFlags, L
 
 type ScrollableView = ColumnView | GridView | ListView;
 
-/** The views that have got their first size and have not been scrolled to a row since. */
 const unanchored = new WeakSet<ScrollableView>();
 
 const anchorFirstRow = (view: ScrollableView): void => {

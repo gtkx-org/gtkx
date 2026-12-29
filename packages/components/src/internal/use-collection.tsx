@@ -7,7 +7,6 @@ import type { ItemView } from "./item-view.js";
 import { useSelection } from "./selection.js";
 
 type CollectionDataOptions = {
-    /** The name of the component, for the development warning. */
     componentName: string;
     items?: readonly ListItem[] | undefined;
     sections?: readonly ListSection[] | undefined;
@@ -17,7 +16,6 @@ type CollectionDataOptions = {
 type CollectionOptions = CollectionDataOptions &
     SelectionProps &
     ExpansionProps & {
-        /** The view that shows the collection, which keeps its place when its selection model is replaced. */
         view: ItemView | null;
     };
 
@@ -26,10 +24,6 @@ type CollectionResult = {
     selection: ReactElement;
 };
 
-/**
- * Keeps the component's collection model in step with its data, in a layout effect of the commit that rendered it. The
- * model starts empty, so a column view holds its columns before it holds rows.
- */
 function useCollectionData(options: CollectionDataOptions): Collection {
     const { componentName, items, sections, isFlat } = options;
     const source = useMemo(() => ({ items, sections, isFlat: isFlat === true }), [items, sections, isFlat]);

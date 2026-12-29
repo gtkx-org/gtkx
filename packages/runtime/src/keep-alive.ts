@@ -27,10 +27,6 @@ const keepAlive = (enable: boolean): void => {
     update();
 };
 
-/**
- * Holds the event loop open beside {@link keepAlive} until the returned function is first called, or until
- * {@link quit} runs.
- */
 const holdEventLoop = (): (() => void) => {
     let held = true;
     holds += 1;

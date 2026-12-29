@@ -6,7 +6,6 @@ import { expect } from "vitest";
 const isOpaque = (widget: Gtk.Widget | null): boolean =>
     widget === null || (widget.getOpacity() === 1 && isOpaque(widget.getParent()));
 
-/** Returns the dialog around `content` once libadwaita has faded in the sheet that shows it. */
 const findShownDialog = async (content: Gtk.Widget): Promise<Adw.Dialog> => {
     const dialog = content.getAncestor(Adw.Dialog);
 

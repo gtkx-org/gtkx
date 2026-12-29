@@ -6,7 +6,6 @@ type PropertyTarget = { target: object; propertyName: string };
 
 const isChildProxy = (object: object): object is ChildProxy => "getChildByName" in object;
 
-/** Finds the object and property that a name such as `sink::sync` names, as `gst_child_proxy_lookup` does. */
 const resolveTarget = (object: object, name: string): PropertyTarget => {
     const separator = name.indexOf("::");
 
@@ -35,12 +34,6 @@ function setProperty(this: ChildProxy, name: string, value: unknown): void {
     setObjectProperty(target, propertyName, value);
 }
 
-/**
- * Makes `getProperty` and `setProperty` of `Gst.ChildProxy` convert and check each value as the property's type says,
- * where the C functions take a `GValue` whose type the caller chose.
- *
- * @internal Called by the generated `Gst.ChildProxy` mixin.
- */
 function extendChildProxy<T extends AnyClass>(layer: T): T {
     Object.defineProperties(layer.prototype, {
         getProperty: { value: getProperty, writable: true, configurable: true },

@@ -48,7 +48,6 @@ type PreparedCatalog = {
 type WrittenCatalog = {
     content: Buffer;
     path: string;
-    /** What the file held before, or `null` for a new one. */
     source: Buffer | null;
 };
 

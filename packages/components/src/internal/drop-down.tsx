@@ -19,7 +19,6 @@ import { useWidgetRef } from "./use-widget-ref.js";
 
 type SelectableWidget = Gtk.DropDown | Adw.ComboRow;
 
-/** Label settings of the widget's own default item factory, kept by the default renderers. */
 type ItemLabelProps = {
     ellipsize?: Pango.EllipsizeMode;
     maxWidthChars?: number;
@@ -130,11 +129,6 @@ const createExpression = (itemText: RefObject<ItemTextGetter>): Gtk.Expression =
         null,
     );
 
-/**
- * AdwComboRow reads the selected item's text for its subtitle only when the selected item or the expression changes.
- * Items keep their objects when their value changes in place, so a combo row without an expression of the app's own gets
- * a new one when the selected item's text changes without a selection change.
- */
 const useItemTextExpression = (
     widget: SelectableWidget | null,
     itemText: ItemTextGetter,
@@ -171,10 +165,6 @@ const getSelectedText = (widget: SelectableWidget): string | null => {
     return object !== null && widget.getExpression()?.evaluate(object, value) === true ? value.getString() : null;
 };
 
-/**
- * Keeps the accessible value text at `valueText`, or without one at the text of the selected item. GtkDropDown reads
- * the item's text only when the selected position changes, and both widgets write it over the text the app gave.
- */
 const useAccessibleValueText = (widget: SelectableWidget | null, valueText: string | null | undefined): void => {
     useLayoutEffect(() => {
         if (widget === null) {
@@ -189,13 +179,6 @@ const useAccessibleValueText = (widget: SelectableWidget | null, valueText: stri
     });
 };
 
-/**
- * Gives a drop-down its factories again after its expression changes.
- *
- * TODO: GTK 4.22 replaces the factories of a drop-down with its default one whenever the expression changes. Remove
- * once a GTK release keeps them and GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/2396
- */
 const useKeptFactories = (
     widget: SelectableWidget | null,
     expression: unknown,

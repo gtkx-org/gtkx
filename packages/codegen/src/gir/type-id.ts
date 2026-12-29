@@ -43,20 +43,13 @@ type StructuralType = PrimitiveType | VarargsType | CArrayType | ListType | Hash
 
 type ParseContext = {
     nsId: number;
-    /** Whether `future.v3NullableReturns` is on. */
     hasNullableReturns: boolean;
-    /** Whether `future.v3ExactOutputTypes` is on. */
     hasExactOutputs: boolean;
-    /** Whether `future.v3ExactHandlerTypes` is on. */
     hasExactHandlers: boolean;
     findType(name: string): TypeId;
     addPrimitive(category: PrimitiveCategory): TypeId;
     addVarargs(): TypeId;
     addContainer(type: CArrayType | ListType | HashTableType): TypeId;
-    /**
-     * Adds a callback a field or parameter declares inline. `owner`, such as `GtkWidgetClass.compute_expand` for a
-     * vtable slot, names its parameters in the override tables.
-     */
     addAnonymousCallback(node: RawNode, owner?: string): TypeId;
 };
 

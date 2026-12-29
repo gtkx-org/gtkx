@@ -122,10 +122,6 @@ const bundledAddonMessage = (root: string, addon: string, importer: string): str
 const commonDirectory = (directory: string, paths: string[]): string =>
     paths.every((path) => isPathWithin(directory, path)) ? directory : commonDirectory(dirname(directory), paths);
 
-/**
- * Emits the addon at `addon` in a directory of its own with the shared libraries it finds relative to itself, each
- * where the addon looks for it. An addon without such libraries is left to Vite.
- */
 const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Rollup.SourceDescription | null => {
     const libraries = addonLibraries(addon);
 

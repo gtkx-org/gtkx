@@ -165,7 +165,6 @@ const renderNotes = async (View: View) => {
     };
 };
 
-/** Scrolls the view to the row at the position with `scrollTo`, moving the focus to it. */
 const focusRow = async (window: Gtk.Widget, view: Gtk.Widget, position: number): Promise<void> => {
     await act(() => {
         if (view instanceof Gtk.ColumnView) {
@@ -193,7 +192,6 @@ const findFirst = <W extends Gtk.Widget>(widget: Gtk.Widget, type: new (...args:
     return null;
 };
 
-/** The row of a list view that holds the window's focus: the child of the list widget that the focus is in. */
 const findFocusedRow = (widget: Gtk.Widget): Gtk.Widget | null => {
     let row = widget.getRoot()?.getFocus() ?? null;
 
@@ -210,7 +208,6 @@ const getFocusedText = (widget: Gtk.Widget): string | null => {
     return row === null ? null : (findFirst(row, Gtk.Label)?.getLabel() ?? null);
 };
 
-/** The distance from the top of the scrolled window to the top of the focused row. */
 const getFocusedTop = (window: Gtk.ScrolledWindow): number | null => {
     const row = findFocusedRow(window);
 

@@ -10,7 +10,6 @@ import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 type GroupedButton = Gtk.CheckButton | Gtk.ToggleButton;
 type GroupProps<T> = { ref: RefObject<T | null>; group?: T | null | undefined; active?: boolean | undefined };
 
-/** For each button, the index of the button its `group` names, `null` for one in no group, or `"absent"`. */
 type Leaders = (number | null | "absent")[];
 
 class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
@@ -43,7 +42,6 @@ const deselects = (selected: GroupedButton, other: GroupedButton): boolean => {
     return isDeselected;
 };
 
-/** For each button, the indices of the others that selecting it deselects. */
 const findGroups = (buttons: GroupedButton[]): number[][] =>
     buttons.map((button) =>
         buttons.flatMap((other, index) => (other !== button && deselects(button, other) ? [index] : [])),
@@ -346,7 +344,6 @@ function testGroups<T extends GroupedButton>(
 
         const empty: Leaders = ["absent", "absent", "absent", "absent"];
         await update(empty);
-        // React keeps the props of the previous render, and the button they name, until the next one.
         await update(empty);
         await gcUntil(() => !areAlive().includes(true));
         expect(areAlive()).toEqual([false, false, false, false]);

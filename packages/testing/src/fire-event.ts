@@ -58,7 +58,6 @@ const requireSignal = (target: GObject.Object, signalName: string): void => {
     }
 };
 
-/** Emits a recorded signal emission outside act, for a helper whose step already runs in one. */
 const emitEvent = (event: WidgetEvent): void => {
     const target = requireObject(event.target);
     requireSignal(target, event.signalName);

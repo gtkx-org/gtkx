@@ -1,9 +1,3 @@
-/**
- * Renders `og.html` to `public/og.png`, the social card of every page, with a local headless Chromium
- * driven through the DevTools protocol.
- *
- * Usage: `node website/scripts/og.mjs [chromium-binary]` (defaults to `chromium-browser`).
- */
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

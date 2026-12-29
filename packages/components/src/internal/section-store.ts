@@ -13,7 +13,6 @@ type SectionList<S> = {
 type SectionRows<S> = {
     getModel: (section: S) => GObject.Object;
     getSize: (section: S) => number;
-    /** Splices the latest rows into the section at `index`, unless it holds them. */
     sync: (index: number, announce: Announce) => void;
 };
 
@@ -23,11 +22,6 @@ function findSection<S>({ sections, positions }: SectionList<S>, key: ItemKey): 
     return position === undefined ? undefined : sections[position];
 }
 
-/**
- * Splices the models of the sections into the store by key, and the latest rows into the sections that stay, from the
- * first row to the last, so that `announce` can join the changes of neighboring sections. A section that moves takes
- * its latest rows once it is in place.
- */
 function spliceSections<S>(
     store: Gio.ListStore,
     previous: SectionList<S>,

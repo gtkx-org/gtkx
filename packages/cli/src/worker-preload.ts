@@ -67,10 +67,6 @@ const assetModule = (url: string, path: string): string | undefined => {
     return undefined;
 };
 
-/**
- * Marks this preload in the arguments that forked children inherit. A forked child runs on a main thread, as the app
- * itself does, so only the mark tells the two apart.
- */
 const markForkedChildren = (preloadUrl: URL): void => {
     const childUrl = new URL(preloadUrl);
     childUrl.searchParams.set(CHILD_PARAMETER, "");

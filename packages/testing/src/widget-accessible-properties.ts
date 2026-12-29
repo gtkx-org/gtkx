@@ -31,7 +31,6 @@ import { callBooleanGetter, callStringGetter, getCallableMethod, readStringPrope
 type WidgetValueField = "now" | "min" | "max";
 type CheckedState = "checked" | "unchecked" | "mixed";
 
-/** The states of a widget that a role query can require, each undefined when the widget does not have it. */
 type WidgetStates = {
     checked: boolean | undefined;
     pressed: boolean | undefined;
@@ -154,7 +153,6 @@ const namingLabelText = (widget: Gtk.Accessible): string | null => {
 const isNamingLabelRole = (role: Gtk.AccessibleRole, shouldIncludePresentation: boolean): boolean =>
     role === Gtk.AccessibleRole.LABEL || (shouldIncludePresentation && role === Gtk.AccessibleRole.PRESENTATION);
 
-/** The children whose text counts toward a widget's name or description. Glitter leaves out popovers. */
 const contentChildren = (widget: Gtk.Widget): Gtk.Widget[] =>
     [...children(widget)].filter((child) => !future.v3UseGlitter || !isNativeWidget(child));
 
@@ -316,11 +314,6 @@ const nameFromAllowedSources = (
     return isNameFromAuthor(role) ? callStringGetter(widget, "getTooltipText") : null;
 };
 
-/**
- * The name of a widget without `future.v3SpokenNames`. The widgets in `visited` are those whose `labelled-by` relations
- * led to this one. A widget labelled by itself adds its own text there, and a relation back to any other of them adds
- * none.
- */
 const getInferredName = (widget: Gtk.Accessible, visited: Set<Gtk.Accessible> = new Set()): string | null => {
     const role = widget.getAccessibleRole();
 
@@ -335,14 +328,6 @@ const getInferredName = (widget: Gtk.Accessible, visited: Set<Gtk.Accessible> = 
     return nameFromAllowedSources(widget, role, visited);
 };
 
-/**
- * Returns a widget's accessible name, or null when it has none. Under `future.v3SpokenNames` it is the name screen
- * readers such as Orca speak: the name GTK computes, or, when that is empty, the names of the `labelled-by` targets,
- * or the text of a target that has none. Without the flag, a widget that GTK leaves unnamed may still be named from
- * its label property, `title` or content.
- *
- * @param widget The widget or accessible object to name.
- */
 const getWidgetAccessibleName = (widget: Gtk.Accessible): string | null =>
     future.v3SpokenNames ? getSpokenName(widget) : getInferredName(widget);
 
@@ -395,11 +380,6 @@ const hasDisplayValue = (widget: Gtk.Widget): boolean =>
 
 const isWidgetDisabled = (widget: Gtk.Widget): boolean => !widget.isSensitive();
 
-/**
- * Why a widget does not count as visible: the nearest widget, itself or an ancestor, that is hidden,
- * that its container does not show, such as a collapsed revealer's child or an inactive stack page,
- * or that is fully transparent.
- */
 type HiddenCause = { widget: Gtk.Widget; cause: "hidden" | "unshown" | "transparent" };
 
 const findHiddenCause = (widget: Gtk.Widget): HiddenCause | null => {
@@ -443,7 +423,6 @@ const sliceSelectedText = (widget: Gtk.Widget, start: number, end: number): stri
 
     const text = callStringGetter(widget, "getText");
 
-    /* Selection bounds are code point offsets. */
     return text === null ? null : [...text].slice(start, end).join("");
 };
 
@@ -558,10 +537,6 @@ const isSelfLabelling = (widget: Gtk.Widget, targets: Gtk.Widget[]): boolean => 
     return targets.every((target) => own.has(target));
 };
 
-/**
- * Whether the label of a drop-down names it instead of the item on its button, which GTK's template relates it to.
- * Glitter prefers the label, unless the app sets a relation of its own.
- */
 const isLabelPreferred = (accessible: Gtk.Accessible): boolean =>
     future.v3UseGlitter &&
     accessible instanceof Gtk.DropDown &&
@@ -607,10 +582,8 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
     return targets === null || isSelfLabelling(widget, targets) ? null : labelledByText(widget, targets);
 };
 
-/** The text a walk computes as GTK does: the accessible name or the accessible description. */
 type TextProperty = Gtk.AccessibleProperty.LABEL | Gtk.AccessibleProperty.DESCRIPTION;
 
-/** Where a text walk stands: on the widget it names or describes, on a relation target, or inside either's content. */
 type TextSource = "widget" | "reference" | "content";
 
 const TEXT_RELATIONS: Record<TextProperty, Gtk.AccessibleRelation> = {
@@ -628,12 +601,6 @@ const RANGE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
 
 const hasVisibleText = (text: string | null): text is string => text !== null && /\S/.test(text);
 
-/**
- * The text that a relation gives a widget, or null when the widget's own text counts instead: when it has no such
- * relation, and on Glitter also when the targets have no text or a drop-down's label is preferred. A target that is
- * still being read, as the row around a spin button, or that already gave its text adds none and keeps the widget's
- * own text out.
- */
 const getRelatedParts = (
     accessible: Gtk.Accessible,
     property: TextProperty,
@@ -776,12 +743,6 @@ const getPresentedName = (target: Gtk.Widget): string | null =>
     (readAccessibleFlag(target, Gtk.AccessibleState.HIDDEN) === true ? null : getOwnName(target)) ||
     readTextContents(target);
 
-/**
- * Returns the name a relation target gives the widget it labels or explains: under `future.v3SpokenNames` the target's
- * GTK name, or its text when it has none, as screen readers read it, and otherwise its accessible name.
- *
- * @param target The `labelled-by` or `error-message` target.
- */
 const getTargetName = (target: Gtk.Widget): string | null =>
     future.v3SpokenNames ? getPresentedName(target) : getInferredName(target);
 
@@ -814,13 +775,6 @@ const getDescribedByNames = (accessible: Gtk.Accessible): string | null => {
     return text === getWidgetAccessibleName(accessible) ? null : text;
 };
 
-/**
- * Returns the accessible description a screen reader conveys, or null when it is empty: the description GTK computes,
- * following GTK rather than the Accessible Name specification where the two differ, or else the names of the
- * `described-by` targets, as Orca reads them.
- *
- * @param accessible The widget or accessible object to describe.
- */
 const getWidgetAccessibleDescription = (accessible: Gtk.Accessible): string | null =>
     isPresented(accessible)
         ? (getComputedText(accessible, Gtk.AccessibleProperty.DESCRIPTION) ?? getDescribedByNames(accessible))

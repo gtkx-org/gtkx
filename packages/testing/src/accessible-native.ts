@@ -114,11 +114,6 @@ function buildAccessibleCheck(symbol: string, varargs: CheckArg[]): NativeCall {
     });
 }
 
-/**
- * Returns the targets of an accessible's relation that are among `candidates`, once each and in the order of the
- * relation. GTK has no getter for them, but a check that fails returns the relation it found, with the address of each
- * target. Candidates are tried until every target is found, so the likeliest should come first.
- */
 const readAccessibleRelation = (
     accessible: Gtk.Accessible,
     relation: Gtk.AccessibleRelation,
@@ -229,10 +224,6 @@ const readAccessibleInt = (accessible: Gtk.Accessible, property: Gtk.AccessibleP
 const readAccessibleNumber = (accessible: Gtk.Accessible, property: Gtk.AccessibleProperty): number | null =>
     readAgainstSentinel(checkPropertyDouble, NUMBER_SENTINEL, accessible, property);
 
-/**
- * Reads a number property as GTK prints it into an accessible name, or null when it is unset. GTK prints the value
- * when it differs from the expected one, and no value is close to both expectations.
- */
 const readAccessibleNumberText = (accessible: Gtk.Accessible, property: Gtk.AccessibleProperty): string | null => {
     if (!Gtk.testAccessibleHasProperty(accessible, property)) {
         return null;

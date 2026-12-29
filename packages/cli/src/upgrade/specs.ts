@@ -16,19 +16,12 @@ import {
 import type { Installer } from "./package-manager.js";
 import type { Workspace } from "./workspace.js";
 
-/**
- * A spec that an upgrade writes: in place of another, or as a new dependency that the project needs for `reason`.
- */
 type SpecChange = { file: string; location: string; name: string; to: string } & (
     | { from: string }
     | { reason: string }
 );
 type KeptSpec = { file: string; name: string; spec: string };
 
-/**
- * The release an upgrade moves to, the versions the registry holds, the peer dependencies that each GTKX package needs
- * the project to list, and the packages of the workspace that need Glitter installed.
- */
 type UpgradeTarget = {
     version: string;
     publishedVersions: string[];
@@ -56,10 +49,6 @@ const CATALOG_FILES: Record<Installer["name"], string | null> = {
 const DEFAULT_INDENT = "  ";
 const CatalogsSchema = z.looseObject({ catalogs: z.record(z.string(), z.unknown()).optional() }).nullable();
 
-/**
- * The range operator of a spec that selects one registry version, or null for other specs, such as `workspace:`,
- * `catalog:`, `file:`, a dist-tag or a range that combines several versions.
- */
 const getRangeOperator = (spec: string): string | null => {
     const groups = VERSION_SPEC.exec(spec)?.groups;
 
@@ -69,10 +58,6 @@ const getRangeOperator = (spec: string): string | null => {
 const acceptsVersion = (range: string, version: string): boolean =>
     satisfies(version, range, { includePrerelease: true });
 
-/**
- * The spec that installs `version` with the range operator of `spec`, or `version` itself when the registry holds a
- * newer release that the operator would select instead. Null for specs without a range operator to keep.
- */
 const installedSpec = (spec: string, { version, publishedVersions }: UpgradeTarget): string | null => {
     const operator = getRangeOperator(spec);
 
@@ -85,20 +70,12 @@ const installedSpec = (spec: string, { version, publishedVersions }: UpgradeTarg
     return maxSatisfying(publishedVersions, range) === version ? range : version;
 };
 
-/**
- * The peer range that accepts `version` with the range operator of `spec`, or null for a range that stays: one that
- * already accepts `version`, so that a deliberately wide range is never narrowed, or one without an operator to keep.
- */
 const peerSpec = (spec: string, { version }: UpgradeTarget): string | null => {
     const operator = getRangeOperator(spec);
 
     return operator === null || acceptsVersion(spec, version) ? null : `${operator}${version}`;
 };
 
-/**
- * Lists the peer dependencies of the GTKX packages in `manifest` that it does not list, each for the field of the
- * package that needs it.
- */
 const missingPeers = (
     manifest: Manifest,
     peers: UpgradeTarget["peers"],
@@ -231,19 +208,12 @@ const planCatalogs = (file: string, target: UpgradeTarget): UpgradePlan => {
     };
 };
 
-/**
- * Finds the file in which the package manager keeps the catalogs of the workspace.
- */
 const findCatalogFile = ({ name, root }: Installer): string | null => {
     const file = CATALOG_FILES[name];
 
     return file !== null && existsSync(join(root, file)) ? join(root, file) : null;
 };
 
-/**
- * Lists the GTKX packages that the workspace's manifests and catalogs request by version, which are the ones an
- * upgrade moves.
- */
 const upgradedPackages = (workspace: Workspace, installer: Installer): string[] => {
     const catalogFile = findCatalogFile(installer);
     const manifests = workspace.members.map(readManifest);
@@ -263,12 +233,6 @@ const upgradedPackages = (workspace: Workspace, installer: Installer): string[] 
     ];
 };
 
-/**
- * Rewrites every GTKX spec of the workspace's manifests and catalogs to the target version, keeping each spec's
- * range operator unless it would select a newer release, and adds the peer dependencies the target needs listed. Peer
- * ranges move only when they do not accept the version; `excludingPeers` lists those it cannot move, such as a range
- * combining several versions. Nothing is written until `write` runs.
- */
 const planUpgrade = (workspace: Workspace, installer: Installer, target: UpgradeTarget): UpgradePlan => {
     const catalogFile = findCatalogFile(installer);
     const plans = [

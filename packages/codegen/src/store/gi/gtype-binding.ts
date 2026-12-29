@@ -16,7 +16,6 @@ const GTYPE_MEMBER_NOTE = "GType the instance's class is registered under, store
 const gtypeTsType = (context: ModuleContext): string =>
     context.namespace.name === "GObject" ? context.qualify("GObject", "Type") : PRIMITIVE_TS_TYPE.gtype;
 
-/** The type of a GType parameter: a GType, a typed enumeration, or a class whose instances are `instanceType`. */
 const gtypeParamTsType = (
     context: ModuleContext,
     instanceType = context.addRuntimeTypeImport("TypedClass"),
@@ -62,7 +61,6 @@ const gtypeSource = (namespace: GirNamespace, source: TypeSource): GtypeSource |
     return library === undefined ? undefined : { library, typeFnName: glibGetType };
 };
 
-/** Whether the module of a type's namespace registers the type's GType, as `renderSourceGtype` renders it. */
 const hasSourceGtype = (namespace: GirNamespace, source: TypeSource): boolean =>
     gtypeSource(namespace, source) !== undefined;
 

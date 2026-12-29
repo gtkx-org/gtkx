@@ -10,10 +10,6 @@ const isStoppedResponse = (message: unknown): boolean =>
     "type" in message &&
     message.type === "stopped";
 
-/**
- * Tears the display down before Vitest learns that the worker has stopped, because Vitest kills the worker shortly
- * after that. The worker then exits by itself, so that GTK never sees its compositor go away.
- */
 const teardownBeforeStopped = (teardown: () => void, exit: () => void): void => {
     const originalSend = process.send?.bind(process);
 

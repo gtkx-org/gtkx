@@ -7,9 +7,6 @@ import { dependencyNames, manifestPath, readManifest } from "./manifest.js";
 
 type InstalledPackage = { name: string; version: string };
 
-/**
- * Lists the GTKX packages that the package at `root` itself lists, at the versions installed for it.
- */
 const listedGtkxPackages = (root: string): InstalledPackage[] =>
     dependencyNames(readManifest(root), ALL_FIELDS)
         .filter(isGtkxPackage)
@@ -19,12 +16,6 @@ const listedGtkxPackages = (root: string): InstalledPackage[] =>
             return directory === null ? [] : [{ name, version: readManifest(directory).version ?? "" }];
         });
 
-/**
- * Lists the GTKX packages Node resolves for the project at `root`, each from where its dependent is installed, so
- * nested and isolated copies count separately. The dependencies of GTKX packages are followed, and so are those of
- * the packages that depend on GTKX, such as component libraries, and of the packages linked from source, such as
- * those of a workspace, because the application loads the GTKX packages they resolve from their own directories.
- */
 const installedGtkxPackages = (root: string): InstalledPackage[] => {
     const installed: InstalledPackage[] = [];
     const visited: Set<string> = new Set();
@@ -68,9 +59,6 @@ const mostCommonVersion = (packages: InstalledPackage[]): string => {
     return [...counts].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
 };
 
-/**
- * Warns once when the GTKX packages installed for the project at `root` do not all share one version.
- */
 const warnVersionSkew = (root: string): void => {
     const packages = installedGtkxPackages(root);
 
@@ -90,9 +78,6 @@ const warnVersionSkew = (root: string): void => {
     );
 };
 
-/**
- * Runs the version skew check before `command` starts.
- */
 const withVersionSkewCheck = <T extends ArgsDef>(command: CommandDef<T>): CommandDef<T> => ({
     ...command,
     setup: async (context) => {

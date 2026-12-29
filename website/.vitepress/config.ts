@@ -74,10 +74,6 @@ const sectionRoutes = (version: DocumentationVersion, section: string): string[]
 
 const codeTitlePattern = /^\s*(?:`{3,}|~{3,}|<<<).*\[([^\]]+)\]/gm;
 
-/**
- * Lists every code block title in the guides and tutorials. `groupIconVitePlugin` only learns the titles of
- * pages it transforms before it writes its icon stylesheet, which during a build misses most `<<<` snippets.
- */
 const codeBlockTitles = (): string[] =>
     versions.flatMap((version) =>
         sectionDirectories.flatMap((section) => {
@@ -417,10 +413,6 @@ const isPointer = (route: string): boolean =>
 
 const snippetImport = /^([ \t]*)<<< @\/(.+?)(\{[^}]*\})?(?:[ \t]*\[([^\]]+)\])?[ \t]*$/gm;
 
-/**
- * Replaces each `<<< @/` snippet import with the fenced file it imports, so the Markdown copies served next to the
- * pages and the `llms-full.txt` bundles include the code instead of a path only VitePress can resolve.
- */
 const inlineSnippets = async (sourceDirectory: string, source: string): Promise<string> => {
     const imports = [...source.matchAll(snippetImport)];
     const files = await Promise.all(
@@ -440,7 +432,6 @@ const inlineSnippets = async (sourceDirectory: string, source: string): Promise<
 
 const markdownInclude = /<!--@include: @\/(.+?)-->/g;
 
-/** Replaces each `<!--@include: @/…-->` with the Markdown it includes, for the same copies and bundles. */
 const inlineIncludes = async (sourceDirectory: string, source: string): Promise<string> => {
     const includes = [...source.matchAll(markdownInclude)];
     const files = await Promise.all(includes.map(([, path = ""]) => readFile(join(sourceDirectory, path), "utf8")));

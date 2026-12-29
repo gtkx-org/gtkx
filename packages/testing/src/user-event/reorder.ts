@@ -4,10 +4,8 @@ import { isColumnHeader } from "./native-click.js";
 import { notebookTabFor } from "./notebook-tab-click.js";
 import { tabViewTabFor } from "./tab-view-click.js";
 
-/** The widget whose tab or column title a widget is, and whether it lets a user reorder it. */
 type ItemOwner = { owner: Gtk.Widget; isReorderable: boolean };
 
-/** The title of a `GtkColumnView`'s column that the widget is or is inside. */
 const columnTitleFor = (widget: Gtk.Widget): Gtk.Widget | null =>
     [widget, ...ancestors(widget)].find(isColumnHeader) ?? null;
 
@@ -44,20 +42,12 @@ const findItemOwner = (widget: Gtk.Widget): ItemOwner | null => {
     return null;
 };
 
-/**
- * Whether dragging the source onto the target reorders the tabs of one tab view or notebook, or the columns of one
- * column view, which moves the tab or the title itself, with no drag in progress.
- */
 const isReorder = (source: Gtk.Widget, target: Gtk.Widget): boolean => {
     const item = findItemOwner(source);
 
     return item !== null && item.isReorderable && item.owner === findItemOwner(target)?.owner;
 };
 
-/**
- * Whether GTK moves the tab or the column title that the pointer drags. It never does for a title that claims the press
- * from the header's drag gesture.
- */
 const isReordering = (source: Gtk.Widget): boolean => columnTitleFor(source)?.hasCssClass("dnd") ?? true;
 
 export { isReorder, isReordering };

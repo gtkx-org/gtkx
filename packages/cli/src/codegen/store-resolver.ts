@@ -19,12 +19,6 @@ const bindingsError = (problem: string, remedy: string): Error =>
             `settings must be the same in every configuration file and mode. ${remedy}.`,
     );
 
-/**
- * Checks that a loaded configuration generates the bindings of the project's default configuration file without a mode,
- * which `tsc` and the editor read.
- *
- * @throws If a mode, or a configuration file selected with `--config` or `configFile`, changes a bindings setting.
- */
 const checkBindingSettings = async (root: string, loaded: LoadedConfig, options: LoadConfigOptions): Promise<void> => {
     if (loaded.config.codegen === false) {
         return;

@@ -252,7 +252,6 @@ const isGiStoreFresh = (giStoreDir: string, inputs: GiInputs): boolean => {
     return sentinel.success && isGiFingerprintFresh(sentinel.data, inputs);
 };
 
-/** The GIR files and typelibs a generated GI store was generated from, or none when its fingerprint is unreadable. */
 const readGiStoreInputFiles = (giStoreDir: string): string[] => {
     const sentinel = giFingerprintSchema.safeParse(readSentinel(giStoreDir));
 

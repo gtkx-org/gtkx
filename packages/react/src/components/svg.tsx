@@ -14,13 +14,6 @@ type SvgProps = GtkSvgElementProps & {
     ref?: Ref<Gtk.Svg> | undefined;
 };
 
-/**
- * Loads each SVG into an object of its own, once React has connected the handlers, so `onError` hears of its errors.
- *
- * TODO: GTK 4.22 never starts the animations of an SVG loaded into an object that has drawn another. Load into the
- * object the element has once a GTK release starts them and GTKX requires it.
- * https://github.com/gtkx-org/gtkx/issues/3170
- */
 const createSvgComponent = (Component: NamedComponent<Props>): NamedComponent<SvgProps> => {
     const Svg = ({ playing, ref, ...source }: SvgProps): ReactNode => {
         const { bytes, resource, ...props } = source;

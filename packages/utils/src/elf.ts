@@ -6,19 +6,12 @@ type ElfSection = {
     size: number;
 };
 
-/** What a little-endian 64-bit ELF file declares about the machine it runs on and what it links against. */
 type ElfInfo = {
-    /** The `e_machine` field of its header, such as 62 for x86-64. */
     machine: number;
-    /** Its `DT_NEEDED` entries: the shared libraries it links against. */
     needed: string[];
-    /** The directories of its `DT_RPATH`, which also apply to the libraries it loads, as written. */
     rpath: string[];
-    /** The directories of its `DT_RUNPATH`, which replace every `DT_RPATH` for the libraries it links, as written. */
     runpath: string[];
-    /** Its `DT_SONAME`, or null when it declares none. */
     soname: string | null;
-    /** The newest `GLIBC_` symbol version its dynamic strings name, as `major.minor`, or null when they name none. */
     glibcMinimum: string | null;
 };
 
@@ -162,11 +155,6 @@ const readElfBuffer = (buffer: Buffer, path: string): ElfInfo => {
     };
 };
 
-/**
- * Reads what an ELF file declares.
- *
- * @throws If the file cannot be read, or is not a little-endian 64-bit ELF file.
- */
 const readElfInfo = (path: string): ElfInfo => readElfBuffer(readFileSync(path), path);
 
 const readFilePrefix = (descriptor: number, size: number): Buffer => {
@@ -176,12 +164,6 @@ const readFilePrefix = (descriptor: number, size: number): Buffer => {
     return buffer.subarray(0, bytesRead);
 };
 
-/**
- * Reads what a file declares if it is a little-endian 64-bit ELF file.
- *
- * @returns What the file declares, or null when it is any other kind of file.
- * @throws If the file cannot be read.
- */
 const readOptionalElfInfo = (path: string): ElfInfo | null => {
     const descriptor = openSync(path, "r");
 
@@ -194,13 +176,6 @@ const readOptionalElfInfo = (path: string): ElfInfo | null => {
     }
 };
 
-/**
- * Finds the newest glibc version that the little-endian 64-bit ELF files among the given files require.
- *
- * @returns The version as `major.minor`, or null when none of the files is a little-endian 64-bit ELF file that names
- * one.
- * @throws If a file cannot be read.
- */
 const glibcMinimumForFiles = (paths: Iterable<string>): string | null => {
     const versions: number[][] = [];
 

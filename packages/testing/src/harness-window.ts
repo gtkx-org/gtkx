@@ -47,11 +47,6 @@ const createHarnessWindow = (): HarnessWindow => {
     return { window, content };
 };
 
-/**
- * Presents the harness window and runs the main loop until it has drawn, so that the compositor maps it before the
- * windows a tree opens over it, and activates those. It does not wait asynchronously: a promise that rejects before the
- * tree reads it would go unhandled.
- */
 const presentHarnessWindow = (window: Gtk.Window | null): void => {
     if (window) {
         window.present();
@@ -75,11 +70,6 @@ const focusInitialWidget = (window: Gtk.Window): void => {
     placeCaretAtEnd(window);
 };
 
-/**
- * Gives the harness window its initial focus, unless an effect of the tree has set one. GTK focuses the first focusable
- * widget of a window as it shows it, before its first layout, and the harness window is shown empty. The microtask runs
- * before that layout too, once React has made the commits that follow the first, such as one of an error boundary.
- */
 const InitialFocus = ({ window }: { window: Gtk.Window }): ReactNode => {
     useEffect(() => {
         queueMicrotask(() => {
@@ -90,7 +80,6 @@ const InitialFocus = ({ window }: { window: Gtk.Window }): ReactNode => {
     return null;
 };
 
-/** The windows open over a window, oldest first. */
 const findTransients = (window: Gtk.Window): Gtk.Window[] =>
     mappedToplevels()
         .filter((toplevel) => toplevel.getTransientFor() === window)

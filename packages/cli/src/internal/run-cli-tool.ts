@@ -37,10 +37,6 @@ const runCliTool = ({ tool, args, target, options }: CliToolInvocation): void =>
     }
 };
 
-/**
- * Runs a tool that can take long without blocking the process, so that a signal can stop both. Resolves with what the
- * tool wrote to standard error, and stays pending when a signal stops the tool.
- */
 const runLongCliTool = async ({
     tool,
     args,

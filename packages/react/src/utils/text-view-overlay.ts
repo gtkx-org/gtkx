@@ -8,13 +8,11 @@ import type { TextViewOverlayPosition } from "../prop-types.js";
 
 const OVERLAY_CHILD_TYPE = "GtkxTextViewOverlayChild";
 
-/** Where a widget over the text of a text view is, which `position` gives. */
 class OverlayChild extends Gtk.LayoutChild {
     position: ((view: Gtk.TextView) => TextViewOverlayPosition) | null = null;
     x = 0;
     y = 0;
 
-    /** Reads the position in `view` again. Returns whether it changed. */
     move(view: Gtk.TextView): boolean {
         const { x, y } = this.position?.(view) ?? { x: 0, y: 0 };
         const hasMoved = !Object.is(x, this.x) || !Object.is(y, this.y);
@@ -40,7 +38,6 @@ const overlayChildren = (layer: Gtk.Widget): { widget: Gtk.Widget; placement: Ov
     return children;
 };
 
-/** Gives each widget its minimum size, as a text view gives its overlay children. */
 class OverlayLayout extends Gtk.LayoutManager {
     protected override vfuncCreateLayoutChild(_layer: Gtk.Widget, childWidget: Gtk.Widget): Gtk.LayoutChild {
         return new OverlayChildClass({ layoutManager: this, childWidget });
@@ -70,16 +67,6 @@ const OverlayLayoutClass = getSharedClass(Symbol.for("gtkx.react.text-view-overl
 );
 const layers: WeakMap<Gtk.TextView, Gtk.Box> = new WeakMap();
 
-/**
- * Creates the widget that holds the overlay children of `view` at the start of its text, and scrolls with it. GTK says
- * nothing when text moves within its view, so while the layer is on screen, each frame reads the positions before GTK
- * lays the window out and again after it.
- *
- * TODO: gtk_text_view_remove() leaves a widget that gtk_text_view_add_overlay() added in place, so this layer stays in
- * the view and its own children come and go. Add them to the view itself once a GTK release that GTKX requires removes
- * them.
- * https://github.com/gtkx-org/gtkx/issues/2795
- */
 const createLayer = (view: Gtk.TextView): Gtk.Box => {
     const layer = new Gtk.Box({ layoutManager: new OverlayLayoutClass() });
     let clock: Gdk.FrameClock | null = null;
@@ -115,7 +102,6 @@ const createLayer = (view: Gtk.TextView): Gtk.Box => {
     return layer;
 };
 
-/** The widget that holds the overlay children of `view`. */
 const overlayLayer = (view: Gtk.TextView): Gtk.Box => layers.getOrInsertComputed(view, createLayer);
 
 export { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer };

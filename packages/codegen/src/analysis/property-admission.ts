@@ -13,11 +13,9 @@ const isEmittableProperty = (library: Library, property: GirProperty): boolean =
     !hasInstancelessClass(library, property.type) &&
     !hasScalarPointer(library, property.type);
 
-/** Whether an application can write a property after construction. */
 const isWritableProperty = (property: GirProperty): boolean =>
     isConstructableProperty(property) && !property.constructOnly;
 
-/** Whether the bindings can read or write a property through an accessor. */
 const hasPropertyAccessor = (library: Library, property: GirProperty): boolean =>
     isEmittableProperty(library, property) && (property.readable || isWritableProperty(property));
 

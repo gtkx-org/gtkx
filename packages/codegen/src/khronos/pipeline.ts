@@ -588,7 +588,6 @@ const GROUP_BEARING_PARAM_KINDS: Set<ParamPlan["kind"]> = new Set(["scalar", "ar
 
 const GL_SELECTION: GlSelection = { api: "gl", version: 4.6, profile: "core" };
 
-/** The names that WebGL 2's `getParameter` reads and the core profile lacks, which OpenGL ES requires. */
 const ES_PARAMETERS: Map<string, GlSymbolProvenance> = new Map(
     [
         "GL_ALIASED_POINT_SIZE_RANGE",

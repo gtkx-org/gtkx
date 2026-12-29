@@ -110,7 +110,6 @@ const scheduleApplicationCompletion = (application: Application): void => {
     });
 };
 
-/** @internal Reconciles explicit holds and windows after a native ownership change. */
 const updateApplicationActivity = (application: Application): void => {
     refreshApplicationActivity(application);
     scheduleApplicationCompletion(application);
@@ -225,7 +224,6 @@ const shutDownThroughRun = (application: Application): void => {
 const deriveApplicationClass = <T extends Application>(base: AnyClass<T>): AnyClass<T> =>
     derivedClasses.getOrInsertComputed(base, () => buildApplicationClass(base)) as AnyClass<T>;
 
-/** @internal Preserves native class metadata while constructing applications with managed lifecycle support. */
 const wrapApplicationConstructor = <C extends AnyClass<Application>>(base: C): C => {
     const createNative = (applicationId: string | null, flags: ApplicationFlags): Application =>
         Reflect.construct(wrapped, [{ applicationId, flags }]) as Application;

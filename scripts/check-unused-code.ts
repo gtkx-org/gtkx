@@ -5,10 +5,6 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import config from "../codescythe.json" with { type: "json" };
 
-/**
- * Codescythe skips node_modules even for explicit entries. A temporary copy lets it
- * follow the real generated consumers of private runtime and React exports.
- */
 const root = fileURLToPath(new URL("../", import.meta.url));
 using directory = mkdtempDisposableSync(join(root, ".codescythe-"));
 

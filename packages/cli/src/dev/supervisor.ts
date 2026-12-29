@@ -76,14 +76,12 @@ type DevSupervisorOptions = {
     devtools?: boolean | undefined;
     onStarted?: (() => void) | undefined;
     cwd: string;
-    /** Node.js arguments for the dev runner, which the ones that `watch.regenerate` returns replace. */
     execArgv: string[];
     deployOutDir: string | undefined;
     args?: string[] | undefined;
     watch?: DevWatch | undefined;
 };
 
-/** What a runner told the supervisor about how it will exit. */
 type RunnerOutcome = { hasFailed: boolean; isRelaunching: boolean };
 
 type DebounceTimer = { handle: NodeJS.Timeout | null };
@@ -280,10 +278,6 @@ const resolveInputsOrPrevious = (watch: DevWatch): string[] => {
     }
 };
 
-/**
- * Watches `paths` and the inputs of the bindings, and schedules a restart when one of them changed after `since`, before
- * its watcher could report it.
- */
 const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], since = Date.now()): Promise<void> => {
     const watch = state.watch;
 

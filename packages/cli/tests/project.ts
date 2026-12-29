@@ -64,10 +64,6 @@ const PUBLISHED_PACKAGES: Map<string, string> = new Map(
 const virtualPath = (root: string, name: string) =>
     join(root, "node_modules/.pnpm", `${name.replace("/", "+")}@0.0.0`, "node_modules", name);
 
-/**
- * Installs the published GTKX packages with pnpm's default isolated layout: each is copied once into
- * `node_modules/.pnpm/<id>/node_modules` under `root`, beside links to its own dependencies.
- */
 const installPackages = (root: string) => {
     for (const [name, source] of PUBLISHED_PACKAGES) {
         const target = virtualPath(root, name);
@@ -101,13 +97,6 @@ const installPackages = (root: string) => {
     }
 };
 
-/**
- * A project that generates its own bindings gets a real install layout: the GTKX packages are copied as pnpm installs
- * them, so they and the dev runner of its own CLI import the bindings it generates. A project that does not generate,
- * with `codegen: false`, the default, links the workspace packages and, through `linkWorkspaceBindings`, shares the
- * workspace's store with the runner. Generate only when the test is about generation or needs the project's own store.
- * A project with `glitter: true` links the workspace's `@gtkx/glitter`.
- */
 const createProject = (config: Record<string, unknown> = {}) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-test-"));
     const root = directory.path;
@@ -152,10 +141,6 @@ const linkWorkspaceBindings = (root: string) => {
     }
 };
 
-/**
- * A pnpm workspace with pnpm's default isolated layout: every published GTKX package is installed once at its root,
- * and each app links only its direct dependencies.
- */
 const createPnpmWorkspace = (apps: Record<string, Record<string, unknown>>) => {
     const directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-pnpm-"));
     const root = directory.path;
@@ -198,11 +183,6 @@ const createPnpmWorkspace = (apps: Record<string, Record<string, unknown>>) => {
     };
 };
 
-/**
- * An app whose behaviors module takes its behavior from the module that defines the element and imports
- * `@gtkx/react`, and whose entry imports that module before anything else. `report` is an expression for a
- * function that receives the labels the behavior applied; the entry imports `writeFileSync` and `quit` for it.
- */
 const writeBehaviorsApp = (project: ReturnType<typeof createProject>, report: string) => {
     linkWorkspaceBindings(project.root);
     project.write(

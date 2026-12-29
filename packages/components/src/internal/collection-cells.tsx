@@ -35,11 +35,9 @@ type ToggleRow = (row: Gtk.TreeListRow) => void;
 
 type RowResolver<H extends RowHost> = (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps;
 
-/** What the cells or rows of one store read beside their record. */
 type CellContext<H extends RowHost> = {
     store: CellStore<H>;
     state: CollectionState;
-    /** Tells the collection that a tree row expanded or collapsed; given in the cells that draw the expanders. */
     onToggle: ToggleRow | undefined;
 };
 
@@ -51,15 +49,9 @@ type CollectionCellsOptions = {
     width: number;
     height: number;
     shouldRecycle?: boolean | undefined;
-    /** Whether the cells of a column view's column take the keyboard focus. */
     isFocusable?: boolean | undefined;
-    /** The cells are the view's rows, which take `rowProps`, as in a list view and a grid view. */
     isRow?: boolean | undefined;
     rowProps?: ListRowPropsResolver<never> | null | undefined;
-    /**
-     * Renders the cells again whose `index` a change of the data moves: a filtered view, such as a drop-down's popup,
-     * moves an item's index without moving its row.
-     */
     isFiltered?: boolean | undefined;
 };
 
@@ -86,10 +78,6 @@ function getItemObject({ object }: BoundItem): ItemObject<ListItem> | null {
     return object instanceof ItemObjectClass ? (object as ItemObject<ListItem>) : null;
 }
 
-/**
- * The arguments of a cell renderer or a row props resolver. Reading `index` makes the record follow its position, and
- * reading `isExpanded` makes it follow its tree row's expansion.
- */
 function renderArgs<H extends RowHost>(
     { store, state, onToggle }: CellContext<H>,
     record: CellRecord<H>,
@@ -164,7 +152,6 @@ function useToggleRow(state: CollectionState, hasExpander: boolean): ToggleRow |
     return hasExpander ? toggle : undefined;
 }
 
-/** Renders the cells again whose items have another index than the one their render read. */
 function refreshIndexes(store: CellStore<Gtk.ListItem>, state: CollectionState): void {
     for (const record of store.records.values()) {
         const object = record.bound === null ? null : getItemObject(record.bound);
@@ -175,7 +162,6 @@ function refreshIndexes(store: CellStore<Gtk.ListItem>, state: CollectionState):
     }
 }
 
-/** Resolves the props of a row, whose expander, when it draws one, takes the keyboard focus by default. */
 function useRowResolver<H extends RowHost>(
     { store, state, onToggle }: CellContext<H>,
     rowProps: ListRowPropsResolver<never> | null | undefined,
@@ -196,11 +182,6 @@ function useRowResolver<H extends RowHost>(
     );
 }
 
-/**
- * Returns the item factory of a list component and the element that renders its cells. A cell renders again only when
- * GTK binds its list item to another item, when its item's value changes, and when a position or an expansion that
- * its render read changes.
- */
 function useCollectionCells(options: CollectionCellsOptions): Cells {
     const { state, render, hasExpander, expanderDescriptions, shouldRecycle = false, isFiltered = false } = options;
     const { store, factory } = useSizedCells((setup) => createCellFactory(isListItem, setup), options);
@@ -221,7 +202,6 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
         [store, state, onToggle, render],
     );
 
-    /** The cell follows its row's expansion and tells the collection, which sees no change when an empty row expands. */
     const renderExpander = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
             const object = getItemObject(bound);
@@ -277,7 +257,6 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
     return [factory, cells];
 }
 
-/** Returns the header factory of a list component and the element that renders a header per section. */
 function useCollectionHeaders({ render, width, height }: CollectionHeadersOptions): Cells {
     const { store, factory } = useSizedCells((setup) => createCellFactory(isListHeader, setup), { width, height });
 
@@ -297,7 +276,6 @@ function useCollectionHeaders({ render, width, height }: CollectionHeadersOption
     return [factory, headers];
 }
 
-/** Returns the row factory of a column view and the element that applies the props of its rows. */
 function useCollectionRows({ state, rowProps, hasExpander }: CollectionRowsOptions): Cells {
     const [{ store, factory }] = useState(() => createCellFactory(isColumnViewRow));
     const resolveRow = useRowResolver({ store, state, onToggle: undefined }, rowProps, hasExpander);

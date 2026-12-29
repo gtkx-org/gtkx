@@ -103,9 +103,6 @@ const destroyRow = (state: State): void => {
     state.boxes.clear();
 };
 
-/* libadwaita does not tie default-factory and item-box callbacks to the ComboRow lifetime, so a retained
- * item widget can call back into a destroyed row. Disconnect them when the row is destroyed.
- */
 Object.defineProperty(ComboRow.prototype, initializeWrapper, {
     value: function (this: ComboRow): void {
         const state: State = { factories: new Map(), boxes: new Map() };

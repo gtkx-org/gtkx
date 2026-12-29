@@ -5,8 +5,6 @@ import { render, userEvent } from "@gtkx/testing";
 import { createRef, type ReactNode, useState } from "react";
 import { describe, expect, it } from "vitest";
 
-// The workspace's binding store is generated from gtkx.config.base.ts, so it lacks the default prop that codegen
-// gives a project declaring the controlled prop in its own config, as gtkx.controlled-props.config.ts does.
 declare module "@gtkx/jsx/gtk" {
     interface GtkScaleButtonProps {
         defaultValue?: number | undefined;

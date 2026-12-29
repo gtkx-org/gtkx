@@ -10,7 +10,6 @@ type ModuleImport = {
     name: string;
 };
 
-/** An ES module that a worker loads in place of one it imports. It exports the `names` that the importer asks for. */
 type ImportProxy = {
     url: string;
     format: string | null | undefined;
@@ -65,7 +64,6 @@ const namesBySource = (module: EcmaScriptModule): Map<string, Set<string>> => {
 
 const namespaceRequest = (source: string): string => JSON.stringify(NAMESPACE_SCHEME + source);
 
-/** Makes a module import every namespace as an export of an {@link ImportProxy}, except where it sets attributes. */
 const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): void => {
     const code = edited.original;
 
@@ -108,10 +106,6 @@ const importNamespacesByName = (edited: MagicString, module: EcmaScriptModule): 
     }
 };
 
-/**
- * Prepares a module of the project to run in a worker: records the names it imports and makes it import namespaces
- * through a proxy, both for {@link importProxyHooks}, and defines the `import.meta.env` that it reads.
- */
 const prepareModule = (url: string, loaded: LoadFnOutput): LoadFnOutput => {
     const { format, source } = loaded;
 
@@ -151,10 +145,6 @@ const commonJsExportStatement = (name: string, index: number, source: string): s
     return `const ${local} = ${value};\nexport { ${local} as ${JSON.stringify(name)} };`;
 };
 
-/**
- * Runs a CommonJS module and lists what it exports. An importer with `export *` needs the names when it links, before
- * its other imports run.
- */
 const runCommonJsModule = (url: string): string[] =>
     Object.keys(withCommonJsExports({ [COMMONJS_EXPORTS]: require(fileURLToPath(url)) })).filter(
         (name) => name !== COMMONJS_EXPORTS && name !== DEFAULT,
@@ -181,10 +171,6 @@ const renderImportProxy = ({ url, names }: ImportProxy, format: string | null | 
     ].join("\n");
 };
 
-/**
- * Lets the modules of a worker import everything that a CommonJS module exports when it runs, as the build does. Node
- * links a worker's modules itself, and finds only the names that it reads in the source of the CommonJS module.
- */
 const importProxyHooks: RegisterHooksOptions = {
     resolve(specifier, context, nextResolve) {
         const isNamespace = specifier.startsWith(NAMESPACE_SCHEME);

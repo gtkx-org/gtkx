@@ -57,7 +57,6 @@ describe("drop target types", () => {
 });
 
 type BoardProps = {
-    /** The callback of the source or the target that moves the card, which unmounts the source. */
     movesOn: "begin" | "drop";
     isAccepted: boolean;
     log: (event: string) => void;

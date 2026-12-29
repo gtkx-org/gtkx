@@ -6,7 +6,6 @@ import { readJsonFile } from "../../json.js";
 
 const namespaceIncludesSchema = z.object({ includes: z.record(z.string(), z.array(z.string())) });
 
-/** The namespace directories of a generated `@gtkx/gi` store, each mapped to the directories its GIR includes. */
 type NamespaceIncludes = Record<string, string[]>;
 
 const NAMESPACES_FILENAME = "namespaces.json";

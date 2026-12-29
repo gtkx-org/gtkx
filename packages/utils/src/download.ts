@@ -14,15 +14,10 @@ import { cacheRoot } from "./cache-root.ts";
 import { errorMessage } from "./error/index.ts";
 import { info, warn } from "./log/index.ts";
 
-/** A SHA-256 digest that a release publishes in a list of checksums. */
 type DigestRequest = {
-    /** The address of the list. */
     url: string;
-    /** The file that keeps the digest once it is read. */
     dest: string;
-    /** The file name whose digest is read from the list. */
     assetName: string;
-    /** What the release is called in errors. */
     subject: string;
 };
 
@@ -43,7 +38,6 @@ const DIGEST_PATTERN: Record<DigestAlgorithm, RegExp> = {
     sha512: /^[\da-f]{128}$/,
 };
 
-/** Creates a folder under the cache root, if it is missing, and returns its path. */
 const cacheDir = (segments: string[]): string => {
     const dir = join(cacheRoot(), ...segments);
     mkdirSync(dir, { recursive: true });
@@ -82,7 +76,6 @@ const fetchText = async (url: string): Promise<string> => {
     return bytes.toString("utf8");
 };
 
-/** Reads a digest that an earlier run kept, or returns undefined when the file is missing or holds no digest. */
 const readCachedDigest = (dest: string, algorithm: DigestAlgorithm): string | undefined => {
     try {
         const cached = readFileSync(dest, "utf8").trim();
@@ -93,7 +86,6 @@ const readCachedDigest = (dest: string, algorithm: DigestAlgorithm): string | un
     }
 };
 
-/** Writes a file that other processes see either whole or not at all. */
 const writeAtomically = (dest: string, contents: Buffer | string, mode?: number): void => {
     const staging = `${dest}.${String(process.pid)}.partial`;
     writeFileSync(staging, contents);
@@ -105,10 +97,6 @@ const writeAtomically = (dest: string, contents: Buffer | string, mode?: number)
     renameSync(staging, dest);
 };
 
-/**
- * Creates the folder `dest` with what `fill` writes into the empty folder it receives. Other processes see `dest` either
- * whole or not at all, and one that creates it at the same time does no harm.
- */
 const fillAtomically = (dest: string, fill: (folder: string) => void): void => {
     const staging = mkdtempSync(`${dest}-`);
     const folder = join(staging, basename(dest));
@@ -128,11 +116,6 @@ const fillAtomically = (dest: string, fill: (folder: string) => void): void => {
     }
 };
 
-/**
- * Downloads the digest that a release publishes for one of its files, and keeps it in `dest`.
- *
- * @throws If the list of checksums cannot be downloaded or holds no digest for the file.
- */
 const publishedDigest = async (request: DigestRequest): Promise<string> => {
     const checksums = await fetchText(request.url);
     const digest = digestFromChecksums(checksums, request.assetName, request.subject);
@@ -146,7 +129,6 @@ const publishedDigest = async (request: DigestRequest): Promise<string> => {
     return digest;
 };
 
-/** Returns the digest kept in `dest`, or downloads it with {@link publishedDigest}. */
 const cachedDigest = async (request: DigestRequest): Promise<string> => {
     const cached = readCachedDigest(request.dest, "sha256");
 
@@ -167,12 +149,6 @@ const isCacheUsable = (dest: string, digest: string, algorithm: DigestAlgorithm)
     return false;
 };
 
-/**
- * Downloads a file to `dest`, unless the file there already has the expected digest.
- *
- * @returns The path of the file, `dest`.
- * @throws If the file cannot be downloaded or has another digest.
- */
 const downloadFile = async (request: DownloadRequest): Promise<string> => {
     const { url, dest, label, digest, mode } = request;
     const algorithm = request.algorithm ?? "sha256";

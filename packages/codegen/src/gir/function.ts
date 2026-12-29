@@ -44,7 +44,6 @@ type GirFunction = {
     movedTo: string | undefined;
     shadowedBy: string | undefined;
     finishFunc: string | undefined;
-    /** The property the method gets, as GIR declares it with `glib:get-property`. */
     getProperty: string | undefined;
     instance: GirParameter | undefined;
     parameters: GirParameter[];
@@ -102,10 +101,6 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
     }
 };
 
-/**
- * The array a parameter or return value declares, or one of the scalar type GIR gives a pointer it leaves
- * unannotated, with the length the override tables give it.
- */
 const getArrayNode = (raw: RawNode, length: ArrayLength, parameters: GirParameter[]): RawNode => {
     const element = getChild(raw, "type");
     const pointerCType = attr(element, "c:type");
@@ -147,7 +142,6 @@ const applyReturnArrayLengthOverride = (fn: GirFunction, node: RawNode, context:
     }
 };
 
-/** Ties each integer parameter the string-length table lists under `<owner>:<parameter>` to the string it measures. */
 const applyStringLengthOverrides = (owner: string, parameters: GirParameter[]): void => {
     const position = (key: string, name: string): number => {
         const index = parameters.findIndex((parameter) => parameter.name === name);
@@ -190,11 +184,6 @@ const applyOpaqueHandleOverrides = (owner: string, callable: GirCallable, contex
     }
 };
 
-/**
- * Applies the override tables to the return value of a callable that the tables name `<owner>`, such as a virtual method
- * under `<class struct C type>.<virtual method>` or a signal under `<class C type>::<signal>`, and to its parameters,
- * which they name `<owner>:<parameter>`.
- */
 const applyCallableOverrides = (owner: string, callable: GirCallable, node: RawNode, context: ParseContext): void => {
     applyOpaqueHandleOverrides(owner, callable, context);
     applyArrayLengthOverrides(owner, callable.parameters, node, context);
@@ -232,7 +221,6 @@ const applyClosureSignatures = (fn: GirFunction, context: ParseContext): void =>
 const isHiddenSymbol = (cIdentifier: string | undefined): boolean =>
     cIdentifier !== undefined && HIDDEN_SYMBOLS.has(cIdentifier);
 
-/** The GIR annotations of a function, or its deprecation when its callbacks can never do their work in JavaScript. */
 const annotationsFor = (cIdentifier: string | undefined, declared: GirAnnotations): GirAnnotations => {
     const reason = UNUSABLE_CALLBACK_SYMBOLS.get(cIdentifier ?? "");
 
@@ -246,11 +234,6 @@ const annotationsFor = (cIdentifier: string | undefined, declared: GirAnnotation
           };
 };
 
-/**
- * The length of a caller-allocated array gives the callee the array's capacity, which the scanner
- * can declare as an output: a scalar length is an input, and a length passed through a pointer is
- * in-out, a capacity going in and the number of items written coming out.
- */
 const normalizeCallerArrayLengths = (fn: GirFunction, node: RawNode): void => {
     const parameters = getChildren(getChild(node, "parameters"), "parameter");
     for (const [index, raw] of parameters.entries()) {
@@ -296,14 +279,12 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     return fn;
 };
 
-/** GIR regenerated from a typelib by `g-ir-generate` omits `<instance-parameter>`, but every method takes its owner as receiver. */
 const methodFromNode = (node: RawNode, owner: string, context: ParseContext): GirFunction => {
     const fn = functionFromNode(node, context);
     fn.instance ??= parameterFromNode({ "@_name": "self", type: { "@_name": owner } }, context);
     return fn;
 };
 
-/** A method as a constructor, which takes the instance the method is called on as its first parameter. */
 const methodAsConstructor = (method: GirFunction): GirFunction => ({
     ...method,
     instance: undefined,

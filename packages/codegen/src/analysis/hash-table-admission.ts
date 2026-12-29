@@ -73,11 +73,6 @@ const hasTransferredNumericHashTableInput = (library: Library, parameter: GirPar
     parameter.direction !== "out" &&
     hasTransferredNumericHashTable(library, parameter.type, parameter.transferOwnership);
 
-/**
- * Whether a call takes only `null` for a parameter: a hash table of plain pointers, whose entries JavaScript cannot
- * make, that the library declares nullable. GIR marks almost every plain pointer nullable by default, so there the mark
- * does not say that `null` is of use.
- */
 const isNullOnlyHashTable = (library: Library, parameter: GirParameter): boolean =>
     parameter.direction === "in" &&
     parameter.nullable &&

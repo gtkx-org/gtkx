@@ -6,13 +6,8 @@ import { namespaceOverrides, overrideModulePath } from "../store/gi/overrides.js
 import { nodeDocComment } from "./doc-comment.js";
 import type { SignatureEntry } from "./render.js";
 
-/**
- * A member placed on the page of a class, interface, record or enum by its kind: one an override module adds or
- * redeclares, or one the bindings declare beyond the GIR entry.
- */
 type PageMember = SignatureEntry & { kind: ApiMemberKind };
 
-/** The members the overrides declare, keyed by the qualified name of the symbol they belong to, such as `GLib.Variant`. */
 type OverrideMembers = ReadonlyMap<string, PageMember[]>;
 
 type DeclaredMember = { owner: string; member: PageMember };
@@ -201,12 +196,6 @@ const mergeOverloads = (members: PageMember[]): PageMember[] => {
     return [...merged.values()];
 };
 
-/**
- * Reads the members each namespace's override modules declare on its generated symbols: the instance members a
- * module augmentation of the namespace's bindings adds or redeclares, and the static members and constructors that the
- * type of a published replacement value, such as `GLib.Variant`, declares beside the generated class. Each member
- * keeps the signature and documentation its declaration gives, overloads together.
- */
 const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
     const byOwner: Map<string, PageMember[]> = new Map();
 
@@ -220,7 +209,6 @@ const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
     return new Map([...byOwner].map(([owner, members]) => [owner, mergeOverloads(members)]));
 };
 
-/** The override members of one generated symbol, empty when the overrides declare none. */
 const overrideMembersFor = (members: OverrideMembers, namespaceName: string, ownerName: string): PageMember[] =>
     members.get(`${namespaceName}.${ownerName}`) ?? [];
 

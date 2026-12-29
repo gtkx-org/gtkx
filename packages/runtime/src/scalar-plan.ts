@@ -49,7 +49,6 @@ type CallbackShape = {
     returnDescriptor: Descriptor;
     userDataIndex?: number;
     canThrow?: boolean;
-    /** Names the callback, such as `Class.vfuncName` or its callback type, in errors for results its native caller cannot take. */
     name?: string;
 };
 type EnumDescriptor = Extract<Descriptor, { kind: "enum" | "flags" }>;
@@ -202,7 +201,6 @@ const enumPlan = (descriptor: EnumDescriptor): PlanDefinition => ({
 
 const enumEncoders: Map<bigint, Conversion> = new Map();
 
-/** Checks `value` for a GValue of the registered enum type `gtype`, which refuses what a call taking the enum does. */
 const encodeEnum = (gtype: bigint, value: unknown): unknown =>
     enumEncoders.getOrInsertComputed(gtype, () =>
         enumEncoder(
@@ -255,7 +253,6 @@ const byteOutputLayouts: Set<Extract<Descriptor, { kind: "array" }>["arrayKind"]
 const hasByteTransport = (descriptor: Extract<Descriptor, { kind: "array" }>, item: NativeDescriptor): boolean =>
     descriptor.arrayKind === "gbytearray" || (item.kind === "uint8" && byteOutputLayouts.has(descriptor.arrayKind));
 
-/** Encodes a string array into one buffer that holds each string followed by a NUL, which native code splits. */
 const encodeTextArray: Conversion = (value) => {
     if (value == null) {
         return value;
@@ -280,7 +277,6 @@ const arrayEncoder = (descriptor: Extract<Descriptor, { kind: "array" }>, encode
     return (value) => (ArrayBuffer.isView(value) ? value : convert(value));
 };
 
-/** The typed arrays native code returns an array of numbers as. */
 type NumberView =
     | Int8Array
     | Uint8Array
@@ -291,10 +287,6 @@ type NumberView =
     | Float32Array
     | Float64Array;
 
-/**
- * Decodes an array native code returned: one text of its strings or a typed array of its numbers,
- * or else an array of its items.
- */
 const arrayDecoder = (descriptor: Extract<Descriptor, { kind: "array" }>, decodeItem: Conversion): Conversion => {
     const items = mapCollection(decodeItem);
     if (descriptor.itemDescriptor.kind === "string") {
@@ -412,10 +404,6 @@ const writeCallbackOutputs = (
 
 type ResultEncoder = (returned: unknown, values: unknown[], decoded: unknown[]) => unknown;
 
-/**
- * The error for a result its native caller cannot take, identifying `owner`, the callback that returned it, rather than
- * the conversion that rejected it, since the callback's own frames are gone from the stack by then.
- */
 const resultRejection = (owner: string, error: unknown): Error => {
     const reason = error instanceof Error ? error.message : String(error);
     const Rejection = error instanceof RangeError ? RangeError : TypeError;
@@ -437,7 +425,6 @@ const ownedResultEncoder = (owner: string | undefined, encodeResults: ResultEnco
     };
 };
 
-/** Builds what every function given for `shape` goes through, which wraps one function at a time. */
 const callbackAdapter = (shape: CallbackShape, plans: DescriptorPlans): ((callback: Callback) => Callback) => {
     const args = plans.args.filter((_, index) => index !== shape.userDataIndex);
     const result = plans.returns;

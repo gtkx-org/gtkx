@@ -152,10 +152,6 @@ const ancestryFor = (name: string): string[] => ancestryCache.getOrInsertCompute
 const isComponentInherited = (ancestor: string): boolean =>
     APP_COMPONENTS[ancestor]?.isInherited ?? BUILTIN_ELEMENTS[ancestor]?.props?.composition !== "factory";
 
-/**
- * The `component` that renders the type `name`: its own, or that of its nearest ancestor whose `component` subtypes
- * inherit. The app's own is the factory itself, a built-in one is an export of `@gtkx/react/internal`.
- */
 const findComponent = (name: string): ComponentFactory | ModuleExport | undefined =>
     ancestryFor(name)
         .filter((ancestor) => ancestor === name || isComponentInherited(ancestor))
@@ -255,7 +251,6 @@ const resolveProperties = (info: TypeInfo): void => {
     }
 };
 
-/** Finds the `-set` property that GTK turns on when a prop is written, such as `hexpandSet` for `hexpand`. */
 const resolveSetProps = (info: TypeInfo): void => {
     for (const name of Object.keys(info.properties)) {
         if (info.construct.has(`${name}Set`)) {
@@ -267,10 +262,6 @@ const resolveSetProps = (info: TypeInfo): void => {
 const isWritableAfterConstruction = (entry: ElementPropertyEntry): boolean =>
     (entry[FLAGS] & (WRITABLE | CONSTRUCT_ONLY)) === WRITABLE;
 
-/**
- * Whether a changed construct-only prop builds a new object of the type: it has a construct-only property and none
- * that can change once the object is built, so no property holds a value that the new object would lose.
- */
 const isRebuiltType = (info: TypeInfo): boolean =>
     info.constructOnly.size > 0 && !Object.values(info.properties).some(isWritableAfterConstruction);
 
@@ -284,11 +275,6 @@ const resolveBehaviorFlags = (info: TypeInfo): void => {
     }
 };
 
-/**
- * Finds the props that the type's `create` consumes, which are not written once the object exists. The first behavior
- * with a `create` replaces the others, such as an app's the built-in one, so a property that only they list is written
- * like any other.
- */
 const resolveCreateProps = (info: TypeInfo): void => {
     const { behaviors = [], props } = ELEMENTS[info.typeName] ?? {};
     const [creator, ...replaced] = behaviors.filter((behavior) => behavior.create !== undefined);
@@ -310,10 +296,6 @@ const resolveCreateProps = (info: TypeInfo): void => {
     }
 };
 
-/**
- * Omits the construct-only props of a lazy type that it does not declare, as its generated props do: its container
- * creates the object, so they have no way to reach it.
- */
 const omitContainerConstructedProps = (info: TypeInfo): void => {
     for (const name of info.constructOnly) {
         if (info.isLazy && !info.declaredConstructOnly.has(name)) {
@@ -403,7 +385,6 @@ const getTypeInfo = (object: object): TypeInfo | undefined => {
 
 const hasProperty = (info: TypeInfo, accessor: string): boolean => Object.hasOwn(info.properties, accessor);
 
-/** Whether `accessor` is the property GtkWidget declares, and not one of that name that a subclass declares itself. */
 const isWidgetProperty = (info: TypeInfo, accessor: string): boolean =>
     hasProperty(info, accessor) && info.properties[accessor] === registeredElementProperties[WIDGET_TYPE]?.[accessor];
 
@@ -423,7 +404,6 @@ const hasSetter = (prototype: object | null, name: string): boolean => {
     return false;
 };
 
-/** Whether `name` is a property of the type `info` describes, or has a setter on `prototype` or the prototypes it inherits. */
 const isKnownProp = (info: TypeInfo, prototype: object | null, name: string): boolean =>
     hasProperty(info, name) || hasSetter(prototype, name);
 

@@ -54,10 +54,6 @@ const INCOMPATIBLE_HOOK = {
     knownIncompatible: "This hook returns functions that cannot be memoized safely",
 };
 
-/* Describing `@gtkx/forms` to the React Compiler replaces the module types it has built in and does not export, so
- * the other entries repeat them. Compare them with `defaultModuleTypeProvider` in babel-plugin-react-compiler whenever
- * its version changes.
- */
 const MODULE_TYPES = new Map<string, unknown>([
     ["@gtkx/forms", { kind: "object", properties: { useForm: FORM_HOOK, useFormContext: FORM_HOOK } }],
     ["react-hook-form", { kind: "object", properties: { useForm: FORM_HOOK } }],

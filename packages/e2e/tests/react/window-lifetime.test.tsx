@@ -105,10 +105,6 @@ type PagesReadCase = { name: string; read: PagesRead };
 type PagesOwnerCase = {
     owner: string;
     create: (page: Gtk.Widget) => PagesOwner;
-    /**
-     * The reads whose model is finalized once JavaScript drops it, by default all: GtkAssistant's `pages` property
-     * adds a reference that it never releases.
-     */
     finalizedReads?: PagesReadCase[];
 };
 

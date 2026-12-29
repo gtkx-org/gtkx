@@ -106,10 +106,6 @@ const getRuntimeRanges = (schema: ParsedSchema): string => {
     return `{ ${entries.join(", ")} }`;
 };
 
-/**
- * Renders the module an import of `file` loads. With `sourceModule`, every schema object also has the
- * `Gio.SettingsSchemaSource` that module exports as its default, which `SettingsProvider` looks the schema up in.
- */
 const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): string => {
     const lines =
         sourceModule === undefined ? [] : [`import ${SOURCE_LOCAL} from ${sourceStringLiteral(sourceModule)};`];
@@ -145,11 +141,6 @@ const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): str
     return lines.join("\n");
 };
 
-/**
- * Renders the module that opens the compiled schemas a build emits as the asset `compiledReferenceId`, as a schema
- * source whose parent is the default one. It exports `undefined` where a package installed the schemas system-wide
- * instead of beside the bundle, so that lookups use the default source.
- */
 const renderSchemaSourceModule = (compiledReferenceId: string): string =>
     [
         'import { existsSync } from "node:fs";',
@@ -296,10 +287,6 @@ const renderSchemaDeclarations = (file: ParsedSchemaFile, declare: string): stri
     return lines;
 };
 
-/**
- * Renders the declarations TypeScript resolves for an import of `file` when they are written beside it as
- * `<name>.gschema.d.xml.ts`, which `allowArbitraryExtensions` enables.
- */
 const renderSchemaTypes = (file: ParsedSchemaFile): string =>
     `${[GTKX_SCHEMA_TYPES_HEADER, ...renderSchemaDeclarations(file, "declare ")].join("\n")}\n`;
 

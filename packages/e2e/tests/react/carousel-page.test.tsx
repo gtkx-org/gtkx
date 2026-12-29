@@ -65,7 +65,6 @@ const expectShown = async (name: string): Promise<void> => {
     expect(getShownName()).toBe(name);
 };
 
-/** Records whether the carousel passes between two pages from now on. */
 const watchTransition = (): (() => boolean) => {
     let isSeen = false;
     const carousel = getCarousel();

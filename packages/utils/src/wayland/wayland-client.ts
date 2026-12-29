@@ -3,7 +3,6 @@ import { connect, type Socket } from "node:net";
 type WireGlobal = { name: number; version: number };
 type PendingCallback = { resolve: () => void; reject: (error: Error) => void };
 
-/** Receives an event the compositor sends to an object: its opcode, and the encoded arguments. */
 type WaylandListener = (opcode: number, args: Buffer) => void;
 
 type WireState = {
@@ -15,25 +14,14 @@ type WireState = {
     nextId: number;
 };
 
-/** An argument of a Wayland request: an integer, an object ID, or a string. */
 type WaylandArgument = number | string;
 
-/** A connection to a Wayland compositor through which a client sends requests to the objects it binds or creates. */
 type WaylandClient = {
-    /** Binds the compositor's global for the interface at the version, or at the compositor's version when lower. */
     bind: (interfaceName: string, version: number) => number;
-    /** Allocates the ID of an object that a request creates. */
     newId: () => number;
-    /**
-     * Sends a request to an object. Requests made in the same turn reach the compositor together, so that it passes an
-     * input event on with the `frame` that completes it.
-     */
     request: (objectId: number, opcode: number, args: WaylandArgument[]) => void;
-    /** Calls the listener with each event the compositor sends to an object from now on. */
     listen: (objectId: number, listener: WaylandListener) => void;
-    /** Resolves once the compositor has handled every request sent before it. */
     roundtrip: () => Promise<void>;
-    /** Closes the connection, which destroys every object the client created. */
     close: () => void;
 };
 
@@ -84,7 +72,6 @@ const sendRequest = (state: WireState, objectId: number, opcode: number, args: W
     });
 };
 
-/** Reads the string argument of an event that starts at the offset. */
 const readWaylandString = (body: Buffer, offset: number): string => {
     const length = body.readUInt32LE(offset);
 
@@ -223,10 +210,6 @@ const bindGlobal = (state: WireState, interfaceName: string, version: number): n
     return id;
 };
 
-/**
- * Connects to the Wayland compositor listening on the socket and reads the globals it offers. The connection does not
- * keep the process alive. When it closes, pending round trips reject with the error `closedReason` resolves to.
- */
 const connectWayland = async (socketPath: string, closedReason: () => Promise<Error>): Promise<WaylandClient> => {
     const state = await openConnection(socketPath, closedReason);
     sendRequest(state, DISPLAY_ID, DISPLAY_GET_REGISTRY, [REGISTRY_ID]);

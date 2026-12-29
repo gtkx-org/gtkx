@@ -97,10 +97,6 @@ const CALLBACK_WRITES: [name: string, write: (callback: StoredCallback) => Callb
     ],
 ];
 
-/**
- * Fails the test unless the function `write` gives to a callback property runs after JavaScript dropped the object and
- * a garbage collection, for as long as native code holds the object, and is released with it.
- */
 const expectCallbackKept = async (write: (callback: StoredCallback) => CallbackObject): Promise<void> => {
     const { callback, id } = holdWithCallback(write);
 

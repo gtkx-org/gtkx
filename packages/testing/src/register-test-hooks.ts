@@ -32,7 +32,6 @@ const registerActEnvironment = (): void => {
     });
 };
 
-/** Makes `relaunch` only quit, since the process it would start again is the test runner's. */
 const registerRelaunchHandler = (): void => {
     callRunnerHook("beforeAll", () => {
         setRelaunchHandler(() => undefined);
@@ -53,10 +52,6 @@ const unmountLeftRoots = async (): Promise<void> => {
     });
 };
 
-/**
- * Unmounts the roots a test file leaves mounted and lets the applications this quits finish, then releases native
- * objects, in the order an app that quits does.
- */
 const tearDown = (): Promise<void> => runCleanupCallbacks([unmountLeftRoots, () => delay(0), quit]);
 
 const registerTestRuntimeHooks = (): void => {

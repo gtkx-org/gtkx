@@ -134,7 +134,6 @@ const approximately = (...values: unknown[]): unknown[] =>
 
 const WAYLAND_SUBPIXEL = 1 / 256;
 
-/** How long GTK waits in milliseconds before a menu item under a pointer that rests takes the focus. */
 const MENU_ITEM_HOVER_DELAY = 80;
 
 const withinSubpixel = (...values: unknown[]): unknown[] =>

@@ -170,17 +170,22 @@
             ]
         },
         "lint-eslint": {
-            "command": "eslint packages/native/tools scripts",
+            "command": "eslint packages/native scripts tutorial *.ts",
             "cache": true,
-            "dependsOn": ["@gtkx/utils:build"],
+            "dependsOn": ["^build", "bindings"],
             "inputs": [
                 "default",
                 "^production",
                 "sharedGlobals",
-                "{workspaceRoot}/packages/native/tools/**/*",
+                "{workspaceRoot}/packages/native/**/*.{ts,js,json}",
                 "{workspaceRoot}/scripts/**/*",
-                "{workspaceRoot}/eslint.config.ts",
-                "{workspaceRoot}/pnpm-lock.yaml"
+                "{workspaceRoot}/tutorial/**/*",
+                "{workspaceRoot}/*.ts",
+                "{workspaceRoot}/pnpm-lock.yaml",
+                {
+                    "dependentTasksOutputFiles": "**/*.{d.ts,d.mts}",
+                    "transitive": true
+                }
             ],
             "outputs": []
         }

@@ -8,7 +8,6 @@ import { afterAll, describe, expect, test } from "vitest";
 type Finish<T> = (result: Gio.AsyncResult) => T;
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-promise-results-"));
-/** References from JavaScript to the results, so that none ends because JavaScript collected it. */
 const heldResults: Gio.AsyncResult[] = [];
 const notifyFinalized = t.bind(
     "libgobject-2.0.so.0",
@@ -29,10 +28,6 @@ afterAll(() => {
     rmSync(directory, { recursive: true });
 });
 
-/**
- * Runs an operation whose finish function `watch` replaces, and returns true once its result has ended. The GLib thread
- * that ran the operation may give up its reference to the result only after the promise settles.
- */
 const endsResult = async (run: (watch: <T>(finish: Finish<T>) => Finish<T>) => Promise<unknown>): Promise<boolean> => {
     const ended = Promise.withResolvers<boolean>();
     await run((finish) => (result) => {

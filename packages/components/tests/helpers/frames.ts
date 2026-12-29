@@ -11,10 +11,6 @@ const nextFrame = (widget: Gtk.Widget): Promise<void> =>
         });
     });
 
-/**
- * Waits, inside `act`, for the given number of frames of the widget's frame clock. Rejects when the test runs out of
- * time: an `act` that is still open when the cleanup opens its own keeps React from committing what later tests render.
- */
 const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
     const signal = TestRunner.getCurrentTest()?.context.signal;
     const timeout = Promise.withResolvers<never>();
@@ -35,7 +31,6 @@ const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
     }
 };
 
-/** Waits until `read` is above zero and returns the same value across five frames. */
 const settle = async (widget: Gtk.Widget, read: () => number): Promise<void> => {
     let settled = -1;
 

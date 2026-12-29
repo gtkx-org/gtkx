@@ -38,11 +38,6 @@ const applyUserConfig = async (
     state.isSearchPathOnly = (await loadConfig.resolve(root)).future.v3UntouchedEnvironment;
 };
 
-/**
- * Renders the module that registers the directory of the emitted icon `referenceId`, found at `rel` in it, with
- * `@gtkx/react`, whose application element adds it to the icon theme's search path. It registers nothing where a
- * package installed the icons system-wide instead of beside the bundle.
- */
 const renderAppIconsModule = (referenceId: string, rel: string): string =>
     [
         'import { existsSync } from "node:fs";',

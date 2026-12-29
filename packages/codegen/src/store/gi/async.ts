@@ -100,7 +100,6 @@ const isVoidCallback = (library: Library, ref: TypeId | undefined): boolean => {
     return resolved?.kind === "callback" && primitiveCategoryFor(library, resolved.value.returnValue.type) === "void";
 };
 
-/** The callback type of a parameter: its own type, or the one a closure parameter is invoked as. */
 const getCallbackType = (parameter: GirParameter): TypeId | undefined => parameter.closureSignature ?? parameter.type;
 
 const sideCallbacks = (library: Library, fn: GirFunction): GirParameter[] =>
@@ -116,11 +115,6 @@ const hasPromisifiableCallbacks = (library: Library, fn: GirFunction): boolean =
         (parameter) => parameter.nullable || isVoidCallback(library, getCallbackType(parameter)),
     );
 
-/**
- * The ready callback a promisified function also takes as its last argument, and then returns nothing, as every call
- * did before GTKX paired it: its finish function comes from the finish-function table, it has a side callback that
- * returns a value, or its ready callback is a closure.
- */
 const keptReadyCallback = (library: Library, fn: GirFunction): InputParameter | undefined => {
     const last = inputParameters(library, fn).at(-1);
     const isKept =

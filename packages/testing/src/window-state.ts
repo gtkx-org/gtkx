@@ -9,12 +9,6 @@ const decidedWindows: WeakSet<Gtk.Window> = new WeakSet();
 const canDisplayDeliverActivation = (window: Gtk.Window): boolean => window.getDisplay().getDefaultSeat() !== null;
 const isWindow = (widget: Gtk.Widget): widget is Gtk.Window => widget instanceof Gtk.Window;
 
-/**
- * Records, until disposed, when the compositor has decided whether to activate a window. A compositor
- * gives keyboard focus as it maps a window, on the window's first drawn frame, so after a round trip
- * that follows that frame, a window still inactive never takes keyboard focus, as a layer surface
- * without keyboard interactivity or a window over a fullscreen one.
- */
 const watchActivationDecision = (window: Gtk.Window): Disposable => {
     const clock = window.getFrameClock();
 
@@ -43,14 +37,12 @@ const mappedToplevels = (): Gtk.Window[] =>
         .filter(isWindow)
         .filter((window) => window.getMapped());
 
-/** Whether a widget asks for no width beyond its padding, border and margins, so that a layout leaves its content empty. */
 const isContentless = (widget: Gtk.Widget): boolean => {
     const [, naturalWidth] = widget.measure(Gtk.Orientation.HORIZONTAL, -1);
 
     return naturalWidth <= widget.getAllocatedWidth() + widget.getMarginStart() + widget.getMarginEnd();
 };
 
-/** Whether a widget has been given a size. Its bounds alone do not tell, as they include its padding from the start. */
 const isAllocated = (widget: Gtk.Widget): boolean => {
     const [isComputed, bounds] = widget.computeBounds(widget);
 
@@ -74,7 +66,6 @@ const isTransientDescendant = (window: Gtk.Window, ancestor: Gtk.Window): boolea
     return false;
 };
 
-/** The mapped windows, in the order they were last shown or made modal, which is when GTK gives a modal one the grab. */
 const shownWindows: Set<Gtk.Window> = new Set();
 
 const recordShown = (window: Gtk.Window): void => {
@@ -109,14 +100,12 @@ const watchAdded = (position: number, _removed: number, added: number): void => 
 toplevels.on("items-changed", watchAdded);
 watchAdded(0, 0, toplevels.getNItems());
 
-/** Whether a modal window keeps input from a window: of a group's modals, only the one shown last holds GTK's grab. */
 const isWindowBlockedByModal = (window: Gtk.Window): boolean => {
     const modal = [...shownWindows].findLast((shown) => shown.getModal() && shown.getGroup() === window.getGroup());
 
     return modal !== undefined && modal !== window && !isTransientDescendant(window, modal);
 };
 
-/** Why a window that was presented is not readable yet. One the app has closed since has nothing left to wait for. */
 const findPresentedWindowFailure = (window: Gtk.Window): string | null => {
     if (!window.getMapped()) {
         return null;
