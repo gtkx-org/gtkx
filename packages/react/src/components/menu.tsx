@@ -43,11 +43,21 @@ const createMenuItemComponent = (Component: NamedComponent<Props>): NamedCompone
 
 const Item: NamedComponent<MenuItemProps> = createMenuItemComponent(createElementComponent("GMenuItem", Gio.MenuItem));
 
+const iconIdentity = (icon: unknown): unknown => (icon instanceof Gio.Icon ? icon.hash() : icon);
+
 const createItemKeys = (items: readonly MenuItem[]): string[] => {
     const counts: Map<string, number> = new Map();
 
-    return items.map(({ target, submenu, section, ...attributes }) => {
-        const entry = JSON.stringify([attributes, target?.print(true), submenu !== undefined, section !== undefined]);
+    return items.map(({ target, icon, verbIcon, submenu, section, ...attributes }) => {
+        const entry = JSON.stringify([
+            attributes,
+            target?.print(true),
+            iconIdentity(icon),
+            iconIdentity(verbIcon),
+            submenu !== undefined,
+            section !== undefined,
+        ]);
+
         const occurrence = counts.get(entry) ?? 0;
         counts.set(entry, occurrence + 1);
 

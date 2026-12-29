@@ -695,14 +695,15 @@ type FutureOptions = {
      * `Gio.DBusImplementation` name every value GTKX takes there. An array is then `readonly`, so an `as const` tuple or
      * a frozen array fits, also as the `children` of a `ListItem` or the `data` of a `ListSection` of
      * `@gtkx/components`, and a JSX prop that holds a GType also takes a class or an enumeration, as in
-     * `<GListStore itemType={Gtk.StringObject}>`. Code that reads such a value out of its type, as in
-     * `const own: string[] = props.cssClasses ?? []`, must copy the array before it changes it, or type it as
-     * `readonly`.
+     * `<GListStore itemType={Gtk.StringObject}>`. The `icon` and `verbIcon` of a menu item also take a `Gio.Icon`. Code
+     * that reads such a value out of its type, as in `const own: string[] = props.cssClasses ?? []`, must copy the
+     * array before it changes it, or type it as `readonly`.
      *
      * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
      * a pnpm workspace, must set it alike.
      *
-     * @defaultValue `false`: the arrays are mutable, and a GType prop takes only a `GObject.Type`
+     * @defaultValue `false`: the arrays are mutable, a GType prop takes only a `GObject.Type`, and the icon of a menu
+     * item is a name
      */
     v3WiderPropTypes?: boolean | undefined;
     /**

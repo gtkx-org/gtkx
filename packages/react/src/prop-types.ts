@@ -17,6 +17,9 @@ type ConstructOnlyPropNames<Props> = typeof constructOnlyProps extends keyof Pro
     ? keyof NonNullable<Props[typeof constructOnlyProps]>
     : never;
 
+/** What a prop takes: `T` or `W` under `future.v3WiderPropTypes`, and only `T` without it. */
+type WiderProp<T, W> = "v3WiderPropTypes" extends keyof FutureTypes ? T | W : T;
+
 /** Text and GtkBuilder menu attributes of a menu item, written onto the item when it is inserted. */
 type MenuItemAttributes = {
     /** Text shown for the entry, or the heading of the submenu or section it introduces. */
@@ -43,12 +46,15 @@ type MenuItemAttributes = {
     /** Accelerator shown beside the entry, in `Gtk.acceleratorParse` syntax such as `<Control>n`. */
     accel?: string | null;
     /**
-     * Name of the icon shown for the entry or the submenu it opens. A popover menu shows it only when there is no
-     * `label`.
+     * Name of the icon shown for the entry or the submenu it opens or, under `future.v3WiderPropTypes`, a `Gio.Icon`.
+     * A popover menu shows it only when there is no `label`.
      */
-    icon?: string | null;
-    /** Name of the icon shown instead of the label in a section displayed as a row of buttons. */
-    verbIcon?: string | null;
+    icon?: WiderProp<string, NativeInstance<Gio.Icon>> | null;
+    /**
+     * Name of the icon shown instead of the label in a section displayed as a row of buttons or, under
+     * `future.v3WiderPropTypes`, a `Gio.Icon`.
+     */
+    verbIcon?: WiderProp<string, NativeInstance<Gio.Icon>> | null;
     /**
      * Whether `label` is Pango markup. GTK still shows the tags as text in the heading of a section, in the title of
      * an open submenu and in the top-level entries of a `GtkPopoverMenuBar`.

@@ -132,6 +132,7 @@ type CustomChildren = {
 };
 
 type OverlayChildPositioner = (area: OverlaySize, natural: OverlaySize) => OverlayChildPosition;
+type MenuAttribute = string | boolean | Gio.Icon | null;
 
 const SLOT_SUFFIX = "Slot";
 const log: Logger = createLogger("react");
@@ -207,15 +208,6 @@ const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new W
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
 const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
 const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
-const watchedSwitchers: WeakSet<Adw.InlineViewSwitcher> = new WeakSet();
-
-const switcherTabs: ElementBehavior<Adw.InlineViewSwitcher> = {
-    update: (switcher) => {
-        watchDroppedTabs(switcher);
-
-        return undefined;
-    },
-};
 
 const textViewAnchorChildren: ElementBehavior<Gtk.TextView> = {
     attach: (view, child, info) => {
@@ -372,7 +364,6 @@ const overlayChildPosition: ElementBehavior<Gtk.Overlay> = {
 };
 
 const scalesPlacingMarks: WeakSet<Gtk.Scale> = new WeakSet();
-const viewsRealizedUnwrapped: WeakSet<Gtk.TextView> = new WeakSet();
 
 const spinOutput: ElementBehavior<Gtk.SpinButton | Adw.SpinRow> = {
     update: (spin, prev, next) => {
@@ -1004,11 +995,10 @@ const emptyDroppedTab = (tab: Adw.Toggle): void => {
 const watchDroppedTabs = (switcher: Adw.InlineViewSwitcher): void => {
     const group = switcher.getFirstChild();
 
-    if (watchedSwitchers.has(switcher) || !(group instanceof Adw.ToggleGroup)) {
+    if (!(group instanceof Adw.ToggleGroup)) {
         return;
     }
 
-    watchedSwitchers.add(switcher);
     const tabs: Adw.Toggle[] = [];
 
     group.on("notify::n-toggles", () => {
@@ -1183,11 +1173,16 @@ const multiLayoutLayouts = slot<Adw.MultiLayoutView, Gtk.Widget>("layouts", Gtk.
     },
 });
 
-const menuAttributeValue = (value: string | boolean | null): GLib.Variant | null =>
-    value === null || value === false ? null : GLib.Variant.newString(String(value));
+const menuAttributeValue = (value: MenuAttribute): GLib.Variant | null => {
+    if (value instanceof Gio.Icon) {
+        return value.serialize();
+    }
+
+    return value === null || value === false ? null : GLib.Variant.newString(String(value));
+};
 
 const menuItemAttributes = Object.entries(MENU_ITEM_ATTRIBUTES).map(([prop, attribute]) =>
-    value<Gio.MenuItem, string | boolean | null>(prop, (item, next) => {
+    value<Gio.MenuItem, MenuAttribute>(prop, (item, next) => {
         item.setAttributeValue(attribute, menuAttributeValue(next));
     }),
 );
@@ -1524,11 +1519,6 @@ const placeMarksInRange = (scale: Gtk.Scale): void => {
 };
 
 const realizeUnwrapped = (view: Gtk.TextView): void => {
-    if (viewsRealizedUnwrapped.has(view)) {
-        return;
-    }
-
-    viewsRealizedUnwrapped.add(view);
     let parent: Gtk.Widget | null = null;
 
     const setWrapMode = (wrapMode: Gtk.WrapMode): void => {
@@ -1845,18 +1835,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     GtkTextView: {
-        behaviors: [
-            textViewBufferChild,
-            textViewOverlay,
-            textViewAnchorChildren,
-            {
-                update: (view) => {
-                    realizeUnwrapped(view);
-
-                    return undefined;
-                },
-            },
-        ],
+        behaviors: [textViewBufferChild, textViewOverlay, textViewAnchorChildren, { init: realizeUnwrapped }],
     },
     [OVERLAY_CHILD_TYPE]: {
         behaviors: [
@@ -2431,7 +2410,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     AdwInlineViewSwitcher: {
-        behaviors: [switcherTabs],
+        behaviors: [{ init: watchDroppedTabs }],
     },
     AdwToolbarView: {
         behaviors: [

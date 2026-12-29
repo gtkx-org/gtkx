@@ -84,6 +84,13 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
      */
     create?: (props: HookProps<P & Props>) => GObject.Object;
     /**
+     * Runs once for each object, before its first `update` and before the element's handlers are connected, for work
+     * that depends on no prop, such as connecting a signal or adding an event controller. An object that the parent
+     * creates or owns gets the call when an element first configures it, and none when another element configures it
+     * later.
+     */
+    init?: (object: T) => void;
+    /**
      * Places a child, claiming it by returning anything other than `undefined`. An element passed to a custom prop
      * comes here too, with the name of the prop as `info.slot`, and not to `update`. One that no hook claims throws.
      */

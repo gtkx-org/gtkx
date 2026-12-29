@@ -1,10 +1,13 @@
+import type { ReactElement } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { registerClass } from "@gtkx/runtime";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
+import { initialPageSizes } from "../fixtures/completion-init.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type Tagged<T> = T & { tag?: string };
@@ -81,6 +84,15 @@ it("keeps the callbacks of a custom layout that a rendered widget owns", async (
 
     await collect();
     expect(box.current?.measure(Gtk.Orientation.HORIZONTAL, -1)).toEqual([17, 29, -1, -1]);
+});
+
+it("runs a behavior's init hook once for an object that outlives its element", async () => {
+    const view = (completion?: ReactElement) => <GtkSourceView completion={completion} />;
+    const { rerender } = await render(view(<GtkSourceCompletion pageSize={3} />));
+    await rerender(view());
+    await collect();
+    await rerender(view(<GtkSourceCompletion pageSize={8} />));
+    expect(initialPageSizes).toHaveLength(1);
 });
 
 it("finalizes a removed widget without its destroy override once its wrapper is collected", async () => {

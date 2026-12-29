@@ -57,6 +57,9 @@ const applyChangedReels = (): void => {
 };
 
 const shotTiming = defineBehavior<Shot, ShotProps>({
+    init: (shot) => {
+        events.push(`init ${shot.name}`);
+    },
     update: (shot, prev, next) => {
         events.push(`update ${shot.name} at ${shot.start}`);
 

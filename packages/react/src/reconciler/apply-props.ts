@@ -15,7 +15,13 @@ import {
     TYPE_INVALID,
     typeFromName,
 } from "@gtkx/runtime";
-import { getExactWrapperClass, getObjectPropertyDefault, isDerivedType, signalNamesFor } from "@gtkx/runtime/internal";
+import {
+    getExactWrapperClass,
+    getObjectPropertyDefault,
+    isDerivedType,
+    keepWrapper,
+    signalNamesFor,
+} from "@gtkx/runtime/internal";
 import {
     camelCase,
     CONSTRUCT_ONLY_PROP_CHANGE,
@@ -146,6 +152,7 @@ const uncommittedPlacements: WeakMap<ElementNode, Map<string, () => void>> = new
 const waitingDefaults: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const placedPositions: Map<ElementNode, Set<string>> = new Map();
 const changedElements: Set<ElementNode> = new Set();
+const initializedObjects: WeakSet<GObject.Object> = new WeakSet();
 const groupedButtons: Set<ElementNode> = new Set();
 const changedGroups: Map<unknown, ElementNode> = new Map();
 const changedActives: Set<ElementNode> = new Set();
@@ -1037,6 +1044,19 @@ const collectConsumed = (ctx: BehaviorUpdateContext, behavior: ElementBehavior):
     }
 };
 
+const runInitHooks = (object: GObject.Object, info: TypeInfo): void => {
+    if (!info.hasInitHook || initializedObjects.has(object)) {
+        return;
+    }
+
+    initializedObjects.add(object);
+    keepWrapper(object);
+
+    for (const behavior of info.behaviors) {
+        behavior.init?.(object);
+    }
+};
+
 const runBehaviorUpdates = (target: SignalTarget, info: TypeInfo, prev: Props, next: Props): Set<string> => {
     const consumed: Set<string> = new Set();
     const ctx: BehaviorUpdateContext = { target, prev, next, consumed };
@@ -1352,6 +1372,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     } else {
         markUncommitted(node);
         checkDefaultValues(node.typeName, info, next);
+        runInitHooks(node.object, info);
     }
 
     const consumed = applyConsumedProps(node, info, prev, next);
@@ -1434,7 +1455,9 @@ const applyAdoptedProps = (
     const target = lazyTarget(node, object);
     const info = typeInfoFor(node.typeName);
 
-    if (!isAdopting) {
+    if (isAdopting) {
+        runInitHooks(object, info);
+    } else {
         applyHandlers(target, info, prev, next);
     }
 
