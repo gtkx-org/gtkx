@@ -800,6 +800,14 @@ describe("controlled props", () => {
             await rerender(field("grace hopper"));
             expect({ cursor: text.cursorPosition, bound: text.selectionBound }).toEqual(selection);
         });
+
+        it("keeps the cursor after its text when a line break moves", async () => {
+            const { rerender } = await render(field("ab\n\ncd"));
+            const text = fieldText();
+            text.setPosition(2);
+            await rerender(field("\nab cd"));
+            expect(text.cursorPosition).toBe(3);
+        });
     });
 
     describe("cursor handlers across a write", () => {
