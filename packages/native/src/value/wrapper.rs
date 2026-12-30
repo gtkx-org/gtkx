@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use glib::prelude::{ObjectExt as _, ObjectType as _};
@@ -177,6 +177,17 @@ fn register_toggle_owner() -> usize {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(id, release_queue::owner());
     id
+}
+
+/// Stops tracking the toggle reference `handle` has on `gobject`, which it does not remove.
+fn unregister_toggle(gobject: *mut glib::gobject_ffi::GObject, handle: &WrapperHandle) {
+    TOGGLE_OWNERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&handle.notification_id);
+    LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
+        live.remove(&(gobject as usize));
+    });
 }
 
 fn quark() -> glib::Quark {
@@ -550,27 +561,12 @@ pub unsafe fn schedule_cleanup(
         unsafe { settle_leases(gobject, &handle) };
         handle.generation.set(0);
         handle.holds_toggle.set(false);
-        TOGGLE_OWNERS
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&handle.notification_id);
-        LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
-            live.remove(&(gobject as usize));
-        });
+        unregister_toggle(gobject, &handle);
         unsafe { disconnect_handlers(gobject, &handle) };
         let borrowed = unsafe { borrow_object(gobject) };
         let finalized = crate::handle::finalization_flag(&borrowed);
         let doomed_surface = surface::awaits_destroy(&borrowed).then(|| (*borrowed).clone());
-        unsafe {
-            glib::gobject_ffi::g_object_remove_toggle_ref(
-                gobject,
-                Some(on_toggle_notify),
-                toggle_data(&handle),
-            );
-        }
-        if !finalized.load(Ordering::Acquire) {
-            unsafe { forget_handle(gobject, &handle) };
-        }
+        unsafe { remove_toggle_ref(gobject, &handle, &finalized) };
         if let Some(object) = doomed_surface {
             surface::release(object);
         }
@@ -605,6 +601,33 @@ unsafe fn forget_handle(gobject: *mut glib::gobject_ffi::GObject, handle: &Rc<Wr
         unsafe {
             drop(borrow_object(gobject).steal_qdata::<Rc<WrapperHandle>>(quark()));
         }
+    }
+}
+
+/// Removes the toggle reference `handle` has on `gobject`, then `handle` itself from an object that
+/// the removal did not finalize.
+///
+/// # Safety
+///
+/// `gobject` must be live and still have the toggle reference `install` added for `handle`, on the
+/// thread `install` ran on. `finalized` must be the object's finalization flag.
+unsafe fn remove_toggle_ref(
+    gobject: *mut glib::gobject_ffi::GObject,
+    handle: &Rc<WrapperHandle>,
+    finalized: &AtomicBool,
+) {
+    // SAFETY: the caller passes a live object that still has the toggle reference `install` added
+    // with the same callback and data.
+    unsafe {
+        glib::gobject_ffi::g_object_remove_toggle_ref(
+            gobject,
+            Some(on_toggle_notify),
+            toggle_data(handle),
+        );
+    }
+    if !finalized.load(Ordering::Acquire) {
+        // SAFETY: the object outlived the removal, on the thread `install` ran on.
+        unsafe { forget_handle(gobject, handle) };
     }
 }
 
@@ -714,13 +737,7 @@ unsafe fn detach_owned(
     } else {
         Vec::new()
     };
-    TOGGLE_OWNERS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(&handle.notification_id);
-    LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
-        live.remove(&(gobject as usize));
-    });
+    unregister_toggle(gobject, &handle);
     apply_wrapper_level(&handle, handle.napi_ref.get(), true);
     handle.holds_toggle.set(false);
     unsafe {
@@ -806,24 +823,9 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
         return;
     }
     let finalized = crate::handle::finalization_flag(&*unsafe { borrow_object(gobject) });
-    TOGGLE_OWNERS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(&handle.notification_id);
-    LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
-        live.remove(&(gobject as usize));
-    });
+    unregister_toggle(gobject, &handle);
     handle.holds_toggle.set(false);
-    unsafe {
-        glib::gobject_ffi::g_object_remove_toggle_ref(
-            gobject,
-            Some(on_toggle_notify),
-            toggle_data(&handle),
-        );
-    }
-    if !finalized.load(Ordering::Acquire) {
-        unsafe { forget_handle(gobject, &handle) };
-    }
+    unsafe { remove_toggle_ref(gobject, &handle, &finalized) };
     let napi_ref = handle.napi_ref.replace(std::ptr::null_mut());
     handle.bound_ref.set(std::ptr::null_mut());
     release_outgoing_ref(napi_ref, handle.wrapper_strong.replace(false));

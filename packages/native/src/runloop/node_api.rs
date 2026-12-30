@@ -31,10 +31,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use glib::ffi::{GMainContext, GPollFD};
+use glib::ffi::GMainContext;
 use napi::{Env, JsValue as _, check_status, sys};
 
-use super::{Round, Wakeup, query_sources, wakeup_for};
+use super::{DispatchState, Round, Wakeup, query_sources, wakeup_for};
 use crate::host::error_reporter;
 
 thread_local! {
@@ -120,9 +120,7 @@ impl Wake {
 }
 
 struct Runloop {
-    ctx: *mut GMainContext,
-    dispatch_budget: Duration,
-    fds: Vec<GPollFD>,
+    dispatch: DispatchState,
     mailbox: Arc<Mailbox>,
     helper: JoinHandle<()>,
     wake: sys::napi_threadsafe_function,
@@ -130,7 +128,7 @@ struct Runloop {
 
 impl Runloop {
     fn arm(&mut self) {
-        let sources = query_sources(self.ctx, &mut self.fds, false);
+        let sources = query_sources(self.dispatch.ctx, &mut self.dispatch.fds, false);
         let wakeup = wakeup_for(sources.timeout, sources.ready, false);
         WAITING.set(wakeup != Wakeup::Now);
         let deadline = match wakeup {
@@ -138,7 +136,7 @@ impl Runloop {
             Wakeup::In(delay) => Some(Instant::now() + Duration::from_millis(delay)),
             Wakeup::Idle => None,
         };
-        let fds = self.fds[..sources.descriptors]
+        let fds = self.dispatch.fds[..sources.descriptors]
             .iter()
             .map(|pfd| libc::pollfd {
                 fd: pfd.fd,
@@ -304,23 +302,16 @@ unsafe extern "C" fn on_resume(
 /// JavaScript, the round waits for the microtasks and `process.nextTick` callbacks that iteration
 /// queued, which Node runs after each iteration, and goes on before the host's next task.
 fn dispatch_round(env: sys::napi_env, mut round: Round) {
-    let Some((ctx, dispatch_budget, mut fds)) = RUNLOOP.with_borrow_mut(|slot| {
-        slot.as_mut().map(|state| {
-            (
-                state.ctx,
-                state.dispatch_budget,
-                std::mem::take(&mut state.fds),
-            )
-        })
-    }) else {
+    let Some(mut dispatch) = RUNLOOP.with_borrow_mut(|slot| Some(slot.as_mut()?.dispatch.take()))
+    else {
         return;
     };
 
-    let paused = round.dispatch(ctx, &mut fds, dispatch_budget, is_installed);
+    let paused = round.dispatch(&mut dispatch, is_installed);
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
-            state.fds = fds;
+            state.dispatch.fds = dispatch.fds;
         }
     });
     if paused {
@@ -442,16 +433,7 @@ pub(super) fn install(
 
     mailbox.wake_now();
     RUNLOOP.set(Some(Runloop {
-        ctx,
-        dispatch_budget,
-        fds: vec![
-            GPollFD {
-                fd: 0,
-                events: 0,
-                revents: 0,
-            };
-            8
-        ],
+        dispatch: DispatchState::new(ctx, dispatch_budget),
         mailbox,
         helper,
         wake,
@@ -480,5 +462,5 @@ pub(super) fn teardown() -> Option<*mut GMainContext> {
     state.mailbox.post(Watch::Stop);
     let _ = state.helper.join();
     release(state.wake);
-    Some(state.ctx)
+    Some(state.dispatch.ctx)
 }
