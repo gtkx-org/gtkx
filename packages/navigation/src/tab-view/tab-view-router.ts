@@ -49,7 +49,10 @@ const TabViewActions = {
         type: "REORDER_TAB",
         payload: { key, position },
     }),
-    pinTab: (key: string, pinned: boolean): TabViewActionType => ({ type: "PIN_TAB", payload: { key, pinned } }),
+    pinTab: (key: string, isPinned: boolean): TabViewActionType => ({
+        type: "PIN_TAB",
+        payload: { key, pinned: isPinned },
+    }),
 };
 
 const closeRanges: Record<CloseRange, (position: number, target: number) => boolean> = {
@@ -223,13 +226,13 @@ const routeWithId = (
     config: RouterConfigOptions,
 ): Route | undefined => routes.findLast((route) => route.name === name && routeId(config, name, route.params) === id);
 
-const focusRoute = (state: State, route: Route, params: object | undefined, select: boolean): State => {
+const focusRoute = (state: State, route: Route, params: object | undefined, shouldSelect: boolean): State => {
     const routes =
         params === route.params
             ? state.routes
             : state.routes.map((candidate) => (candidate === route ? { ...route, params } : candidate));
 
-    const index = select ? indexOfKey(routes, route.key) : state.index;
+    const index = shouldSelect ? indexOfKey(routes, route.key) : state.index;
 
     return routes === state.routes && index === state.index ? state : { ...state, routes, index };
 };
@@ -349,21 +352,21 @@ const reorderTab = (state: State, key: string, position: number): State | null =
     return isPinned ? { ...moved, pinnedKeys: moved.routes.slice(0, pinnedCount).map((route) => route.key) } : moved;
 };
 
-const pinTab = (state: State, key: string, pinned: boolean): State | null => {
+const pinTab = (state: State, key: string, isPinned: boolean): State | null => {
     if (indexOfKey(state.routes, key) === -1) {
         return null;
     }
 
-    if (state.pinnedKeys.includes(key) === pinned) {
+    if (state.pinnedKeys.includes(key) === isPinned) {
         return state;
     }
 
     const pinnedCount = state.pinnedKeys.length;
-    const moved = moveRoute(state, key, pinned ? pinnedCount : pinnedCount - 1);
+    const moved = moveRoute(state, key, isPinned ? pinnedCount : pinnedCount - 1);
 
     return {
         ...moved,
-        pinnedKeys: pinned ? [...state.pinnedKeys, key] : state.pinnedKeys.filter((candidate) => candidate !== key),
+        pinnedKeys: isPinned ? [...state.pinnedKeys, key] : state.pinnedKeys.filter((candidate) => candidate !== key),
     };
 };
 

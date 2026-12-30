@@ -35,14 +35,14 @@ let handler: RelaunchHandler = (args) => {
     });
 };
 
-const requestRelaunch = (showsWindow: boolean): void => {
+const requestRelaunch = (shouldShowWindow: boolean): void => {
     if (isRequested) {
         return;
     }
 
     isRequested = true;
     const args = process.argv.slice(2);
-    handler(showsWindow ? args.filter((argument) => argument !== SERVICE_FLAG) : args);
+    handler(shouldShowWindow ? args.filter((argument) => argument !== SERVICE_FLAG) : args);
 };
 
 const setRelaunchHandler = (replacement: RelaunchHandler): void => {

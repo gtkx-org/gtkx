@@ -27,19 +27,19 @@ const girIncludes = (identifier: string): string[] => {
 };
 
 const isBindable = (identifier: string): boolean => {
-    const known = bindable.get(identifier);
+    const wasBindable = bindable.get(identifier);
 
-    if (known !== undefined) {
-        return known;
+    if (wasBindable !== undefined) {
+        return wasBindable;
     }
 
-    const result = girIncludes(identifier).every(
+    const areIncludesBindable = girIncludes(identifier).every(
         (include) => (installedByNamespace.get(include.split("-", 1)[0]) ?? include) === include && isBindable(include),
     );
 
-    bindable.set(identifier, result);
+    bindable.set(identifier, areIncludesBindable);
 
-    return result;
+    return areIncludesBindable;
 };
 
 const storeFiles = (storeDir: string, pattern: string): string =>

@@ -116,13 +116,13 @@ const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): Binding
     }
 
     return (binding: Binding, from: Value, to: Value): boolean => {
-        const [succeeded, value] = transform(binding, fromValue(getHandle(from)) as TFrom);
+        const [hasSucceeded, value] = transform(binding, fromValue(getHandle(from)) as TFrom);
 
-        if (succeeded) {
+        if (hasSucceeded) {
             intoValue(getHandle(to), value);
         }
 
-        return succeeded;
+        return hasSucceeded;
     };
 };
 

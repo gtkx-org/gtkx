@@ -165,7 +165,7 @@ const SplitView = (props: SplitViewProps): ReactNode => {
     const onShowContentChanged = useContentSync(view, navigation);
     const collapseBreakpoint = useCollapseBreakpoint(view, collapseCondition);
     const sidebar = requireDescriptor(descriptors, state.routes[0]?.key ?? "");
-    const collapsed = collapseCondition === undefined ? (props.collapsed ?? false) : undefined;
+    const isAlwaysCollapsed = collapseCondition === undefined ? (props.collapsed ?? false) : undefined;
     useWidenedFocus(state, navigation, isCollapsed);
 
     return (
@@ -173,7 +173,7 @@ const SplitView = (props: SplitViewProps): ReactNode => {
             <AdwBreakpointBin widthRequest={1} heightRequest={1} breakpoints={collapseBreakpoint}>
                 <AdwNavigationSplitView
                     ref={props.onView}
-                    collapsed={collapsed}
+                    collapsed={isAlwaysCollapsed}
                     showContent={isContentFocused(state)}
                     sidebarPosition={PACK_TYPES[sidebarPosition]}
                     minSidebarWidth={minSidebarWidth}

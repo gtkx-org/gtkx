@@ -26,10 +26,10 @@ const isOnScreen = (widget: Gtk.Widget): boolean => widget.getMapped();
 
 const isNativeWidget = (widget: Gtk.Widget): boolean => {
     const type = getInstanceType(widget);
-    const cached = nativeWidgetTypes.get(type);
+    const wasNative = nativeWidgetTypes.get(type);
 
-    if (cached !== undefined) {
-        return cached;
+    if (wasNative !== undefined) {
+        return wasNative;
     }
 
     const isNative = typeIsA(type, getClassType(Gtk.Native));

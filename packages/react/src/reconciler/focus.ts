@@ -63,7 +63,7 @@ const grabNearestAncestor = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): b
 const focusFirstOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): boolean =>
     grabNearestAncestor(widget, root) || (root.childFocus(Gtk.DirectionType.TAB_FORWARD) && hasShownFocus(root));
 
-const moveFocusOutOf = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void => {
+const moveFocusOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void => {
     if (widget === root) {
         root.setFocus(null);
 
@@ -88,7 +88,7 @@ const releaseFocus = (node: AnyNode): void => {
         const focus = root?.getFocus() ?? null;
 
         if (root instanceof Gtk.Widget && focus !== null && holdsFocus(widget, focus)) {
-            moveFocusOutOf(widget, root);
+            moveFocusOutside(widget, root);
         }
     }
 };
@@ -102,7 +102,7 @@ const watchHiddenFocus = (widget: Gtk.Widget): void => {
 
     root.getFrameClock()?.once("after-paint", () => {
         if (root.getFocus() !== null && !hasShownFocus(root)) {
-            moveFocusOutOf(widget, root);
+            moveFocusOutside(widget, root);
         }
     });
 };

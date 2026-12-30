@@ -26,9 +26,9 @@ function SwitchRow<
             {...rowProps}
             {...binding}
             active={field.value ?? false}
-            onNotifyActive={(active, row) => {
-                field.onChange(active ?? false);
-                rowProps.onNotifyActive?.(active, row);
+            onNotifyActive={(isActive, row) => {
+                field.onChange(isActive ?? false);
+                rowProps.onNotifyActive?.(isActive, row);
             }}
         />
     );

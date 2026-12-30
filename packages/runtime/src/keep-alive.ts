@@ -1,11 +1,11 @@
 const MAX_TIMER_DELAY = 2_147_483_647;
 let timer: NodeJS.Timeout | undefined;
-let enabled = false;
+let isKeptAlive = false;
 let holds = 0;
-let stopped = false;
+let isStopped = false;
 
 const update = (): void => {
-    if (!stopped && (enabled || holds > 0)) {
+    if (!isStopped && (isKeptAlive || holds > 0)) {
         timer ??= setInterval(() => {}, MAX_TIMER_DELAY);
     } else {
         clearInterval(timer);
@@ -19,21 +19,21 @@ const update = (): void => {
  * manage this automatically, and pending GTKX promises hold the event loop on their own. Calling {@link quit}
  * releases the hold and prevents it from being enabled again.
  *
- * @param enable `true` to hold the event loop open, `false` to release it.
+ * @param isEnabled `true` to hold the event loop open, `false` to release it.
  */
-const keepAlive = (enable: boolean): void => {
-    enabled = enable;
+const keepAlive = (isEnabled: boolean): void => {
+    isKeptAlive = isEnabled;
     update();
 };
 
 const holdEventLoop = (): (() => void) => {
-    let held = true;
+    let isHeld = true;
     holds += 1;
     update();
 
     return () => {
-        if (held) {
-            held = false;
+        if (isHeld) {
+            isHeld = false;
             holds -= 1;
             update();
         }
@@ -41,7 +41,7 @@ const holdEventLoop = (): (() => void) => {
 };
 
 const stopKeepingAlive = (): void => {
-    stopped = true;
+    isStopped = true;
     update();
 };
 

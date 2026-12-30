@@ -46,10 +46,10 @@ const unionLayout = (members: Layout[], atoms: Atom[], size: number): Layout | u
 const fieldsLayout = (
     context: ModuleContext,
     fields: GirField[],
-    union: boolean,
+    isUnion: boolean,
     seen: Set<string>,
 ): Layout | undefined => {
-    const { slots, size } = computeRecordFieldSlots(context, fields, union);
+    const { slots, size } = computeRecordFieldSlots(context, fields, isUnion);
     const atoms: Atom[] = [];
     const members: Layout[] = [];
 
@@ -67,7 +67,7 @@ const fieldsLayout = (
         atoms.push(...placeAtoms(layout, slot.byteOffset));
     }
 
-    return union ? unionLayout(members, atoms, size) : { atoms, size };
+    return isUnion ? unionLayout(members, atoms, size) : { atoms, size };
 };
 
 const primitiveLayout = (category: PrimitiveCategory): Layout | undefined => {

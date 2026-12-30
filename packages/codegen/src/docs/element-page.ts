@@ -183,7 +183,7 @@ const hasDescriptorFreeGetter = (accessor: ResolvedAccessor | undefined): boolea
     accessor !== undefined && isDescriptorFreeRead(accessor);
 
 const hasDescriptorFreeSetter = (accessor: ResolvedAccessor | undefined): boolean =>
-    accessor?.supportsDescriptorFreeAccess === true && accessor.isWritable;
+    accessor?.canAccessWithoutDescriptor === true && accessor.isWritable;
 
 const elementOwner = (entry: GlibNamedClass): MemberOwner => ({
     klass: entry.klass,

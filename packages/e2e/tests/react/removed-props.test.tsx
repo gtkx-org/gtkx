@@ -353,16 +353,16 @@ describe("removing a prop", () => {
     it("lays out a label without its tabs when they are removed", async () => {
         const label = createRef<Gtk.Label>();
         const text = "Name\tSize";
-        const widthOf = (): number | undefined => label.current?.measure(Gtk.Orientation.HORIZONTAL, -1)[0];
+        const measureWidth = (): number | undefined => label.current?.measure(Gtk.Orientation.HORIZONTAL, -1)[0];
         const { rerender } = await render(<GtkLabel ref={label} label={text} />);
-        const plain = widthOf();
+        const plain = measureWidth();
         const tabs = Pango.TabArray.new(1, true);
         tabs.setTab(0, Pango.TabAlign.LEFT, 400);
         await rerender(<GtkLabel ref={label} label={text} tabs={tabs} />);
-        expect(widthOf()).not.toBe(plain);
+        expect(measureWidth()).not.toBe(plain);
         const criticals = await collectCriticals(() => rerender(<GtkLabel ref={label} label={text} />));
         expect(criticals).toEqual([]);
-        expect(widthOf()).toBe(plain);
+        expect(measureWidth()).toBe(plain);
     });
 
     it.each([

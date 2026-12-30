@@ -41,12 +41,12 @@ const continueDrag = async (
     { moveTo, released, report }: PausedDrag,
     target: Gtk.Accessible,
     at: DropPoint,
-    hold: boolean,
+    shouldHold: boolean,
 ): Promise<DragAndDropOutcome> => {
     const moved = moveTo(target, at);
     const [{ status }] = await Promise.allSettled([moved]);
 
-    if (hold && status === "fulfilled") {
+    if (shouldHold && status === "fulfilled") {
         return { isHeld: true };
     }
 

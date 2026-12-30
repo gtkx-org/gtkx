@@ -222,14 +222,14 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
         }
 
         protected override vfuncNameLost(): boolean {
-            const handled = callParent(DerivedApplication, "vfuncNameLost", this) as boolean;
+            const isHandled = callParent(DerivedApplication, "vfuncNameLost", this) as boolean;
 
-            if (handled) {
+            if (isHandled) {
                 quitApplications.add(this);
                 requestApplicationQuit(this);
             }
 
-            return handled;
+            return isHandled;
         }
 
         override quit(): void {

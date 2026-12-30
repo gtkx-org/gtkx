@@ -22,8 +22,12 @@ const rowsFrom = (first: number, count: number): Row[] =>
         return { id: name, value: name };
     });
 
-const heightOf = (name: string): number => 20 + ((Number(name.slice(4)) * 37) % 90);
-const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={heightOf(item)} />;
+const getRowHeight = (name: string): number => 20 + ((Number(name.slice(4)) * 37) % 90);
+
+const renderRow = ({ item }: { item: string }): ReactNode => (
+    <GtkLabel label={item} heightRequest={getRowHeight(item)} />
+);
+
 const renderHeader = ({ section }: { section: string }): ReactNode => <GtkLabel label={section} heightRequest={50} />;
 
 const columns = [{ id: "name", title: "Name", renderCell: renderRow }];

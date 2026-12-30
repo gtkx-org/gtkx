@@ -242,7 +242,7 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
     const info = typeInfoFor(typeName);
     const consumed = new Set(info.behaviors.map(valuePropFor).filter((name) => name !== undefined));
 
-    const takesUnnamedProps = info.behaviors.some(
+    const canTakeUnnamedProps = info.behaviors.some(
         (behavior) => behavior.update !== undefined && valuePropFor(behavior) === undefined,
     );
 
@@ -254,7 +254,7 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
 
         const isTaken =
             !info.omittedProps.has(name) &&
-            (takesUnnamedProps ||
+            (canTakeUnnamedProps ||
                 isReservedName(name, info) ||
                 consumed.has(name) ||
                 isKnownProp(info, wrapperPrototype(typeName), name));

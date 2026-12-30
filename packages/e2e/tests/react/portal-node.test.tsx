@@ -45,7 +45,7 @@ const Split = ({ isSplit, ...session }: { isSplit: boolean } & Omit<SessionProps
     );
 };
 
-const paneOf = (widget: Gtk.Widget): "start" | "end" | null => {
+const getPane = (widget: Gtk.Widget): "start" | "end" | null => {
     const paned = widget.getAncestor(Gtk.Paned);
 
     if (!(paned instanceof Gtk.Paned)) {
@@ -66,8 +66,8 @@ describe("OutPortal", () => {
         await userEvent.click(first);
         await rerender(<Split isSplit onStart={onStart} onEnd={onEnd} />);
         expect(await screen.findByName("first")).toBe(first);
-        expect(paneOf(first)).toBe("start");
-        expect(paneOf(await screen.findByName("second"))).toBe("end");
+        expect(getPane(first)).toBe("start");
+        expect(getPane(await screen.findByName("second"))).toBe("end");
         await userEvent.click(first);
         await rerender(<Split isSplit={false} onStart={onStart} onEnd={onEnd} />);
         expect(first.getAncestor(Gtk.Box)).toHaveObjectProperty("name", "single");
@@ -119,9 +119,9 @@ describe("OutPortal", () => {
 
         const { rerender } = await render(<Panes isSwapped={false} />);
         const [a, b] = [await screen.findByName("a"), await screen.findByName("b")];
-        expect([paneOf(a), paneOf(b)]).toEqual(["start", "end"]);
+        expect([getPane(a), getPane(b)]).toEqual(["start", "end"]);
         await rerender(<Panes isSwapped />);
-        expect([paneOf(a), paneOf(b)]).toEqual(["end", "start"]);
+        expect([getPane(a), getPane(b)]).toEqual(["end", "start"]);
     });
 
     it("moves a subtree to another window", async () => {
@@ -204,9 +204,9 @@ describe("OutPortal", () => {
         const criticals = await collectCriticals(async () => {
             const { rerender } = await render(<Places hasSecond={false} />);
             const shared = await screen.findByName("shared");
-            expect(paneOf(shared)).toBe("start");
+            expect(getPane(shared)).toBe("start");
             await rerender(<Places hasSecond />);
-            expect(paneOf(shared)).toBe("end");
+            expect(getPane(shared)).toBe("end");
         });
 
         expect(criticals).toEqual([]);

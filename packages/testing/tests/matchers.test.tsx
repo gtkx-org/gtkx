@@ -66,7 +66,7 @@ const containing = (text: string): TextExpectation => expect.stringContaining(te
 const lacking = (text: string): TextExpectation => expect.not.stringContaining(text) as TextExpectation;
 const matching = (pattern: RegExp): TextExpectation => expect.stringMatching(pattern) as TextExpectation;
 const near = (value: number): number => expect.closeTo(value, 1) as number;
-const oneOf = <T,>(...values: T[]): T => expect.toBeOneOf(values) as T;
+const oneAmong = <T,>(...values: T[]): T => expect.toBeOneOf(values) as T;
 
 const InvalidField = (): ReactNode => {
     const [reason, setReason] = useState<Gtk.Label | null>(null);
@@ -773,12 +773,12 @@ describe("accessible state and property matchers", () => {
 
         expect(day).toHaveAccessibleState(
             Gtk.AccessibleState.PRESSED,
-            oneOf(Gtk.AccessibleTristate.TRUE, Gtk.AccessibleTristate.MIXED),
+            oneAmong(Gtk.AccessibleTristate.TRUE, Gtk.AccessibleTristate.MIXED),
         );
 
         expect(day).not.toHaveAccessibleState(
             Gtk.AccessibleState.PRESSED,
-            oneOf(Gtk.AccessibleTristate.TRUE, Gtk.AccessibleTristate.FALSE),
+            oneAmong(Gtk.AccessibleTristate.TRUE, Gtk.AccessibleTristate.FALSE),
         );
 
         expect(() => {

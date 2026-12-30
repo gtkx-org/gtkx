@@ -52,7 +52,7 @@ const PROPERTY_MAP_SPECS: PropertyMapSpec[] = [
         suffix: WRITABLE_PROPERTIES_SUFFIX,
         note: (qualified) =>
             `Maps each property of a \`${qualified}\` that \`GObject.setProperty\` writes to the type it takes.`,
-        accepts: (accessor) => accessor.isWritable && accessor.supportsDescriptorFreeAccess,
+        accepts: (accessor) => accessor.isWritable && accessor.canAccessWithoutDescriptor,
         valueType: (accessor) => accessor.writeType,
     },
 ];

@@ -320,15 +320,15 @@ const redeclaredCalls = (library: Library): Set<GirFunction> => {
             [...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => {
                 const redeclared = overrideMembersFor(members, namespace.name, sanitizeTypeIdentifier(owner.name));
 
-                const namesOf = (isStatic: boolean): Set<string> =>
+                const getRedeclaredNames = (isStatic: boolean): Set<string> =>
                     new Set(
                         redeclared
                             .filter(({ kind }) => (isStatic ? isStaticKind(kind) : kind === "method"))
                             .map(({ name }) => name),
                     );
 
-                const statics = namesOf(true);
-                const methods = namesOf(false);
+                const statics = getRedeclaredNames(true);
+                const methods = getRedeclaredNames(false);
 
                 return [
                     ...[...owner.constructors, ...owner.functions].filter((callable) =>

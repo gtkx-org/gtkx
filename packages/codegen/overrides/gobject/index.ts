@@ -56,16 +56,16 @@ const trackFunction = (instance: object, closure: Closure | ClosureCallback, han
  * @param instance The object to connect to.
  * @param detailedSignal The signal's name, optionally with a `::detail` suffix.
  * @param closure The closure to connect, or a function that receives the emitter and the signal's arguments.
- * @param after Whether the closure runs after the signal's default handler instead of before it.
+ * @param isAfter Whether the closure runs after the signal's default handler instead of before it.
  * @returns The handler's id.
  */
 function signalConnectClosure(
     instance: NativeInstance<GObjectObject>,
     detailedSignal: string,
     closure: Closure | ClosureCallback,
-    after: boolean,
+    isAfter: boolean,
 ): bigint {
-    return trackFunction(instance, closure, connectClosure(instance, detailedSignal, closure, after));
+    return trackFunction(instance, closure, connectClosure(instance, detailedSignal, closure, isAfter));
 }
 
 /**
@@ -75,7 +75,7 @@ function signalConnectClosure(
  * @param signalId The signal's id.
  * @param detail The detail to connect to, or 0 for every emission.
  * @param closure The closure to connect, or a function that receives the emitter and the signal's arguments.
- * @param after Whether the closure runs after the signal's default handler instead of before it.
+ * @param isAfter Whether the closure runs after the signal's default handler instead of before it.
  * @returns The handler's id.
  */
 function signalConnectClosureById(
@@ -83,9 +83,9 @@ function signalConnectClosureById(
     signalId: number,
     detail: number,
     closure: Closure | ClosureCallback,
-    after: boolean,
+    isAfter: boolean,
 ): bigint {
-    return trackFunction(instance, closure, connectClosureById(instance, signalId, detail, closure, after));
+    return trackFunction(instance, closure, connectClosureById(instance, signalId, detail, closure, isAfter));
 }
 
 /**

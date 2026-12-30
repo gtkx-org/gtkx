@@ -24,10 +24,10 @@ const alignments: ScrollAlignment[] = ["start", "center", "end"];
 const rowsUpTo = (count: number): ListItem<number>[] =>
     Array.from({ length: count }, (_, index) => ({ id: `row ${String(index)}`, value: index }));
 
-const heightOf = (index: number): number => 20 + ((index * 37) % 90);
+const getRowHeight = (index: number): number => 20 + ((index * 37) % 90);
 
 const renderRow = ({ item }: { item: number }): ReactNode => (
-    <GtkLabel label={`row ${String(item)}`} heightRequest={heightOf(item)} />
+    <GtkLabel label={`row ${String(item)}`} heightRequest={getRowHeight(item)} />
 );
 
 const drawListView = ({ viewRef, items, follows }: ViewProps): ReactNode => (
@@ -344,7 +344,7 @@ describe("scrollToItem", () => {
                     orientation={Gtk.Orientation.HORIZONTAL}
                     items={rowsUpTo(300)}
                     renderItem={({ item }) => (
-                        <GtkLabel label={`row ${String(item)}`} widthRequest={40 + heightOf(item)} />
+                        <GtkLabel label={`row ${String(item)}`} widthRequest={40 + getRowHeight(item)} />
                     )}
                 />
             </GtkScrolledWindow>,

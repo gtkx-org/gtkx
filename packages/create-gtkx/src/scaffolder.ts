@@ -366,10 +366,11 @@ const promptPackageManager = async (): Promise<PackageManager> => {
 };
 
 const isOptionEnabled = async (
-    value: boolean | undefined,
+    isEnabled: boolean | undefined,
     isInteractive: boolean | undefined,
     message: string,
-): Promise<boolean> => value ?? (!isInteractive || guardCancellation(await p.confirm({ message, initialValue: true })));
+): Promise<boolean> =>
+    isEnabled ?? (!isInteractive || guardCancellation(await p.confirm({ message, initialValue: true })));
 
 const formatFileList = (heading: string, files: string[]): string => {
     const indentedFiles = files.map((file) => `  ${file}`).join("\n");

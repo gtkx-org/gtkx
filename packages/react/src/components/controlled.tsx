@@ -251,24 +251,24 @@ const createOpenStateComponent = <P extends GObject.Object>(
 const createOverlaySplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.OverlaySplitView>(Component, "showSidebar", {
         read: (view) => view.getShowSidebar(),
-        write: (view, show) => {
-            view.setShowSidebar(show);
+        write: (view, isShown) => {
+            view.setShowSidebar(isShown);
         },
     });
 
 const createNavigationSplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.NavigationSplitView>(Component, "showContent", {
         read: (view) => view.getShowContent(),
-        write: (view, show) => {
-            view.setShowContent(show);
+        write: (view, isShown) => {
+            view.setShowContent(isShown);
         },
     });
 
 const createTabOverviewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.TabOverview>(Component, "open", {
         read: (overview) => overview.getOpen(),
-        write: (overview, open) => {
-            overview.setOpen(open);
+        write: (overview, isOpen) => {
+            overview.setOpen(isOpen);
         },
         canApply: (overview) => (overview.getView()?.getNPages() ?? 0) > 0,
         observe: (overview) => overview.getView()?.getPages() ?? null,
@@ -277,8 +277,8 @@ const createTabOverviewComponent = (Component: NamedComponent<Props>): NamedComp
 const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Gtk.SearchBar>(Component, "searchModeEnabled", {
         read: (bar) => bar.getSearchMode(),
-        write: (bar, enabled) => {
-            bar.setSearchMode(enabled);
+        write: (bar, isEnabled) => {
+            bar.setSearchMode(isEnabled);
         },
     });
 
@@ -310,8 +310,8 @@ const useSheetCloseWarnings = (props: Props): Props => {
 const createBottomSheetComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
     const ControlledSheet = createOpenStateComponent<Adw.BottomSheet>(Component, "open", {
         read: (sheet) => sheet.getOpen(),
-        write: (sheet, open) => {
-            sheet.setOpen(open);
+        write: (sheet, isOpen) => {
+            sheet.setOpen(isOpen);
         },
     });
 

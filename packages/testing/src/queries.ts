@@ -316,8 +316,8 @@ const hasMatchingBooleanStates = <T extends Gtk.Accessible>(widget: T, options: 
         [options.busy, () => getWidgetBusyState(widget) ?? false],
     ];
 
-    for (const [expected, getActual] of stateChecks) {
-        if (expected !== undefined && getActual() !== expected) {
+    for (const [shouldBeSet, getActual] of stateChecks) {
+        if (shouldBeSet !== undefined && getActual() !== shouldBeSet) {
             return false;
         }
     }

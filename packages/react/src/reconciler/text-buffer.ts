@@ -23,8 +23,8 @@ const openActions: Set<Gtk.TextBuffer> = new Set();
 const undoneBuffers: Set<Gtk.TextBuffer> = new Set();
 const TEXT_PROP = "text";
 
-const bufferText = (buffer: Gtk.TextBuffer, includesHidden: boolean): string =>
-    buffer.getText(buffer.getStartIter(), buffer.getEndIter(), includesHidden);
+const bufferText = (buffer: Gtk.TextBuffer, shouldIncludeHidden: boolean): string =>
+    buffer.getText(buffer.getStartIter(), buffer.getEndIter(), shouldIncludeHidden);
 
 const currentText = (object: GObject.Object): string | null => {
     if (object instanceof Gtk.TextBuffer) {

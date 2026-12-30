@@ -97,8 +97,8 @@ const optionsObject = (parts: (string | undefined)[]): string | undefined => {
 const optionalLiteralEntry = (key: string, value: string | undefined): string | undefined =>
     value === undefined ? undefined : `${key}: ${sourceStringLiteral(value)}`;
 
-const optionalTrueEntry = (key: string, value: boolean | undefined): string | undefined =>
-    value === true ? `${key}: true` : undefined;
+const optionalTrueEntry = (key: string, isSet: boolean | undefined): string | undefined =>
+    isSet === true ? `${key}: true` : undefined;
 
 const tScalar: (name: ScalarDescriptorName) => string = descriptorName;
 

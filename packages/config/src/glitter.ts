@@ -53,7 +53,7 @@ const resolveGlitterPackage = (config: GlitterConfig, root: string): GlitterPack
 const resolvePlatform = async (glitter: GlitterPackage, arch: string, findMissing: PlatformFinder): Promise<string> =>
     findGlitterPlatform(glitter, arch) ?? (await findMissing(glitterPlatformPackage(arch), glitter.version));
 
-const glitterLibrariesOf = (libraries: string[], girPath: string[]): string[] => {
+const getGlitterLibraries = (libraries: string[], girPath: string[]): string[] => {
     const included = resolveIncludedLibraries(libraries, girPath);
 
     return GLITTER_LIBRARIES.filter((library) => included.has(library));
@@ -61,7 +61,7 @@ const glitterLibrariesOf = (libraries: string[], girPath: string[]): string[] =>
 
 const resolveGlitterLibraries = (config: Config, root: string): string[] =>
     isGlitterEnabled(config)
-        ? glitterLibrariesOf(config.libraries ?? [], resolveGirDirs(config.girPath, root, true))
+        ? getGlitterLibraries(config.libraries ?? [], resolveGirDirs(config.girPath, root, true))
         : [];
 
 const resolveGlitterDirs = async (
@@ -105,7 +105,7 @@ const resolveGlitterGirPath = async (
     }
 
     const glitter = resolveGlitterPackage(config, root);
-    const glitterLibraries = glitterLibrariesOf(libraries, girPath);
+    const glitterLibraries = getGlitterLibraries(libraries, girPath);
 
     if (glitter !== null) {
         const platform = await resolvePlatform(glitter, process.arch, refuseMissingPlatform);

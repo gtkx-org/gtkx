@@ -56,9 +56,9 @@ if (sha === undefined || repository === undefined || pulls === undefined || rele
 }
 
 const version = versionAt(sha);
-const changesVersion = version !== versionAt(`${sha}^`);
+const hasVersionChanged = version !== versionAt(`${sha}^`);
 
-const mergesReleasePullRequest = readPages<PullRequest>(pulls).some(
+const isReleaseMerge = readPages<PullRequest>(pulls).some(
     (pull) =>
         pull.merged_at !== null &&
         pull.merge_commit_sha === sha &&
@@ -67,14 +67,14 @@ const mergesReleasePullRequest = readPages<PullRequest>(pulls).some(
         pull.head.repo?.full_name === repository,
 );
 
-if (changesVersion !== mergesReleasePullRequest) {
+if (hasVersionChanged !== isReleaseMerge) {
     throw new Error(
-        changesVersion
+        hasVersionChanged
             ? `${sha} changes the version to ${version} but is not the merge of a release/next pull request`
             : `${sha} merges release/next without changing the version`,
     );
 }
 
-const state = changesVersion ? releaseState(sha, version, readPages<Release>(releases)) : "unprepared";
+const state = hasVersionChanged ? releaseState(sha, version, readPages<Release>(releases)) : "unprepared";
 
 console.log(`version=${version}\nstate=${state}`);

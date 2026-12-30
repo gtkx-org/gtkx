@@ -2091,11 +2091,11 @@ const readKeys = async (scan: SourceMessageScan): Promise<void> => {
     const { files, project } = scan;
     throwCollectedErrors([...files.values()].flatMap(({ error }) => error ?? []));
 
-    const unreadFiles = (readsDeclarations: boolean): Map<string, SourceFile> =>
+    const unreadFiles = (doesReadDeclarations: boolean): Map<string, SourceFile> =>
         new Map(
             files
                 .entries()
-                .filter(([, file]) => !file.isRead && file.references.readsDeclarations === readsDeclarations),
+                .filter(([, file]) => !file.isRead && file.references.readsDeclarations === doesReadDeclarations),
         );
 
     const independent = unreadFiles(false);

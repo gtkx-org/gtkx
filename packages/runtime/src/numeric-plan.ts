@@ -77,18 +77,18 @@ const exactNumber = (value: unknown): number => {
     return Number(value);
 };
 
-const bigInteger = (value: unknown, signed: boolean): bigint => {
-    const encoded = typeof value === "number" ? BigInt(integer(value, signed ? "int64" : "uint64")) : value;
+const bigInteger = (value: unknown, isSigned: boolean): bigint => {
+    const encoded = typeof value === "number" ? BigInt(integer(value, isSigned ? "int64" : "uint64")) : value;
 
     if (typeof encoded !== "bigint") {
         throw new TypeError("Expected an integer number within the exact 2^53 range or a bigint");
     }
 
-    const minimum = signed ? -(2n ** 63n) : 0n;
-    const maximum = signed ? 2n ** 63n - 1n : 2n ** 64n - 1n;
+    const minimum = isSigned ? -(2n ** 63n) : 0n;
+    const maximum = isSigned ? 2n ** 63n - 1n : 2n ** 64n - 1n;
 
     if (encoded < minimum || encoded > maximum) {
-        throw new RangeError(`Value ${encoded} is out of range for ${signed ? "bigint64" : "biguint64"}`);
+        throw new RangeError(`Value ${encoded} is out of range for ${isSigned ? "bigint64" : "biguint64"}`);
     }
 
     return encoded;

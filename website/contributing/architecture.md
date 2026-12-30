@@ -151,7 +151,7 @@ The CLI uses Vite for application development and bundling. Its plugin stack int
 
 Vitest runs the JavaScript test suites. GTKX's plugin gives workers real headless Wayland displays, while the testing package works with native widgets and accessibility information. Upstream native fixtures are built with Meson and Ninja; local C fixtures use GCC. The native `test-asan` target uses AddressSanitizer and LeakSanitizer.
 
-Oxlint runs JavaScript, typed TypeScript, React, Vitest, and cognitive complexity rules from `.oxlintrc.json`. The compiler and linter are pinned separately because Oxlint ships its own native type checker. `eslint.config.ts` covers what Oxlint does not: Vue files, the typed Vitest `unbound-method` rule, statement padding, the rules in `scripts/eslint` that order modules and limit comments, and React Hooks rules scoped to files that Oxlint misclassifies.
+Oxlint runs JavaScript, typed TypeScript, React, Vitest, and cognitive complexity rules from `.oxlintrc.json`. The compiler and linter are pinned separately because Oxlint ships its own native type checker. `eslint.config.ts` covers what Oxlint does not: Vue files, the typed Vitest `unbound-method` rule, naming, statement padding, the rules in `scripts/eslint` that order modules and limit comments, and React Hooks rules scoped to files that Oxlint misclassifies.
 
 Oxfmt checks handwritten source and configuration formatting. Codescythe checks unused files and exports, and Rust uses rustfmt and Clippy. Shared target defaults are declared in [nx.json](https://github.com/gtkx-org/gtkx/blob/main/nx.json), project targets and overrides in `project.json`, and package scripts in `package.json`.
 

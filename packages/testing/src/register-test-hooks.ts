@@ -20,15 +20,15 @@ const callRunnerHook = (name: RunnerHook, callback: () => unknown): void => {
 };
 
 const registerActEnvironment = (): void => {
-    let previousActEnvironment: boolean | undefined;
+    let wasReactActEnvironment: boolean | undefined;
 
     callRunnerHook("beforeAll", () => {
-        previousActEnvironment = getIsReactActEnvironment();
+        wasReactActEnvironment = getIsReactActEnvironment();
         setIsReactActEnvironment(true);
     });
 
     callRunnerHook("afterAll", () => {
-        setIsReactActEnvironment(previousActEnvironment);
+        setIsReactActEnvironment(wasReactActEnvironment);
     });
 };
 

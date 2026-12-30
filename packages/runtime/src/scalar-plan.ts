@@ -633,8 +633,8 @@ const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue"
         throw new TypeError("A pointer value requires an integer descriptor");
     }
 
-    const signed = inner.abi.kind.startsWith("int") || inner.abi.kind === "bigint64";
-    const bigint = inner.abi.kind === "bigint64" || inner.abi.kind === "biguint64";
+    const isSigned = inner.abi.kind.startsWith("int") || inner.abi.kind === "bigint64";
+    const isBigint = inner.abi.kind === "bigint64" || inner.abi.kind === "biguint64";
 
     return {
         abi: { kind: "biguint64", isDirectWord: true },
@@ -646,7 +646,7 @@ const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue"
             }
 
             const word = BigInt(encoded);
-            const narrowed = signed ? BigInt.asIntN(bits, word) : BigInt.asUintN(bits, word);
+            const narrowed = isSigned ? BigInt.asIntN(bits, word) : BigInt.asUintN(bits, word);
 
             if (narrowed !== word) {
                 throw new RangeError("Integer pointer value exceeds its declared range");
@@ -656,9 +656,9 @@ const pointerValuePlan = (descriptor: Extract<Descriptor, { kind: "pointerValue"
         },
         decode(value) {
             const word = value == null ? 0n : (value as bigint);
-            const narrowed = signed ? BigInt.asIntN(bits, word) : BigInt.asUintN(bits, word);
+            const narrowed = isSigned ? BigInt.asIntN(bits, word) : BigInt.asUintN(bits, word);
 
-            return inner.decode(bigint ? narrowed : Number(narrowed));
+            return inner.decode(isBigint ? narrowed : Number(narrowed));
         },
     };
 };

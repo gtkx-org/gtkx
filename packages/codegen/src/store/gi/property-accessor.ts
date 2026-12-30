@@ -31,7 +31,7 @@ type ResolvedAccessor = {
     hasGetter: boolean;
     isWritable: boolean;
     hasInheritedTypes: boolean;
-    supportsDescriptorFreeAccess: boolean;
+    canAccessWithoutDescriptor: boolean;
     registersReadDescriptor: boolean;
 };
 
@@ -167,7 +167,7 @@ const isContainerType = (context: LibraryContext, ref: TypeId | undefined): bool
 };
 
 const isDescriptorFreeRead = (accessor: ResolvedAccessor): boolean =>
-    accessor.hasGetter && (accessor.supportsDescriptorFreeAccess || accessor.registersReadDescriptor);
+    accessor.hasGetter && (accessor.canAccessWithoutDescriptor || accessor.registersReadDescriptor);
 
 const isSkippedAccessor = (args: PropertyAccessorArgs, jsName: string): boolean =>
     !args.property.introspectable ||
@@ -192,7 +192,7 @@ const resolvePropertyMetadata = (
     const isWritable = isWritableProperty(property);
     const hasGetter = property.readable;
     const isDescriptorFreeType = canAccessPropertyWithoutDescriptor(context, property.type);
-    const supportsDescriptorFreeAccess = isConstructableProperty(property) || isDescriptorFreeType;
+    const canAccessWithoutDescriptor = isConstructableProperty(property) || isDescriptorFreeType;
 
     return {
         property,
@@ -202,7 +202,7 @@ const resolvePropertyMetadata = (
         hasGetter,
         isWritable,
         hasInheritedTypes: inheritedTypes !== undefined,
-        supportsDescriptorFreeAccess,
+        canAccessWithoutDescriptor,
         registersReadDescriptor: hasGetter && !isDescriptorFreeType && isContainerType(context, property.type),
     };
 };

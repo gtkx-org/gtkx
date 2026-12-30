@@ -864,9 +864,9 @@ const slotResultType = (context: ModuleContext, slot: VtableSlot, isSuccessPrima
     return renderHandlerResultType({
         library: context.library,
         signal: { ...slot.callback, parameters },
-        renderType: (ref, nullable, transfer) =>
+        renderType: (ref, isNullable, transfer) =>
             renderParameterTsType(context, ref, {
-                isNullable: nullable,
+                isNullable,
                 isValueWidened: false,
                 isClosureWidened: true,
                 canAcceptReadonlyArrays: false,

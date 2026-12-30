@@ -195,9 +195,9 @@ const switchState: ElementBehavior<Gtk.Switch> = {
         }
 
         applyMutation(() => {
-            const active = self.getActive();
-            self.setState(state === undefined ? active : (state as boolean));
-            self.setActive(active);
+            const isActive = self.getActive();
+            self.setState(state === undefined ? isActive : (state as boolean));
+            self.setActive(isActive);
         });
 
         return ["state"];
@@ -319,10 +319,10 @@ const mountedPopovers: WeakSet<Gtk.Popover> = new WeakSet();
 
 const popoverVisibility: ElementBehavior<Gtk.Popover> = {
     update: (popover, prev, next) => {
-        const revealed = revealedVisibility(popover);
+        const isRevealed = revealedVisibility(popover);
 
-        if (revealed !== undefined) {
-            if (revealed) {
+        if (isRevealed !== undefined) {
+            if (isRevealed) {
                 openPopover(popover);
             }
         } else if (opensByDefault(popover, next) || (next.visible === true && prev.visible !== true)) {
@@ -746,8 +746,8 @@ const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, TabExtraDropTarge
 
 const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     "useUnderline",
-    (button, useUnderline) => {
-        button.setUseUnderline(useUnderline);
+    (button, shouldUseUnderline) => {
+        button.setUseUnderline(shouldUseUnderline);
         const label = button.getLabel();
 
         if (label !== null) {
@@ -2148,11 +2148,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             value<Adw.TabPage, boolean>(
                 "pinned",
-                (page, pinned) => tabViewParent(page.getChild())?.setPagePinned(page, pinned),
+                (page, isPinned) => tabViewParent(page.getChild())?.setPagePinned(page, isPinned),
                 false,
             ),
-            value<Adw.TabPage, boolean>("selected", (page, selected) => {
-                if (selected) {
+            value<Adw.TabPage, boolean>("selected", (page, isSelected) => {
+                if (isSelected) {
                     tabViewParent(page.getChild())?.setSelectedPage(page);
                 }
             }),

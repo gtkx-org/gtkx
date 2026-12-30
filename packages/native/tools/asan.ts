@@ -9,7 +9,7 @@ const NATIVE_ROOT = join(import.meta.dirname, "..");
 const SUPPRESSIONS = join(NATIVE_TESTS, "lsan.supp");
 const CONFIGS = [join(NATIVE_TESTS, "vitest.config.ts")];
 const VITEST_ARGS = process.argv.slice(2);
-const FULL_SUITE = VITEST_ARGS.length === 0;
+const IS_FULL_SUITE = VITEST_ARGS.length === 0;
 const OUTPUT = join(NATIVE_ROOT, "build", "asan");
 const nightlyEnvironment = { ...process.env };
 
@@ -79,7 +79,7 @@ run(
     },
 );
 
-if (FULL_SUITE) {
+if (IS_FULL_SUITE) {
     rmSync(COVERAGE, { recursive: true, force: true });
 }
 
@@ -137,7 +137,7 @@ for (const config of CONFIGS) {
             "--config",
             config,
             "--project",
-            FULL_SUITE ? "e2e-native" : "e2e-native-filtered",
+            IS_FULL_SUITE ? "e2e-native" : "e2e-native-filtered",
             "--testTimeout",
             "120000",
             ...VITEST_ARGS,
@@ -146,6 +146,6 @@ for (const config of CONFIGS) {
     );
 }
 
-if (FULL_SUITE) {
+if (IS_FULL_SUITE) {
     run("pnpm", ["exec", "tsx", join(NATIVE_TESTS, "../helpers/native-fixtures-coverage.ts")], process.env);
 }

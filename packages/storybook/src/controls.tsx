@@ -188,9 +188,9 @@ const Control = (props: ControlProps): ReactNode => {
                     title={markupEscapeText(title, -1)}
                     sensitive={!isDisabled}
                     active={value === true}
-                    onNotifyActive={(active) => {
-                        if (!Object.is(active, value)) {
-                            onChange({ [argument]: active });
+                    onNotifyActive={(isActive) => {
+                        if (!Object.is(isActive, value)) {
+                            onChange({ [argument]: isActive });
                         }
                     }}
                 />

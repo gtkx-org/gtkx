@@ -161,7 +161,7 @@ type PlanArgsContext = {
     lengthSources: Map<number, number[]>;
     closureIndices: Set<number>;
     folded: Set<number>;
-    lendsReadyArguments: boolean;
+    shouldLendReadyArguments: boolean;
 };
 
 const LOOKED_UP_CALLBACK_DEPRECATION =
@@ -885,7 +885,7 @@ const lentReadyArgDescriptors = (context: ModuleContext, parameter: GirParameter
     );
 };
 
-const planCallArgs = (context: ModuleContext, fn: GirFunction, lendsReadyArguments = false): CallArgPlan[] => {
+const planCallArgs = (context: ModuleContext, fn: GirFunction, shouldLendReadyArguments = false): CallArgPlan[] => {
     const plan: CallArgPlan[] = [];
 
     if (fn.instance !== undefined) {
@@ -907,7 +907,7 @@ const planCallArgs = (context: ModuleContext, fn: GirFunction, lendsReadyArgumen
         lengthSources: arrayLengthSources(context.library, fn),
         closureIndices: closureAndDestroyIndices(fn),
         folded: foldedLengthIndices(context.library, fn),
-        lendsReadyArguments,
+        shouldLendReadyArguments,
     };
 
     for (const [index, parameter] of fn.parameters.entries()) {
@@ -1112,8 +1112,8 @@ const planInParam = (
     index: number,
     planContext: PlanArgsContext,
 ): CallArgPlan => {
-    const { fn, lendsReadyArguments } = planContext;
-    const lentArgDescriptors = lendsReadyArguments ? lentReadyArgDescriptors(context, parameter) : undefined;
+    const { fn, shouldLendReadyArguments } = planContext;
+    const lentArgDescriptors = shouldLendReadyArguments ? lentReadyArgDescriptors(context, parameter) : undefined;
 
     const callback = renderCallbackType(
         context,
