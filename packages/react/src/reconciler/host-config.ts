@@ -116,14 +116,13 @@ import {
     whileSilenced,
 } from "./signals.js";
 import { flushStyles, releaseCssClasses, releaseStyle } from "./style.js";
+import { hasUnsettledHistory, settleHistory } from "./text-buffer.js";
 import {
     canAcceptText,
     enclosingHost,
     flushTextHosts,
-    hasUnsettledHistory,
     markTextDirty,
     releaseTextResource,
-    settleHistory,
     textRestrictionError,
     validateAnchorMoves,
     validateContentMix,

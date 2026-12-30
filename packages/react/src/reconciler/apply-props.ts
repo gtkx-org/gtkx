@@ -103,19 +103,10 @@ import {
     whileInserting,
 } from "./signals.js";
 import { commitStyle, updateStyle } from "./style.js";
-import {
-    hasSameText,
-    heldText,
-    isContentPaintableProp,
-    keepingEditableSelection,
-    deferTagProps,
-    flushTextHosts,
-    markTextDirty,
-    replaceBufferText,
-    TEXT_PROP,
-    watchHistory,
-    writeEditableText,
-} from "./text.js";
+import { hasSameText, heldText, replaceBufferText, TEXT_PROP, watchHistory } from "./text-buffer.js";
+import { keepingEditableSelection, writeEditableText } from "./text-cursor.js";
+import { deferTagProps } from "./text-tags.js";
+import { isContentPaintableProp, flushTextHosts, markTextDirty } from "./text.js";
 
 type PropDelta = { name: string; value: unknown; prevValue: unknown };
 type Handover = { replaced?: unknown; take: () => void };

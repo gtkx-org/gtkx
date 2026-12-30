@@ -90,7 +90,8 @@ import {
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
-import { addTableTag, charLength } from "./reconciler/text.js";
+import { charLength } from "./reconciler/text-diff.js";
+import { addTableTag } from "./reconciler/text-tags.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";

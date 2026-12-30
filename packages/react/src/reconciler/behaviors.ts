@@ -8,7 +8,8 @@ import type { DetachInfo, ElementBehavior, PlaceInfo, Props } from "./registry.j
 import { keepingFocus } from "./focus.js";
 import { typeInfoFor } from "./metadata.js";
 import { applyWrite } from "./signals.js";
-import { hasSameText, TEXT_PROP, writeEditableText } from "./text.js";
+import { hasSameText, TEXT_PROP } from "./text-buffer.js";
+import { writeEditableText } from "./text-cursor.js";
 
 type SlotPlaceInfo = PlaceInfo & {
     typeName: string;
