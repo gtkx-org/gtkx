@@ -1,18 +1,7 @@
-import { type ApiReference, loadApiReference, mergeOmittedProps, resolveLibraries } from "@gtkx/codegen";
-import { readBuiltinElementsForDocs, resolveProjectGirPath } from "@gtkx/codegen/internal";
+import { type ApiReference, loadApiReference, resolveLibraries } from "@gtkx/codegen";
+import { resolveElementOptions, resolveProjectGirPath } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
-import { mergeControlledProps } from "@gtkx/config/elements";
-import {
-    configCandidatePaths,
-    configDependenciesFor,
-    LIBRARY_APPLICATION_ID,
-    resolveAcceptedChildTypes,
-    resolveControlledProps,
-    resolveElementProps,
-    resolveFuture,
-    resolveLazyElements,
-    resolveOmittedProps,
-} from "@gtkx/config/internal";
+import { configCandidatePaths, configDependenciesFor, LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { errorMessage } from "@gtkx/utils";
 import { createBirpc } from "birpc";
 import { statSync } from "node:fs";
@@ -102,18 +91,12 @@ const loadReference = async (requestedRoot: string): Promise<LoadedReference> =>
     }
 
     const libraries = resolveLibraries(config.libraries);
-    const builtin = await readBuiltinElementsForDocs();
 
     const reference = loadApiReference({
         libraries,
         girPath,
         resolveFrom: root,
-        props: { ...builtin.props, ...resolveElementProps(config.elements, root) },
-        omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
-        lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
-        controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
-        acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
-        future: resolveFuture(config),
+        ...(await resolveElementOptions(config, root)),
     });
 
     const watched = [

@@ -3,7 +3,7 @@ export { removeDocs, writeDocs } from "./docs/pipeline.js";
 export { readGiStoreInputFiles } from "./fingerprint.js";
 export { resolveProjectGirPath } from "./gir/gir-path.js";
 export { resolveBoundLibraries } from "./gir/libraries.js";
-export { readBuiltinElementsForDocs } from "./react/element-config.js";
+export { resolveElementOptions } from "./react/element-config.js";
 export { runGlCodegen } from "./runner.js";
 export { acquireStoreLocks } from "./staging.js";
 export { getShadowingStorePaths, readImportedLibraries, sweepProjectStaging } from "./store/resolve-store.js";
