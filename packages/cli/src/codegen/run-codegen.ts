@@ -54,6 +54,14 @@ type RunCodegenResult = {
     reference?: ReferenceResult | undefined;
 };
 
+type DevWatch = {
+    paths: string[];
+    inputs: string[];
+    resolvePaths: () => string[];
+    resolveInputs: () => string[];
+    regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
+};
+
 type EnsureGeneratedOptions = I18nOptions & {
     shouldAnnounce?: boolean;
     lockTimeoutMs?: number | undefined;
@@ -219,13 +227,7 @@ const resolveConfigWatch = async (
     cwd: string,
     options: Pick<LoadConfigOptions, "configFile" | "defaultApplicationId" | "mode">,
     initialDependencies: string[] = [],
-): Promise<{
-    paths: string[];
-    inputs: string[];
-    resolvePaths: () => string[];
-    resolveInputs: () => string[];
-    regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
-}> => {
+): Promise<DevWatch> => {
     const { reload, resolvePaths: resolveSelectedPaths } = await createConfigReloader(
         cwd,
         options,
@@ -257,4 +259,4 @@ const resolveConfigWatch = async (
     };
 };
 
-export { runCodegen, ensureGenerated, ensureGeneratedIn, resolveConfigWatch, type RunCodegenResult };
+export { runCodegen, ensureGenerated, ensureGeneratedIn, resolveConfigWatch, type DevWatch, type RunCodegenResult };

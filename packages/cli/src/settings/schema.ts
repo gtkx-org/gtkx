@@ -16,6 +16,7 @@ import type { SourceImport } from "../internal/source-imports.js";
 import { I18N_TYPES_FILENAME, i18nTypesPath } from "../i18n/types.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { reachedModules } from "../internal/reached-modules.js";
+import { readFileOrNull } from "../internal/read-file.js";
 import {
     PROJECT_FILE_EXCLUDES,
     projectImportDirs,
@@ -333,14 +334,6 @@ const readProjectSchema = (
         .filter((dependency) => dependency !== null);
 
     return createSchemaResolver([...dependencies.toReversed(), file])(file);
-};
-
-const readFileOrNull = (path: string): string | null => {
-    try {
-        return readFileSync(path, "utf8");
-    } catch {
-        return null;
-    }
 };
 
 const writeChanges = (path: string, content: string): void => {

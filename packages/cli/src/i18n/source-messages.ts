@@ -11,7 +11,8 @@ import { type NodePath, parseSync as parseBabelSync, traverse, types } from "../
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { isLinkedSource } from "../internal/linked-packages.js";
 import { createStagingDirectory } from "../internal/output-directory.js";
-import { discoverSourceFilesIn, isSourceFileIn, readSource, sourceLanguage } from "../internal/source-imports.js";
+import { readFileOrNull } from "../internal/read-file.js";
+import { discoverSourceFilesIn, isSourceFileIn, sourceLanguage } from "../internal/source-imports.js";
 import { projectSchemaFiles } from "../settings/schema.js";
 import { prepareStorybookFiles } from "../storybook/config.js";
 import { replaceCatalogTemplate } from "./catalog-template.js";
@@ -1571,10 +1572,11 @@ const registerDeclarationUse = (
 
 const extractedLocationFile = (root: string, file: string): string => resolve(root, file);
 
-const isRecognizedLocation = (
+const isRecordedLocation = (
     root: string,
     references: Map<string, TranslationReferences>,
     location: SourceLocation,
+    record: "locations" | "writtenPluralLocations",
 ): boolean => {
     if (location.line === undefined || location.column === undefined) {
         return false;
@@ -1582,21 +1584,7 @@ const isRecognizedLocation = (
 
     const sourceReferences = references.get(extractedLocationFile(root, location.file));
 
-    return sourceReferences?.locations.has(sourceLocationKey(location.line, location.column)) === true;
-};
-
-const isWrittenOutPluralLocation = (
-    root: string,
-    references: Map<string, TranslationReferences>,
-    location: SourceLocation,
-): boolean => {
-    if (location.line === undefined || location.column === undefined) {
-        return false;
-    }
-
-    const sourceReferences = references.get(extractedLocationFile(root, location.file));
-
-    return sourceReferences?.writtenPluralLocations.has(sourceLocationKey(location.line, location.column)) === true;
+    return sourceReferences?.[record].has(sourceLocationKey(location.line, location.column)) === true;
 };
 
 const recognizedKeyLocations = (
@@ -1626,7 +1614,7 @@ const recognizedEntry = (
     const locations =
         extractedLocations.length === 0
             ? recognizedKeyLocations(references, entry.key)
-            : extractedLocations.filter((location) => isRecognizedLocation(root, references, location));
+            : extractedLocations.filter((location) => isRecordedLocation(root, references, location, "locations"));
 
     return locations.length === 0 ? null : { ...entry, locations };
 };
@@ -1945,7 +1933,7 @@ const scanSourceMessages = (project: CatalogProject): SourceMessageScan => {
     const files: Map<string, SourceFile> = new Map();
 
     for (const path of discoverSourceFilesIn(project.sourceDirs)) {
-        const source = readSource(path);
+        const source = readFileOrNull(path);
 
         if (source !== null) {
             files.set(path, parseSourceFile(project.root, path, source));
@@ -2008,7 +1996,7 @@ const didUpdateSourceMessages = (scan: SourceMessageScan, path: string): boolean
     }
 
     const previous = files.get(path);
-    const source = readSource(path);
+    const source = readFileOrNull(path);
 
     if (source === (previous?.source ?? null)) {
         return false;
@@ -2170,7 +2158,7 @@ const mergeKeys = async (
     }
 
     return sourceMessages(root, allKeys.values().toArray(), (location) =>
-        isWrittenOutPluralLocation(root, references, location),
+        isRecordedLocation(root, references, location, "writtenPluralLocations"),
     )
         .map((message) => commentedMessage(root, references, message))
         .toSorted(compareMessages);

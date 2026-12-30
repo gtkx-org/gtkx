@@ -1,11 +1,12 @@
 import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import { isRecord } from "@gtkx/utils";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { join } from "node:path";
 import packageManifest from "../../package.json" with { type: "json" };
 import { moduleHash } from "./module-hash.js";
+import { readFileOrNull } from "./read-file.js";
 import { isStagingOwnerRunning, STAGING_SUFFIX, writeAtomically } from "./staging-file.js";
 
 type CompilerOutput = { code: string; map?: string; warnings: string[] };
@@ -31,18 +32,10 @@ const TOOLCHAIN_PACKAGES = ["@babel/core", "@babel/preset-typescript", "babel-pl
 const PLUGIN_MODULE = "../vite-plugins/react-compiler.js";
 const toolchain: { value: string | undefined } = { value: undefined };
 
-const readText = (path: string): string | undefined => {
-    try {
-        return readFileSync(path, "utf8");
-    } catch {
-        return undefined;
-    }
-};
-
 const readManifest = (path: string): unknown => {
-    const contents = readText(path);
+    const contents = readFileOrNull(path);
 
-    if (contents === undefined) {
+    if (contents === null) {
         return undefined;
     }
 

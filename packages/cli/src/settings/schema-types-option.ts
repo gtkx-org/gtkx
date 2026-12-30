@@ -2,7 +2,7 @@ import type { ESTree } from "vite";
 import { warn } from "@gtkx/utils";
 import { join } from "node:path";
 import { parseSync } from "vite";
-import { readSource } from "../internal/source-imports.js";
+import { readFileOrNull } from "../internal/read-file.js";
 
 const OPTION = "allowArbitraryExtensions";
 const UPGRADE_GUIDE_URL = "https://gtkx.dev/v2/guide/upgrading-to-2#type-settings-schema-imports";
@@ -27,7 +27,7 @@ const property = (node: ESTree.Expression | undefined, name: string): ESTree.Exp
 };
 
 const readTsconfig = (path: string): ESTree.Expression | null => {
-    const code = readSource(path);
+    const code = readFileOrNull(path);
 
     if (code === null) {
         return null;

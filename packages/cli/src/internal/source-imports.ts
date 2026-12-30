@@ -4,6 +4,7 @@ import { existsSync, globSync, readFileSync, realpathSync } from "node:fs";
 import { extname, join, matchesGlob, relative, resolve } from "node:path";
 import { parseSync, Visitor } from "vite";
 import { applicationSourcePackages } from "./linked-packages.js";
+import { readFileOrNull } from "./read-file.js";
 
 type SourceImport = {
     importer: string;
@@ -173,20 +174,12 @@ const parseSourceWith = (
     return [...new Set(sources)].map((source) => ({ importer: path, source }));
 };
 
-const readSource = (path: string): string | null => {
-    try {
-        return readFileSync(path, "utf8");
-    } catch {
-        return null;
-    }
-};
-
 const parseImportsInWith = (path: string, staticSources: (module: ParsedModule) => string[]): SourceImport[] | null => {
     if (sourceLanguage(path) === undefined) {
         return [];
     }
 
-    const code = readSource(path);
+    const code = readFileOrNull(path);
 
     return code === null ? null : parseSourceWith(path, code, staticSources);
 };
@@ -242,7 +235,6 @@ export {
     PROJECT_FILE_EXCLUDES,
     projectImportDirs,
     projectSourceDirs,
-    readSource,
     type RuntimeImports,
     SOURCE_ID_RE,
     sortSourceImports,
