@@ -286,6 +286,38 @@ fn iterate(ctx: *mut GMainContext, fds: &mut Vec<GPollFD>, poll: bool) -> Source
 /// is busy, also when every round spends its dispatch budget on a frame.
 const IDLE_BUDGET: Duration = Duration::from_micros(250);
 
+/// The part of a backend's state that a [`Round`] dispatches with.
+struct DispatchState {
+    ctx: *mut GMainContext,
+    dispatch_budget: Duration,
+    fds: Vec<GPollFD>,
+}
+
+impl DispatchState {
+    fn new(ctx: *mut GMainContext, dispatch_budget: Duration) -> Self {
+        Self {
+            ctx,
+            dispatch_budget,
+            fds: vec![
+                GPollFD {
+                    fd: 0,
+                    events: 0,
+                    revents: 0,
+                };
+                8
+            ],
+        }
+    }
+
+    /// The state for one round, with the descriptor buffer, which the backend puts back afterwards.
+    fn take(&mut self) -> Self {
+        Self {
+            fds: std::mem::take(&mut self.fds),
+            ..*self
+        }
+    }
+}
+
 /// The iterations the runloop dispatches between two turns of the host's own work.
 struct Round {
     started: Instant,
@@ -303,31 +335,27 @@ impl Round {
     }
 
     /// Dispatches ready sources until none is left, a callback tears the runloop down, or
-    /// [`IDLE_BUDGET`] has passed since the round first ran idle work or spent `dispatch_budget`.
+    /// [`IDLE_BUDGET`] has passed since the round first ran idle work or spent its dispatch budget.
     /// Work above idle priority, such as GTK's frame clock and layout, keeps the whole budget. Past
     /// it, an iteration polls no descriptors, so that a compositor that already asked for the next
     /// frame does not get it before idle work has had its turn. It also returns after an iteration
     /// that called JavaScript, with `true` while the round goes on, for a host that runs the
     /// microtasks such an iteration queues only once the dispatch returns. Node runs them when the
     /// iteration's callback scope closes, so the libuv backend calls it again at once.
-    fn dispatch(
-        &mut self,
-        ctx: *mut GMainContext,
-        fds: &mut Vec<GPollFD>,
-        dispatch_budget: Duration,
-        installed: fn() -> bool,
-    ) -> bool {
+    fn dispatch(&mut self, state: &mut DispatchState, installed: fn() -> bool) -> bool {
         loop {
             let calls = crate::ffi::closure::javascript_calls();
             let iteration_started = Instant::now();
-            let poll = self.started.elapsed() < dispatch_budget;
-            let sources = crate::host::node_env::run_dispatch_scope(|| iterate(ctx, fds, poll));
+            let poll = self.started.elapsed() < state.dispatch_budget;
+            let sources = crate::host::node_env::run_dispatch_scope(|| {
+                iterate(state.ctx, &mut state.fds, poll)
+            });
             if sources
                 .priority
                 .is_some_and(|priority| priority >= G_PRIORITY_DEFAULT_IDLE)
             {
                 self.idle_turn_started.get_or_insert(iteration_started);
-            } else if self.started.elapsed() >= dispatch_budget {
+            } else if self.started.elapsed() >= state.dispatch_budget {
                 self.idle_turn_started.get_or_insert_with(Instant::now);
             }
             if !sources.ready
@@ -354,21 +382,19 @@ impl Round {
 /// number can no longer remove it. When a watched number turns out closed or reused, the whole set
 /// is replaced, so a registration whose file a duplicate keeps alive cannot stay ready forever.
 struct RunloopState {
-    ctx: *mut GMainContext,
+    dispatch: DispatchState,
     uv_loop: *mut c_void,
     prepare: *mut c_void,
     timer: *mut c_void,
     epoll: c_int,
     poller: *mut c_void,
     watched: HashSet<c_int>,
-    fds: Vec<GPollFD>,
     n_fds: usize,
-    dispatch_budget: Duration,
 }
 
 impl RunloopState {
     fn arm_wakeups(&mut self) {
-        let sources = query_sources(self.ctx, &mut self.fds, false);
+        let sources = query_sources(self.dispatch.ctx, &mut self.dispatch.fds, false);
         self.n_fds = sources.descriptors;
         let has_unwatchable_fds = self.reconcile_watched();
         self.arm_timer(wakeup_for(
@@ -379,7 +405,7 @@ impl RunloopState {
     }
 
     fn reconcile_watched(&mut self) -> bool {
-        let desired = desired_epoll_events(&self.fds[..self.n_fds]);
+        let desired = desired_epoll_events(&self.dispatch.fds[..self.n_fds]);
         if self.register(&desired) {
             self.replace_epoll_set();
             self.register(&desired);
@@ -458,26 +484,17 @@ impl RunloopState {
 }
 
 unsafe extern "C" fn on_prepare(_handle: *mut c_void) {
-    let Some((ctx, dispatch_budget, mut fds)) = RUNLOOP.with_borrow_mut(|slot| {
-        slot.as_mut().map(|state| {
-            (
-                state.ctx,
-                state.dispatch_budget,
-                std::mem::take(&mut state.fds),
-            )
-        })
-    }) else {
+    let Some(mut dispatch) = RUNLOOP.with_borrow_mut(|slot| Some(slot.as_mut()?.dispatch.take()))
+    else {
         return;
     };
 
     let mut round = Round::start();
-    while round.dispatch(ctx, &mut fds, dispatch_budget, || {
-        RUNLOOP.with_borrow(Option::is_some)
-    }) {}
+    while round.dispatch(&mut dispatch, || RUNLOOP.with_borrow(Option::is_some)) {}
 
     RUNLOOP.with_borrow_mut(|slot| {
         if let Some(state) = slot.as_mut() {
-            state.fds = fds;
+            state.dispatch.fds = dispatch.fds;
             state.arm_wakeups();
         }
     });
@@ -614,23 +631,14 @@ pub fn install(env: &Env, dispatch_budget: Duration) -> napi::Result<()> {
 
     RUNLOOP.with(|slot| {
         *slot.borrow_mut() = Some(RunloopState {
-            ctx,
+            dispatch: DispatchState::new(ctx, dispatch_budget),
             uv_loop,
             prepare,
             timer,
             epoll,
             poller,
             watched: HashSet::new(),
-            fds: vec![
-                GPollFD {
-                    fd: 0,
-                    events: 0,
-                    revents: 0
-                };
-                8
-            ],
             n_fds: 0,
-            dispatch_budget,
         });
     });
 
@@ -677,7 +685,7 @@ pub fn teardown() {
         close_uv_handle(state.prepare);
         close_uv_handle(state.timer);
         unsafe { libc::close(state.epoll) };
-        Some(state.ctx)
+        Some(state.dispatch.ctx)
     });
 
     if let Some(ctx) = ctx.or_else(node_api::teardown) {
