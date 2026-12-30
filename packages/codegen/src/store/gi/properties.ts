@@ -1,10 +1,13 @@
-import { sanitizeTypeIdentifier, sourceStringLiteral, toCamelIdentifier, uniqBy } from "@gtkx/utils";
+import { sourceStringLiteral, toCamelIdentifier, uniqBy } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirProperty } from "../../gir/property.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { Declaration } from "../../writer/module.js";
-import { collectInheritedPropertyTypes, collectInterfaceProperties } from "../../analysis/inheritance.js";
-import { isEmittableEntity } from "../../gir/emittable.js";
+import {
+    collectInheritedPropertyTypes,
+    collectInterfaceProperties,
+    resolvePrerequisiteReference,
+} from "../../analysis/inheritance.js";
 import { declaredTypeNames, type GirNamespace } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
@@ -155,23 +158,9 @@ const renderPropertyDeclarations = (context: ModuleContext, klass: GirClass, cla
     ];
 };
 
-const prerequisiteRef = (context: ModuleContext, name: string): string | undefined => {
-    const resolved = context.library.resolveType(context.namespace.name, name);
-
-    if (resolved === undefined || (resolved.kind !== "class" && resolved.kind !== "interface")) {
-        return undefined;
-    }
-
-    if (!isEmittableEntity(resolved.value)) {
-        return undefined;
-    }
-
-    return context.qualify(resolved.namespace.name, sanitizeTypeIdentifier(resolved.value.name));
-};
-
 const interfacePropertyBase = (context: ModuleContext, iface: GirClass, member: PropertyMapMember): string => {
     const refs = iface.prerequisites
-        .map((name) => prerequisiteRef(context, name))
+        .map((name) => resolvePrerequisiteReference(context, name))
         .filter((ref): ref is string => ref !== undefined);
 
     const bases = refs.length > 0 ? refs : [context.qualify("GObject", "Object")];

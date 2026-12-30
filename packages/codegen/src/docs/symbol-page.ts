@@ -1,8 +1,9 @@
-import { sanitizeTypeIdentifier, sortStringsBy, upperFirst } from "@gtkx/utils";
+import { sanitizeTypeIdentifier, sortStringsBy, uniqBy, upperFirst } from "@gtkx/utils";
 import type { GirAnnotations } from "../gir/annotations.js";
 import type { GirClass } from "../gir/class.js";
 import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
+import type { GirCallable } from "../gir/parameter.js";
 import type { GirRecord } from "../gir/record.js";
 import type { DocLinks } from "../writer/gtk-doc.js";
 import type { ApiMemberKind } from "./api-reference.js";
@@ -137,6 +138,14 @@ type MemberOwner = {
     klass: GirClass;
     namespace: GirNamespace;
     origin: string | undefined;
+};
+
+type SignalEntriesOptions = {
+    library: Library;
+    linksFor: (library: Library, namespace: GirNamespace) => DocLinks;
+    nameFor: (signalName: string) => string;
+    renderSignature: (library: Library, signal: GirCallable) => string;
+    isSelfIncluded: boolean;
 };
 
 type PropertyAccessorSetup = {
@@ -489,41 +498,36 @@ const propertiesSection = (entry: ClassPageSymbol, library: Library): MemberSect
     return { kind: "property", title: "## Properties", intro, members: metaMembers(entries) };
 };
 
-const ownerSignalEntries = (owner: MemberOwner, library: Library, seen: Set<string>): OriginSignatureEntry[] => {
-    const entries: OriginSignatureEntry[] = [];
+const signalEntries = (owners: MemberOwner[], options: SignalEntriesOptions): OriginSignatureEntry[] => {
+    const { library, linksFor, nameFor, renderSignature, isSelfIncluded } = options;
 
-    for (const signal of owner.klass.signals) {
-        if (seen.has(signal.name)) {
-            continue;
-        }
+    const signals = owners.flatMap(({ klass, namespace, origin }) =>
+        klass.signals.map((signal) => ({ signal, namespace, origin, name: nameFor(signal.name) })),
+    );
 
-        seen.add(signal.name);
+    return uniqBy(signals, ({ name }) => name)
+        .filter(({ signal }) => isEmittableSignal(library, signal))
+        .map(({ signal, namespace, origin, name }) => {
+            const tags = signalTags(linksFor(library, namespace), library, signal, isSelfIncluded);
 
-        if (!isEmittableSignal(library, signal)) {
-            continue;
-        }
-
-        const tags = signalTags(docLinksFor(library, owner.namespace), library, signal, false);
-
-        entries.push({
-            name: signal.name,
-            signature: renderDocsSignalHandlerType(library, signal),
-            doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
-            notes: specNotes(tags),
-            origin: owner.origin,
+            return {
+                name,
+                signature: renderSignature(library, signal),
+                doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
+                notes: specNotes(tags),
+                origin,
+            };
         });
-    }
-
-    return entries;
 };
 
 const signalsSection = (entry: ClassSymbol, library: Library): MemberSection => {
-    const seen: Set<string> = new Set();
-    const entries: OriginSignatureEntry[] = [];
-
-    for (const owner of memberOwners(entry, library)) {
-        entries.push(...ownerSignalEntries(owner, library, seen));
-    }
+    const entries = signalEntries(memberOwners(entry, library), {
+        library,
+        linksFor: docLinksFor,
+        nameFor: (signalName) => signalName,
+        renderSignature: renderDocsSignalHandlerType,
+        isSelfIncluded: false,
+    });
 
     const intro =
         'Connect with `GObject.signalConnect(instance, "<signal>", handler)`. ' +
@@ -1058,6 +1062,7 @@ export {
     renderMemberPage,
     renderDeclarationPage,
     renderSymbolPage,
+    signalEntries,
     type DeclaredSymbolEntry,
     type GiSymbolEntry,
     type MemberSection,

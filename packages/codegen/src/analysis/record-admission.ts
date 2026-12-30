@@ -107,15 +107,15 @@ const isReachableCall = (
     !takesRecordOutside(scope.library, callable, scope.passable) &&
     (scope.redeclared.has(callable) || !requiresTypeOutside(scope.library, callable, scope.obtainable));
 
-const contextFor = (reach: Reach, namespace: GirNamespace): ModuleContext => {
-    const existing = reach.contexts.get(namespace);
+const contextFor = (scope: Pick<Reach, "library" | "contexts">, namespace: GirNamespace): ModuleContext => {
+    const existing = scope.contexts.get(namespace);
 
     if (existing !== undefined) {
         return existing;
     }
 
-    const context = new ModuleContext(namespace, reach.library);
-    reach.contexts.set(namespace, context);
+    const context = new ModuleContext(namespace, scope.library);
+    scope.contexts.set(namespace, context);
 
     return context;
 };
@@ -429,4 +429,4 @@ const takesUnobtainableArgument = (library: Library, callable: GirFunction): boo
     return !isReachableCall({ library, passable: declared, obtainable, redeclared }, callable);
 };
 
-export { isAdmittedRecord, takesUnobtainableArgument };
+export { contextFor, isAdmittedRecord, takesUnobtainableArgument };

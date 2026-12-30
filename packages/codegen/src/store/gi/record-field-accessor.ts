@@ -363,7 +363,7 @@ const hasStorableElements = (context: ModuleContext, target: StructArrayTarget):
         : hasStorableLeaves(context, elementFields);
 };
 
-const getCallables = (namespace: GirNamespace): GirFunction[] => [
+const getMethodsAndFunctions = (namespace: GirNamespace): GirFunction[] => [
     ...namespace.functions,
     ...[...namespace.classes, ...namespace.interfaces, ...namespace.records].flatMap((owner) => [
         ...owner.methods,
@@ -374,7 +374,7 @@ const getCallables = (namespace: GirNamespace): GirFunction[] => [
 const collectCallStateRecords = (library: Library): ReadonlySet<GirRecord> => {
     const released = library.namespaces
         .values()
-        .flatMap(getCallables)
+        .flatMap(getMethodsAndFunctions)
         .flatMap(({ instance, parameters }) => (instance === undefined ? parameters : [instance, ...parameters]))
         .filter((parameter) => parameter.isReleased === true || parameter.isReleasedOnFailure === true);
 
