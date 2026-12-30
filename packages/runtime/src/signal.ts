@@ -73,6 +73,12 @@ type TrackedSignalConnection = {
     listener?: SignalHandler;
 };
 
+type DispatcherConnection = Omit<TrackedSignalConnection, "listener"> & {
+    dispatcher: SignalHandler;
+    closure: ExternalObject<Handle>;
+    isAfter: boolean;
+};
+
 /** Members every emission entry has, intersected into lookups so they stay indexable on a generic receiver. */
 type SignalEmission = { args: unknown[]; result: unknown };
 /**
@@ -405,12 +411,8 @@ const signalNamesFor = (type: bigint): string[] => signalNameCache.getOrInsertCo
 const getSignalId = (instance: object, signal: string): number => signalIdFor(getInstanceType(instance), signal);
 const handlerLabel = (signal: string): string => `The handler for signal '${canonicalSignalName(signal)}'`;
 
-function connectSignal(instance: object, signal: string, spec: SignalConnectSpec): SignalHandlerId {
-    const { callback, handler, isAfter, hasUnpackedArguments } = spec;
-    const reference: SignalHandlerReference = { id: 0n, receiver: new WeakRef(instance) };
-    const dispatcher = createSignalDispatcher(reference);
-    const kind = hasUnpackedArguments === true ? "unpacked-signal" : "signal";
-    const closure = newCCallbackClosure(callback, wrapCallback(dispatcher, callback, kind), handlerLabel(signal));
+function connectDispatcher(instance: object, connection: DispatcherConnection): SignalHandlerId {
+    const { signal, handler, reference, dispatcher, closure, isAfter } = connection;
     dispatcherRegistry.register(dispatcher, reference);
     const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
     reference.id = handlerId;
@@ -418,6 +420,16 @@ function connectSignal(instance: object, signal: string, spec: SignalConnectSpec
     trackConnection(instance, signal, handler, reference);
 
     return handlerId;
+}
+
+function connectSignal(instance: object, signal: string, spec: SignalConnectSpec): SignalHandlerId {
+    const { callback, handler, isAfter, hasUnpackedArguments } = spec;
+    const reference: SignalHandlerReference = { id: 0n, receiver: new WeakRef(instance) };
+    const dispatcher = createSignalDispatcher(reference);
+    const kind = hasUnpackedArguments === true ? "unpacked-signal" : "signal";
+    const closure = newCCallbackClosure(callback, wrapCallback(dispatcher, callback, kind), handlerLabel(signal));
+
+    return connectDispatcher(instance, { signal, handler, reference, dispatcher, closure, isAfter });
 }
 
 const borrowsEmitter = (signalId: number): boolean => {
@@ -472,13 +484,7 @@ function connectClosureSignal(
         signalTypes(getSignalId(instance, signal)).staticScopes,
     );
 
-    dispatcherRegistry.register(dispatcher, reference);
-    const handlerId = gSignalConnectClosure(getHandle(instance), signal, closure, isAfter) as SignalHandlerId;
-    reference.id = handlerId;
-    addWrapperHandler(getHandle(instance), handlerId);
-    trackConnection(instance, signal, handler, reference);
-
-    return handlerId;
+    return connectDispatcher(instance, { signal, handler, reference, dispatcher, closure, isAfter });
 }
 
 const toEmitted = (type: bigint, value: unknown): unknown =>

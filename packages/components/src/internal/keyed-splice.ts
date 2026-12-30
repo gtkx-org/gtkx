@@ -1,3 +1,4 @@
+import { longestIncreasingBy } from "@gtkx/utils";
 import type { ItemKey } from "../types.js";
 
 type Splice = {
@@ -23,10 +24,6 @@ type KeyedRows = {
 type Cursors = {
     cursor: number;
     previousCursor: number;
-};
-
-type AnchorLink = Cursors & {
-    link: AnchorLink | null;
 };
 
 const SEARCH_LIMIT = 4096;
@@ -93,42 +90,18 @@ function spanningAnchors(previous: KeyedRows, next: KeyedRows, start: Cursors, e
     return anchors;
 }
 
-function findTailPosition(tails: readonly AnchorLink[], previousCursor: number): number {
-    let low = 0;
-    let high = tails.length;
-
-    while (low < high) {
-        const middle = (low + high) >>> 1;
-
-        if ((tails[middle]?.previousCursor ?? previousCursor) < previousCursor) {
-            low = middle + 1;
-        } else {
-            high = middle;
-        }
-    }
-
-    return low;
-}
-
 function orderedAnchors(previous: KeyedRows, next: KeyedRows, start: Cursors, end: Cursors): Cursors[] {
-    const tails: AnchorLink[] = [];
+    const candidates: Cursors[] = [];
 
     for (let { cursor } = start; cursor < end.cursor; cursor++) {
         const previousCursor = positionFor(previous.positions, next.keys[cursor]);
 
         if (previousCursor !== -1) {
-            const position = findTailPosition(tails, previousCursor);
-            tails[position] = { cursor, previousCursor, link: tails[position - 1] ?? null };
+            candidates.push({ cursor, previousCursor });
         }
     }
 
-    const anchors: Cursors[] = [];
-
-    for (let anchor = tails.at(-1) ?? null; anchor !== null; anchor = anchor.link) {
-        anchors.push(anchor);
-    }
-
-    return anchors.reverse();
+    return longestIncreasingBy(candidates, ({ previousCursor }) => previousCursor);
 }
 
 function keyedSplices(previous: KeyedRows, next: KeyedRows, shouldSplitMoves: boolean): KeyedSplice[] {
