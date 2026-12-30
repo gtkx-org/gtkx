@@ -56,7 +56,7 @@
         "node": ">=26.7.0"
     },
     "dependencies": {
-        "@clack/prompts": "^1.9.0",
+        "@clack/prompts": "^1.9.1",
         "@gtkx/config": "workspace:*",
         "@gtkx/utils": "workspace:*",
         "citty": "^0.2.2",
