@@ -1,11 +1,10 @@
 import { resolveLibraries } from "@gtkx/codegen";
-import { resolveProjectGirPath, writeDocs } from "@gtkx/codegen/internal";
+import { resolveElementOptions, resolveProjectGirPath, writeDocs } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
 import { LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { info, isPathInside } from "@gtkx/utils";
 import { defineCommand } from "citty";
 import { resolve } from "node:path";
-import { resolveElementOptions } from "../codegen/reference.js";
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
 
 const docs = defineCommand({

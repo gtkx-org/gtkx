@@ -1,5 +1,5 @@
 import type { Config, ControlledProp } from "@gtkx/config";
-import { CONTROLLED_PROPS, defaultPropName, mergeControlledProps } from "@gtkx/config/elements";
+import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
 import { resolveExecutable, upperFirst } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import {
@@ -37,7 +37,7 @@ import {
     BASE_COMPILER_OPTIONS,
     ensureStoreLinks,
     generateBindings,
-    readBuiltinElementsForDocs,
+    resolveElementOptions,
     writeDocs,
 } from "../src/internal.js";
 
@@ -2042,13 +2042,13 @@ describe("generated bindings", () => {
     it("documents the default prop of a configured controlled prop", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
-        const builtin = await readBuiltinElementsForDocs();
+
+        const elements = {
+            config: { GtkScaleButton: { controlledProps: { value: { signal: "value-changed" } } } },
+        };
 
         writeDocs({
-            ...builtin,
-            controlledProps: mergeControlledProps(builtin.controlledProps, {
-                GtkScaleButton: { value: { signal: "value-changed" } },
-            }),
+            ...(await resolveElementOptions({ elements }, directory.path)),
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
@@ -2061,11 +2061,10 @@ describe("generated bindings", () => {
     it("documents configured accepted child types on elements that inherit their children slot", async () => {
         using directory = createProject();
         const outDir = join(directory.path, "reference");
-        const builtin = await readBuiltinElementsForDocs();
+        const elements = { config: { GtkPaned: { acceptedChildTypes: ["GtkLabel"] } } };
 
         writeDocs({
-            ...builtin,
-            acceptedChildTypes: { ...builtin.acceptedChildTypes, GtkPaned: ["GtkLabel"] },
+            ...(await resolveElementOptions({ elements }, directory.path)),
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
@@ -2084,7 +2083,7 @@ describe("generated bindings", () => {
         const outDir = join(directory.path, "reference");
 
         writeDocs({
-            ...(await readBuiltinElementsForDocs()),
+            ...(await resolveElementOptions({}, directory.path)),
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
@@ -12810,7 +12809,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         }
 
         await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
-        const { props } = await readBuiltinElementsForDocs();
+        const { props } = await resolveElementOptions({}, directory.path);
 
         const consumer = Object.entries(props).map(([name, declared]) => {
             const namespace = /^(?:Adw|Gtk)/.exec(name)?.[0].toLowerCase() ?? "gio";
@@ -13018,7 +13017,7 @@ describe("built-in element reference", () => {
         outDir = join(directory.path, "reference");
 
         writeDocs({
-            ...(await readBuiltinElementsForDocs()),
+            ...(await resolveElementOptions({}, directory.path)),
             libraries: ["Adw-1"],
             girPath: resolveGirPath(undefined, directory.path),
             resolveFrom: directory.path,
