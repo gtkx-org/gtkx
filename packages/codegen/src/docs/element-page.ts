@@ -8,7 +8,6 @@ import type { DocComment } from "./doc-comment.js";
 import type { HandwrittenProp, HandwrittenProps, PropTypeShape } from "./handwritten-props.js";
 import { ancestorClassMethodNames } from "../analysis/inheritance.js";
 import { isEmittableProperty } from "../analysis/property-admission.js";
-import { isEmittableSignal } from "../analysis/signal-admission.js";
 import { ancestorChain } from "../gir/ancestry.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import { type GirProperty, isConstructableProperty } from "../gir/property.js";
@@ -55,19 +54,17 @@ import {
     type MetaDocEntry,
     noteBlocks,
     originSignatureBlocks,
-    type OriginSignatureEntry,
     propertyMetaLine,
     qualifiedClassName,
     renderDocsSignalSignature,
     renderDocsType,
     sectionBlocks,
-    signalTags,
     signatureMembers,
     sortedMetaBlocks,
     specNotes,
     staticSection,
 } from "./render.js";
-import { type MemberSection, withMembers } from "./symbol-page.js";
+import { type MemberSection, signalEntries, withMembers } from "./symbol-page.js";
 
 type ElementPageContext = {
     library: Library;
@@ -524,48 +521,14 @@ const propsSection = (entry: GlibNamedClass, context: ElementPageContext, selfTy
     return entries.length === 0 ? leading : [...leading, ...sortedMetaBlocks(entries)];
 };
 
-const ownerSignalEntries = (
-    context: ElementPageContext,
-    owner: MemberOwner,
-    selfType: string,
-    seen: Set<string>,
-): OriginSignatureEntry[] => {
-    const entries: OriginSignatureEntry[] = [];
-
-    for (const signal of owner.klass.signals) {
-        const name = signalHandlerName(signal.name);
-
-        if (seen.has(name)) {
-            continue;
-        }
-
-        seen.add(name);
-
-        if (!isEmittableSignal(context.library, signal)) {
-            continue;
-        }
-
-        const tags = signalTags(ownerLinks(context, owner), context.library, signal, true);
-
-        entries.push({
-            name,
-            signature: renderDocsSignalSignature(context.library, signal, selfType),
-            doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
-            notes: specNotes(tags),
-            origin: owner.origin,
-        });
-    }
-
-    return entries;
-};
-
 const signalsSection = (entry: GlibNamedClass, context: ElementPageContext, selfType: string): string[] => {
-    const seen: Set<string> = new Set();
-    const entries: OriginSignatureEntry[] = [];
-
-    for (const owner of memberOwners(entry, context)) {
-        entries.push(...ownerSignalEntries(context, owner, selfType, seen));
-    }
+    const entries = signalEntries(memberOwners(entry, context), {
+        library: context.library,
+        linksFor: elementDocLinksFor,
+        nameFor: signalHandlerName,
+        renderSignature: (library, signal) => renderDocsSignalSignature(library, signal, selfType),
+        isSelfIncluded: true,
+    });
 
     if (entries.length === 0) {
         return [];

@@ -4,17 +4,17 @@ import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
 import type { GirRecord } from "../../gir/record.js";
 import type { EntityType, GirType } from "../../gir/type.js";
+import type { ModuleContext } from "../../writer/context.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
 import { isEmittableAlias } from "../../analysis/alias-admission.js";
 import { isSupportedCallback } from "../../analysis/callback-shape.js";
-import { isAdmittedRecord } from "../../analysis/record-admission.js";
+import { contextFor, isAdmittedRecord } from "../../analysis/record-admission.js";
 import { isEmittableSignal } from "../../analysis/signal-admission.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { enumMemberKey } from "../../gir/enum.js";
 import { manualFor } from "../../gir/manuals.js";
 import { type GirNamespace, getSharedLibrary } from "../../gir/namespace.js";
 import { splitOptionalNamespace } from "../../gir/type-ref.js";
-import { ModuleContext } from "../../writer/context.js";
 import { signalHandlerName } from "../jsx/intrinsic-elements.js";
 import { constructorMemberName, getEmittableCIdentifier } from "./callables.js";
 import { isEmittableConstant } from "./constant.js";
@@ -39,19 +39,6 @@ const REPLACEMENTS: Map<string, string> = new Map([["gdk_texture_download", "gdk
 const scopeByLibrary: WeakMap<Library, Omit<LinkScope, "namespace">> = new WeakMap();
 const GET_TYPE_SUFFIX = /_get_type$/;
 const LOWERCASE_LETTER = /[a-z]/;
-
-const contextFor = (scope: LibraryScope, namespace: GirNamespace): ModuleContext => {
-    const existing = scope.contexts.get(namespace);
-
-    if (existing !== undefined) {
-        return existing;
-    }
-
-    const context = new ModuleContext(namespace, scope.library);
-    scope.contexts.set(namespace, context);
-
-    return context;
-};
 
 const cSymbol = (prefix: string | undefined, member: string): string => {
     const symbol = prefix === undefined ? member : `${prefix}_${member}`;
