@@ -4,9 +4,7 @@ import { createConfigLoader, resourceBasePath, viteProjectRoot } from "@gtkx/con
 import { info, isPathInside, isRecord, sortStrings, toPosixPath } from "@gtkx/utils";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, posix, relative, sep } from "node:path";
-import { parseSync } from "vite";
 import { runCliTool } from "../internal/run-cli-tool.js";
-import { sourceLanguage } from "../internal/source-imports.js";
 import { createRetainedStagingDir, type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { ASSET_RE } from "./asset-extensions.js";
 import {
@@ -34,6 +32,7 @@ import {
     VIRTUAL_INIT,
     VIRTUAL_INIT_RE,
 } from "./resource-shared.js";
+import { retainSideEffectImports } from "./side-effect-imports.js";
 import { stripQuery } from "./strip-query.js";
 
 type ResourceEntry = {
@@ -287,27 +286,6 @@ const derivedIconEntry = (state: PluginState, sourcePath: string, requestedName:
 
     return { iconIdentity, iconName, resourcePath };
 };
-
-const hasSideEffectIconImport = (code: string, id: string): boolean => {
-    const lang = sourceLanguage(stripQuery(id));
-
-    if (lang === undefined || !code.includes("?icon")) {
-        return false;
-    }
-
-    const parsed = parseSync(id, code, { lang });
-
-    if (parsed.errors.length > 0) {
-        return false;
-    }
-
-    return parsed.module.staticImports.some(
-        (statement) => statement.entries.length === 0 && parseIconSpecifier(statement.moduleRequest.value) !== null,
-    );
-};
-
-const retainSideEffectIconImport = (code: string, id: string): { code: string; moduleSideEffects: true } | null =>
-    hasSideEffectIconImport(code, id) ? { code, moduleSideEffects: true } : null;
 
 const compileBundle = (state: PluginState, outputPath: string): Buffer =>
     withStagingDir("resources", (dir) => {
@@ -846,7 +824,7 @@ const createResourcesPlugin = (state: PluginState, loadConfig: ConfigLoader): Pl
         },
     },
 
-    transform: retainSideEffectIconImport,
+    transform: retainSideEffectImports("?icon", parseIconSpecifier),
 
     generateBundle(_options, bundle) {
         finalizeBuildBundle(this, bundle, state);

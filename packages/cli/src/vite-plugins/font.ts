@@ -1,16 +1,16 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, ResolvedConfig, Rollup } from "vite";
 import { readFileSync } from "node:fs";
-import { parseSync } from "vite";
 import type { AssetEmitter } from "./asset-emitter.js";
 import { prependBanner } from "../internal/banner.js";
 import { fontFileName, FONTS_DIR } from "../internal/font-path.js";
 import { stagedFontStatus } from "../internal/font-staging.js";
-import { SOURCE_ID_RE, sourceLanguage } from "../internal/source-imports.js";
+import { SOURCE_ID_RE } from "../internal/source-imports.js";
 import { createRetainedStagingDir, type RetainedStagingDir } from "../internal/staging-dir.js";
 import { xdgDataDirsBanner } from "../internal/xdg-banner.js";
 import { parseFontSpecifier } from "./asset-specifier.js";
 import { fontFamilyNames } from "./font-name.js";
+import { retainSideEffectImports } from "./side-effect-imports.js";
 import { stripQuery } from "./strip-query.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
@@ -115,27 +115,6 @@ const loadFontModule = (ctx: LoadContext, state: PluginState, id: string): strin
     return `export default ${JSON.stringify(family)};`;
 };
 
-const hasSideEffectFontImport = (code: string, id: string): boolean => {
-    const lang = sourceLanguage(stripQuery(id));
-
-    if (lang === undefined || !code.includes(FONT_QUERY)) {
-        return false;
-    }
-
-    const parsed = parseSync(id, code, { lang });
-
-    if (parsed.errors.length > 0) {
-        return false;
-    }
-
-    return parsed.module.staticImports.some(
-        (statement) => statement.entries.length === 0 && parseFontSpecifier(statement.moduleRequest.value) !== null,
-    );
-};
-
-const retainSideEffectFontImport = (code: string, id: string): { code: string; moduleSideEffects: true } | null =>
-    hasSideEffectFontImport(code, id) ? { code, moduleSideEffects: true } : null;
-
 const fontBanner =
     (state: PluginState) =>
     (chunk: Rollup.RenderedChunk): string =>
@@ -188,7 +167,7 @@ function gtkxFont(loadConfig: ConfigLoader, staging: RetainedStagingDir = create
         transform: {
             filter: { id: SOURCE_ID_RE, code: FONT_QUERY },
 
-            handler: retainSideEffectFontImport,
+            handler: retainSideEffectImports(FONT_QUERY, parseFontSpecifier),
         },
 
         outputOptions(options) {

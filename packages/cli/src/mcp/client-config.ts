@@ -1,6 +1,7 @@
 import { errorMessage, getIndent } from "@gtkx/utils";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readFileIfExists } from "../internal/read-file.js";
 
 type ClientName = "claude" | "cursor" | "vscode" | "opencode" | "codex";
 type ServerEntry = Record<string, unknown>;
@@ -73,18 +74,6 @@ const isClientName = (value: string): value is ClientName => CLIENT_NAMES.has(va
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
-
-const readOrUndefined = (path: string): string | undefined => {
-    try {
-        return readFileSync(path, "utf8");
-    } catch (error) {
-        if (error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-            return undefined;
-        }
-
-        throw error;
-    }
-};
 
 const parseJson = (source: string): unknown => {
     try {
@@ -222,9 +211,9 @@ const findCodexServer = (lines: string[]): "absent" | "unsafe" | { start: number
 
 const writeCodexConfig = (root: string): ClientResult => {
     const path = join(root, CODEX_PATH);
-    const source = readOrUndefined(path);
+    const source = readFileIfExists(path);
 
-    if (source === undefined) {
+    if (source === null) {
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, `${CODEX_SNIPPET}\n`);
 
@@ -260,11 +249,11 @@ const writeClientConfig = (root: string, name: ClientName): ClientResult => {
 
     const client = clientFor(name);
     const path = join(root, client.file);
-    const source = readOrUndefined(path);
+    const source = readFileIfExists(path);
     let existing: Record<string, unknown> | undefined;
 
     try {
-        existing = source === undefined ? undefined : parseObject(source);
+        existing = source === null ? undefined : parseObject(source);
     } catch (error) {
         const snippet = JSON.stringify({ [SERVER_NAME]: client.entry }, null, JSON_INDENT);
 

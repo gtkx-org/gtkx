@@ -22,6 +22,11 @@ type WriteReferenceOptions = {
     isForced?: boolean;
 };
 
+type ElementOptions = Pick<
+    Parameters<typeof writeDocs>[0],
+    "props" | "acceptedChildTypes" | "omittedProps" | "lazyElements" | "controlledProps" | "future"
+>;
+
 type ReferenceResult = {
     isRegenerated: boolean;
     elements: number;
@@ -30,6 +35,19 @@ type ReferenceResult = {
 
 const REFERENCE_PATH = ".gtkx/reference";
 const SKIPPED: ReferenceResult = { isRegenerated: false, elements: 0, namespaces: 0 };
+
+const resolveElementOptions = async (config: Config, root: string): Promise<ElementOptions> => {
+    const builtin = await readBuiltinElementsForDocs();
+
+    return {
+        props: { ...builtin.props, ...resolveElementProps(config.elements, root) },
+        acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
+        omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
+        lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
+        controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
+        future: resolveFuture(config),
+    };
+};
 
 const writeReference = async (options: WriteReferenceOptions): Promise<ReferenceResult> => {
     const { root, config, girPath, libraries } = options;
@@ -44,8 +62,6 @@ const writeReference = async (options: WriteReferenceOptions): Promise<Reference
         return SKIPPED;
     }
 
-    const builtin = await readBuiltinElementsForDocs();
-
     const { isRegenerated, namespaces } = writeDocs({
         libraries,
         girPath,
@@ -54,12 +70,7 @@ const writeReference = async (options: WriteReferenceOptions): Promise<Reference
         declarationDir: options.declarationDir,
         basePath: REFERENCE_PATH,
         linkStyle: "file",
-        props: { ...builtin.props, ...resolveElementProps(config.elements, root) },
-        acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
-        omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
-        lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
-        controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
-        future: resolveFuture(config),
+        ...(await resolveElementOptions(config, root)),
         isForced: options.isForced === true,
     });
 
@@ -70,4 +81,4 @@ const writeReference = async (options: WriteReferenceOptions): Promise<Reference
     };
 };
 
-export { REFERENCE_PATH, writeReference, type ReferenceResult };
+export { REFERENCE_PATH, resolveElementOptions, writeReference, type ReferenceResult };

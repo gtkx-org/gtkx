@@ -12,6 +12,7 @@ import { type ChildProcess, fork as nodeFork } from "node:child_process";
 import { existsSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { DevWatch } from "../codegen/run-codegen.js";
 import packageManifest from "../../package.json" with { type: "json" };
 import { linkedSourcePackages } from "../internal/linked-packages.js";
 import { createRetainedStagingDir } from "../internal/staging-dir.js";
@@ -27,14 +28,6 @@ import {
     WAITING_FOR_CHANGE,
 } from "./bootstrap.js";
 import { createWatchIgnore } from "./watch-ignore.js";
-
-type DevWatch = {
-    paths: string[];
-    inputs: string[];
-    resolvePaths: () => string[];
-    resolveInputs: () => string[];
-    regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
-};
 
 type SupervisorState = {
     finish: (code: number) => void;
@@ -650,4 +643,4 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     }
 };
 
-export { runDevSupervisor, type DevWatch };
+export { runDevSupervisor };

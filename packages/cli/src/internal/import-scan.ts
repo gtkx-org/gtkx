@@ -4,12 +4,12 @@ import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import packageManifest from "../../package.json" with { type: "json" };
 import { moduleHash } from "./module-hash.js";
+import { readFileOrNull } from "./read-file.js";
 import {
     discoverSourceFiles,
     importSourcesIn,
     isSourceFileIn,
     projectSourceDirs,
-    readSource,
     sortSourceImports,
     type SourceImport,
 } from "./source-imports.js";
@@ -105,7 +105,7 @@ const writeCache = (path: string, cache: ScanCache): void => {
 };
 
 const scanFile = ({ index, unparsed }: DirScan, path: string, previous: string[] | undefined): void => {
-    const code = readSource(path);
+    const code = readFileOrNull(path);
     const sources = code === null ? null : importSourcesIn(path, code);
     const retained = sources ?? previous;
 

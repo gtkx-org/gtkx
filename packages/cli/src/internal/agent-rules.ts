@@ -1,9 +1,10 @@
 import { errorCode } from "@gtkx/utils";
 import { markdownTable } from "markdown-table";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findDepPkgJsonPath } from "vitefu";
 import { REFERENCE_PATH } from "../codegen/reference.js";
+import { readFileIfExists } from "./read-file.js";
 
 type AgentRulesResult = {
     isWritten: boolean;
@@ -122,20 +123,8 @@ const nextContents = (contents: string, hasReference: boolean, commands: string[
     return replaceBlock(contents, renderBlock(heading, hasReference, commands));
 };
 
-const readOrUndefined = (path: string): string | undefined => {
-    try {
-        return readFileSync(path, "utf8");
-    } catch (error) {
-        if (errorCode(error) === "ENOENT") {
-            return undefined;
-        }
-
-        throw error;
-    }
-};
-
 const hasWritten = (path: string, contents: string): boolean => {
-    if (readOrUndefined(path) === contents) {
+    if (readFileIfExists(path) === contents) {
         return false;
     }
 
@@ -160,7 +149,7 @@ const hasWrittenClaudeImport = (root: string): boolean => {
 
 const upsertAgentRules = async (root: string, hasReference: boolean): Promise<AgentRulesResult> => {
     const agentsPath = join(root, AGENTS_FILENAME);
-    const existing = readOrUndefined(agentsPath) ?? "";
+    const existing = readFileIfExists(agentsPath) ?? "";
     const commands = await projectCommands(root, hasReference);
     const files: string[] = [];
 
@@ -177,9 +166,9 @@ const upsertAgentRules = async (root: string, hasReference: boolean): Promise<Ag
 
 const removeAgentRules = (root: string): void => {
     const agentsPath = join(root, AGENTS_FILENAME);
-    const existing = readOrUndefined(agentsPath);
+    const existing = readFileIfExists(agentsPath);
 
-    if (existing === undefined || !BLOCK_PATTERN.test(existing)) {
+    if (existing === null || !BLOCK_PATTERN.test(existing)) {
         return;
     }
 
@@ -197,7 +186,7 @@ const removeAgentRules = (root: string): void => {
     rmSync(agentsPath);
     const claudePath = join(root, CLAUDE_FILENAME);
 
-    if (readOrUndefined(claudePath) === CLAUDE_CONTENTS) {
+    if (readFileIfExists(claudePath) === CLAUDE_CONTENTS) {
         rmSync(claudePath);
     }
 };

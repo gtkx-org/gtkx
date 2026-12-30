@@ -1,19 +1,11 @@
-import { mergeOmittedProps, resolveLibraries } from "@gtkx/codegen";
-import { readBuiltinElementsForDocs, resolveProjectGirPath, writeDocs } from "@gtkx/codegen/internal";
+import { resolveLibraries } from "@gtkx/codegen";
+import { resolveProjectGirPath, writeDocs } from "@gtkx/codegen/internal";
 import { loadConfig } from "@gtkx/config";
-import { mergeControlledProps } from "@gtkx/config/elements";
-import {
-    LIBRARY_APPLICATION_ID,
-    resolveAcceptedChildTypes,
-    resolveControlledProps,
-    resolveElementProps,
-    resolveFuture,
-    resolveLazyElements,
-    resolveOmittedProps,
-} from "@gtkx/config/internal";
+import { LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
 import { info, isPathInside } from "@gtkx/utils";
 import { defineCommand } from "citty";
 import { resolve } from "node:path";
+import { resolveElementOptions } from "../codegen/reference.js";
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
 
 const docs = defineCommand({
@@ -68,7 +60,6 @@ const docs = defineCommand({
         const libraries = resolveLibraries(config.libraries);
         const startedAt = Date.now();
         const outDir = resolveOutDir(cwd, args.out);
-        const builtin = await readBuiltinElementsForDocs();
 
         const { isRegenerated, namespaces } = writeDocs({
             libraries,
@@ -76,12 +67,7 @@ const docs = defineCommand({
             outDir,
             resolveFrom: cwd,
             basePath: args["base-path"],
-            props: { ...builtin.props, ...resolveElementProps(config.elements, cwd) },
-            acceptedChildTypes: { ...builtin.acceptedChildTypes, ...resolveAcceptedChildTypes(config.elements) },
-            omittedProps: mergeOmittedProps(builtin.omittedProps, resolveOmittedProps(config.elements)),
-            lazyElements: [...builtin.lazyElements, ...resolveLazyElements(config.elements)],
-            controlledProps: mergeControlledProps(builtin.controlledProps, resolveControlledProps(config.elements)),
-            future: resolveFuture(config),
+            ...(await resolveElementOptions(config, cwd)),
             isForced: args.force,
         });
 
