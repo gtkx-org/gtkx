@@ -772,8 +772,8 @@ class PsSurface extends Surface {
      * Sets whether the file is Encapsulated PostScript, a single page for embedding in other documents. Call it
      * before drawing the first page.
      */
-    setEps(eps: boolean): void {
-        cairoPsSurfaceSetEps(getHandle(this), eps);
+    setEps(isEps: boolean): void {
+        cairoPsSurfaceSetEps(getHandle(this), isEps);
     }
 
     /** Returns whether the file is Encapsulated PostScript. */

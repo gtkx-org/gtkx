@@ -569,7 +569,7 @@ const installShutdown = (state: SupervisorState): (() => void) => {
         },
         onForce: () => state.child?.kill("SIGKILL"),
         forceKillAfterMs: 0,
-        exitCode: (signal, graceful) => state.capturedChildExit ?? (graceful ? 0 : exitCodeForSignal(signal)),
+        exitCode: (signal, isGraceful) => state.capturedChildExit ?? (isGraceful ? 0 : exitCodeForSignal(signal)),
     });
 };
 

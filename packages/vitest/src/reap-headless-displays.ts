@@ -347,14 +347,14 @@ const isReapable = (candidate: StaleHeadlessDisplay, userId: number, live: Reado
 
     const owner = runtimeState(candidate.runtimeDir, userId)?.owner;
 
-    const ownershipMatches =
+    const hasSameOwner =
         owner === undefined
             ? candidate.owner === undefined && !live.has(candidate.runtimeDir)
             : owner.pid === candidate.owner?.pid &&
               owner.startTime === candidate.owner.startTime &&
               !hasOwner(candidate.runtimeDir, owner);
 
-    return ownershipMatches && hasGeneratedRuntimeFiles(candidate.runtimeDir, userId);
+    return hasSameOwner && hasGeneratedRuntimeFiles(candidate.runtimeDir, userId);
 };
 
 const didSignalProcess = (identity: ProcessIdentity, userId: number, signal: NodeJS.Signals): boolean => {

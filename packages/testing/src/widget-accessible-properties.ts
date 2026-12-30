@@ -495,10 +495,10 @@ const getWidgetExpandedState = (widget: Gtk.Accessible): boolean | null => {
 };
 
 const getWidgetSelectedState = (widget: Gtk.Accessible): boolean | null => {
-    const selected = readAccessibleFlag(widget, Gtk.AccessibleState.SELECTED);
+    const isSelected = readAccessibleFlag(widget, Gtk.AccessibleState.SELECTED);
 
-    if (selected !== null) {
-        return selected;
+    if (isSelected !== null) {
+        return isSelected;
     }
 
     if (widget instanceof Gtk.Widget && SELECTABLE_ROLES.has(widget.getAccessibleRole())) {
@@ -797,10 +797,10 @@ const getWidgetAccessibleDescription = (accessible: Gtk.Accessible): string | nu
         : null;
 
 const isHiddenWithin = (widget: Gtk.Accessible, hiddenWidgets: Map<Gtk.Accessible, boolean>): boolean => {
-    const cached = hiddenWidgets.get(widget);
+    const wasHidden = hiddenWidgets.get(widget);
 
-    if (cached !== undefined) {
-        return cached;
+    if (wasHidden !== undefined) {
+        return wasHidden;
     }
 
     const parent = widget instanceof Gtk.Widget ? widget.getParent() : widget.getAccessibleParent();

@@ -130,11 +130,11 @@ type DevSession = TrackedModules & {
     workerSources: Map<string, WorkerSource>;
     hasPendingCatalogChange: boolean;
     isParked: boolean;
-    keepsApplicationOnError: boolean;
+    shouldKeepApplicationOnError: boolean;
     storybook: StorybookSession | undefined;
 };
 
-type SessionOptions = Pick<DevSession, "entryPath" | "deps" | "keepsApplicationOnError">;
+type SessionOptions = Pick<DevSession, "entryPath" | "deps" | "shouldKeepApplicationOnError">;
 
 type RefreshPlan = {
     invalidated: Set<EnvironmentModuleNode>;
@@ -170,8 +170,8 @@ const unreportedDetail = (server: ViteDevServer, cause: unknown): unknown =>
         ? `${cause.message.replace(/\n.*/s, "")}${formatCauses(cause)}`
         : cause;
 
-const announceFailure = (server: ViteDevServer, cause: unknown, keepsApplicationOnError: boolean): void => {
-    error(keepsApplicationOnError ? KEPT_FAILURE : STOPPED_FAILURE, unreportedDetail(server, cause));
+const announceFailure = (server: ViteDevServer, cause: unknown, shouldKeepApplicationOnError: boolean): void => {
+    error(shouldKeepApplicationOnError ? KEPT_FAILURE : STOPPED_FAILURE, unreportedDetail(server, cause));
 };
 
 const restartProcess = (session: DevSession): Promise<never> => {
@@ -229,7 +229,7 @@ const stopFailedApplication = (session: DevSession, cause: unknown): void => {
         return;
     }
 
-    if (session.keepsApplicationOnError) {
+    if (session.shouldKeepApplicationOnError) {
         session.failure.report(cause);
 
         return;
@@ -1239,7 +1239,7 @@ const createSession = (
     server: ViteDevServer,
     logger: DevLogger,
     tracked: TrackedModules,
-    { entryPath, deps, keepsApplicationOnError }: SessionOptions,
+    { entryPath, deps, shouldKeepApplicationOnError }: SessionOptions,
 ): DevSession => {
     const refreshTracker = createRefreshTracker(deps.performRefresh);
     const loader = createModuleLoader(server.environments.ssr);
@@ -1253,7 +1253,7 @@ const createSession = (
         controller: createShutdownController(server, loader, deps, logger),
         refreshTracker,
         failure: createFailureTracker((cause) => {
-            announceFailure(server, cause, keepsApplicationOnError);
+            announceFailure(server, cause, shouldKeepApplicationOnError);
             deps.reportApplicationError(cause);
         }, refreshTracker.isRefreshing),
         pendingSaves: new Map(),
@@ -1264,7 +1264,7 @@ const createSession = (
         workerSources: new Map(),
         hasPendingCatalogChange: false,
         isParked: false,
-        keepsApplicationOnError,
+        shouldKeepApplicationOnError,
         storybook: undefined,
     };
 };
@@ -1295,7 +1295,7 @@ const createDevRunner = (deps: DevRunnerDeps, options: DevRunnerOptions = {}): D
         const session = createSession(server, logger, tracked, {
             entryPath,
             deps,
-            keepsApplicationOnError: options.storybookConfig !== undefined,
+            shouldKeepApplicationOnError: options.storybookConfig !== undefined,
         });
 
         deps.installShutdownHandlers(onShutdownSignal(session));

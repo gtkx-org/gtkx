@@ -562,9 +562,9 @@ const assertStringLength = (
     const extent = unit === "characters" ? [...text].length : encoder.encode(text).length;
     const length = integerValue(args[index]?.value);
     const offset = offsetIndex == null ? 0 : integerValue(args[offsetIndex]?.value);
-    const fits = length < 0 ? isWholeStringLength(lengthArg, length) && offset <= extent : offset + length <= extent;
+    const doesFit = length < 0 ? isWholeStringLength(lengthArg, length) && offset <= extent : offset + length <= extent;
 
-    if (!(offset >= 0 && fits)) {
+    if (!(offset >= 0 && doesFit)) {
         throw rejectArgument(
             index,
             new RangeError(

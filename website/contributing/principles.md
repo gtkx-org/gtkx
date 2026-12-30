@@ -120,7 +120,9 @@ Use real implementations. Use mocks only for slow operations or isolation that r
 
 Use clear names, direct control flow, and small responsibilities. Comments must not compensate for unclear code.
 
-Name a function for what it does with its argument: `get<Noun>` reads a value off it, `<noun>For` looks a value up in a table it keys, and `find<Noun>` searches and may find nothing. Do not end a name in `Of`, and name types with plain nouns.
+Name a function for what it does with its argument: `get<Noun>` reads a value off it, `<noun>For` looks a value up in a table it keys, and `find<Noun>` searches and may find nothing. Do not end a name in `Of`, except a predicate such as `isChildOf`, and name types with plain nouns.
+
+Start the name of a boolean variable or parameter with `is`, `has`, `can`, `should` or a similar prefix. Options and other properties keep plain names, as in `minify`, and so do variables destructured from them. ESLint enforces these naming rules. It does not check booleans in tests, samples and `@gtkx/gl`, whose parameters keep their OpenGL names.
 
 GTKX is GLib-first: omit the `G` prefix from our identifiers, as in `useObjectValue`. Use GTK prefixes where they clarify a name, and preserve upstream names when referencing native APIs.
 

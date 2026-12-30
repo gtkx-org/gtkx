@@ -123,7 +123,7 @@ test("a callback reads a record its library lends as const in place, while one t
 });
 
 test("a view its library declares const passes to calls that take it as const, and is refused by the others", () => {
-    const colorOf = t.fn("libgtk-4.so.1", "gsk_color_node_get_color", {
+    const getNodeColor = t.fn("libgtk-4.so.1", "gsk_color_node_get_color", {
         args: [
             {
                 type: t.fundamental("libgtk-4.so.1", "gsk_render_node_ref", "gsk_render_node_unref", {
@@ -137,7 +137,7 @@ test("a view its library declares const passes to calls that take it as const, a
 
     const color = new Gdk.RGBA({ red: 1, alpha: 1 });
     const node = Gsk.ColorNode.new(color, new Graphene.Rect());
-    const view = colorOf(node);
+    const view = getNodeColor(node);
     assert(view instanceof Gdk.RGBA);
     expect(view.equal(color)).toBe(true);
     expect(color.equal(view)).toBe(true);

@@ -115,12 +115,12 @@ const pageSyncs: PageSync[] = [
     sync("icon", (page, icon) => page.setIcon(toIcon(icon))),
     sync("tooltip", (page, tooltip) => page.setTooltip(tooltip ?? "")),
     sync("keyword", (page, keyword) => page.setKeyword(keyword ?? "")),
-    sync("loading", (page, loading) => page.setLoading(loading ?? false)),
-    sync("needsAttention", (page, value) => page.setNeedsAttention(value ?? false)),
+    sync("loading", (page, isLoading) => page.setLoading(isLoading ?? false)),
+    sync("needsAttention", (page, isAttentionNeeded) => page.setNeedsAttention(isAttentionNeeded ?? false)),
     sync("indicatorIcon", (page, icon) => page.setIndicatorIcon(toIcon(icon))),
-    sync("indicatorActivatable", (page, value) => page.setIndicatorActivatable(value ?? false)),
+    sync("indicatorActivatable", (page, isActivatable) => page.setIndicatorActivatable(isActivatable ?? false)),
     sync("indicatorTooltip", (page, value) => page.setIndicatorTooltip(value ?? "")),
-    sync("liveThumbnail", (page, value) => page.setLiveThumbnail(value ?? false)),
+    sync("liveThumbnail", (page, isLive) => page.setLiveThumbnail(isLive ?? false)),
     sync("thumbnailXalign", (page, value) => page.setThumbnailXalign(value ?? 0)),
     sync("thumbnailYalign", (page, value) => page.setThumbnailYalign(value ?? 0)),
 ];
@@ -251,10 +251,10 @@ const createPages = (view: Adw.TabView, store: PageStore, state: State): void =>
 
 const arrangePages = (view: Adw.TabView, state: State, present: readonly PresentPage[]): void => {
     for (const { route, record } of present) {
-        const pinned = state.pinnedKeys.includes(route.key);
+        const isPinned = state.pinnedKeys.includes(route.key);
 
-        if (record.page.getPinned() !== pinned) {
-            view.setPagePinned(record.page, pinned);
+        if (record.page.getPinned() !== isPinned) {
+            view.setPagePinned(record.page, isPinned);
         }
     }
 
@@ -316,9 +316,9 @@ const createHandle = (view: Adw.TabView, store: PageStore): TabViewHandle => ({
             throw new Error(`Route "${key}" has no page in this tab view.`);
         }
 
-        const pinned = record.page.getPinned();
-        const minimum = pinned ? 0 : target.getNPinnedPages();
-        const maximum = pinned ? target.getNPinnedPages() : target.getNPages();
+        const isPinned = record.page.getPinned();
+        const minimum = isPinned ? 0 : target.getNPinnedPages();
+        const maximum = isPinned ? target.getNPinnedPages() : target.getNPages();
         const index = position ?? maximum;
 
         if (!Number.isInteger(index) || index < minimum || index > maximum) {
@@ -616,7 +616,7 @@ const TabOverview = ({ children, ...props }: TabOverviewProps): ReactNode => {
             enableSearch={overview.enableSearch ?? true}
             onCreateTab={() => createTab(props)}
             {...getDropProps(props)}
-            onNotifyOpen={withAppHandlerName("onOpenChange", (open) => overview.onOpenChange?.(open ?? false))}
+            onNotifyOpen={withAppHandlerName("onOpenChange", (isOpen) => overview.onOpenChange?.(isOpen ?? false))}
         >
             {children}
         </AdwTabOverview>

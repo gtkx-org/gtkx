@@ -55,10 +55,10 @@ const passesSameValue = (value: PassedValue, expected: PassedValue): boolean =>
 const takesSameArgument = (
     parameter: GirParameter,
     expected: GirParameter | undefined,
-    ignoresUserData: boolean,
+    isUserDataIgnored: boolean,
 ): boolean =>
     expected !== undefined &&
-    (expected.closureIndex === undefined || ignoresUserData) &&
+    (expected.closureIndex === undefined || isUserDataIgnored) &&
     parameter.direction === expected.direction &&
     (parameter.nullable || !expected.nullable) &&
     passesSameValue(parameter, expected);
@@ -67,12 +67,12 @@ const canStandInFor = (fallback: GirFunction, callback: GirCallback): boolean =>
     const parameters =
         fallback.instance === undefined ? fallback.parameters : [fallback.instance, ...fallback.parameters];
 
-    const ignoresUserData = USER_DATA_IGNORED.has(fallback.cIdentifier ?? "");
+    const isUserDataIgnored = USER_DATA_IGNORED.has(fallback.cIdentifier ?? "");
 
     return (
         parameters.length === callback.parameters.length &&
         parameters.every((parameter, index) =>
-            takesSameArgument(parameter, callback.parameters[index], ignoresUserData),
+            takesSameArgument(parameter, callback.parameters[index], isUserDataIgnored),
         ) &&
         passesSameValue(fallback.returnValue, callback.returnValue)
     );

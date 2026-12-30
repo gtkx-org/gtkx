@@ -593,9 +593,9 @@ const renderSignalHandler = (options: SignalRenderOptions): string => {
     const { types, signal, selfType } = options;
 
     const params = [
-        ...renderSignalHandlerParameters(types.library, signal, (ref, nullable, _transfer, parameter) =>
+        ...renderSignalHandlerParameters(types.library, signal, (ref, isNullable, _transfer, parameter) =>
             renderReactPropType(types, ref, {
-                isNullable: nullable,
+                isNullable,
                 isReadonly: types.library.future.v3ExactPropTypes && isReadonlySignalArgument(types, parameter),
             }),
         ),
@@ -605,9 +605,9 @@ const renderSignalHandler = (options: SignalRenderOptions): string => {
     const result = renderHandlerResultType({
         library: types.library,
         signal,
-        renderType: (ref, nullable, transfer) =>
+        renderType: (ref, isNullable, transfer) =>
             renderReactPropType(types, ref, {
-                isNullable: nullable,
+                isNullable,
                 isInput: true,
                 canAcceptTypedArrayViews: transfer === "none",
             }),

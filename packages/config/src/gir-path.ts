@@ -9,7 +9,7 @@ const SYSTEM_TYPELIB_PATHS = ["/usr/lib64/girepository-1.0", "/usr/lib/gireposit
 
 const searchPath = (value: string | undefined): string[] => (value ?? "").split(":").filter((path) => path.length > 0);
 
-const resolveGirDirs = (configGirPath: string[] | undefined, root: string, usesGlitter: boolean): string[] => {
+const resolveGirDirs = (configGirPath: string[] | undefined, root: string, shouldUseGlitter: boolean): string[] => {
     const paths: string[] = [];
 
     if (configGirPath) {
@@ -21,7 +21,7 @@ const resolveGirDirs = (configGirPath: string[] | undefined, root: string, usesG
     const systemPaths = [
         ...dataDirs().map((dir) => join(dir, GIR_DIRECTORY)),
         SYSTEM_GIR_PATH,
-        ...queryPkgConfigGirDirs(usesGlitter),
+        ...queryPkgConfigGirDirs(shouldUseGlitter),
     ];
 
     paths.push(...systemPaths.filter(existsSync));
@@ -44,7 +44,7 @@ const resolvePkgConfig = (): string | undefined => {
     }
 };
 
-const queryPkgConfigVariable = (pkgConfig: string, variable: string, usesGlitter: boolean): string | undefined => {
+const queryPkgConfigVariable = (pkgConfig: string, variable: string, shouldUseGlitter: boolean): string | undefined => {
     try {
         const output = execFileSync(pkgConfig, [`--variable=${variable}`, "gobject-introspection-1.0"], {
             encoding: "utf8",
@@ -58,7 +58,7 @@ const queryPkgConfigVariable = (pkgConfig: string, variable: string, usesGlitter
         const { code, status } = error as NodeJS.ErrnoException & Partial<SpawnSyncReturns<string>>;
         const isPackageUnknown = typeof status === "number";
 
-        if (code === "ENOENT" || (isPackageUnknown && usesGlitter)) {
+        if (code === "ENOENT" || (isPackageUnknown && shouldUseGlitter)) {
             return;
         }
 
@@ -66,27 +66,27 @@ const queryPkgConfigVariable = (pkgConfig: string, variable: string, usesGlitter
     }
 };
 
-const queryPkgConfigGirDirs = (usesGlitter: boolean): string[] => {
+const queryPkgConfigGirDirs = (shouldUseGlitter: boolean): string[] => {
     const pkgConfig = resolvePkgConfig();
 
     if (pkgConfig === undefined) {
         return [];
     }
 
-    const girDir = queryPkgConfigVariable(pkgConfig, "girdir", usesGlitter);
-    const libDir = queryPkgConfigVariable(pkgConfig, "libdir", usesGlitter);
+    const girDir = queryPkgConfigVariable(pkgConfig, "girdir", shouldUseGlitter);
+    const libDir = queryPkgConfigVariable(pkgConfig, "libdir", shouldUseGlitter);
 
     return [girDir, libDir === undefined ? undefined : join(libDir, GIR_DIRECTORY)].filter(
         (path): path is string => path !== undefined,
     );
 };
 
-const resolveTypelibPath = (usesGlitter: boolean): string[] => {
+const resolveTypelibPath = (shouldUseGlitter: boolean): string[] => {
     const envPath = searchPath(process.env.GI_TYPELIB_PATH);
     const pkgConfig = resolvePkgConfig();
 
     const typelibDir =
-        pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", usesGlitter);
+        pkgConfig === undefined ? undefined : queryPkgConfigVariable(pkgConfig, "typelibdir", shouldUseGlitter);
 
     return [...new Set([...envPath, ...(typelibDir === undefined ? [] : [typelibDir]), ...SYSTEM_TYPELIB_PATHS])];
 };

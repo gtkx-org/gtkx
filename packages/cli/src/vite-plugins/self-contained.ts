@@ -517,13 +517,13 @@ const settleLoad = async (check: Check, importer: Importer, load: Load): Promise
     const { specifier } = load;
     const target = (await ctx.resolve(specifier, importer.id))?.id ?? null;
     const name = isAbsolute(specifier) ? relative(root, specifier) : specifier;
-    const mayStay = load.isGuarded || importer.isOptional;
+    const canStay = load.isGuarded || importer.isOptional;
 
-    if (target !== null && isAddon(target) && !(mayStay && importer.isInstalled)) {
+    if (target !== null && isAddon(target) && !(canStay && importer.isInstalled)) {
         throw new Error(bundledAddonMessage(root, target, importer.id));
     }
 
-    if (mayStay) {
+    if (canStay) {
         leftOutLoads.add(loadKey(importer.id, specifier));
 
         return { kind: "leftOut", name, target };

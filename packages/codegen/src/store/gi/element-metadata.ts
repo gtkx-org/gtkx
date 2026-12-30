@@ -97,11 +97,11 @@ const isFilledByClass = (library: Library, klass: GirClass, property: GirPropert
 const isNeverNull = (library: Library, klass: GirClass, property: GirProperty): boolean => {
     const context = { library };
 
-    const refusesNull =
+    const isNullRefused =
         (isStringProperty(library, property) || isNullableProperty(context, property)) &&
         !isNullablePropertyWrite(context, property);
 
-    return property.writable && !property.constructOnly && (refusesNull || isFilledByClass(library, klass, property));
+    return property.writable && !property.constructOnly && (isNullRefused || isFilledByClass(library, klass, property));
 };
 
 const isKeptWhenRemoved = (library: Library, klass: GirClass, property: GirProperty): boolean =>

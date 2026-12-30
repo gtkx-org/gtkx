@@ -435,11 +435,11 @@ const renderBindingFlags = (
     property: GirProperty,
     { required, alternatives }: ConstructRequirements,
 ): string => {
-    const holdsNull = !isScalarRef(context.library, property.type);
+    const canHoldNull = !isScalarRef(context.library, property.type);
 
     const refusals = [
-        holdsNull && !isNullablePropertyWrite(context, property),
-        holdsNull && !isNullableConstructorProp(context, klass, property, required),
+        canHoldNull && !isNullablePropertyWrite(context, property),
+        canHoldNull && !isNullableConstructorProp(context, klass, property, required),
     ];
 
     const group = required.has(toCamelIdentifier(property.name))

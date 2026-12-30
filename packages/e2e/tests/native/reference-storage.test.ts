@@ -39,12 +39,12 @@ const nativeBind = (name: string, args: Descriptor[], completionIndex?: number):
         symbol("libc.so.6", name),
     );
 
-const outputsOf = (_result: unknown, ...outputs: unknown[]): unknown[] => outputs;
+const getOutputs = (_result: unknown, ...outputs: unknown[]): unknown[] => outputs;
 
 const call = (bound: BoundFunction, values: unknown[] | ((index: number) => unknown)): unknown[] =>
     (typeof values === "function"
-        ? bound({ produce: values }, outputsOf)
-        : bound(undefined, outputsOf, ...values)) as unknown[];
+        ? bound({ produce: values }, getOutputs)
+        : bound(undefined, getOutputs, ...values)) as unknown[];
 
 const ref = (innerDescriptor: Descriptor, inout: boolean): Descriptor => ({ kind: "ref", innerDescriptor, inout });
 
@@ -102,7 +102,7 @@ test("reference storage uses logical argument positions before ABI reordering", 
 
     const outputs = bindCall(signature, symbol("libc.so.6", "strtol"))(
         undefined,
-        outputsOf,
+        getOutputs,
         { value: null },
         encoder.encode("123tail"),
         10,

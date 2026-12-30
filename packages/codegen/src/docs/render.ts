@@ -117,19 +117,19 @@ const renderDocsHandlerResultType = (library: Library, signal: GirCallable): str
     renderHandlerResultType({
         library,
         signal,
-        renderType: (ref, nullable) => renderDocsType(library, ref, nullable),
+        renderType: (ref, isNullable) => renderDocsType(library, ref, isNullable),
         shouldIncludeCallerAllocated: false,
         isOptOut: true,
     });
 
 const renderDocsHandlerParameters = (library: Library, signal: GirCallable, hasReadonlyViews: boolean): string[] =>
-    renderSignalHandlerParameters(library, signal, (ref, nullable, _transfer, parameter) => {
+    renderSignalHandlerParameters(library, signal, (ref, isNullable, _transfer, parameter) => {
         const type =
             hasReadonlyViews && isReadonlySignalArgument({ library }, parameter)
                 ? renderReadonlyView(library, ref, "ReadonlyView", (viewed) => renderDocsType(library, viewed, false))
                 : renderDocsType(library, ref, false);
 
-        return nullable ? `${type} | null` : type;
+        return isNullable ? `${type} | null` : type;
     });
 
 const renderDocsSignalSignature = (library: Library, signal: GirCallable, selfType: string): string => {

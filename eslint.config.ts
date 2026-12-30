@@ -41,6 +41,32 @@ const statementPadding = [
     { blankLine: "never", prev: { selector: ":matches(TSDeclareFunction)" }, next: { selector: statement } },
 ];
 
+const booleanPrefixes = ["is", "are", "has", "have", "can", "should", "was", "were", "does", "did", "will", "requires"];
+
+const accessorNaming = [
+    {
+        selector: "default",
+        format: null,
+        custom: { regex: "^(?!is[A-Z]|(indexOf|indentOf)$).*[a-z0-9]Of$|^get[A-Z].*[a-z0-9]For$", match: false },
+    },
+    {
+        selector: "typeLike",
+        format: null,
+        custom: { regex: "^(?!SettingsSchemaOf$).*[a-z0-9](Of|For)$", match: false },
+    },
+];
+
+const booleanNaming = [
+    {
+        selector: ["variable", "parameter"],
+        types: ["boolean"],
+        format: ["PascalCase", "UPPER_CASE"],
+        prefix: [...booleanPrefixes, ...booleanPrefixes.map((prefix) => `${prefix.toUpperCase()}_`)],
+        leadingUnderscore: "allow",
+    },
+    { selector: ["variable", "parameter"], types: ["boolean"], modifiers: ["destructured"], format: null },
+];
+
 const manifestEntrypoints = (path: string): string[] => {
     const { exports = {} } = JSON.parse(readFileSync(path, "utf8")) as Manifest;
 
@@ -93,8 +119,16 @@ export default defineConfig(
             parser: tseslint.parser,
             parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
         },
-        plugins: { functional },
-        rules: { "functional/prefer-tacit": "error" },
+        plugins: { "@typescript-eslint": tseslint.plugin, functional },
+        rules: {
+            "@typescript-eslint/naming-convention": ["error", ...accessorNaming],
+            "functional/prefer-tacit": "error",
+        },
+    },
+    {
+        files: ["{packages,scripts}/**/*.{ts,tsx}"],
+        ignores: ["**/tests/**", "**/*.{test,spec,bench}.{ts,tsx}", "packages/gl/**"],
+        rules: { "@typescript-eslint/naming-convention": ["error", ...accessorNaming, ...booleanNaming] },
     },
     {
         files: ["**/tests/**/*.{ts,tsx}", "**/*.{test,spec,bench}.{ts,tsx}"],

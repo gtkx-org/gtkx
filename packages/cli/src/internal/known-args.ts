@@ -183,11 +183,11 @@ const assertKnownArgs = async (
         return;
     }
 
-    const takesSubCommand = Object.keys(subCommands).length > 0;
+    const hasSubCommands = Object.keys(subCommands).length > 0;
 
     const unknown = [
         ...tokens.filter((token): token is OptionToken => token.kind === "option" && !isKnown(token, accepted)),
-        ...(takesSubCommand ? [] : positionals.slice(accepted.positionals.length)),
+        ...(hasSubCommands ? [] : positionals.slice(accepted.positionals.length)),
     ];
 
     const [passed] = unknown.map((token) => rawArgs[token.index]);
@@ -201,7 +201,7 @@ const assertKnownArgs = async (
 const withKnownArgs = <T extends ArgsDef>(
     name: string,
     command: CommandDef<T>,
-    forwardsApplicationArgs = false,
+    shouldForwardApplicationArgs = false,
 ): CommandDef<T> => ({
     ...command,
     setup: async (context): Promise<void> => {
@@ -209,7 +209,7 @@ const withKnownArgs = <T extends ArgsDef>(
             `gtkx ${name}`,
             command,
             splitApplicationArgs(context.rawArgs).cliArgs,
-            forwardsApplicationArgs ? name : undefined,
+            shouldForwardApplicationArgs ? name : undefined,
         );
 
         await command.setup?.(context);

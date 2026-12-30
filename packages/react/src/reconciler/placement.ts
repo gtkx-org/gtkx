@@ -379,7 +379,7 @@ const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => 
 
 const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly PlacedChild[]): string => {
     const behavior = dropped[0]?.behavior ?? null;
-    const wraps = behavior === null || slotAcceptsType(behavior, getClassType(Gtk.Box));
+    const canWrap = behavior === null || slotAcceptsType(behavior, getClassType(Gtk.Box));
 
     const props = [
         ...new Set(
@@ -394,7 +394,9 @@ const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly
     const passAdvice =
         props.length === 0 ? "the props that show them." : `the props that show them: ${props.join(" or ")}.`;
 
-    return wraps ? `${WRAP_ADVICE}, or pass the others through ${passAdvice}` : `Pass the others through ${passAdvice}`;
+    return canWrap
+        ? `${WRAP_ADVICE}, or pass the others through ${passAdvice}`
+        : `Pass the others through ${passAdvice}`;
 };
 
 const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>(

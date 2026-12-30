@@ -54,7 +54,7 @@ const changes: [string, (sections: ListSection<string, string>[]) => Rows][] = [
     ["renderHeader arrives after its sections", (sections) => ({ sections, hasHeaders: false })],
 ];
 
-const sectionsOf = (size: number): ListSection<string, string>[] =>
+const createSections = (size: number): ListSection<string, string>[] =>
     Array.from({ length: 80 / size }, (_, section) => ({
         id: `section ${String(section)}`,
         value: `Section ${String(section)}`,
@@ -65,8 +65,8 @@ const sectionsOf = (size: number): ListSection<string, string>[] =>
         }),
     }));
 
-const longSections = sectionsOf(40);
-const shortSections = sectionsOf(2);
+const longSections = createSections(40);
+const shortSections = createSections(2);
 const fittingSections = shortSections.slice(0, 2);
 
 const flatten = (sections: ListSection<string, string>[]): ListItem<string>[] => sections.flatMap(({ data }) => data);

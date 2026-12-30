@@ -851,13 +851,13 @@ function booleanStateMatcher(
 ): StateMatcher {
     return (received: unknown): MatcherResult => {
         const widget = asAccessible(received, matcherName);
-        const state = read(widget);
+        const isInState = read(widget);
 
-        if (state === null) {
+        if (isInState === null) {
             throw notApplicable(matcherName, `${stateName} state`, widget, hint(widget));
         }
 
-        return stateResult(widget, stateName, state);
+        return stateResult(widget, stateName, isInState);
     };
 }
 

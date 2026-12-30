@@ -429,7 +429,7 @@ const documentedAccessorType = (accessor: ResolvedAccessor): string =>
 const hiddenPropertyAccessNotes = (accessor: ResolvedAccessor): string[] => [
     ...getAccessNotes(accessor),
     ...(isDescriptorFreeRead(accessor) ? ["read with `GObject.getProperty`"] : []),
-    ...(accessor.isWritable && accessor.supportsDescriptorFreeAccess ? ["write with `GObject.setProperty`"] : []),
+    ...(accessor.isWritable && accessor.canAccessWithoutDescriptor ? ["write with `GObject.setProperty`"] : []),
 ];
 
 const ownerPropertyEntries = (owner: MemberOwner, setup: PropertyAccessorSetup, seen: Set<string>): MetaDocEntry[] => {

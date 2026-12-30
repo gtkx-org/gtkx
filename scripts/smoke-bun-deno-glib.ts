@@ -12,7 +12,7 @@ const watchdog = setTimeout(() => {
 }, 10_000);
 
 const keepBusy = (): (() => number) => {
-    let busy = true;
+    let isBusy = true;
     let turns = 0;
 
     const turn = (): void => {
@@ -24,7 +24,7 @@ const keepBusy = (): (() => number) => {
             now = performance.now();
         }
 
-        if (busy) {
+        if (isBusy) {
             setImmediate(turn);
         }
     };
@@ -32,7 +32,7 @@ const keepBusy = (): (() => number) => {
     setImmediate(turn);
 
     return () => {
-        busy = false;
+        isBusy = false;
 
         return turns;
     };

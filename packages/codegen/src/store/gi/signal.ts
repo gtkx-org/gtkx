@@ -391,16 +391,16 @@ const renderResultType = (context: ModuleContext, signal: GirCallable, options: 
     return renderHandlerResultType({
         library: context.library,
         signal,
-        renderType: (ref, nullable, transfer) =>
+        renderType: (ref, isNullable, transfer) =>
             direction === "to-native"
                 ? renderParameterTsType(context, ref, {
-                      isNullable: nullable,
+                      isNullable,
                       isValueWidened: false,
                       isClosureWidened: true,
                       canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
                       canAcceptTypedArrayViews: transfer === "none",
                   })
-                : renderTsType(context, ref, nullable),
+                : renderTsType(context, ref, isNullable),
         shouldIncludeCallerAllocated,
         isOptOut,
     });
@@ -413,9 +413,9 @@ const renderSignalEmitEntry = (context: ModuleContext, signal: GirCallable): str
 
     const args = renderHandlerParameters(
         signalHandlerCallable(context.library, signal).parameters,
-        (ref, nullable, transfer) =>
+        (ref, isNullable, transfer) =>
             renderParameterTsType(context, ref, {
-                isNullable: nullable,
+                isNullable,
                 canAcceptTypedArrayViews: transfer === "none",
             }),
         isCallerAllocatedOut,

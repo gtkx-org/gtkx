@@ -17,7 +17,7 @@ type ActEnvironment = { isActing: boolean };
 
 const FLUSH_TURNS = 10;
 const environments: Set<ActEnvironment> = new Set();
-let ambientEnvironment: boolean | undefined;
+let isAmbientActEnvironment: boolean | undefined;
 let lastScope: Promise<void> = Promise.resolve();
 let lastFlush: Promise<void> = Promise.resolve();
 const uncaughtErrors: WeakSet<object> = new WeakSet();
@@ -64,13 +64,13 @@ const unwrap = <T>(outcome: PromiseSettledResult<T>): T => {
 
 const getIsReactActEnvironment = (): boolean | undefined => globalThis.IS_REACT_ACT_ENVIRONMENT;
 
-const setIsReactActEnvironment = (value: boolean | undefined): void => {
-    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", value);
+const setIsReactActEnvironment = (isActEnvironment: boolean | undefined): void => {
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", isActEnvironment);
 };
 
 const applyActEnvironment = (): void => {
     setIsReactActEnvironment(
-        environments.size === 0 ? ambientEnvironment : environments.values().some(({ isActing }) => isActing),
+        environments.size === 0 ? isAmbientActEnvironment : environments.values().some(({ isActing }) => isActing),
     );
 };
 
@@ -78,7 +78,7 @@ const enterActEnvironment = (isActing: boolean): (() => void) => {
     const environment: ActEnvironment = { isActing };
 
     if (environments.size === 0) {
-        ambientEnvironment = getIsReactActEnvironment();
+        isAmbientActEnvironment = getIsReactActEnvironment();
     }
 
     environments.add(environment);

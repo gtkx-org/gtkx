@@ -85,9 +85,9 @@ const labelClickGesture = (label: Gtk.Label, gesture: Gtk.GestureClick): NativeG
             if (!label.getSelectable()) {
                 pressedLink = pressPlainLabel(label, gesture);
             } else if (nPress === 1) {
-                const [hadSelection] = label.getSelectionBounds();
+                const [wasSelected] = label.getSelectionBounds();
                 selectionPress = pressSelectableLabel(label, x, y);
-                pressedLink = hadSelection ? null : label.getCurrentUri();
+                pressedLink = wasSelected ? null : label.getCurrentUri();
             } else if (nPress === 2) {
                 selectLabelWord(label, x, y);
             } else if (nPress === 3) {
