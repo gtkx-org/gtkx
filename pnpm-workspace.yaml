@@ -29,3 +29,4 @@ overrides:
   "nx>smol-toml": ^1.9.1
   axios: ^1.21.1
   brace-expansion: ^5.1.0
+  minimatch@11: ^11.0.25
