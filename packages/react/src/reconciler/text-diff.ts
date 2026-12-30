@@ -1,5 +1,6 @@
 import type * as Gdk from "@gtkx/gi/gdk";
 import type * as Gtk from "@gtkx/gi/gtk";
+import { longestIncreasingBy } from "@gtkx/utils";
 
 type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 type InlineText = { text: string; objects: Map<number, InlineObject> };
@@ -8,7 +9,6 @@ type TextChange = CharRange & { length: number };
 type TextEdit = TextChange & { removed: string; inserted: string };
 type TextWindow = { from: number; to: number };
 type Stretch = TextWindow & { heldFrom: number; heldTo: number };
-type SharedLine = Stretch & { link: SharedLine | null };
 type ContentEdit = TextEdit & TextWindow & { content: InlineText };
 
 const OBJECT_UNIT = 0xfffc;
@@ -91,26 +91,9 @@ const heldLines = (text: string, { heldFrom, heldTo }: Stretch): Map<string, num
     return lines;
 };
 
-const findTailIndex = (tails: readonly SharedLine[], heldFrom: number): number => {
-    let low = 0;
-    let high = tails.length;
-
-    while (low < high) {
-        const middle = (low + high) >>> 1;
-
-        if ((tails[middle]?.heldFrom ?? heldFrom) < heldFrom) {
-            low = middle + 1;
-        } else {
-            high = middle;
-        }
-    }
-
-    return low;
-};
-
-const sharedLines = (held: InlineText, { text }: InlineText, stretch: Stretch): SharedLine[] => {
+const sharedLines = (held: InlineText, { text }: InlineText, stretch: Stretch): Stretch[] => {
     const lines = heldLines(held.text, stretch);
-    const tails: SharedLine[] = [];
+    const candidates: Stretch[] = [];
     let from = stretch.from;
 
     while (from < stretch.to) {
@@ -118,20 +101,13 @@ const sharedLines = (held: InlineText, { text }: InlineText, stretch: Stretch): 
         const heldFrom = lines.get(text.slice(from, to)) ?? null;
 
         if (heldFrom !== null) {
-            const index = findTailIndex(tails, heldFrom);
-            tails[index] = { heldFrom, heldTo: heldFrom + to - from, from, to, link: tails[index - 1] ?? null };
+            candidates.push({ heldFrom, heldTo: heldFrom + to - from, from, to });
         }
 
         from = to;
     }
 
-    const shared: SharedLine[] = [];
-
-    for (let line = tails.at(-1) ?? null; line !== null; line = line.link) {
-        shared.push(line);
-    }
-
-    return shared.reverse();
+    return longestIncreasingBy(candidates, (line) => line.heldFrom);
 };
 
 const splitAtSharedLines = (held: InlineText, written: InlineText, stretch: Stretch): Stretch[] => {

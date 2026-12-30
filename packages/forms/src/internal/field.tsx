@@ -1,3 +1,4 @@
+import type * as Adw from "@gtkx/gi/adw";
 import type { ControllerFieldState, ControllerRenderProps, UseControllerProps } from "react-hook-form";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkEventControllerFocus } from "@gtkx/jsx/gtk";
@@ -53,6 +54,22 @@ type FieldWidgetBinding<Widget extends FieldWidget> = {
 type EditableFieldWidgetBinding<Widget extends FieldWidget, Value> = {
     binding: FieldWidgetBinding<Widget>;
     report: (value: Value) => void;
+};
+
+type EntryRowController = {
+    field: EditableFieldBinding & { value: string | null | undefined };
+    fieldState: FieldState;
+};
+
+type TextHandler<Row> = (text: string, row: Row) => void;
+
+type EntryRowOptions<Row extends FieldWidget> = FieldWidgetOptions<Row> & {
+    onNotifyText?: TextHandler<Row> | null | undefined;
+};
+
+type EntryRowBinding<Row extends FieldWidget> = FieldWidgetBinding<Row> & {
+    text: string;
+    onNotifyText: TextHandler<Row>;
 };
 
 const log: Logger = createLogger("forms");
@@ -197,8 +214,29 @@ const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
     };
 };
 
+const useEntryRowWidget = <Row extends Adw.EntryRow>(
+    { field, fieldState }: EntryRowController,
+    props: EntryRowOptions<Row>,
+): EntryRowBinding<Row> => {
+    const value = field.value ?? "";
+
+    const { binding, report } = useEditableFieldWidget(field, fieldState, props, {
+        value,
+        read: (row: Row) => row.getText(),
+    });
+
+    return {
+        ...binding,
+        text: value,
+        onNotifyText: (text, row) => {
+            report(text ?? "");
+            props.onNotifyText?.(text, row);
+        },
+    };
+};
+
 const widgetProps = <Props extends Partial<Record<FormFieldPropName, unknown>>>(
     props: Props,
 ): DistributedOmit<Props, FormFieldPropName> => omit(props, FORM_FIELD_PROP_NAMES);
 
-export { useEditableFieldWidget, useFieldWidget, widgetProps };
+export { useEditableFieldWidget, useEntryRowWidget, useFieldWidget, widgetProps };
