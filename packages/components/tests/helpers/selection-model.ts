@@ -1,3 +1,4 @@
+import type * as Gio from "@gtkx/gi/gio";
 import type { RefObject } from "react";
 import { type ItemKey, ItemObject } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -14,7 +15,7 @@ const getSelectionModel = (viewRef: RefObject<SelectionOwner | null>): Gtk.Selec
     return model;
 };
 
-const getTreeRow = (model: Gtk.SelectionModel, position: number): Gtk.TreeListRow => {
+const getTreeRow = (model: Gio.ListModel, position: number): Gtk.TreeListRow => {
     const row = model.getItem(position);
 
     if (!(row instanceof Gtk.TreeListRow)) {
@@ -31,4 +32,10 @@ const getItemKeys = (model: Gtk.SelectionModel | null): (ItemKey | null)[] =>
         return item instanceof ItemObject ? item.key : null;
     });
 
-export { getItemKeys, getSelectionModel, getTreeRow };
+const countRepeatedItems = (model: Gio.ListModel | null | undefined): number => {
+    const items = Array.from({ length: model?.getNItems() ?? 0 }, (_, position) => model?.getItem(position));
+
+    return items.length - new Set(items).size;
+};
+
+export { countRepeatedItems, getItemKeys, getSelectionModel, getTreeRow };

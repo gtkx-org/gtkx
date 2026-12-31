@@ -12,11 +12,11 @@ import {
     ItemObjectClass,
     type ListModelStore,
     notifyValues,
-    toPositions,
+    toKeyedRows,
 } from "../list-model.js";
 import { createTree, syncChildren, type Tree } from "../tree-list-model.js";
 import { type Announce, type Announcer, announcingSplices, createAnnouncer, spliceNow } from "./announcer.js";
-import { joinParts } from "./keys.js";
+import { occurrenceKey, pairKeys } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
 import { findSection, spliceSections } from "./section-store.js";
@@ -98,22 +98,10 @@ const log: Logger = createLogger("components");
 const pairedKeys: WeakMap<readonly Identified[], ItemKey[]> = new WeakMap();
 const states: WeakMap<Gtk.FlattenListModel, CollectionState> = new WeakMap();
 
-const occurrenceKey = (id: string, occurrence: number): ItemKey =>
-    occurrence === 0 ? id : joinParts([id, String(occurrence)]);
-
-function pairKeys(entries: readonly Identified[]): ItemKey[] {
-    const counts: Map<string, number> = new Map();
-
-    return entries.map(({ id }) => {
-        const occurrence = counts.get(id) ?? 0;
-        counts.set(id, occurrence + 1);
-
-        return occurrenceKey(id, occurrence);
-    });
-}
+const pairIds = (entries: readonly Identified[]): ItemKey[] => pairKeys(entries.map(({ id }) => id));
 
 function keyFor(_entry: Identified, index: number, entries: readonly Identified[]): ItemKey {
-    return pairedKeys.getOrInsertComputed(entries, pairKeys)[index] as ItemKey;
+    return pairedKeys.getOrInsertComputed(entries, pairIds)[index] as ItemKey;
 }
 
 const isExpandable = (item: ListItem): boolean =>
@@ -207,8 +195,7 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     const previous = { sections, keys: state.keys, positions: state.positions };
     const renamed: Set<GObject.Object> = new Set();
     const isRearranged = isTree !== state.isTree;
-    const keys = sources.map(({ key }) => key);
-    const positions = toPositions(keys);
+    const { keys, positions } = toKeyedRows(sources.map(({ key }) => key));
 
     const groups = sources.map((source) => {
         const group = isRegrouped ? undefined : findSection(previous, source.key);

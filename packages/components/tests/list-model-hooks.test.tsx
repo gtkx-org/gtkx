@@ -18,7 +18,7 @@ import {
     GtkTreeExpander,
 } from "@gtkx/jsx/gtk";
 import { useProperty } from "@gtkx/react";
-import { act, render, waitFor } from "@gtkx/testing";
+import { act, render, renderHook, waitFor } from "@gtkx/testing";
 import {
     Component,
     createRef,
@@ -29,12 +29,12 @@ import {
     useLayoutEffect,
     useState,
 } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../testing/tests/criticals.js";
 import { listRowByName } from "./helpers/expanders.js";
 import { unfinalized, watch } from "./helpers/model-release.js";
 import { labelTexts } from "./helpers/row-texts.js";
-import { getItemKeys } from "./helpers/selection-model.js";
+import { countRepeatedItems, getItemKeys, getTreeRow } from "./helpers/selection-model.js";
 
 type Row = { id: string; text: string };
 type Group = { id: string; title: string; rows: Row[] };
@@ -238,6 +238,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
     }
 }
 
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
+
 describe("useHeaderFactory", () => {
     it("renders a header per section of a sort model with a section sorter", async () => {
         const { container } = await render(<Files />);
@@ -368,6 +372,18 @@ describe("useFlattenListModel", () => {
         expect(labelTexts(container)).toEqual(["Failed"]);
     });
 
+    it("gives each section with the same key its own rows in production, also when they move", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const repeated = [group("g", "Fruit", rows("apple", "apple")), group("g", "Veg", rows("leek"))];
+        const other = group("o", "Other", rows("salt"));
+        const list = await renderGroups([...repeated, other], selectionRef);
+        expect(getItemKeys(selectionRef.current)).toEqual(["apple", "apple", "leek", "salt"]);
+        await list.to([other, ...repeated]);
+        expect(getItemKeys(selectionRef.current)).toEqual(["salt", "apple", "apple", "leek"]);
+        expect(countRepeatedItems(selectionRef.current)).toBe(0);
+    });
+
     it("moves a section among 2,000 rows in one splice that keeps its selected row", async () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
 
@@ -413,6 +429,23 @@ describe("useFlattenListModel", () => {
 });
 
 describe("useTreeListModel", () => {
+    it("gives each item with the same key its own children in production", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        const folders = [folder("src", [folder("app")]), folder("src", [folder("lib")])];
+
+        const { result } = await renderHook(() =>
+            useTreeListModel(folders, { key: folderKey, getChildren: folderChildren, autoexpand: true }),
+        );
+
+        const names = Array.from({ length: result.current.getNItems() }, (_, position) => {
+            const item = getTreeRow(result.current, position).getItem();
+
+            return item instanceof ItemObject ? (item as ItemObject<Folder>).value.name : null;
+        });
+
+        expect(names).toEqual(["src", "app", "src", "lib"]);
+    });
+
     it("shows an expander for a row whose children are still empty and fills it when they arrive", async () => {
         const { container, rerender } = await render(
             <FolderTree folders={[folder("docs", []), folder("notes.txt")]} />,
