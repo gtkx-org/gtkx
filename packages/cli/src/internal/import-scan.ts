@@ -14,6 +14,7 @@ import {
     type SourceImport,
 } from "./source-imports.js";
 import { isStagingOwnerRunning, STAGING_SUFFIX, writeAtomically } from "./staging-file.js";
+import { startupResult } from "./startup-results.js";
 
 type ScanCache = z.infer<typeof cacheSchema>;
 
@@ -105,8 +106,12 @@ const writeCache = (path: string, cache: ScanCache): void => {
 };
 
 const scanFile = ({ index, unparsed }: DirScan, path: string, previous: string[] | undefined): void => {
-    const code = readFileOrNull(path);
-    const sources = code === null ? null : importSourcesIn(path, code);
+    const sources = startupResult("importSources", path, () => {
+        const code = readFileOrNull(path);
+
+        return code === null ? null : importSourcesIn(path, code);
+    });
+
     const retained = sources ?? previous;
 
     if (retained !== undefined) {

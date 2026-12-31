@@ -5,6 +5,7 @@ import { extname, join, matchesGlob, relative, resolve } from "node:path";
 import { parseSync, Visitor } from "vite";
 import { applicationSourcePackages, isLinkedSource, libraryPackages } from "./linked-packages.js";
 import { readFileOrNull } from "./read-file.js";
+import { startupResult } from "./startup-results.js";
 
 type SourceImport = {
     importer: string;
@@ -55,16 +56,16 @@ const sourceDirFor = (root: string): string => {
     return existsSync(sourceDir) ? sourceDir : root;
 };
 
-const discoverSourceFiles = (dir: string, exclude: readonly string[] = PROJECT_FILE_EXCLUDES): string[] =>
-    sortStringsBy(
-        globSync(PROJECT_FILES, {
-            cwd: dir,
-            exclude,
-            withFileTypes: true,
-        })
+const discoverFiles = (dir: string, exclude: readonly string[] = PROJECT_FILE_EXCLUDES): string[] =>
+    startupResult("files", [dir, ...exclude].join("\0"), () =>
+        globSync(PROJECT_FILES, { cwd: dir, exclude, withFileTypes: true })
             .filter((entry) => entry.isFile())
-            .map((entry) => join(entry.parentPath, entry.name))
-            .filter((path) => sourceLanguage(path) !== undefined),
+            .map((entry) => join(entry.parentPath, entry.name)),
+    );
+
+const discoverSourceFiles = (dir: string, exclude?: readonly string[]): string[] =>
+    sortStringsBy(
+        discoverFiles(dir, exclude).filter((path) => sourceLanguage(path) !== undefined),
         (path) => path,
     );
 
@@ -211,7 +212,9 @@ const parseRuntimeImportsIn = (path: string): RuntimeImports | null => {
 const importsIn = (path: string): SourceImport[] => parseImportsIn(path) ?? [];
 
 const importsMentioning = (path: string, text: string): SourceImport[] =>
-    sourceLanguage(path) !== undefined && readFileOrNull(path)?.includes(text) === true ? importsIn(path) : [];
+    startupResult("mentions", `${path}\0${text}`, () =>
+        sourceLanguage(path) !== undefined && readFileOrNull(path)?.includes(text) === true ? importsIn(path) : [],
+    );
 
 const declarationImportsIn = (path: string): SourceImport[] => {
     const parsed = parseSync(path, readFileSync(path, "utf8"), { lang: "dts" });
@@ -235,6 +238,7 @@ const sortSourceImports = (imports: SourceImport[]): SourceImport[] => sortStrin
 export {
     DECLARATION_FILE_RE,
     declarationImportsIn,
+    discoverFiles,
     discoverSourceFiles,
     discoverSourceFilesIn,
     importSourcesIn,
@@ -243,7 +247,6 @@ export {
     installedLibraryFiles,
     isSourceFileIn,
     parseRuntimeImportsIn,
-    PROJECT_FILE_EXCLUDES,
     projectImportDirs,
     projectSourceDirs,
     type RuntimeImports,

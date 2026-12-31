@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 import { setImmediate, setTimeout } from "node:timers/promises";
-import { createServer, type ViteDevServer } from "vite";
+import { fileURLToPath } from "node:url";
+import { createServer, resolveConfig, type ViteDevServer } from "vite";
 import { describe, expect, it } from "vitest";
 import { createVitest } from "vitest/node";
 import { createCommand } from "../dist/command.js";
@@ -841,6 +842,132 @@ describe("runtime configuration", () => {
         } finally {
             await server.close();
         }
+    });
+
+    it("lists the project folder once for all the projects of a Vitest start, and again for the next start", async () => {
+        using project = createProject();
+        const addedPath = join(project.root, "src/added.ts");
+        const config = join(project.root, "vitest.config.mjs");
+        const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
+        project.write("src/index.ts", 'export { default } from "./app.svg?icon=listed";');
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            import { writeFileSync } from "node:fs";
+            const source = 'export { default } from "./app.svg?icon=added";';
+            const writer = { name: "writer", config: () => writeFileSync(${JSON.stringify(addedPath)}, source) };
+            export default {
+                plugins: [gtkx(), writer],
+                test: { projects: ["unit", "ui"].map((name) => ({ extends: true, test: { name } })) },
+            };`,
+        );
+
+        const start = async () => {
+            const runner = await createVitest({ root: project.root, config, watch: false, reporters: [] });
+            await runner.close();
+        };
+
+        await start();
+        expect(declarations()).toContain("?icon=listed");
+        expect(declarations()).not.toContain("?icon=added");
+        await start();
+        expect(declarations()).toContain("?icon=added");
+    });
+
+    it("lists the project folder again when a tool resolves the Vitest configuration without starting Vitest", async () => {
+        using project = createProject();
+        const declarations = () => readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8");
+        const resolve = () => resolveConfig({ configFile: false, root: project.root, plugins: gtkx() }, "serve");
+        project.write("src/index.ts", 'export { default } from "./app.svg?icon=first";');
+        await resolve();
+        expect(declarations()).toContain("?icon=first");
+        project.write("src/index.ts", 'export { default } from "./app.svg?icon=second";');
+        await resolve();
+        expect(declarations()).toContain("?icon=second");
+    });
+
+    it.each([
+        { origin: "the plugin", config: "vitest.config.mjs" },
+        { origin: "the root configuration of a workspace", config: "workspace.config.mjs" },
+    ])("counts only the branches of a component's own source when $origin sets the filter", async ({ config }) => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        mkdirSync(join(project.root, "node_modules/@vitest"));
+
+        symlinkSync(
+            fileURLToPath(new URL("../node_modules/@vitest/coverage-v8", import.meta.url)),
+            join(project.root, "node_modules/@vitest/coverage-v8"),
+            "dir",
+        );
+
+        project.write(
+            "src/list.tsx",
+            `import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+            export const Greeting = ({ name }: { name: string }) => (
+                <GtkBox>
+                    <GtkLabel label={name} />
+                </GtkBox>
+            );
+            export const List = ({ items, title }: { items: string[]; title: string }) => {
+                const rows = [];
+                for (const item of items) {
+                    if (item === title) return null;
+                    rows.push(<GtkLabel key={item} label={item} />);
+                }
+                return <GtkBox>{rows}</GtkBox>;
+            };`,
+        );
+
+        project.write(
+            "tests/list.test.tsx",
+            `import { render } from "@gtkx/testing";
+            import { expect, it } from "vitest";
+            import { Greeting, List } from "../src/list.tsx";
+            it("renders the rows", async () => {
+                await render(<><Greeting name="Ada" /><List items={["one", "two"]} title="none" /></>);
+                expect(true).toBe(true);
+            });`,
+        );
+
+        const coverage = 'enabled: true, include: ["src/list.tsx"], reporter: ["json-summary"]';
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.tsx"], coverage: { ${coverage} } } };`,
+        );
+
+        project.write(
+            "workspace.config.mjs",
+            `import { ignoreCompilerNodes } from "@gtkx/cli/vitest-plugin";
+            export default {
+                test: {
+                    projects: ["./vitest.config.mjs"],
+                    coverage: { ${coverage}, ignoreNode: ignoreCompilerNodes },
+                },
+            };`,
+        );
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, config),
+            watch: false,
+            reporters: [],
+        });
+
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+
+        const summary = JSON.parse(readFileSync(join(project.root, "coverage/coverage-summary.json"), "utf8")) as {
+            total: { branches: { total: number; covered: number } };
+        };
+
+        expect(summary.total.branches).toMatchObject({ total: 2, covered: 1 });
     });
 
     it("reads only the saved file again for its messages", async () => {

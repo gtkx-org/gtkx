@@ -3,7 +3,6 @@ import { errorMessage, isPathInside, isPathWithin, sortStrings, toPosixPath, uni
 import {
     copyFileSync,
     existsSync,
-    globSync,
     mkdirSync,
     readdirSync,
     readFileSync,
@@ -21,9 +20,9 @@ import { isLinkedSource } from "../internal/linked-packages.js";
 import { reachedModules } from "../internal/reached-modules.js";
 import { readFileOrNull } from "../internal/read-file.js";
 import {
+    discoverFiles,
     importsMentioning,
     installedLibraryFiles,
-    PROJECT_FILE_EXCLUDES,
     projectImportDirs,
     projectSourceDirs,
     sourcePackageRoots,
@@ -375,11 +374,10 @@ const schemaTypesPath = (schemaFile: string): string =>
 const schemaPath = (typesFile: string): string => `${typesFile.slice(0, -SCHEMA_TYPES_SUFFIX.length)}${SCHEMA_SUFFIX}`;
 
 const findTypedSchemaFiles = (root: string): string[] =>
-    [root, ...sourcePackageRoots(root)].flatMap((dir) =>
-        globSync(`**/*${SCHEMA_TYPES_SUFFIX}`, { cwd: dir, exclude: PROJECT_FILE_EXCLUDES }).map((path) =>
-            schemaPath(join(dir, path)),
-        ),
-    );
+    [root, ...sourcePackageRoots(root)]
+        .flatMap((dir) => discoverFiles(dir))
+        .filter((path) => path.endsWith(SCHEMA_TYPES_SUFFIX))
+        .map(schemaPath);
 
 const removeSchemaTypes = (schemaFiles: string[]): void => {
     for (const path of schemaFiles.map(schemaTypesPath)) {
