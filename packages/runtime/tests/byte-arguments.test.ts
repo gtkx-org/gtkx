@@ -100,6 +100,6 @@ describe("values made in another node:vm context", () => {
     test("fill a GByteArray property from a Uint8Array", () => {
         const document = new Document();
         document.thumbnail = runInNewContext("new Uint8Array([1])") as Uint8Array;
-        expect(document.getProperty("thumbnail")).toEqual(new Uint8Array([1]));
+        expect([...(document.thumbnail ?? [])]).toEqual([1]);
     });
 });

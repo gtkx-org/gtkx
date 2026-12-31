@@ -863,21 +863,11 @@ const isClosureDescriptor = (
     descriptor.kind === "boxed" && descriptor.typeName === "GClosure";
 
 const resolveNativeValue = (descriptor: Descriptor, value: unknown): unknown => {
-    const isHandleKind = descriptor.kind === "object" || descriptor.kind === "boxed";
-
-    if (!isHandleKind) {
-        return toNative(descriptor, value);
-    }
-
-    if (value == null) {
-        return null;
-    }
-
-    if (isClosureDescriptor(descriptor)) {
+    if (value != null && isClosureDescriptor(descriptor)) {
         return toClosure(value);
     }
 
-    return isValueDescriptor(descriptor) ? toValueHandle(value) : getHandle(value);
+    return value != null && isValueDescriptor(descriptor) ? toValueHandle(value) : toNative(descriptor, value);
 };
 
 const resolveValueGType = (descriptor: Descriptor, nativeValue: unknown): bigint => {
