@@ -7,7 +7,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
 use crate::api::descriptor::CompiledDescriptor;
-use crate::ffi::closure::HandedArg;
+use crate::ffi::closure::{HandedArg, OutputStorage};
 use crate::ffi::codec::{
     ArrayCount, CallbackScope, Codec, Encoder as _, StringLength, ViewAccess,
     empty_array_arguments, validate_call_signature, validate_callback_signature,
@@ -57,6 +57,10 @@ pub struct FunctionPlan {
     pub(crate) call_counts: Vec<ArrayCount>,
     /// The element counts a callback takes from the arrays it returns and writes back.
     pub(crate) callback_counts: Vec<ArrayCount>,
+    /// The storage a callback's C caller provides for the outputs written through a reference.
+    pub(crate) reference_outputs: Vec<OutputStorage>,
+    /// The storage a callback's C caller provides for the records the callback fills.
+    pub(crate) record_outputs: Vec<OutputStorage>,
     /// The string arguments a call checks lengths against, with the arguments holding those lengths.
     pub(crate) string_lengths: Vec<(usize, StringLength)>,
     /// The arguments that a call takes only as an empty array.
@@ -365,6 +369,8 @@ pub(crate) fn prepare(
         return_codec.may_borrow_pointers() || arg_codecs.iter().any(Codec::writes_borrowing_record);
     let call_counts = ArrayCount::for_call(&arg_codecs);
     let callback_counts = ArrayCount::for_callback(&arg_codecs, &return_codec);
+    let reference_outputs = OutputStorage::references(&arg_codecs);
+    let record_outputs = OutputStorage::records(&arg_codecs);
     let string_lengths = StringLength::for_call(&arg_codecs);
     let empty_arrays = empty_array_arguments(&arg_codecs);
 
@@ -388,6 +394,8 @@ pub(crate) fn prepare(
         keeps_received_alive,
         call_counts,
         callback_counts,
+        reference_outputs,
+        record_outputs,
         string_lengths,
         empty_arrays,
         handed_args: OnceCell::new(),

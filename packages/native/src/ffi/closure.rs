@@ -10,7 +10,7 @@ use std::time::Duration;
 use ::libffi::{low as libffi_low, middle as libffi};
 use glib::gobject_ffi;
 use glib::prelude::StaticType as _;
-use glib::translate::IntoGlib as _;
+use glib::translate::{IntoGlib as _, ToGlibPtr as _};
 use napi::bindgen_prelude::{
     Either, Function, JsObjectValue, JsRangeError, JsTypeError, JsValue, JsValuesTupleIntoVec,
     Null, Object, ToNapiValue as _, Unknown,
@@ -208,6 +208,8 @@ pub struct ClosureData {
     oneshot_fired: Cell<bool>,
     in_flight: Cell<u32>,
     pending_destroy: Cell<bool>,
+    /// The scope that keeps the exception this callback last threw.
+    failed_in: Cell<Option<u64>>,
     retained_bytes: RefCell<HashMap<CString, *mut c_char>>,
     retained_containers: RefCell<Vec<Stash>>,
     returned_container: RefCell<Option<Stash>>,
@@ -242,6 +244,7 @@ impl ClosureData {
             oneshot_fired: Cell::new(false),
             in_flight: Cell::new(0),
             pending_destroy: Cell::new(false),
+            failed_in: Cell::new(None),
             retained_bytes: RefCell::new(HashMap::new()),
             retained_containers: RefCell::new(Vec::new()),
             returned_container: RefCell::new(None),
@@ -584,6 +587,60 @@ impl HandedArg {
     }
 }
 
+/// Storage that a callback's C caller provides for one of its outputs: the libffi slot that holds its
+/// address, and its size in bytes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OutputStorage {
+    slot: usize,
+    size: usize,
+}
+
+impl OutputStorage {
+    /// The storage of the outputs that the callback writes through a reference.
+    pub(crate) fn references(arg_codecs: &[Codec]) -> Vec<Self> {
+        Self::collect(arg_codecs, |codec| match codec {
+            Codec::Ref(reference) if !reference.is_inout() => reference.inner_codec().field_size(),
+            _ => None,
+        })
+    }
+
+    /// The storage of the records that the callback fills.
+    pub(crate) fn records(arg_codecs: &[Codec]) -> Vec<Self> {
+        Self::collect(arg_codecs, Codec::filled_size)
+    }
+
+    fn collect(arg_codecs: &[Codec], size: impl Fn(&Codec) -> Option<usize>) -> Vec<Self> {
+        let mut slot = 0usize;
+        arg_codecs
+            .iter()
+            .filter_map(|codec| {
+                let arg_slot = slot;
+                slot += ffi_slot_count(codec);
+                size(codec).map(|size| Self {
+                    slot: arg_slot,
+                    size,
+                })
+            })
+            .collect()
+    }
+
+    /// Fills the storage with zeros, which read as null pointers.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of a call that is running.
+    unsafe fn clear(self, args: *const *const c_void) {
+        // SAFETY: the slot of an output argument holds null or the address of storage that the C
+        // caller provides for a value of this size.
+        unsafe {
+            let target = (*args.add(self.slot)).cast::<*mut u8>().read_unaligned();
+            if !target.is_null() {
+                target.write_bytes(0, self.size);
+            }
+        }
+    }
+}
+
 struct InFlightGuard<'a>(&'a ClosureData);
 
 impl<'a> InFlightGuard<'a> {
@@ -798,9 +855,6 @@ impl ClosureData {
                         let size = ref_codec.inner_codec().field_size().ok_or_else(|| {
                             anyhow::anyhow!("The reference has no declared storage size")
                         })?;
-                        if !ref_codec.is_inout() {
-                            unsafe { ptr.cast::<u8>().write_bytes(0, size) };
-                        }
                         value::handle_to_unknown(
                             env,
                             Handle::from_glib_borrow(ptr)
@@ -850,14 +904,17 @@ impl ClosureData {
 
         let state_ptr = self.take_oneshot_state();
 
+        // SAFETY: `args` is the argument array of the invocation being dispatched.
+        unsafe { self.clear_references(args) };
         let _text = value::text::TextFrame::open();
         let scope = BorrowScope::open();
         let read = unsafe { self.read_args(&env, args) };
         let _lent = LentMemory(scope.close());
 
-        if CallbackErrorScope::has_error() {
-            // SAFETY: `args` is the argument array of the invocation being dispatched.
-            let _ = unsafe { self.write_return(&env, args, result, &Err(())) };
+        let keeping = CallbackErrorScope::keeping();
+        if keeping.is_some() && keeping == self.failed_in.get() {
+            // SAFETY: as above.
+            unsafe { self.fail(&env, args, result) };
             return state_ptr;
         }
 
@@ -871,47 +928,112 @@ impl ClosureData {
             if capture_result {
                 self.check_result(env, return_value)?;
             }
-            let mut written = self.flush_refs(&env, &ref_slots)?;
             let ret = if capture_result {
                 Ok(return_value)
             } else {
                 Ok(value::js_undefined(&env)
                     .map_err(|e| CallbackError::Infrastructure(e.into()))?)
             };
-            // SAFETY: `args` is the argument array of the invocation being dispatched.
-            let returned = unsafe { self.write_return(&env, args, result, &ret) };
+            let mut written = Vec::new();
+            let returned = self
+                .flush_refs(&env, &ref_slots, &mut written)
+                .and_then(|()| {
+                    // SAFETY: as above.
+                    unsafe { self.write_return(&env, args, result, &ret) }
+                        .map_err(|error| self.rejected_result(env, error))
+                });
             if let Ok(Some(extent)) = returned {
                 written.push((CountedArray::Return, extent));
             }
-            // SAFETY: `args` is the argument array of the invocation being dispatched.
+            // SAFETY: as above.
             unsafe { self.write_counts(args, &written) }.map_err(CallbackError::Infrastructure)?;
-            returned.map_err(|error| self.rejected_result(env, error))?;
-            Ok(())
+            returned.map(drop)
         })();
 
-        match outcome {
-            Ok(()) => {}
-            Err(CallbackError::Thrown(error)) => {
-                // SAFETY: `args` is the argument array of the invocation being dispatched.
-                let _ = unsafe { self.write_return(&env, args, result, &Err(())) };
-                if let Some(word) = self.error_return {
-                    // SAFETY: an integer result is a full `u64` word, as `closure_entry` writes it.
-                    unsafe { result.cast::<u64>().write(word) };
-                }
-                unsafe { self.deliver_thrown(&env, error, args) };
-            }
-            Err(CallbackError::Infrastructure(e)) => {
-                // SAFETY: `args` is the argument array of the invocation being dispatched.
-                let _ = unsafe { self.write_return(&env, args, result, &Err(())) };
-                let error = napi::Error::new(
+        if let Err(error) = outcome {
+            let error = match error {
+                CallbackError::Thrown(error) => error,
+                CallbackError::Infrastructure(error) => napi::Error::new(
                     Status::GenericFailure,
-                    format!("callback: {e:#} (return type: {})", self.return_codec),
-                );
-                CallbackErrorScope::deliver(env, error);
+                    format!("callback: {error:#} (return type: {})", self.return_codec),
+                ),
+            };
+            // SAFETY: as above.
+            unsafe {
+                self.deliver_thrown(&env, error, args);
+                self.fail(&env, args, result);
             }
         }
 
         state_ptr
+    }
+
+    /// Empties the outputs that the callback writes through a reference, so that one it does not
+    /// write reads as zero or null.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of a call that is running.
+    unsafe fn clear_references(&self, args: *const *const c_void) {
+        for storage in &self.reference_outputs {
+            // SAFETY: the caller passes the argument array of a running call.
+            unsafe { storage.clear(args) };
+        }
+    }
+
+    /// Leaves the C caller what it receives from a call that did not succeed: empty records, and
+    /// from a callback that can fail also an error and the result that reports one.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of a call that is running, and
+    /// `result` its return word.
+    unsafe fn report_failure(&self, args: *const *const c_void, result: *mut u64) {
+        for storage in &self.record_outputs {
+            // SAFETY: the caller passes the argument array of a running call.
+            unsafe { storage.clear(args) };
+        }
+        if let Some(word) = self.error_return {
+            // SAFETY: an integer result is a full `u64` word, as `closure_entry` writes it.
+            unsafe { result.write(word) };
+        }
+        if !self.can_throw {
+            return;
+        }
+        // SAFETY: the last argument of a callback that can fail is null or the address of a
+        // `GError` pointer, which is null until an error is set.
+        unsafe {
+            let error_out = self.error_slot(args);
+            if !error_out.is_null() && (*error_out).is_null() {
+                let message = format!("{} did not return a result", self.label);
+                *error_out = glib::ffi::g_error_new_literal(
+                    glib::Quark::from_str("gtkx-js-error-quark").into_glib(),
+                    0,
+                    message.to_glib_none().0,
+                );
+            }
+        }
+    }
+
+    unsafe fn error_slot(&self, args: *const *const c_void) -> *mut *mut glib::ffi::GError {
+        unsafe {
+            (*args.add(self.total_ffi_slots()))
+                .cast::<*mut *mut glib::ffi::GError>()
+                .read_unaligned()
+        }
+    }
+
+    /// Gives the C caller a zero result and what [`Self::report_failure`] adds to it.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Self::report_failure`].
+    unsafe fn fail(&self, env: &Env, args: *const *const c_void, result: *mut c_void) {
+        // SAFETY: the caller passes the argument array and the return word of a running call.
+        unsafe {
+            let _ = self.write_return(env, args, result, &Err(()));
+            self.report_failure(args, result.cast());
+        }
     }
 
     /// Refuses a value the callback returned that its native caller cannot take, such as an
@@ -949,55 +1071,48 @@ impl ClosureData {
         CallbackError::Thrown(napi::Error::from_unknown_without_coercion(thrown))
     }
 
+    /// Passes the exception on to JavaScript, unless the callback can report it to its C caller. A
+    /// callback whose exception waits for the running call to return is not called again before.
     unsafe fn deliver_thrown(&self, env: &Env, error: napi::Error, args: *const *const c_void) {
-        if !self.can_throw {
-            CallbackErrorScope::deliver(*env, error);
+        let Err(error) = (unsafe { self.store_error(env, error, args) }) else {
             return;
-        }
+        };
+        self.failed_in.set(CallbackErrorScope::keeping());
+        // SAFETY: the caller passes the argument array of the invocation being handled.
+        let subject =
+            unsafe { self.describe_call(std::slice::from_raw_parts(args, self.native_arg_count)) };
+        CallbackErrorScope::deliver_thrown(*env, error, &subject);
+    }
 
-        let thrown = match error.into_unknown(env) {
-            Ok(thrown) => thrown,
-            Err(error) => {
-                CallbackErrorScope::deliver(*env, error);
-                return;
-            }
+    /// Stores the `GError` that the runtime made for the exception where the C caller of a callback
+    /// that can fail reads it, or returns the exception that JavaScript has to receive instead.
+    unsafe fn store_error(
+        &self,
+        env: &Env,
+        error: napi::Error,
+        args: *const *const c_void,
+    ) -> Result<(), napi::Error> {
+        if !self.can_throw {
+            return Err(error);
+        }
+        let thrown = error.into_unknown(env)?;
+        let Some(failure) = callback_failure(env, thrown)
+            .map_err(|error| napi::Error::new(Status::InvalidArg, error.to_string()))?
+        else {
+            return Err(napi::Error::from_unknown_without_coercion(thrown));
         };
-        let failure = match callback_failure(env, thrown) {
-            Ok(Some(failure)) => failure,
-            Ok(None) => {
-                CallbackErrorScope::deliver(
-                    *env,
-                    napi::Error::from_unknown_without_coercion(thrown),
-                );
-                return;
-            }
-            Err(error) => {
-                CallbackErrorScope::deliver(
-                    *env,
-                    napi::Error::new(Status::InvalidArg, error.to_string()),
-                );
-                return;
-            }
-        };
-        let error_arg = unsafe { *args.add(self.total_ffi_slots()) };
-        let error_out = unsafe {
-            error_arg
-                .cast::<*mut *mut glib::ffi::GError>()
-                .read_unaligned()
-        };
+        // SAFETY: the caller passes the argument array of the invocation being handled.
+        let error_out = unsafe { self.error_slot(args) };
 
         if error_out.is_null() || !unsafe { *error_out }.is_null() {
-            CallbackErrorScope::deliver(
-                *env,
-                napi::Error::from_unknown_without_coercion(failure.thrown),
-            );
-            return;
+            return Err(napi::Error::from_unknown_without_coercion(failure.thrown));
         }
 
         unsafe { *error_out = glib::ffi::g_error_copy(failure.native_error) };
 
-        if let Some(Err(error)) = failure.on_stored.map(|on_stored| on_stored.call(())) {
-            CallbackErrorScope::deliver(*env, error);
+        match failure.on_stored {
+            Some(on_stored) => on_stored.call(()).map(drop),
+            None => Ok(()),
         }
     }
 
@@ -1086,14 +1201,14 @@ impl ClosureData {
         self.retained_transfers.borrow_mut().push(transfer);
     }
 
-    /// Writes each output argument the callback set, and returns the number of elements of each
-    /// array it wrote.
+    /// Writes each output argument the callback set, and adds the number of elements of each array
+    /// it wrote to `written`.
     fn flush_refs(
         &self,
         env: &Env,
         ref_slots: &[RefSlot<'_>],
-    ) -> Result<Vec<(CountedArray, usize)>, CallbackError> {
-        let mut written = Vec::new();
+        written: &mut Vec<(CountedArray, usize)>,
+    ) -> Result<(), CallbackError> {
         for slot in ref_slots {
             if slot.inner_ptr.is_null() {
                 continue;
@@ -1122,7 +1237,7 @@ impl ClosureData {
             }
         }
 
-        Ok(written)
+        Ok(())
     }
 
     /// Writes a returned container the callback keeps alive, and returns the number of elements
@@ -1477,10 +1592,10 @@ unsafe fn describe_emission(
 }
 
 impl ClosureData {
-    /// Names this callback for a call that arrived on a thread other than its owner's. It reads only
-    /// what the owning thread fixed before passing the callback to C, and queries the emission
+    /// Names this callback for a message about a call, which may have arrived on a thread other than
+    /// its owner's. It reads only what the owning thread fixed before passing the callback to C, and queries the emission
     /// through the thread-safe signal API.
-    unsafe fn describe_foreign_call(&self, args: &[*const c_void]) -> String {
+    unsafe fn describe_call(&self, args: &[*const c_void]) -> String {
         match self.role.get() {
             CallbackRole::ClosureMarshal => {
                 let hint = unsafe { read_pointer_arg(args, MARSHAL_INVOCATION_HINT) };
@@ -1545,7 +1660,7 @@ impl ClosureData {
         {
             return;
         }
-        let subject = unsafe { self.describe_foreign_call(args) };
+        let subject = unsafe { self.describe_call(args) };
         let fallback = match (self.stand_in.get().is_null(), self.role.get()) {
             (true, _) => "",
             (false, CallbackRole::Vfunc) => "; the implementation it overrides ran instead",
@@ -1622,7 +1737,11 @@ unsafe fn skip_call(
     let stand_in = data.stand_in.get();
     if stand_in.is_null() {
         // SAFETY: `logical_args` are the arguments of the call being skipped, in logical order.
-        unsafe { data.release_handed_args(logical_args) };
+        unsafe {
+            data.release_handed_args(logical_args);
+            data.clear_references(logical_args.as_ptr());
+            data.report_failure(logical_args.as_ptr(), result);
+        }
         if let Some(index) = data.fallback_arg_index {
             let slot = data.arg_slot(index);
             // SAFETY: `prepare` accepts only an argument that holds an instance, whose slot holds
@@ -1777,7 +1896,7 @@ unsafe fn call_on_owner(
     }
     if lends_javascript_memory() {
         // SAFETY: `logical_args` are the arguments this callback was invoked with, in order.
-        let subject = unsafe { data.describe_foreign_call(logical_args) };
+        let subject = unsafe { data.describe_call(logical_args) };
         CallbackErrorScope::deliver(
             node_env::env(),
             napi::Error::new(

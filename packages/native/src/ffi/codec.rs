@@ -649,6 +649,18 @@ impl Codec {
         }
     }
 
+    /// The size of the record that the callee fills through this argument, unless the size is unknown
+    /// or the record is a `GValue`, which its caller initializes.
+    pub(crate) fn filled_size(&self) -> Option<usize> {
+        match self {
+            Self::Struct(codec) if codec.caller_allocated => codec.size,
+            Self::Boxed(codec) if codec.caller_allocated && codec.type_name != "GValue" => {
+                codec.size
+            }
+            _ => None,
+        }
+    }
+
     /// Whether a record a call writes through this argument, into storage the caller allocated or
     /// through an out pointer, can point into an instance it does not keep alive.
     pub(crate) fn writes_borrowing_record(&self) -> bool {

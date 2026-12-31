@@ -20,13 +20,6 @@ macro_rules! bail_expected {
 }
 pub(super) use bail_expected;
 
-pub(super) fn reject_callback_return(env: Env, error: &anyhow::Error) {
-    crate::host::callback_error::CallbackErrorScope::deliver(
-        env,
-        Error::new(Status::InvalidArg, error.to_string()),
-    );
-}
-
 macro_rules! reject_return_codec {
     ($kind:expr) => {
         fn call_cif(

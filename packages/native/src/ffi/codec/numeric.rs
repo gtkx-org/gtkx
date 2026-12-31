@@ -190,17 +190,16 @@ macro_rules! impl_numeric_codecs {
         impl PtrWriter for $kind {
             fn write_return_to_ptr(
                 &self,
-                env: &Env,
+                _env: &Env,
                 ret: ffi::Slot,
                 value: &std::result::Result<Unknown<'_>, ()>,
             ) -> anyhow::Result<()> {
                 let n = match value {
-                    Ok(unknown) => <$kind>::number_from_value(*unknown)
-                        .and_then(|number| self.checked_to_stash(number).map(|_| number))
-                        .unwrap_or_else(|error| {
-                            reject_callback_return(*env, &error);
-                            0.0
-                        }),
+                    Ok(unknown) => {
+                        let number = <$kind>::number_from_value(*unknown)?;
+                        self.checked_to_stash(number)?;
+                        number
+                    }
                     Err(()) => 0.0,
                 };
                 unsafe { self.write_return_widened(ret.as_ptr(), n) };

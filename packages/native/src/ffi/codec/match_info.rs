@@ -85,18 +85,14 @@ impl Decoder for MatchInfoCodec {
 impl PtrWriter for MatchInfoCodec {
     fn write_return_to_ptr(
         &self,
-        env: &Env,
+        _env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
     ) -> anyhow::Result<()> {
-        if value.is_ok() {
-            reject_callback_return(
-                *env,
-                &anyhow::anyhow!(
-                    "MatchInfo cannot return a raw native pointer without its subject owner"
-                ),
-            );
-        }
+        anyhow::ensure!(
+            value.is_err(),
+            "MatchInfo cannot return a raw native pointer without its subject owner"
+        );
         unsafe { ret.store(std::ptr::null_mut()) };
         Ok(())
     }
