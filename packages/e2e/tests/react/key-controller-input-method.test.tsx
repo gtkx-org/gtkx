@@ -181,6 +181,30 @@ describe("an input method in a key controller", () => {
         expect(field.inputMethod.current?.isFocused).toBe(true);
     });
 
+    it("has the focus when it is added to a focused field, until it is removed", async () => {
+        const field = await renderField(() => undefined);
+        const first = field.inputMethod.current;
+        await act(() => field.setInputs([]));
+        expect(first?.isFocused).toBe(false);
+        await act(() => field.setInputs(["second"]));
+        expect(field.inputMethod.current?.isFocused).toBe(true);
+    });
+
+    it("hands the focus of its field to the one that replaces it", async () => {
+        const field = await renderField(() => undefined);
+        const first = field.inputMethod.current;
+        await act(() => field.setInputs(["second"]));
+        expect(first?.isFocused).toBe(false);
+        expect(field.inputMethod.current?.isFocused).toBe(true);
+    });
+
+    it("does not have the focus when it replaces one in a field without it", async () => {
+        const field = await renderField(() => undefined);
+        await act(() => field.window.current?.setFocus(null));
+        await act(() => field.setInputs(["second"]));
+        expect(field.inputMethod.current?.isFocused).toBe(false);
+    });
+
     it("commits and ends its composition when it is removed", async () => {
         const onCommit = vi.fn();
         const onPreeditEnd = vi.fn();

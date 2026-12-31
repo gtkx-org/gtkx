@@ -814,7 +814,7 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
 );
 
 const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext, widget: Gtk.Widget | null): void => {
-    if (widget?.getNative() === null) {
+    if (widget?.getNative() === null || widget?.hasFocus() === true) {
         im.focusOut();
     }
 
@@ -824,13 +824,19 @@ const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext,
 };
 
 const setInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext, client: Gtk.Widget | null): void => {
-    if (client !== null && !servingInputMethods.has(im)) {
+    const isNewlyServing = client !== null && !servingInputMethods.has(im);
+
+    if (isNewlyServing) {
         im.setClientWidget(client);
         servingInputMethods.add(im);
     }
 
     if (controller.getImContext() === null) {
         controller.setImContext(im);
+    }
+
+    if (isNewlyServing && client.hasFocus()) {
+        im.focusIn();
     }
 };
 
