@@ -43,14 +43,16 @@ const afterFirstMove = (window: Gtk.ScrolledWindow): Promise<void> =>
         clock.on("after-paint", onAfterPaint);
     });
 
-const recordPlaces = (window: Gtk.Widget, view: View): (() => number[]) => {
-    const places = recordPaints(window, () => (view.getMapped() ? findFirstViewableItem(view) : null));
+const findPlace = (view: View): number | null => {
+    const place = view.getMapped() ? findFirstViewableItem(view) : null;
 
-    return () =>
-        places
-            .splice(0)
-            .filter((place) => place !== null)
-            .map(({ id, offset }) => Number(id.slice("row ".length)) + offset / 1000);
+    return place === null ? null : Number(place.id.slice("row ".length)) + place.offset / 1000;
+};
+
+const recordPlaces = (window: Gtk.Widget, view: View): (() => number[]) => {
+    const places = recordPaints(window, () => findPlace(view));
+
+    return () => places.splice(0).filter((place) => place !== null);
 };
 
 describe("scrollToItem with isAnimated", () => {
@@ -60,13 +62,15 @@ describe("scrollToItem with isAnimated", () => {
 
         for (const align of alignments) {
             for (const id of ["row 701", "row 101", "row 109"]) {
+                await frames(window, 2);
                 takePlaces();
+                const start = required(findPlace(view));
                 await animateTo(view, id, { align });
                 await waitFor(() => expectAligned(id, align));
-                const places = takePlaces();
-                const isDown = (places.at(-1) ?? 0) > (places[0] ?? 0);
-                expect(new Set(places).size).toBeGreaterThan(2);
-                expect(places).toEqual(places.toSorted((a, b) => (isDown ? a - b : b - a)));
+                const end = required(findPlace(view));
+                const places = [start, ...takePlaces(), end];
+                expect(places.filter((place) => place !== start && place !== end)).not.toEqual([]);
+                expect(places).toEqual(places.toSorted((a, b) => (end > start ? a - b : b - a)));
             }
         }
     });
