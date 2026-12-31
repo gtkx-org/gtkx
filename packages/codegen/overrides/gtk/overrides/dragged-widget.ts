@@ -48,7 +48,7 @@ signalAddEmissionHook(signalLookup("show", Widget), 0, (_hint, [shown]) => {
  */
 for (const signal of ["drag-motion", "drop"]) {
     signalAddEmissionHook(signalLookup(signal, DropTargetAsync), 0, (_hint, [target, dropped]) => {
-        const controller = target?.getObject();
+        const controller: unknown = target?.getObject();
         const drop = dropped?.getObject();
         const view = controller instanceof DropTargetAsync ? controller.getWidget() : null;
 

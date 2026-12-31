@@ -19,7 +19,7 @@ import { afterAll, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
-type PageProps = { source: ReactNode; other?: ReactNode };
+type PageProps = { source: ReactNode; other?: ReactNode; onDrop?: (value: GObject.Value) => boolean };
 
 type Removal = {
     dragged: Gtk.Widget;
@@ -88,13 +88,11 @@ const fillTextView = (view: Gtk.TextView | null): void => {
 const TreeView = (): ReactNode => <GtkTreeView ref={setUpTree} model={createRows()} headersVisible={false} />;
 const IconView = (): ReactNode => <GtkIconView ref={setUpIcons} model={createRows()} />;
 
-const Page = ({ source, other }: PageProps): ReactNode => (
+const Page = ({ source, other, onDrop = () => true }: PageProps): ReactNode => (
     <GtkBox widthRequest={600} heightRequest={300}>
         <GtkLabel
             widthRequest={100}
-            controllers={
-                <GtkDropTarget types={[GObject.TYPE_STRING, TREE_ROW_DATA]} actions={MOVE} onDrop={() => true} />
-            }
+            controllers={<GtkDropTarget types={[GObject.TYPE_STRING, TREE_ROW_DATA]} actions={MOVE} onDrop={onDrop} />}
         >
             Trash
         </GtkLabel>
@@ -207,6 +205,31 @@ it.each([
             remove: () => rerender(<Page source={<TreeView />} />),
         };
     });
+});
+
+it("gives the model of a dropped row after its tree view is removed", async () => {
+    const rowCounts: (number | undefined)[] = [];
+
+    const countRows = (value: GObject.Value): boolean => {
+        const [, model] = Gtk.treeGetRowDragData(value);
+        rowCounts.push(model?.iterNChildren(null));
+
+        return true;
+    };
+
+    const { rerender } = await render(<Page source={null} />);
+    await rerender(<Page source={<TreeView />} onDrop={countRows} />);
+    const view = witnessChild("Source");
+
+    await userEvent.dragAndDrop(screen.getByName("Source"), screen.getByText("Trash"), undefined, {
+        whileOver: async () => {
+            await rerender(<Page source={null} onDrop={countRows} />);
+            await rerender(<Page source={null} onDrop={countRows} />);
+            await gcUntil(() => !isNativeHandleAlive(view), 10);
+        },
+    });
+
+    expect(rowCounts).toEqual([1]);
 });
 
 it("releases a removed entry while another widget is dragged", async () => {
