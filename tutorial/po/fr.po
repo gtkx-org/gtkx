@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 22:11+0100\n"
+"POT-Creation-Date: 2026-12-31 22:24+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -34,7 +34,7 @@ msgstr "Préférences"
 msgid "Main Menu"
 msgstr "Menu principal"
 
-#: src/components/main-menu.tsx:16 src/screens/notes-screen.tsx:97
+#: src/components/main-menu.tsx:16 src/screens/notes-screen.tsx:94
 msgid "New Note"
 msgstr "Nouvelle note"
 
@@ -92,7 +92,7 @@ msgstr "Aucune note sélectionnée"
 
 #: src/components/window.tsx:73 src/components/window.tsx:116
 #: src/dialogs/about.tsx:13 src/dialogs/shortcuts.tsx:15
-#: src/screens/notes-screen.tsx:76
+#: src/screens/notes-screen.tsx:73
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.desktop:3
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:4
 #: po/.gtkx-metadata/dev.gtkx.Notes.template.metainfo.xml:25
@@ -171,7 +171,7 @@ msgstr "Raccourcis clavier"
 msgid "Quit"
 msgstr "Quitter"
 
-#: src/dialogs/shortcuts.tsx:16 src/screens/notes-screen.tsx:126
+#: src/dialogs/shortcuts.tsx:16 src/screens/notes-screen.tsx:123
 msgid "Search notes"
 msgstr "Rechercher dans les notes"
 
@@ -207,25 +207,25 @@ msgstr "Filtrer par étiquette"
 msgid "All Notes"
 msgstr "Toutes les notes"
 
-#: src/screens/notes-screen.tsx:70
+#: src/screens/notes-screen.tsx:67
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"
 msgstr[1] "{{count}} notes"
 
-#: src/screens/notes-screen.tsx:92
+#: src/screens/notes-screen.tsx:89
 msgid "No Notes"
 msgstr "Aucune note"
 
-#: src/screens/notes-screen.tsx:93
+#: src/screens/notes-screen.tsx:90
 msgid "Notes are Markdown files in your notes folder"
 msgstr "Les notes sont des fichiers Markdown dans votre dossier de notes"
 
-#: src/screens/notes-screen.tsx:125
+#: src/screens/notes-screen.tsx:122
 msgid "Search Notes"
 msgstr "Rechercher dans les notes"
 
-#: src/screens/notes-screen.tsx:136
+#: src/screens/notes-screen.tsx:133
 msgid "No Results Found"
 msgstr "Aucun résultat"
 

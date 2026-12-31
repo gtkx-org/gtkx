@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 22:14+0100\n"
+"POT-Creation-Date: 2026-12-31 22:23+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -35,7 +35,7 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:130
+#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:127
 msgid "New Note"
 msgstr ""
 
@@ -93,7 +93,7 @@ msgstr ""
 
 #: src/components/window.tsx:87 src/components/window.tsx:141
 #: src/dialogs/about.tsx:11 src/dialogs/shortcuts.tsx:28
-#: src/screens/notes-screen.tsx:107
+#: src/screens/notes-screen.tsx:104
 msgid "Notes"
 msgstr ""
 
@@ -169,7 +169,7 @@ msgstr ""
 msgid "Quit"
 msgstr ""
 
-#: src/dialogs/shortcuts.tsx:30 src/screens/notes-screen.tsx:162
+#: src/dialogs/shortcuts.tsx:30 src/screens/notes-screen.tsx:159
 msgid "Search notes"
 msgstr ""
 
@@ -205,25 +205,25 @@ msgstr ""
 msgid "All Notes"
 msgstr ""
 
-#: src/screens/notes-screen.tsx:101
+#: src/screens/notes-screen.tsx:98
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/screens/notes-screen.tsx:125
+#: src/screens/notes-screen.tsx:122
 msgid "No Notes"
 msgstr ""
 
-#: src/screens/notes-screen.tsx:126
+#: src/screens/notes-screen.tsx:123
 msgid "Notes are Markdown files in your notes folder"
 msgstr ""
 
-#: src/screens/notes-screen.tsx:161
+#: src/screens/notes-screen.tsx:158
 msgid "Search Notes"
 msgstr ""
 
-#: src/screens/notes-screen.tsx:178
+#: src/screens/notes-screen.tsx:175
 msgid "No Results Found"
 msgstr ""
 

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: dev.gtkx.Notes\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 22:14+0100\n"
+"POT-Creation-Date: 2026-12-31 22:23+0100\n"
 "PO-Revision-Date: 2026-11-07 17:58+0100\n"
 "Last-Translator: GTKX contributors\n"
 "Language-Team: French\n"
@@ -34,7 +34,7 @@ msgstr "Préférences"
 msgid "Main Menu"
 msgstr "Menu principal"
 
-#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:130
+#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:127
 msgid "New Note"
 msgstr "Nouvelle note"
 
@@ -92,7 +92,7 @@ msgstr "Aucune note sélectionnée"
 
 #: src/components/window.tsx:87 src/components/window.tsx:141
 #: src/dialogs/about.tsx:11 src/dialogs/shortcuts.tsx:28
-#: src/screens/notes-screen.tsx:107
+#: src/screens/notes-screen.tsx:104
 msgid "Notes"
 msgstr "Notes"
 
@@ -168,7 +168,7 @@ msgstr "Raccourcis clavier"
 msgid "Quit"
 msgstr "Quitter"
 
-#: src/dialogs/shortcuts.tsx:30 src/screens/notes-screen.tsx:162
+#: src/dialogs/shortcuts.tsx:30 src/screens/notes-screen.tsx:159
 msgid "Search notes"
 msgstr "Rechercher dans les notes"
 
@@ -204,25 +204,25 @@ msgstr "Filtrer par étiquette"
 msgid "All Notes"
 msgstr "Toutes les notes"
 
-#: src/screens/notes-screen.tsx:101
+#: src/screens/notes-screen.tsx:98
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"
 msgstr[1] "{{count}} notes"
 
-#: src/screens/notes-screen.tsx:125
+#: src/screens/notes-screen.tsx:122
 msgid "No Notes"
 msgstr "Aucune note"
 
-#: src/screens/notes-screen.tsx:126
+#: src/screens/notes-screen.tsx:123
 msgid "Notes are Markdown files in your notes folder"
 msgstr "Les notes sont des fichiers Markdown dans votre dossier de notes"
 
-#: src/screens/notes-screen.tsx:161
+#: src/screens/notes-screen.tsx:158
 msgid "Search Notes"
 msgstr "Rechercher dans les notes"
 
-#: src/screens/notes-screen.tsx:178
+#: src/screens/notes-screen.tsx:175
 msgid "No Results Found"
 msgstr "Aucun résultat"
 
