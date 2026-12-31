@@ -16,7 +16,7 @@ import {
 } from "@gtkx/config/internal";
 import { errorMessage, info, warn } from "@gtkx/utils";
 import { existsSync, rmSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { packageManagers } from "nypm";
 import { resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
 import { emitSourceTypes, extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
@@ -57,6 +57,7 @@ type RunCodegenResult = {
 type DevWatch = {
     paths: string[];
     inputs: string[];
+    installRecords: string[];
     resolvePaths: () => string[];
     resolveInputs: () => string[];
     regenerate: () => Promise<{ paths: string[]; execArgv: string[]; deployOutDir: string | undefined }>;
@@ -71,6 +72,13 @@ type EnsureGeneratedOptions = I18nOptions & {
 };
 
 const LOCKFILE_NAMES = packageManagers.flatMap(({ lockFile }) => lockFile ?? []);
+
+const INSTALL_RECORDS: Record<string, string[]> = {
+    "npm-shrinkwrap.json": [".package-lock.json"],
+    "package-lock.json": [".package-lock.json"],
+    "pnpm-lock.yaml": [".modules.yaml"],
+    "yarn.lock": [".yarn-integrity", ".yarn-state.yml"],
+};
 
 const removeStores = (paths: string[]): void => {
     for (const path of paths) {
@@ -223,6 +231,15 @@ const findLockfiles = (cwd: string): string[] => {
     return found.length > 0 || parent === directory ? found : findLockfiles(parent);
 };
 
+const findInstallRecords = (cwd: string): string[] =>
+    findLockfiles(cwd).flatMap((lockfile) => {
+        const records = (INSTALL_RECORDS[basename(lockfile)] ?? [])
+            .map((name) => join(dirname(lockfile), "node_modules", name))
+            .filter(existsSync);
+
+        return records.length > 0 ? records : [lockfile];
+    });
+
 const resolveConfigWatch = async (
     cwd: string,
     options: Pick<LoadConfigOptions, "configFile" | "defaultApplicationId" | "mode">,
@@ -238,14 +255,12 @@ const resolveConfigWatch = async (
         ...new Set([...resolveSelectedPaths(), ...configCandidatePaths(cwd).filter(existsSync)]),
     ];
 
-    const resolveInputs = (): string[] => [
-        ...readGiStoreInputFiles(resolveStore(cwd).gi.storeDir),
-        ...findLockfiles(cwd),
-    ];
+    const resolveInputs = (): string[] => readGiStoreInputFiles(resolveStore(cwd).gi.storeDir);
 
     return {
         paths: resolvePaths(),
         inputs: resolveInputs(),
+        installRecords: findInstallRecords(cwd),
         resolvePaths,
         resolveInputs,
         regenerate: async () => {

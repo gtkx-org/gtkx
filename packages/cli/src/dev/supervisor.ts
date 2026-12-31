@@ -9,7 +9,7 @@ import {
 } from "@gtkx/utils";
 import { type FSWatcher, watch as watchFs } from "chokidar";
 import { type ChildProcess, fork as nodeFork } from "node:child_process";
-import { existsSync, readFileSync, type Stats, statSync } from "node:fs";
+import { existsSync, readFileSync, type Stats, statSync, unwatchFile, watchFile } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DevWatch } from "../codegen/run-codegen.js";
@@ -83,6 +83,7 @@ const DEV_RUNNER_URL = new URL(`../../${DEV_RUNNER_PATH}`, import.meta.url);
 const CLI_MANIFEST_PATH = fileURLToPath(new URL("../../package.json", import.meta.url));
 const FORCE_KILL_TIMEOUT_MS = 5000;
 const CONFIG_DEBOUNCE_MS = 150;
+const INSTALL_POLL_INTERVAL_MS = 200;
 const UNWATCHED_DIRECTORY = /\/(?:\.git|node_modules)(?:\/|$)/;
 
 const forkRunner = ({ runnerPath, args, env, cwd, execArgv, workerDir }: SupervisorState): ChildProcess =>
@@ -347,6 +348,16 @@ const reconcileConfigWatchers = async (state: SupervisorState, paths: string[], 
     }
 };
 
+const watchInstalls = (state: SupervisorState): void => {
+    for (const path of state.watch?.installRecords ?? []) {
+        watchFile(path, { interval: INSTALL_POLL_INTERVAL_MS }, (current, previous) => {
+            if (current.mtimeMs > previous.mtimeMs) {
+                scheduleRestart(state, [path]);
+            }
+        });
+    }
+};
+
 const consumeChangedPaths = (state: SupervisorState): string => {
     const changed = [...state.changedPaths].map((path) =>
         isPathWithin(state.cwd, path) ? relative(state.cwd, path) : path,
@@ -515,6 +526,11 @@ const configWatchDirectory = (path: string): string => {
 const closeWatchers = async (state: SupervisorState): Promise<void> => {
     const watchers = [...state.watchers.values()];
     state.watchers.clear();
+
+    for (const path of state.watch?.installRecords ?? []) {
+        unwatchFile(path);
+    }
+
     await Promise.all([closeSourceWatcher(state), ...watchers.map((watcher) => watcher.close())]);
 };
 
@@ -615,6 +631,7 @@ const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> 
     options.signal?.throwIfAborted();
     const disposeShutdown = options.signal === undefined ? installShutdown(state) : undefined;
     options.signal?.addEventListener("abort", stop, { once: true });
+    watchInstalls(state);
 
     try {
         await Promise.race([reconcileConfigWatchers(state, options.watch?.paths ?? []), completion.promise]);
