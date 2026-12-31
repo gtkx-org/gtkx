@@ -11,7 +11,7 @@ A widget takes event controllers in its `controllers` prop, as [JSX Elements](/g
 
 ### Handle another component's keys
 
-The `controllers` prop belongs to the component that renders the widget. Another component can still handle the widget's keys and keep its own state. Pass that component in `controllers`, and let it return the controller together with a [portal](/guide/modals-and-portals#createportal) for the widgets it shows. These completions take Down and Tab before the entry does:
+The `controllers` prop belongs to the component that renders the widget. Another component can still handle the widget's keys and keep its own state. Pass that component in `controllers`, and let it return the controller together with a [portal](/guide/modals-and-portals#createportal) for the widgets it shows. These completions take Down and Tab before the window moves the focus:
 
 <<< @/figures/guide/jsx-elements-completions.tsx [src/tag-entry.tsx]
 

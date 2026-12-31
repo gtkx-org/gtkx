@@ -43,9 +43,10 @@ type SuggestionEntryViewProps = {
     popoverRef: React.RefObject<Gtk.Popover | null>;
     listBoxRef: React.RefObject<Gtk.ListBox | null>;
     onChanged: (entry: Gtk.Entry) => void;
+    onActivate: () => void;
     onKeyPressed: (keyval: number) => EventResult;
     onClosed: () => void;
-    onRowActivated: (index: number) => EventResult;
+    onRowActivated: (index: number) => void;
 };
 
 type SuggestionState = {
@@ -213,18 +214,16 @@ function findSuggestions(words: string[], text: string): string[] {
     return words.filter((word) => word.toLowerCase().includes(lower)).slice(0, 10);
 }
 
-function acceptSuggestion(state: SuggestionState, entry: Gtk.Entry | null, index: number): EventResult {
+function acceptSuggestion(state: SuggestionState, entry: Gtk.Entry | null, index: number): void {
     const word = state.matches[index];
 
     if (!entry || word === undefined) {
-        return Gdk.EVENT_PROPAGATE;
+        return;
     }
 
     entry.setText(word);
     entry.setPosition(-1);
     state.setIsOpen(false);
-
-    return Gdk.EVENT_STOP;
 }
 
 function moveSuggestionSelection(state: SuggestionState, delta: number): void {
@@ -248,7 +247,7 @@ function handleSuggestionChanged(state: SuggestionState, entry: Gtk.Entry): void
     state.setIsOpen(findSuggestions(state.words, text).length > 0);
 }
 
-function handleSuggestionKey(state: SuggestionState, entry: Gtk.Entry | null, keyval: number): EventResult {
+function handleSuggestionKey(state: SuggestionState, keyval: number): EventResult {
     if (state.matches.length === 0) {
         return Gdk.EVENT_PROPAGATE;
     }
@@ -263,10 +262,6 @@ function handleSuggestionKey(state: SuggestionState, entry: Gtk.Entry | null, ke
             moveSuggestionSelection(state, -1);
 
             return Gdk.EVENT_STOP;
-        }
-        case Gdk.KEY_Return:
-        case Gdk.KEY_KP_Enter: {
-            return acceptSuggestion(state, entry, state.selected);
         }
         case Gdk.KEY_Escape: {
             state.setIsOpen(false);
@@ -308,6 +303,7 @@ const SuggestionEntryView = ({
     popoverRef,
     listBoxRef,
     onChanged,
+    onActivate,
     onKeyPressed,
     onClosed,
     onRowActivated,
@@ -318,9 +314,8 @@ const SuggestionEntryView = ({
         hexpand
         placeholderText={placeholder}
         onChanged={onChanged}
-        controllers={
-            <GtkEventControllerKey propagationPhase={Gtk.PropagationPhase.CAPTURE} onKeyPressed={onKeyPressed} />
-        }
+        onActivate={onActivate}
+        controllers={<GtkEventControllerKey onKeyPressed={onKeyPressed} />}
     >
         <GtkPopover
             ref={popoverRef}
@@ -379,11 +374,16 @@ const SuggestionEntry = ({ words, placeholder, name }: SuggestionEntryProps) => 
             onChanged={(entry) => {
                 handleSuggestionChanged(state, entry);
             }}
-            onKeyPressed={(keyval) => handleSuggestionKey(state, entryRef.current, keyval)}
+            onActivate={() => {
+                acceptSuggestion(state, entryRef.current, selected);
+            }}
+            onKeyPressed={(keyval) => handleSuggestionKey(state, keyval)}
             onClosed={() => {
                 setIsOpen(false);
             }}
-            onRowActivated={(index) => acceptSuggestion(state, entryRef.current, index)}
+            onRowActivated={(index) => {
+                acceptSuggestion(state, entryRef.current, index);
+            }}
         />
     );
 };
