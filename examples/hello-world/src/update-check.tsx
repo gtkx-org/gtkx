@@ -1,9 +1,9 @@
 import { createRoot, relaunch } from "@gtkx/react";
 import { watch } from "node:fs";
-import { version } from "../package.json" with { type: "json" };
+import manifest from "../package.json" with { type: "json" };
 import { App } from "./app.js";
 
-process.stdout.write(`${version}\n`);
+process.stdout.write(`${manifest.version}\n`);
 
 watch("/app", { persistent: false }, (_event, fileName) => {
     if (fileName === ".updated") {
