@@ -21,6 +21,7 @@ type ReleasePackage = {
 
 type RegistryPackage = ReleasePackage & { registry: URL };
 type RegistryDocument = { "dist-tags"?: Record<string, string>; versions?: Record<string, unknown> };
+type ReleaseCheck = (document: RegistryDocument | undefined, entry: RegistryPackage) => boolean;
 
 const ROOT = join(import.meta.dirname, "../..");
 
@@ -29,7 +30,7 @@ const NATIVE_PLATFORMS: Record<string, string> = {
     "aarch64-unknown-linux-gnu": "linux-arm64-gnu",
 };
 
-const VISIBILITY_TIMEOUT_MS = 600_000;
+const VISIBILITY_TIMEOUT_MS = 1_800_000;
 
 const readManifest = (directory: string): PackageManifest =>
     JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) as PackageManifest;
@@ -123,7 +124,12 @@ const registryDocument = async (entry: RegistryPackage, timeoutMs = 10_000): Pro
     return (await response.json()) as RegistryDocument;
 };
 
-const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): Promise<void> => {
+const hasVersion: ReleaseCheck = (document, { version }) => document?.versions?.[version] !== undefined;
+
+const isOnChannel: ReleaseCheck = (document, entry) =>
+    hasVersion(document, entry) && document?.["dist-tags"]?.[entry.tag] === entry.version;
+
+const verifyPackages = async (packages: RegistryPackage[], check: ReleaseCheck, timeoutMs?: number): Promise<void> => {
     const deadline = Date.now() + (timeoutMs ?? 10_000);
     let pending = packages;
 
@@ -141,10 +147,7 @@ const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): P
                     return undefined;
                 });
 
-                return (
-                    document?.["dist-tags"]?.[entry.tag] === entry.version &&
-                    document.versions?.[entry.version] !== undefined
-                );
+                return check(document, entry);
             }),
         );
 
@@ -157,12 +160,18 @@ const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): P
         if (timeoutMs === undefined || Date.now() >= deadline) {
             const missing = pending.map(({ name, version, tag }) => `${name}@${version} (${tag})`).join(", ");
             const limit = timeoutMs === undefined ? "" : ` within ${String(timeoutMs)} ms`;
-            throw new Error(`Release channel does not identify ${missing}${limit}`);
+            throw new Error(`The release is incomplete on the registry, which lacks ${missing}${limit}`);
         }
 
         await delay(Math.min(1000, Math.max(1, deadline - Date.now())));
     }
 };
+
+const verifyVersions = async (packages: RegistryPackage[], timeoutMs?: number): Promise<void> =>
+    verifyPackages(packages, hasVersion, timeoutMs);
+
+const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): Promise<void> =>
+    verifyPackages(packages, isOnChannel, timeoutMs);
 
 export {
     nativePlatforms,
@@ -171,6 +180,7 @@ export {
     registryDocument,
     releasePackages,
     verifyRelease,
+    verifyVersions,
     VISIBILITY_TIMEOUT_MS,
     type PackageManifest,
     type RegistryPackage,

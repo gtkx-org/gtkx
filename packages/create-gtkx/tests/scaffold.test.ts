@@ -21,6 +21,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { scaffoldCommand } from "../src/index.js";
 
+type PublishedReleases = { latest: string; versions: string[] };
+
 const initialExitCode = process.exitCode;
 
 const create = async (
@@ -48,13 +50,14 @@ const writeInstallStub = (
     bin: string,
     manager: string,
     script: string,
-    versionsByPackage: Record<string, string[]> = {},
+    releases: Record<string, PublishedReleases> = {},
 ) => {
     const query = `
 if (args.includes("view") || args.includes("info")) {
     const name = args.find((arg) => arg.startsWith("@gtkx/"));
-    const versions = ${JSON.stringify(versionsByPackage)}[name] ?? [${JSON.stringify(CREATE_VERSION)}];
-    const document = { "dist-tags": { latest: versions.at(-1) }, versions };
+    const releases = ${JSON.stringify(releases)};
+    const { latest, versions } = releases[name] ?? releases["*"] ?? ${JSON.stringify(ONLY_CREATE_VERSION)};
+    const document = { "dist-tags": { latest }, versions };
     console.log(JSON.stringify(args[0] === "info" ? { type: "inspect", data: document } : document));
     process.exit(0);
 }
@@ -94,6 +97,7 @@ const { version: CREATE_VERSION } = JSON.parse(read(join(import.meta.dirname, ".
 };
 
 const NEWER_VERSION = inc(CREATE_VERSION, "minor") ?? CREATE_VERSION;
+const ONLY_CREATE_VERSION: PublishedReleases = { latest: CREATE_VERSION, versions: [CREATE_VERSION] };
 
 describe("scaffold command", () => {
     it("turns on every future flag in the scaffolded config", async () => {
@@ -643,6 +647,20 @@ describe("scaffold command", () => {
         expect(unreadable.output).toContain('"apps/timer"');
     });
 
+    it("leaves the Git repository of a workspace app to its workspace", async () => {
+        vi.stubEnv("GIT_CEILING_DIRECTORIES", tmpdir());
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-git-"));
+        const workspace = join(directory.path, "shop");
+        mkdirSync(workspace);
+        writeFileSync(join(workspace, "pnpm-workspace.yaml"), "packages:\n  - apps/*\n");
+        expect((await create(join(workspace, "apps/one"), ["--package-manager", "pnpm"])).status).toBe(0);
+        expect(existsSync(join(workspace, "apps/one/package.json"))).toBe(true);
+        expect(existsSync(join(workspace, "apps/one/.git"))).toBe(false);
+
+        expect((await create(join(directory.path, "standalone"), ["--package-manager", "pnpm"])).status).toBe(0);
+        expect(existsSync(join(directory.path, "standalone/.git"))).toBe(true);
+    });
+
     it("gives an app that the enclosing pnpm workspace excludes its own workspace", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-excluded-"));
         writeFileSync(join(directory.path, "pnpm-workspace.yaml"), "packages:\n  - apps/*\n  - '!apps/example'\n");
@@ -758,20 +776,60 @@ describe("scaffold command", () => {
             const target = join(directory.path, "example");
             const args = ["--no-skip-install", "--package-manager", packageManager];
 
-            for (const versionsByPackage of [
-                { "@gtkx/cli": ["1.6.0"] },
-                { "@gtkx/runtime": [CREATE_VERSION, NEWER_VERSION] },
-            ]) {
-                writeInstallStub(bin, packageManager, "", versionsByPackage);
-                expect((await create(target, args)).status).toBe(1);
-                expect(readdirSync(directory.path)).toEqual(["node_modules"]);
-            }
+            writeInstallStub(bin, packageManager, "", { "@gtkx/cli": { latest: "1.6.0", versions: ["1.6.0"] } });
+            expect((await create(target, args)).status).toBe(1);
+            expect(readdirSync(directory.path)).toEqual(["node_modules"]);
 
             writeInstallStub(bin, packageManager, "");
             expect((await create(target, args)).status).toBe(0);
             expect(existsSync(join(target, "package.json"))).toBe(true);
         },
     );
+
+    it.each([
+        {
+            state: "is partly published",
+            releases: { "@gtkx/runtime": { latest: CREATE_VERSION, versions: [CREATE_VERSION, NEWER_VERSION] } },
+            range: CREATE_VERSION,
+        },
+        {
+            state: "is published but not yet the latest",
+            releases: { "*": { latest: CREATE_VERSION, versions: [CREATE_VERSION, NEWER_VERSION] } },
+            range: CREATE_VERSION,
+        },
+        {
+            state: "is the latest of some packages",
+            releases: {
+                "*": { latest: CREATE_VERSION, versions: [CREATE_VERSION, NEWER_VERSION] },
+                "@gtkx/runtime": { latest: NEWER_VERSION, versions: [CREATE_VERSION, NEWER_VERSION] },
+            },
+            range: CREATE_VERSION,
+        },
+        {
+            state: "is the latest of every package",
+            releases: { "*": { latest: NEWER_VERSION, versions: [CREATE_VERSION, NEWER_VERSION] } },
+            range: `^${CREATE_VERSION}`,
+        },
+    ])("installs GTKX $range while a newer release $state", async ({ releases, range }) => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-newer-"));
+        const bin = join(directory.path, "node_modules/.bin");
+        mkdirSync(bin, { recursive: true });
+        writeInstallStub(bin, "pnpm", "", releases);
+        const target = join(directory.path, "example");
+        expect((await create(target, ["--no-skip-install", "--package-manager", "pnpm"])).status).toBe(0);
+
+        const { dependencies, devDependencies } = JSON.parse(read(target, "package.json")) as Record<
+            "dependencies" | "devDependencies",
+            Record<string, string>
+        >;
+
+        const ranges = Object.entries({ ...dependencies, ...devDependencies })
+            .filter(([name]) => name.startsWith("@gtkx/") && name !== "@gtkx/glitter")
+            .map(([, version]) => version);
+
+        expect(ranges).not.toEqual([]);
+        expect(new Set(ranges)).toEqual(new Set([range]));
+    });
 
     it("leaves dependency ranges to a package manager that keeps existing specifiers", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-ranges-"));
