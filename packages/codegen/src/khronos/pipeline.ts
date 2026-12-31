@@ -104,7 +104,7 @@ const UNAVAILABLE = "When the command is not available in the current context.";
 const DRAW_THROWS = [
     NEEDS_CONTEXT,
     CHANGED_ARRAY,
-    "When an enabled vertex attribute array has no buffer or its buffer has been deleted.",
+    "When an enabled vertex attribute array has no buffer, as after its buffer was deleted while the vertex array was bound.",
     "When the draw reads vertices or instances past the end of an enabled vertex attribute's buffer, or a count is negative.",
 ];
 
@@ -235,6 +235,16 @@ const SINGLE_VALUED_QUERIES: Set<string> = new Set([
     "glGetQueryObjectui64v",
     "glGetTransformFeedbackiv",
     "glGetVertexArrayiv",
+    "glGetTexParameterfv",
+    "glGetTexParameteriv",
+    "glGetTexParameterIiv",
+    "glGetTexParameterIuiv",
+    "glGetTexLevelParameterfv",
+    "glGetTexLevelParameteriv",
+    "glGetSamplerParameterfv",
+    "glGetSamplerParameteriv",
+    "glGetSamplerParameterIiv",
+    "glGetSamplerParameterIuiv",
 ]);
 
 const QUERY_CAPACITIES: Map<string, number> = new Map([
@@ -243,6 +253,14 @@ const QUERY_CAPACITIES: Map<string, number> = new Map([
     ["glGetTextureParameteriv", 4],
     ["glGetTextureParameterIiv", 4],
     ["glGetTextureParameterIuiv", 4],
+    ["glGetTexParameterfv", 4],
+    ["glGetTexParameteriv", 4],
+    ["glGetTexParameterIiv", 4],
+    ["glGetTexParameterIuiv", 4],
+    ["glGetSamplerParameterfv", 4],
+    ["glGetSamplerParameteriv", 4],
+    ["glGetSamplerParameterIiv", 4],
+    ["glGetSamplerParameterIuiv", 4],
     ["glGetVertexAttribIiv", 4],
     ["glGetVertexAttribIuiv", 4],
 ]);
@@ -253,6 +271,10 @@ const OVERRIDE_OWNED: Set<string> = new Set([
     "glGetShaderInfoLog",
     "glGetProgramInfoLog",
     "glGetProgramPipelineInfoLog",
+    "glGetUniformdv",
+    "glGetUniformfv",
+    "glGetUniformiv",
+    "glGetUniformuiv",
 ]);
 
 const TRACKED_COMMAND_NAME =
@@ -613,8 +635,13 @@ const ES_PARAMETERS: Map<string, GlSymbolProvenance> = new Map(
     ].map((name) => [name, { feature: "GL_ES_VERSION_2_0", removals: [] }]),
 );
 
-const enumExportName = (name: string): string =>
-    sanitizeIdentifier((name.startsWith("GL_") ? name.slice(3) : name).toUpperCase());
+const enumExportName = (name: string): string => sanitizeIdentifier(name.startsWith("GL_") ? name.slice(3) : name);
+
+const uppercaseAliasFor = (exportName: string): string | undefined => {
+    const uppercase = exportName.toUpperCase();
+
+    return uppercase === exportName ? undefined : uppercase;
+};
 
 const enumLiteral = (token: GlEnum): string | undefined => {
     const text = token.value.trim();
@@ -798,7 +825,8 @@ const buildEnumRows = (
         if (literal === undefined) {
             enumExclusions.push(name);
         } else {
-            rows.push({ token, exportName: enumExportName(name), literal, provenance });
+            const exportName = enumExportName(name);
+            rows.push({ token, exportName, deprecatedName: uppercaseAliasFor(exportName), literal, provenance });
         }
     }
 
@@ -868,6 +896,10 @@ const assertExportNamesDisjoint = (
 
     for (const row of enumRows) {
         claimExportName(exportNames, row.exportName, "enum constant");
+
+        if (row.deprecatedName !== undefined) {
+            claimExportName(exportNames, row.deprecatedName, "deprecated enum constant");
+        }
     }
 
     const overrideCollisions = exportNames

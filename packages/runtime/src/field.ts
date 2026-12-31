@@ -26,6 +26,7 @@ type StridedField = {
 };
 
 type RecordField = { readonly descriptor: Descriptor; readonly offset: number };
+
 type RecordLayout = {
     readonly fields: readonly RecordField[];
     readonly size: number;
