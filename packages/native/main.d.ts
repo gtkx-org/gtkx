@@ -54,6 +54,7 @@ export {
     reportExternalMemory,
     resolveSymbol,
     retainWrapper,
+    runWaitingCallbacks,
     setLogWriter,
     setObjectProperty,
     setValuePointer,

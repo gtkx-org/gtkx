@@ -34,6 +34,7 @@ pub mod signal;
 pub mod type_class;
 pub mod value_pointer;
 pub mod vtable;
+pub mod waiting_callbacks;
 pub mod write;
 
 macro_rules! handle_newtype {

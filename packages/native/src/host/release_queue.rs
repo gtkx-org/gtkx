@@ -170,7 +170,7 @@ impl Owner {
         true
     }
 
-    fn dispatch(&self) {
+    pub(crate) fn dispatch(&self) {
         let pending = {
             let mut queue = self
                 .queue

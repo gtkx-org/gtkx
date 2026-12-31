@@ -7708,6 +7708,40 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ error: null });
     });
 
+    it("runs the callback a streaming thread waits for before Gst.Element.setState changes the state", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import * as Gst from "@gtkx/gi/gst";
+            Gst.init([]);
+            const pipeline = Gst.parseLaunch("videotestsrc ! fakesink name=sink sync=false");
+            if (!(pipeline instanceof Gst.Pipeline)) throw new TypeError("not a pipeline");
+            const pad = pipeline.getByName("sink")?.getStaticPad("sink");
+            if (pad === undefined || pad === null) throw new TypeError("no sink pad");
+            let calls = 0;
+            const probe = pad.addProbe(Gst.PadProbeType.BUFFER, () => {
+                calls++;
+                return Gst.PadProbeReturn.OK;
+            });
+            const deadline = Date.now() + 10_000;
+            while (calls === 0 && Date.now() < deadline) pipeline.setState(Gst.State.PLAYING);
+            pad.removeProbe(probe);
+            pipeline.setState(Gst.State.NULL);
+            console.log(JSON.stringify({ hasRun: calls > 0 }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({ hasRun: true });
+    });
+
     it("lends a Gst.Buffer to a virtual method without a reference, so its element can still resize it", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
