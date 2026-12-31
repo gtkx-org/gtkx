@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-In a production build, two items of `useListModel`, `useTreeListModel` or `useFlattenListModel` with the same key now each keep a row of their own, which shows its own item.
+Two items with the same key in `useListModel`, `useTreeListModel` or `useFlattenListModel` now each have a row of their own in a production build, and a row that moves among more than 4,096 rows is no longer in the list twice while the change is applied.

@@ -228,6 +228,9 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
                 getModel: groupModel,
                 getSize: groupSize,
                 sync,
+                renew: (index) => {
+                    groups[index] = createGroup(sources[index] as GroupSource, isTree);
+                },
             });
         }
     });

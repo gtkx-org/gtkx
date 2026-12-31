@@ -74,6 +74,8 @@ function WordRow({ word, log, position }: { word: Word; log: Log; position?: num
     return <GtkLabel label={`${position === undefined ? "" : `${String(position)}:`}${word.text}:${initial}`} />;
 }
 
+const useKeyedWords = (items: Word[]): Gio.ListModel => useListModel(items, { key: getKey });
+
 function useLog(model: Gio.ListModel, factory: Gtk.SignalListItemFactory, log: Log): void {
     useLayoutEffect(() => {
         const spliced = model.connect("items-changed", (position: number, removed: number, added: number) => {
@@ -263,6 +265,28 @@ describe("useListModel", () => {
         const list = await renderWords(items);
         await list.to(items.toReversed());
         expect(list.log.splices).toEqual(splices);
+    });
+
+    it("keeps the object of a row that moves within one splice of a change of more than 4,096 rows", async () => {
+        const items = words("first", ...Array.from({ length: 9000 }, (_, index) => `old${String(index)}`), "last");
+        const added = words(...Array.from({ length: 4500 }, (_, index) => `new${String(index)}`));
+        const { result, rerender } = await renderHook(useKeyedWords, { initialProps: items });
+        const last = result.current.getItem(9001);
+        await rerender([...added, ...words("last", "first")]);
+        expect(result.current.getItem(4500)).toBe(last);
+    });
+
+    it("never shows one object at two positions while it splices a reorder of more than 4,096 rows", async () => {
+        const items = words(...Array.from({ length: 4200 }, (_, index) => `w${String(index)}`));
+        const { result, rerender } = await renderHook(useKeyedWords, { initialProps: items });
+        const repeated: number[] = [countRepeatedItems(result.current)];
+
+        result.current.connect("items-changed", () => {
+            repeated.push(countRepeatedItems(result.current));
+        });
+
+        await rerender(items.toReversed());
+        expect(repeated).toEqual([0, 0, 0]);
     });
 
     it("renders again only the row whose item changed, without a splice", async () => {

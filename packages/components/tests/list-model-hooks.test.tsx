@@ -128,8 +128,11 @@ function GroupHeader({ title, log }: { title: string; log: GroupLog }): ReactNod
     return <GtkLabel label={`${title}:${initial}`} />;
 }
 
+const useGroups = (groups: Group[]): Gtk.FlattenListModel =>
+    useFlattenListModel(groups, { key: groupKey, getItems: groupRows, itemKey: rowKey });
+
 function GroupList({ groups, log, selectionRef }: GroupListProps): ReactNode {
-    const model = useFlattenListModel(groups, { key: groupKey, getItems: groupRows, itemKey: rowKey });
+    const model = useGroups(groups);
 
     const renderHeader = useCallback(
         ({ section }: HeaderFactoryRenderArgs<Row, Group>) => <GroupHeader title={section?.title ?? ""} log={log} />,
@@ -425,6 +428,19 @@ describe("useFlattenListModel", () => {
             [2100, 2100, 2100],
             [4200, 2100, 2100],
         ]);
+    });
+
+    it("never shows one object at two positions while a section crosses more than 4,096 rows", async () => {
+        const groups = numberedGroups("group", 5);
+        const { result, rerender } = await renderHook(useGroups, { initialProps: groups });
+        const repeated: number[] = [countRepeatedItems(result.current)];
+
+        result.current.connect("items-changed", () => {
+            repeated.push(countRepeatedItems(result.current));
+        });
+
+        await rerender([...groups.slice(4), ...groups.slice(0, 4)]);
+        expect(repeated).toEqual([0, 0, 0]);
     });
 });
 
