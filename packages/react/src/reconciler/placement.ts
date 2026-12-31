@@ -1,3 +1,4 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA, typeName } from "@gtkx/runtime";
@@ -59,7 +60,7 @@ import {
     type PlacedChild,
 } from "./node.js";
 import { isActivityHidden } from "./on-screen.js";
-import { applyPlacement, applyWrite, disconnectAllHandlers, pendingEndSignals } from "./signals.js";
+import { applyPlacement, applyWrite, deferSignals, disconnectAllHandlers, pendingEndSignals } from "./signals.js";
 import { markTextDirty } from "./text.js";
 
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
@@ -950,6 +951,10 @@ const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): v
 };
 
 const detachEntry = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
+    if (entry.node.kind === ELEMENT_KIND && entry.object instanceof Adw.Breakpoint) {
+        deferSignals(entry.node);
+    }
+
     applyPlacement(parent, () => {
         runDetach(parent, entry, info);
     });

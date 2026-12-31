@@ -58,7 +58,7 @@ import {
     GtkTextTag,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
-import { createPortal, rootElement } from "@gtkx/react";
+import { createPortal, flushSync, rootElement } from "@gtkx/react";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { Activity, createRef, Suspense, use, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1187,6 +1187,43 @@ describe("a boundary around other content", () => {
         await rerender(view(true, "min-width: 2px"));
         await rerender(view(false, "min-width: 2px"));
         await waitFor(() => expect(mounted(label).label).toBe("Narrow"));
+    });
+
+    it("lets the handler of a hidden breakpoint render at once", async () => {
+        const label = createRef<Gtk.Label>();
+        const shown: string[] = [];
+
+        const Part = ({ isHidden }: { isHidden: boolean }) => {
+            const [isNarrow, setIsNarrow] = useState(false);
+
+            const change = (isApplied: boolean) => {
+                flushSync(() => setIsNarrow(isApplied));
+                shown.push(mounted(label).label);
+            };
+
+            return (
+                <AdwBreakpointBin
+                    widthRequest={100}
+                    heightRequest={100}
+                    breakpoints={
+                        <Activity mode={isHidden ? "hidden" : "visible"}>
+                            <AdwBreakpoint
+                                condition={Adw.BreakpointCondition.parse("min-width: 1px")}
+                                onApply={() => change(true)}
+                                onUnapply={() => change(false)}
+                            />
+                        </Activity>
+                    }
+                >
+                    <GtkLabel ref={label} label={isNarrow ? "Narrow" : "Wide"} />
+                </AdwBreakpointBin>
+            );
+        };
+
+        const { rerender } = await render(<Part isHidden={false} />);
+        await waitFor(() => expect(shown).toEqual(["Narrow"]));
+        await rerender(<Part isHidden />);
+        await waitFor(() => expect(shown).toEqual(["Narrow", "Wide"]));
     });
 
     it("leaves the sections of a shortcuts dialog in place, which libadwaita cannot take out", async () => {
