@@ -39,7 +39,7 @@ type SettingsProviderProps = {
      * ```
      */
     ref?: Ref<Gio.Settings>;
-    /** Elements whose `useSetting` and `useBindSetting` calls use the instance. */
+    /** Elements whose `useSetting`, `useSettingWritable` and `useBindSetting` calls use the instance. */
     children?: ReactNode;
 };
 
@@ -50,8 +50,8 @@ const SettingsRef = ({ settings, ref }: SettingsRefProps): ReactNode => {
 };
 
 /**
- * Owns the `Gio.Settings` instance of a schema and gives it to the `useSetting` and `useBindSetting` calls
- * below that name the same schema. Providers nest, one per schema or relocatable path.
+ * Owns the `Gio.Settings` instance of a schema and gives it to the `useSetting`, `useSettingWritable` and
+ * `useBindSetting` calls below that name the same schema. Providers nest, one per schema or relocatable path.
  *
  * When `schema` has another path of a relocatable schema, the children stay mounted and the hooks below follow the
  * instance of that path; a `key` made from the path remounts them instead. They are remounted when `schema` names

@@ -1,6 +1,6 @@
 /**
  * Renders React elements as GTK widgets: render roots, portals, and hooks for the application, windows,
- * GObject properties, signals, list models, frames, layout, D-Bus and GSettings.
+ * GObject properties, signals, list models, frames, layout, screen readers, D-Bus and GSettings.
  *
  * @packageDocumentation
  */
@@ -18,13 +18,16 @@ export {
 export { GtkTextViewOverlayChild } from "./components/text-view-overlay-child.js";
 export { SettingsProvider, type SettingsProviderProps } from "./components/settings-provider.js";
 export { useAfterLayout } from "./hooks/use-after-layout.js";
+export { useAnnouncement } from "./hooks/use-announcement.js";
 export { useApplication } from "./hooks/use-application.js";
 export { useBindSetting } from "./hooks/use-bind-setting.js";
+export { useBusName } from "./hooks/use-bus-name.js";
 export { useDBusObject } from "./hooks/use-dbus-object.js";
 export { useListModelItems } from "./hooks/use-list-model-items.js";
 export { useParentWindow } from "./hooks/use-parent-window.js";
 export { useProperty } from "./hooks/use-property.js";
 export { useSetting } from "./hooks/use-setting.js";
+export { useSettingWritable } from "./hooks/use-setting-writable.js";
 export { useSignal } from "./hooks/use-signal.js";
 export { useTickCallback } from "./hooks/use-tick-callback.js";
 export { type RootElement, rootElement } from "./reconciler/root-element.js";

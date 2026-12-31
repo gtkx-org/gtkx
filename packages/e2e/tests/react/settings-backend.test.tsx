@@ -1,64 +1,9 @@
 import * as Gio from "@gtkx/gi/gio";
-import * as GLib from "@gtkx/gi/glib";
-import { registerClass } from "@gtkx/runtime";
 import { describe, expect, it } from "vitest";
 import schema from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
-import { createTypeNameFactory } from "../helpers/unique-name.js";
+import { TextBackend } from "../helpers/settings-backend.js";
 
 const PATH = "/com/gtkx/test/useSetting/";
-const uniqueName = createTypeNameFactory("_");
-
-const TextBackend = registerClass(
-    class extends Gio.SettingsBackend {
-        stored = new Map<string, string>();
-
-        protected override vfuncRead(key: string, type: GLib.VariantType, isDefault: boolean): GLib.Variant {
-            const text = isDefault ? undefined : this.stored.get(key);
-            const value = text === undefined ? null : GLib.Variant.parse(type, text);
-
-            return value as GLib.Variant;
-        }
-
-        protected override vfuncGetWritable(): boolean {
-            return true;
-        }
-
-        protected override vfuncWrite(
-            key: string,
-            value: GLib.Variant,
-            originTag: Gio.SettingsOriginTag | null,
-        ): boolean {
-            this.stored.set(key, value.print(false));
-            this.changed(key, originTag);
-
-            return true;
-        }
-
-        protected override vfuncWriteTree(tree: GLib.Tree, originTag: Gio.SettingsOriginTag | null): boolean {
-            const [path, keys, values] = Gio.SettingsBackend.flattenTree(tree);
-
-            for (const [index, key] of keys.entries()) {
-                const value = values[index] ?? null;
-
-                if (value === null) {
-                    this.stored.delete(path + key);
-                } else {
-                    this.stored.set(path + key, value.print(false));
-                }
-            }
-
-            this.changedTree(tree, originTag);
-
-            return true;
-        }
-
-        protected override vfuncReset(key: string, originTag: Gio.SettingsOriginTag | null): void {
-            this.stored.delete(key);
-            this.changed(key, originTag);
-        }
-    },
-    { typeName: uniqueName("GtkxTextSettingsBackend") },
-);
 
 const createSettings = () => {
     const backend = new TextBackend();

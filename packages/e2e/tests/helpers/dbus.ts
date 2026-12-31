@@ -1,4 +1,5 @@
 import * as Gio from "@gtkx/gi/gio";
+import { Variant } from "@gtkx/gi/glib";
 
 const openConnection = (): Promise<Gio.DBusConnection> => {
     const address = process.env.DBUS_SESSION_BUS_ADDRESS;
@@ -14,4 +15,21 @@ const openConnection = (): Promise<Gio.DBusConnection> => {
     );
 };
 
-export { openConnection };
+const hasNameOwner = async (connection: Gio.DBusConnection, name: string): Promise<boolean> => {
+    const reply = await connection.call(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "NameHasOwner",
+        new Variant("(s)", [name]),
+        null,
+        Gio.DBusCallFlags.NONE,
+        -1,
+    );
+
+    const [hasOwner] = reply.deepUnpack<"(b)">();
+
+    return hasOwner;
+};
+
+export { hasNameOwner, openConnection };
