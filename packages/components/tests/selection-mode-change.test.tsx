@@ -10,6 +10,7 @@ type View = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
 
 type SelectionPropsUnderTest = {
     selectionMode?: Gtk.SelectionMode;
+    selectedIds?: string[];
     defaultSelectedIds?: string[];
     onSelectionChanged?: (ids: string[]) => void;
 };
@@ -264,6 +265,29 @@ describe("a view whose selectionMode changes", () => {
         expect(adjustment.getValue()).toBe(value);
         expect(getFocusedText(view)).toBe("note 15");
     });
+
+    it.each(views)(
+        "selects the selectedIds a %s is given with the new mode, reporting nothing",
+        async (_name, draw) => {
+            const onSelectionChanged = vi.fn();
+
+            const { view, change } = await renderFocused(draw, 15, {
+                selectionMode: Gtk.SelectionMode.NONE,
+                selectedIds: [],
+                onSelectionChanged,
+            });
+
+            await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, selectedIds: ["12", "14"], onSelectionChanged });
+            expect(getSelectedPositions(view)).toEqual([12, 14]);
+            await change({ selectionMode: Gtk.SelectionMode.SINGLE, selectedIds: ["13"], onSelectionChanged });
+            expect(getSelectedPositions(view)).toEqual([13]);
+            await change({ selectionMode: Gtk.SelectionMode.MULTIPLE, selectedIds: ["13", "15"], onSelectionChanged });
+            expect(getSelectedPositions(view)).toEqual([13, 15]);
+            await change({ selectionMode: Gtk.SelectionMode.NONE, selectedIds: [], onSelectionChanged });
+            expect(getSelectedPositions(view)).toEqual([]);
+            expect(onSelectionChanged).not.toHaveBeenCalled();
+        },
+    );
 
     it("keeps its place when a list without selection props gets an onSelectionChanged handler", async () => {
         const onSelectionChanged = vi.fn();

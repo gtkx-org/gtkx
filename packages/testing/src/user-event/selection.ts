@@ -48,6 +48,16 @@ const requirePositions = (values: readonly unknown[], count: number, verb: strin
         return value;
     });
 
+const toBitset = (positions: number[]): Gtk.Bitset => {
+    const bitset = Gtk.Bitset.newEmpty();
+
+    for (const pos of positions) {
+        bitset.add(pos);
+    }
+
+    return bitset;
+};
+
 const selectListViewItems = (selectionModel: Gtk.SelectionModel, positions: number[], isExclusive: boolean): void => {
     if (positions.length === 0) {
         selectionModel.unselectRange(0, selectionModel.getNItems());
@@ -63,15 +73,7 @@ const selectListViewItems = (selectionModel: Gtk.SelectionModel, positions: numb
         return;
     }
 
-    const nItems = selectionModel.getNItems();
-    const selected = Gtk.Bitset.newEmpty();
-    const mask = Gtk.Bitset.newRange(0, nItems);
-
-    for (const pos of positions) {
-        selected.add(pos);
-    }
-
-    selectionModel.setSelection(selected, mask);
+    selectionModel.setSelection(toBitset(positions), Gtk.Bitset.newRange(0, selectionModel.getNItems()));
 };
 
 const isListView = (widget: Gtk.Widget): widget is CollectionWidget =>
@@ -206,10 +208,8 @@ const selectOptions = (widget: Gtk.Accessible, values: number | number[]): Promi
 
 const deselectInListView = (widget: Gtk.ListView | Gtk.GridView | Gtk.ColumnView, valueArray: number[]): void => {
     const selectionModel = requireSelectionModel(widget, "deselect");
-
-    for (const pos of requirePositions(valueArray, selectionModel.getNItems(), "deselect")) {
-        selectionModel.unselectItem(pos);
-    }
+    const positions = requirePositions(valueArray, selectionModel.getNItems(), "deselect");
+    selectionModel.setSelection(Gtk.Bitset.newEmpty(), toBitset(positions));
 };
 
 const deselectByRole = (widget: Gtk.Widget, valueArray: number[]): void => {

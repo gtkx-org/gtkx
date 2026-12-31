@@ -238,6 +238,8 @@ const commitSync = (fn: () => void): void => {
     reconciler.flushSyncFromReconciler(fn);
 };
 
+const isAlreadyRendering = (): boolean => reconciler.isAlreadyRendering();
+
 export {
     createRoot,
     quit,
@@ -245,6 +247,7 @@ export {
     onQuit,
     createPortal,
     commitSync,
+    isAlreadyRendering,
     flushSync,
     type CaughtErrorInfo,
     type Root,
