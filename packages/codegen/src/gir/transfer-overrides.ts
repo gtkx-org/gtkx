@@ -31,6 +31,16 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["gtk_gesture_single_get_current_sequence", "none"],
     ["GtkFontChooserIface.get_font_map", "none"],
     ["GstDeviceClass.create_element", "floating"],
+    ["camel_db_sqlize_string", "none"],
+    ["camel_mime_parser_content_type", "none"],
+    ["camel_strstrcase", "none"],
+    ["g_mime_certificate_list_get_certificate", "none"],
+    ["gcr_general_name_get_value_raw", "none"],
+    ["uhm_message_get_request_body", "none"],
+    ["uhm_message_get_request_headers", "none"],
+    ["uhm_message_get_response_body", "none"],
+    ["uhm_message_get_response_headers", "none"],
+    ["uhm_message_get_uri", "none"],
 ]);
 
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
@@ -92,6 +102,21 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["wp_si_factory_new_simple:factory_name", "full"],
     ["xdp_portal_dynamic_launcher_get_icon:out_icon_format", "full"],
     ["GstTagDemuxClass.parse_tag:tags", "full"],
+    ["camel_header_address_add_member:member", "full"],
+    ["camel_header_address_list_append:addr", "full"],
+    ["camel_header_address_list_append_list:addrs", "elements"],
+    ["camel_header_address_list_clear:addrlistp", "elements"],
+    ["camel_html_parser_attr_list:values", "none"],
+    ["camel_mime_filter_complete:out", "none"],
+    ["camel_mime_filter_filter:out", "none"],
+    ["camel_mime_parser_step:databuffer", "none"],
+    ["camel_pstring_add:string", "full"],
+    ["CamelMimeFilterClass.complete:out", "none"],
+    ["CamelMimeFilterClass.filter:out", "none"],
+    ["g_mime_stream_gio_new:file", "full"],
+    ["g_mime_stream_gio_new_with_bounds:file", "full"],
+    ["g_mime_stream_mem_new_with_byte_array:array", "full"],
+    ["g_mime_stream_mem_set_byte_array:array", "full"],
 ]);
 
 export { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES };
