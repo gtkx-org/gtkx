@@ -2665,6 +2665,29 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ icon: ["a", "b"], unpacked: ["a", ["a", "b", "c"]], bytes: [1, 2] });
     });
 
+    it("checks a variant's value against its type string wherever a variant is expected", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { Variant } from "@gtkx/gi/glib";
+            const ids = ["a", "b"];
+            const typed: Variant = new Variant("a(ss)", ids.map((id) => [id, "x"]));
+            const created: Variant = Variant.new("a(ss)", ids.map((id) => [id, "x"]));
+            const exact: Variant<"a(ss)"> = new Variant("a(ss)", ids.map((id) => [id, "x"]));
+            const results: Record<string, Variant> = {
+                choices: new Variant("a(ss)", ids.map((id) => [id, "x"])),
+                nested: new Variant("a{sv}", { ids: new Variant("as", ids) }),
+            };
+            const pack = (): Variant => new Variant("a(si)", ids.map((id, index) => [id, index]));
+            const pairs: [string, string][] = new Variant("a(ss)", ids.map((id) => [id, "x"])).deepUnpack();
+            // @ts-expect-error the second item is a string
+            const wrong: Variant = new Variant("a(ss)", ids.map((id, index) => [id, index]));
+            export { created, exact, pack, pairs, results, typed, wrong };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("takes a Map for a hash table argument", async () => {
         using directory = createProject();
 

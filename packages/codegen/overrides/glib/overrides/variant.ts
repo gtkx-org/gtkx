@@ -196,7 +196,7 @@ type Variant<S extends string = string> = GeneratedVariant<S>;
 
 type VariantStatics = Omit<typeof GeneratedVariant, "new"> & {
     /** Packs a value using its GVariant type signature, like the constructor. */
-    new: <S extends string>(typeString: S, value: PackedInput<S>) => Variant<S>;
+    new: <S extends string>(typeString: S, value: PackedInput<S>) => Variant<NoInfer<S>>;
     /**
      * Parses a variant from the text form that `print` produces. `text` must hold one value and nothing else but
      * whitespace.
@@ -213,7 +213,7 @@ type VariantStatics = Omit<typeof GeneratedVariant, "new"> & {
 /** The native variant class with GJS-compatible construction and its existing native factory methods. */
 type VariantConstructor = VariantStatics & {
     /** Packs a value using its GVariant type signature. Signed and unsigned 64-bit values unpack as `bigint`. */
-    new <S extends string>(typeString: S, value: PackedInput<S>): Variant<S>;
+    new <S extends string>(typeString: S, value: PackedInput<S>): Variant<NoInfer<S>>;
 };
 
 type VariantFormat = { format: string; types: Descriptor[] };
