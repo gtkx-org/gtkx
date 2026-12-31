@@ -6,6 +6,7 @@ import {
     GtkBox,
     GtkDropTarget,
     GtkEntry,
+    GtkFileChooserWidget,
     GtkIconView,
     GtkLabel,
     GtkSearchEntry,
@@ -14,40 +15,50 @@ import {
 } from "@gtkx/jsx/gtk";
 import { isNativeHandleAlive, type NativeHandle, resolveType } from "@gtkx/runtime/internal";
 import { render, screen, userEvent } from "@gtkx/testing";
-import { expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 type PageProps = { source: ReactNode; other?: ReactNode };
 
-const { COPY, MOVE } = Gdk.DragAction;
+type Removal = {
+    dragged: Gtk.Widget;
+    over: Gtk.Widget;
+    kept: NativeHandle;
+    remove: () => Promise<void>;
+};
+
+const configFolder = await vi.hoisted(async () => {
+    const { mkdirSync, mkdtempDisposableSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const folder = mkdtempDisposableSync(join(tmpdir(), "gtkx-kept-drags-"));
+    mkdirSync(join(folder.path, "gtk-3.0"));
+    writeFileSync(join(folder.path, "gtk-3.0", "bookmarks"), `file://${folder.path} Recipes`);
+    process.env.XDG_CONFIG_HOME = folder.path;
+
+    return folder;
+});
+
+const { MOVE } = Gdk.DragAction;
 const TREE_ROW_DATA = resolveType("libgtk-4.so.1", "gtk_tree_row_data_get_type");
 const TEXT = "Milk, bread, eggs, butter, apples, onions, rice and a bottle of olive oil. ".repeat(10);
 
-const fillTextView = (view: Gtk.TextView | null): void => {
-    view?.getBuffer().setText(TEXT, -1);
-};
-
 const createRows = (): Gtk.ListStore => {
-    const text = new GObject.Value();
-    text.init(GObject.TYPE_STRING);
-    text.setString("Milk");
     const rows = Gtk.ListStore.new([GObject.TYPE_STRING]);
-    rows.setValue(rows.append(), 0, text);
+    rows.append();
 
     return rows;
 };
 
 const addCell = (layout: Gtk.IconView | Gtk.TreeViewColumn): void => {
-    const cell = new Gtk.CellRendererText({ width: 200, height: 200 });
-    layout.packStart(cell, true);
-    layout.addAttribute(cell, "text", 0);
+    layout.packStart(new Gtk.CellRendererText({ width: 200, height: 200 }), true);
 };
 
 const enableDrags = (view: Gtk.IconView | Gtk.TreeView): void => {
     const formats = Gdk.ContentFormats.newForGtype(TREE_ROW_DATA);
-    view.enableModelDragSource(Gdk.ModifierType.BUTTON1_MASK, formats, COPY | MOVE);
-    view.enableModelDragDest(formats, COPY | MOVE);
+    view.enableModelDragSource(Gdk.ModifierType.BUTTON1_MASK, formats, MOVE);
+    view.enableModelDragDest(formats, MOVE);
 };
 
 const setUpTree = (view: Gtk.TreeView | null): void => {
@@ -68,6 +79,10 @@ const setUpIcons = (view: Gtk.IconView | null): void => {
 
     addCell(view);
     enableDrags(view);
+};
+
+const fillTextView = (view: Gtk.TextView | null): void => {
+    view?.getBuffer().setText(TEXT, -1);
 };
 
 const TreeView = (): ReactNode => <GtkTreeView ref={setUpTree} model={createRows()} headersVisible={false} />;
@@ -92,29 +107,58 @@ const Page = ({ source, other }: PageProps): ReactNode => (
     </GtkBox>
 );
 
-const getWidget = (name: string): Gtk.Widget => {
+const witnessChild = (name: string): NativeHandle => {
     const widget = screen.getByName(name).getFirstChild();
 
-    if (widget === null) {
-        throw new Error(`Expected a widget in ${name}`);
-    }
-
-    return widget;
-};
-
-const witnessPart = (widget: Gtk.Widget): NativeHandle =>
-    finalizationWitness(
-        widget instanceof Gtk.Entry || widget instanceof Gtk.SearchEntry ? (widget.getDelegate() ?? widget) : widget,
-    );
-
-const selectText = (widget: Gtk.Widget): void => {
     if (widget instanceof Gtk.TextView) {
         const buffer = widget.getBuffer();
         buffer.selectRange(buffer.getStartIter(), buffer.getEndIter());
-    } else if (widget instanceof Gtk.Entry || widget instanceof Gtk.SearchEntry) {
-        widget.selectRegion(0, -1);
     }
+
+    const editable = widget instanceof Gtk.Entry || widget instanceof Gtk.SearchEntry ? widget.getDelegate() : null;
+    editable?.selectRegion(0, -1);
+    const witnessed = editable ?? widget;
+
+    if (!(witnessed instanceof Gtk.Widget)) {
+        throw new TypeError(`Expected a widget in ${name}`);
+    }
+
+    return finalizationWitness(witnessed);
 };
+
+const witnessSidebar = (bookmark: Gtk.Widget): NativeHandle => {
+    const sidebar = bookmark.getAncestor(GObject.typeFromName("GtkPlacesSidebar"));
+
+    if (sidebar === null) {
+        throw new Error("Expected a bookmark in a sidebar");
+    }
+
+    return finalizationWitness(sidebar);
+};
+
+const expectKeptUntilDrop = async (start: () => Promise<Removal>): Promise<void> => {
+    const criticals = await collectCriticals(async () => {
+        const { dragged, over, kept, remove } = await start();
+
+        await userEvent.dragAndDrop(dragged, over, undefined, {
+            whileOver: async (drag) => {
+                await remove();
+                await gcUntil(() => !isNativeHandleAlive(kept), 10);
+                expect(isNativeHandleAlive(kept)).toBe(true);
+                await drag.moveTo(screen.getByText("Trash"));
+            },
+        });
+
+        await gcUntil(() => !isNativeHandleAlive(kept));
+        expect(isNativeHandleAlive(kept)).toBe(false);
+    });
+
+    expect(criticals).toEqual([]);
+};
+
+afterAll(() => {
+    configFolder.remove();
+});
 
 it.each([
     ["entry", <GtkEntry text={TEXT} />],
@@ -123,29 +167,51 @@ it.each([
     ["tree view", <TreeView />],
     ["icon view", <IconView />],
 ])("keeps a removed %s until the drag from it has ended", async (_name, source) => {
-    const criticals = await collectCriticals(async () => {
+    await expectKeptUntilDrop(async () => {
         const { rerender } = await render(<Page source={source} />);
-        selectText(getWidget("Source"));
-        const widget = witnessPart(getWidget("Source"));
 
-        await userEvent.dragAndDrop(screen.getByName("Source"), screen.getByText("Trash"), undefined, {
-            whileOver: async () => {
-                await rerender(<Page source={null} />);
-                await gcUntil(() => !isNativeHandleAlive(widget), 10);
-                expect(isNativeHandleAlive(widget)).toBe(true);
-            },
-        });
-
-        await gcUntil(() => !isNativeHandleAlive(widget));
-        expect(isNativeHandleAlive(widget)).toBe(false);
+        return {
+            dragged: screen.getByName("Source"),
+            over: screen.getByText("Trash"),
+            kept: witnessChild("Source"),
+            remove: () => rerender(<Page source={null} />),
+        };
     });
+});
 
-    expect(criticals).toEqual([]);
+it("keeps the sidebar of a removed file chooser until the drag of a bookmark has ended", async () => {
+    await expectKeptUntilDrop(async () => {
+        const { rerender } = await render(<Page source={<GtkFileChooserWidget />} />);
+        const bookmark = await screen.findByText("Recipes");
+
+        return {
+            dragged: bookmark,
+            over: screen.getByText("Trash"),
+            kept: witnessSidebar(bookmark),
+            remove: () => rerender(<Page source={null} />),
+        };
+    });
+});
+
+it.each([
+    ["tree view", <TreeView />],
+    ["icon view", <IconView />],
+])("keeps a removed %s until the row dragged over it is dropped", async (_name, view) => {
+    await expectKeptUntilDrop(async () => {
+        const { rerender } = await render(<Page source={<TreeView />} other={view} />);
+
+        return {
+            dragged: screen.getByName("Source"),
+            over: screen.getByName("Other"),
+            kept: witnessChild("Other"),
+            remove: () => rerender(<Page source={<TreeView />} />),
+        };
+    });
 });
 
 it("releases a removed entry while another widget is dragged", async () => {
     const { rerender } = await render(<Page source={<TreeView />} other={<GtkEntry />} />);
-    const entry = witnessPart(getWidget("Other"));
+    const entry = witnessChild("Other");
 
     await userEvent.dragAndDrop(screen.getByName("Source"), screen.getByText("Trash"), undefined, {
         whileOver: async () => {
@@ -154,28 +220,4 @@ it("releases a removed entry while another widget is dragged", async () => {
             expect(isNativeHandleAlive(entry)).toBe(false);
         },
     });
-});
-
-it.each([
-    ["tree view", <TreeView />],
-    ["icon view", <IconView />],
-])("keeps a removed %s until the row dragged over it is dropped", async (_name, view) => {
-    const criticals = await collectCriticals(async () => {
-        const { rerender } = await render(<Page source={<TreeView />} other={view} />);
-        const widget = witnessPart(getWidget("Other"));
-
-        await userEvent.dragAndDrop(screen.getByName("Source"), screen.getByName("Other"), undefined, {
-            whileOver: async (drag) => {
-                await rerender(<Page source={<TreeView />} />);
-                await gcUntil(() => !isNativeHandleAlive(widget), 10);
-                expect(isNativeHandleAlive(widget)).toBe(true);
-                await drag.moveTo(screen.getByText("Trash"));
-            },
-        });
-
-        await gcUntil(() => !isNativeHandleAlive(widget));
-        expect(isNativeHandleAlive(widget)).toBe(false);
-    });
-
-    expect(criticals).toEqual([]);
 });
