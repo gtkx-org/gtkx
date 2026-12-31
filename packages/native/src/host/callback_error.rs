@@ -6,7 +6,7 @@ use napi::bindgen_prelude::{
 };
 
 use super::error_reporter::ReportErr as _;
-use super::node_env::report_pending_exception;
+use super::node_env::{is_collecting_exceptions, report_pending_exception};
 use super::release_queue::{self, ActivityScope};
 
 #[derive(Default)]
@@ -79,10 +79,10 @@ impl CallbackErrorScope {
         CALLBACK_ERROR.with_borrow(|slot| slot.scope.filter(|_| slot.keeps_errors()))
     }
 
-    /// Passes on the exception that `subject`, a function C called, threw. One that is kept is
-    /// printed at once, since C may end the process before the call returns.
+    /// Passes on the exception that `subject`, a function C called, threw. One that is kept or
+    /// collected is printed at once, since C may end the process before JavaScript receives it.
     pub(crate) fn deliver_thrown(env: Env, error: napi::Error, subject: &str) {
-        if Self::keeping().is_some() {
+        if Self::keeping().is_some() || is_collecting_exceptions() {
             print_error(env, &error, subject)
                 .map_err(anyhow::Error::from)
                 .report_err("printing a callback failure");

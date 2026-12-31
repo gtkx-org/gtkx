@@ -7,9 +7,10 @@ const shutdownCallbacks: (() => void)[] = [];
  * Runs every registered exit callback, disposes the objects that only JavaScript
  * still references while their JavaScript vfuncs and signal handlers can still
  * run, and shuts down the native runtime. An instance of a registered class
- * that GTK or a library still holds keeps the objects its public fields hold,
- * directly or in an array, set or map, until it ends. Safe to call more than
- * once; only the first call takes effect.
+ * keeps the objects its public fields hold, directly or in an array, set or
+ * map, until it ends. What a callback throws meanwhile is thrown at the end,
+ * several errors as one `AggregateError`. Safe to call more than once; only the
+ * first call takes effect.
  */
 const quit: () => void = createQuit();
 
@@ -39,7 +40,7 @@ function createQuit(): () => void {
         runCleanup(stopKeepingAlive);
 
         runCleanup(() => {
-            nativeQuit(getFieldHandles);
+            errors.push(...nativeQuit(getFieldHandles));
         });
 
         if (errors.length === 1) {

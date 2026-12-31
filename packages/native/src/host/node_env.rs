@@ -1,6 +1,6 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
-use napi::bindgen_prelude::JsObjectValue as _;
+use napi::bindgen_prelude::{JsObjectValue as _, Unknown};
 use napi::{Env, Status, sys};
 
 use super::callback_error::CallbackErrorScope;
@@ -11,6 +11,7 @@ thread_local! {
     static ASYNC_CONTEXT: Cell<sys::napi_async_context> = const { Cell::new(std::ptr::null_mut()) };
     static RESOURCE_REF: Cell<sys::napi_ref> = const { Cell::new(std::ptr::null_mut()) };
     static ASYNC_DESTROY_ABORTS_IN_CLEANUP: Cell<bool> = const { Cell::new(false) };
+    static COLLECTED_EXCEPTIONS: RefCell<Option<Vec<napi::Error>>> = const { RefCell::new(None) };
 }
 
 fn check(status: sys::napi_status, what: &str) -> napi::Result<()> {
@@ -166,6 +167,38 @@ pub fn run_dispatch_scope<R>(dispatch: impl FnOnce() -> R) -> R {
     }
 }
 
+/// Runs `work` and returns its result with the exceptions that callbacks threw meanwhile, for the
+/// caller to throw. Node aborts the process when one is reported while it handles another uncaught
+/// exception, as it does during the `exit` event of a process that an exception ends.
+pub(crate) fn collect_exceptions<R>(work: impl FnOnce() -> R) -> (R, Vec<napi::Error>) {
+    COLLECTED_EXCEPTIONS.set(Some(Vec::new()));
+    let result = work();
+
+    (result, COLLECTED_EXCEPTIONS.take().unwrap_or_default())
+}
+
+pub(crate) fn is_collecting_exceptions() -> bool {
+    COLLECTED_EXCEPTIONS.with_borrow(Option::is_some)
+}
+
+/// Reports `exception` through Node's uncaught-exception channel, or keeps it for the caller of
+/// [`collect_exceptions`].
+///
+/// # Safety
+///
+/// `exception` must be a live value of `raw`, the environment installed on this thread.
+unsafe fn report_exception(raw: sys::napi_env, exception: sys::napi_value) {
+    if !is_collecting_exceptions() {
+        // SAFETY: the caller passes a live value of `raw`.
+        unsafe { sys::napi_fatal_exception(raw, exception) };
+        return;
+    }
+    // SAFETY: as above.
+    let thrown = unsafe { Unknown::from_raw_unchecked(raw, exception) };
+    let error = napi::Error::from_unknown_without_coercion(thrown);
+    COLLECTED_EXCEPTIONS.with_borrow_mut(|collected| collected.get_or_insert_default().push(error));
+}
+
 pub(crate) fn report_pending_exception(raw: sys::napi_env) {
     unsafe {
         let mut pending = false;
@@ -177,7 +210,7 @@ pub(crate) fn report_pending_exception(raw: sys::napi_env) {
         if sys::napi_get_and_clear_last_exception(raw, &raw mut exception) != sys::Status::napi_ok {
             return;
         }
-        sys::napi_fatal_exception(raw, exception);
+        report_exception(raw, exception);
     }
 }
 
@@ -194,7 +227,7 @@ pub fn raise_fatal(message: &str) {
         if sys::napi_open_handle_scope(raw, &raw mut handle_scope) != sys::Status::napi_ok {
             return;
         }
-        sys::napi_fatal_exception(raw, napi::JsError::from(error).into_value(raw));
+        report_exception(raw, napi::JsError::from(error).into_value(raw));
         sys::napi_close_handle_scope(raw, handle_scope);
     }
 }

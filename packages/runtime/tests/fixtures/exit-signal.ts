@@ -20,6 +20,7 @@ const HANDLED_EXIT_CODE = 7;
 const NATIVE_EXIT_MODE = "native-exit";
 const SIGNAL_EXIT_MODE = "signal-exit";
 const BLOCKED_MODE = "blocked";
+const FAILING_MODE = "failing";
 
 class Application {}
 
@@ -46,6 +47,15 @@ const listenWithSignalExit = (): void => {
 
 const announceExit = (): void => {
     process.stdout.write("ONEXIT RAN\n");
+};
+
+const failToExit = (): void => {
+    process.on("uncaughtException", () => {
+        process.stdout.write("REPORTED\n");
+    });
+    onExit(() => {
+        throw new Error("the exit callback failed");
+    });
 };
 
 const exitInsideNativeCall = (): void => {
@@ -79,6 +89,10 @@ const start = (mode: string): void => {
     }
 
     onExit(announceExit);
+
+    if (mode === FAILING_MODE) {
+        failToExit();
+    }
 
     if (mode.includes(SIGNAL_EXIT_MODE)) {
         listenWithSignalExit();

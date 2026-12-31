@@ -17,12 +17,23 @@ const getSignalExitListenerCount = (): number => {
 const getSignalHandlerCount = (signal: NodeJS.Signals): number =>
     process.listeners(signal).filter((listener) => listener !== quitOnSignal).length - getSignalExitListenerCount();
 
-const endWithSignal = async (signal: NodeJS.Signals): Promise<void> => {
-    await Promise.all(terminationCallbacks.map((callback) => callback()));
-    quit();
+const raise = (signal: NodeJS.Signals): void => {
     process.off(signal, quitOnSignal);
     setInterval(() => {}, MAX_TIMER_DELAY);
     process.kill(process.pid, signal);
+};
+
+const endWithSignal = async (signal: NodeJS.Signals): Promise<void> => {
+    await Promise.all(terminationCallbacks.map((callback) => callback()));
+
+    try {
+        quit();
+    } catch (error) {
+        setImmediate(raise, signal);
+        throw error;
+    }
+
+    raise(signal);
 };
 
 const quitOnSignal = (signal: NodeJS.Signals): void => {

@@ -10,6 +10,8 @@ use glib::prelude::{ObjectExt as _, ObjectType as _};
 use glib::translate::{Borrowed, IntoGlib as _, from_glib_borrow};
 use napi::bindgen_prelude::*;
 use napi::{Env, sys};
+use petgraph::algo::kosaraju_scc;
+use petgraph::graphmap::DiGraphMap;
 
 use crate::handle::{Handle, surface};
 use crate::host::callback_error::CallbackErrorScope;
@@ -32,6 +34,8 @@ pub struct WrapperHandle {
     leases: Cell<usize>,
     /// The reference the open leases share once the toggle reference is given up.
     leased_object: Cell<Option<glib::Object>>,
+    /// The object, once [`detach_owned`] gave up the toggle reference.
+    detached_object: Cell<Option<glib::WeakRef<glib::Object>>>,
 }
 
 /// Keeps an object alive for one operation through the toggle reference its wrapper holds. A
@@ -170,13 +174,29 @@ fn next_identity(counter: &AtomicUsize) -> usize {
         .expect("native identities exhausted")
 }
 
-fn register_toggle_owner() -> usize {
-    let id = next_identity(&NEXT_NOTIFICATION);
+/// Adds the toggle reference `handle` has on `gobject`, and starts tracking it.
+///
+/// # Safety
+///
+/// `gobject` must be live and described by `handle`, which has no toggle reference on it, on the
+/// thread `install` ran on.
+unsafe fn add_toggle_ref(gobject: *mut glib::gobject_ffi::GObject, handle: &WrapperHandle) {
     TOGGLE_OWNERS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(id, release_queue::owner());
-    id
+        .insert(handle.notification_id, release_queue::owner());
+    LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
+        live.insert(gobject as usize, handle.notification_id);
+    });
+    handle.holds_toggle.set(true);
+    // SAFETY: the caller passes a live object.
+    unsafe {
+        glib::gobject_ffi::g_object_add_toggle_ref(
+            gobject,
+            Some(on_toggle_notify),
+            toggle_data(handle),
+        );
+    }
 }
 
 /// Stops tracking the toggle reference `handle` has on `gobject`, which it does not remove.
@@ -422,7 +442,8 @@ pub unsafe fn wrapper_value(
 
 /// The handle the object's wrapper was bound to when it was installed, while that wrapper is still
 /// installed and both it and the handle are reachable, so a decoded object can name its wrapper
-/// without a new handle.
+/// without a new handle. A wrapper that [`detach_owned`] detached holds the object again, since
+/// JavaScript can keep what it decodes for longer than native code does.
 ///
 /// # Safety
 ///
@@ -438,6 +459,10 @@ pub unsafe fn bound_handle(
     let handle = unsafe { handle_qdata(gobject)?.as_ref() };
     reference_value(env.raw(), handle.napi_ref.get())?;
     let raw_value = reference_value(env.raw(), handle.bound_ref.get())?;
+    if !handle.holds_toggle.get() {
+        // SAFETY: as above.
+        unsafe { reattach(gobject, handle) };
+    }
 
     // SAFETY: `raw_value` is a live value of `env` that `reference_value` just read.
     unsafe { Unknown::from_napi_value(env.raw(), raw_value) }.ok()
@@ -494,24 +519,16 @@ pub unsafe fn install(
         generation: Cell::new(1),
         wrapper_strong: Cell::new(is_retained),
         is_retained: Cell::new(is_retained),
-        holds_toggle: Cell::new(true),
-        notification_id: register_toggle_owner(),
+        holds_toggle: Cell::new(false),
+        notification_id: next_identity(&NEXT_NOTIFICATION),
         handlers: RefCell::new(Vec::new()),
         leases: Cell::new(0),
         leased_object: Cell::new(None),
+        detached_object: Cell::new(None),
     });
     unsafe {
         borrow_object(gobject).set_qdata::<Rc<WrapperHandle>>(quark(), Rc::clone(&handle));
-    }
-    LIVE_TOGGLE_REFS.with_borrow_mut(|live| {
-        live.insert(gobject as usize, handle.notification_id);
-    });
-    unsafe {
-        glib::gobject_ffi::g_object_add_toggle_ref(
-            gobject,
-            Some(on_toggle_notify),
-            toggle_data(&handle),
-        );
+        add_toggle_ref(gobject, &handle);
     }
     (handle, 1)
 }
@@ -665,26 +682,27 @@ fn field_objects_key() -> glib::Quark {
     glib::Quark::from_static_str(glib::gstr!("gtkx-field-objects"))
 }
 
-/// The instances of registered classes that native code references as the application quits. Each
-/// keeps the objects its JavaScript fields hold until it is finalized, as the fields of a C
-/// instance do, so its overrides can still use them while its native owners dispose it.
+/// The instances of registered classes that keep the objects their JavaScript fields hold until they
+/// are finalized, as the fields of a C instance do, so their overrides can still use those objects
+/// as the application quits.
 struct FieldOwners<'a> {
     find_field_objects: &'a dyn Fn(Object<'_>) -> Result<Vec<glib::Object>>,
     owners: Vec<glib::WeakRef<glib::Object>>,
 }
 
 impl FieldOwners<'_> {
-    /// Makes `owner` keep the objects its fields hold, and returns them.
-    fn add(&mut self, owner: &glib::Object) -> Result<Vec<glib::Object>> {
+    /// The objects the fields of `owner` hold.
+    fn find_objects(&self, owner: &glib::Object) -> Result<Vec<glib::Object>> {
         let env = node_env::env();
-        let Some(wrapper) = (unsafe { wrapper_value(&env, owner.as_ptr()) }) else {
-            return Ok(Vec::new());
-        };
-        let objects = (self.find_field_objects)(wrapper)?;
-        unsafe { owner.set_qdata(field_objects_key(), objects.clone()) };
-        self.owners.push(owner.downgrade());
 
-        Ok(objects)
+        unsafe { wrapper_value(&env, owner.as_ptr()) }
+            .map_or_else(|| Ok(Vec::new()), self.find_field_objects)
+    }
+
+    /// Makes `owner` keep `objects`.
+    fn keep(&mut self, owner: &glib::Object, objects: Vec<glib::Object>) {
+        unsafe { owner.set_qdata(field_objects_key(), objects) };
+        self.owners.push(owner.downgrade());
     }
 
     /// Takes the field objects from the owners that are still alive, oldest first. One of them can
@@ -712,7 +730,8 @@ impl FieldOwners<'_> {
 /// when its native owners let it go, as in C, instead of when its wrapper is collected. The wrapper
 /// stays installed and strongly held, so the object's JavaScript state outlives its disposal; a
 /// later wrapper for an object that survives starts afresh. Returns the objects its fields hold,
-/// which an instance of a registered class then references.
+/// which an instance of a registered class then references. An object that JavaScript gets again
+/// before it is disposed is no longer detached.
 ///
 /// # Safety
 ///
@@ -733,13 +752,16 @@ unsafe fn detach_owned(
         return Ok(Vec::new());
     }
     let field_objects = if is_registered_instance(&object) {
-        field_owners.add(&object)?
+        let field_objects = field_owners.find_objects(&object)?;
+        field_owners.keep(&object, field_objects.clone());
+        field_objects
     } else {
         Vec::new()
     };
     unregister_toggle(gobject, &handle);
     apply_wrapper_level(&handle, handle.napi_ref.get(), true);
     handle.holds_toggle.set(false);
+    handle.detached_object.set(Some(object.downgrade()));
     unsafe {
         glib::gobject_ffi::g_object_remove_toggle_ref(
             gobject,
@@ -749,6 +771,20 @@ unsafe fn detach_owned(
     }
 
     Ok(field_objects)
+}
+
+/// Gives an object that [`detach_owned`] detached its toggle reference back. An object being disposed
+/// takes none, since the reference would revive it.
+///
+/// # Safety
+///
+/// `gobject` must be live and described by `handle`, on the thread `install` ran on.
+unsafe fn reattach(gobject: *mut glib::gobject_ffi::GObject, handle: &WrapperHandle) {
+    let detached = handle.detached_object.take();
+    if let Some(_object) = detached.and_then(|object| object.upgrade()) {
+        // SAFETY: `_object` keeps the object alive, and its wrapper has no toggle reference.
+        unsafe { add_toggle_ref(gobject, handle) };
+    }
 }
 
 fn detach_owned_objects(field_owners: &mut FieldOwners<'_>) -> Result<()> {
@@ -777,10 +813,51 @@ fn detach_owned_objects(field_owners: &mut FieldOwners<'_>) -> Result<()> {
     Ok(())
 }
 
+/// Makes each of `instances`, `(object, notification id)` pairs of registered classes in the order
+/// they were first wrapped, keep the other objects its fields hold, and returns them in release
+/// order. An instance that a field of another one holds waits for that one instead, unless they hold
+/// each other.
+fn order_instances(
+    instances: Vec<(usize, usize)>,
+    field_owners: &mut FieldOwners<'_>,
+) -> Result<Vec<(usize, usize)>> {
+    let mut holders = DiGraphMap::<_, ()>::new();
+    for &(gobject, id) in instances.iter().rev() {
+        holders.add_node((id, gobject));
+    }
+    for (gobject, id) in instances {
+        let object = unsafe { borrow_object(gobject as *mut glib::gobject_ffi::GObject) };
+        let mut field_objects = field_owners.find_objects(&object)?;
+        field_objects.retain(|held| {
+            let held = held.as_ptr() as usize;
+            let instance = LIVE_TOGGLE_REFS
+                .with_borrow(|live| live.get(&held).map(|&id| (id, held)))
+                .filter(|&instance| holders.contains_node(instance));
+            if let Some(instance) = instance {
+                holders.add_edge(instance, (id, gobject), ());
+            }
+            instance.is_none()
+        });
+        field_owners.keep(&object, field_objects);
+    }
+
+    Ok(kosaraju_scc(&holders)
+        .into_iter()
+        .flat_map(|mut instances| {
+            instances.sort_unstable();
+            instances
+        })
+        .map(|(id, gobject)| (gobject, id))
+        .collect())
+}
+
 /// The objects only their wrappers reference that come first in the release order, as
-/// `(object, notification id)` pairs: instances of registered classes in the order they were first
-/// wrapped, and once none is left the others, newest first.
-fn next_unowned_objects(visited: &HashSet<usize>) -> Vec<(usize, usize)> {
+/// `(object, notification id)` pairs: instances of registered classes, and once none is left the
+/// others, newest first.
+fn next_unowned_objects(
+    visited: &HashSet<usize>,
+    field_owners: &mut FieldOwners<'_>,
+) -> Result<Vec<(usize, usize)>> {
     let mut unowned: Vec<_> = LIVE_TOGGLE_REFS.with_borrow(|live| {
         live.iter()
             .filter(|&(&gobject, &id)| !visited.contains(&id) && unsafe { is_unowned(gobject, id) })
@@ -793,13 +870,12 @@ fn next_unowned_objects(visited: &HashSet<usize>) -> Vec<(usize, usize)> {
     let registered = unowned.iter().any(|&(is_registered, ..)| is_registered);
     unowned.retain(|&(is_registered, ..)| is_registered == registered);
     unowned.sort_unstable_by_key(|&(_, id, _)| id);
-    if !registered {
-        unowned.reverse();
+    let unowned = unowned.into_iter().map(|(_, id, gobject)| (gobject, id));
+    if registered {
+        return order_instances(unowned.collect(), field_owners);
     }
-    unowned
-        .into_iter()
-        .map(|(_, id, gobject)| (gobject, id))
-        .collect()
+
+    Ok(unowned.rev().collect())
 }
 
 /// Drops the toggle reference of an object that only its wrapper still references, which disposes
@@ -845,9 +921,11 @@ unsafe fn release_unowned_object(gobject: *mut glib::gobject_ffi::GObject) {
 /// created. The others go newest first, so each goes before the objects that existed when
 /// JavaScript got it, which it may depend on, as an object a view passes to JavaScript can depend on
 /// state the view owns.
-/// An instance of a registered class that native code references keeps the objects its fields hold,
-/// which `find_field_objects` returns for its wrapper, until it is finalized. Those of instances
-/// that outlive all of this are released last.
+/// An instance of a registered class keeps the objects its fields hold, which `find_field_objects`
+/// returns for its wrapper, until it is finalized. An instance that only its wrapper and such a
+/// field reference waits for the one with the field instead, unless each holds the other. The field
+/// objects of instances that outlive all of this are released last.
+/// An object that JavaScript gets from native code meanwhile is held by its wrapper again.
 /// Surfaces and objects in a wrapper borrow keep their toggle references for the environment's own
 /// teardown.
 pub(crate) fn release_unowned(
@@ -873,7 +951,7 @@ pub(crate) fn release_unowned(
         release_queue::flush();
         crate::handle::release_unshared_reference_holders();
         detach_owned_objects(&mut field_owners)?;
-        let round = next_unowned_objects(&visited);
+        let round = next_unowned_objects(&visited, &mut field_owners)?;
         if round.is_empty() {
             let field_objects = field_owners.take_objects();
             if field_objects.is_empty() {
@@ -883,8 +961,8 @@ pub(crate) fn release_unowned(
             continue;
         }
         for (gobject, id) in round {
-            visited.insert(id);
             if is_live_toggle(gobject, id) && unsafe { is_unowned(gobject, id) } {
+                visited.insert(id);
                 unsafe { release_unowned_object(gobject as *mut glib::gobject_ffi::GObject) };
             }
         }
