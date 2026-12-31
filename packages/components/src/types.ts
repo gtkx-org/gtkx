@@ -320,9 +320,33 @@ type ScrollToItemOptions = {
      * Where to show the row: at the top, in the middle or at the bottom of the viewport, or with `"nearest"`, the
      * default, wherever the least scrolling brings it, as GTK's own `scrollTo` does. In a horizontal view, `"start"` is
      * the side that the text direction starts from. A row too near an edge of the items to get there stops as close as
-     * the view can scroll.
+     * the view can scroll. With `"start"`, the header of a section counts as part of its first row, so scrolling to the
+     * first item of a section shows the header at the top.
      */
     align?: ScrollAlignment | undefined;
+    /**
+     * How far to scroll on from the place that `align` gives, in pixels. With `align: "start"`, this much of the row is
+     * above the viewport, as in the place that {@link findFirstViewableItem} returns. A negative offset leaves room
+     * above the row. Defaults to `0`.
+     */
+    offset?: number | undefined;
+    /**
+     * Lets the user see the rows pass by on the way. The row still ends exactly in its place when the rows have
+     * different heights or the items change while it runs. The animation stops when the user scrolls, and the view jumps
+     * to the row when animations are turned off in the system's settings. Defaults to `false`.
+     */
+    isAnimated?: boolean | undefined;
+};
+
+/** A place in a list view, which `findFirstViewableItem` returns and `scrollToItem` goes back to. */
+type ItemPlace = {
+    /** The id of the first item on screen. */
+    id: string;
+    /**
+     * How far the item's row is scrolled past the top of the viewport, in pixels, or past the start of a horizontal
+     * view. The first row of a section counts from the top of its header. It is negative for a row below the top.
+     */
+    offset: number;
 };
 
 /** Following the end of the items, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
@@ -799,6 +823,7 @@ export {
     type ItemsSourceProps,
     type ScrollAlignment,
     type ScrollToItemOptions,
+    type ItemPlace,
     type SectionsSourceProps,
     type SourceProps,
     type ColumnViewOwnProps,

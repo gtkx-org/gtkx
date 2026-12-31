@@ -7,7 +7,7 @@ import { findRowPosition } from "../item-factory.js";
 import { type CollectionState, idsAt } from "./collection.js";
 import { findList, isSectionHeader } from "./first-header.js";
 import { isRowOrHeader, type ItemView } from "./item-view.js";
-import { findRowPlace, getEnd, isCountedFromRight, isOnScreen, TOLERANCE } from "./scrolling.js";
+import { findRowPlace, getEnd, isCountedFromRight, isMirrored, isOnScreen, TOLERANCE } from "./scrolling.js";
 
 type Edge = "start" | "end";
 
@@ -51,8 +51,10 @@ const fromEnd: Walk = {
     getOutward: (child) => child.getNextSibling(),
 };
 
-const isChildOnScreen = (child: Gtk.Widget, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean =>
-    isOnScreen(findRowPlace(child, list, list.getOrientation()), adjustment) && isRowOrHeader(child);
+const isRowOnScreen = (child: Gtk.Widget, list: Gtk.ListBase, adjustment: Gtk.Adjustment): boolean =>
+    isOnScreen(findRowPlace(child, list, list.getOrientation()), adjustment) &&
+    isRowOrHeader(child) &&
+    !isSectionHeader(child);
 
 function findOutermost(
     { getInward, getOutward }: Walk,
@@ -65,15 +67,19 @@ function findOutermost(
         outermost = getInward(outermost);
     }
 
-    for (let child = outermost; child !== null && isShown(child); child = getOutward(child)) {
-        outermost = child;
+    for (let child = outermost; child !== null; child = getOutward(child)) {
+        if (isShown(child)) {
+            outermost = child;
+        } else if (!isSectionHeader(child)) {
+            break;
+        }
     }
 
     return outermost;
 }
 
 function findScreenEnds(list: Gtk.ListBase, adjustment: Gtk.Adjustment, previous: ScreenEnds): ScreenEnds {
-    const isShown = (child: Gtk.Widget): boolean => isChildOnScreen(child, list, adjustment);
+    const isShown = (child: Gtk.Widget): boolean => isRowOnScreen(child, list, adjustment);
 
     const find = (walk: Walk, start: Gtk.Widget | null): Gtk.Widget | null =>
         findOutermost(walk, start, isShown) ?? findOutermost(walk, walk.getOutermost(list), isShown);
@@ -97,8 +103,14 @@ function findOutermostPosition({ getInward }: Walk, start: Gtk.Widget | null, st
     return null;
 }
 
+function findFirstShown(list: Gtk.ListBase, adjustment: Gtk.Adjustment): Gtk.Widget | null {
+    return findOutermost(fromStart, list.getFirstChild(), (child) => isRowOnScreen(child, list, adjustment));
+}
+
+const findFirstPosition = (first: Gtk.Widget | null): number | null => findOutermostPosition(fromStart, first, 1);
+
 function getViewableIds(state: CollectionState, { first, last }: ScreenEnds): string[] {
-    const start = findOutermostPosition(fromStart, first, 1);
+    const start = findFirstPosition(first);
     const end = findOutermostPosition(fromEnd, last, -1);
 
     return start === null || end === null
@@ -110,10 +122,7 @@ function getViewableIds(state: CollectionState, { first, last }: ScreenEnds): st
 }
 
 function getDistance(edge: Edge, list: Gtk.ListBase, adjustment: Gtk.Adjustment): number {
-    const isMirrored =
-        list.getOrientation() === Gtk.Orientation.HORIZONTAL && list.getDirection() === Gtk.TextDirection.RTL;
-
-    const firstEdge: Edge = isMirrored && !isCountedFromRight() ? "end" : "start";
+    const firstEdge: Edge = isMirrored(list, list.getOrientation()) && !isCountedFromRight() ? "end" : "start";
     const value = adjustment.getValue();
 
     return edge === firstEdge ? value : getEnd(adjustment) - value;
@@ -228,4 +237,4 @@ function ViewabilityReporters(props: ViewabilityReportersProps): ReactNode {
     );
 }
 
-export { ViewabilityReporters };
+export { findFirstShown, findFirstPosition, ViewabilityReporters };

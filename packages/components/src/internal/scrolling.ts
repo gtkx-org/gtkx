@@ -14,6 +14,9 @@ const isNear = (pixels: number, place: number): boolean => Math.abs(pixels - pla
 const getEnd = (adjustment: Gtk.Adjustment): number => adjustment.getUpper() - adjustment.getPageSize();
 const isAtEnd = (adjustment: Gtk.Adjustment): boolean => adjustment.getValue() >= getEnd(adjustment) - TOLERANCE;
 
+const isMirrored = (list: Gtk.ListBase, orientation: Gtk.Orientation): boolean =>
+    orientation === Gtk.Orientation.HORIZONTAL && list.getDirection() === Gtk.TextDirection.RTL;
+
 function findRowPlace(
     row: Gtk.Widget | null,
     list: Gtk.ListBase,
@@ -24,10 +27,18 @@ function findRowPlace(
     }
 
     const [, bounds] = row.computeBounds(list);
-    const isVertical = orientation === Gtk.Orientation.VERTICAL;
-    const start = isVertical ? bounds.getY() : bounds.getX();
 
-    return { row, start, end: start + (isVertical ? bounds.getHeight() : bounds.getWidth()) };
+    if (orientation === Gtk.Orientation.VERTICAL) {
+        return { row, start: bounds.getY(), end: bounds.getY() + bounds.getHeight() };
+    }
+
+    const left = bounds.getX();
+    const right = left + bounds.getWidth();
+    const width = list.getWidth();
+
+    return isMirrored(list, orientation)
+        ? { row, start: width - right, end: width - left }
+        : { row, start: left, end: right };
 }
 
 const isOnScreen = (place: RowPlace | null, adjustment: Gtk.Adjustment): place is RowPlace =>
@@ -72,6 +83,7 @@ export {
     getEnd,
     isAtEnd,
     isCountedFromRight,
+    isMirrored,
     isNear,
     isOnScreen,
     type RowPlace,
