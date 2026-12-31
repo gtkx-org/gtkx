@@ -18,6 +18,7 @@ import { type RuntimeImports, sourceLanguage } from "../internal/source-imports.
 import {
     entrySchemaFiles,
     importedSchemas,
+    installedSchemaImports,
     projectSchemaFiles,
     requireStagedSchema,
     SCHEMA_SUFFIX,
@@ -742,9 +743,10 @@ const changedSchemas = (session: DevSession): Set<string> =>
 
 const checkSchemas = async (session: DevSession): Promise<void> => {
     const { config, environments } = session.server;
-    const imports = session.importScan.getImports();
+    const projectImports = session.importScan.getImports();
+    const imports = [...projectImports, ...installedSchemaImports(config.root)];
     const loaded = loadedSchemas(session);
-    const entrySchemas = await entrySchemaFiles(environments.ssr, session.entryPath, imports);
+    const entrySchemas = await entrySchemaFiles(environments.ssr, session.entryPath, projectImports);
 
     for (const filePath of loaded.keys()) {
         requireStagedSchema(config.root, imports, entrySchemas, filePath);

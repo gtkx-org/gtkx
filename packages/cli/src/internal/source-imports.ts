@@ -3,7 +3,7 @@ import { isPathWithin, sortStringsBy } from "@gtkx/utils";
 import { existsSync, globSync, readFileSync, realpathSync } from "node:fs";
 import { extname, join, matchesGlob, relative, resolve } from "node:path";
 import { parseSync, Visitor } from "vite";
-import { applicationSourcePackages } from "./linked-packages.js";
+import { applicationSourcePackages, isLinkedSource, libraryPackages } from "./linked-packages.js";
 import { readFileOrNull } from "./read-file.js";
 
 type SourceImport = {
@@ -38,6 +38,7 @@ const PROJECT_FILE_EXCLUDES = [
     "**/.git/**",
 ];
 
+const INSTALLED_PACKAGE_EXCLUDES = ["**/node_modules/**"];
 const SOURCE_DIR = "src";
 
 const sourceLanguage = (path: string): SourceLanguage | undefined => {
@@ -94,6 +95,11 @@ const projectImportDirs = (root: string): string[] => [
 
 const discoverSourceFilesIn = (dirs: readonly string[]): string[] =>
     sortStringsBy([...new Set(dirs.flatMap((dir) => discoverSourceFiles(dir)))], (path) => path);
+
+const installedLibraryFiles = (root: string): string[] =>
+    libraryPackages(root)
+        .filter((directory) => !isLinkedSource(directory))
+        .flatMap((directory) => discoverSourceFiles(directory, INSTALLED_PACKAGE_EXCLUDES));
 
 const staticImportSources = (module: ParsedModule): string[] => [
     ...module.staticImports.map((statement) => statement.moduleRequest.value),
@@ -204,6 +210,9 @@ const parseRuntimeImportsIn = (path: string): RuntimeImports | null => {
 
 const importsIn = (path: string): SourceImport[] => parseImportsIn(path) ?? [];
 
+const importsMentioning = (path: string, text: string): SourceImport[] =>
+    sourceLanguage(path) !== undefined && readFileOrNull(path)?.includes(text) === true ? importsIn(path) : [];
+
 const declarationImportsIn = (path: string): SourceImport[] => {
     const parsed = parseSync(path, readFileSync(path, "utf8"), { lang: "dts" });
     const sources = staticImportSources(parsed.module);
@@ -230,6 +239,8 @@ export {
     discoverSourceFilesIn,
     importSourcesIn,
     importsIn,
+    importsMentioning,
+    installedLibraryFiles,
     isSourceFileIn,
     parseRuntimeImportsIn,
     PROJECT_FILE_EXCLUDES,

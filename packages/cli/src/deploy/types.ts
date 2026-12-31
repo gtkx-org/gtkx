@@ -112,6 +112,7 @@ type DeployPaths = {
     applicationIcon: ResolvedApplicationIcon;
     licenseFile: string | null;
     schemaFiles: string[];
+    librarySchemaFiles: string[];
 };
 
 type DeploySettings = {

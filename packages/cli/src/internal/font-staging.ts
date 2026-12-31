@@ -1,17 +1,11 @@
 import { lstatSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { RetainedStagingDir } from "./staging-dir.js";
 import { parseFontSpecifier } from "../vite-plugins/asset-specifier.js";
 import { fontFileName, FONTS_DIR } from "./font-path.js";
-import { isLinkedSource, libraryPackages, linkedSourcePackages } from "./linked-packages.js";
-import {
-    discoverSourceFiles,
-    discoverSourceFilesIn,
-    importsIn,
-    isSourceFileIn,
-    sourceLanguage,
-} from "./source-imports.js";
+import { isRelativeImport, resolvePackageImport } from "./import-path.js";
+import { linkedSourcePackages } from "./linked-packages.js";
+import { discoverSourceFilesIn, importsMentioning, installedLibraryFiles, isSourceFileIn } from "./source-imports.js";
 
 type FontStagingStatus = "absent" | "staged" | "unmanaged";
 type FontImport = { importer: string; assetSource: string };
@@ -22,9 +16,6 @@ type StagedFonts = {
 };
 
 const FONT_QUERY = "?font";
-const INSTALLED_PACKAGE_EXCLUDES = ["**/node_modules/**"];
-
-const isRelativeImport = (source: string): boolean => source.startsWith("./") || source.startsWith("../");
 
 const existingPath = (path: string): string | null =>
     lstatSync(path, { throwIfNoEntry: false }) === undefined ? null : path;
@@ -35,14 +26,6 @@ const resolveRelativeImport = (importer: string, assetSource: string): string | 
 const resolveAbsoluteImport = (root: string, assetSource: string): string | null =>
     existingPath(assetSource) ?? existingPath(join(root, assetSource));
 
-const resolvePackageImport = (importer: string, assetSource: string): string | null => {
-    try {
-        return existingPath(createRequire(importer).resolve(assetSource));
-    } catch {
-        return null;
-    }
-};
-
 const resolveFontImport = (root: string, { importer, assetSource }: FontImport): string | null => {
     if (isRelativeImport(assetSource)) {
         return resolveRelativeImport(importer, assetSource);
@@ -52,34 +35,17 @@ const resolveFontImport = (root: string, { importer, assetSource }: FontImport):
         return resolveAbsoluteImport(root, assetSource);
     }
 
-    return resolvePackageImport(importer, assetSource);
+    const path = resolvePackageImport(importer, assetSource);
+
+    return path === null ? null : existingPath(path);
 };
-
-const hasFontImportMention = (filePath: string): boolean => {
-    if (sourceLanguage(filePath) === undefined) {
-        return false;
-    }
-
-    try {
-        return readFileSync(filePath, "utf8").includes(FONT_QUERY);
-    } catch {
-        return false;
-    }
-};
-
-const installedLibraryFiles = (root: string): string[] =>
-    libraryPackages(root)
-        .filter((directory) => !isLinkedSource(directory))
-        .flatMap((directory) => discoverSourceFiles(directory, INSTALLED_PACKAGE_EXCLUDES));
 
 const fontImportsIn = (filePath: string): FontImport[] =>
-    hasFontImportMention(filePath)
-        ? importsIn(filePath).flatMap(({ importer, source }) => {
-              const specifier = parseFontSpecifier(source);
+    importsMentioning(filePath, FONT_QUERY).flatMap(({ importer, source }) => {
+        const specifier = parseFontSpecifier(source);
 
-              return specifier === null ? [] : [{ importer, ...specifier }];
-          })
-        : [];
+        return specifier === null ? [] : [{ importer, ...specifier }];
+    });
 
 const stagedPath = (fontsDir: string, sourcePath: string, content: Buffer): string =>
     join(fontsDir, fontFileName(sourcePath, content));

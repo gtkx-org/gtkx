@@ -179,6 +179,18 @@ const schemaInstallCommands = (settings: DeploySettings): string[] =>
         return installCommand(source, destination, "m644");
     });
 
+const librarySchemaInstallCommands = (settings: DeploySettings): string[] => {
+    const lib = `${DESTINATION}/lib/${settings.binaryName}`;
+    const names = settings.paths.librarySchemaFiles.map((file) => posix.basename(file));
+
+    return names.length === 0
+        ? []
+        : [
+              ...names.map((name) => installCommand(`dist/${name}`, `${lib}/${shellArgument(name)}`, "m644")),
+              `glib-compile-schemas --strict ${lib}`,
+          ];
+};
+
 const iconInstallCommand = (settings: DeploySettings, source: string, rel: string): string =>
     installCommand(
         projectRelative(settings, source),
@@ -362,6 +374,7 @@ const flatpakSourceModule = async (payload: DeployPayload): Promise<FlatpakModul
             ...extraFileInstallCommands(settings),
             ...metadataInstallCommands(settings),
             ...schemaInstallCommands(settings),
+            ...librarySchemaInstallCommands(settings),
             ...iconInstallCommands(settings),
             ...licenseInstallCommands(settings),
             ...noticesInstallCommands(settings),

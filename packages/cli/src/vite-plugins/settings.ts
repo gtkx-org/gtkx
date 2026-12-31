@@ -125,7 +125,7 @@ const applyResolvedConfig = async (
 };
 
 const schemaImporter = (state: PluginState, filePath: string): string | undefined =>
-    state.schemaImporters.get(filePath) ?? importedSchemas(ensureSchemaEnv(state).scan.getImports()).get(filePath);
+    state.schemaImporters.get(filePath) ?? importedSchemas(ensureSchemaEnv(state).getImports()).get(filePath);
 
 const getEntrySchemas = (state: PluginState, environment: Environment): Promise<string[]> =>
     (state.entrySchemas ??= entrySchemaFiles(
@@ -144,13 +144,13 @@ const compileEntrySchemas = async (state: PluginState, environment: Environment)
     const entrySchemas = await getEntrySchemas(state, environment);
 
     if (entrySchemas.length > 0) {
-        const imports = ensureSchemaEnv(state).scan.getImports();
+        const imports = ensureSchemaEnv(state).getImports();
         compileProjectSchemas(state, stagedSchemaFiles(state.rootDir, imports, entrySchemas), new Map());
     }
 };
 
 const compileLoadedSchema = (state: PluginState, entrySchemas: string[], filePath: string): void => {
-    const imports = ensureSchemaEnv(state).scan.getImports();
+    const imports = ensureSchemaEnv(state).getImports();
     const isSameName = (path: string): boolean => basename(path) === basename(filePath);
     const loaded = [...state.loadedSchemas];
     const isPreferred = loaded.some(isSameName) || sourceSchemas(state.rootDir, imports).has(filePath);
@@ -175,7 +175,7 @@ const registerSchemaForMode = (state: PluginState, entrySchemas: string[], fileP
         return;
     }
 
-    requireStagedSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), entrySchemas, filePath);
+    requireStagedSchema(state.rootDir, ensureSchemaEnv(state).getImports(), entrySchemas, filePath);
     compileLoadedSchema(state, entrySchemas, filePath);
     state.loadedSchemas.add(filePath);
     info(`Compiled GSettings schema: ${fileName}`);
@@ -183,7 +183,7 @@ const registerSchemaForMode = (state: PluginState, entrySchemas: string[], fileP
 
 const readLoadedSchema = (state: PluginState, entrySchemas: string[], filePath: string): ParsedSchemaFile => {
     try {
-        return readProjectSchema(state.rootDir, ensureSchemaEnv(state).scan.getImports(), entrySchemas, filePath);
+        return readProjectSchema(state.rootDir, ensureSchemaEnv(state).getImports(), entrySchemas, filePath);
     } catch (error_) {
         throw schemaError(filePath, schemaImporter(state, filePath), error_);
     }
@@ -255,16 +255,14 @@ const resolveSchemaId = async (
     return id;
 };
 
-const buildSchemaPaths = (rootDir: string, schemaFiles: string[]): string[] =>
-    schemaFiles.map((filePath) => {
-        const rel = projectRelativeSchemaPath(rootDir, filePath);
+const recordSchemas = (buildManifest: BuildManifestCollector, rootDir: string, schemaFiles: string[]): void => {
+    const paths = new Map(
+        schemaFiles.map((filePath) => [basename(filePath), projectRelativeSchemaPath(rootDir, filePath)]),
+    );
 
-        if (rel === null) {
-            throw new Error(`Cannot package the GSettings schema ${filePath}: it is outside ${rootDir}`);
-        }
-
-        return rel;
-    });
+    buildManifest.schemas = [...paths.values()].filter((path) => path !== null);
+    buildManifest.librarySchemas = [...paths].filter(([, path]) => path === null).map(([name]) => name);
+};
 
 const emitBuildSchemas = (
     ctx: AssetEmitter,
@@ -275,12 +273,10 @@ const emitBuildSchemas = (
         return;
     }
 
-    const rootDir = state.rootDir;
     const schemaFiles = uniqueSchemaFiles([...state.loadedSchemas]);
-    const schemas = buildSchemaPaths(rootDir, schemaFiles);
 
     if (buildManifest !== undefined) {
-        buildManifest.schemas = schemas;
+        recordSchemas(buildManifest, state.rootDir, schemaFiles);
     }
 
     for (const filePath of schemaFiles) {
