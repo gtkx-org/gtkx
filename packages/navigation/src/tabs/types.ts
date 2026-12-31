@@ -59,6 +59,20 @@ type TabNavigationConfig = {
      * top switcher visible on its own.
      */
     tabBarPosition?: "top" | "bottom";
+    /** Whether the page extends behind the header and the tabs at the top, which then lie over it; defaults to `false`. */
+    extendContentToTopEdge?: boolean;
+    /** Whether the page extends behind the tabs at the bottom, which then lie over it; defaults to `false`. */
+    extendContentToBottomEdge?: boolean;
+    /**
+     * Whether the header and the tabs at the top are shown; defaults to `true`. They slide in and out when it changes,
+     * which resizes the page unless `extendContentToTopEdge` is set.
+     */
+    revealTopBars?: boolean;
+    /**
+     * Whether the tabs at the bottom are shown; defaults to `true`. They slide in and out when it changes, which
+     * resizes the page unless `extendContentToBottomEdge` is set.
+     */
+    revealBottomBars?: boolean;
     /**
      * Renders the tabs in place of the view switcher, in the same position. To act as the view switcher does, a pressed
      * tab must emit `tabPress` and navigate to its route unless a listener prevents it. Dragging either bar moves the

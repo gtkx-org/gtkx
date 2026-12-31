@@ -64,7 +64,8 @@ type TabViewHandle = {
      * The route keeps its params and its key, unless a tab there has that key: it then gets a new one. Its screen stays
      * mounted, reads the contexts around the new navigator and presents its dialogs over the new window. No
      * `usePreventRemove` or `beforeRemove` listener runs. Moving the last tab out ends in an unhandled `CLOSE_TAB`, or
-     * in a new tab when `replaceLastTab` is set, as closing it does.
+     * in a new tab when `replaceLastTab` is set, as closing it does. In `onUnhandledAction`, `getNPages()` of the view
+     * is 0 after a move and 1 after a close.
      */
     transferTab: (key: string, target: Adw.TabView, position?: number) => void;
 };

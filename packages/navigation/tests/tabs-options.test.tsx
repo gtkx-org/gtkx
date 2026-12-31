@@ -1,5 +1,5 @@
 import type { TabHeaderProps } from "@gtkx/navigation";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
@@ -55,6 +55,38 @@ describe("tabs - options", () => {
         });
 
         expect(queryAllByObjectProperty("title", baseElement, "First Tab")).toHaveLength(0);
+    });
+
+    it("slides the header and the bottom switcher over the page", async () => {
+        const app = (navigator?: ComponentProps<typeof TabsApp>["navigator"]): ReactElement => (
+            <TabsApp navigator={{ tabBarPosition: "bottom", ...navigator }} />
+        );
+
+        const extended = { extendContentToTopEdge: true, extendContentToBottomEdge: true };
+        const { rerender } = await render(app({ ...extended, revealTopBars: false, revealBottomBars: false }));
+        const stack = getAncestor(await screen.findByText("First Content"), Adw.ViewStack);
+        const bars = getAncestor(stack, Adw.ToolbarView);
+        expect(bars.getTopBarHeight()).toBe(0);
+        expect(bars.getBottomBarHeight()).toBe(0);
+        await rerender(app({ ...extended, revealTopBars: false }));
+
+        await waitFor(() => {
+            expect(bars.getBottomBarHeight()).toBeGreaterThan(0);
+        });
+
+        expect(bars.getTopBarHeight()).toBe(0);
+        await rerender(app(extended));
+
+        await waitFor(() => {
+            expect(bars.getTopBarHeight()).toBeGreaterThan(0);
+        });
+
+        expect(stack.getHeight()).toBe(bars.getHeight());
+        await rerender(app());
+
+        await waitFor(() => {
+            expect(stack.getHeight()).toBe(bars.getHeight() - bars.getTopBarHeight() - bars.getBottomBarHeight());
+        });
     });
 
     it("replaces a top switcher with headerTitle and keeps a bottom one", async () => {
