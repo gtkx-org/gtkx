@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/config",
-    "version": "2.14.2",
+    "version": "2.14.3",
     "description": "Typed configuration for GTK apps built with GTKX.",
     "keywords": [
         "gtkx",
