@@ -81,7 +81,6 @@ import {
 } from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import {
-    isWithinHiddenActivity,
     recordWhileHidden,
     revealedVisibility,
     screenWait,
@@ -712,12 +711,10 @@ const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.Navig
     },
 });
 
-const presentedOnCommit: ElementBehavior<Gtk.Widget, { presentOnCommit?: (widget: Gtk.Widget) => void }> = {
-    update: () => ["presentOnCommit"],
-    committed: (widget, { presentOnCommit }) => {
-        if (!isWithinHiddenActivity(widget)) {
-            presentOnCommit?.(widget);
-        }
+const commitCallback: ElementBehavior<Gtk.Widget, { runOnCommit?: (widget: Gtk.Widget) => void }> = {
+    update: () => ["runOnCommit"],
+    committed: (widget, { runOnCommit }) => {
+        runOnCommit?.(widget);
     },
 };
 
@@ -1805,6 +1802,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 window.setChild(child);
             }),
             childSetterSlot<Gtk.Window>(isPlainWindow),
+            commitCallback,
             holdingOneChild(
                 slot<Gtk.Window, Gtk.Widget>("titlebar", Gtk.Widget, {
                     attach: (window, titlebar) => {
@@ -2513,11 +2511,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             }),
             childSetter,
             breakpoints,
-            presentedOnCommit,
+            commitCallback,
         ],
     },
     AdwNavigationPage: {
-        behaviors: [childSetter, presentedOnCommit],
+        behaviors: [childSetter, commitCallback],
     },
     AdwApplicationWindow: {
         behaviors: [contentSetter, breakpoints],

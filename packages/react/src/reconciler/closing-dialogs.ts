@@ -24,6 +24,10 @@ const finishClosing = (widget: Gtk.Widget): void => {
 const presentDialog = (dialog: Adw.Dialog, parent: Gtk.Window | null): void => {
     finishClosing(dialog);
     dialog.present(parent);
+
+    if (parent?.getMapped() === false) {
+        dialog.grabFocus();
+    }
 };
 
 const closeWidget = (widget: Gtk.Widget, close: () => void): void => {
@@ -55,14 +59,23 @@ const closeSheet = (dialog: Adw.Dialog): void => {
     }
 };
 
+const closeUnshownSheet = (dialog: Adw.Dialog): void => {
+    const focus = dialog.getFocus();
+    dialog.getRoot()?.setFocus(null);
+    closeSheet(dialog);
+    dialog.setFocus(focus);
+};
+
 const closeDialog = (dialog: Adw.Dialog): void => {
     closeWidget(dialog, () => {
         const window = findOwnWindow(dialog);
 
         if (window !== null) {
             window.setVisible(false);
-        } else if (dialog.getParent() !== null) {
+        } else if (dialog.getMapped()) {
             closeSheet(dialog);
+        } else if (dialog.getParent() !== null) {
+            closeUnshownSheet(dialog);
         }
     });
 };

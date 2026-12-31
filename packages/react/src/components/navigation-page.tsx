@@ -1,16 +1,23 @@
 import type { SignalHandler } from "@gtkx/runtime";
 import * as Adw from "@gtkx/gi/adw";
+import type { ReactNode } from "react";
 import type { Props } from "../reconciler/registry.js";
-import type { NamedComponent } from "./named-component.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
-import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
+import { type PresentedProps, usePresentedInstance } from "../hooks/use-presented-instance.js";
 import { useProperty } from "../hooks/use-property.js";
 import { useSignal } from "../hooks/use-signal.js";
 import { isApplyingWrite } from "../reconciler/signals.js";
 import { closeSubpage, isClosedSubpage, openSubpage } from "../reconciler/subpages.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
+import { nameComponent, type NamedComponent } from "./named-component.js";
 
-const useOpenSubpage = (): ((page: Adw.NavigationPage) => void) => openSubpage;
+const presentSubpage = (page: Adw.NavigationPage): (() => void) => {
+    openSubpage(page);
+
+    return () => {
+        closeSubpage(page);
+    };
+};
 
 const usePoppedHandler = (page: Adw.NavigationPage | null, { onPopped, ...props }: Props): Props => {
     const parent = useProperty(typeof onPopped === "function" ? page : null, "parent");
@@ -37,11 +44,16 @@ const usePoppedWarnings = (page: Adw.NavigationPage | null, props: Props): Props
 
 const createNavigationPageComponent = (
     Component: NamedComponent<Props>,
-): NamedComponent<PresentedProps<Adw.NavigationPage>> =>
-    createPresentedComponent<Adw.NavigationPage>(Component, {
-        usePresent: useOpenSubpage,
-        dismiss: closeSubpage,
-        useNativeProps: process.env.NODE_ENV === "production" ? usePoppedHandler : usePoppedWarnings,
-    });
+): NamedComponent<PresentedProps<Adw.NavigationPage>> => {
+    const useNativeProps = process.env.NODE_ENV === "production" ? usePoppedHandler : usePoppedWarnings;
+
+    const PresentedPage = ({ ref, ...props }: PresentedProps<Adw.NavigationPage>): ReactNode => {
+        const { instance, hostProps } = usePresentedInstance(ref, presentSubpage);
+
+        return Component({ ...hostProps, ...useNativeProps(instance, props) });
+    };
+
+    return nameComponent(PresentedPage, Component.displayName);
+};
 
 export { createNavigationPageComponent };

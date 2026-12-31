@@ -2,6 +2,7 @@ import * as Adw from "@gtkx/gi/adw";
 import { type ReactNode, type RefCallback, useCallback, useState, useSyncExternalStore } from "react";
 import { ParentWindowContext, useRootWindow } from "../hooks/use-parent-window.js";
 import { createPortal } from "../reconciler/root.js";
+import { DialogBaseContext } from "./dialog-base.js";
 import { createElementComponent } from "./element.js";
 
 /** A movable place for elements, which {@link usePortalNode} creates. */
@@ -99,7 +100,12 @@ const InPortal = ({ node, children }: InPortalProps): ReactNode => {
     const place = node[portalPlace];
     const window = useRootWindow(useOutlet(place));
 
-    return createPortal(<ParentWindowContext value={window}>{children}</ParentWindowContext>, place.host);
+    return createPortal(
+        <DialogBaseContext value={null}>
+            <ParentWindowContext value={window}>{children}</ParentWindowContext>
+        </DialogBaseContext>,
+        place.host,
+    );
 };
 
 /**
