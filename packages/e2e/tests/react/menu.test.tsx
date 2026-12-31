@@ -70,6 +70,15 @@ const NESTED_SUBMENU_ITEMS: MenuItem[] = [
 const APP_FLAGS = Gio.ApplicationFlags.NON_UNIQUE;
 const uniqueAppId = createAppIdFactory("org.gtkx.popovermenutest");
 
+const JOB_ACTIONS = (
+    <GSimpleActionGroup
+        prefix="job"
+        actions={["start", "pause", "restart", "stop", "run"].map((name) => (
+            <GSimpleAction key={name} name={name} />
+        ))}
+    />
+);
+
 const itemLabel = (model: Gio.MenuModel, index: number): string | null => {
     const variant = model.getItemAttributeValue(index, Gio.MENU_ATTRIBUTE_LABEL, null);
 
@@ -269,15 +278,6 @@ const renderEntry = async (entry: GMenuItemProps) => {
 };
 
 const RecentMenu = () => <GMenu items={[{ label: "Recent" }]} />;
-
-const JOB_ACTIONS = (
-    <GSimpleActionGroup
-        prefix="job"
-        actions={["start", "pause", "restart", "stop", "run"].map((name) => (
-            <GSimpleAction key={name} name={name} />
-        ))}
-    />
-);
 
 const CardMenu = ({ menuRef, items, flags }: { menuRef: MenuRef; items: MenuItem[]; flags?: Gtk.PopoverMenuFlags }) => (
     <GtkButton label="Card" actionGroups={JOB_ACTIONS}>

@@ -24,6 +24,9 @@ const AbandonedRender = (): ReactElement => {
     throw new Error("The render was abandoned");
 };
 
+const viewNames = (views: Adw.ToggleGroup | undefined): (string | undefined)[] =>
+    Array.from({ length: views?.getNToggles() ?? 0 }, (_, index) => views?.getToggle(index)?.getName());
+
 class SelectionHolderBase extends Gtk.Widget {
     readonly #selection = new Gtk.SingleSelection();
 
@@ -103,9 +106,6 @@ const ViewHolderElement = createElementComponent<{
     ref?: Ref<ViewHolder | null>;
     views?: ReactElement;
 }>("GtkxViewHolder", ViewHolder);
-
-const viewNames = (views: Adw.ToggleGroup | undefined): (string | undefined)[] =>
-    Array.from({ length: views?.getNToggles() ?? 0 }, (_, index) => views?.getToggle(index)?.getName());
 
 describe("parent-owned objects", () => {
     it("configures the object its parent owns instead of creating one", async () => {
