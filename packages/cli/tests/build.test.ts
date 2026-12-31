@@ -763,6 +763,25 @@ describe("gtkx build", () => {
         }
     });
 
+    it("writes the same files for a project in another folder", async () => {
+        const settings = { codegen: true, libraries: ["Gio-2.0"], sourceMaps: true };
+        using first = createProject(settings);
+        using second = createProject(settings);
+
+        const build = async ({ root, write }: ReturnType<typeof createProject>) => {
+            write("src/index.ts", 'import * as Gio from "@gtkx/gi/gio";\nconsole.log(Gio.Cancellable.new());');
+            await invoke(["build", "--cwd", root]);
+            const files = readdirSync(join(root, "dist"), { recursive: true, withFileTypes: true });
+
+            return files
+                .filter((file) => file.isFile())
+                .map((file) => join(file.parentPath, file.name))
+                .map((file) => [relative(root, file), readFileSync(file, "base64")]);
+        };
+
+        expect(await build(first)).toEqual(await build(second));
+    });
+
     it("opens the libraries that each app of a workspace lists, in its order", { timeout: 900_000 }, async () => {
         const libraries = ["Gtk4LayerShell-1.0", "GdkWayland-4.0"];
 

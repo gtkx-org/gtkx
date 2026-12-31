@@ -16,19 +16,19 @@ const DEFAULT_LIBRARIES: string[] = ["Adw-1"];
 const TRANSITIVE_GTK_LIBRARY = "Gtk-4.0";
 const GIR_FILE_SUFFIX = ".gir";
 
+const findGirFile = (identifier: string, girPath: string[]): string | undefined =>
+    girPath.map((directory) => join(directory, `${identifier}${GIR_FILE_SUFFIX}`)).find(existsSync);
+
 const locateGirFile = (identifier: string, girPath: string[]): string => {
-    const filename = `${identifier}${GIR_FILE_SUFFIX}`;
+    const found = findGirFile(identifier, girPath);
 
-    for (const directory of girPath) {
-        const candidate = join(directory, filename);
-
-        if (existsSync(candidate)) {
-            return candidate;
-        }
+    if (found === undefined) {
+        const filename = `${identifier}${GIR_FILE_SUFFIX}`;
+        const tried = girPath.map((directory) => join(directory, filename)).join(", ");
+        throw new Error(`GIR file ${filename} not found on girPath. Tried: ${tried}`);
     }
 
-    const tried = girPath.map((directory) => join(directory, filename)).join(", ");
-    throw new Error(`GIR file ${filename} not found on girPath. Tried: ${tried}`);
+    return found;
 };
 
 /**
@@ -139,6 +139,7 @@ export {
     resolveBoundLibraries,
     resolveLibraries,
     discoverGirNamespaces,
+    findGirFile,
     getNamespace,
     locateGirFile,
     type LibrarySelection,

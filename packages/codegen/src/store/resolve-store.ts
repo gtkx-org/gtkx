@@ -2,11 +2,13 @@ import { isPathWithin } from "@gtkx/utils";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
-import type { StoreOptions } from "./store-fs.js";
 import { EXTERNAL_NAMESPACES } from "../gir/external-namespaces.js";
+import { hasFields, isString } from "../guards.js";
+import { readJsonFile } from "../json.js";
 import { sweepStagingDirs } from "../staging.js";
 import { type GeneratedLibraries, readGeneratedLibraries } from "./gi/generated-libraries.js";
 import { sharedProjectRoots } from "./shared-store.js";
+import { realpathOrNull, type StoreOptions } from "./store-fs.js";
 
 /**
  * Locations for a project's generated stores. When `@gtkx/react` is absent, `jsx` is null; omit
@@ -158,12 +160,30 @@ const unreachableConsumerMessage = (consumer: StoreConsumer, nodeModules: string
     "package manager instead of linking it from another directory, or move the project outside the ancestor " +
     "dependency tree, then run gtkx codegen again.";
 
+const isInGlobalVirtualStore = (projectRoot: string, directory: string): boolean =>
+    nodeModulesChain(projectRoot).some((nodeModules) => {
+        const installed = readJsonFile(join(nodeModules, ".modules.yaml"));
+
+        const packages = hasFields(installed, { storeDir: isString })
+            ? realpathOrNull(join(installed.storeDir, "links"))
+            : null;
+
+        return packages !== null && isPathWithin(packages, directory);
+    });
+
 const checkConsumers = (projectRoot: string, nodeModules: string): void => {
     const consumer = findUnreachableConsumer(projectRoot, nodeModules);
 
-    if (consumer !== null) {
-        throw new Error(unreachableConsumerMessage(consumer, nodeModules));
+    if (consumer === null) {
+        return;
     }
+
+    throw new Error(
+        isInGlobalVirtualStore(projectRoot, consumer.directory)
+            ? "GTKX does not support pnpm's global virtual store. Set `virtualStoreType: project` in " +
+                  "pnpm-workspace.yaml and run `pnpm install`."
+            : unreachableConsumerMessage(consumer, nodeModules),
+    );
 };
 
 const storePaths = (nodeModules: string): string[] =>
@@ -206,23 +226,36 @@ const resolvesStoreIn = (projectRoot: string, nodeModules: string): boolean => {
     return anchored !== null && realpathSync(anchored) === realpathSync(nodeModules);
 };
 
+const findDependencyMismatch = (other: string, dependencies: Record<string, string>): SharedDependency | null => {
+    const required = resolveDependencies(other, [...GI_DEPENDENCIES, ...JSX_DEPENDENCIES]);
+
+    for (const [name, directory] of Object.entries(dependencies)) {
+        const theirs = required[name];
+
+        if (theirs !== undefined && theirs !== directory) {
+            return { name, ours: directory, theirs };
+        }
+    }
+
+    return null;
+};
+
 const checkSharedDependencies = (owner: string, nodeModules: string, dependencies: Record<string, string>): void => {
     const sharing = sharedProjectRoots(join(nodeModules, STORE_DIR, "gi"), owner, (root) =>
         resolvesStoreIn(root, nodeModules),
     );
 
     for (const other of sharing) {
-        const required = resolveDependencies(other, [...GI_DEPENDENCIES, ...JSX_DEPENDENCIES]);
+        const mismatch = findDependencyMismatch(other, dependencies);
 
-        for (const [name, directory] of Object.entries(dependencies)) {
-            const theirs = required[name];
-
-            if (theirs !== undefined && theirs !== directory) {
-                throw new Error(sharedDependencyMessage(nodeModules, other, { name, ours: directory, theirs }));
-            }
+        if (mismatch !== null) {
+            throw new Error(sharedDependencyMessage(nodeModules, other, mismatch));
         }
     }
 };
+
+const canShareStore = (projectRoot: string, nodeModules: string, dependencies: Record<string, string>): boolean =>
+    resolvesStoreIn(projectRoot, nodeModules) && findDependencyMismatch(projectRoot, dependencies) === null;
 
 const isStoreView = (path: string): boolean => {
     const entry = lstatSync(path, { throwIfNoEntry: false });
@@ -303,6 +336,7 @@ const resolveStore = (projectRoot: string): ResolvedStore => {
 };
 
 export {
+    canShareStore,
     checkConsumers,
     getShadowingStorePaths,
     readImportedLibraries,

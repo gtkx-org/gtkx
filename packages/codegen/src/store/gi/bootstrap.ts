@@ -3,7 +3,7 @@ import type { BindingFlags } from "../../gir/library.js";
 import type { GeneratedClass, ModuleContext } from "../../writer/context.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
-import { PROJECT_FUTURE_FILENAME, PROJECT_LIBRARIES_FILENAME } from "../shared-store.js";
+import { PROJECT_FUTURE_FILENAME, PROJECT_LIBRARIES_FILENAME } from "../store-fs.js";
 import { renderOverrideImports } from "./overrides.js";
 
 type StoreBootstrap = {

@@ -14,6 +14,7 @@ import { Library, resolveBindingFlags } from "../gir/library.js";
 import { namespaceDirectory } from "../gir/namespace.js";
 import { arrayGuard, hasFields, isString } from "../guards.js";
 import { readJsonFile } from "../json.js";
+import { relativeModules } from "../react/element-config.js";
 import { elementDocLinksFor } from "../store/gi/doc-links.js";
 import { setAcceptedChildTypes } from "../store/jsx/accepted-child-types.js";
 import { type ElementProps, setElementProps } from "../store/jsx/element-prop-imports.js";
@@ -436,16 +437,20 @@ const writePages = (outDir: string, pages: Page[]): void => {
     }
 };
 
-const docsFingerprintInput = (options: DocsOptions): DocsFingerprintInput => ({
-    resolveFrom: resolve(options.resolveFrom ?? process.cwd()),
-    basePath: (options.basePath ?? DEFAULT_BASE_PATH).replace(/(?<!\/)\/+$/, ""),
-    linkStyle: options.linkStyle ?? "url",
-    props: options.props ?? {},
-    omittedProps: options.omittedProps ?? {},
-    acceptedChildTypes: options.acceptedChildTypes ?? {},
-    lazyElements: options.lazyElements ?? [],
-    controlledProps: options.controlledProps ?? {},
-});
+const docsFingerprintInput = (options: DocsOptions): DocsFingerprintInput => {
+    const resolveFrom = resolve(options.resolveFrom ?? process.cwd());
+
+    return {
+        resolveFrom,
+        basePath: (options.basePath ?? DEFAULT_BASE_PATH).replace(/(?<!\/)\/+$/, ""),
+        linkStyle: options.linkStyle ?? "url",
+        props: relativeModules(options.props ?? {}, resolveFrom),
+        omittedProps: options.omittedProps ?? {},
+        acceptedChildTypes: options.acceptedChildTypes ?? {},
+        lazyElements: options.lazyElements ?? [],
+        controlledProps: options.controlledProps ?? {},
+    };
+};
 
 const writeDocs = (options: DocsOptions): DocsResult => {
     const linkStyle = options.linkStyle ?? "url";

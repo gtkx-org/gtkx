@@ -10,6 +10,7 @@ import type { BindingFlags } from "./gir/library.js";
 import packageManifest from "../package.json" with { type: "json" };
 import {
     hasFreshPropsDependencies,
+    mapPropsDependencyPaths,
     propsDependenciesSchema,
     type PropsDependencies,
 } from "./docs/props-dependencies.js";
@@ -18,9 +19,9 @@ import { locateGirFile } from "./gir/libraries.js";
 import { locateTypelib } from "./gir/typelib.js";
 import { readJsonFile } from "./json.js";
 
-type GiInputs = {
-    girFiles: string[];
-    typelibFiles: string[];
+type GiFiles = { girFiles: string[]; typelibFiles: string[] };
+
+type GiInputs = GiFiles & {
     libraries: string[];
     girPath: string[];
     storeVersion: string | undefined;
@@ -60,7 +61,6 @@ const giFingerprintSchema = z.object({
     girFiles: z.array(z.string()),
     typelibFiles: z.array(z.string()),
     libraries: z.array(z.string()),
-    girPath: z.array(z.string()),
 });
 
 const docsFingerprintSchema = z.object({
@@ -194,16 +194,13 @@ const hashGi = (inputs: GiInputs): string => {
     hash.update("\n");
     hash.update(JSON.stringify(inputs.libraries));
     hash.update("\n");
-    hash.update(JSON.stringify(inputs.girPath));
-    hash.update("\n");
     hash.update(String(inputs.storeVersion));
     hash.update("\n");
     hash.update(JSON.stringify([inputs.future, inputs.runtimeFuture]));
-    const files = [...inputs.girFiles.toSorted(), ...inputs.typelibFiles.toSorted()];
 
-    for (const file of files) {
+    for (const file of [...inputs.girFiles, ...inputs.typelibFiles]) {
         hash.update("\n");
-        hash.update(file);
+        hash.update(basename(file));
         hash.update("\0");
         hash.update(readFileSync(file));
     }
@@ -213,16 +210,15 @@ const hashGi = (inputs: GiInputs): string => {
 
 const computeGiFingerprint = (inputs: GiInputs): GiFingerprint => ({
     value: hashGi(inputs),
-    girFiles: inputs.girFiles,
-    typelibFiles: inputs.typelibFiles,
+    girFiles: inputs.girFiles.map((file) => basename(file)),
+    typelibFiles: inputs.typelibFiles.map((file) => basename(file)),
     libraries: inputs.libraries,
-    girPath: inputs.girPath,
 });
 
 const readSentinel = (storeDir: string): unknown => readJsonFile(join(storeDir, FINGERPRINT_FILENAME));
 
-const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | undefined => {
-    if (!hasMatchingRecordedInputs(sentinel, inputs)) {
+const locateRecordedFiles = (sentinel: GiFingerprint, inputs: GiInputs): GiFiles | undefined => {
+    if (JSON.stringify(sentinel.libraries) !== JSON.stringify(inputs.libraries)) {
         return undefined;
     }
 
@@ -230,10 +226,16 @@ const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | un
         const girFiles = sentinel.girFiles.map((file) => locateGirFile(basename(file, ".gir"), inputs.girPath));
         const typelibFiles = locateRecordedTypelibs(sentinel.typelibFiles, girFiles, inputs.future);
 
-        return typelibFiles === undefined ? undefined : hashGi({ ...inputs, girFiles, typelibFiles });
+        return typelibFiles === undefined ? undefined : { girFiles, typelibFiles };
     } catch {
         return undefined;
     }
+};
+
+const recordedGiValue = (sentinel: GiFingerprint, inputs: GiInputs): string | undefined => {
+    const files = locateRecordedFiles(sentinel, inputs);
+
+    return files === undefined ? undefined : hashGi({ ...inputs, ...files });
 };
 
 const locateRecordedTypelibs = (recorded: string[], girFiles: string[], future: BindingFlags): string[] | undefined => {
@@ -249,31 +251,26 @@ const locateRecordedTypelibs = (recorded: string[], girFiles: string[], future: 
     return located.every((file) => file !== undefined) ? located : undefined;
 };
 
-const isGiStoreFresh = (giStoreDir: string, inputs: GiInputs): boolean => {
+const findFreshGiFiles = (giStoreDir: string, inputs: GiInputs): GiFiles | undefined => {
     const sentinel = giFingerprintSchema.safeParse(readSentinel(giStoreDir));
 
-    return sentinel.success && isGiFingerprintFresh(sentinel.data, inputs);
-};
+    if (!sentinel.success) {
+        return undefined;
+    }
 
-const readGiStoreInputFiles = (giStoreDir: string): string[] => {
-    const sentinel = giFingerprintSchema.safeParse(readSentinel(giStoreDir));
+    const files = locateRecordedFiles(sentinel.data, inputs);
 
-    return sentinel.success ? [...sentinel.data.girFiles, ...sentinel.data.typelibFiles] : [];
+    return files !== undefined && hashGi({ ...inputs, ...files }) === sentinel.data.value ? files : undefined;
 };
 
 const isGiFingerprintFresh = (fingerprint: GiFingerprint, inputs: GiInputs): boolean =>
     recordedGiValue(fingerprint, inputs) === fingerprint.value;
-
-const hasMatchingRecordedInputs = (sentinel: GiFingerprint, inputs: GiInputs): boolean =>
-    JSON.stringify(sentinel.libraries) === JSON.stringify(inputs.libraries) &&
-    JSON.stringify(sentinel.girPath) === JSON.stringify(inputs.girPath);
 
 const hashDocs = (giValue: string, input: DocsFingerprintInput, propsValue: string): string =>
     createHash("sha256")
         .update(
             JSON.stringify([
                 giValue,
-                input.resolveFrom,
                 propsValue,
                 input.basePath,
                 input.linkStyle,
@@ -293,7 +290,11 @@ const computeDocsFingerprint = (
 ): DocsFingerprint => {
     const gi = computeGiFingerprint(inputs);
 
-    return { value: hashDocs(gi.value, input, props.value), gi, props };
+    return {
+        value: hashDocs(gi.value, input, props.value),
+        gi,
+        props: mapPropsDependencyPaths(props, (path) => relative(input.resolveFrom, path)),
+    };
 };
 
 const isDocsOutputFresh = (outDir: string, inputs: GiInputs, input: DocsFingerprintInput): boolean => {
@@ -309,7 +310,7 @@ const isDocsOutputFresh = (outDir: string, inputs: GiInputs, input: DocsFingerpr
     return (
         giValue !== undefined &&
         hashDocs(giValue, input, sentinel.props.value) === sentinel.value &&
-        hasFreshPropsDependencies(sentinel.props)
+        hasFreshPropsDependencies(mapPropsDependencyPaths(sentinel.props, (path) => resolve(input.resolveFrom, path)))
     );
 };
 
@@ -392,14 +393,14 @@ export {
     FINGERPRINT_FILENAME,
     computeGiFingerprint,
     computeDocsFingerprint,
-    isGiStoreFresh,
+    findFreshGiFiles,
     isGiFingerprintFresh,
-    readGiStoreInputFiles,
     isDocsOutputFresh,
     computeJsxFingerprint,
     hashElementConfig,
     jsxStoreFreshness,
     type DocsFingerprintInput,
+    type GiFiles,
     type GiInputs,
     type GiFingerprint,
     type JsxFingerprintInput,

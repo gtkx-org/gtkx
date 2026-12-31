@@ -79,10 +79,12 @@ const findWorkspace = (cwd: string): Workspace => {
     return enclosingWorkspace(project) ?? { root: project, members: [project] };
 };
 
+const workspacePackages = (project: string): string[] => enclosingWorkspace(project)?.members ?? [];
+
 const memberWorkspaceRoot = (project: string): string | null => {
     const root = enclosingWorkspace(project)?.root ?? project;
 
     return root === project ? null : root;
 };
 
-export { findWorkspace, memberWorkspaceRoot, type Workspace };
+export { findWorkspace, memberWorkspaceRoot, type Workspace, workspacePackages };

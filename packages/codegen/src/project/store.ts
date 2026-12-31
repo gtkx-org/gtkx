@@ -73,4 +73,4 @@ const resolveCodegenInputs = async (cwd: string, config: Config): Promise<Codege
     return { girPath, libraries, store };
 };
 
-export { resolveCodegenInputs, type CodegenInputs };
+export { resolveCodegenInputs, type CodegenInputs, type CodegenStore };

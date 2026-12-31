@@ -128,6 +128,39 @@ Generates the project's bindings, translation catalogs and TypeScript declaratio
 
 <!--@include: @/.vitepress/cli/gtkx-codegen.md-->
 
+### Generated files
+
+`gtkx codegen` writes these files, which the scaffold's `.gitignore` leaves out of the repository:
+
+| Path                                                 | Content                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------- |
+| `node_modules/.gtkx/`                                | The bindings and the types of translations and imported schemas             |
+| `node_modules/@gtkx/gi` and `node_modules/@gtkx/jsx` | Links to the bindings                                                       |
+| `.gtkx/reference/`                                   | The [element reference for coding agents](/guide/mcp#what-agents-are-given) |
+| `*.d.xml.ts`                                         | The types of the [GSettings schema](/guide/settings) beside each file       |
+
+It also updates files that you commit: the [catalogs](/guide/internationalization#create-a-catalog) in `po/`, and GTKX's section of `AGENTS.md` and `CLAUDE.md`.
+
+In a [workspace](/guide/workspaces#shared-bindings), the bindings are in the `node_modules/.gtkx/` of the root, and the `node_modules/.gtkx/` of each package only links to them. They depend on the `gtkx.config.ts` of every package. To cache them with a task runner, cache the files of the root and of the package, and run the task again when any of those configurations changes. With [Turborepo](https://turborepo.com):
+
+```json [turbo.json]
+{
+    "globalDependencies": ["**/gtkx.config.ts"],
+    "tasks": {
+        "codegen": {
+            "outputs": [
+                "$TURBO_ROOT$/node_modules/.gtkx/**",
+                "$TURBO_ROOT$/node_modules/@gtkx/{gi,jsx}",
+                "node_modules/.gtkx/**",
+                "node_modules/@gtkx/{gi,jsx}",
+                ".gtkx/reference/**",
+                "**/*.d.xml.ts"
+            ]
+        }
+    }
+}
+```
+
 ## `gtkx docs`
 
 Writes Markdown reference pages for the JSX elements of the libraries in `gtkx.config.ts`. See [Element reference](/guide/jsx-elements#element-reference).
