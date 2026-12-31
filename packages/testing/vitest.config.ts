@@ -59,6 +59,10 @@ export default defineConfig({
                 ],
                 "gtkx.spoken-names.config.ts",
             ),
+            mergeConfig(
+                project("testing-gl-renderer", ["tests/screenshot.test.tsx"]),
+                defineConfig({ test: { env: { GSK_RENDERER: "gl" } } }),
+            ),
         ],
     },
 });

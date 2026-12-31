@@ -92,6 +92,29 @@ const TypeToEdit = () => {
     );
 };
 
+const renderKeyLog = async (events: string[]): Promise<Gtk.Widget> => {
+    await render(
+        <GtkBox
+            name="keys"
+            focusable
+            controllers={
+                <GtkEventControllerKey
+                    onKeyPressed={(keyval) => {
+                        events.push(`+${String.fromCodePoint(Gdk.keyvalToUnicode(keyval))}`);
+
+                        return Gdk.EVENT_STOP;
+                    }}
+                    onKeyReleased={(keyval) => {
+                        events.push(`-${String.fromCodePoint(Gdk.keyvalToUnicode(keyval))}`);
+                    }}
+                />
+            }
+        />,
+    );
+
+    return screen.getByName("keys");
+};
+
 const Location = () => {
     const [location, setLocation] = useState<string | null>(null);
 
@@ -255,29 +278,24 @@ describe("Unicode keyboard input", () => {
 
     it("presses and holds a character key named in braces", async () => {
         const events: string[] = [];
-
-        await render(
-            <GtkBox
-                name="keys"
-                focusable
-                controllers={
-                    <GtkEventControllerKey
-                        onKeyPressed={(keyval) => {
-                            events.push(`+${String.fromCodePoint(Gdk.keyvalToUnicode(keyval))}`);
-
-                            return Gdk.EVENT_STOP;
-                        }}
-                        onKeyReleased={(keyval) => {
-                            events.push(`-${String.fromCodePoint(Gdk.keyvalToUnicode(keyval))}`);
-                        }}
-                    />
-                }
-            />,
-        );
-
-        await userEvent.keyboard(screen.getByName("keys"), "{=}{a>}b{/a}");
+        await userEvent.keyboard(await renderKeyLog(events), "{=}{a>}b{/a}");
         expect(events).toEqual(["+=", "-=", "+a", "+b", "-b", "-a"]);
     });
+
+    it("presses a held key as often as its count says, and releases it after a slash", async () => {
+        const events: string[] = [];
+        await userEvent.keyboard(await renderKeyLog(events), "{a>3/}{=>2}b{/=}");
+        expect(events).toEqual(["+a", "+a", "+a", "-a", "+=", "+=", "+b", "-b", "-="]);
+    });
+
+    it.each(["{a>3x}", "{a>3//}", "{>3/}"])(
+        "rejects the malformed count of %s before sending any key",
+        async (input) => {
+            const events: string[] = [];
+            await expect(userEvent.keyboard(await renderKeyLog(events), `b${input}`)).rejects.toThrow();
+            expect(events).toEqual([]);
+        },
+    );
 });
 
 describe("keyboard text input", () => {

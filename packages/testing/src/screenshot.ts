@@ -21,6 +21,7 @@ type CaptureFailure = "no-size" | "no-content";
 
 type CaptureState = {
     probe: FrameProbe;
+    drawnNodes: DrawnNodes;
     failure: CaptureFailure | null;
 };
 
@@ -35,11 +36,7 @@ type StyledWidget = {
     getStyleContext(): object;
 };
 
-type RenderSize = {
-    scale: number;
-    width: number;
-    height: number;
-};
+type DrawnNodes = Map<Gtk.Widget, Gsk.RenderNode | null>;
 
 const DEFAULT_SCREENSHOT_INTERVAL = 10;
 const PRESENTATION_PROBE_MS = 250;
@@ -122,29 +119,6 @@ const getOriginInTarget = (popover: Gtk.Popover, target: Gtk.Widget): Graphene.P
     return hasPoint ? point : null;
 };
 
-const appendPopover = (snapshot: Gtk.Snapshot, target: Gtk.Widget, popover: Gtk.Popover): void => {
-    const origin = getOriginInTarget(popover, target);
-    const paintable = new Gtk.WidgetPaintable({ widget: popover });
-    const width = paintable.getIntrinsicWidth();
-    const height = paintable.getIntrinsicHeight();
-
-    if (origin === null || width <= 0 || height <= 0) {
-        return;
-    }
-
-    const [, { origin: edge }] = popover.computeBounds(popover);
-    snapshot.save();
-    snapshot.translate(new Graphene.Point({ x: origin.x + edge.x, y: origin.y + edge.y }));
-    paintable.snapshot(snapshot, width, height);
-    snapshot.restore();
-};
-
-const appendPopovers = (snapshot: Gtk.Snapshot, target: Gtk.Widget): void => {
-    for (const popover of getMappedPopovers(target)) {
-        appendPopover(snapshot, target, popover);
-    }
-};
-
 const getSurface = (widget: Gtk.Widget): Gdk.Surface | null => widget.getNative()?.getSurface() ?? null;
 const isSurfaceOnScreen = (widget: Gtk.Widget): boolean => getSurface(widget)?.getMapped() ?? false;
 
@@ -197,34 +171,26 @@ const isPresentationStalled = (widget: Gtk.Widget, probe: FrameProbe): boolean =
 const allocateRoot = (widget: Gtk.Widget): void => {
     const root = widget.getRoot();
 
-    if (!root) {
-        return;
-    }
-
-    const width = root.getWidth();
-    const height = root.getHeight();
-
-    if (width > 0 && height > 0) {
-        root.allocate(width, height, -1, null);
+    if (root) {
+        const [, { size }] = root.computeBounds(root);
+        root.allocate(size.width, size.height, -1, null);
     }
 };
 
 const isDirectlyPaintable = (child: Gtk.Widget): boolean =>
     child.getMapped() && child.getWidth() > 0 && !(child instanceof Gtk.Popover);
 
-const getPaintableNode = (widget: Gtk.Widget, scale: number, width: number, height: number): Gsk.RenderNode | null => {
+const getPresentedNode = (widget: Gtk.Widget): Gsk.RenderNode | null => {
     const paintable = new Gtk.WidgetPaintable({ widget });
     const snapshot = new Gtk.Snapshot();
-    snapshot.scale(scale, scale);
-    paintable.snapshot(snapshot, width, height);
-    appendPopovers(snapshot, widget);
+    paintable.snapshot(snapshot, paintable.getIntrinsicWidth(), paintable.getIntrinsicHeight());
 
     return snapshot.toNode();
 };
 
-const getChildrenNode = (widget: Gtk.Widget, scale: number): Gsk.RenderNode | null => {
+const getChildrenNode = (widget: Gtk.Widget, { x, y }: Graphene.Point): Gsk.RenderNode | null => {
     const snapshot = new Gtk.Snapshot();
-    snapshot.scale(scale, scale);
+    snapshot.translate(new Graphene.Point({ x: -x, y: -y }));
 
     for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
         if (isDirectlyPaintable(child)) {
@@ -232,67 +198,93 @@ const getChildrenNode = (widget: Gtk.Widget, scale: number): Gsk.RenderNode | nu
         }
     }
 
-    appendPopovers(snapshot, widget);
-
     return snapshot.toNode();
 };
 
 const addWindowBackground = (
-    widget: Gtk.Widget,
+    window: Gtk.Window,
     node: Gsk.RenderNode,
-    { scale, width, height }: RenderSize,
+    { width, height }: Graphene.Size,
 ): Gsk.RenderNode => {
-    if (!(widget instanceof Gtk.Window)) {
-        return node;
-    }
-
     const snapshot = new Gtk.Snapshot();
     const backgroundSnapshot: BackgroundSnapshot = snapshot;
-    const styledWidget: StyledWidget = widget;
-    snapshot.save();
-    snapshot.scale(scale, scale);
+    const styledWidget: StyledWidget = window;
     backgroundSnapshot.renderBackground(styledWidget.getStyleContext(), 0, 0, width, height);
-    snapshot.restore();
     snapshot.appendNode(node);
 
     return snapshot.toNode() ?? node;
 };
 
-const getFallbackNode = (widget: Gtk.Widget, size: RenderSize): Gsk.RenderNode | null => {
-    const content = getChildrenNode(widget, size.scale);
+const getUnpresentedNode = (widget: Gtk.Widget): Gsk.RenderNode | null => {
+    allocateRoot(widget);
+    const [, { origin, size }] = widget.computeBounds(widget);
+    const content = getChildrenNode(widget, origin);
 
-    return content === null ? null : addWindowBackground(widget, content, size);
+    return content !== null && widget instanceof Gtk.Window ? addWindowBackground(widget, content, size) : content;
 };
 
-const getRenderNode = (widget: Gtk.Widget, scale: number, width: number, height: number): Gsk.RenderNode | null => {
-    const content = getPaintableNode(widget, scale, width, height);
+const findNode = (widget: Gtk.Widget, drawnNodes: DrawnNodes): Gsk.RenderNode | null | undefined =>
+    getPresentedNode(widget) ??
+    (widget instanceof Gtk.Popover ? null : getUnpresentedNode(widget)) ??
+    drawnNodes.get(widget);
+
+const appendPopover = (
+    snapshot: Gtk.Snapshot,
+    target: Gtk.Widget,
+    popover: Gtk.Popover,
+    node: Gsk.RenderNode,
+): void => {
+    const origin = getOriginInTarget(popover, target);
+
+    if (origin === null) {
+        return;
+    }
+
+    const [, { origin: edge }] = popover.computeBounds(popover);
+    snapshot.save();
+    snapshot.translate(new Graphene.Point({ x: origin.x + edge.x, y: origin.y + edge.y }));
+    snapshot.appendNode(node);
+    snapshot.restore();
+};
+
+const getRenderNode = (
+    widget: Gtk.Widget,
+    popovers: Gtk.Popover[],
+    scale: number,
+    drawnNodes: DrawnNodes,
+): Gsk.RenderNode | null => {
+    const content = findNode(widget, drawnNodes);
+    const layers = popovers.map((popover) => ({ popover, node: findNode(popover, drawnNodes) }));
+
+    if (content === undefined || layers.some(({ node }) => node === undefined)) {
+        return null;
+    }
+
+    const snapshot = new Gtk.Snapshot();
+    snapshot.scale(scale, scale);
 
     if (content) {
-        return content;
+        snapshot.appendNode(content);
     }
 
-    allocateRoot(widget);
+    for (const { popover, node } of layers) {
+        if (node) {
+            appendPopover(snapshot, widget, popover, node);
+        }
+    }
 
-    return getPaintableNode(widget, scale, width, height) ?? getFallbackNode(widget, { scale, width, height });
+    return snapshot.toNode();
 };
 
-const renderToPng = (widget: Gtk.Widget, node: Gsk.RenderNode, width: number, height: number): ScreenshotResult => {
-    const renderer = new Gsk.CairoRenderer();
-    renderer.realizeForDisplay(widget.getDisplay());
+const renderToPng = (renderer: Gsk.Renderer, node: Gsk.RenderNode, width: number, height: number): ScreenshotResult => {
+    const texture = renderer.renderTexture(node, Graphene.Rect.alloc().init(0, 0, width, height));
+    const data = texture.saveToPngBytes().getData();
 
-    try {
-        const viewport = Graphene.Rect.alloc().init(0, 0, width, height);
-        const texture = renderer.renderTexture(node, viewport);
-        const data = texture.saveToPngBytes().getData();
-
-        if (!data) {
-            throw new Error("Failed to serialize screenshot to PNG");
-        }
-
-        return { data: bytesToBase64(data), mimeType: "image/png", width, height };
-    } finally {
-        renderer.unrealize();
+    if (!data) {
+        throw new Error("Failed to serialize screenshot to PNG");
     }
+
+    return { data: bytesToBase64(data), mimeType: "image/png", width, height };
 };
 
 const hasSize = (widget: Gtk.Widget): boolean => {
@@ -301,25 +293,25 @@ const hasSize = (widget: Gtk.Widget): boolean => {
     return paintable.getIntrinsicWidth() > 0 && paintable.getIntrinsicHeight() > 0;
 };
 
-const captureSnapshot = (widget: Gtk.Widget, scale: number): CaptureResult => {
-    const paintable = new Gtk.WidgetPaintable({ widget });
-    const width = paintable.getIntrinsicWidth();
-    const height = paintable.getIntrinsicHeight();
+const captureSnapshot = (widget: Gtk.Widget, scale: number, drawnNodes: DrawnNodes): CaptureResult => {
+    const popovers = getMappedPopovers(widget);
+    const renderer = widget.getNative()?.getRenderer();
 
-    if (width <= 0 || height <= 0 || !getMappedPopovers(widget).every(hasSize)) {
+    if (!renderer || ![widget, ...popovers].every(hasSize)) {
         return { status: "failed", failure: "no-size" };
     }
 
-    const renderNode = getRenderNode(widget, scale, width, height);
+    const node = getRenderNode(widget, popovers, scale, drawnNodes);
 
-    if (!renderNode) {
+    if (!node) {
         return { status: "failed", failure: "no-content" };
     }
 
-    const scaledWidth = Math.round(width * scale);
-    const scaledHeight = Math.round(height * scale);
+    const paintable = new Gtk.WidgetPaintable({ widget });
+    const width = Math.round(paintable.getIntrinsicWidth() * scale);
+    const height = Math.round(paintable.getIntrinsicHeight() * scale);
 
-    return { status: "captured", result: renderToPng(widget, renderNode, scaledWidth, scaledHeight) };
+    return { status: "captured", result: renderToPng(renderer, node, width, height) };
 };
 
 const failureMessage = (widget: Gtk.Widget, failure: CaptureFailure): string =>
@@ -343,7 +335,7 @@ const explainTimeout = (error: Error, widget: Gtk.Widget, state: CaptureState): 
     getConfig().getElementError(`${error.message}\n\n${timeoutHint(widget, state)}`);
 
 const attemptCapture = (widget: Gtk.Widget, scale: number, state: CaptureState): CaptureOutcome => {
-    const attempt = captureSnapshot(widget, scale);
+    const attempt = captureSnapshot(widget, scale, state.drawnNodes);
 
     if (attempt.status === "captured") {
         return attempt;
@@ -364,18 +356,31 @@ const writeScreenshot = (result: ScreenshotResult, path: string): void => {
     writeFileSync(path, Buffer.from(result.data, "base64"));
 };
 
-const captureUntilPaintable = (
+const captureUntilPaintable = async (
     widget: Gtk.Widget,
     scale: number,
     options: ScreenshotOptions | undefined,
 ): Promise<CaptureOutcome> => {
-    const state: CaptureState = { probe: startFrameProbe(widget), failure: null };
+    const state: CaptureState = { probe: startFrameProbe(widget), drawnNodes: new Map(), failure: null };
+    const clock = getFrameClock(widget);
 
-    return waitFor(() => attemptCapture(widget, scale, state), {
-        timeout: options?.timeout,
-        interval: options?.interval ?? DEFAULT_SCREENSHOT_INTERVAL,
-        onTimeout: (error) => explainTimeout(error, widget, state),
-    });
+    const keepDrawnNodes = (): void => {
+        for (const drawn of [widget, ...getMappedPopovers(widget)]) {
+            state.drawnNodes.set(drawn, getPresentedNode(drawn));
+        }
+    };
+
+    clock?.on("after-paint", keepDrawnNodes);
+
+    try {
+        return await waitFor(() => attemptCapture(widget, scale, state), {
+            timeout: options?.timeout,
+            interval: options?.interval ?? DEFAULT_SCREENSHOT_INTERVAL,
+            onTimeout: (error) => explainTimeout(error, widget, state),
+        });
+    } finally {
+        clock?.off("after-paint", keepDrawnNodes);
+    }
 };
 
 /**
@@ -383,9 +388,11 @@ const captureUntilPaintable = (
  * when supplied, creating missing parent directories.
  *
  * @remarks
- * Open popovers are composited at their on-screen positions, once the frame that lays them out has
- * run. If the display has not presented a frame, captures widget contents directly instead of using
- * GTK's cached render node. If that also fails, the error identifies the display's presentation failure.
+ * Open popovers are composited at their on-screen positions, once the frame that lays them out and
+ * draws their latest content has run. The window's own renderer draws the image, so a 3D transform looks as
+ * it does on screen; GTK's Cairo renderer paints it as a pink rectangle in both. If the display has not
+ * presented a frame, captures widget contents directly instead of using GTK's cached render node. If that
+ * also fails, the error identifies the display's presentation failure.
  *
  * @param target Widget to capture.
  * @param options Scale, timeout, retry interval, and output path.

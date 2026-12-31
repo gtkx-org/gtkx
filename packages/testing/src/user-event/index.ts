@@ -28,6 +28,7 @@ import {
     heldModifiers,
     keyboard,
     type KeyboardReport,
+    reportHeldModifiers,
     reportKeyboard,
     tab,
     type TabOptions,
@@ -96,7 +97,11 @@ type UserEvent = {
      * view selects the line under the pointer, and an entry or a selectable label selects all of its text.
      */
     tripleClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
-    /** Moves focus forward or backward within the root. */
+    /**
+     * Moves focus forward or backward within the root, from the widget that has it. With `future.v3RealKeyEvents`,
+     * presses and releases Tab as `keyboard` does, but without focusing the given widget first. A widget that handles
+     * the key then receives it: a text view types a tab and keeps the focus.
+     */
     tab: (widget: Gtk.Accessible, options?: TabOptions) => Promise<void>;
     /**
      * Types into an editable widget one character at a time, committing each as an input method commits a typed key, so
@@ -318,9 +323,10 @@ type UserEvent = {
      *
      * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
      * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
-     * trailing `>`, as in `{Super>}`, and release it with a leading `/`, as in `{/Super}`. A lock key such as
-     * `{CapsLock}` is pressed without changing the lock state. A doubled opening brace types a literal `{`, and a brace
-     * that is never closed throws before any key is sent.
+     * trailing `>`, as in `{Super>}`, and release it with a leading `/`, as in `{/Super}`. A count after the `>` presses
+     * the key that often without a release in between, as a key that is held down repeats: `{ArrowDown>3}` then holds
+     * it, and `{ArrowDown>3/}` releases it. A lock key such as `{CapsLock}` is pressed without changing the lock state.
+     * A doubled opening brace types a literal `{`, and a brace that is never closed throws before any key is sent.
      *
      * Keys go through input methods, key bindings and key controllers, including the ones GTK's own widgets add, so
      * printable keys type into a focused text field and `{Space}` or `{Enter}` selects a swatch in a
@@ -359,7 +365,10 @@ type UserEvent = {
      * layout types only with Shift, such as `A`, gets a Shift press and release around it while Shift is up. A
      * character that the layout lacks or types only at an AltGr level reaches no key controller, and throws when the
      * focus widget has no input method that GTK lists among its controllers, such as a `VteTerminal`. Any other key
-     * that the layout lacks, such as `{F13}` on a US layout, throws before any key is sent.
+     * that the layout lacks, such as `{F13}` on a US layout, throws before any key is sent. After each key,
+     * `modifierState` of the keyboard's `Gdk.Device` reports the modifiers that the instance which pressed it holds, so
+     * a component that follows the property with `useProperty` changes while a modifier is down. GTK's own code still
+     * reads the modifiers of the real keyboard.
      */
     keyboard: {
         (input: string): Promise<void>;
@@ -516,6 +525,7 @@ const userEvent: UserEvent = {
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.shiftedKeys.clear();
+    reportHeldModifiers(defaultState.modifierState);
 
     for (const held of defaultState.heldButtons.values()) {
         unwatchResets(held);
@@ -550,7 +560,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         tripleClick: after(
             silently((target: Gtk.Accessible, options?: PointerOptions) => tripleClick(state, target, options)),
         ),
-        tab: after(onWidget(tab)),
+        tab: after(onWidget((widget: Gtk.Widget, options?: TabOptions) => tab(state, widget, options))),
         type: after(
             onWidget((widget: Gtk.Widget, text: string, options?: TypeOptions): Promise<void> =>
                 type(state, widget, text, options),

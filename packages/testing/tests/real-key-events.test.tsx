@@ -16,9 +16,11 @@ import {
     GtkShortcutController,
     GtkStack,
     GtkStackPage,
+    GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
-import { render, screen, userEvent } from "@gtkx/testing";
+import { useProperty } from "@gtkx/react";
+import { cleanup, render, screen, userEvent } from "@gtkx/testing";
 import { createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
@@ -48,6 +50,127 @@ const renderKeyPad = async (events: string[]): Promise<Gtk.Widget> => {
 
     return screen.getByName("pad");
 };
+
+const getKeyboard = (): Gdk.Device => {
+    const keyboard = Gdk.Display.getDefault()?.getDefaultSeat()?.getKeyboard();
+
+    if (!keyboard) {
+        throw new Error("The display has no keyboard");
+    }
+
+    return keyboard;
+};
+
+const DeleteButton = () => {
+    const modifiers = useProperty(getKeyboard(), "modifierState");
+
+    return <GtkButton label={modifiers & Gdk.ModifierType.SHIFT_MASK ? "Delete Permanently" : "Move to Trash"} />;
+};
+
+describe.runIf(future.v3RealKeyEvents)("tab under future.v3RealKeyEvents", () => {
+    it("types a tab in a text view, which keeps the focus", async () => {
+        await render(
+            <GtkBox>
+                <GtkTextView name="notes" />
+                <GtkButton label="Save" />
+            </GtkBox>,
+        );
+
+        const notes = screen.getByName("notes", { as: Gtk.TextView });
+        notes.grabFocus();
+        await userEvent.tab(notes);
+        expect(notes).toHaveFocus();
+        expect(notes).toHaveDisplayValue("\t");
+    });
+
+    it("presses and releases Tab, between a press and a release of Shift when it is held", async () => {
+        const events: string[] = [];
+        const pad = await renderKeyPad(events);
+        pad.grabFocus();
+        await userEvent.tab(pad);
+        await userEvent.tab(pad, { isShiftHeld: true });
+
+        expect(events).toEqual([
+            "press Tab 0",
+            "release Tab 0",
+            "press Shift_L 0",
+            "press ISO_Left_Tab 1",
+            "release ISO_Left_Tab 1",
+            "release Shift_L 1",
+        ]);
+    });
+
+    it("moves the focus on from the widget that has it, whichever widget it is given", async () => {
+        await render(
+            <GtkBox>
+                <GtkButton name="first" label="First" />
+                <GtkButton name="second" label="Second" />
+                <GtkButton name="third" label="Third" />
+            </GtkBox>,
+        );
+
+        screen.getByName("first").grabFocus();
+        await userEvent.tab(screen.getByName("third"));
+        expect(screen.getByName("second")).toHaveFocus();
+    });
+});
+
+describe.runIf(future.v3RealKeyEvents)("the keyboard's modifiers under future.v3RealKeyEvents", () => {
+    it("reports a modifier to a component from its press to its release", async () => {
+        await render(<DeleteButton />);
+        await userEvent.keyboard("{Shift>}");
+        expect(screen.getByText("Delete Permanently")).toBeVisible();
+        await userEvent.keyboard("{/Shift}");
+        expect(screen.getByText("Move to Trash")).toBeVisible();
+    });
+
+    it("reports every held modifier, and changes after the key that changes it", async () => {
+        const keyboard = getKeyboard();
+        const states: Gdk.ModifierType[][] = [];
+
+        await render(
+            <GtkDrawingArea
+                name="pad"
+                focusable
+                controllers={
+                    <GtkEventControllerKey
+                        onKeyPressed={(_keyval, _keycode, state) => {
+                            states.push([state, keyboard.modifierState, keyboard.getModifierState()]);
+
+                            return Gdk.EVENT_STOP;
+                        }}
+                    />
+                }
+            />,
+        );
+
+        const { SHIFT_MASK, CONTROL_MASK } = Gdk.ModifierType;
+        await userEvent.keyboard(screen.getByName("pad"), "{Shift>}{Control>}a{/Shift}b{/Control}c");
+
+        expect(states).toEqual(
+            [0, SHIFT_MASK, SHIFT_MASK | CONTROL_MASK, CONTROL_MASK, 0].map((state) => [state, state, state]),
+        );
+    });
+
+    it("reports the modifiers of the instance that pressed the last key", async () => {
+        const keyboard = getKeyboard();
+        await render(<GtkEntry name="field" />);
+        const user = userEvent.setup();
+        await user.keyboard("{Shift>}");
+        await userEvent.keyboard("{Control>}");
+        expect(keyboard.modifierState).toBe(Gdk.ModifierType.CONTROL_MASK);
+        await user.keyboard("a");
+        expect(keyboard.modifierState).toBe(Gdk.ModifierType.SHIFT_MASK);
+    });
+
+    it("reports none after the cleanup of a test that held one", async () => {
+        const keyboard = getKeyboard();
+        await render(<GtkEntry name="field" />);
+        await userEvent.keyboard("{Shift>}");
+        await cleanup();
+        expect(keyboard.modifierState).toBe(0);
+    });
+});
 
 describe.runIf(future.v3RealKeyEvents)("keyboard under future.v3RealKeyEvents", () => {
     it.each(["{Shift>}a{/Shift}", "A"])("presses %s as Shift and the Shift level of the a key", async (input) => {
