@@ -1,7 +1,7 @@
-import type * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
 import { useLayoutEffect, useState } from "react";
+import { type Following, reportAfterPaint, reportFollowing } from "./following.js";
 import { getEnd, isAtEnd, isNear } from "./scrolling.js";
 
 type TopLine = {
@@ -10,10 +10,8 @@ type TopLine = {
     start: number;
 };
 
-type ContentFollower = {
+type ContentFollower = Following & {
     window: Gtk.ScrolledWindow | null;
-    surface: Gdk.Surface | null;
-    isFollowing: boolean;
     topLine: TopLine | null;
     end: number;
     isMoving: boolean;
@@ -126,11 +124,13 @@ function observeBounds(follower: ContentFollower, window: Gtk.ScrolledWindow): v
     follower.end = getEnd(adjustment);
 }
 
-function createFollower(): ContentFollower {
+function createFollower(onChanged: (isFollowing: boolean) => void): ContentFollower {
     const follower: ContentFollower = {
         window: null,
         surface: null,
         isFollowing: false,
+        isReported: false,
+        onChanged,
         topLine: null,
         end: 0,
         isMoving: false,
@@ -138,6 +138,7 @@ function createFollower(): ContentFollower {
         onLayout: () => {
             if (follower.window !== null) {
                 settle(follower, follower.window);
+                reportAfterPaint(follower, follower.window);
             }
         },
     };
@@ -158,26 +159,30 @@ function attach(follower: ContentFollower, window: Gtk.ScrolledWindow | null): v
     const surface = window?.getNative()?.getSurface() ?? null;
     detach(follower);
 
-    if (window === null || surface === null) {
-        return;
+    if (window !== null) {
+        const adjustment = window.getVadjustment();
+        follower.isFollowing = isAtEnd(adjustment) || adjustment.getPageSize() === 0;
+
+        if (surface !== null) {
+            follower.window = window;
+            follower.surface = surface;
+            surface.on("layout", follower.onLayout);
+            follower.end = getEnd(adjustment);
+
+            if (follower.isFollowing) {
+                recordTopLine(follower, window, adjustment.getValue());
+                surface.requestLayout();
+            }
+        }
     }
 
-    const adjustment = window.getVadjustment();
-    follower.window = window;
-    follower.surface = surface;
-    follower.isFollowing = isAtEnd(adjustment) || adjustment.getPageSize() === 0;
-    surface.on("layout", follower.onLayout);
-    follower.end = getEnd(adjustment);
-
-    if (follower.isFollowing) {
-        recordTopLine(follower, window, adjustment.getValue());
-        surface.requestLayout();
-    }
+    reportFollowing(follower);
 }
 
-function useContentFollower(window: Gtk.ScrolledWindow | null): void {
+function useContentFollower(window: Gtk.ScrolledWindow | null): boolean {
     const adjustment = useProperty(window, "vadjustment") ?? null;
-    const [follower] = useState(createFollower);
+    const [isFollowing, setIsFollowing] = useState(false);
+    const [follower] = useState(() => createFollower(setIsFollowing));
     useSignal(window, "realize", () => attach(follower, window));
     useSignal(window, "unrealize", () => detach(follower));
 
@@ -198,6 +203,8 @@ function useContentFollower(window: Gtk.ScrolledWindow | null): void {
             observeScroll(follower, window);
         }
     });
+
+    return isFollowing;
 }
 
 export { useContentFollower };

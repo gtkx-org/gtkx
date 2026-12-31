@@ -9,16 +9,24 @@ import {
     useStickToEnd,
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel, GtkListView, GtkNoSelection, GtkPopover, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel, GtkListView, GtkNoSelection, GtkPopover, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { createPortal, useAfterLayout } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { frames } from "./helpers/frames.js";
 import { recordPaints } from "./helpers/paints.js";
+import { clickWithPointer } from "./helpers/real-click.js";
 
 type Message = ListItem<string>;
-type ViewProps = { messages: Message[]; viewRef: RefObject<Gtk.ListView | null>; follows?: boolean };
+
+type ViewProps = {
+    messages: Message[];
+    viewRef: RefObject<Gtk.ListView | null>;
+    follows?: boolean;
+    onFollowingChanged?: ((isFollowing: boolean) => void) | undefined;
+};
+
 type View = (props: ViewProps) => ReactNode;
 type Position = { value: number; end: number };
 type Grow = (messages: Message[]) => void;
@@ -74,6 +82,13 @@ const renderSizedRow = ({ item }: { item: string }): ReactNode => (
     <GtkLabel label={item} heightRequest={Number(item)} />
 );
 
+const renderAnswer = ({ item }: { item: string }): ReactNode => (
+    <GtkBox orientation={Gtk.Orientation.VERTICAL} heightRequest={Number(item)}>
+        <GtkButton label={`Copy ${item}`} marginTop={60} />
+        <GtkLabel label={`Answer ${item}`} />
+    </GtkBox>
+);
+
 const NativeList: View = ({ messages, follows = true }) => {
     const [view, setView] = useState<Gtk.ListView | null>(null);
     const model = useListModel(messages, { key: (message) => message.id });
@@ -106,17 +121,30 @@ const LabelList = ({ model }: { model: Gtk.SelectionModel }): ReactNode => {
 };
 
 const viewsWith = (renderItem: (props: { item: string }) => ReactNode): Record<"list" | "grid" | "column", View> => ({
-    list: ({ messages, viewRef, follows = true }) => (
-        <ListView ref={viewRef} items={messages} renderItem={renderItem} shouldStickToEnd={follows} />
+    list: ({ messages, viewRef, follows = true, onFollowingChanged }) => (
+        <ListView
+            ref={viewRef}
+            items={messages}
+            renderItem={renderItem}
+            shouldStickToEnd={follows}
+            onFollowingChanged={onFollowingChanged}
+        />
     ),
-    grid: ({ messages, follows = true }) => (
-        <GridView items={messages} renderItem={renderItem} maxColumns={1} shouldStickToEnd={follows} />
+    grid: ({ messages, follows = true, onFollowingChanged }) => (
+        <GridView
+            items={messages}
+            renderItem={renderItem}
+            maxColumns={1}
+            shouldStickToEnd={follows}
+            onFollowingChanged={onFollowingChanged}
+        />
     ),
-    column: ({ messages, follows = true }) => (
+    column: ({ messages, follows = true, onFollowingChanged }) => (
         <ColumnView
             items={messages}
             columns={[{ id: "text", title: "Text", renderCell: renderItem }]}
             shouldStickToEnd={follows}
+            onFollowingChanged={onFollowingChanged}
         />
     ),
 });
@@ -124,6 +152,7 @@ const viewsWith = (renderItem: (props: { item: string }) => ReactNode): Record<"
 const { list: ChatList, grid: ChatGrid, column: ChatColumns } = viewsWith(renderMessage);
 const { list: NoteList, grid: NoteGrid, column: NoteColumns } = viewsWith(renderNote);
 const { list: SizedList, grid: SizedGrid, column: SizedColumns } = viewsWith(renderSizedRow);
+const { list: AnswerList, grid: AnswerGrid, column: AnswerColumns } = viewsWith(renderAnswer);
 
 const views: [string, View][] = [
     ["ListView", ChatList],
@@ -143,6 +172,21 @@ const sizedViews: [string, View][] = [
     ["GridView", SizedGrid],
     ["ColumnView", SizedColumns],
 ];
+
+const answerViews: [string, View][] = [
+    ["ListView", AnswerList],
+    ["GridView", AnswerGrid],
+    ["ColumnView", AnswerColumns],
+];
+
+const answerClicks = answerViews.flatMap(([name, View]) => [
+    [
+        name,
+        "a button",
+        { View, click: () => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Copy 2000" })) },
+    ] as const,
+    [name, "its text", { View, click: () => clickWithPointer(screen.getByText("Answer 2000")) }] as const,
+]);
 
 const Chat = ({
     View,
@@ -753,5 +797,132 @@ describe("shouldStickToEnd", () => {
 
         expect(getPosition(adjustment).end).toBeGreaterThan(1000);
         expect(offsets).toEqual([0, 0]);
+    });
+
+    it.each(answerClicks)(
+        "keeps a reader in the tall last row of a %s who clicks %s",
+        async (_name, _what, options) => {
+            const { window, adjustment, rerender } = await renderChat(options.View, rowsOfHeights([100, 2000]));
+
+            await act(() => {
+                adjustment.setValue(150);
+            });
+
+            await frames(window, 3);
+            await options.click();
+            await frames(window, 3);
+            const offsets = [Math.abs(adjustment.getValue() - 150)];
+            await rerender(rowsOfHeights([100, 2000, 60]));
+            offsets.push(Math.abs(adjustment.getValue() - 150));
+            expect(getPosition(adjustment).end).toBeGreaterThan(1900);
+            expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+        },
+    );
+
+    it.each(answerViews)("goes to the end of the tall last row of a %s when End is pressed", async (_name, View) => {
+        const { window, view, adjustment, grow } = await renderGrowingChat(View, rowsOfHeights([100, 2000]));
+        await focusRow(window, view, 0);
+
+        await act(() => {
+            adjustment.setValue(0);
+        });
+
+        await userEvent.keyboard("{End}");
+        await frames(window, 3);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+
+        await act(() => {
+            grow(rowsOfHeights([100, 2000, 500]));
+        });
+
+        await frames(window, 3);
+        expect(getPosition(adjustment).end).toBeGreaterThan(2300);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+    });
+
+    it.each(sizedViews)("reaches the end of a %s after a jump over rows of varying heights", async (_name, View) => {
+        const heights = Array.from({ length: 1001 }, (_, index) => (index % 3 === 0 ? 60 : 30));
+        const rows = rowsOfHeights(heights.slice(0, 1000));
+        const { window, adjustment, rerender } = await renderChat(View, rows, 300, false);
+
+        await act(() => {
+            adjustment.setValue(adjustment.getUpper() / 2);
+        });
+
+        await rerender(rows);
+
+        await act(() => {
+            adjustment.setValue(adjustment.getUpper());
+        });
+
+        await frames(window, 5);
+        expect(getPosition(adjustment).end).toBeGreaterThan(20_000);
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+        await rerender(rowsOfHeights(heights));
+        expect(getPosition(adjustment).value).toBe(getPosition(adjustment).end);
+    });
+
+    it("stays where the app scrolls right after it reaches the end", async () => {
+        const { window, adjustment, rerender } = await renderChat(SizedList, rowsOfVaryingHeights(1000));
+
+        await act(() => {
+            adjustment.setValue(0);
+        });
+
+        await frames(window, 3);
+
+        await act(() => {
+            adjustment.setValue(adjustment.getUpper());
+            adjustment.setValue(1000);
+        });
+
+        await rerender(rowsOfVaryingHeights(1001));
+        expect(adjustment.getValue()).toBeLessThan(2000);
+        expect(getPosition(adjustment).end).toBeGreaterThan(20_000);
+    });
+});
+
+describe("onFollowingChanged", () => {
+    it.each(sizedViews)("reports whether a %s follows its end", async (_name, View) => {
+        const changes: boolean[] = [];
+        const Reporting: View = (props) => <View {...props} onFollowingChanged={(is) => changes.push(is)} />;
+        const tallRows = rowsOfHeights([100, 100, 2000]);
+        const { window, adjustment, rerender } = await renderChat(Reporting, tallRows);
+        expect(changes).toEqual([true]);
+        await rerender(rowsOfHeights([100, 100, 2000, 60, 2000]));
+        expect(changes).toEqual([true]);
+        await userEvent.scroll(window, { y: -100 });
+        await frames(window, 3);
+        expect(changes).toEqual([true, false]);
+
+        await act(() => {
+            adjustment.setValue(adjustment.getUpper());
+        });
+
+        await frames(window, 3);
+        expect(changes).toEqual([true, false, true]);
+        await rerender(tallRows, 200, false);
+        expect(changes).toEqual([true, false, true, false]);
+        await rerender(tallRows, 200, true);
+        expect(changes).toEqual([true, false, true, false, true]);
+    });
+
+    it("reports nothing for a view that keeps to no edge or that leaves", async () => {
+        const changes: boolean[] = [];
+
+        const draw = (follows: boolean): ReactNode => (
+            <ChatList
+                messages={messagesUpTo(5)}
+                viewRef={createRef()}
+                follows={follows}
+                onFollowingChanged={(isFollowing) => changes.push(isFollowing)}
+            />
+        );
+
+        const { rerender } = await render(draw(false));
+        expect(changes).toEqual([]);
+        await rerender(draw(true));
+        await rerender(<GtkLabel label="Gone" />);
+        expect(changes).toEqual([true]);
     });
 });

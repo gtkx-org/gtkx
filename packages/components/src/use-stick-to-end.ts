@@ -1,12 +1,13 @@
-import type * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useProperty, useSignal } from "@gtkx/react";
+import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
 import type { Splice } from "./internal/keyed-splice.js";
-import type { StickToEndProps, StickToStartProps } from "./types.js";
+import type { FollowingProps, StickToEndProps, StickToStartProps } from "./types.js";
 import { useContentFollower } from "./internal/content-follower.js";
 import { findList, isPastFirstHeader, isSectionHeader } from "./internal/first-header.js";
+import { type Following, reportAfterPaint, reportFollowing } from "./internal/following.js";
 import { isRowOrHeader, type ItemView } from "./internal/item-view.js";
 import { findFocusedRow, isKeepingListFocus } from "./internal/list-focus.js";
 import { findRowPlace, isAtEnd, isNear, isOnScreen, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
@@ -21,11 +22,9 @@ type Place = RowPlace & {
 
 type Anchor = "edge" | "unmeasured-edge" | "former-edge" | "other";
 
-type Follower = {
+type Follower = Following & {
     view: ItemView | null;
     edge: Edge;
-    surface: Gdk.Surface | null;
-    isFollowing: boolean;
     anchor: Anchor;
     hasNewItems: boolean;
     place: Place | null;
@@ -198,14 +197,18 @@ function settle(follower: Follower, view: ItemView): void {
             moveToEdge(follower, view, list, adjustment);
         }
     }
+
+    reportAfterPaint(follower, view);
 }
 
-function createFollower(): Follower {
+function createFollower(onChanged: (isFollowing: boolean) => void): Follower {
     const follower: Follower = {
         view: null,
         edge: "end",
         surface: null,
         isFollowing: false,
+        isReported: false,
+        onChanged,
         anchor: "other",
         hasNewItems: false,
         place: null,
@@ -254,6 +257,13 @@ function isLosingRow(view: ItemView, row: Gtk.Widget | null): boolean {
     return row?.getParent() === null && model !== null && GObject.signalGetInvocationHint(model) !== null;
 }
 
+function isSentToEdge(row: Gtk.Widget, view: ItemView): boolean {
+    const pageSize = view.getVadjustment()?.getPageSize() ?? 0;
+    const isPressed = (row.getStateFlags() & Gtk.StateFlags.ACTIVE) !== 0;
+
+    return row.getHeight() <= pageSize || (row.isFocus() && !isPressed);
+}
+
 function observeFocus(follower: Follower, view: ItemView): void {
     const { edge, focusedRow } = follower;
     const row = findFocusedRow(view);
@@ -269,22 +279,21 @@ function observeFocus(follower: Follower, view: ItemView): void {
     }
 
     const { isFollowing, place } = follower;
+    const isSent = isEdgeRow(row, edge) && isSentToEdge(row, view);
 
-    if (isEdgeRow(row, edge)) {
+    if (isSent) {
         scrollToEdgeItem(follower, view);
     }
 
-    const isAtEdgeRow = isEdgeRow(row, edge);
+    const isAtEdgeRow = isSent && isEdgeRow(row, edge);
     follower.isFollowing = isAtEdgeRow || isFollowing;
     follower.anchor = isAtEdgeRow ? follower.anchor : "other";
     follower.place = isAtEdgeRow ? null : place;
 }
 
-function observeScroll(follower: Follower, adjustment: Gtk.Adjustment): void {
+function observeScroll(follower: Follower, view: ItemView, adjustment: Gtk.Adjustment): void {
     if (!follower.isFollowing && isAtEdge(follower.edge, adjustment)) {
-        follower.isFollowing = true;
-        follower.anchor = follower.hasNewItems ? "former-edge" : "other";
-        follower.place = null;
+        follow(follower, view);
     }
 }
 
@@ -301,29 +310,35 @@ function attach(follower: Follower, view: ItemView | null, edge: Edge): void {
     const surface = view?.getNative()?.getSurface() ?? null;
     const adjustment = view?.getVadjustment() ?? null;
     detach(follower);
+    follower.isFollowing = view !== null && (adjustment === null || isAtEdge(edge, adjustment));
 
-    if (view === null || surface === null) {
-        return;
+    if (view !== null && surface !== null) {
+        follower.view = view;
+        follower.edge = edge;
+        follower.surface = surface;
+        follower.hasNewItems = true;
+        surface.on("layout", follower.onLayout);
+
+        if (follower.isFollowing) {
+            follow(follower, view);
+        }
+
+        surface.requestLayout();
     }
 
-    follower.view = view;
-    follower.edge = edge;
-    follower.surface = surface;
-    follower.hasNewItems = true;
-    surface.on("layout", follower.onLayout);
-
-    if (adjustment === null || isAtEdge(edge, adjustment)) {
-        follow(follower, view);
-    }
-
-    surface.requestLayout();
+    reportFollowing(follower);
 }
 
-function useFollower(view: ItemView | null, edge: Edge): Follower {
+function useFollower(
+    view: ItemView | null,
+    edge: Edge,
+    onFollowingChanged: FollowingProps["onFollowingChanged"],
+): Follower {
     const adjustment = useProperty(view, "vadjustment") ?? null;
     const model = useProperty(view, "model") ?? null;
     const root = useProperty(view, "root") ?? null;
-    const [follower] = useState(createFollower);
+    const latest = useLatestRef(onFollowingChanged);
+    const [follower] = useState(() => createFollower((isFollowing) => latest.current?.(isFollowing)));
     useSignal(view, "realize", () => attach(follower, view, edge));
     useSignal(view, "unrealize", () => detach(follower));
 
@@ -346,19 +361,29 @@ function useFollower(view: ItemView | null, edge: Edge): Follower {
     });
 
     useSignal(adjustment, "value-changed", () => {
-        if (adjustment !== null) {
-            observeScroll(follower, adjustment);
+        if (view !== null && adjustment !== null) {
+            observeScroll(follower, view, adjustment);
         }
     });
 
     return follower;
 }
 
-function useStickyEdge(
-    view: ItemView | null,
-    { shouldStickToEnd = false, shouldStickToStart = false }: StickToEndProps & StickToStartProps,
-): Follower {
-    return useFollower(shouldStickToEnd || shouldStickToStart ? view : null, shouldStickToEnd ? "end" : "start");
+function useStickyEdge(view: ItemView | null, props: StickToEndProps & StickToStartProps & FollowingProps): Follower {
+    const { shouldStickToEnd = false, shouldStickToStart = false, onFollowingChanged } = props;
+
+    return useFollower(
+        shouldStickToEnd || shouldStickToStart ? view : null,
+        shouldStickToEnd ? "end" : "start",
+        onFollowingChanged,
+    );
+}
+
+function useFollowing(view: ItemView | null, edge: Edge): boolean {
+    const [isFollowing, setIsFollowing] = useState(false);
+    useFollower(view, edge, setIsFollowing);
+
+    return isFollowing;
 }
 
 const isItemView = (widget: Gtk.Widget | null): widget is ItemView =>
@@ -371,21 +396,40 @@ const isItemView = (widget: Gtk.Widget | null): widget is ItemView =>
  *
  * The view starts at its end, unless the app scrolls it elsewhere as it opens, and stops following once the user
  * scrolls away from it, by pointer, keyboard or `scrollTo`. It follows again when the user scrolls back to it or moves
- * the focus to the last item of a list, as the End key does. A view that is already shown when the hook receives it
+ * the focus to the last item of a list, as the End key does. A click in the last item, or focus that moves to a widget
+ * inside it, leaves an item taller than the view where it is. A view that is already shown when the hook receives it
  * follows only if it is at its end. The view also stays at its end when its viewport resizes and when its content
  * changes height or leaves. It moves within the frame that lays out the new content, once GTK has set the bounds of its
  * vertical adjustment, so it never shows that content short of the end. Only a text view can take more frames, since
  * GTK measures its lines a few at a time.
  *
  * @param view The list view or the scrolled window to keep at its end, or `null` to keep none.
+ * @returns Whether the view follows its end, `false` for `null`. An app can show a button that goes back to the end
+ * while it does not. It stays `true` while GTK still measures new content.
  */
-function useStickToEnd(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView | Gtk.ScrolledWindow | null): void {
+function useStickToEnd(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView | Gtk.ScrolledWindow | null): boolean {
     const window = view instanceof Gtk.ScrolledWindow ? view : null;
     const content = useProperty(window, "child") ?? null;
     const shown = window === null ? view : content;
     const list = isItemView(shown) ? shown : null;
-    useFollower(list, "end");
-    useContentFollower(list === null ? window : null);
+    const isListFollowing = useFollowing(list, "end");
+    const isContentFollowing = useContentFollower(list === null ? window : null);
+
+    return isListFollowing || isContentFollowing;
 }
 
-export { useStickToEnd, useStickyEdge };
+/**
+ * Keeps a list view at the start of its items while they arrive or move above its first row, as a newest-first feed or
+ * a sorted table does. GTK otherwise keeps the rows it shows in place.
+ *
+ * The view stops and starts following as {@link useStickToEnd} describes, with the first item for the last and the Home
+ * key for the End key. It must sit in a `GtkScrolledWindow`.
+ *
+ * @param view The list view to keep at its start, or `null` to keep none.
+ * @returns Whether the view follows its start, `false` for `null`.
+ */
+function useStickToStart(view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView | null): boolean {
+    return useFollowing(view, "start");
+}
+
+export { useStickToEnd, useStickToStart, useStickyEdge };

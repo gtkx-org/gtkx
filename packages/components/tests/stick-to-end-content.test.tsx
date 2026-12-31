@@ -1,6 +1,15 @@
 import { ListView, useStickToEnd } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkLabel, GtkScrolledWindow, GtkTextBuffer, GtkTextView, GtkWindow } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkButton,
+    GtkLabel,
+    GtkOverlay,
+    GtkScrolledWindow,
+    GtkTextBuffer,
+    GtkTextView,
+    GtkWindow,
+} from "@gtkx/jsx/gtk";
 import { useAfterLayout } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, useState } from "react";
@@ -54,19 +63,31 @@ const contents: [string, Content][] = [
 
 const Scrolled = ({ Content, lines, width = 400, height = 300, follows = true }: ScrolledProps): ReactNode => {
     const [window, setWindow] = useState<Gtk.ScrolledWindow | null>(null);
-    useStickToEnd(follows ? window : null);
+    const isFollowing = useStickToEnd(follows ? window : null);
+
+    const jump = (): void => {
+        window?.getVadjustment().setValue(window.getVadjustment().getUpper());
+    };
 
     return (
-        <GtkScrolledWindow
-            ref={setWindow}
-            name="scrolled"
-            widthRequest={width}
-            heightRequest={height}
-            halign={Gtk.Align.START}
-            valign={Gtk.Align.START}
+        <GtkOverlay
+            overlay={
+                isFollowing ? null : (
+                    <GtkButton label="Jump to Latest" valign={Gtk.Align.END} onClicked={jump} canFocus={false} />
+                )
+            }
         >
-            <Content lines={lines} />
-        </GtkScrolledWindow>
+            <GtkScrolledWindow
+                ref={setWindow}
+                name="scrolled"
+                widthRequest={width}
+                heightRequest={height}
+                halign={Gtk.Align.START}
+                valign={Gtk.Align.START}
+            >
+                <Content lines={lines} />
+            </GtkScrolledWindow>
+        </GtkOverlay>
     );
 };
 
@@ -401,5 +422,26 @@ describe("useStickToEnd on a scrolled window", () => {
         const window = screen.getByName("scrolled", { as: Gtk.ScrolledWindow });
         await settleHeight(window);
         expect(getDistance(window.getVadjustment())).toBeGreaterThan(300);
+    });
+
+    it.each(contents)("returns whether it follows the end of %s", async (_name, Content) => {
+        const { window, adjustment, rerender, show } = await renderContent(Content, linesFrom(0, 40));
+        const paints = recordPaints(window, () => screen.queryByText("Jump to Latest") !== null);
+
+        for (const count of [41, 60, 300, 301, 1000]) {
+            await rerender(linesFrom(0, count));
+        }
+
+        await settleHeight(window);
+        expect(paints.length).toBeGreaterThan(0);
+        expect(paints).not.toContain(true);
+        await userEvent.scroll(window, { y: -100 });
+        await frames(window, 3);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Jump to Latest" }));
+        await settleHeight(window);
+        expect(getDistance(adjustment)).toBe(0);
+        expect(screen.queryByText("Jump to Latest")).toBeNull();
+        await show(linesFrom(0, 1000), { follows: false });
+        expect(screen.getByText("Jump to Latest")).toBeVisible();
     });
 });
