@@ -631,6 +631,35 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
+    it("builds a new element for an edit that changes a construct-only prop first given after the mount", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Credits } from "./credits.tsx";`, "<Credits />");
+
+        const credits = (person: string) => `
+            import { GtkAboutDialog } from "@gtkx/jsx/gtk";
+            import { useEffect, useState } from "react";
+            import { useProbe } from "./probe.ts";
+            export const Credits = () => {
+                const [isLoaded, setIsLoaded] = useState(false);
+                useProbe("Credits", ${JSON.stringify(person)} + " " + isLoaded);
+                useEffect(() => setIsLoaded(true), []);
+                const sections = isLoaded ? [{ sectionName: "Testers", people: [${JSON.stringify(person)}] }] : [];
+                return <GtkAboutDialog creditSections={sections} />;
+            };`;
+
+        project.write("src/credits.tsx", credits("first"));
+
+        await app.run(async () => {
+            await expect.poll(app.value("Credits")).toBe("first true");
+            const { pid, Credits } = app.probes();
+            project.write("src/credits.tsx", credits("second"));
+            await expect.poll(app.value("Credits")).toBe("second true");
+            project.write("src/credits.tsx", credits("third"));
+            await expect.poll(app.value("Credits")).toBe("third true");
+            expect(app.probes()).toMatchObject({ pid, Credits: { token: Credits?.token } });
+        });
+    });
+
     it("keeps the elements whose construct-only props an edit leaves alone", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Choices } from "./choices.tsx";`, "<Choices />");

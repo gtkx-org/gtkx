@@ -8,6 +8,7 @@ import { applyWrite, connectInternalHandler, disconnectHandler } from "./signals
 
 type StyleState = SignalTarget & { ownedClasses: Set<string> };
 type StyleSheet = { load: ((rules: string[]) => void) | null; slots: StyleSlot[] };
+
 type StyleSlot = {
     className: string;
     declarations: string;

@@ -245,6 +245,8 @@ class ClockBase extends Gtk.MediaStream {
     protected override vfuncPlay(): boolean {
         return true;
     }
+
+    protected override vfuncPause(): void {}
 }
 
 const Clock = registerClass(ClockBase, { typeName: "GtkxClock" });
@@ -254,6 +256,8 @@ class ClipBase extends Gtk.MediaFile {
     protected override vfuncPlay(): boolean {
         return true;
     }
+
+    protected override vfuncPause(): void {}
 }
 
 const Clip = registerClass(ClipBase, { typeName: "GtkxClip" });
@@ -362,7 +366,9 @@ describe("the element of a registered class whose parent's element does more tha
 
         const { rerender } = await render(
             <GtkBox>
-                <GtkMediaControls mediaStream={<ClockElement ref={clock} playing onNotifyPlaying={onNotifyPlaying} />} />
+                <GtkMediaControls
+                    mediaStream={<ClockElement ref={clock} playing onNotifyPlaying={onNotifyPlaying} />}
+                />
                 <GtkMediaControls mediaStream={<ClipElement ref={clip} playing onNotifyPlaying={onNotifyPlaying} />} />
             </GtkBox>,
         );
