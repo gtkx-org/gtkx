@@ -1,13 +1,14 @@
 import { bind } from "./bind.js";
 import { int32T, stringT, structT, uint32T } from "./descriptors.js";
-import { read } from "./field.js";
+import { readPointerField } from "./field.js";
 import { LIB } from "./library.js";
 import { type ExternalObject, getTypeClass, type Handle } from "./native.js";
 import { enumTypeTag, TYPE_FLAGS, TYPE_INVALID, type TypedEnum, typeFundamental } from "./type.js";
 
 const VALUE_ARGS = [structT("borrowed"), stringT("borrowed")];
-const enumValueByName = bind(LIB, "g_enum_get_value_by_name", VALUE_ARGS, structT("borrowed"));
-const flagsValueByName = bind(LIB, "g_flags_get_value_by_name", VALUE_ARGS, structT("borrowed"));
+const VALUE_T = structT("borrowed", { size: 24 });
+const enumValueByName = bind(LIB, "g_enum_get_value_by_name", VALUE_ARGS, VALUE_T);
+const flagsValueByName = bind(LIB, "g_flags_get_value_by_name", VALUE_ARGS, VALUE_T);
 
 function defineStatics<T extends object, S extends Record<string, (...args: never[]) => unknown>>(
     target: T,
@@ -47,7 +48,7 @@ function resolveEnumMembers<K extends string>(gtype: bigint, names: Record<K, st
         const value = findValue(klass, name) as ExternalObject<Handle> | null;
 
         if (value !== null) {
-            values[key] = read(value, valueT, 0) as number;
+            values[key] = readPointerField(value, valueT, 0) as number;
         }
     }
 

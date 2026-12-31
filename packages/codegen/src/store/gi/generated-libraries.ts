@@ -12,9 +12,9 @@ type GeneratedLibraries = {
     libraries: string[];
     /**
      * Shared libraries each bound GIR library loads, keyed by GIR identifier, from the `shared-library` attribute of
-     * its GIR or, without one, from its typelib, such as `libgtk-4.so.1` for `Gtk-4.0`. A path to a file in a system
-     * library directory is recorded as the file's soname, and so is a name without a suffix, such as `libskk`, of a
-     * library in one.
+     * its GIR or, without one, from its typelib, such as `libgtk-4.so.1` for `Gtk-4.0`. The path or the name of
+     * a file in a system library directory, such as `libskk` or `libgranite-7.so.7.8.1`, is recorded as the file's
+     * soname.
      */
     sharedLibraries: Record<string, string[]>;
 };
