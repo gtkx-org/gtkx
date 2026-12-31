@@ -1030,33 +1030,62 @@ describe("gtkx build", () => {
         }
     });
 
-    it("bundles and packages the GSettings schemas of a workspace package the application uses", async () => {
+    it("bundles the GSettings schemas of component libraries and packages them in the application's own directory", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const app = join(project.root, "workspace/apps/recipes");
 
-        project.write(
-            "workspace/apps/recipes/package.json",
-            JSON.stringify({ name: "recipes", version: "1.0.0", type: "module", dependencies: { "@studio/ui": "*" } }),
-        );
+        const schema = (id: string, summary: string) =>
+            `<schemalist>
+                <schema id="${id}" path="/${id.replaceAll(".", "/")}/">
+                    <key name="shown" type="b"><default>true</default><summary>${summary}</summary></key>
+                </schema>
+            </schemalist>`;
+
+        const library = (name: string) =>
+            JSON.stringify({
+                name,
+                type: "module",
+                exports: "./src/index.js",
+                peerDependencies: { "@gtkx/react": "*" },
+            });
+
+        const writeConfig = (flatpak: Record<string, unknown>) =>
+            project.write(
+                "workspace/apps/recipes/gtkx.config.ts",
+                `export default ${JSON.stringify({
+                    applicationId: "org.gtkx.example",
+                    applicationIcon: "icon.svg",
+                    codegen: false,
+                    agents: { reference: false, rules: false },
+                    deploy: {
+                        name: "Recipes",
+                        summary: "Packages the schemas of component libraries",
+                        categories: ["Utility"],
+                        description: [
+                            "An example application that renders components from a workspace package and from an installed one.",
+                        ],
+                        homepage: "https://gtkx.dev",
+                        releases: [{ version: "1.0.0", date: "2026-10-30" }],
+                        contentRating: {},
+                        developer: { id: "dev.gtkx", name: "GTKX", email: "hello@gtkx.dev" },
+                        license: "MIT",
+                        node: { source: "host" },
+                        flatpak,
+                    },
+                })};`,
+            );
+
+        writeConfig({});
 
         project.write(
-            "workspace/apps/recipes/gtkx.config.ts",
-            `export default ${JSON.stringify({
-                applicationId: "org.gtkx.example",
-                applicationIcon: "icon.svg",
-                codegen: false,
-                agents: { reference: false, rules: false },
-                deploy: {
-                    name: "Recipes",
-                    summary: "Packages a workspace package's schema",
-                    categories: ["Utility"],
-                    description: ["An example application whose settings schema is in a workspace package."],
-                    developer: { id: "dev.gtkx", name: "GTKX" },
-                    license: "MIT",
-                    node: { source: "host" },
-                },
-            })};`,
+            "workspace/apps/recipes/package.json",
+            JSON.stringify({
+                name: "recipes",
+                version: "1.0.0",
+                type: "module",
+                dependencies: { "@studio/ui": "*", "example-density": "1.0.0" },
+            }),
         );
 
         project.write("workspace/apps/recipes/LICENSE", "MIT License\n");
@@ -1066,62 +1095,112 @@ describe("gtkx build", () => {
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
         );
 
+        project.write("workspace/apps/recipes/data/org.gtkx.example.gschema.xml", schema("org.gtkx.example", "App"));
+
         project.write(
             "workspace/apps/recipes/src/index.ts",
             `import { SettingsSchemaSource } from "@gtkx/gi/gio";
-            import { settings } from "@studio/ui";
-            const key = SettingsSchemaSource.getDefault()?.lookup(settings.id, true)?.getKey("show-ratings");
-            process.stdout.write(String(key?.getSummary()));`,
+            import { lookupSettingsSchema } from "@gtkx/react/settings";
+            import ui from "@studio/ui";
+            import density from "example-density";
+            import app from "../data/org.gtkx.example.gschema.xml";
+            const schemas = [app, ui, density];
+            const sources = [lookupSettingsSchema, ({ id }) => SettingsSchemaSource.getDefault()?.lookup(id, true)];
+            const summaries = sources.map((find) => schemas.map((schema) => find(schema)?.getKey("shown").getSummary()));
+            process.stdout.write(JSON.stringify(summaries));`,
+        );
+
+        project.write("workspace/packages/ui/package.json", library("@studio/ui"));
+
+        project.write(
+            "workspace/packages/ui/src/index.js",
+            'export { default } from "../data/org.studio.ui.gschema.xml";',
+        );
+
+        project.write("workspace/packages/ui/data/org.studio.ui.gschema.xml", schema("org.studio.ui", "Workspace"));
+        project.write("workspace/node_modules/example-density/package.json", library("example-density"));
+
+        project.write(
+            "workspace/node_modules/example-density/src/index.js",
+            'export { default } from "./density.gschema.xml";',
         );
 
         project.write(
-            "workspace/packages/ui/package.json",
-            JSON.stringify({
-                name: "@studio/ui",
-                type: "module",
-                exports: "./src/index.ts",
-                peerDependencies: { "@gtkx/react": "*" },
-            }),
-        );
-
-        project.write(
-            "workspace/packages/ui/src/index.ts",
-            'export { default as settings } from "../data/org.gtkx.example.ui.gschema.xml";',
-        );
-
-        project.write(
-            "workspace/packages/ui/data/org.gtkx.example.ui.gschema.xml",
-            `<schemalist>
-                <schema id="org.studio.ui" path="/org/studio/ui/">
-                    <key name="show-ratings" type="b"><default>true</default><summary>Show ratings</summary></key>
-                </schema>
-            </schemalist>`,
+            "workspace/node_modules/example-density/src/density.gschema.xml",
+            schema("org.example.density", "Installed"),
         );
 
         mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "workspace/node_modules/@studio/ui"), "dir");
         await invoke(["build", "--cwd", app]);
 
-        const result = await promisify(execFile)(process.execPath, [join(app, "dist/bundle.mjs")], {
-            env: { ...process.env, GSETTINGS_BACKEND: "memory" },
-            timeout: 30_000,
-        });
+        const summaries = async (bundle: string, environment: Record<string, string> = {}): Promise<unknown> => {
+            const { stdout } = await promisify(execFile)(process.execPath, [bundle], {
+                env: { ...process.env, GSETTINGS_BACKEND: "memory", ...environment },
+                timeout: 30_000,
+            });
 
-        await invoke(["deploy", "--cwd", app, "--skip-build", "--print-manifests", "--target", "deb"]);
-
-        const manifest = parse(readFileSync(join(app, "build", process.arch, "targets/deb/nfpm.yaml"), "utf8")) as {
-            contents: { dst: string }[];
+            return JSON.parse(stdout);
         };
 
-        expect(result.stdout).toBe("Show ratings");
+        const expected = ["App", "Workspace", "Installed"];
+        expect(await summaries(join(app, "dist/bundle.mjs"))).toEqual([expected, expected]);
+        expect(existsSync(join(project.root, "workspace/packages/ui/data/org.studio.ui.gschema.d.xml.ts"))).toBe(true);
 
-        expect(existsSync(join(project.root, "workspace/packages/ui/data/org.gtkx.example.ui.gschema.d.xml.ts"))).toBe(
-            true,
-        );
+        const deploy = (...targets: string[]) =>
+            invoke(["deploy", "--cwd", app, "--skip-build", "--print-manifests", "--target", targets.join(",")]);
 
-        expect(manifest.contents.map((content) => content.dst)).toContain(
-            "/usr/share/glib-2.0/schemas/org.gtkx.example.ui.gschema.xml",
-        );
+        await deploy("appimage", "deb", "flatpak", "rpm");
+        const build = join(app, "build", process.arch);
+        const libraryFiles = ["density.gschema.xml", "gschemas.compiled", "org.studio.ui.gschema.xml"];
+
+        for (const packager of ["deb", "rpm"]) {
+            const manifest = parse(readFileSync(join(build, "targets", packager, "nfpm.yaml"), "utf8")) as {
+                contents: { dst: string }[];
+            };
+
+            const schemaFiles = manifest.contents
+                .map((content) => content.dst)
+                .filter((path) => /\/gschemas\.compiled$|\.gschema\.xml$/.test(path));
+
+            expect(schemaFiles.toSorted()).toEqual([
+                ...libraryFiles.map((name) => `/usr/lib/recipes/${name}`),
+                "/usr/share/glib-2.0/schemas/org.gtkx.example.gschema.xml",
+            ]);
+        }
+
+        const share = join(build, "stage/share");
+        await promisify(execFile)("glib-compile-schemas", ["--strict", join(share, "glib-2.0/schemas")]);
+        const dataDirs = [share, process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share"].join(":");
+
+        expect(await summaries(join(build, "stage/lib/recipes/bundle.mjs"), { XDG_DATA_DIRS: dataDirs })).toEqual([
+            expected,
+            expected,
+        ]);
+
+        writeConfig({
+            mode: "source",
+            source: { url: "https://example.org/recipes.git", commit: "0".repeat(40) },
+        });
+
+        project.write("workspace/apps/recipes/package-lock.json", '{ "lockfileVersion": 3, "packages": {} }');
+        await deploy("flatpak");
+
+        const flatpak = parse(readFileSync(join(build, "targets/flatpak/org.gtkx.example.yml"), "utf8")) as {
+            modules: { "build-commands": string[] }[];
+        };
+
+        const schemaCommands = flatpak.modules
+            .at(-1)
+            ?.["build-commands"].filter((command) => /\.gschema\.xml|glib-compile-schemas/.test(command));
+
+        expect(schemaCommands).toEqual([
+            "install -Dm644 data/org.gtkx.example.gschema.xml " +
+                "${FLATPAK_DEST}/share/glib-2.0/schemas/org.gtkx.example.gschema.xml",
+            "install -Dm644 dist/density.gschema.xml ${FLATPAK_DEST}/lib/recipes/density.gschema.xml",
+            "install -Dm644 dist/org.studio.ui.gschema.xml ${FLATPAK_DEST}/lib/recipes/org.studio.ui.gschema.xml",
+            "glib-compile-schemas --strict ${FLATPAK_DEST}/lib/recipes",
+        ]);
     });
 
     it("names the program after the application when a library parses options while the app loads", async () => {
@@ -2833,7 +2912,7 @@ msgstr[1] "حذف الملف"
         expect(readFileSync(join(project.root, "node_modules/.gtkx/env.d.ts"), "utf8")).toContain("?icon=example");
     });
 
-    it("types the GSettings schemas the project imports, symlinked ones included, from declarations beside each", async () => {
+    it("types the GSettings schemas the project imports, symlinked and aliased ones included, from declarations beside each", async () => {
         using project = createProject();
 
         const writeTsconfig = (compilerOptions: Record<string, unknown>) =>
@@ -2896,6 +2975,37 @@ msgstr[1] "حذف الملف"
         );
 
         project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                type: "module",
+                imports: { "#/*": "./src/*" },
+                dependencies: { "example-density": "1.0.0" },
+            }),
+        );
+
+        project.write("src/org.gtkx.aliased.gschema.xml", schema("org.gtkx.aliased"));
+
+        project.write(
+            "src/aliased.ts",
+            `import schema from "#/org.gtkx.aliased.gschema.xml";
+            export const id: "org.gtkx.aliased" = schema.id;`,
+        );
+
+        project.write(
+            "node_modules/example-density/package.json",
+            JSON.stringify({
+                name: "example-density",
+                type: "module",
+                exports: { "./*.gschema.xml": "./*.gschema.xml" },
+                peerDependencies: { "@gtkx/react": "*" },
+            }),
+        );
+
+        project.write("node_modules/example-density/org.gtkx.density.gschema.xml", schema("org.gtkx.density"));
+        project.write("scripts/density.ts", 'import "example-density/org.gtkx.density.gschema.xml";');
+
+        project.write(
             "src/index.ts",
             `import schema from "../data/org.gtkx.example.gschema.xml";
             export const id: "org.gtkx.example" = schema.id;
@@ -2913,6 +3023,7 @@ msgstr[1] "حذف الملف"
         expect(await invoke(["codegen", "--cwd", project.root])).not.toContain("allowArbitraryExtensions");
         expect(existsSync(declarations("data/retired/org.gtkx.retired.gschema.xml"))).toBe(true);
         expect(existsSync(declarations("unpacked/org.gtkx.example.gschema.xml"))).toBe(false);
+        expect(existsSync(declarations("node_modules/example-density/org.gtkx.density.gschema.xml"))).toBe(false);
         expect(existsSync(declarations("reference/org.gnome.desktop.interface.gschema.xml"))).toBe(false);
         expect(await typecheck()).toBe("");
         project.write("src/typo.ts", 'export { default } from "../dta/org.gtkx.example.gschema.xml";');

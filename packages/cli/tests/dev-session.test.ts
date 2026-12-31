@@ -687,6 +687,68 @@ describe("gtkx dev sessions", () => {
         expect(readFileSync(readyPath, "utf8")).toBe("app");
     });
 
+    it("starts with the schemas of an installed component library and of a module alias", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.txt");
+
+        const schema = (id: string, value: string) =>
+            `<schemalist><schema id="${id}" path="/${id.replaceAll(".", "/")}/">
+                <key name="value" type="s"><default>'${value}'</default><summary>Holds ${value}</summary></key>
+            </schema></schemalist>`;
+
+        vi.stubEnv("GSETTINGS_BACKEND", "memory");
+
+        project.write(
+            "package.json",
+            JSON.stringify({
+                name: "cli-example",
+                type: "module",
+                imports: { "#/*": "./src/*" },
+                dependencies: { "example-density": "1.0.0" },
+            }),
+        );
+
+        project.write(
+            "node_modules/example-density/package.json",
+            JSON.stringify({
+                name: "example-density",
+                version: "1.0.0",
+                type: "module",
+                exports: "./index.js",
+                peerDependencies: { "@gtkx/react": "*" },
+            }),
+        );
+
+        project.write("node_modules/example-density/density.gschema.xml", schema("org.gtkx.density", "density"));
+        project.write("node_modules/example-density/index.js", 'export { default } from "./density.gschema.xml";');
+        project.write("src/aliased.gschema.xml", schema("org.gtkx.aliased", "aliased"));
+
+        project.write(
+            "src/early.ts",
+            'import { SettingsSchemaSource } from "@gtkx/gi/gio";\nexport const source = SettingsSchemaSource.getDefault();',
+        );
+
+        project.write(
+            "src/index.ts",
+            `import { source } from "./early.ts";
+            import density from "example-density";
+            import aliased from "#/aliased.gschema.xml";
+            import { Application } from "@gtkx/gi/gio";
+            import { applicationId } from "virtual:gtkx-config";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            const summaries = [density, aliased].map(({ id }) => source?.lookup(id, true)?.getKey("value").getSummary());
+            writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(summaries));`,
+        );
+
+        await withSession("dev", project.root, readyPath, () => Promise.resolve());
+        expect(JSON.parse(readFileSync(readyPath, "utf8"))).toEqual(["Holds density", "Holds aliased"]);
+    });
+
     it("keeps the dev session through malformed catalogs added while it runs", async () => {
         using project = createProject({ codegen: true });
         const readyPath = join(project.root, "ready.txt");

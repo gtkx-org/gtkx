@@ -85,7 +85,7 @@ type SettingsSchema<
     /**
      * Schema source the id is looked up in, or the default source when omitted; see {@link lookupSettingsSchema}. In a
      * production build, a project schema import has the source of the compiled schemas beside the bundle, whose
-     * parent is the default source, unless a package installed them system-wide.
+     * parent is the default source, unless a package installed all of them system-wide.
      */
     source?: Gio.SettingsSchemaSource | undefined;
 };

@@ -200,7 +200,7 @@ describe("runtime configuration", () => {
         expect(runBundle(join(relocated, "lib", binary, "bundle.mjs"))).toContain("Bonjour, Ada !");
         const manifestPath = "dist/gtkx-schemas.json";
         const manifest = readFileSync(join(project.root, manifestPath), "utf8");
-        project.write(manifestPath, manifest.replace(/"formatVersion":\s*5/, '"formatVersion":4'));
+        project.write(manifestPath, manifest.replace(/"formatVersion":\s*6/, '"formatVersion":4'));
 
         await expect(
             runCommand(createCommand(), {
@@ -407,6 +407,115 @@ describe("runtime configuration", () => {
         } finally {
             await server.close();
         }
+    });
+
+    it.each([
+        { origin: "the application", directory: "src", specifier: "./org.gtkx.density.gschema.xml" },
+        { origin: "a module alias", directory: "src", specifier: "#/org.gtkx.density.gschema.xml" },
+        {
+            origin: "an installed component library",
+            directory: "node_modules/example-density",
+            specifier: "./org.gtkx.density.gschema.xml",
+        },
+    ])(
+        "finds the schema, summaries included, that $origin imports in a Vitest run",
+        async ({ directory, specifier }) => {
+            using project = createProject();
+            linkWorkspaceBindings(project.root);
+
+            project.write(
+                "package.json",
+                JSON.stringify({
+                    name: "cli-example",
+                    type: "module",
+                    imports: { "#/*": "./src/*" },
+                    dependencies: { "example-density": "1.0.0" },
+                }),
+            );
+
+            project.write(
+                "node_modules/example-density/package.json",
+                JSON.stringify({
+                    name: "example-density",
+                    version: "1.0.0",
+                    type: "module",
+                    exports: "./index.js",
+                    peerDependencies: { "@gtkx/react": "*" },
+                }),
+            );
+
+            project.write(
+                `${directory}/org.gtkx.density.gschema.xml`,
+                exampleSchema("org.gtkx.density", "<default>'comfortable'</default><summary>Row density</summary>"),
+            );
+
+            project.write(`${directory}/index.js`, `export { default } from ${JSON.stringify(specifier)};`);
+
+            project.write(
+                "tests/early.ts",
+                'import { SettingsSchemaSource } from "@gtkx/gi/gio";\nexport const source = SettingsSchemaSource.getDefault();',
+            );
+
+            project.write(
+                "tests/density.test.ts",
+                `import { source } from "./early.ts";
+            import schema from "${directory === "src" ? "../src/index.js" : "example-density"}";
+            import { expect, it } from "vitest";
+            it("reads the key", () => {
+                const key = source?.lookup(schema.id, true)?.getKey("value");
+                expect(key?.getDefaultValue().getString()[0]).toBe("comfortable");
+                expect(key?.getSummary()).toBe("Row density");
+            });`,
+            );
+
+            project.write(
+                "vitest.config.mjs",
+                `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+            );
+
+            const runner = await createVitest({
+                root: project.root,
+                config: join(project.root, "vitest.config.mjs"),
+                watch: false,
+                reporters: [],
+            });
+
+            try {
+                const results = await runner.start();
+                expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+            } finally {
+                await runner.close();
+            }
+        },
+    );
+
+    it("keeps the schema of an installed component library while another schema loads", async () => {
+        using project = createProject();
+
+        project.write(
+            "package.json",
+            JSON.stringify({ name: "cli-example", type: "module", dependencies: { "example-density": "1.0.0" } }),
+        );
+
+        project.write(
+            "node_modules/example-density/package.json",
+            JSON.stringify({ name: "example-density", type: "module", peerDependencies: { "@gtkx/react": "*" } }),
+        );
+
+        project.write(
+            "node_modules/example-density/dist/density.gschema.xml",
+            exampleSchema("org.gtkx.example", "<default>'comfortable'</default>"),
+        );
+
+        project.write("node_modules/example-density/dist/index.js", 'import "./density.gschema.xml";');
+        project.write("data/app.gschema.xml", exampleSchema("org.gtkx.app", "<default>'app'</default>"));
+        project.write("src/index.ts", 'import "../data/app.gschema.xml";');
+
+        await withSchemaServer(project.root, async (server, value) => {
+            await server.ssrLoadModule(join(project.root, "src/index.ts"));
+            expect(value()).toBe("'comfortable'");
+        });
     });
 
     it("starts from a relative root beside files that cannot be read", async () => {
