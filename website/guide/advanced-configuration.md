@@ -15,10 +15,11 @@ When the app runs, the dynamic linker loads the library by the name that its GIR
 
 ## Render MDX pages
 
-GTKX imports MDX files once the config file lists their Vite plugin. Install the plugin, its types and a rehype plugin:
+GTKX imports MDX files once the config file lists their Vite plugin. Install the plugin, the packages that remove the line breaks between blocks, and the types:
 
 ```bash
-npm install --save-dev @mdx-js/rollup @types/mdx rehype-minify-whitespace
+npm install --save-dev @mdx-js/rollup rehype-minify-whitespace \
+    unist-util-visit @types/hast @types/mdx
 ```
 
 Reference the types in `src/gtkx-env.d.ts`, so that TypeScript finds the `.mdx` modules:
@@ -27,17 +28,33 @@ Reference the types in `src/gtkx-env.d.ts`, so that TypeScript finds the `.mdx` 
 /// <reference types="mdx" />
 ```
 
-MDX puts a line break between the blocks of a page, which a browser ignores and a `GtkBox` rejects as text. `rehype-minify-whitespace` removes these line breaks:
+MDX puts a line break between the blocks of a page, which a browser ignores and a `GtkBox` rejects as text. `rehype-minify-whitespace` removes those between HTML elements, and `rehypeComponentBreaks` removes those beside your own components:
 
 ```ts [gtkx.config.ts]
 import { defineConfig } from "@gtkx/config";
 import mdx from "@mdx-js/rollup";
+import type { Root } from "hast";
 import rehypeMinifyWhitespace from "rehype-minify-whitespace";
+import { visit } from "unist-util-visit";
+
+const rehypeComponentBreaks = () => (tree: Root) => {
+    visit(tree, "text", ({ value }, index, parent) => {
+        if (index === undefined || parent === undefined) return;
+        if (value.trim() !== "") return;
+        if (!parent.children.some(({ type }) => type.includes("Flow"))) return;
+        parent.children.splice(index, 1);
+        return index;
+    });
+};
 
 export default defineConfig({
     applicationId: "com.example.Tasks",
     vite: {
-        plugins: [mdx({ rehypePlugins: [rehypeMinifyWhitespace] })],
+        plugins: [
+            mdx({
+                rehypePlugins: [rehypeComponentBreaks, rehypeMinifyWhitespace],
+            }),
+        ],
     },
 });
 ```
