@@ -1,3 +1,4 @@
+import type * as GObject from "@gtkx/gi/gobject";
 import type { GMenuItemProps, GMenuProps } from "@gtkx/jsx/gio";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
@@ -14,6 +15,7 @@ import {
     GtkCallbackAction,
     GtkEntry,
     GtkEventControllerFocus,
+    GtkLabel,
     GtkMenuButton,
     GtkPopoverMenu,
     GtkPopoverMenuBar,
@@ -26,7 +28,7 @@ import {
 import { rootElement } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
 declare module "@gtkx/jsx/gio" {
@@ -1130,10 +1132,10 @@ describe("render - Menu change notification", () => {
     });
 
     it.each([
-        { menu: "a sliding submenu", flags: Gtk.PopoverMenuFlags.SLIDING, label: "Job" },
-        { menu: "a sliding submenu with a mnemonic", flags: Gtk.PopoverMenuFlags.SLIDING, label: "_Job" },
-        { menu: "a nested submenu", flags: Gtk.PopoverMenuFlags.NESTED, label: "Job" },
-    ])("keeps the focus on an entry of $menu when every label changes", async ({ flags, label }) => {
+        { menu: "a sliding submenu", flags: Gtk.PopoverMenuFlags.SLIDING, label: "Job", page: "Job" },
+        { menu: "a submenu with a mnemonic", flags: Gtk.PopoverMenuFlags.SLIDING, label: "_Job", page: "_Job" },
+        { menu: "a nested submenu", flags: Gtk.PopoverMenuFlags.NESTED, label: "Job", page: "main" },
+    ])("keeps the focus on an entry of $menu when every label changes", async ({ flags, label, page }) => {
         const ref = createRef<Gtk.PopoverMenu>();
 
         const items = (progress: number): MenuItem[] => [
@@ -1146,6 +1148,7 @@ describe("render - Menu change notification", () => {
         await userEvent.click(requireMenuItem("Job"));
         await focusMenuItem("Restart (10 %)");
         await rerender(<CardMenu menuRef={ref} flags={flags} items={items(11)} />);
+        expect(ref.current?.visibleSubmenu).toBe(page);
         expect(requireMenuItem("Restart (11 %)")).toHaveFocus();
     });
 
@@ -1205,7 +1208,9 @@ describe("render - Menu change notification", () => {
             >
                 <GtkMenuButton
                     label="Job"
-                    menuModel={<GMenu items={progress.flatMap((value, index) => jobItems(value).slice(index, index + 1))} />}
+                    menuModel={
+                        <GMenu items={progress.flatMap((value, index) => jobItems(value).slice(index, index + 1))} />
+                    }
                 />
             </GtkBox>
         );
@@ -1255,6 +1260,36 @@ describe("render - Menu change notification", () => {
         await rerender(<DeepMenuApp menuRef={ref} quitLabel="Exit" />);
         expect(notifications.count).toBeGreaterThan(0);
         expect(itemLabel(section, 0)).toBe("Exit");
+    });
+});
+
+describe("render - Elements without a menu", () => {
+    it("creates no menu when they unmount", async () => {
+        const created = vi.fn();
+        const MenuModel = Object.getPrototypeOf(Gio.Menu) as typeof Gio.MenuModel;
+
+        class CountedMenuModel extends MenuModel {
+            constructor(props?: GObject.ObjectConstructorProps) {
+                super(props);
+                created();
+            }
+        }
+
+        const { rerender } = await render(
+            <GtkBox>
+                <GtkLabel label="Total" />
+            </GtkBox>,
+        );
+
+        Object.setPrototypeOf(Gio.Menu, CountedMenuModel);
+
+        onTestFinished(() => {
+            Object.setPrototypeOf(Gio.Menu, MenuModel);
+        });
+
+        await rerender(<GtkBox />);
+        expect(screen.queryByText("Total")).toBeNull();
+        expect(created).not.toHaveBeenCalled();
     });
 });
 

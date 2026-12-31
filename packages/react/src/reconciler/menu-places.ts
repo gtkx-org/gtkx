@@ -363,11 +363,7 @@ const getSubmenuPages = (pages: Gtk.Stack, label: unknown): Gtk.Widget[] => {
     return named;
 };
 
-const getOpenedPages = (
-    menu: Gtk.PopoverMenu,
-    pages: Gtk.Stack,
-    path: readonly OpenSubmenu[],
-): OpenedPage[] => {
+const getOpenedPages = (menu: Gtk.PopoverMenu, pages: Gtk.Stack, path: readonly OpenSubmenu[]): OpenedPage[] => {
     const opened: OpenedPage[] = [];
     let model = menu.getMenuModel();
     let page = pages.getChildByName(FIRST_PAGE);

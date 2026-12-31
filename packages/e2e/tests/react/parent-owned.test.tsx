@@ -5,7 +5,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwApplication, AdwApplicationWindow, AdwStyleManager } from "@gtkx/jsx/adw";
+import { AdwApplication, AdwApplicationWindow, AdwStyleManager, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
 import { GtkBox, GtkDropDown, GtkLabel, GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, rootElement } from "@gtkx/react";
@@ -18,6 +18,7 @@ import { getChildLabels } from "../helpers/child-labels.js";
 type SelectionHolder = InstanceType<typeof SelectionHolder>;
 type ToolbarHolder = InstanceType<typeof ToolbarHolder>;
 type ChoiceHolder = InstanceType<typeof ChoiceHolder>;
+type ViewHolder = InstanceType<typeof ViewHolder>;
 
 const AbandonedRender = (): ReactElement => {
     throw new Error("The render was abandoned");
@@ -82,6 +83,29 @@ const ChoiceHolderElement = createElementComponent<{
     ref?: Ref<ChoiceHolder | null>;
     choice?: ReactElement;
 }>("GtkxChoiceHolder", ChoiceHolder);
+
+class ViewHolderBase extends Gtk.Widget {
+    readonly #views = new Adw.ToggleGroup();
+
+    get views(): Adw.ToggleGroup {
+        return this.#views;
+    }
+}
+
+const ViewHolder = registerClass(ViewHolderBase, {
+    typeName: "GtkxViewHolder",
+    properties: {
+        views: paramSpecObject("views", null, null, Adw.ToggleGroup, ParamFlags.READABLE),
+    },
+});
+
+const ViewHolderElement = createElementComponent<{
+    ref?: Ref<ViewHolder | null>;
+    views?: ReactElement;
+}>("GtkxViewHolder", ViewHolder);
+
+const viewNames = (views: Adw.ToggleGroup | undefined): (string | undefined)[] =>
+    Array.from({ length: views?.getNToggles() ?? 0 }, (_, index) => views?.getToggle(index)?.getName());
 
 describe("parent-owned objects", () => {
     it("configures the object its parent owns instead of creating one", async () => {
@@ -250,6 +274,31 @@ describe("parent-owned objects", () => {
         await rerender(<ToolbarHolderElement ref={holder} />);
         expect(holder.current?.toolbar).toBe(toolbar);
         expect(getChildLabels(toolbar)).toEqual([]);
+    });
+
+    it("places a child beside one that an Activity hides", async () => {
+        const holder = createRef<ViewHolder>();
+
+        const app = (mode: "hidden" | "visible", hasDay: boolean) => (
+            <ViewHolderElement
+                ref={holder}
+                views={
+                    <AdwToggleGroup>
+                        {hasDay && <AdwToggle name="day" label="Day" />}
+                        <Activity mode={mode}>
+                            <AdwToggle name="week" label="Week" />
+                        </Activity>
+                        <AdwToggle name="month" label="Month" />
+                    </AdwToggleGroup>
+                }
+            />
+        );
+
+        const { rerender } = await render(app("hidden", false));
+        await rerender(app("hidden", true));
+        expect(viewNames(holder.current?.views)).toEqual(["day", "month"]);
+        await rerender(app("visible", true));
+        expect(viewNames(holder.current?.views)).toEqual(["day", "week", "month"]);
     });
 
     it("rejects a child the object cannot hold", async () => {
