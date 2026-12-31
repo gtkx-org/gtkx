@@ -1486,6 +1486,7 @@ const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, n
     const { object } = target;
     const info = typeInfoFor(node.typeName);
     const consumed = runBehaviorUpdates(target, info, prev, next);
+    node.behaviorProps = consumed;
 
     eachChangedName(prev, next, (name) => {
         if (
@@ -1512,19 +1513,20 @@ const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, n
 };
 
 const releaseProps = (node: ElementNode | LazyNode, object: GObject.Object | null): void => {
-    const { props } = node;
-    const kept: Props = pickBy(props, (value) => !isCallback(value));
+    const { props, behaviorProps } = node;
     node.props = {};
 
-    if (object === null || Object.keys(kept).length === Object.keys(props).length) {
+    if (object === null || !behaviorProps.values().some((name) => isCallback(props[name]))) {
         return;
     }
 
-    for (const behavior of typeInfoFor(node.typeName).behaviors) {
-        applyMutation(() => {
-            behavior.update?.(object, props, kept);
-        });
-    }
+    const next: Props = pickBy(props, (value) => !isCallback(value));
+
+    applyMutation(() => {
+        for (const behavior of typeInfoFor(node.typeName).behaviors) {
+            behavior.update?.(object, props, next);
+        }
+    });
 };
 
 const applyAdoptedProps = (node: LazyNode, object: GObject.Object, prev: Props, next: Props): void => {

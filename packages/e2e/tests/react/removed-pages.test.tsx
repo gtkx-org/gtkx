@@ -28,7 +28,6 @@ const requireView = ({ current }: { current: Adw.NavigationView | null }): Adw.N
 
 const renderView = async (titles: string[], options?: RenderOptions) => {
     const ref = createRef<Adw.NavigationView>();
-
     const ui = (children: ReactNode): ReactNode => <AdwNavigationView ref={ref}>{children}</AdwNavigationView>;
     const { rerender } = await render(ui(titles.map((title) => renderPage(title))), options);
     const view = requireView(ref);

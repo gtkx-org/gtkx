@@ -69,6 +69,7 @@ type LazyNode = {
     handlers: Map<string, HandlerRecord>;
     dispatch: Dispatch;
     adoptionListeners: Set<() => void>;
+    behaviorProps: Set<string>;
     propChildren: Set<PropNode>;
     propertyHost: ElementNode | null;
     isParentOwned: boolean;
@@ -114,6 +115,7 @@ const createLazyNode = (typeName: string, props: Props, dispatch: Dispatch, isPa
     handlers: new Map(),
     dispatch,
     adoptionListeners: new Set(),
+    behaviorProps: new Set(),
     propChildren: new Set(),
     propertyHost: null,
     isParentOwned,

@@ -111,6 +111,10 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
      * for its value, as for `false` or an empty array. On a `GMenuItem`, a changed prop other than a
      * callback builds a new item, because the menu keeps a copy of the old one, so `update` receives the new item and
      * no previous props.
+     *
+     * After React removes an element for which a behavior consumed a prop that holds a function, `update` runs once
+     * more, with `next` lacking every prop that holds one. Reset the function there, as for any prop that is no longer
+     * passed: an object that keeps a function that refers to it is never freed.
      */
     update?: (
         object: T,

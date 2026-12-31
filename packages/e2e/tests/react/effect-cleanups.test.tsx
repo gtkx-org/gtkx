@@ -36,12 +36,13 @@ import {
 } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
-import { createRef, type ReactNode, type RefCallback, type RefObject, useEffect, useRef } from "react";
+import { createRef, type ReactNode, type RefCallback, type RefObject, useEffect, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type Read = (object: GObject.Object | null) => unknown;
 type CleanupCase = { name: string; content: (ref: RefCallback<GObject.Object>) => ReactNode; read: Read };
+type PageProps = Pick<CleanupCase, "content" | "read"> & { onRead: (value: unknown) => void };
 
 const ITEMS = ["One", "Two"].map((name) => ({ id: name, value: name }));
 const words = Gtk.StringList.new(["One", "Two"]);
@@ -187,23 +188,22 @@ const CASES: CleanupCase[] = [
     },
 ];
 
-type PageProps = Pick<CleanupCase, "content" | "read"> & { onRead: (value: unknown) => void };
-
 const Page = ({ content, read, onRead }: PageProps): ReactNode => {
-    const ref = useRef<GObject.Object>(null);
+    const [object, setObject] = useState<GObject.Object | null>(null);
 
     useEffect(() => {
-        const object = ref.current;
+        if (object === null) {
+            return;
+        }
+
         onRead(read(object));
 
         return () => {
             onRead(read(object));
         };
-    }, [read, onRead]);
+    }, [object, read, onRead]);
 
-    return content((object) => {
-        ref.current = object;
-    });
+    return content(setObject);
 };
 
 const StackReader = ({ stack, onRead }: { stack: RefObject<Gtk.Stack | null>; onRead: (value: unknown) => void }) => {
@@ -258,6 +258,7 @@ describe("the cleanup of useEffect", () => {
                 <Page content={content} read={read} onRead={onRead} />
             </GtkBox>,
         );
+
         await rerender(<GtkBox />);
         expect(values[0]).toBeTruthy();
         expect(values).toEqual([values[0], values[0]]);
@@ -287,6 +288,7 @@ describe("the cleanup of useEffect", () => {
     it("finds the pages of a stack that is removed before the component with the effect", async () => {
         const stack = createRef<Gtk.Stack>();
         const onRead = vi.fn();
+
         const setStack = (current: GObject.Object | null): void => {
             stack.current = current instanceof Gtk.Stack ? current : stack.current;
         };
