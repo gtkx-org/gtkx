@@ -1,9 +1,9 @@
 import type * as Gdk from "@gtkx/gi/gdk";
-import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkCallbackAction, GtkShortcut, GtkShortcutController, GtkShortcutTrigger } from "@gtkx/jsx/gtk";
 import { useSignal } from "@gtkx/react";
 import { useRootWindow } from "@gtkx/react/internal";
+import { type ReactNode, useLayoutEffect } from "react";
 import { findRowPosition } from "../item-factory.js";
 import { getColumns } from "./columns.js";
 import { findList } from "./first-header.js";
@@ -43,11 +43,6 @@ function findFocusedTitle(view: Gtk.ColumnView): ColumnTitle | null {
     return getTitles(view).find(({ title }) => title === focused) ?? null;
 }
 
-function focusTitle(view: Gtk.ColumnView, title: Gtk.Widget): void {
-    getHeader(view)?.setCanFocus(true);
-    title.grabFocus();
-}
-
 function sortByFocusedTitle(view: Gtk.ColumnView): boolean {
     const column = findFocusedTitle(view)?.column;
     const sorter = view.getSorter();
@@ -85,19 +80,37 @@ function isOnFirstRow(view: Gtk.ColumnView): boolean {
     return row !== null && (focus === row || focus === row.getFocusChild()) && findRowPosition(row) === 0;
 }
 
+function releaseHiddenTitles(view: Gtk.ColumnView): void {
+    for (const { title, column } of getTitles(view)) {
+        if (!column.getVisible()) {
+            title.setFocusable(false);
+        }
+    }
+}
+
 function openHeader(view: Gtk.ColumnView, hasMenu: HasMenu): void {
     const header = getHeader(view);
     header?.setFocusable(false);
     header?.setCanFocus(true);
 
     for (const { title, column } of getTitles(view)) {
-        title.setFocusable(column.getSorter() !== null || hasMenu(column.getId()));
+        title.setFocusable(column.getVisible() && (column.getSorter() !== null || hasMenu(column.getId())));
     }
 }
 
 function settleHeader(view: Gtk.ColumnView): void {
     const header = getHeader(view);
     header?.setCanFocus(header.getFocusChild() !== null);
+}
+
+function focusTitle(view: Gtk.ColumnView, title: Gtk.Widget): void {
+    const header = getHeader(view);
+    header?.setCanFocus(true);
+
+    if (!title.grabFocus() && header?.grabFocus() !== true) {
+        header?.setCanFocus(false);
+        view.grabFocus();
+    }
 }
 
 function enterHeader(view: Gtk.ColumnView, hasMenu: HasMenu): boolean {
@@ -142,6 +155,10 @@ function HeaderKeys({ view, hasMenu, onOpenMenu }: HeaderKeysProps): ReactNode {
 
         return true;
     };
+
+    useLayoutEffect(() => {
+        releaseHiddenTitles(view);
+    });
 
     useSignal(root, "move-focus", () => openHeader(view, hasMenu));
     useSignal(root, "move-focus", () => settleHeader(view), { isAfter: true });

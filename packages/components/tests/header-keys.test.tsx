@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import { ColumnView, type ColumnViewColumn, type ColumnViewProps } from "@gtkx/components";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GMenu } from "@gtkx/jsx/gio";
+import { GMenu, GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
 import { GtkBox, GtkButton, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clickWithPointer } from "./helpers/real-click.js";
@@ -161,6 +162,41 @@ describe.runIf(future.v3FocusableColumnHeaders)("column headers with future.v3Fo
             expect(getHeader("Land")).toHaveFocus();
         },
     );
+
+    it.each([
+        ["hides", (entry: ColumnViewColumn<string>) => [{ ...entry, visible: false }]],
+        ["removes", () => []],
+    ])("pass the focus on when the menu %s its own column", async (_name, hide) => {
+        const Hiding = (): ReactNode => {
+            const [isHidden, setIsHidden] = useState(false);
+            const headerMenu = <GMenu items={[{ label: "Hide", action: "table.hide" }]} />;
+            const land = column("Land", { headerMenu });
+            const shown = columns.flatMap((entry) => (entry.id === "land" ? (isHidden ? hide(land) : land) : entry));
+
+            return (
+                <GtkBox
+                    actionGroups={
+                        <GSimpleActionGroup
+                            prefix="table"
+                            actions={<GSimpleAction name="hide" onActivate={() => setIsHidden(true)} />}
+                        />
+                    }
+                >
+                    {draw({ columns: shown })}
+                </GtkBox>
+            );
+        };
+
+        await render(<Hiding />);
+        await focusWidget(getButton("Before"));
+        await press("{Tab}{Tab}{ContextMenu}");
+        await screen.findByText("Hide");
+        await press("{Enter}");
+        await waitFor(() => expect(screen.queryByRole(COLUMN_HEADER, { name: "Land" })).toBeNull());
+        await waitFor(() => expect(getFocus()).toBeVisible());
+        await press("{ArrowDown}");
+        await waitFor(() => expect(getRow("Oslo")).toHaveFocus());
+    });
 
     it("let the keys work in a menu that a right-click opened", async () => {
         await render(draw());
