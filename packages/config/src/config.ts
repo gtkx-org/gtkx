@@ -662,6 +662,8 @@ type FutureOptions = {
      *   target and whose action has a state, such as `win.color-scheme::dark`, has the role `MENU_ITEM_RADIO`.
      * - The `alternativeText` of a `GtkPicture` is its name instead of its description.
      * - The open tab of an `AdwInlineViewSwitcher` has the state `selected` instead of `checked`.
+     * - Since Glitter 50.42, the text of a `GtkTextView` has the character U+FFFC in place of each widget or picture in
+     *   it.
      *
      * Since Glitter 50.41, `Gio` no longer has `DesktopAppInfo`, `FileDescriptorBased`, `UnixInputStream`,
      * `UnixOutputStream`, `UnixFDMessage`, `UnixMountMonitor` and the functions for Unix mounts, such as
