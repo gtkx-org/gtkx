@@ -6,45 +6,34 @@ import { BUNDLE_FILENAME } from "./esm-extension.js";
 
 type Chunks = Record<string, Rollup.RenderedChunk>;
 
-const reachableChunks = (
-    chunks: Chunks,
-    fileName: string,
-    getImports: (chunk: Rollup.RenderedChunk) => string[],
-): Set<string> => {
-    const reached = new Set([fileName]);
+const reachableNames = (fileName: string, importsFor: (name: string) => string[]): Set<string> => {
+    const names = new Set([fileName]);
 
-    for (const reachedName of reached) {
-        const chunk = chunks[reachedName];
-
-        for (const imported of chunk === undefined ? [] : getImports(chunk)) {
-            if (chunks[imported] !== undefined) {
-                reached.add(imported);
-            }
+    for (const name of names) {
+        for (const imported of importsFor(name)) {
+            names.add(imported);
         }
     }
 
-    return reached;
+    return names;
 };
 
-const lazyChunkNames = (chunks: Chunks, entry: Rollup.RenderedChunk): string[] => {
-    const loaded = reachableChunks(chunks, entry.fileName, ({ imports }) => imports);
+const lazyChunkNames = (chunks: Chunks, fileName: string): string[] => {
+    const importsFor = (name: string): string[] => chunks[name]?.imports ?? [];
+    const allImportsFor = (name: string): string[] => [...importsFor(name), ...(chunks[name]?.dynamicImports ?? [])];
 
-    const reachable = reachableChunks(chunks, entry.fileName, ({ imports, dynamicImports }) => [
-        ...imports,
-        ...dynamicImports,
-    ]);
-
-    return [...reachable.difference(loaded)].map((name) => posix.relative(posix.dirname(entry.fileName), name));
+    return [...reachableNames(fileName, allImportsFor).difference(reachableNames(fileName, importsFor))]
+        .filter((name) => name in chunks)
+        .map((name) => posix.relative(posix.dirname(fileName), name));
 };
 
-const holdChunks = (names: string[]): string => `import {
-    open as __gtkxOpen,
-    readFileSync as __gtkxReadFileSync,
-} from "node:fs";
+const holdChunks = (
+    names: string[],
+): string => `import { open as __gtkxOpen, readFileSync as __gtkxReadFileSync } from "node:fs";
 import * as __gtkxNodeModule from "node:module";
 {
     const files = new Map();
-    for (const name of ${JSON.stringify(names, null, 1)}) {
+    for (const name of ${JSON.stringify(names)}) {
         const url = new URL(name, import.meta.url);
         __gtkxOpen(url, (error, file) => {
             if (error === null) files.set(url.href, file);
@@ -74,7 +63,7 @@ const gtkxLazyChunks = (): Plugin => ({
             return null;
         }
 
-        const names = lazyChunkNames(chunks, chunk);
+        const names = lazyChunkNames(chunks, chunk.fileName);
 
         return names.length === 0 ? null : editedCode(prependStatement(new MagicString(code), holdChunks(names)));
     },

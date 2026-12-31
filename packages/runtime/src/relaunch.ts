@@ -56,22 +56,22 @@ const variableOption = (name: string): string => {
     return value === undefined ? `--unset-env=${name}` : `--env=${name}=${value}`;
 };
 
-const applicationCommand = (file: string, args: string[]): Command => {
-    const names = changedVariables();
-    process.env[CHANGED_VARIABLES] = names.join(" ");
+const applicationCommand = (args: string[]): Command => {
+    const applicationFile = findApplicationFile();
 
-    return existsSync(FLATPAK_UPDATE_MARKER)
-        ? [FLATPAK_SPAWN, "--latest-version", ...[...names, CHANGED_VARIABLES].map(variableOption), file, ...args]
-        : [file, ...args];
+    return applicationFile === undefined
+        ? [process.execPath, ...process.execArgv, ...process.argv.slice(1, 2), ...args]
+        : [applicationFile, ...args];
 };
 
 const startAgain = (args: string[]): void => {
-    const applicationFile = findApplicationFile();
+    const names = changedVariables();
+    process.env[CHANGED_VARIABLES] = names.join(" ");
+    const command = applicationCommand(args);
 
-    const [file, ...fileArgs]: Command =
-        applicationFile === undefined
-            ? [process.execPath, ...process.execArgv, ...process.argv.slice(1, 2), ...args]
-            : applicationCommand(applicationFile, args);
+    const [file, ...fileArgs]: Command = existsSync(FLATPAK_UPDATE_MARKER)
+        ? [FLATPAK_SPAWN, "--latest-version", ...[...names, CHANGED_VARIABLES].map(variableOption), ...command]
+        : command;
 
     if (process.execve) {
         process.execve(file, [file, ...fileArgs]);
