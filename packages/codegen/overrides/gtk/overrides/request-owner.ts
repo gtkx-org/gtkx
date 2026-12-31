@@ -31,6 +31,8 @@ const keepPastedChoosers = (): void => {
 /* TODO: A lock button of GTK 4.22 stays part of its permission request, and a file chooser of its paste, until the answer
  * arrives. Keep a button from its first click on and a chooser from its first paste on, including the chooser inside a
  * file dialog. Remove once GTKX requires a GTK release that ends such a request with the widget that made it.
+ * https://github.com/gtkx-org/gtkx/issues/4052
+ * https://github.com/gtkx-org/gtkx/issues/4053
  */
 for (const { prototype } of [FileChooserNative, FileDialog]) {
     Object.defineProperty(prototype, initializeWrapper, { value: keepPastedChoosers });
