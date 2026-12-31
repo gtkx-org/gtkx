@@ -3,9 +3,11 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    GtkBox,
     GtkButton,
     GtkCallbackAction,
     GtkCustomFilter,
+    GtkCustomLayout,
     GtkCustomSorter,
     GtkDrawingArea,
     GtkDropDown,
@@ -21,6 +23,7 @@ import {
     GtkSortListModel,
     GtkStack,
     GtkStackPage,
+    GtkTreeListModel,
 } from "@gtkx/jsx/gtk";
 import { isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { render } from "@gtkx/testing";
@@ -118,6 +121,39 @@ it.each<{ name: string; elements: Elements }>([
                             action={<GtkCallbackAction ref={setObject} callback={() => object !== null} />}
                         />
                     </GtkShortcutController>
+                }
+            />
+        ),
+    },
+    {
+        name: "tree list model",
+        elements: (object, setObject) => (
+            <GtkDropDown
+                model={
+                    <GtkTreeListModel
+                        ref={setObject}
+                        passthrough
+                        model={words}
+                        createFunc={() => {
+                            void object;
+
+                            return null;
+                        }}
+                    />
+                }
+            />
+        ),
+    },
+    {
+        name: "widget with a custom layout",
+        elements: (object, setObject) => (
+            <GtkBox
+                ref={setObject}
+                layoutManager={
+                    <GtkCustomLayout
+                        measure={() => (object === null ? [0, 0, -1, -1] : [9, 9, -1, -1])}
+                        allocate={() => undefined}
+                    />
                 }
             />
         ),

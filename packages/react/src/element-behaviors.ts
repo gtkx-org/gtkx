@@ -1592,7 +1592,9 @@ const layoutManagerSlot = holdingOneChild(
             placeLayoutManager(widget, manager);
         },
         detach: (widget, _manager, { isParentRemoved, remaining }) => {
-            if (!isParentRemoved) {
+            if (isParentRemoved) {
+                widget.setLayoutManager(null);
+            } else {
                 placeLayoutManager(widget, remaining.at(-1));
             }
         },
