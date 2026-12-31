@@ -1,3 +1,13 @@
+## 2.14.1 (2026-12-31)
+
+### Fixes
+
+- Indexed draws in `@gtkx/gl` accept any restart index set with `primitiveRestartIndex`. In `PATCHES` draws the restart index counts as a vertex index unless the context reports `PRIMITIVE_RESTART_FOR_PATCHES_SUPPORTED`. ([#3802](https://github.com/gtkx-org/gtkx/pull/3802))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.14.0 (2026-12-31)
 
 ### Features
