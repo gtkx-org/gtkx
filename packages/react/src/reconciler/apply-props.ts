@@ -616,9 +616,13 @@ const referencedValue = (node: ElementNode, name: string): unknown =>
 const stopWaiting = (node: ElementNode, name: string): void => {
     waitingDefaults.get(node)?.delete(name);
     disconnectHandler(node, waitingHandlerKey(name));
+
+    for (const bound of typeInfoFor(node.typeName).rangedProps.get(name) ?? []) {
+        disconnectHandler(node, waitingHandlerKey(`${name}:${bound}`));
+    }
 };
 
-const waitForChild = (node: ElementNode, name: string): void => {
+const keepWaiting = (node: ElementNode, name: string): void => {
     waitingDefaults.getOrInsertComputed(node, () => new Set()).add(name);
 
     connectInternalHandler(node, waitingHandlerKey(name), `notify::${kebabCase(name)}`, () => {
@@ -626,6 +630,32 @@ const waitForChild = (node: ElementNode, name: string): void => {
             stopWaiting(node, name);
         }
     });
+};
+
+const writeInitialValue = (node: ElementNode, name: string, value: unknown): void => {
+    const range = typeInfoFor(node.typeName).rangedProps.get(name) ?? [];
+    writeValue(node.object, name, value);
+    settleQueuedNotifies(node.object, name);
+
+    if (range.length === 0 || isSameNativeValue(Reflect.get(node.object, name), value)) {
+        stopWaiting(node, name);
+
+        return;
+    }
+
+    keepWaiting(node, name);
+
+    for (const bound of range) {
+        connectInternalHandler(node, waitingHandlerKey(`${name}:${bound}`), `notify::${kebabCase(bound)}`, () => {
+            queueMicrotask(() => {
+                if (isWaitingDefault(node, name)) {
+                    applyMutation(() => {
+                        writeInitialValue(node, name, value);
+                    });
+                }
+            });
+        });
+    }
 };
 
 const writeReferencedChild = (node: ElementNode, name: string): void => {
@@ -1294,7 +1324,9 @@ const refuse = (): boolean => true;
 
 const watchedSignals = (prop: string, { signal, range }: ControlledProp): [string, string][] => [
     [prop, signal],
-    ...(range ?? []).filter((bound) => bound !== undefined).map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
+    ...(range ?? [])
+        .filter((bound) => bound !== undefined)
+        .map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
 ];
 
 const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
@@ -1720,9 +1752,11 @@ const reachableValue = (object: GObject.Object, value: unknown, { range }: Contr
         return value;
     }
 
-    const [min, max, length] = range.map((name) => (name === undefined ? 0 : Number(Reflect.get(object, name))));
+    const [min, max, length] = range;
+    const lowest = Number(Reflect.get(object, min));
+    const highest = Number(Reflect.get(object, max)) - (length === undefined ? 0 : Number(Reflect.get(object, length)));
 
-    return Math.max(Math.min(Number(value), max - length), min);
+    return Math.max(Math.min(Number(value), highest), lowest);
 };
 
 const controlledValues = (node: ElementNode, info: TypeInfo): [string, unknown][] =>
@@ -2038,10 +2072,9 @@ const writeDefaultProp = (node: ElementNode, info: TypeInfo, name: string, prop:
             writeOnScreen(node, object, prop, { isQuiet: true, isUncontrolled: true });
         }
     } else if (refersToMissingChild(node, info, prop, value)) {
-        waitForChild(node, prop);
+        keepWaiting(node, prop);
     } else {
-        writeValue(object, prop, value);
-        settleQueuedNotifies(object, prop);
+        writeInitialValue(node, prop, value);
     }
 };
 

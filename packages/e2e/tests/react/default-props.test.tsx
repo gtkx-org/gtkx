@@ -22,13 +22,14 @@ import {
     GtkNotebook,
     GtkNotebookPage,
     GtkPaned,
+    GtkScrolledWindow,
     GtkSpinButton,
     GtkStringList,
     GtkSwitch,
     GtkTextBuffer,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { Activity, Component, createRef, Fragment, Suspense, use } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -55,6 +56,7 @@ const switchRowRef = createRef<Adw.SwitchRow>();
 const comboRowRef = createRef<Adw.ComboRow>();
 const panedRef = createRef<Gtk.Paned>();
 const dialogRef = createRef<Adw.PreferencesDialog>();
+const scrollerRef = createRef<Gtk.ScrolledWindow>();
 const pending = new Promise<never>(() => undefined);
 
 const CASES: DefaultCase<boolean | number | string>[] = [
@@ -326,6 +328,37 @@ describe("a default prop", () => {
         await expect(
             render(<GtkTextView buffer={<GtkTextBuffer defaultText="default">children</GtkTextBuffer>} />),
         ).rejects.toThrow();
+    });
+
+    it("sets where a scrolled window opens and leaves it to the user", async () => {
+        const lines = (count: number) => (
+            <GtkScrolledWindow
+                ref={scrollerRef}
+                minContentHeight={300}
+                maxContentHeight={300}
+                vadjustment={<GtkAdjustment defaultValue={900} />}
+            >
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    {Array.from({ length: count }, (_, index) => (
+                        <GtkLabel key={index} label={`Line ${index}`} heightRequest={30} />
+                    ))}
+                </GtkBox>
+            </GtkScrolledWindow>
+        );
+
+        const { rerender } = await render(lines(100));
+
+        await waitFor(() => {
+            expect(mounted(scrollerRef).getVadjustment().getValue()).toBe(900);
+        });
+
+        await act(() => {
+            mounted(scrollerRef).getVadjustment().setValue(60);
+        });
+
+        await rerender(lines(200));
+        await frames(mounted(scrollerRef), 5);
+        expect(mounted(scrollerRef).getVadjustment().getValue()).toBe(60);
     });
 
     it("does not warn when given alone", async () => {
