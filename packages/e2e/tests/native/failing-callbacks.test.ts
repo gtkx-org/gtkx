@@ -83,7 +83,11 @@ const loadCallback = t.callback([t.ref(t.string("full")), t.buffer], t.object("f
 });
 
 const replaceCallback = t.callback(
-    [t.ref(t.sizedArray(t.int32, 1, "full"), true), t.ref(t.int32, true), t.ref(menuModel)],
+    [
+        t.ref(t.sizedArray(t.int32, 1, "full"), true),
+        t.ref(t.int32, true),
+        t.ref(t.object("full", undefined, "GMenuModel")),
+    ],
     t.void,
 );
 
