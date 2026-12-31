@@ -3,6 +3,7 @@ import { resolveRecommends } from "../depends.js";
 import { groupForCategories, sectionForCategories } from "../settings/categories.js";
 import { nfpmContents } from "./contents.js";
 import { debDescription, rpmDescription } from "./description.js";
+import { literalText } from "./literal-text.js";
 import { type Entries, optional, when } from "./optional.js";
 
 type NfpmPackager = "deb" | "rpm";
@@ -39,11 +40,11 @@ const relationsFor = (settings: DeploySettings, packager: NfpmPackager): NfpmCon
     const recommends = resolveRecommends(settings, packager);
 
     return {
-        ...when(recommends.length > 0, { recommends }),
-        ...optional("suggests", relations.suggests?.[packager]),
-        ...optional("provides", relations.provides?.[packager]),
-        ...optional("conflicts", relations.conflicts?.[packager]),
-        ...optional("replaces", relations.replaces?.[packager]),
+        ...when(recommends.length > 0, { recommends: recommends.map(literalText) }),
+        ...optional("suggests", relations.suggests?.[packager]?.map(literalText)),
+        ...optional("provides", relations.provides?.[packager]?.map(literalText)),
+        ...optional("conflicts", relations.conflicts?.[packager]?.map(literalText)),
+        ...optional("replaces", relations.replaces?.[packager]?.map(literalText)),
     };
 };
 
@@ -80,15 +81,18 @@ const rpmSignature = (settings: DeploySettings): NfpmConfig => {
     return { signature: { key_file: signing.keyFile, ...optional("key_id", signing.keyId) } };
 };
 
+const literalFields = (fields: Record<string, string>): Record<string, string> =>
+    Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, literalText(value)]));
+
 const debSettings = (settings: DeploySettings): NfpmConfig => {
     const deb = settings.deploy.deb ?? {};
     const relations = settings.deploy.relations ?? {};
 
     return {
         ...optional("compression", deb.compression),
-        ...optional("fields", deb.fields),
+        ...optional("fields", deb.fields && literalFields(deb.fields)),
         ...optional("breaks", relations.breaks?.deb),
-        ...optional("predepends", relations.preDepends?.deb),
+        ...optional("predepends", relations.preDepends?.deb?.map(literalText)),
         ...debSignature(settings),
     };
 };
@@ -99,7 +103,7 @@ const rpmSettings = (settings: DeploySettings): NfpmConfig => {
     return {
         group: rpm.group ?? groupForCategories(settings.categories),
         summary: settings.summary,
-        packager: maintainerFor(settings),
+        packager: literalText(maintainerFor(settings)),
         ...optional("compression", rpm.compression),
         ...optional("prefixes", rpm.prefixes),
         ...rpmSignature(settings),
@@ -129,7 +133,7 @@ const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, depend
     const staged = stagedFilesFor(payload, packager);
 
     return {
-        name: packageNameFor(settings, packager),
+        name: literalText(packageNameFor(settings, packager)),
         arch: settings.arch[packager],
         platform: "linux",
         version: settings.versions.packageVersion,
@@ -137,14 +141,14 @@ const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, depend
         release: releaseFor(settings, packager),
         ...optional("epoch", settings.versions.epoch === null ? undefined : String(settings.versions.epoch)),
         ...when(!isRpm, debSection(settings)),
-        maintainer: maintainerFor(settings),
-        vendor: settings.developer.name,
-        ...optional("homepage", settings.homepage),
+        maintainer: literalText(maintainerFor(settings)),
+        vendor: literalText(settings.developer.name),
+        ...optional("homepage", settings.homepage === null ? null : literalText(settings.homepage)),
         license: settings.license,
-        description: descriptionFor(settings, packager),
+        description: literalText(descriptionFor(settings, packager)),
         umask: DEFAULT_UMASK,
         disable_globbing: true,
-        depends,
+        depends: depends.map(literalText),
         ...relationsFor(settings, packager),
         ...optional("scripts", scriptsFor(settings)),
         [packager]: packagerSettings(settings, packager),

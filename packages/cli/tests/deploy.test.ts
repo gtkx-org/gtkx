@@ -685,6 +685,103 @@ describe("gtkx deploy", () => {
         ]);
     });
 
+    it("keeps a $ in the metadata of a deb and an RPM as written", async () => {
+        const maintainer = "Studio $HOME <hello@gtkx.dev>";
+        const homepage = "https://gtkx.dev/$HOME";
+        const summary = "Track every $5 of $HOME";
+        const description = "Save $5 a month on ${HOME} and $HOME.";
+        const relation = { rpm: ["cli-example($HOME)"] };
+
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary,
+                categories: ["Utility"],
+                description: [description],
+                developer: { name: "Studio $HOME", email: "hello@gtkx.dev" },
+                homepage,
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                depends: relation,
+                relations: {
+                    recommends: relation,
+                    suggests: relation,
+                    provides: relation,
+                    conflicts: relation,
+                    replaces: relation,
+                },
+                deb: { compression: "none", fields: { "XB-Note": "$5 of $HOME" } },
+                rpm: { compression: "zstd" },
+            },
+        });
+
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
+
+        const [deb, rpm] = ["deb", "rpm"].map((packager) =>
+            globSync(join(project.root, `build/out/*.${packager}`)).join(""),
+        );
+
+        const run = async (tool: string, ...args: string[]) =>
+            (await promisify(execFile)(tool, args)).stdout.trimEnd().split("\n");
+
+        expect(
+            await run("dpkg-deb", "--field", String(deb), "Maintainer", "Homepage", "XB-Note", "Description"),
+        ).toEqual([
+            `Maintainer: ${maintainer}`,
+            `Homepage: ${homepage}`,
+            "XB-Note: $5 of $HOME",
+            `Description: ${summary}`,
+            ` ${description}`,
+        ]);
+
+        const tags = ["VENDOR", "PACKAGER", "URL", "SUMMARY", "DESCRIPTION"];
+
+        expect(await run("rpm", "-qp", "--qf", tags.map((tag) => `%{${tag}}`).join("\n"), String(rpm))).toEqual([
+            "Studio $HOME",
+            maintainer,
+            homepage,
+            summary,
+            description,
+        ]);
+
+        for (const query of ["requires", "recommends", "suggests", "provides", "conflicts", "obsoletes"]) {
+            expect(await run("rpm", "-qp", `--${query}`, String(rpm))).toContain("cli-example($HOME)");
+        }
+    });
+
+    it("requires a shared library with a $ in its name under that name in an RPM", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-addon-"));
+        const addon = compileLinked(directory.path, "addon.node", ["lib$HOME.so.1"]);
+
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                rpm: { compression: "zstd" },
+            },
+        });
+
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write("src/addon.node", readFileSync(addon));
+        project.write("src/index.ts", 'import addon from "./addon.node?url"; process.stdout.write(addon);');
+        await invoke(["deploy", "--cwd", project.root, "--target", "rpm"]);
+        const [rpm] = globSync(join(project.root, "build/out/*.rpm"));
+        const { stdout } = await promisify(execFile)("rpm", ["-qp", "--requires", String(rpm)]);
+        expect(stdout.split("\n")).toContain("lib$HOME.so.1()(64bit)");
+    });
+
     it("installs the links of an extraFiles directory in every package", async () => {
         const vendor = "lib/cli-example/vendor";
 
