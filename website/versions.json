@@ -6,7 +6,7 @@
             "label": "",
             "prefix": "",
             "status": "current",
-            "examplesRef": "v2.14.4",
+            "examplesRef": "v2.15.0",
             "reference": {
                 "source": "worktree",
                 "tag": "",
