@@ -28,6 +28,8 @@ type Removal = {
     remove: () => Promise<void>;
 };
 
+type RowContent = Gdk.ContentProvider | null;
+
 const configFolder = await vi.hoisted(async () => {
     const { mkdirSync, mkdtempDisposableSync, writeFileSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
@@ -134,6 +136,22 @@ const witnessSidebar = (bookmark: Gtk.Widget): NativeHandle => {
     return finalizationWitness(sidebar);
 };
 
+const offerRow = (source: Gtk.DragSource, createContent: (rows: Gtk.ListStore) => RowContent): NativeHandle => {
+    const rows = createRows();
+    source.setContent(createContent(rows));
+
+    return finalizationWitness(rows);
+};
+
+const countOfferedRows = (source: Gtk.DragSource): number | undefined => {
+    const value = new GObject.Value();
+    value.init(TREE_ROW_DATA);
+    source.getContent()?.getValue(value);
+    const [, model] = Gtk.treeGetRowDragData(value);
+
+    return model?.iterNChildren(null);
+};
+
 const expectKeptUntilDrop = async (start: () => Promise<Removal>): Promise<void> => {
     const criticals = await collectCriticals(async () => {
         const { dragged, over, kept, remove } = await start();
@@ -231,6 +249,24 @@ it("gives the model of a dropped row after its tree view is removed", async () =
 
     expect(rowCounts).toEqual([1]);
 });
+
+it.each([
+    ["treeCreateRowDragContent", (rows) => Gtk.treeCreateRowDragContent(rows, Gtk.TreePath.newFirst())],
+    ["dragDataGet", (rows) => rows.dragDataGet(Gtk.TreePath.newFirst())],
+] satisfies [string, (rows: Gtk.ListStore) => RowContent][])(
+    "keeps the model of a row as long as its content from %s",
+    async (_name, createContent) => {
+        const source = new Gtk.DragSource();
+        const model = offerRow(source, createContent);
+        await gcUntil(() => !isNativeHandleAlive(model), 10);
+        expect(isNativeHandleAlive(model)).toBe(true);
+        expect(countOfferedRows(source)).toBe(1);
+
+        source.setContent(null);
+        await gcUntil(() => !isNativeHandleAlive(model));
+        expect(isNativeHandleAlive(model)).toBe(false);
+    },
+);
 
 it("releases a removed entry while another widget is dragged", async () => {
     const { rerender } = await render(<Page source={<TreeView />} other={<GtkEntry />} />);

@@ -108,6 +108,11 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "pages", exports: [], needsBootstrap: true },
         { module: "recent-manager", exports: ["type RecentDataObj"], needsBootstrap: true },
         { module: "request-owner", exports: [], needsBootstrap: true },
+        {
+            module: "row-content",
+            exports: ["treeCreateRowDragContent"],
+            interfaces: { TreeDragSource: "extendTreeDragSource" },
+        },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
         { module: "text-view", exports: "*", needsBootstrap: true },
         { module: "window", exports: [], needsBootstrap: true },
