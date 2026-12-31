@@ -268,10 +268,20 @@ const renderEntry = async (entry: GMenuItemProps) => {
 
 const RecentMenu = () => <GMenu items={[{ label: "Recent" }]} />;
 
-const CardMenu = ({ menuRef, items }: { menuRef: MenuRef; items: MenuItem[] }) => (
-    <GtkButton label="Card">
+const JOB_ACTIONS = (
+    <GSimpleActionGroup
+        prefix="job"
+        actions={["start", "pause", "restart", "stop", "run"].map((name) => (
+            <GSimpleAction key={name} name={name} />
+        ))}
+    />
+);
+
+const CardMenu = ({ menuRef, items, flags }: { menuRef: MenuRef; items: MenuItem[]; flags?: Gtk.PopoverMenuFlags }) => (
+    <GtkButton label="Card" actionGroups={JOB_ACTIONS}>
         <GtkPopoverMenu
             ref={menuRef}
+            flags={flags}
             customChildren={{ calendar: <GtkCalendar /> }}
             menuModel={<GMenu items={[{ section: items }]} />}
         />
@@ -283,6 +293,21 @@ const cardItems = (column: string, due: MenuItem): MenuItem[] => [
     { label: "Assign To", submenu: [{ label: "Ada" }] },
     due,
 ];
+
+const jobItems = (progress: number, names: string[] = ["Pause", "Restart", "Stop"]): MenuItem[] =>
+    names.map((name) => ({ label: `${name} (${String(progress)} %)`, action: `job.${name.toLowerCase()}` }));
+
+const requireMenuItem = (name: string): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name });
+
+const focusMenuItem = async (name: string): Promise<void> => {
+    const entry = requireMenuItem(name);
+
+    await act(() => {
+        entry.grabFocus();
+    });
+
+    expect(entry).toHaveFocus();
+};
 
 const itemString = (model: Gio.MenuModel, index: number, attribute: string): string | null => {
     const [text] = model.getItemAttributeValue(index, attribute, null)?.dupString() ?? [null];
@@ -903,7 +928,7 @@ describe("render - Menu change notification", () => {
 
     it.each([
         { place: "the open submenu", entry: "Assign To", keys: "{Enter}", next: "Ada" },
-        { place: "the menu", entry: "Due Friday", keys: "", next: "Assign To" },
+        { place: "the menu", entry: "Due Friday", keys: "", next: "Move To" },
     ])("keeps the focus in $place when an entry that holds a custom item changes", async ({ entry, keys, next }) => {
         const ref = createRef<Gtk.PopoverMenu>();
         const items = (label: string) => cardItems("Backlog", { label, submenu: [{ custom: "calendar" }] });
@@ -1017,6 +1042,187 @@ describe("render - Menu change notification", () => {
         const entry = screen.getByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Notes" });
         expect(entry).toBeVisible();
         expect(entry).toHaveFocus();
+    });
+
+    it.each<{ change: string; focused: string; from: MenuItem[]; to: MenuItem[]; kept: string }>([
+        {
+            change: "every label changes",
+            focused: "Restart (10 %)",
+            from: jobItems(10),
+            to: jobItems(11),
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "every label changes and an entry is added before it",
+            focused: "Restart (10 %)",
+            from: jobItems(10),
+            to: jobItems(11, ["Start", "Pause", "Restart", "Stop"]),
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "every label changes in entries with the same action",
+            focused: "Restart (10 %)",
+            from: jobItems(10).map((item) => ({ ...item, action: "job.run" })),
+            to: jobItems(11).map((item) => ({ ...item, action: "job.run" })),
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "every action changes",
+            focused: "Restart",
+            from: ["Pause", "Restart", "Stop"].map((label) => ({ label, action: "job.run" })),
+            to: ["Resume", "Pause", "Restart", "Stop"].map((label) => ({ label, action: "job.start" })),
+            kept: "Restart",
+        },
+        {
+            change: "every label with a mnemonic changes",
+            focused: "Restart (10 %)",
+            from: jobItems(10).map((item) => ({ ...item, label: `_${String(item.label)}` })),
+            to: jobItems(11).map((item) => ({ ...item, label: `_${String(item.label)}` })),
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "every label with markup changes",
+            focused: "Restart (10 %)",
+            from: jobItems(10).map((item) => ({ ...item, label: `<b>${String(item.label)}</b>`, useMarkup: true })),
+            to: jobItems(11).map((item) => ({ ...item, label: `<b>${String(item.label)}</b>`, useMarkup: true })),
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "every label and the heading of its section change",
+            focused: "Restart (10 %)",
+            from: [{ label: "Open" }, { label: "Job 1", section: jobItems(10) }],
+            to: [{ label: "Show" }, { label: "Job 2", section: jobItems(11) }],
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "an entry beside a custom item changes with every label",
+            focused: "Restart (10 %)",
+            from: [{ label: "Due Friday", submenu: [{ custom: "calendar" }] }, ...jobItems(10)],
+            to: [{ label: "Due Monday", submenu: [{ custom: "calendar" }] }, ...jobItems(11)],
+            kept: "Restart (11 %)",
+        },
+        {
+            change: "an entry beside a custom item changes",
+            focused: "Restart (10 %)",
+            from: [{ label: "Due Friday", submenu: [{ custom: "calendar" }] }, ...jobItems(10)],
+            to: [{ label: "Due Monday", submenu: [{ custom: "calendar" }] }, ...jobItems(10)],
+            kept: "Restart (10 %)",
+        },
+    ])("keeps the focus on an entry when $change", async ({ focused, from, to, kept }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const { rerender } = await render(<CardMenu menuRef={ref} items={from} />);
+        await act(() => ref.current?.popup());
+        await focusMenuItem(focused);
+        await rerender(<CardMenu menuRef={ref} items={to} />);
+        expect(requireMenuItem(kept)).toHaveFocus();
+    });
+
+    it.each([
+        { removed: "an entry", focused: "Restart (10 %)", names: ["Pause", "Stop"], next: "Stop (11 %)" },
+        { removed: "the last entry", focused: "Stop (10 %)", names: ["Pause", "Restart"], next: "Restart (11 %)" },
+    ])("moves the focus to the closest entry when $removed goes", async ({ focused, names, next }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const { rerender } = await render(<CardMenu menuRef={ref} items={jobItems(10)} />);
+        await act(() => ref.current?.popup());
+        await focusMenuItem(focused);
+        await rerender(<CardMenu menuRef={ref} items={jobItems(11, names)} />);
+        expect(requireMenuItem(next)).toHaveFocus();
+    });
+
+    it.each([
+        { menu: "a sliding submenu", flags: Gtk.PopoverMenuFlags.SLIDING, label: "Job" },
+        { menu: "a sliding submenu with a mnemonic", flags: Gtk.PopoverMenuFlags.SLIDING, label: "_Job" },
+        { menu: "a nested submenu", flags: Gtk.PopoverMenuFlags.NESTED, label: "Job" },
+    ])("keeps the focus on an entry of $menu when every label changes", async ({ flags, label }) => {
+        const ref = createRef<Gtk.PopoverMenu>();
+
+        const items = (progress: number): MenuItem[] => [
+            { label: `Open ${String(progress)}` },
+            { label, icon: `job-${String(progress)}`, submenu: jobItems(progress) },
+        ];
+
+        const { rerender } = await render(<CardMenu menuRef={ref} flags={flags} items={items(10)} />);
+        await act(() => ref.current?.popup());
+        await userEvent.click(requireMenuItem("Job"));
+        await focusMenuItem("Restart (10 %)");
+        await rerender(<CardMenu menuRef={ref} flags={flags} items={items(11)} />);
+        expect(requireMenuItem("Restart (11 %)")).toHaveFocus();
+    });
+
+    it("moves the focus to the first entry when the open submenu goes", async () => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const items: MenuItem[] = [{ label: "Open" }, { label: "Job", submenu: jobItems(10) }, { label: "Close" }];
+        const { rerender } = await render(<CardMenu menuRef={ref} items={items} />);
+        await act(() => ref.current?.popup());
+        await userEvent.click(requireMenuItem("Job"));
+        await focusMenuItem("Restart (10 %)");
+        await rerender(<CardMenu menuRef={ref} items={items.filter(({ label }) => label !== "Job")} />);
+        expect(requireMenuItem("Open")).toHaveFocus();
+    });
+
+    it("keeps the focus in a custom item when an entry that holds one changes", async () => {
+        const ref = createRef<Gtk.PopoverMenu>();
+        const items = (label: string): MenuItem[] => [{ label: "Open" }, { label, section: [{ custom: "note" }] }];
+
+        const Card = ({ label }: { label: string }) => (
+            <GtkButton label="Card">
+                <GtkPopoverMenu
+                    ref={ref}
+                    customChildren={{ note: <GtkText accessibleLabel="Note" /> }}
+                    menuModel={<GMenu items={items(label)} />}
+                />
+            </GtkButton>
+        );
+
+        const { rerender } = await render(<Card label="Friday" />);
+        await act(() => ref.current?.popup());
+        const note = screen.getByLabelText("Note");
+        await act(() => note.grabFocus());
+        await rerender(<Card label="Monday" />);
+        expect(note).toHaveFocus();
+    });
+
+    it("runs the entry that has the focus when two renders in a row change the entries", async () => {
+        const run: string[] = [];
+        const names = ["Pause", "Restart", "Stop"];
+
+        const Job = ({ progress }: { progress: number[] }) => (
+            <GtkBox
+                actionGroups={
+                    <GSimpleActionGroup
+                        prefix="job"
+                        actions={names.map((name) => (
+                            <GSimpleAction
+                                key={name}
+                                name={name.toLowerCase()}
+                                onActivate={() => {
+                                    run.push(name);
+                                }}
+                            />
+                        ))}
+                    />
+                }
+            >
+                <GtkMenuButton
+                    label="Job"
+                    menuModel={<GMenu items={progress.flatMap((value, index) => jobItems(value).slice(index, index + 1))} />}
+                />
+            </GtkBox>
+        );
+
+        const { rerender } = await render(<Job progress={[10, 10, 10]} />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Job" }));
+        await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Pause (10 %)" });
+        await userEvent.keyboard("{ArrowDown}");
+        expect(requireMenuItem("Restart (10 %)")).toHaveFocus();
+
+        await act(() => {
+            void rerender(<Job progress={[11, 10, 10]} />);
+            void rerender(<Job progress={[11, 11, 10]} />);
+        });
+
+        await userEvent.keyboard("{Enter}");
+        expect(run).toEqual(["Restart"]);
     });
 
     it("shows the submenu the app asks for when the heading of its section changes too", async () => {

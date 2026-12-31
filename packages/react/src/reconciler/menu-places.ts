@@ -1,4 +1,5 @@
 import type * as GObject from "@gtkx/gi/gobject";
+import { MENU_ITEM_ATTRIBUTES } from "@gtkx/config/elements";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -12,6 +13,9 @@ type MenuEntry = { label: unknown; submenu: Gio.MenuModel | null };
 type OpenSubmenu = MenuEntry & { others: (Gio.MenuModel | null)[] };
 type NestedEntry = MenuEntry & { entry: Gtk.Widget; menu: Gtk.PopoverMenu };
 type OpenEntry = NestedEntry & OpenSubmenu;
+type ItemEntry = MenuEntry & { model: Gio.MenuModel; index: number };
+type ShownEntry = MenuEntry & { widget: Gtk.Widget; choice: string; identity: string };
+type NotedFocus = { widget: Gtk.Widget; entries: ShownEntry[]; position: number };
 
 type MenuPlace = {
     path: OpenSubmenu[];
@@ -19,10 +23,11 @@ type MenuPlace = {
     open: OpenEntry[];
     isMapped: boolean;
     hasFocus: boolean;
+    focus: NotedFocus | null;
 };
 
 type OpenMenu = { menu: Gtk.PopoverMenu; opened: OpenEntry | null };
-type PageEntry = { entry: Gtk.Widget; page: Gtk.Widget };
+type OpenedPage = { entry: Gtk.Widget; page: Gtk.Widget };
 
 type ShownMenu = {
     menu: Gtk.PopoverMenu;
@@ -37,6 +42,7 @@ type MenuHost = { host: GObject.Object | null; models: Gio.MenuModel[] };
 
 const FIRST_PAGE = "main";
 const MENU_LINKS: readonly string[] = [Gio.MENU_LINK_SECTION, Gio.MENU_LINK_SUBMENU];
+const ENTRY_TRAITS = ["identity", "choice", "label"] as const;
 const notedPlaces = new Map<Gtk.PopoverMenu, MenuPlace>();
 const openMenus = new Map<Gtk.PopoverMenu, OpenMenu[]>();
 const hostMenus = new Map<Gtk.Widget, Gtk.PopoverMenu[]>();
@@ -63,12 +69,27 @@ const hasSubmenuEntry = (model: Gio.MenuModel): boolean =>
 const getItemLabel = (model: Gio.MenuModel, index: number): unknown =>
     model.getItemAttributeValue(index, Gio.MENU_ATTRIBUTE_LABEL, null)?.getString()[0] ?? null;
 
-const getMenuEntries = (model: Gio.MenuModel): MenuEntry[] =>
+const getItemText = ({ model, index, label }: ItemEntry): string =>
+    new Gtk.Label({
+        label: typeof label === "string" ? label : "",
+        useMarkup: model.getItemAttributeValue(index, MENU_ITEM_ATTRIBUTES.useMarkup, null) !== null,
+        useUnderline: true,
+    }).getText();
+
+const getItemChoice = ({ model, index, submenu }: ItemEntry): string =>
+    [Gio.MENU_ATTRIBUTE_ACTION, Gio.MENU_ATTRIBUTE_TARGET]
+        .map((name) => model.getItemAttributeValue(index, name, null)?.print(true))
+        .concat(submenu === null ? "item" : "submenu")
+        .join(" ");
+
+const getMenuEntries = (model: Gio.MenuModel): ItemEntry[] =>
     itemRange(0, model.getNItems()).flatMap((index) => {
         const submenu = model.getItemLink(index, Gio.MENU_LINK_SUBMENU);
         const section = submenu === null ? model.getItemLink(index, Gio.MENU_LINK_SECTION) : null;
 
-        return section === null ? [{ label: getItemLabel(model, index), submenu }] : getMenuEntries(section);
+        return section === null
+            ? [{ label: getItemLabel(model, index), submenu, model, index }]
+            : getMenuEntries(section);
     });
 
 const opensSubmenus = (model: Gio.MenuModel): boolean =>
@@ -128,6 +149,29 @@ const getEntries = (widget: Gtk.Widget): Gtk.Widget[] => {
     }
 
     return entries;
+};
+
+const getPageEntries = (page: Gtk.Widget, model: Gio.MenuModel): ShownEntry[] => {
+    const title = page.getFirstChild();
+
+    const buttons = getEntries(page)
+        .filter((widget) => widget !== title)
+        .map((widget) => ({ widget, text: getEntryProperty(widget, "text") }));
+
+    return getMenuEntries(model).flatMap((entry) => {
+        const text = getItemText(entry);
+        const position = buttons.findIndex((button) => button.text === text);
+        const [button] = position === -1 ? [] : buttons.splice(position, 1);
+
+        if (button === undefined) {
+            return [];
+        }
+
+        const { label, submenu } = entry;
+        const choice = getItemChoice(entry);
+
+        return [{ label, submenu, widget: button.widget, choice, identity: `${choice} ${String(label)}` }];
+    });
 };
 
 const isNesting = (menu: Gtk.PopoverMenu): boolean => (menu.getFlags() & Gtk.PopoverMenuFlags.NESTED) !== 0;
@@ -273,15 +317,37 @@ const getPagePath = (menu: Gtk.PopoverMenu, pages: Gtk.Stack): OpenSubmenu[] => 
     return paths.find((path) => paths.length === 1 || isPageOf(page, path.at(-1)?.submenu ?? null)) ?? [];
 };
 
+const getShownEntries = (menu: Gtk.PopoverMenu): ShownEntry[] => {
+    const pages = findPages(menu);
+    const page = pages?.getVisibleChild() ?? null;
+    const model = pages === null ? null : (getPagePath(menu, pages).at(-1)?.submenu ?? menu.getMenuModel());
+
+    return page === null || model === null ? [] : getPageEntries(page, model);
+};
+
+const noteFocus = (menu: Gtk.PopoverMenu): NotedFocus | null => {
+    const widget = focusWithin(menu);
+
+    if (widget === null) {
+        return null;
+    }
+
+    const entries = getShownEntries(menu);
+
+    return { widget, entries, position: entries.findIndex((entry) => entry.widget === widget) };
+};
+
 const getPlace = (menu: Gtk.PopoverMenu): MenuPlace => {
     const pages = findPages(menu);
+    const open = getOpenEntries(menu);
 
     return {
         path: pages === null ? [] : getPagePath(menu, pages),
         page: pages?.getVisibleChild() ?? null,
-        open: getOpenEntries(menu),
+        open,
         isMapped: menu.getMapped(),
         hasFocus: (menu.getStateFlags() & Gtk.StateFlags.FOCUS_WITHIN) !== 0,
+        focus: noteFocus(open.at(-1)?.menu ?? menu),
     };
 };
 
@@ -297,41 +363,38 @@ const getSubmenuPages = (pages: Gtk.Stack, label: unknown): Gtk.Widget[] => {
     return named;
 };
 
-const getPageEntries = (menu: Gtk.PopoverMenu, pages: Gtk.Stack, path: readonly OpenSubmenu[]): PageEntry[] => {
-    const found: PageEntry[] = [];
+const getOpenedPages = (
+    menu: Gtk.PopoverMenu,
+    pages: Gtk.Stack,
+    path: readonly OpenSubmenu[],
+): OpenedPage[] => {
+    const opened: OpenedPage[] = [];
     let model = menu.getMenuModel();
     let page = pages.getChildByName(FIRST_PAGE);
 
     for (const noted of path) {
-        const entries = model === null ? [] : getMenuEntries(model);
+        const entries = model === null || page === null ? [] : getPageEntries(page, model);
         const returned = findReturnedEntry(entries, noted);
 
-        if (returned === undefined || page === null) {
+        if (returned === undefined) {
             break;
         }
-
-        const title = page.getFirstChild();
-        const position = entries.filter(({ label }) => label === returned.label).indexOf(returned);
-
-        const entry = getEntries(page).filter(
-            (candidate) => candidate !== title && getEntryProperty(candidate, "text") === returned.label,
-        )[position];
 
         const named = getSubmenuPages(pages, returned.label);
         page = named.find((candidate) => named.length === 1 || isPageOf(candidate, returned.submenu)) ?? null;
         model = returned.submenu;
 
-        if (entry === undefined || page === null) {
+        if (page === null) {
             break;
         }
 
-        found.push({ entry, page });
+        opened.push({ entry: returned.widget, page });
     }
 
-    return found;
+    return opened;
 };
 
-const openPage = (pages: Gtk.Stack, { entry, page }: PageEntry): void => {
+const openPage = (pages: Gtk.Stack, { entry, page }: OpenedPage): void => {
     const name = pages.getPage(page).getName() ?? "";
     const earlier: Gtk.StackPage[] = [];
     let found = getEntryProperty(entry, "menu-name") === name ? pages.getChildByName(name) : null;
@@ -350,52 +413,84 @@ const openPage = (pages: Gtk.Stack, { entry, page }: PageEntry): void => {
     }
 };
 
-const goBackToPage = (menu: Gtk.PopoverMenu, { path, page, hasFocus }: MenuPlace): void => {
+const didGoBackToPage = (menu: Gtk.PopoverMenu, { path, page, hasFocus }: MenuPlace): boolean => {
     const pages = findPages(menu);
 
     if (pages === null || pages.getVisibleChild() === page) {
-        return;
+        return true;
     }
 
-    const entries = getPageEntries(menu, pages, path);
+    const opened = getOpenedPages(menu, pages, path);
 
-    if (hasFocus && entries.length > 0) {
-        for (const entry of entries) {
-            openPage(pages, entry);
+    if (hasFocus && opened.length > 0) {
+        for (const page of opened) {
+            openPage(pages, page);
         }
+    } else {
+        const last = opened.at(-1)?.page ?? pages.getChildByName(FIRST_PAGE);
 
-        return;
+        if (last !== null) {
+            pages.setVisibleChild(last);
+        }
     }
 
-    const last = entries.at(-1)?.page ?? pages.getChildByName(FIRST_PAGE);
+    return opened.length === path.length;
+};
 
-    if (last !== null) {
-        pages.setVisibleChild(last);
+const getReturnTargets = (entries: readonly ShownEntry[], noted: NotedFocus): ShownEntry[] => {
+    const { position } = noted;
+    const focused = noted.entries[position];
+
+    if (focused === undefined) {
+        return [];
+    }
+
+    const alike = ENTRY_TRAITS.flatMap((trait) => {
+        const isAlike = (entry: ShownEntry): boolean => entry[trait] === focused[trait];
+        const place = noted.entries.slice(0, position).filter(isAlike).length;
+
+        return entries.filter(isAlike)[place] ?? [];
+    });
+
+    return [...alike, ...entries.slice(position), ...entries.slice(0, position).toReversed()];
+};
+
+const returnFocus = (menu: Gtk.PopoverMenu, noted: NotedFocus): void => {
+    const { widget } = noted;
+
+    if (widget.getMapped() && widget.isAncestor(menu)) {
+        regrabFocus(widget);
+    } else {
+        getReturnTargets(getShownEntries(menu), noted).some((entry) => entry.widget.grabFocus());
     }
 };
 
 const goBack = (menu: Gtk.PopoverMenu, place: MenuPlace): void => {
-    goBackToPage(menu, place);
+    const isOnPage = didGoBackToPage(menu, place);
 
     if (!place.hasFocus) {
         return;
     }
 
-    if (focusWithin(menu) === null) {
-        menu.childFocus(Gtk.DirectionType.TAB_FORWARD);
-    }
-
-    let parent: Gtk.PopoverMenu | null = menu;
+    let innermost: Gtk.PopoverMenu | null = menu;
 
     for (const noted of place.open) {
         const returned: NestedEntry | undefined =
-            parent === null ? undefined : findReturnedEntry(getNestedEntries(parent), noted);
+            innermost === null ? undefined : findReturnedEntry(getNestedEntries(innermost), noted);
 
-        parent = returned?.menu ?? null;
+        innermost = returned?.menu ?? null;
 
-        if (parent?.getMapped() === false) {
+        if (innermost?.getMapped() === false) {
             returned?.entry.activate();
         }
+    }
+
+    if (isOnPage && innermost !== null && place.focus !== null) {
+        returnFocus(innermost, place.focus);
+    }
+
+    if (focusWithin(menu) === null) {
+        menu.childFocus(Gtk.DirectionType.TAB_FORWARD);
     }
 };
 
@@ -410,10 +505,8 @@ const getTopmost = (widget: Gtk.Widget): Gtk.Widget => {
 };
 
 const emptyMenus = (menus: readonly Gtk.PopoverMenu[]): void => {
-    const empty = new Gio.Menu();
-
     for (const menu of [...menus.flatMap(getNestedMenus), ...menus]) {
-        menu.setMenuModel(empty);
+        menu.setMenuModel(new Gio.Menu());
     }
 };
 
@@ -697,7 +790,7 @@ const findNotedPage = (menu: Gtk.PopoverMenu, { path }: MenuPlace): Gtk.Widget |
         return pages?.getChildByName(FIRST_PAGE) ?? null;
     }
 
-    return getPageEntries(menu, pages, path)[path.length - 1]?.page ?? null;
+    return getOpenedPages(menu, pages, path)[path.length - 1]?.page ?? null;
 };
 
 const flushMenus = (): void => {
