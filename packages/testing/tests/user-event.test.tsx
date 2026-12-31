@@ -3515,7 +3515,7 @@ describe("userEvent.stylus", () => {
         await expect(userEvent.drag(canvas, 50, 0)).rejects.toThrow();
     });
 
-    it("rejects a stroke with no sample, one that presses with a backlog, or a widget with no stylus gesture", async () => {
+    it("rejects a stroke with no sample, a backlog on the press, or a widget with no stylus gesture", async () => {
         const canvas = await renderCanvas("Canvas", <GtkGestureStylus onDown={() => undefined} />);
         await expect(userEvent.stylus(canvas, [])).rejects.toThrow();
         await expect(userEvent.stylus(canvas, [{ x: 5, y: 5, backlog: [{ x: 1, y: 1 }] }])).rejects.toThrow();

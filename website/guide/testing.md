@@ -212,7 +212,7 @@ await userEvent.hover(chart, { x: 150, y: 50 });
 expect(await screen.findByText("December")).toBeVisible();
 ```
 
-<span id="sliders-and-drag-and-drop"></span>Use `slide(range, value)` for a slider and `drag` for a drag gesture. Use `dragAndDrop(source, target)` to drag one widget onto another, or `drop(target, content)` for content from outside. To test what the app does while a drag rests on a widget, pass [`whileOver`](/reference/@gtkx/testing/type-aliases/DropOptions#whileover). Advanced Testing covers [a drop from another app](/guide/advanced-testing#a-drop-from-another-app).
+<span id="sliders-and-drag-and-drop"></span>Use `slide(range, value)` to set a slider to a value, and `drag` for a drag gesture or to move a slider from its press to its release. Use `dragAndDrop(source, target)` to drag one widget onto another, or `drop(target, content)` for content from outside. To test what the app does while a drag rests on a widget, pass [`whileOver`](/reference/@gtkx/testing/type-aliases/DropOptions#whileover). Advanced Testing covers [a drop from another app](/guide/advanced-testing#a-drop-from-another-app).
 
 <span id="scrolling"></span>`scroll` turns the mouse wheel over a widget, and `zoom` and `rotate` pinch on it. The [`userEvent` reference](/reference/@gtkx/testing/type-aliases/UserEvent) describes every helper.
 

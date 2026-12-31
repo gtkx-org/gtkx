@@ -131,7 +131,8 @@ type SwipeOptions = Pick<PressOptions, "pointerType">;
 type HeldPress = {
     /**
      * Moves the held pointer or finger onto a point of a widget, or its center, where it rests until it moves again or
-     * `whileHeld` ends and the press is released. Drag gestures around the pressed widget emit `drag-update`.
+     * `whileHeld` ends and the press is released. Drag gestures of the pressed widget and its ancestors emit
+     * `drag-update`.
      */
     moveTo: (target: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
 };
@@ -602,8 +603,8 @@ const drag = async (
     if (widget instanceof Gtk.Range) {
         throw usageError(
             new TypeError(
-                "userEvent.drag moves the slider of a Gtk.Range only with the headless display's mouse pointer, while " +
-                    "no modifier or other button is held and the start point is in view; " +
+                "userEvent.drag moves the slider of a Gtk.Range only with the headless display's pointer, " +
+                    "while no modifier or other button is held and the start point is in view; " +
                     "use userEvent.slide(range, value) or userEvent.keyboard instead",
             ),
         );

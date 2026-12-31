@@ -180,67 +180,76 @@ type UserEvent = {
      */
     unhover: (widget: Gtk.Accessible) => Promise<void>;
     /**
-     * Emits `begin`, then `update` and `angle-changed`, then `end` on the rotate gestures of the widget or its nearest
-     * ancestor that has one. The fingers are around the given point in the widget, or its center, which
-     * `getBoundingBoxCenter()` reports in the coordinates of the gesture's widget. `deltaAngle` defaults to `angle`.
+     * Puts two fingers on the given point in the widget, or its center, turns them and lifts them, so rotate gestures
+     * emit `begin`, then `update` and `angle-changed`, then `end`. `deltaAngle` defaults to `angle`.
+     * `getBoundingBoxCenter()` reports the point in the coordinates of the gesture's widget. The zoom gestures there
+     * run too, at a scale of 1, as both kinds do on a touchscreen unless one that is not grouped with the other claims
+     * the fingers. The first finger presses the other gestures of the widget and its ancestors, and the second one ends
+     * those that follow a single finger. Rejects when neither the widget nor an ancestor has a rotate gesture.
      */
     rotate: (widget: Gtk.Accessible, angle: number, deltaAngle?: number, options?: PointerOptions) => Promise<void>;
     /**
-     * Emits `begin`, then `update` and `scale-changed`, then `end` on the zoom gestures of the widget or its nearest
-     * ancestor that has one. The fingers are around the given point in the widget, or its center, which
-     * `getBoundingBoxCenter()` reports in the coordinates of the gesture's widget.
+     * Puts two fingers on the given point in the widget, or its center, spreads or pinches them and lifts them, so zoom
+     * gestures emit `begin`, then `update` and `scale-changed`, then `end`. The fingers reach the other gestures of the
+     * widget and its ancestors as for {@link UserEvent.rotate}, so rotate gestures there run too, turned by 0. Rejects
+     * when neither the widget nor an ancestor has a zoom gesture.
      */
     zoom: (widget: Gtk.Accessible, scale: number, options?: PointerOptions) => Promise<void>;
     /**
      * Presses the pointer at the widget's center, moves it as far as the velocity carries it in 100 ms, and releases
      * it. Swipe gestures report the given velocity at the release, unless GTK's own gestures take the press as for
-     * {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a swipe gesture.
+     * {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a swipe gesture for the pointer: one
+     * with `touchOnly` set needs `pointerType: "touch"`.
      */
     swipe: (widget: Gtk.Accessible, velocityX: number, velocityY: number, options?: SwipeOptions) => Promise<void>;
     /**
-     * Presses the pointer at the given point, holds it until long-press gestures emit `pressed` there, and releases
-     * it. The "+" or "−" of a spin button steps the value at the press and once more while it is held. GTK's own
-     * gestures can take the press as for {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a
-     * long-press gesture or is such a button.
+     * Presses the pointer at the given point, or the widget's center, holds it until long-press gestures emit `pressed`
+     * there, and releases it, after `whileHeld` when it is given. The "+" or "−" of a spin button steps the value at
+     * the press and once more while it is held. GTK's own gestures can take the press as for {@link UserEvent.drag}.
+     * Rejects when neither the widget nor an ancestor is such a button or has a long-press gesture for the pointer: one
+     * with `touchOnly` set needs `pointerType: "touch"`.
      */
     longPress: (widget: Gtk.Accessible, x?: number, y?: number, options?: LongPressOptions) => Promise<void>;
     /**
-     * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
-     * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
+     * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so drag
+     * gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
      * pressed button run. GTK's own click gestures take a primary press as they do for a user: an entry, a selectable
-     * label or a spin button's button claims it at once, so the gestures around it receive nothing, and a button
-     * claims the release, so they emit `cancel` before `drag-end`. A drag that starts outside an open autohide popover
-     * only closes it. As the press grabs the pointer, the motion controllers of the widget it lands on and of its
-     * ancestors receive `motion` at each offset, even past the widget's edge, and those of other widgets receive
-     * nothing. GTK lays the window out after each motion and reports the next one from where the widget is by then, so
-     * a widget that moves by the offsets it receives falls behind the pointer, as it does for a user. No widget
-     * receives `enter` or `leave`, so hover the start point first when a handler needs the pointer inside the widget.
-     * Under `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the
-     * release it crosses from the widget it was pressed on onto the widget under it, before the gestures receive the
-     * release. To rest at a point during a drag, press with `pointer` and move with `hover` under that flag. Rejects
-     * when neither the widget nor an ancestor has a drag gesture, and on a `Gtk.Range`, whose slider `slide` moves.
+     * label or a spin button's button claims it at once, so the gestures around it receive nothing, and a button claims
+     * the release, so they emit `cancel` before `drag-end`. A drag that starts outside an open autohide popover only
+     * closes it. As the press grabs the pointer, the motion controllers of the widget it lands on and of its ancestors
+     * receive `motion` at each offset, even past the widget's edge, and those of other widgets receive nothing. GTK
+     * lays the window out after each motion and reports the next one from where the widget is by then, so a widget that
+     * moves by the offsets it receives falls behind the pointer, as it does for a user. No widget receives `enter` or
+     * `leave`, so hover the start point first when a handler needs the pointer inside the widget. Under
+     * `future.v3PointerCrossings`, the pointer first moves onto the start point as `hover` moves it, and at the release
+     * it crosses from the widget it was pressed on onto the widget under it, before the gestures receive the release.
+     * To rest at a point during a drag, press with `pointer` and move with `hover` under that flag. A stylus gesture
+     * with `stylusOnly` off takes the drag too, and emits `down`, `motion` and `up`. Rejects when neither the widget
+     * nor an ancestor has a drag gesture or such a stylus gesture for the pointer: one with `touchOnly` set needs
+     * `pointerType: "touch"`.
      *
      * A drag that starts where a widget of GTK or of a widget library handles drags itself is made with the headless
      * display's pointer, so the widget does what it does for a user: it selects text, selects the children under a
-     * rubber band, moves a pane's handle or swipes a carousel. Once it takes the drag, the gestures around it emit
-     * `cancel`. A drag from selected text drops the text where it ends. The title of a `GtkColumnView`'s column resizes
-     * the column at its edge and reorders it elsewhere, and the columns stay in place where GTK does not let a user
-     * reorder them either, because the title claims the press. The pointer moves onto the start point and off the
+     * rubber band, moves a pane's handle or a slider, or swipes a carousel. Once it takes the drag, the gestures around
+     * it emit `cancel`. A drag from selected text drops the text where it ends. The title of a `GtkColumnView`'s column
+     * resizes the column at its edge and reorders it elsewhere, and the columns stay in place where GTK does not let a
+     * user reorder them either, because the title claims the press. The pointer moves onto the start point and off the
      * window again as for {@link UserEvent.click}, and drags no farther than the edge of the display. The widget's own
-     * drag does not run while a modifier or another button is held, when the start point is out of view, and in an app
-     * that `@gtkx/vitest` or `gtkx dev --headless` did not start.
+     * drag does not run by touch, while a modifier or another button is held, when the start point is out of view, and
+     * in an app that `@gtkx/vitest` or `gtkx dev --headless` did not start. A drag of a `Gtk.Range` rejects then, and
+     * `slide` sets its value.
      */
     drag: (widget: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) => Promise<void>;
     /**
      * Draws a stroke with a pen, or the given tool, on a widget: the tool touches it at the first sample, moves through
      * the others and lifts at the last, so a single sample taps. The press, each motion and the release reach the
-     * gestures of the widget and its ancestors as a mouse's do in {@link UserEvent.drag}, and stylus gestures emit `down`, `motion` and `up` at
-     * each sample's point. In their handlers, `getAxis` reads the sample's axes: an axis the sample omits keeps its
-     * earlier value, and one no sample gives reads 0. `getDeviceTool()` returns the tool, whose `getAxes()` lists the
-     * axes the samples give. Each sample is an event of its own, so `getBacklog()` reports no backlog. The tool
-     * hovers only under `future.v3PointerCrossings`: it first moves onto the first sample's point as `hover` moves a
-     * mouse, and stylus gestures emit `proximity` there with a pressure of 0. Rejects when neither the widget nor an
-     * ancestor has a stylus gesture.
+     * gestures of the widget and its ancestors as a mouse's do in {@link UserEvent.drag}, and stylus gestures emit
+     * `down`, `motion` and `up` at each sample's point. In their handlers, `getAxis` reads the sample's axes: an axis
+     * the sample omits keeps its earlier value, and one no sample gives reads 0. `getDeviceTool()` returns the tool,
+     * whose `getAxes()` lists the axes the samples give. Each sample is an event of its own, and `getBacklog()` reports
+     * the `backlog` it gives. The tool hovers only under `future.v3PointerCrossings`: it first moves onto the first
+     * sample's point as `hover` moves a mouse, and stylus gestures emit `proximity` there with a pressure of 0. Rejects
+     * when neither the widget nor an ancestor has a stylus gesture.
      */
     stylus: (widget: Gtk.Accessible, samples: StylusSample[], options?: StylusOptions) => Promise<void>;
     /**
@@ -512,15 +521,17 @@ const createGestureHelpers = (state: UserEventState, after: HelperWrapper) => ({
  *
  * Pointer helpers press, move and release the pointer in separate steps, and React renders between them. Each step
  * reaches the click, drag, long-press, stylus and swipe gestures an app added to the widget the pointer lands on and
- * its ancestors in GTK's order: capture-phase gestures from the window down, then target-phase and bubble-phase
- * gestures up to the window. Each motion reaches the motion controllers there in the same order. Each gesture emits
- * `begin` when the press reaches it and `end` when the release does, and click gestures emit `stopped` after the last
- * release, as GTK does once the double-click time runs out. Once a gesture claims the sequence with `setState`, later
- * steps stop at its widget, and the other gestures are cancelled or denied as GTK does. Handlers read each event's
- * state from `getCurrentEventState()` as GDK reports it: the modifiers held with `keyboard`, and from the first motion
- * to the release the pressed button's mask, such as `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs from a timer,
- * such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none. Legacy
- * controllers receive no pointer events from these helpers, `hover` or `scroll`, because GDK has no public
+ * its ancestors, except those with `touchOnly` set unless a finger presses, in GTK's order: capture-phase gestures from
+ * the window down, then target-phase and bubble-phase gestures up to the window. Each motion reaches the motion
+ * controllers there in the same order. Each gesture emits `begin` when the press reaches it and `end` when the release
+ * does, and click gestures emit `stopped` after the last release, as GTK does once the double-click time runs out. Once
+ * a gesture claims the sequence with `setState`, later steps stop at its widget, and the other gestures are cancelled
+ * or denied as GTK does. Until the release, a gesture reports the press from methods such as `isActive()` and
+ * `getPoint()`, `reset()` cancels it, and the pressed widget and its ancestors are in the `:active` state. Handlers
+ * read each event's state from `getCurrentEventState()` as GDK reports it: the modifiers held with `keyboard`, and from
+ * the first motion to the release the pressed button's mask, such as `Gdk.ModifierType.BUTTON1_MASK`. Handlers GTK runs
+ * from a timer, such as a long press's `pressed` and a click gesture's `stopped` after the last release, read none.
+ * Legacy controllers receive no pointer events from these helpers, `hover` or `scroll`, because GDK has no public
  * constructor for pointer events; they do receive the keys `keyboard` presses and the events of the headless display's
  * pointer, which `drop` and `dragAndDrop` move and which `click`, `pointer`, `drag` and `scroll` use for widgets that
  * handle the pointer themselves.
