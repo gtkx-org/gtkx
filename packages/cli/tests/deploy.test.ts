@@ -1035,7 +1035,9 @@ describe("gtkx deploy", () => {
             project.write(
                 "src/index.ts",
                 `import { relaunch } from "@gtkx/react";
+                import { execFileSync } from "node:child_process";
                 import { once } from "node:events";
+                import { join } from "node:path";
                 const { API_SERVER, LANGUAGE, THEME } = process.env;
                 process.stdout.write(JSON.stringify([API_SERVER, LANGUAGE, THEME, process.execArgv, process.argv.slice(2)]) + "\\n");
 
@@ -1049,6 +1051,9 @@ describe("gtkx deploy", () => {
                 } else if (process.argv[2] === "second") {
                     process.argv.splice(2);
                     relaunch();
+                } else if (process.argv[2] === undefined) {
+                    const launcher = join(import.meta.dirname, "../../../bin/cli-example");
+                    execFileSync(launcher, ["other"], { stdio: "inherit" });
                 }`,
             );
 
@@ -1083,6 +1088,7 @@ describe("gtkx deploy", () => {
             [null, "en", "light", [], ["first", "second"]],
             ["https://api.example.com", "it", null, flags, ["second"]],
             ["https://api.example.com", "it", null, flags, []],
+            ["https://api.example.com", "fr", "dark", flags, ["other"]],
         ]);
     });
 

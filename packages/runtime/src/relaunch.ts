@@ -10,6 +10,7 @@ const SERVICE_FLAG = "--gapplication-service";
 const BUN_EXECUTABLE_ROOT = "/$bunfs/";
 const FLATPAK_SPAWN = "/usr/bin/flatpak-spawn";
 const FLATPAK_UPDATE_MARKER = "/app/.updated";
+const earlierChangedVariables = process.env[CHANGED_VARIABLES]?.split(" ") ?? [];
 let isRequested = false;
 
 const findLauncher = (bundle: string): string | undefined => {
@@ -44,10 +45,9 @@ const initialEnvironment = (): Record<string, string> =>
 
 const changedVariables = (): string[] => {
     const initial = initialEnvironment();
-    const earlier = process.env[CHANGED_VARIABLES]?.split(" ") ?? [];
     const names = Object.keys({ ...initial, ...process.env }).filter((name) => process.env[name] !== initial[name]);
 
-    return [...new Set([...earlier, ...names])];
+    return [...new Set([CHANGED_VARIABLES, ...earlierChangedVariables, ...names])];
 };
 
 const variableOption = (name: string): string => {
@@ -70,7 +70,7 @@ const startAgain = (args: string[]): void => {
     const command = applicationCommand(args);
 
     const [file, ...fileArgs]: Command = existsSync(FLATPAK_UPDATE_MARKER)
-        ? [FLATPAK_SPAWN, "--latest-version", ...[...names, CHANGED_VARIABLES].map(variableOption), ...command]
+        ? [FLATPAK_SPAWN, "--latest-version", ...names.map(variableOption), ...command]
         : command;
 
     if (process.execve) {
@@ -99,5 +99,7 @@ const requestRelaunch = (shouldShowWindow: boolean): void => {
 const setRelaunchHandler = (replacement: RelaunchHandler): void => {
     handler = replacement;
 };
+
+delete process.env[CHANGED_VARIABLES];
 
 export { requestRelaunch, setRelaunchHandler };
