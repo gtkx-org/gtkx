@@ -11,7 +11,7 @@ import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, 
 type NotifyBinding = { property: string | null };
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
 type EndSignals = { names: ReadonlySet<string>; last: string };
-type NewHandler = Pick<HandlerRecord, "signal" | "handler" | "isBlockable"> & { isAfter?: boolean };
+type NewHandler = Pick<HandlerRecord, "signal" | "handler" | "isBlockable" | "isInternal"> & { isAfter?: boolean };
 type Report = { record: HandlerRecord; notify: NotifyBinding | null; args: unknown[] };
 type ReportedProperty = { object: GObject.Object; name: string };
 type RewrittenProperty = ReportedProperty & { value: unknown };
@@ -40,7 +40,7 @@ const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
 const retainedHandlers: Set<HandlerRecord> = new Set();
 const silencedHandlers: Set<HandlerRecord> = new Set();
-const insertedHandlers: Set<HandlerRecord> = new Set();
+const insertedOwners: Set<SignalTarget> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
@@ -58,28 +58,20 @@ const whileRendering = <T>(render: () => T): T => {
     }
 };
 
-const whileMarked = (marked: Set<HandlerRecord>, targets: readonly SignalTarget[], change: () => void): void => {
+const whileSilenced = (targets: readonly SignalTarget[], change: () => void): void => {
     const records = targets.flatMap((target) => [...target.handlers.values()]);
 
     for (const record of records) {
-        marked.add(record);
+        silencedHandlers.add(record);
     }
 
     try {
         change();
     } finally {
         for (const record of records) {
-            marked.delete(record);
+            silencedHandlers.delete(record);
         }
     }
-};
-
-const whileSilenced = (targets: readonly SignalTarget[], change: () => void): void => {
-    whileMarked(silencedHandlers, targets, change);
-};
-
-const whileInserting = (targets: readonly SignalTarget[], attach: () => void): void => {
-    whileMarked(insertedHandlers, targets, attach);
 };
 
 const notifyBindingFor = (signal: string): NotifyBinding | null => {
@@ -255,6 +247,8 @@ const settleQueuedNotifies = (object: GObject.Object, property: string): void =>
 };
 
 const scheduleQueuedNotifies = (): void => {
+    insertedOwners.clear();
+
     if (isFlushScheduled) {
         return;
     }
@@ -269,35 +263,14 @@ const scheduleQueuedNotifies = (): void => {
     queueMicrotask(flushQueuedNotifies);
 };
 
-const handleNotify = (
-    record: HandlerRecord,
-    notify: NotifyBinding,
-    args: unknown[],
-    deliver: () => unknown,
-): unknown => {
-    const notified = notifiedProperty(notify, args);
+const isWritten = (record: HandlerRecord, notify: NotifyBinding | null, args: unknown[]): boolean => {
+    const notified = notify === null ? null : notifiedProperty(notify, args);
 
-    if (notified === null) {
-        return undefined;
-    }
-
-    if (pendingWrites.includes(notified)) {
+    if (notified !== null && pendingWrites.includes(notified)) {
         dropQueuedNotify(record, notified);
-
-        return undefined;
     }
 
-    if (pendingWrites.includes(null)) {
-        return undefined;
-    }
-
-    if (pendingWrites.includes(CHILD_PLACEMENT)) {
-        queuePlacementNotify(record, notified, deliver);
-
-        return undefined;
-    }
-
-    return deliver();
+    return notified === null || isWriting(notified);
 };
 
 const holdNotify = (
@@ -318,7 +291,7 @@ const holdNotify = (
     return undefined;
 };
 
-const releaseNotifies = (owner: SignalTarget): void => {
+const commitSignals = (owner: SignalTarget): void => {
     for (const [record, byProperty] of heldNotifies.get(owner) ?? []) {
         for (const [property, deliver] of byProperty) {
             queuePlacementNotify(record, property, deliver);
@@ -326,6 +299,10 @@ const releaseNotifies = (owner: SignalTarget): void => {
     }
 
     heldNotifies.delete(owner);
+
+    if (!(owner.object instanceof Gtk.ListItemFactory)) {
+        insertedOwners.add(owner);
+    }
 };
 
 const queueAfterCommit = (
@@ -352,6 +329,9 @@ const queueAfterCommit = (
 const isAwaitingCommit = (owner: SignalTarget): boolean =>
     isUncommitted(owner) && (!isRendering() || !isFromCurrentRender(owner));
 
+const awaitsLayoutEffects = ({ isInternal, object, owner, signal }: HandlerRecord): boolean =>
+    !isInternal && insertedOwners.has(owner) && !signalReturnsValue(object, signal);
+
 const receiveSignal = (
     record: HandlerRecord,
     notify: NotifyBinding | null,
@@ -366,11 +346,11 @@ const receiveSignal = (
         return undefined;
     }
 
-    if (record.isBlockable && isApplyingWrite()) {
-        return notify === null ? undefined : handleNotify(record, notify, args, deliver);
+    if (record.isBlockable && isApplyingWrite() && isWritten(record, notify, args)) {
+        return undefined;
     }
 
-    if (insertedHandlers.has(record) && !signalReturnsValue(record.object, record.signal)) {
+    if ((record.isBlockable && pendingWrites.includes(CHILD_PLACEMENT)) || awaitsLayoutEffects(record)) {
         return queueAfterCommit(record, notify, args, deliver);
     }
 
@@ -410,7 +390,7 @@ const didReplaceHandler = (target: SignalTarget, prop: string, signal: string, h
 const addHandler = (
     target: SignalTarget,
     prop: string,
-    { signal, handler, isBlockable, isAfter = false }: NewHandler,
+    { signal, handler, isBlockable, isInternal, isAfter = false }: NewHandler,
 ): void => {
     const existing = target.handlers.get(prop);
 
@@ -424,6 +404,7 @@ const addHandler = (
         handler,
         wrapped: (): undefined => undefined,
         isBlockable,
+        isInternal,
         object: target.object,
         owner: target,
     };
@@ -436,13 +417,13 @@ const addHandler = (
 const connectHandler = (target: SignalTarget, prop: string, signal: string, handler: SignalHandler): void => {
     if (!didReplaceHandler(target, prop, signal, handler)) {
         const isBlockable = isBlockableSignal(typeInfoFor(target.typeName), signal);
-        addHandler(target, prop, { signal, handler, isBlockable });
+        addHandler(target, prop, { signal, handler, isBlockable, isInternal: false });
     }
 };
 
 const connectInternalHandler = (target: SignalTarget, key: string, signal: string, handler: SignalHandler): void => {
     if (!didReplaceHandler(target, key, signal, handler)) {
-        addHandler(target, key, { signal, handler, isBlockable: false });
+        addHandler(target, key, { signal, handler, isBlockable: false, isInternal: true });
     }
 };
 
@@ -453,16 +434,16 @@ const connectInternalHandlerAfter = (
     handler: SignalHandler,
 ): void => {
     if (!didReplaceHandler(target, key, signal, handler)) {
-        addHandler(target, key, { signal, handler, isBlockable: false, isAfter: true });
+        addHandler(target, key, { signal, handler, isBlockable: false, isInternal: true, isAfter: true });
     }
 };
 
 const moveSignalTarget = (target: SignalTarget, object: GObject.Object): void => {
     target.object = object;
 
-    for (const [prop, { signal, handler, isBlockable, object: connected }] of target.handlers) {
+    for (const [prop, { signal, handler, isBlockable, isInternal, object: connected }] of target.handlers) {
         if (connected !== object) {
-            addHandler(target, prop, { signal, handler, isBlockable });
+            addHandler(target, prop, { signal, handler, isBlockable, isInternal });
         }
     }
 };
@@ -530,6 +511,7 @@ export {
     applyMutation,
     applyPlacement,
     applyWrite,
+    commitSignals,
     connectHandler,
     connectInternalHandler,
     connectInternalHandlerAfter,
@@ -541,9 +523,7 @@ export {
     flushQueuedNotifies,
     isApplyingWrite,
     isRendering,
-    releaseNotifies,
     scheduleQueuedNotifies,
-    whileInserting,
     whileRendering,
     whileSilenced,
     settleQueuedNotifies,

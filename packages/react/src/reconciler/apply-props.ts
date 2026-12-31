@@ -92,15 +92,14 @@ import {
     applyMutation,
     applyPlacement,
     applyWrite,
+    commitSignals,
     connectHandler,
     connectInternalHandler,
     connectInternalHandlerAfter,
     disconnectHandler,
     isApplyingWrite,
-    releaseNotifies,
     scheduleQueuedNotifies,
     settleQueuedNotifies,
-    whileInserting,
 } from "./signals.js";
 import { commitStyle, updateStyle } from "./style.js";
 import { hasSameText, heldText, replaceBufferText, TEXT_PROP, watchHistory } from "./text-buffer.js";
@@ -1555,7 +1554,7 @@ const restoreDependentProps = (node: ElementNode): void => {
 const commitElement = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
     markCommitted(node);
-    releaseNotifies(node);
+    commitSignals(node);
     insertedElements.add(node);
     markAccessible(node, null);
     queueCommittedHooks(node, info);
@@ -1969,13 +1968,7 @@ const writeDefaultProps = (node: ElementNode): void => {
 };
 
 const showMountedWindow = (node: ElementNode): void => {
-    const widgets = [node, ...elementsBelow(node)].filter(({ object }) => object instanceof Gtk.Widget);
-
-    whileInserting(widgets, () => {
-        applyMutation(() => {
-            writeValue(node.object, VISIBLE_PROP, true);
-        });
-    });
+    writeValue(node.object, VISIBLE_PROP, true);
 };
 
 const flushWindows = (): void => {

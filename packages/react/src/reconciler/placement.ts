@@ -71,7 +71,7 @@ const mountedParentOwned: WeakSet<LazyNode> = new WeakSet();
 const committedParentOwned: Set<LazyNode> = new Set();
 const constructedSlots: WeakMap<ElementNode, Props> = new WeakMap();
 const uncommittedLazyProps: WeakMap<LazyNode, PlacedChild> = new WeakMap();
-const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, ElementBehavior>> = new WeakMap();
+const uncommittedAttaches: WeakMap<ElementNode, Map<PlacedChild, () => void>> = new WeakMap();
 const pendingSlotChecks: Set<ElementNode | LazyNode> = new Set();
 const droppingNodes: WeakMap<GObject.Object, WeakRef<ElementNode | LazyNode>> = new WeakMap();
 const pendingReattaches: Map<ElementNode, Map<string, PlaceableNode>> = new Map();
@@ -765,6 +765,10 @@ const unsupportedChildError = (parent: ElementNode, entry: PlacedChild): Error =
             "and its library crashes the process or logs criticals when it is given a child.",
     );
 
+const attachOnCommit = (parent: ElementNode, entry: PlacedChild, attach: () => void): void => {
+    uncommittedAttaches.getOrInsertComputed(parent, () => new Map()).set(entry, attach);
+};
+
 const didAttachOrDefer = (ctx: AttachContext, behavior: ElementBehavior, behaviors: ElementBehavior[]): boolean => {
     const { parent, entry } = ctx;
 
@@ -775,7 +779,11 @@ const didAttachOrDefer = (ctx: AttachContext, behavior: ElementBehavior, behavio
 
     if (claiming !== undefined && attachesOnCommit(claiming) && isUncommitted(parent)) {
         entry.behavior = claiming;
-        uncommittedAttaches.getOrInsertComputed(parent, () => new Map()).set(entry, claiming);
+
+        attachOnCommit(parent, entry, () => {
+            const index = (parent.placements.get(entry.slot) ?? []).indexOf(entry);
+            didAttach({ parent, entry, index }, claiming);
+        });
 
         return true;
     }
@@ -805,7 +813,14 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
         throw unclaimedChildError(parent, entry);
     }
 
-    setObjectSlot(parent, entry);
+    if (entry.object instanceof Gtk.ListItemFactory && isUncommitted(parent)) {
+        attachOnCommit(parent, entry, () => {
+            setObjectSlot(parent, entry);
+        });
+    } else {
+        setObjectSlot(parent, entry);
+    }
+
     refuseUnsupportedParent(parent, entry);
 };
 
@@ -846,9 +861,8 @@ const commitAttaches = (parent: ElementNode): void => {
     const pending = uncommittedAttaches.get(parent);
     uncommittedAttaches.delete(parent);
 
-    for (const [entry, behavior] of pending ?? []) {
-        const index = (parent.placements.get(entry.slot) ?? []).indexOf(entry);
-        applyPlacement(parent, () => didAttach({ parent, entry, index }, behavior));
+    for (const attach of pending?.values() ?? []) {
+        applyPlacement(parent, attach);
     }
 };
 
