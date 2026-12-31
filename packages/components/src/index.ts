@@ -1,6 +1,7 @@
 export { ColumnView } from "./column-view.js";
 export { ComboRow } from "./combo-row.js";
 export { DropDown } from "./drop-down.js";
+export { findFirstViewableItem } from "./find-first-viewable-item.js";
 export { findId } from "./find-id.js";
 export { findPosition } from "./find-position.js";
 export { useFlattenListModel } from "./flatten-list-model.js";
@@ -35,6 +36,7 @@ export type {
     ItemFactoryOptions,
     ItemFactoryRenderArgs,
     ItemKey,
+    ItemPlace,
     ItemSizeProps,
     ItemsSourceProps,
     ListItem,

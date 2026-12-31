@@ -1,116 +1,230 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { ItemView } from "./internal/item-view.js";
+import type { RowPlace } from "./internal/scrolling.js";
 import type { ScrollAlignment, ScrollToItemOptions } from "./types.js";
-import { getViewState, positionFor } from "./internal/collection.js";
-import { findList } from "./internal/first-header.js";
+import { type CollectionState, getViewState, positionFor } from "./internal/collection.js";
+import {
+    estimateItemPlace,
+    findItemPlace,
+    findViewport,
+    getStartWithHeader,
+    scrollBy,
+    type Span,
+    type Viewport,
+} from "./internal/item-place.js";
 import { afterLayout, whenMapped } from "./internal/layout.js";
-import { findRowPlace, isCountedFromRight, type RowPlace, scrollToPosition } from "./internal/scrolling.js";
-import { findRowPosition } from "./item-factory.js";
+import { scrollToPosition } from "./internal/scrolling.js";
 
-const MIRRORED: Record<ScrollAlignment, ScrollAlignment> = {
-    start: "end",
-    center: "center",
-    end: "start",
-    nearest: "nearest",
+type Target = {
+    view: ItemView;
+    state: CollectionState;
+    id: string;
+    align: ScrollAlignment;
+    offset: number;
+    direction: number;
 };
 
-const alignments: WeakMap<ItemView, () => void> = new WeakMap();
+type ScrollHandlers = {
+    onLayout: () => void;
+    onItemsChanged: () => void;
+    onStop: () => void;
+};
 
-function findRow(list: Gtk.ListBase, position: number): Gtk.Widget | null {
-    for (let row = list.getFirstChild(); row !== null; row = row.getNextSibling()) {
-        if (findRowPosition(row) === position) {
-            return row;
-        }
-    }
+const DURATION = 400;
+const scrolls: WeakMap<ItemView, () => void> = new WeakMap();
 
-    return null;
-}
-
-function getAlignedStart({ start, end }: RowPlace, pageSize: number, align: ScrollAlignment): number {
+function getAlignedStart({ start, end }: Span, pageSize: number, { align, direction }: Target): number {
     const room = pageSize - (end - start);
 
     switch (align) {
         case "start":
             return 0;
         case "center":
-            return Math.round(room / 2);
+            return room / 2;
         case "end":
             return room;
-        case "nearest":
-            return Math.min(Math.max(start, Math.min(0, room)), Math.max(0, room));
+        case "nearest": {
+            const from = direction === 0 ? start : direction * Infinity;
+
+            return Math.min(Math.max(from, Math.min(0, room)), Math.max(0, room));
+        }
     }
 }
 
-function scrollToAligned(view: ItemView, position: number, align: ScrollAlignment): void {
-    const list = view instanceof Gtk.ColumnView ? findList(view) : view;
-    const orientation = list?.getOrientation() ?? Gtk.Orientation.VERTICAL;
-    const isVertical = orientation === Gtk.Orientation.VERTICAL;
-    const adjustment = isVertical ? view.getVadjustment() : view.getHadjustment();
-    const surface = view.getNative()?.getSurface() ?? null;
-    const clock = view.getFrameClock();
+function getDistance(viewport: Viewport, target: Target, position: number, row: RowPlace | null): number {
+    const { state, align, offset } = target;
+    const place = row ?? estimateItemPlace(viewport, state.model.getNItems(), position);
+    const start = row !== null && align === "start" ? getStartWithHeader(viewport, position, row) : place.start;
+    const shifted = { start: start + offset, end: place.end + offset };
 
-    if (list === null || adjustment === null || surface === null || clock === null) {
+    return Math.round(shifted.start - getAlignedStart(shifted, viewport.adjustment.getPageSize(), target));
+}
+
+function alignItem(viewport: Viewport, target: Target, position: number, row: RowPlace): boolean {
+    const { orientation, adjustment } = viewport;
+    const distance = getDistance(viewport, target, position, row);
+    const isWhole = row.start >= distance && row.end - distance <= adjustment.getPageSize();
+    const hasMoved = scrollBy(viewport, distance);
+
+    if (hasMoved && isWhole) {
+        scrollToPosition(target.view, position, orientation);
+    }
+
+    return hasMoved;
+}
+
+function startScroll({ view, state }: Target, { onLayout, onItemsChanged, onStop }: ScrollHandlers): () => void {
+    const surface = view.getNative()?.getSurface() ?? null;
+
+    const stop = (): void => {
+        surface?.off("layout", onLayout);
+        state.model.off("items-changed", onItemsChanged);
+        onStop();
+    };
+
+    scrolls.get(view)?.();
+    scrolls.set(view, stop);
+    surface?.on("layout", onLayout);
+    state.model.on("items-changed", onItemsChanged);
+
+    return stop;
+}
+
+function jumpToTarget(target: Target): void {
+    const { view, state, id } = target;
+    const viewport = findViewport(view);
+    const clock = view.getFrameClock();
+    const position = positionFor(state, id);
+
+    if (viewport === null || clock === null || position === -1) {
         return;
     }
 
-    const isMirrored = !isVertical && list.getDirection() === Gtk.TextDirection.RTL;
-    const sign = isMirrored && isCountedFromRight() ? -1 : 1;
+    const wholeRow: Target = { ...target, offset: 0 };
+    let hasNewItems = false;
+    let isAnchored = false;
 
     const onLayout = (): void => {
-        const place = findRowPlace(findRow(list, position), list, orientation);
+        const current = positionFor(state, id);
+        const row = findItemPlace(viewport, current);
 
-        if (place === null) {
-            return;
-        }
+        if (row !== null) {
+            if (isAnchored || !alignItem(viewport, wholeRow, current, row)) {
+                alignItem(viewport, target, current, row);
+            }
 
-        const value = adjustment.getValue();
-        const start = getAlignedStart(place, adjustment.getPageSize(), isMirrored ? MIRRORED[align] : align);
-        adjustment.setValue(value + sign * (place.start - start));
-
-        if (adjustment.getValue() !== value) {
-            scrollToPosition(view, position, orientation);
+            hasNewItems = false;
+            isAnchored = true;
+        } else if (hasNewItems && current !== -1) {
+            hasNewItems = false;
+            isAnchored = false;
+            scrollToPosition(view, current, viewport.orientation);
         }
     };
 
-    const stop = (): void => {
-        surface.off("layout", onLayout);
-        clock.off("after-paint", stop);
-    };
+    const stop = startScroll(target, {
+        onLayout,
+        onItemsChanged: () => {
+            hasNewItems = true;
+        },
+        onStop: () => {
+            clock.off("after-paint", stop);
+        },
+    });
 
-    alignments.get(view)?.();
-    alignments.set(view, stop);
-    scrollToPosition(view, position, orientation);
-    surface.on("layout", onLayout);
+    scrollToPosition(view, position, viewport.orientation);
     clock.on("after-paint", stop);
+}
+
+function animateToTarget(target: Target): void {
+    const { view, state, id } = target;
+    const viewport = findViewport(view);
+
+    if (viewport === null || positionFor(state, id) === -1) {
+        return;
+    }
+
+    const { adjustment } = viewport;
+    let value = adjustment.getValue();
+    let remaining = 1;
+
+    const measureDistance = (): number => {
+        const position = positionFor(state, id);
+
+        return position === -1 ? 0 : getDistance(viewport, target, position, findItemPlace(viewport, position));
+    };
+
+    const finish = (): void => {
+        stop();
+        whenMapped(view, () => jumpToTarget(target));
+    };
+
+    const onStep = (next: number): void => {
+        if (adjustment.getValue() !== value) {
+            stop();
+        } else if (next === 0) {
+            finish();
+        } else {
+            scrollBy(viewport, measureDistance() * (1 - next / remaining));
+            remaining = next;
+        }
+    };
+
+    const onLayout = (): void => {
+        const direction = Math.sign(measureDistance());
+        value = adjustment.getValue();
+
+        if (target.direction === 0) {
+            target.direction = direction;
+        } else if (direction !== target.direction) {
+            finish();
+        }
+    };
+
+    const animation = Adw.TimedAnimation.new(view, 1, 0, DURATION, Adw.CallbackAnimationTarget.new(onStep));
+
+    const stop = startScroll(target, {
+        onLayout,
+        onItemsChanged: () => {
+            target.direction = 0;
+        },
+        onStop: () => {
+            animation.pause();
+        },
+    });
+
+    animation.play();
 }
 
 /**
  * Scrolls a view rendered by {@link ListView}, {@link GridView} or {@link ColumnView} so that the row of an item is at
- * the top, in the middle or at the bottom of the viewport, or by the least that shows it. The row reaches its place
- * within one frame, so the user never sees it elsewhere. A view that GTK has not laid out yet, such as one that is just
- * opening or hidden, scrolls once it has. The keyboard focus and the selection stay where they are, and a view that
- * `shouldStickToEnd` or `shouldStickToStart` keeps at an edge stops following it, unless the row is at that edge.
+ * the top, in the middle or at the bottom of the viewport, or by the least that shows it. Unless `isAnimated` is set,
+ * the row reaches its place within one frame, so the user never sees it elsewhere, also when the items change in that
+ * frame. A view that GTK has not laid out yet, such as one that is just opening or hidden, scrolls once it has. The
+ * keyboard focus and the selection stay where they are, and a view that `shouldStickToEnd` or `shouldStickToStart`
+ * keeps at an edge stops following it, unless the row is at that edge.
  *
  * It does nothing when the view shows no row for the id, as for an item nested in a collapsed row; {@link findPosition}
  * tells whether it does. When several rows have the id, it scrolls to the first.
  *
  * @param view The view, from the component's `ref`.
  * @param id The id of the item.
- * @param options Where in the viewport to show the row.
+ * @param options Where in the viewport to show the row, and whether to animate the scroll.
  * @throws When no `ListView`, `GridView` or `ColumnView` rendered the view.
  */
 function scrollToItem(
     view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView,
     id: string,
-    { align = "nearest" }: ScrollToItemOptions = {},
+    { align = "nearest", offset = 0, isAnimated = false }: ScrollToItemOptions = {},
 ): void {
-    const state = getViewState(view, "scrollToItem");
+    const target: Target = { view, state: getViewState(view, "scrollToItem"), id, align, offset, direction: 0 };
 
     const scroll = (): void => {
-        const position = positionFor(state, id);
-
-        if (position !== -1) {
-            scrollToAligned(view, position, align);
+        if (isAnimated) {
+            animateToTarget(target);
+        } else {
+            jumpToTarget(target);
         }
     };
 

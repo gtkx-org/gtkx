@@ -1,0 +1,173 @@
+import type { ReactNode } from "react";
+import { findFirstViewableItem, type ListItem, scrollToItem, type ScrollToItemOptions } from "@gtkx/components";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkBox, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { act, render, screen, waitFor } from "@gtkx/testing";
+import { describe, expect, it } from "vitest";
+import { frames } from "./helpers/frames.js";
+import { recordPaints } from "./helpers/paints.js";
+import {
+    alignments,
+    drawListView,
+    expectAligned,
+    renderView,
+    required,
+    rowsUpTo,
+    sectionedViews,
+    type View,
+    VIEWPORT,
+    views,
+} from "./helpers/scrolled-views.js";
+
+const ANIMATED = { areAnimationsEnabled: true };
+const added = { id: "new", value: 5000 };
+
+const animateTo = async (view: View, id: string, options?: ScrollToItemOptions): Promise<void> => {
+    await act(() => {
+        scrollToItem(view, id, { ...options, isAnimated: true });
+    });
+};
+
+const afterFirstMove = (window: Gtk.ScrolledWindow): Promise<void> =>
+    new Promise((resolve) => {
+        const clock = required(window.getFrameClock());
+        const value = window.getVadjustment().getValue();
+
+        const onAfterPaint = (): void => {
+            if (window.getVadjustment().getValue() !== value) {
+                clock.off("after-paint", onAfterPaint);
+                resolve();
+            }
+        };
+
+        clock.on("after-paint", onAfterPaint);
+    });
+
+const recordPlaces = (window: Gtk.Widget, view: View): (() => number[]) => {
+    const places = recordPaints(window, () => (view.getMapped() ? findFirstViewableItem(view) : null));
+
+    return () =>
+        places
+            .splice(0)
+            .filter((place) => place !== null)
+            .map(({ id, offset }) => Number(id.slice("row ".length)) + offset / 1000);
+};
+
+describe("scrollToItem with isAnimated", () => {
+    it.each([...views, ...sectionedViews])("shows the rows of a %s pass by on the way", async (_name, draw) => {
+        const { window, view } = await renderView(draw, rowsUpTo(1000), ANIMATED);
+        const takePlaces = recordPlaces(window, view);
+
+        for (const align of alignments) {
+            for (const id of ["row 701", "row 101", "row 109"]) {
+                takePlaces();
+                await animateTo(view, id, { align });
+                await waitFor(() => expectAligned(id, align));
+                const places = takePlaces();
+                const isDown = (places.at(-1) ?? 0) > (places[0] ?? 0);
+                expect(new Set(places).size).toBeGreaterThan(2);
+                expect(places).toEqual(places.toSorted((a, b) => (isDown ? a - b : b - a)));
+            }
+        }
+    });
+
+    it("scrolls by the least that shows the row by default, and not at all for a row in view", async () => {
+        const { window, view } = await renderView(drawListView, rowsUpTo(1000), ANIMATED);
+        await animateTo(view, "row 500");
+        await waitFor(() => expectAligned("row 500", "end"));
+        const takePlaces = recordPlaces(window, view);
+        await animateTo(view, "row 499");
+        await frames(window, 30);
+        expect(new Set(takePlaces()).size).toBe(1);
+        await animateTo(view, "row 200");
+        await waitFor(() => expectAligned("row 200", "start"));
+    });
+
+    it.each(sectionedViews)("ends at the header of a section for its first row in a %s", async (_name, draw) => {
+        const { view } = await renderView(draw, rowsUpTo(1000), ANIMATED);
+        await animateTo(view, "row 700", { align: "start" });
+        await waitFor(() => expectAligned("section 7", "start"));
+        await animateTo(view, "row 200", { align: "start" });
+        await waitFor(() => expectAligned("section 2", "start"));
+        await animateTo(view, "row 201", { align: "start", offset: 9 });
+        await waitFor(() => expect(findFirstViewableItem(view)).toEqual({ id: "row 201", offset: 9 }));
+    });
+
+    it("jumps to the row when animations are off", async () => {
+        const { window, view } = await renderView(drawListView, rowsUpTo(1000));
+        const takePlaces = recordPlaces(window, view);
+        await animateTo(view, "row 700", { align: "start" });
+        await frames(window, 3);
+        expect(new Set(takePlaces().filter((place) => place > 0))).toEqual(new Set([700]));
+    });
+
+    it("lets the user take over while it runs", async () => {
+        const { window, view } = await renderView(drawListView, rowsUpTo(1000), ANIMATED);
+        const adjustment = window.getVadjustment();
+        await animateTo(view, "row 700", { align: "start" });
+        await afterFirstMove(window);
+        adjustment.setValue(300);
+        await frames(window, 30);
+        expect(adjustment.getValue()).toBeLessThan(1000);
+    });
+
+    it("gives way to a later call", async () => {
+        const { window, view } = await renderView(drawListView, rowsUpTo(1000), ANIMATED);
+        await animateTo(view, "row 700", { align: "start" });
+        await afterFirstMove(window);
+        scrollToItem(view, "row 40", { align: "start" });
+        await frames(window, 30);
+        expectAligned("row 40", "start");
+    });
+
+    const rows = rowsUpTo(1000);
+    const target = { id: "row 700", value: 700 };
+
+    const changes: [string, ListItem<number>[]][] = [
+        ["rows arrive above it", [added, ...rows]],
+        ["it moves to the start", [added, target, ...rows.toSpliced(700, 1)]],
+        ["it moves to the end", [...rows.toSpliced(700, 1), target, ...rowsUpTo(1100).slice(1000)]],
+    ];
+
+    it.each(views.flatMap(([name, draw]) => changes.map(([change, next]) => [name, change, draw, next] as const)))(
+        "ends at the row of a %s when %s while it runs",
+        async (_name, _change, draw, next) => {
+            const { window, view, rerender } = await renderView(draw, rows, { ...ANIMATED, follows: true });
+            await animateTo(view, "row 700", { align: "start" });
+            await afterFirstMove(window);
+            await rerender(next);
+            await waitFor(() => expectAligned("row 700", next[1] === target ? "nearest" : "start"));
+        },
+    );
+
+    it("ends at the row when the view is hidden while it runs", async () => {
+        const shown: { view: View | null } = { view: null };
+
+        const viewRef = (view: View | null): void => {
+            shown.view = view;
+        };
+
+        const draw = (isVisible: boolean): ReactNode => (
+            <GtkBox name="box" heightRequest={VIEWPORT}>
+                <GtkScrolledWindow
+                    name="scrolled"
+                    visible={isVisible}
+                    minContentHeight={VIEWPORT}
+                    maxContentHeight={VIEWPORT}
+                >
+                    {drawListView({ viewRef, items: rows })}
+                </GtkScrolledWindow>
+            </GtkBox>
+        );
+
+        const { rerender } = await render(draw(true), ANIMATED);
+        const box = screen.getByName("box");
+        const window = screen.getByName("scrolled", { as: Gtk.ScrolledWindow });
+        await frames(box, 3);
+        await animateTo(required(shown.view), "row 700", { align: "start" });
+        await afterFirstMove(window);
+        await rerender(draw(false));
+        await rerender(draw(true));
+        await waitFor(() => expectAligned("row 700", "start"));
+    });
+});

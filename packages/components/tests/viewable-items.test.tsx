@@ -224,6 +224,45 @@ describe("onViewableItemsChanged", () => {
         expect(lastIds(report)?.toSorted()).toEqual(getShown().toSorted());
     });
 
+    it("reports the rows around a section header that GTK keeps while it adds the rows below it", async () => {
+        const report = vi.fn<Report>();
+
+        await render(
+            <Scrolled>
+                <ListView
+                    ref={(view) => {
+                        shown.view = view;
+                    }}
+                    sections={Array.from({ length: 6 }, (_, section) => ({
+                        id: `section ${String(section)}`,
+                        value: `section ${String(section)}`,
+                        data: rowsFrom(section * 100, 100),
+                    }))}
+                    renderItem={renderRow}
+                    renderHeader={renderHeader}
+                    onViewableItemsChanged={report}
+                />
+            </Scrolled>,
+        );
+
+        await frames(getWindow(), 3);
+
+        for (const first of [100, 200, 300, 400]) {
+            for (const [id, align] of [
+                [first + 5, "start"],
+                [first, "end"],
+            ] as const) {
+                await change(() => {
+                    if (shown.view !== null) {
+                        scrollToItem(shown.view, `row ${String(id)}`, { align });
+                    }
+                });
+
+                expect(lastIds(report)).toEqual(getShown());
+            }
+        }
+    });
+
     it("reports rows whose content or first cell is empty", async () => {
         const list = vi.fn<Report>();
         const table = vi.fn<Report>();

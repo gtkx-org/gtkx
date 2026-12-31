@@ -127,6 +127,7 @@ type CellFactory<H extends CellHost> = {
 const Cell = memo(CellImpl) as typeof CellImpl;
 const log: Logger = createLogger("components");
 const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
+const cellHeaders: WeakMap<Gtk.Widget, Gtk.ListHeader> = new WeakMap();
 const frame = { hasChangedCells: false };
 const latestSetup: { host: CellHost | null } = { host: null };
 const watchedRoots: WeakSet<Gtk.Root> = new WeakSet();
@@ -323,6 +324,8 @@ function watchShown<H extends CellHost>(
 
     if (record.host instanceof Gtk.ListItem) {
         cellItems.set(shown, record.host);
+    } else if (record.host instanceof Gtk.ListHeader) {
+        cellHeaders.set(shown, record.host);
     }
 
     if (watchedWidgets.has(shown)) {
@@ -343,18 +346,21 @@ function watchShown<H extends CellHost>(
     });
 }
 
-function findRowPosition(row: Gtk.Widget): number | null {
+function findHost<H extends ContentHost>(row: Gtk.Widget, hosts: WeakMap<Gtk.Widget, H>): H | null {
     for (let child = row.getFirstChild(); child !== null; child = child.getNextSibling()) {
-        const content = cellItems.has(child) ? child : child.getFirstChild();
-        const item = content === null ? undefined : cellItems.get(content);
+        const content = hosts.has(child) ? child : child.getFirstChild();
+        const host = content === null ? undefined : hosts.get(content);
 
-        if (item !== undefined) {
-            return item.getPosition();
+        if (host !== undefined) {
+            return host;
         }
     }
 
     return null;
 }
+
+const findRowPosition = (row: Gtk.Widget): number | null => findHost(row, cellItems)?.getPosition() ?? null;
+const findSectionStart = (header: Gtk.Widget): number | null => findHost(header, cellHeaders)?.getStart() ?? null;
 
 function releaseRow(record: CellRecord<CellHost>): void {
     if (record.expandedHandler !== null) {
@@ -1047,6 +1053,7 @@ export {
     createCellFactory,
     createCellStore,
     findRowPosition,
+    findSectionStart,
     getPosition,
     handOverCells,
     isListItem,
