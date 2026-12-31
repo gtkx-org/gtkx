@@ -132,9 +132,10 @@ const Volume = ({ onSave }: VolumeProps) => {
             widthRequest={400}
             adjustment={<GtkAdjustment upper={100} />}
             onNotifyCssClasses={(classes, scale) => {
-                setIsDragging(classes.includes("dragging"));
+                const isNowDragging = classes?.includes("dragging") ?? false;
+                setIsDragging(isNowDragging);
 
-                if (isDragging && !classes.includes("dragging")) {
+                if (isDragging && !isNowDragging) {
                     onSave(scale.getValue());
                 }
             }}

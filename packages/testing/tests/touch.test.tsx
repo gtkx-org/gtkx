@@ -227,12 +227,9 @@ describe("a pinch", () => {
         const { log, zoom, rotate } = recordPinch();
         const card = await renderCard([zoom, rotate]);
         await userEvent.zoom(card, 1.2);
-
         expect(log).toEqual(["rotate begin", "zoom begin", "angle 0 0", "scale 1.2 1.2", "rotate end", "zoom end"]);
-
         log.length = 0;
         await userEvent.rotate(card, 2, 0.5);
-
         expect(log).toEqual(["rotate begin", "zoom begin", "angle 0.5 0.5", "scale 1 1", "rotate end", "zoom end"]);
     });
 

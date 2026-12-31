@@ -545,9 +545,7 @@ const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.shiftedKeys.clear();
     reportHeldModifiers(defaultState.modifierState);
-
     defaultState.presses.forEach(dropPointer);
-
     defaultState.heldButtons.clear();
     forgetPointer(defaultState);
 };

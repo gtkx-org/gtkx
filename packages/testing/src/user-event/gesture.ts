@@ -253,10 +253,12 @@ const STROKES: GestureKind = {
 };
 
 const ZOOMS: GestureKind = { name: "GtkGestureZoom", includes: (gesture) => gesture instanceof Gtk.GestureZoom };
+
 const ROTATIONS: GestureKind = {
     name: "GtkGestureRotate",
     includes: (gesture) => gesture instanceof Gtk.GestureRotate,
 };
+
 const SWIPE_SECONDS = 0.1;
 const PANED_HANDLE_TYPE_NAME = "GtkPanedHandle";
 const DROP_ACTIONS = Gdk.DragAction.COPY | Gdk.DragAction.MOVE | Gdk.DragAction.LINK;
@@ -407,6 +409,7 @@ const pinch = async (
                 releasePointer(first);
             },
             () => {
+                restPointer(second);
                 restPointer(first);
             },
         );
@@ -517,36 +520,37 @@ const reachesLibraryDrag = (widget: Gtk.Widget, from: DragOffset, button: number
     );
 };
 
+const createNativeMapper = (widget: Gtk.Widget, from: DragOffset): ((offset: DragOffset) => DragOffset) => {
+    const native = widget.getNative();
+
+    return ({ x, y }) => {
+        const point = { x: from.x + x, y: from.y + y };
+
+        return native instanceof Gtk.Widget ? pointInWidget(widget, point, native) : point;
+    };
+};
+
 const dragOnDisplay = async (
     state: UserEventState,
     widget: Gtk.Widget,
     { from, offsets, button }: DragRoute,
 ): Promise<void> => {
     const native = widget.getNative();
-    const last = offsets.at(-1) ?? { x: 0, y: 0 };
-
-    const toDisplay = ({ x, y }: DragOffset): DragOffset => {
-        const point = { x: from.x + x, y: from.y + y };
-
-        return native instanceof Gtk.Widget ? pointInWidget(widget, point, native) : point;
-    };
-
-    const releasedAt = toDisplay(last);
+    const toNative = createNativeMapper(widget, from);
+    const releasedAt = toNative(offsets.at(-1) ?? { x: 0, y: 0 });
     const resetPresses = createPressReset(widget, from);
 
     const dragWith = (dragging: DisplayDrag): Promise<void> => {
         const { pointer, display } = dragging;
+        const start = toNative({ x: 0, y: 0 });
 
-        const start = toDisplay({ x: 0, y: 0 });
+        const moveBy = ({ x, y }: DragOffset): Promise<void> =>
+            moveTo(pointer, display, clampToDisplay(display, { x: dragging.at.x + x, y: dragging.at.y + y }));
 
-        const moves = offsets.map(toDisplay).map(
+        const moves = offsets.map(toNative).map(
             ({ x, y }) =>
                 () =>
-                    moveTo(
-                        pointer,
-                        display,
-                        clampToDisplay(display, { x: dragging.at.x + x - start.x, y: dragging.at.y + y - start.y }),
-                    ),
+                    moveBy({ x: x - start.x, y: y - start.y }),
         );
 
         return runStepsInAct([
@@ -622,7 +626,6 @@ const drag = async (
 
 const createStrokeTool = (samples: StylusSample[], options: StylusOptions): Gdk.DeviceTool => {
     let axes = 0;
-
     const reported = samples.flatMap((sample) => [...(sample.backlog ?? []), sample]);
 
     for (const [name, , flag] of STYLUS_AXES) {
