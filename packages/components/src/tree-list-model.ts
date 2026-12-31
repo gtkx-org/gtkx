@@ -2,11 +2,12 @@ import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
-import type { TreeListModelOptions } from "./types.js";
-import { type Announce, announcingSplices, createAnnouncer } from "./internal/announcer.js";
+import type { ItemKey, TreeListModelOptions } from "./types.js";
+import { announceValues, announcingSplices, type Change, createAnnouncer } from "./internal/announcer.js";
 import {
     applyItems,
     createListModel,
+    findRenewedPositions,
     type ItemObject,
     ItemObjectClass,
     type KeyGetter,
@@ -24,7 +25,10 @@ type TreeState<T> = {
     options: RefObject<TreeOptions<T>>;
 };
 
+type FindRow = (index: number) => Gtk.TreeListRow | null;
+
 type AnsweredItem<T> = {
+    key: ItemKey;
     index: number;
     object: ItemObject<T>;
     children: ListModelStore<T> | null;
@@ -71,44 +75,79 @@ function* answeredItems<T>(state: TreeState<T>, model: ListModelStore<T>): Gener
         const object = model.objects.get(key);
         const children = object === undefined ? undefined : state.children.get(object);
 
-        if (object !== undefined && children !== undefined) {
-            yield { index, object, children };
+        if (object !== undefined && children !== undefined && model.latest.positions.has(key)) {
+            yield { key, index, object, children };
         }
     }
 }
 
-function syncChildren<T>(
-    state: TreeState<T>,
-    model: ListModelStore<T>,
-    findRow: (index: number) => Gtk.TreeListRow | null,
-    announce: Announce,
-): void {
-    const { getChildren, key } = state.options.current;
+function syncRoots<T>(tree: Tree<T>, items: readonly T[], key: KeyGetter<T>, change: Change): void {
+    const { state, model } = tree;
+    const findRow: FindRow = (index) => model.getChildRow(index);
 
-    for (const { index, object, children } of answeredItems(state, model)) {
+    applyItems(state.root, items, key, {
+        ...change,
+        announce: (rows, splice) => {
+            change.announce({ ...rows, start: findRow(rows.start)?.getPosition() ?? model.getNItems() }, splice);
+        },
+    });
+
+    syncChildren(state, state.root, findRow, change);
+}
+
+function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>, findRow: FindRow, change: Change): void {
+    const { getChildren, key: getKey } = state.options.current;
+
+    for (const { key, index, object, children } of answeredItems(state, model)) {
         const items = getChildren(object.value);
 
         if (children !== null && items != null) {
-            applyItems(children, items, key, (rows, splice) => {
-                const row = findRow(index);
+            const findChild: FindRow = (child) => findRow(index)?.getChildRow(child) ?? null;
 
-                if (row?.getExpanded() === true) {
-                    announce({ ...rows, start: row.getPosition() + 1 + rows.start }, splice);
-                } else {
-                    splice();
-                }
+            applyItems(children, items, getKey, {
+                ...change,
+                announce: (rows, splice) => {
+                    const row = findRow(index);
+
+                    if (row?.getExpanded() === true) {
+                        const start = findChild(rows.start)?.getPosition() ?? row.getPosition() + 1 + rows.start;
+                        change.announce({ ...rows, start }, splice);
+                    } else {
+                        splice();
+                    }
+                },
             });
 
-            syncChildren(state, children, (child) => findRow(index)?.getChildRow(child) ?? null, announce);
+            syncChildren(state, children, findChild, change);
         } else if (children !== null || items != null) {
-            const row = findRow(index);
+            const position = findRow(index)?.getPosition();
             state.children.delete(object);
 
-            if (row !== null) {
-                announce({ start: row.getPosition(), removed: 1, added: 1 }, () => {
-                    model.itemsChanged(index, 1, 1);
-                });
+            const replace = (): void => {
+                model.itemsChanged(model.current.positions.get(key) ?? index, 1, 1);
+            };
+
+            if (position !== undefined && change.isShown(object)) {
+                change.later(replace);
+            } else if (position !== undefined) {
+                change.announce({ start: position, removed: 1, added: 1 }, replace);
             }
+        }
+    }
+}
+
+function* renewedPositions<T>(state: TreeState<T>, model: ListModelStore<T>, findRow: FindRow): Generator<number> {
+    for (const index of findRenewedPositions(model)) {
+        const position = findRow(index)?.getPosition();
+
+        if (position !== undefined) {
+            yield position;
+        }
+    }
+
+    for (const { index, children } of answeredItems(state, model)) {
+        if (children !== null) {
+            yield* renewedPositions(state, children, (child) => findRow(index)?.getChildRow(child) ?? null);
         }
     }
 }
@@ -164,9 +203,12 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     const { getChildren, autoexpand = false } = options;
 
     useLayoutEffect(() => {
-        announcingSplices(announcer, (announce) => {
-            applyItems(state.root, items, latest.current.key, announce);
-            syncChildren(state, state.root, (index) => model.getChildRow(index), announce);
+        announcingSplices(announcer, (change) => {
+            syncRoots({ state, model }, items, latest.current.key, change);
+
+            change.later(() => {
+                announceValues(model, [...renewedPositions(state, state.root, (index) => model.getChildRow(index))]);
+            });
         });
     }, [state, model, announcer, items, getChildren, latest]);
 
@@ -177,4 +219,4 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     return model;
 }
 
-export { createTree, syncChildren, useTreeListModel, type Tree };
+export { createTree, syncRoots, useTreeListModel, type Tree };

@@ -4,17 +4,18 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
 import type { FlattenListModelOptions, ItemKey } from "./types.js";
-import { type Announcer, announcingSplices, createAnnouncer } from "./internal/announcer.js";
+import { announceValues, type Announcer, announcingSplices, createAnnouncer } from "./internal/announcer.js";
 import { announceWholeSections } from "./internal/section-end.js";
 import { findSection, type SectionList, spliceSections } from "./internal/section-store.js";
+import { notifyValues } from "./internal/shown-rows.js";
 import {
     applyItems,
     assignValue,
     createListModel,
+    findRenewedPositions,
     type ItemObject,
     ItemObjectClass,
     type ListModelStore,
-    notifyValues,
     toKeyedRows,
 } from "./list-model.js";
 
@@ -39,6 +40,19 @@ function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModel
     return { object, model };
 }
 
+function takeRenewedPositions<S, T>(sections: readonly Section<S, T>[]): number[] {
+    let offset = 0;
+
+    return sections.flatMap(({ model }) => {
+        const start = offset;
+        const positions = findRenewedPositions(model).map((position) => start + position);
+        model.renewed = [];
+        offset += model.current.keys.length;
+
+        return positions;
+    });
+}
+
 function applySections<S, T>(
     state: FlattenState<S, T>,
     source: readonly S[],
@@ -58,24 +72,32 @@ function applySections<S, T>(
 
     const list = { sections, keys, positions };
 
-    announcingSplices(state.announcer, (announce) => {
-        spliceSections(previous, list, announce, {
+    announcingSplices(state.announcer, (change) => {
+        spliceSections(previous, list, change, {
             store: state.store,
             getModel: ({ model }) => model,
+            getObject: ({ object }) => object,
             getSize: ({ model }) => model.current.keys.length,
-            sync: (index, announceRows) => {
+            sync: (index, changeRows) => {
                 const { object, model } = sections[index] as Section<S, T>;
                 const section = source[index] as S;
 
                 if (!Object.is(object.value, section)) {
                     assignValue(object, section);
-                    applyItems(model, options.getItems(section), options.itemKey, announceRows);
+                    applyItems(model, options.getItems(section), options.itemKey, changeRows);
                     changed.add(object);
                 }
             },
             renew: (index) => {
-                sections[index] = createSection(keys[index] as ItemKey, source[index] as S, options);
+                const section = createSection(keys[index] as ItemKey, source[index] as S, options);
+                sections[index] = section;
+
+                return section;
             },
+        });
+
+        change.later(() => {
+            announceValues(state.model, takeRenewedPositions(sections));
         });
     });
 
