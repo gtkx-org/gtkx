@@ -1,6 +1,24 @@
+import type { ItemKey } from "../types.js";
+
 const LENGTH_SEPARATOR = "\u{1}";
 
 const encodePart = (value: string): string => `${String(value.length)}${LENGTH_SEPARATOR}${value}`;
 const joinParts = (values: readonly string[]): string => values.map(encodePart).join("");
 
-export { joinParts };
+const occurrenceKey = (key: ItemKey, occurrence: number): ItemKey =>
+    occurrence === 0 && !String(key).includes(LENGTH_SEPARATOR)
+        ? key
+        : joinParts([String(occurrence), typeof key, String(key)]);
+
+function pairKeys(keys: readonly ItemKey[]): ItemKey[] {
+    const counts: Map<ItemKey, number> = new Map();
+
+    return keys.map((key) => {
+        const occurrence = counts.get(key) ?? 0;
+        counts.set(key, occurrence + 1);
+
+        return occurrenceKey(key, occurrence);
+    });
+}
+
+export { joinParts, occurrenceKey, pairKeys };

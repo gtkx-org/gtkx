@@ -1,10 +1,13 @@
+import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactNode } from "react";
 import { ColumnView, ComboRow, DropDown, GridView, type ListItem, type ListSection, ListView } from "@gtkx/components";
 import { GtkLabel, GtkListBox } from "@gtkx/jsx/gtk";
 import { render, userEvent } from "@gtkx/testing";
+import { createRef } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { expanderNamed } from "./helpers/expanders.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
+import { countRepeatedItems } from "./helpers/selection-model.js";
 
 type ViewProps = { items: ListItem<string>[] };
 
@@ -59,6 +62,12 @@ describe.each(views)("a %s given two items with one id", (name, View) => {
         await rerender(draw(leaves("groceries", "ideas", "groceries", "ideas")));
         expect(stderr).toHaveBeenCalledTimes(2);
     });
+});
+
+it("gives each item its own row when an id has control characters", async () => {
+    const viewRef = createRef<Gtk.ListView>();
+    await render(<ListView ref={viewRef} items={leaves("a", "a", "1\u{1}a1\u{1}1")} renderItem={renderItem} />);
+    expect(countRepeatedItems(viewRef.current?.getModel())).toBe(0);
 });
 
 describe("an id repeated across a view", () => {

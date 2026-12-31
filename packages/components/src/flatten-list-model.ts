@@ -15,7 +15,7 @@ import {
     ItemObjectClass,
     type ListModelStore,
     notifyValues,
-    toPositions,
+    toKeyedRows,
 } from "./list-model.js";
 
 type Section<S, T> = {
@@ -50,8 +50,7 @@ function applySections<S, T>(
 
     const { list: previous } = state;
     const changed: Set<GObject.Object> = new Set();
-    const keys = source.map((section, index) => options.key(section, index));
-    const positions = toPositions(keys);
+    const { keys, positions } = toKeyedRows(source.map((section, index) => options.key(section, index)));
 
     const sections = keys.map(
         (key, index) => findSection(previous, key) ?? createSection(key, source[index] as S, options),
@@ -73,6 +72,9 @@ function applySections<S, T>(
                     applyItems(model, options.getItems(section), options.itemKey, announceRows);
                     changed.add(object);
                 }
+            },
+            renew: (index) => {
+                sections[index] = createSection(keys[index] as ItemKey, source[index] as S, options);
             },
         });
     });
@@ -116,14 +118,16 @@ function createFlatten<S, T>(source: readonly S[], options: FlattenListModelOpti
  * focus, because the system's GTK before 4.25.1 can crash otherwise. A section that moves is spliced with the sections it crosses,
  * as a moved item of {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans
  * more than 4,096 rows, it is emitted in parts of one section or up to 4,096 rows instead, and the rows of a section
- * that moves to another part lose their list items, selection and focus.
+ * that moves to another part lose their list items, selection and focus. A section that moves to an earlier part also
+ * gets new objects.
  *
  * The model reads the arrays by position after the commit, so pass new arrays for a change rather than mutating them.
  *
  * @param sections The sections, in order.
  * @param options `key` returns the key of a section, `getItems` its items, and `itemKey` the key of an item.
  * @returns The model.
- * @throws In development, when two sections, or two items of a section, have the same key.
+ * @throws In development, when two sections, or two items of a section, have the same key. In production, each of them
+ * has a place of its own, as in a model from {@link useListModel}.
  */
 function useFlattenListModel<S, T>(
     sections: readonly S[],

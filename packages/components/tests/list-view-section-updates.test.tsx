@@ -1,9 +1,11 @@
-import type { ReactNode } from "react";
+import type * as Gtk from "@gtkx/gi/gtk";
 import { ColumnView, type ListItem, type ListSection, ListView } from "@gtkx/components";
 import { GtkLabel, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
 import { render, screen } from "@gtkx/testing";
+import { createRef, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../testing/tests/criticals.js";
+import { countRepeatedItems, getSelectionModel, getTreeRow } from "./helpers/selection-model.js";
 
 type Section = ListSection<string, string>;
 type Entry = { id: string; section: number };
@@ -30,6 +32,15 @@ const toSections = (entries: Entry[], toItem: (entry: Entry) => ListItem<string>
         id: String(section),
         value: `Section ${String(section)}`,
         data: members.map(toItem),
+    }));
+
+const numberedSections = (): Section[] =>
+    Array.from({ length: 5 }, (_, section) => ({
+        id: String(section),
+        value: `Section ${String(section)}`,
+        data: Array.from({ length: 1000 }, (_row, index) =>
+            toRow({ id: `${String(section)}-${String(index)}`, section }),
+        ),
     }));
 
 const createEntryLists = (count: number): Entry[][] => {
@@ -81,4 +92,39 @@ describe.each(views)("a %s whose sections change and move in the same update", (
 
         expect(criticals).toEqual([]);
     });
+});
+
+it("never shows one row at two positions while a ListView moves a section across more than 4,096 rows", async () => {
+    const viewRef = createRef<Gtk.ListView>();
+    const sections = numberedSections();
+    const page = (shown: Section[]): ReactNode => <ListView ref={viewRef} sections={shown} renderItem={renderText} />;
+    const { rerender } = await render(page(sections));
+    const model = viewRef.current?.getModel();
+    const repeated: number[] = [countRepeatedItems(model)];
+
+    model?.connect("items-changed", () => {
+        repeated.push(countRepeatedItems(model));
+    });
+
+    await rerender(page([...sections.slice(4), ...sections.slice(0, 4)]));
+    expect(repeated).toEqual([0, 0, 0]);
+});
+
+it("keeps the expanded rows of a section that a ListView moves across more than 4,096 rows", async () => {
+    const viewRef = createRef<Gtk.ListView>();
+
+    const sections = numberedSections().map((section) => ({
+        ...section,
+        data: section.data.map((item) => ({ ...item, children: [{ id: `${item.id} child`, value: "child" }] })),
+    }));
+
+    const page = (shown: Section[]): ReactNode => (
+        <ListView ref={viewRef} sections={shown} defaultExpandedIds={["4-1"]} renderItem={renderText} />
+    );
+
+    const { rerender } = await render(page(sections));
+    await rerender(page([...sections.slice(4), ...sections.slice(0, 4)]));
+    const model = getSelectionModel(viewRef);
+    expect(model.getNItems()).toBe(5001);
+    expect(getTreeRow(model, 1).getExpanded()).toBe(true);
 });

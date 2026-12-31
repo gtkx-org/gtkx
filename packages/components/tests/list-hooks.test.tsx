@@ -18,11 +18,12 @@ import {
     GtkSingleSelection,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, waitFor } from "@gtkx/testing";
+import { act, render, renderHook, screen, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useState } from "react";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { MountedText } from "./helpers/mounted-text.js";
 import { labelTexts } from "./helpers/row-texts.js";
+import { countRepeatedItems, getItemKeys } from "./helpers/selection-model.js";
 
 type Word = { id: string; text: string };
 type Splice = [position: number, removed: number, added: number];
@@ -72,6 +73,8 @@ function WordRow({ word, log, position }: { word: Word; log: Log; position?: num
 
     return <GtkLabel label={`${position === undefined ? "" : `${String(position)}:`}${word.text}:${initial}`} />;
 }
+
+const useKeyedWords = (items: Word[]): Gio.ListModel => useListModel(items, { key: getKey });
 
 function useLog(model: Gio.ListModel, factory: Gtk.SignalListItemFactory, log: Log): void {
     useLayoutEffect(() => {
@@ -181,6 +184,10 @@ const renderWords = async (items: Word[], props: Omit<WordListProps, "items" | "
     };
 };
 
+afterEach(() => {
+    vi.unstubAllEnvs();
+});
+
 describe("useListModel", () => {
     it("splices only the rows that change and keeps the state of the others", async () => {
         const list = await renderWords(words("a", "b", "c"));
@@ -260,6 +267,28 @@ describe("useListModel", () => {
         expect(list.log.splices).toEqual(splices);
     });
 
+    it("keeps the object of a row that moves within one splice of a change of more than 4,096 rows", async () => {
+        const items = words("first", ...Array.from({ length: 9000 }, (_, index) => `old${String(index)}`), "last");
+        const added = words(...Array.from({ length: 4500 }, (_, index) => `new${String(index)}`));
+        const { result, rerender } = await renderHook(useKeyedWords, { initialProps: items });
+        const last = result.current.getItem(9001);
+        await rerender([...added, ...words("last", "first")]);
+        expect(result.current.getItem(4500)).toBe(last);
+    });
+
+    it("never shows one object at two positions while it splices a reorder of more than 4,096 rows", async () => {
+        const items = words(...Array.from({ length: 4200 }, (_, index) => `w${String(index)}`));
+        const { result, rerender } = await renderHook(useKeyedWords, { initialProps: items });
+        const repeated: number[] = [countRepeatedItems(result.current)];
+
+        result.current.connect("items-changed", () => {
+            repeated.push(countRepeatedItems(result.current));
+        });
+
+        await rerender(items.toReversed());
+        expect(repeated).toEqual([0, 0, 0]);
+    });
+
     it("renders again only the row whose item changed, without a splice", async () => {
         const items = words("a", "b");
         const list = await renderWords(items);
@@ -273,6 +302,36 @@ describe("useListModel", () => {
 
     it("throws in development when two items have the same key", async () => {
         await expect(renderWords(words("a", "b", "a"))).rejects.toThrow();
+    });
+
+    it("gives each item with the same key its own row in production, and pairs them by their order", async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        const selectionRef = createRef<Gtk.SingleSelection>();
+        const first = { id: "a", text: "first" };
+        const second = { id: "a", text: "second" };
+        const other = { id: "b", text: "other" };
+        const list = await renderWords([first, second, other], { selectionRef });
+        await list.texts(["first:first", "second:second", "other:other"]);
+        expect(countRepeatedItems(selectionRef.current)).toBe(0);
+        expect(getItemKeys(selectionRef.current)).toEqual(["a", "a", "b"]);
+
+        await act(() => {
+            selectionRef.current?.setSelected(1);
+        });
+
+        await list.to([first, other, { id: "a", text: "changed" }]);
+        await list.texts(["first:first", "other:other", "changed:second"]);
+        expect(selectionRef.current?.getSelected()).toBe(2);
+        expect(countRepeatedItems(selectionRef.current)).toBe(0);
+        expect(list.log.mounts).toEqual([]);
+        await list.to([other]);
+        await list.texts(["other:other"]);
+    });
+
+    it('gives the keys 1 and "1", each repeated, their own rows in production', async () => {
+        vi.stubEnv("NODE_ENV", "production");
+        const { result } = await renderHook(() => useListModel([1, "1", 1, "1"], { key: (item) => item }));
+        expect(countRepeatedItems(result.current)).toBe(0);
     });
 });
 

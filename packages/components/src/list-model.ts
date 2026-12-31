@@ -6,21 +6,37 @@ import { getSharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
 import { type Announce, spliceNow } from "./internal/announcer.js";
-import { boundedSplices, keyedSplices, SEARCH_LIMIT, spliceRuns } from "./internal/keyed-splice.js";
+import {
+    boundedSplices,
+    findRowsAddedFirst,
+    type KeyedRows,
+    keyedSplices,
+    SEARCH_LIMIT,
+    spliceRuns,
+} from "./internal/keyed-splice.js";
+import { pairKeys } from "./internal/keys.js";
 import { keepingListFocus } from "./internal/list-focus.js";
 
 type KeyGetter<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
 
 type ItemArray<T> = {
     items: readonly T[];
+    itemKeys: readonly ItemKey[];
     keys: readonly ItemKey[];
 };
 
+type RowObjects<T> = Map<ItemKey, ItemObject<T> | undefined>;
+
 type Splicing<T> = {
-    previous: ItemArray<T>;
     next: ItemArray<T>;
     end: number;
     previousEnd: number;
+};
+
+type Row<T> = {
+    array: ItemArray<T>;
+    index: number;
+    objects: RowObjects<T>;
 };
 
 type ValuesListener = (changed: ReadonlySet<GObject.Object>) => void;
@@ -29,30 +45,33 @@ type ListModelStore<T> = Gio.ListModel & KeyedListModel<T>;
 const valuesListeners: Set<ValuesListener> = new Set();
 const sections: WeakMap<GObject.Object, ItemObject> = new WeakMap();
 
+function rowAt<T>({ current, objects, leaving, splicing }: KeyedListModel<T>, position: number): Row<T> {
+    if (splicing !== null && position < splicing.end) {
+        return { array: splicing.next, index: position, objects };
+    }
+
+    const index = splicing === null ? position : position - splicing.end + splicing.previousEnd;
+    const key = current.keys[index];
+
+    return { array: current, index, objects: key !== undefined && leaving.has(key) ? leaving : objects };
+}
+
 function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | null {
-    const { splicing } = model;
-
-    const [array, index] =
-        splicing === null
-            ? [model.current, position]
-            : position < splicing.end
-              ? [splicing.next, position]
-              : [splicing.previous, position - splicing.end + splicing.previousEnd];
-
+    const { array, index, objects } = rowAt(model, position);
     const key = array.keys[index];
 
     if (key === undefined) {
         return null;
     }
 
-    const existing = model.objects.get(key);
+    const existing = objects.get(key);
 
     if (existing !== undefined) {
         return existing;
     }
 
-    const created = new ItemObjectClass(key, array.items[index] as T);
-    model.objects.set(key, created);
+    const created = new ItemObjectClass(array.itemKeys[index] as ItemKey, array.items[index] as T);
+    objects.set(key, created);
 
     if (model.section !== null) {
         sections.set(created, model.section);
@@ -61,10 +80,14 @@ function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | 
     return created;
 }
 
-function toPositions(keys: readonly ItemKey[]): Map<ItemKey, number> {
+function toKeyedRows(keys: readonly ItemKey[]): KeyedRows {
     const positions = new Map(keys.map((key, position) => [key, position]));
 
-    if (process.env.NODE_ENV !== "production" && positions.size !== keys.length) {
+    if (positions.size === keys.length) {
+        return { keys, positions };
+    }
+
+    if (process.env.NODE_ENV !== "production") {
         const repeated = keys.find((key, position) => positions.get(key) !== position);
 
         throw new Error(
@@ -73,7 +96,7 @@ function toPositions(keys: readonly ItemKey[]): Map<ItemKey, number> {
         );
     }
 
-    return positions;
+    return toKeyedRows(pairKeys(keys));
 }
 
 function assignValue<T>(object: ItemObject<T>, value: T): void {
@@ -114,6 +137,14 @@ function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
     return changed;
 }
 
+function renewObjects<T>(model: KeyedListModel<T>, keys: readonly ItemKey[]): void {
+    model.leaving = new Map(keys.map((key) => [key, model.objects.get(key)]));
+
+    for (const key of keys) {
+        model.objects.delete(key);
+    }
+}
+
 function applyItems<T>(
     model: KeyedListModel<T>,
     items: readonly T[],
@@ -126,20 +157,28 @@ function applyItems<T>(
         return;
     }
 
-    const next = { items, keys: items.map(key) };
-    const positions = toPositions(next.keys);
+    const itemKeys = items.map(key);
+    const { keys, positions } = toKeyedRows(itemKeys);
+    const next = { items, itemKeys, keys };
+    const previousRows = { keys: previous.keys, positions: model.positions };
+    const nextRows = { keys, positions };
+    const splices = keyedSplices(previousRows, nextRows, model.shouldSplitMoves);
+    const runs = spliceRuns(boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT));
 
-    const splices = keyedSplices(
-        { keys: previous.keys, positions: model.positions },
-        { keys: next.keys, positions },
-        model.shouldSplitMoves,
-    );
+    if (!model.shouldSplitMoves) {
+        const spans = runs.map(({ span }) => span);
+        const rows = findRowsAddedFirst(spans, previousRows, nextRows);
 
-    for (const run of spliceRuns(boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT))) {
+        renewObjects(
+            model,
+            rows.map((row) => keys[row] as ItemKey),
+        );
+    }
+
+    for (const run of runs) {
         announce(run.span, () => {
             for (const splice of model.shouldSplitMoves ? run.splices : [run.span]) {
                 model.splicing = {
-                    previous,
                     next,
                     end: splice.start + splice.added,
                     previousEnd: splice.previousStart + splice.removed,
@@ -151,6 +190,7 @@ function applyItems<T>(
     }
 
     model.splicing = null;
+    model.leaving = new Map();
     model.current = next;
     model.positions = positions;
     notifyValues(refreshValues(model));
@@ -202,14 +242,16 @@ function subscribeItemValues(listener: ValuesListener): () => void {
  * removes the focused, selected or first visible row, GTK reads every row the stretch adds to find it again, so a
  * reorder costs time in proportion to the rows it moves. A stretch of more than 4,096 rows is spliced in blocks of
  * 4,096 rows instead, which bounds what GTK reads: a row that moves out of its block loses its list item, selection
- * and focus, and the view keeps its position rather than its rows.
+ * and focus, and the view keeps its position rather than its rows. A row that moves to an earlier block also gets a new
+ * object.
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
  * @param items The items, one row each.
  * @param options `key` returns the key of an item.
  * @returns The model.
- * @throws In development, when two items have the same key.
+ * @throws In development, when two items have the same key. In production, each of them has an object of its own, and an
+ * update pairs them with the previous ones by their order.
  */
 function useListModel<T>(items: readonly T[], options: ListModelOptions<T>): Gio.ListModel {
     const key = useLatestRef(options.key);
@@ -252,9 +294,10 @@ class ItemObject<T = unknown> extends GObject.Object {
 
 class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     declare itemsChanged: Gio.ListModel["itemsChanged"];
-    current: ItemArray<T> = { items: [], keys: [] };
-    positions: Map<ItemKey, number> = new Map();
+    current: ItemArray<T> = { items: [], itemKeys: [], keys: [] };
+    positions: ReadonlyMap<ItemKey, number> = new Map();
     objects: Map<ItemKey, ItemObject<T>> = new Map();
+    leaving: RowObjects<T> = new Map();
     splicing: Splicing<T> | null = null;
     section: ItemObject | null = null;
     shouldSplitMoves = false;
@@ -265,11 +308,9 @@ class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     }
 
     vfuncGetNItems(): number {
-        const { splicing } = this;
+        const { current, splicing } = this;
 
-        return splicing === null
-            ? this.current.keys.length
-            : splicing.end + splicing.previous.keys.length - splicing.previousEnd;
+        return splicing === null ? current.keys.length : splicing.end + current.keys.length - splicing.previousEnd;
     }
 
     vfuncGetItem(position: number): ItemObject<T> | null {
@@ -292,9 +333,9 @@ export {
     ItemObject,
     ItemObjectClass,
     notifyValues,
-    toPositions,
     sectionFor,
     subscribeItemValues,
+    toKeyedRows,
     useListModel,
     type KeyGetter,
     type ListModelStore,

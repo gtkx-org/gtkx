@@ -189,8 +189,23 @@ function blocks({ start, previousStart, removed, added }: KeyedSplice, size: num
     });
 }
 
+function findRowsAddedFirst(splices: readonly KeyedSplice[], previous: KeyedRows, next: KeyedRows): number[] {
+    const rows: number[] = [];
+
+    for (const { start, added, previousStart, removed } of splices) {
+        for (let row = start; row < start + added; row++) {
+            if (positionFor(previous.positions, next.keys[row]) >= previousStart + removed) {
+                rows.push(row);
+            }
+        }
+    }
+
+    return rows;
+}
+
 export {
     boundedSplices,
+    findRowsAddedFirst,
     isNear,
     type KeyedRows,
     keyedSplices,

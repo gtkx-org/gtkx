@@ -149,7 +149,8 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  * @param items The top-level items, one row each.
  * @param options `key` returns the key of an item, `getChildren` its children, and `autoexpand` expands every new row.
  * @returns The model.
- * @throws In development, when two items of the same level have the same key.
+ * @throws In development, when two items of the same level have the same key. In production, each of them has a row of
+ * its own, as in a model from {@link useListModel}.
  */
 function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<T>): Gtk.TreeListModel {
     const latest = useLatestRef(options);
