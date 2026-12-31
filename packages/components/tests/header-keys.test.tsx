@@ -175,7 +175,7 @@ describe.runIf(future.v3FocusableColumnHeaders)("column headers with future.v3Fo
         await press("{ArrowDown}");
         const header = getHeader("City");
         const width = header.getWidth();
-        await userEvent.drag(header, 60, 0, { startX: width - 1, startY: header.getHeight() / 2 });
+        await userEvent.drag(header, 60, 0, { startX: width + 5, startY: 5 });
         expect(header.getWidth()).toBeGreaterThan(width);
         expect(getRow("Rome")).toHaveFocus();
     });
