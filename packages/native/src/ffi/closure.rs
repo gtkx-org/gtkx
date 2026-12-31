@@ -1030,7 +1030,8 @@ impl ClosureData {
         }
     }
 
-    /// Gives the C caller a zero result and what [`Self::report_failure`] adds to it.
+    /// Gives the C caller what [`Self::required_return`] describes, or else a zero result, and what
+    /// [`Self::report_failure`] adds to it.
     ///
     /// # Safety
     ///

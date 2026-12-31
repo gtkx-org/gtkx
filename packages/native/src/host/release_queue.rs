@@ -170,6 +170,7 @@ impl Owner {
         true
     }
 
+    /// Runs the work queued so far, on the owning thread.
     pub(crate) fn dispatch(&self) {
         let pending = {
             let mut queue = self
