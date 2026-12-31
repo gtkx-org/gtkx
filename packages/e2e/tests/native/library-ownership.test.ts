@@ -1,8 +1,9 @@
 import type * as Gio from "@gtkx/gi/gio";
 import type * as GLib from "@gtkx/gi/glib";
 import type * as GObject from "@gtkx/gi/gobject";
+import { typeFromName } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
-import { resolveExecutable } from "@gtkx/utils";
+import { resolveExecutable, toCamelIdentifier } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ type Filter = Record<
 >;
 
 type Address = { addMember: (member: Address) => void; format: () => string };
+type SqlPart = { getName: () => string };
 
 type Stream = {
     length: () => number;
@@ -34,6 +36,55 @@ const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", 
 })
     .trim()
     .split(/\s+/);
+
+const valueTakers = {
+    gda_sql_field_take_name: "value",
+    gda_sql_function_take_name: "value",
+    gda_sql_select_field_take_alias: "alias",
+    gda_sql_select_field_take_star_value: "value",
+    gda_sql_select_target_take_alias: "alias",
+    gda_sql_select_target_take_table_name: "value",
+    gda_sql_statement_delete_take_table_name: "value",
+    gda_sql_statement_insert_take_on_conflict: "value",
+    gda_sql_statement_insert_take_table_name: "value",
+    gda_sql_statement_update_take_on_conflict: "value",
+    gda_sql_statement_update_take_table_name: "value",
+    gda_sql_table_take_name: "value",
+    gda_tree_node_set_node_attribute: "value",
+};
+
+const partTakers = {
+    gda_sql_expr_take_select: "stmt",
+    gda_sql_select_field_take_expr: "expr",
+    gda_sql_select_from_take_new_join: "join",
+    gda_sql_select_from_take_new_target: "target",
+    gda_sql_select_target_take_select: "stmt",
+    gda_sql_statement_compound_take_stmt: "s",
+    gda_sql_statement_delete_take_condition: "cond",
+    gda_sql_statement_insert_take_select: "select",
+    gda_sql_statement_select_take_distinct: "distinct_expr",
+    gda_sql_statement_select_take_from: "from",
+    gda_sql_statement_select_take_having_cond: "expr",
+    gda_sql_statement_select_take_where_cond: "expr",
+    gda_sql_statement_update_take_condition: "cond",
+};
+
+const partListTakers = {
+    gda_sql_function_take_args_list: "args",
+    gda_sql_statement_insert_take_1_values_list: "list",
+    gda_sql_statement_insert_take_fields_list: "list",
+    gda_sql_statement_select_take_expr_list: "expr_list",
+    gda_sql_statement_select_take_group_by: "group_by",
+    gda_sql_statement_select_take_order_by: "order_by",
+    gda_sql_statement_unknown_take_expressions: "expressions",
+};
+
+const partKeepers = [
+    "gda_connection_internal_get_provider_data_error",
+    "gda_set_group_get_node",
+    "gda_set_group_get_source",
+    "gda_sql_statement_get_contents_infos",
+];
 
 const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
 
@@ -119,6 +170,29 @@ const expectSameAfterCollection = async <T extends object>(read: () => T, descri
     expect(describe(read())).toEqual(described);
 
     return described;
+};
+
+const withoutPrefix = (identifier: string) => identifier.slice("gda_".length);
+const methodName = (identifier: string) => toCamelIdentifier(withoutPrefix(identifier));
+
+const gdaFunction = (identifier: string, result: string, ...parameters: string[]) =>
+    callable("function", identifier, withoutPrefix(identifier), signature(result, ...parameters));
+
+const takers = (parameters: Record<string, string>, content: string) =>
+    Object.entries(parameters).map(([identifier, name]) => gdaFunction(identifier, nothing, parameter(name, content)));
+
+const createValue = (text: string) => {
+    const created = new Value();
+    created.init(typeFromName("gchararray"));
+    created.setString(text);
+
+    return created;
+};
+
+const expectTaken = async (identifier: string, args: readonly unknown[], text: string) => {
+    Gda[methodName(identifier)]?.(...args);
+    await drainGC();
+    expect([identifier, Gda.getTaken()]).toEqual([identifier, text]);
 };
 
 execFileSync(resolveExecutable("gcc"), [
@@ -279,16 +353,73 @@ repository(
      ${callable("function", "ges_timeline_remove_pad", "remove_pad", signature(nothing))}`,
 );
 
+const part = type("SqlPart", "GdaSqlPart*");
+const value = type("GObject.Value", "GValue*");
+const partList = `<type name="GLib.SList" c:type="GSList*">${part}</type>`;
+
+repository(
+    "Gda",
+    "6.0",
+    "gda",
+    [
+        `<record name="SqlPart" c:type="GdaSqlPart" glib:type-name="GdaSqlPart" glib:get-type="gda_sql_part_get_type">
+           ${callable("constructor", "gda_sql_part_new", "new", signature(returns(part), parameter("name", type("utf8", "const gchar*"))))}
+           ${callable("method", "gda_sql_part_get_name", "get_name", signature(returns(type("utf8", "gchar*")), self("SqlPart", "GdaSqlPart*")))}
+         </record>`,
+        gdaFunction("gda_get_taken", returns(type("utf8", "gchar*"))),
+        gdaFunction("gda_alphanum_to_text", returns(type("utf8", "gchar*")), parameter("text", type("utf8", "gchar*"))),
+        gdaFunction(
+            "gda_sql_identifier_prepare_for_compare",
+            returns(type("utf8", "gchar*")),
+            parameter("str", type("utf8", "gchar*")),
+        ),
+        ...partKeepers.map((identifier) => gdaFunction(identifier, returns(part))),
+        ...takers(valueTakers, value),
+        ...takers(partTakers, part),
+        ...takers(partListTakers, partList),
+        gdaFunction(
+            "gda_server_operation_create_table_arg_set_fkey_refs",
+            nothing,
+            parameter("refs", `<type name="GLib.List" c:type="GList*">${part}</type>`),
+        ),
+        gdaFunction(
+            "gda_sql_statement_select_take_limits",
+            nothing,
+            parameter("count", part),
+            parameter("offset", part),
+        ),
+        gdaFunction(
+            "gda_sql_statement_update_take_set_value",
+            nothing,
+            parameter("fname", value),
+            parameter("expr", part),
+        ),
+        gdaFunction("gda_text_take_string", nothing, parameter("str", type("utf8", "gchar*"))),
+        gdaFunction(
+            "gda_db_fkey_set_field",
+            nothing,
+            parameter("field", type("utf8", "const gchar*")),
+            parameter("reffield", type("utf8", "const gchar*")),
+        ),
+        gdaFunction(
+            "gda_binary_take_data",
+            nothing,
+            parameter("val", bytes(1, "guchar*")),
+            parameter("size", type("glong", "glong")),
+        ),
+    ].join(""),
+);
+
 const linkDir = join(directory, "link");
 
 await runCodegen({
-    libraries: ["Camel-1.2", "GMime-3.0", "Gcr-4", "Uhm-1.0", "Gegl-0.4", "GESTimeline-1.0"],
+    libraries: ["Camel-1.2", "GMime-3.0", "Gcr-4", "Uhm-1.0", "Gegl-0.4", "GESTimeline-1.0", "Gda-6.0"],
     girPath: resolveGirPath([directory], directory),
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
 
 const { SimpleAction, Vfs } = (await import(join(linkDir, "gio", "index.js"))) as typeof Gio;
-const { ParamFlags, paramSpecBoolean } = (await import(join(linkDir, "gobject", "index.js"))) as typeof GObject;
+const { ParamFlags, paramSpecBoolean, Value } = (await import(join(linkDir, "gobject", "index.js"))) as typeof GObject;
 
 const Camel = (await import(join(linkDir, "camel", "index.js"))) as {
     HeaderAddress: {
@@ -331,6 +462,11 @@ const GESTimeline = (await import(join(linkDir, "gestimeline", "index.js"))) as 
     getPadForTrack: () => Gio.SimpleAction;
     removePad: () => void;
     saveToUri: (formatterAsset: Gio.SimpleAction | null) => boolean;
+};
+
+const Gda = (await import(join(linkDir, "gda", "index.js"))) as Record<string, (...args: unknown[]) => unknown> & {
+    SqlPart: { new: (name: string) => SqlPart };
+    getTaken: () => string;
 };
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -473,4 +609,35 @@ test("releases the pad that a GStreamer Editing Services timeline returned once 
 
         return [pad];
     });
+});
+
+test("reads the strings and the parts that libgda returns and keeps", async () => {
+    for (let call = 0; call < 2; call++) {
+        expect([Gda.alphanumToText?.("abc"), Gda.sqlIdentifierPrepareForCompare?.("Abc")]).toEqual(["Abc", "abc"]);
+    }
+
+    for (const identifier of partKeepers) {
+        const read = () => Gda[methodName(identifier)]?.() as SqlPart;
+        expect(await expectSameAfterCollection(read, (kept) => kept.getName())).toBe(identifier);
+    }
+});
+
+test("gives libgda the values, the parts and the text that it takes over", async () => {
+    for (const identifier of Object.keys(valueTakers)) {
+        await expectTaken(identifier, [createValue("a")], "a");
+    }
+
+    for (const identifier of Object.keys(partTakers)) {
+        await expectTaken(identifier, [Gda.SqlPart.new("a")], "a");
+    }
+
+    for (const identifier of [...Object.keys(partListTakers), "gda_server_operation_create_table_arg_set_fkey_refs"]) {
+        await expectTaken(identifier, [[Gda.SqlPart.new("a"), Gda.SqlPart.new("b")]], "ab");
+    }
+
+    await expectTaken("gda_sql_statement_select_take_limits", [Gda.SqlPart.new("a"), Gda.SqlPart.new("b")], "ab");
+    await expectTaken("gda_sql_statement_update_take_set_value", [createValue("a"), Gda.SqlPart.new("b")], "ab");
+    await expectTaken("gda_text_take_string", ["a"], "a");
+    await expectTaken("gda_db_fkey_set_field", ["a", "b"], "ab");
+    await expectTaken("gda_binary_take_data", [[...encode("ab")]], "ab");
 });

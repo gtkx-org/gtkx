@@ -1,8 +1,8 @@
 #include <gio/gio.h>
 #include <string.h>
 
-/* The functions of Camel, GMime, gcr, uhttpmock, GEGL and GStreamer Editing Services whose published definition the code
- * generator corrects, with the ownership their libraries give each value. */
+/* The functions of Camel, GMime, gcr, uhttpmock, GEGL, GStreamer Editing Services and libgda whose published definition the
+ * code generator corrects, with the ownership their libraries give each value. */
 
 #define HEAD_ROOM 64
 
@@ -535,4 +535,197 @@ void
 ges_timeline_remove_pad (void)
 {
   g_clear_object (&pad);
+}
+
+/* Returns `text`, changed in place. */
+gchar *
+gda_alphanum_to_text (gchar *text)
+{
+  *text = g_ascii_toupper (*text);
+  return text;
+}
+
+/* Returns `str`, changed in place. */
+gchar *
+gda_sql_identifier_prepare_for_compare (gchar *str)
+{
+  *str = g_ascii_tolower (*str);
+  return str;
+}
+
+/* A part of a parsed statement. */
+typedef struct {
+  gchar *name;
+} GdaSqlPart;
+
+GdaSqlPart *
+gda_sql_part_new (const gchar *name)
+{
+  GdaSqlPart *part = g_new0 (GdaSqlPart, 1);
+
+  part->name = g_strdup (name);
+  return part;
+}
+
+static GdaSqlPart *
+gda_sql_part_copy (GdaSqlPart *part)
+{
+  return gda_sql_part_new (part->name);
+}
+
+static void
+gda_sql_part_free (GdaSqlPart *part)
+{
+  g_free (part->name);
+  g_free (part);
+}
+
+G_DEFINE_BOXED_TYPE (GdaSqlPart, gda_sql_part, gda_sql_part_copy, gda_sql_part_free)
+
+gchar *
+gda_sql_part_get_name (GdaSqlPart *part)
+{
+  return g_strdup (part->name);
+}
+
+/* Defines a function that returns a part the library keeps. */
+#define KEEP_PART(function)                  \
+  GdaSqlPart *function (void)                \
+  {                                          \
+    static GdaSqlPart *kept;                 \
+                                             \
+    if (kept == NULL)                        \
+      kept = gda_sql_part_new (#function);   \
+                                             \
+    return kept;                             \
+  }
+
+KEEP_PART (gda_connection_internal_get_provider_data_error)
+KEEP_PART (gda_set_group_get_node)
+KEEP_PART (gda_set_group_get_source)
+KEEP_PART (gda_sql_statement_get_contents_infos)
+
+static GString *taken;
+
+/* Returns the text of everything that the library took over since the last call. */
+gchar *
+gda_get_taken (void)
+{
+  return g_string_free_and_steal (g_steal_pointer (&taken));
+}
+
+static void
+take_text (const gchar *text)
+{
+  if (taken == NULL)
+    taken = g_string_new (NULL);
+
+  g_string_append (taken, text);
+}
+
+static void
+take_value (GValue *value)
+{
+  take_text (g_value_get_string (value));
+  g_value_unset (value);
+  g_free (value);
+}
+
+static void
+take_part (GdaSqlPart *part)
+{
+  take_text (part->name);
+  gda_sql_part_free (part);
+}
+
+/* Defines a function that takes over its argument. */
+#define TAKE(function, type, take) \
+  void function (type *argument)   \
+  {                                \
+    take (argument);               \
+  }
+
+TAKE (gda_sql_field_take_name, GValue, take_value)
+TAKE (gda_sql_function_take_name, GValue, take_value)
+TAKE (gda_sql_select_field_take_alias, GValue, take_value)
+TAKE (gda_sql_select_field_take_star_value, GValue, take_value)
+TAKE (gda_sql_select_target_take_alias, GValue, take_value)
+TAKE (gda_sql_select_target_take_table_name, GValue, take_value)
+TAKE (gda_sql_statement_delete_take_table_name, GValue, take_value)
+TAKE (gda_sql_statement_insert_take_on_conflict, GValue, take_value)
+TAKE (gda_sql_statement_insert_take_table_name, GValue, take_value)
+TAKE (gda_sql_statement_update_take_on_conflict, GValue, take_value)
+TAKE (gda_sql_statement_update_take_table_name, GValue, take_value)
+TAKE (gda_sql_table_take_name, GValue, take_value)
+TAKE (gda_tree_node_set_node_attribute, GValue, take_value)
+
+TAKE (gda_sql_expr_take_select, GdaSqlPart, take_part)
+TAKE (gda_sql_select_field_take_expr, GdaSqlPart, take_part)
+TAKE (gda_sql_select_from_take_new_join, GdaSqlPart, take_part)
+TAKE (gda_sql_select_from_take_new_target, GdaSqlPart, take_part)
+TAKE (gda_sql_select_target_take_select, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_compound_take_stmt, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_delete_take_condition, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_insert_take_select, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_select_take_distinct, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_select_take_from, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_select_take_having_cond, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_select_take_where_cond, GdaSqlPart, take_part)
+TAKE (gda_sql_statement_update_take_condition, GdaSqlPart, take_part)
+
+static void
+take_parts (GSList *parts)
+{
+  g_slist_free_full (parts, (GDestroyNotify) take_part);
+}
+
+TAKE (gda_sql_function_take_args_list, GSList, take_parts)
+TAKE (gda_sql_statement_insert_take_1_values_list, GSList, take_parts)
+TAKE (gda_sql_statement_insert_take_fields_list, GSList, take_parts)
+TAKE (gda_sql_statement_select_take_expr_list, GSList, take_parts)
+TAKE (gda_sql_statement_select_take_group_by, GSList, take_parts)
+TAKE (gda_sql_statement_select_take_order_by, GSList, take_parts)
+TAKE (gda_sql_statement_unknown_take_expressions, GSList, take_parts)
+
+void
+gda_server_operation_create_table_arg_set_fkey_refs (GList *refs)
+{
+  g_list_free_full (refs, (GDestroyNotify) take_part);
+}
+
+void
+gda_sql_statement_select_take_limits (GdaSqlPart *count, GdaSqlPart *offset)
+{
+  take_part (count);
+  take_part (offset);
+}
+
+void
+gda_sql_statement_update_take_set_value (GValue *fname, GdaSqlPart *expr)
+{
+  take_value (fname);
+  take_part (expr);
+}
+
+void
+gda_text_take_string (gchar *str)
+{
+  take_text (str);
+  g_free (str);
+}
+
+void
+gda_db_fkey_set_field (gchar *field, gchar *reffield)
+{
+  gda_text_take_string (field);
+  gda_text_take_string (reffield);
+}
+
+void
+gda_binary_take_data (gchar *val, glong size)
+{
+  g_autofree gchar *text = g_strndup (val, size);
+
+  take_text (text);
+  g_free (val);
 }
