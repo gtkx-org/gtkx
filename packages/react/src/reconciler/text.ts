@@ -8,15 +8,27 @@ import { applyAccessibleProps } from "../utils/accessible-props.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation, applyPlacement, applyWrite } from "./signals.js";
-import { diffBuffer, isPlacedAnchor, leavesUndoneText, TEXT_PROP, writeContent } from "./text-buffer.js";
-import { charLength, completesPair, type InlineObject, type InlineText, OBJECT_CHAR } from "./text-diff.js";
-import { type LaidOutTag, type PropsWriter, readOutsideChange, releaseTag, settleTags, syncTags } from "./text-tags.js";
+import { leavesUndoneText, TEXT_PROP, writeContent } from "./text-buffer.js";
+import { findOutsideChange, holdContent, isPlacedAnchor, readHeldContent } from "./text-content.js";
+import {
+    charLength,
+    completesPair,
+    type ContentEdit,
+    diffContent,
+    type InlineObject,
+    type InlineText,
+    OBJECT_CHAR,
+    type Stretch,
+} from "./text-diff.js";
+import { type LaidOutMark, placeMarks, releaseMark } from "./text-marks.js";
+import { type LaidOutTag, type PropsWriter, releaseTag, settleTags, syncTags } from "./text-tags.js";
 
 type BufferLayout = InlineText & {
+    held: ReadonlyMap<InlineObject, number>;
     offset: number;
     anchors: ElementNode[];
     tags: LaidOutTag[];
-    marks: { node: ElementNode; offset: number }[];
+    marks: LaidOutMark[];
 };
 
 const dirtyHosts: Set<ElementNode> = new Set();
@@ -98,11 +110,11 @@ const placedAnchorsIn = (nodes: readonly ContentChild[]): Gtk.TextChildAnchor[] 
         return isPlacedAnchor(anchor) && !anchor.getDeleted() ? [anchor] : [];
     });
 
-const isInBufferOrder = (buffer: Gtk.TextBuffer, anchors: readonly Gtk.TextChildAnchor[]): boolean => {
-    const offsets = anchors.map((anchor) => buffer.getIterAtChildAnchor(anchor).getOffset());
+const isAscending = (offsets: readonly number[]): boolean =>
+    offsets.every((offset, index) => offset > (offsets[index - 1] ?? -1));
 
-    return offsets.every((offset, index) => offset > (offsets[index - 1] ?? -1));
-};
+const isInBufferOrder = (buffer: Gtk.TextBuffer, anchors: readonly Gtk.TextChildAnchor[]): boolean =>
+    isAscending(anchors.map((anchor) => buffer.getIterAtChildAnchor(anchor).getOffset()));
 
 const anchorOrderError = (): Error =>
     new Error(
@@ -196,18 +208,6 @@ const validateContentMix = (node: ElementNode, props: Props): void => {
     }
 };
 
-const releaseMark = (mark: Gtk.TextMark): void => {
-    const buffer = mark.getBuffer();
-
-    if (buffer === null) {
-        return;
-    }
-
-    applyMutation(() => {
-        buffer.deleteMark(mark);
-    });
-};
-
 const releaseTextResource = (node: ElementNode): void => {
     if (node.contentKind === "tag") {
         releaseTag(node);
@@ -249,7 +249,7 @@ const layOutAnchor = (layout: BufferLayout, node: ElementNode): void => {
 
     if (paintable !== null) {
         addObject(layout, paintable);
-    } else if (anchor instanceof Gtk.TextChildAnchor && !(isPlacedAnchor(anchor) && anchor.getDeleted())) {
+    } else if (anchor instanceof Gtk.TextChildAnchor && (layout.held.has(anchor) || !isPlacedAnchor(anchor))) {
         addObject(layout, anchor);
         layout.anchors.push(node);
     }
@@ -288,27 +288,26 @@ const attachAnchoredWidget = (view: Gtk.TextView | null, node: ElementNode): voi
     }
 };
 
-const placeMark = (buffer: Gtk.TextBuffer, node: ElementNode, offset: number): void => {
-    const mark = node.object;
-
-    if (!(mark instanceof Gtk.TextMark)) {
-        return;
-    }
-
-    const iter = buffer.getIterAtOffset(offset);
-
-    if (mark.getBuffer() === null) {
-        buffer.addMark(mark, iter);
-    } else {
-        buffer.moveMark(mark, iter);
-    }
-};
-
-const layOutBuffer = (node: ElementNode): BufferLayout => {
-    const layout: BufferLayout = { text: "", objects: new Map(), offset: 0, anchors: [], tags: [], marks: [] };
+const layOutBuffer = (node: ElementNode, { objects }: InlineText): BufferLayout => {
+    const held = new Map([...objects].map(([index, object]) => [object, index]));
+    const layout: BufferLayout = { text: "", objects: new Map(), held, offset: 0, anchors: [], tags: [], marks: [] };
     layOutContent(layout, node.content);
 
     return { ...layout, text: layout.text.toWellFormed() };
+};
+
+const diffLayout = (held: InlineText, layout: BufferLayout): ContentEdit[] => {
+    const anchors = [...layout.objects].flatMap(([from, object]): Stretch[] => {
+        const heldFrom = isPlacedAnchor(object) ? layout.held.get(object) : undefined;
+
+        return heldFrom === undefined ? [] : [{ heldFrom, heldTo: heldFrom + 1, from, to: from + 1 }];
+    });
+
+    if (!isAscending(anchors.map(({ heldFrom }) => heldFrom))) {
+        throw anchorOrderError();
+    }
+
+    return diffContent(held, layout, anchors);
 };
 
 const syncBuffer = (node: ElementNode): void => {
@@ -318,14 +317,10 @@ const syncBuffer = (node: ElementNode): void => {
         return;
     }
 
-    const layout = layOutBuffer(node);
-
-    if (!isInBufferOrder(buffer, [...layout.objects.values()].filter(isPlacedAnchor))) {
-        throw anchorOrderError();
-    }
-
-    const outsideChange = readOutsideChange(buffer);
-    const edits = diffBuffer(buffer, layout);
+    const outsideChange = findOutsideChange(buffer);
+    const held = readHeldContent(buffer, outsideChange);
+    const layout = layOutBuffer(node, held);
+    const edits = diffLayout(held, layout);
 
     if (leavesUndoneText(buffer, edits)) {
         return;
@@ -339,17 +334,18 @@ const syncBuffer = (node: ElementNode): void => {
         });
     }
 
+    const changes = outsideChange === null ? edits : [...edits, outsideChange];
+
     applyMutation(() => {
         for (const anchor of layout.anchors) {
             attachAnchoredWidget(node.bufferView, anchor);
         }
 
-        syncTags(buffer, layout.tags, [...edits, outsideChange]);
-
-        for (const mark of layout.marks) {
-            placeMark(buffer, mark.node, mark.offset);
-        }
+        syncTags(buffer, layout.tags, changes);
+        placeMarks(buffer, layout.marks, changes);
     });
+
+    holdContent(buffer, layout);
 };
 
 const rebuildLabel = (node: ElementNode): void => {

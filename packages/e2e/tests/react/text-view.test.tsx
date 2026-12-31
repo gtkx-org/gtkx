@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import {
@@ -1000,6 +1001,52 @@ describe("render - TextView", () => {
             expect(buffer.getIterAtMark(mark).getOffset()).toBe(3);
         });
 
+        it("puts a GtkTextMark the app moved back when the content changes", async () => {
+            const markRef = createRef<Gtk.TextMark>();
+
+            const { buffer, rerender } = await renderTextBuffer("CD", (text: string) => (
+                <>
+                    AB
+                    <GtkTextMark ref={markRef} />
+                    {text}
+                </>
+            ));
+
+            const mark = requireMark(markRef);
+
+            await act(() => {
+                buffer.moveMark(mark, buffer.getStartIter());
+            });
+
+            await rerender("CDE");
+            expect(buffer.getIterAtMark(mark).getOffset()).toBe(2);
+        });
+
+        it("keeps a GtkTextMark in place while the user and the app change the text around it", async () => {
+            const markRef = createRef<Gtk.TextMark>();
+
+            const { buffer, rerender } = await renderTextBuffer(["AB", "CD"], ([before, after]: string[]) => (
+                <>
+                    {before}
+                    <GtkTextMark ref={markRef} />
+                    {after}
+                </>
+            ));
+
+            const mark = requireMark(markRef);
+
+            await act(() => {
+                buffer.insert(buffer.getIterAtOffset(2), "xy", -1);
+                buffer.insert(buffer.getStartIter(), "🙂", -1);
+            });
+
+            await rerender(["AB", "CDE"]);
+            expect(getBufferText(buffer)).toBe("ABCDE");
+            expect(buffer.getIterAtMark(mark).getOffset()).toBe(2);
+            await rerender(["🙂 AB", "CDE"]);
+            expect(buffer.getIterAtMark(mark).getOffset()).toBe(4);
+        });
+
         it("deletes a GtkTextMark when it unmounts", async () => {
             const markRef = createRef<Gtk.TextMark>();
             const viewRef = createRef<Gtk.TextView>();
@@ -1429,6 +1476,97 @@ describe("render - TextChildAnchor order", () => {
         expect(describeAnchoredText(buffer)).toBe(describeItems(to, "tail"));
         await rerender(<>{build(to)}tail!</>);
         expect(describeAnchoredText(buffer)).toBe(describeItems(to, "tail!"));
+    });
+});
+
+describe("render - TextChildAnchor in text that changes", () => {
+    it("keeps the widgets in place after the app edits the text around them", async () => {
+        const items = ["A", "one 🙂 ", "B", "two ", "C", "three "];
+        const { buffer, icon, rerender } = await renderAnchorContent(() => <>{buildAnchorsAmongText(items)}tail</>);
+
+        await act(() => {
+            buffer.insertPaintable(buffer.getIterAtOffset(3), icon);
+            buffer.insert(buffer.getStartIter(), "🙂 first ", -1);
+            buffer.delete(buffer.getIterAtOffset(17), buffer.getIterAtOffset(20));
+        });
+
+        await rerender(<>{buildAnchorsAmongText(items)}tail!</>);
+        expect(describeAnchoredText(buffer)).toBe(describeItems(items, "tail!"));
+        expect(countPaintables(buffer)).toBe(0);
+    });
+
+    it("leaves out a widget the user deleted with the text around it", async () => {
+        const items = ["one ", "A", "two ", "B", "three "];
+        const { buffer, rerender } = await renderAnchorContent(() => <>{buildAnchorsAmongText(items)}tail</>);
+
+        await act(() => {
+            buffer.delete(buffer.getIterAtOffset(2), buffer.getIterAtOffset(7));
+        });
+
+        await rerender(<>{buildAnchorsAmongText(items)}tail!</>);
+        expect(describeAnchoredText(buffer)).toBe("one two [B]three tail!");
+    });
+
+    it("keeps a widget with its own replacement character while the text around it changes", async () => {
+        const anchorRef = createRef<Gtk.TextChildAnchor>();
+
+        const { buffer, rerender } = await renderTextBuffer(["a", "b"], ([before, after]: string[]) => (
+            <>
+                {before}
+                <GtkTextChildAnchor ref={anchorRef} replacement="👻">
+                    <GtkButton label="Ghost" />
+                </GtkTextChildAnchor>
+                {after}
+            </>
+        ));
+
+        await rerender(["ab", "bc"]);
+        await rerender(["abc", "cd"]);
+        expect(getBufferText(buffer)).toBe("abc👻cd");
+        expect(anchorAtOffset(buffer, 3)).toBe(anchorRef.current);
+        expect(anchorRef.current?.getWidgets()).toHaveLength(1);
+    });
+
+    it("writes later text in place when a handler the app connects rewrites what a render inserts", async () => {
+        const { buffer, rerender } = await renderAnchorContent(() => (
+            <>{buildAnchorsAmongText(["A", "one", "B"])}tail</>
+        ));
+
+        buffer.connect("insert-text", (iter, text) => {
+            if (text.includes("--")) {
+                GObject.signalStopEmissionByName(buffer, "insert-text");
+                buffer.insert(iter, text.replaceAll("--", "–"), -1);
+            }
+        });
+
+        await rerender(<>{buildAnchorsAmongText(["A", "one--", "B"])}tail</>);
+        expect(describeAnchoredText(buffer)).toBe("[A]one–[B]tail");
+        await rerender(<>{buildAnchorsAmongText(["A", "one", "B"])}tail!</>);
+        expect(describeAnchoredText(buffer)).toBe("[A]one[B]tail!");
+    });
+
+    it.each([
+        ["widgets", (item: number) => <GtkTextChildAnchor key={item} children={<GtkButton label="Embedded" />} />],
+        ["marks", (item: number) => <GtkTextMark key={item} />],
+    ])("asks for few places when a key is typed before many %s", async (_, buildItem) => {
+        const { buffer, rerender } = await renderTextBuffer("Title\n", (title: string) => (
+            <>
+                {title}
+                {Array.from({ length: 100 }, (_item, index) => [buildItem(index), `Task ${String(index)}\n`])}
+            </>
+        ));
+
+        using places = vi.spyOn(Gtk.TextIter.prototype, "getOffset");
+        using anchors = vi.spyOn(Gtk.TextBuffer.prototype, "getIterAtChildAnchor");
+        using offsets = vi.spyOn(Gtk.TextBuffer.prototype, "getIterAtOffset");
+        using moves = vi.spyOn(Gtk.TextBuffer.prototype, "moveMark");
+        await rerender("Titles\n");
+
+        for (const spy of [places, anchors, offsets, moves]) {
+            expect(spy.mock.calls.length).toBeLessThan(20);
+        }
+
+        expect(getBufferText(buffer).startsWith("Titles\n")).toBe(true);
     });
 });
 
