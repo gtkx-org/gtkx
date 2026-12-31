@@ -70,6 +70,13 @@ export {
     tryResolveExecutable,
 } from "./process/index.ts";
 export { getProgramName } from "./program-name.ts";
+export {
+    BINDINGS_FUTURE_RE,
+    createRuntimeFuture,
+    readProjectFuture,
+    RUNTIME_FLAGS,
+    type RuntimeFuture,
+} from "./project-future.ts";
 export { readProjectLibraries } from "./project-libraries.ts";
 export { drain } from "./set/index.ts";
 export {

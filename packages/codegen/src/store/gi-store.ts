@@ -2,7 +2,12 @@ import { sortStrings } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import type { SourceModule } from "../compile.js";
 import { FINGERPRINT_FILENAME, type GiFingerprint } from "../fingerprint.js";
-import { renderSharedLibrariesModule, renderStoreBootstrapModule, type StoreBootstrap } from "./gi/bootstrap.js";
+import {
+    renderFutureModule,
+    renderSharedLibrariesModule,
+    renderStoreBootstrapModule,
+    type StoreBootstrap,
+} from "./gi/bootstrap.js";
 import { type GeneratedLibraries, LIBRARIES_FILENAME, renderGeneratedLibraries } from "./gi/generated-libraries.js";
 import { NAMESPACES_FILENAME, type NamespaceIncludes, renderNamespaceIncludes } from "./gi/namespace-includes.js";
 import { namespaceOverrides, overrideIndexPath, overrideModulePath, renderOverrideExports } from "./gi/overrides.js";
@@ -93,7 +98,7 @@ const writeGiStore = (
     options: StoreOptions,
     { namespaces, externalPackages }: SplitNamespaces,
     records: GiStoreRecords,
-    { sharedLibraries, future }: StoreBootstrap,
+    { sharedLibraries, runtimeFuture, future }: StoreBootstrap,
 ): PreparedStore => {
     const { collected, exportsMap } = collectStoreSources(namespaces);
 
@@ -110,6 +115,7 @@ const writeGiStore = (
                     future,
                 ),
             },
+            { fileName: "future.ts", source: renderFutureModule(runtimeFuture) },
             { fileName: "shared-libraries.ts", source: renderSharedLibrariesModule(sharedLibraries) },
         ],
         manifest: buildManifest({

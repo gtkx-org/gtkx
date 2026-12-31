@@ -1,6 +1,7 @@
 import type { FutureOptions } from "@gtkx/config";
 import type { ControlledProp, ElementPropsExport } from "@gtkx/config/elements";
 import { resolveFuture, resolveGlitterGirPath } from "@gtkx/config/internal";
+import { createRuntimeFuture, type RuntimeFuture } from "@gtkx/utils";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import ts from "typescript";
@@ -18,6 +19,7 @@ import {
     shareStore,
     type SharedProject,
     type SharedStore,
+    writeProjectFuture,
     writeProjectLibraries,
 } from "./store/shared-store.js";
 import { hasExportedFiles } from "./store/store-exports.js";
@@ -79,7 +81,8 @@ type CodegenRunnerOptions = {
      * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters`, `v3WiderPropTypes`,
      * `v3NullableReturns`, `v3ExactNavigationTypes`, `v3TypedFormChoices`, `v3ExactOutputTypes`,
      * `v3OptionalSchemaPath`, `v3ExactItemIds`, `v3ExactPropTypes`, `v3AsyncVfuncs`,
-     * `v3ExactHandlerTypes` and `v3ProvidedObjectErrors`.
+     * `v3ExactHandlerTypes` and `v3ProvidedObjectErrors`. The bindings also turn on `v3CollectWrappers`,
+     * `v3ClosedReplyDescriptors`, `v3InvalidTextErrors` and `v3LocalSymbols` in a program that loads them.
      */
     future?: FutureOptions | undefined;
     /**
@@ -250,8 +253,12 @@ const emitJsxStore = async (
     });
 };
 
+const resolveRuntimeFuture = (future: FutureOptions | undefined): RuntimeFuture =>
+    createRuntimeFuture((flag) => future?.[flag] === true);
+
 const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibrary: () => Library): GiStoreResult => {
     const { gi, libraries, girPath } = options;
+    const runtimeFuture = gi.owner === undefined ? resolveRuntimeFuture(options.future) : null;
 
     const giInputs = {
         girFiles: [],
@@ -260,6 +267,7 @@ const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibr
         girPath,
         storeVersion: gi.version,
         future: resolveBindingFlags(options.future),
+        runtimeFuture,
     };
 
     const isRegenerated = options.isForced === true || !isGiStoreFresh(gi.storeDir, giInputs);
@@ -269,7 +277,7 @@ const emitGiStore = (options: CodegenRunnerOptions, isMissing: boolean, loadLibr
     }
 
     options.onRegenerate?.(isMissing);
-    const result = runGiCodegen(loadLibrary(), { gi, libraries, girPath });
+    const result = runGiCodegen(loadLibrary(), { gi, libraries, girPath, runtimeFuture });
 
     return { isRegenerated, namespaces: result.namespaces, store: result.store };
 };
@@ -279,6 +287,7 @@ const sharedProject = (options: CodegenRunnerOptions): SharedProject => ({
     libraries: options.libraries,
     girPath: options.girPath,
     future: resolveBindingFlags(options.future),
+    runtimeFuture: resolveRuntimeFuture(options.future),
     jsx:
         options.jsx === undefined
             ? null
@@ -337,7 +346,9 @@ const publishPreparedStores = (
     shared: SharedStore | null,
 ): void => {
     if (shared !== null) {
-        writeProjectLibraries(prepared.gi?.dir ?? gi.storeDir, shared.projects);
+        const giDir = prepared.gi?.dir ?? gi.storeDir;
+        writeProjectLibraries(giDir, shared.projects);
+        writeProjectFuture(giDir, shared.projects);
     }
 
     if (prepared.gi !== undefined || prepared.jsx !== undefined) {

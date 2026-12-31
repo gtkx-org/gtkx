@@ -1,4 +1,5 @@
 import type { ControlledProp, ElementPropsExport, ModuleExport } from "@gtkx/config/elements";
+import type { RuntimeFuture } from "@gtkx/utils";
 import { resolveTypelibPath } from "@gtkx/config/internal";
 import { createHash, type Hash } from "node:crypto";
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
@@ -24,6 +25,7 @@ type GiInputs = {
     girPath: string[];
     storeVersion: string | undefined;
     future: BindingFlags;
+    runtimeFuture?: RuntimeFuture | null;
 };
 
 type GiFingerprint = z.infer<typeof giFingerprintSchema>;
@@ -196,7 +198,7 @@ const hashGi = (inputs: GiInputs): string => {
     hash.update("\n");
     hash.update(String(inputs.storeVersion));
     hash.update("\n");
-    hash.update(JSON.stringify(inputs.future));
+    hash.update(JSON.stringify([inputs.future, inputs.runtimeFuture]));
     const files = [...inputs.girFiles.toSorted(), ...inputs.typelibFiles.toSorted()];
 
     for (const file of files) {

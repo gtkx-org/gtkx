@@ -8,11 +8,16 @@ use crate::ffi::library_cache::LibraryHandle;
 use crate::handle::Handle;
 use crate::value::External;
 
-/// Opens exactly one library candidate with the process-wide loader flags and lifetime.
+/// Opens exactly one library candidate for the lifetime of the process. `is_global` makes its
+/// symbols visible to every library that the process loads, and is off by default as in `dlopen`.
 #[allow(clippy::needless_pass_by_value)]
 #[napi(catch_unwind)]
-pub fn open_library(candidate: String) -> Result<External<LibraryHandle>> {
-    native_result("open_library", LibraryHandle::open(&candidate)).map(External::new)
+pub fn open_library(candidate: String, is_global: Option<bool>) -> Result<External<LibraryHandle>> {
+    native_result(
+        "open_library",
+        LibraryHandle::open(&candidate, is_global.unwrap_or(false)),
+    )
+    .map(External::new)
 }
 
 /// Resolves an executable handle that retains its library. Optional lookup returns null only

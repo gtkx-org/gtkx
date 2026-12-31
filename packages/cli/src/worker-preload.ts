@@ -1,4 +1,4 @@
-import { errorCode } from "@gtkx/utils";
+import { BINDINGS_FUTURE_RE, errorCode } from "@gtkx/utils";
 import { lookup } from "mrmime";
 import { constants, existsSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -104,11 +104,18 @@ registerHooks({
 });
 
 const preloadUrl = new URL(import.meta.url);
+const workerDir = fileURLToPath(preloadUrl.hash.slice(1));
+
+registerHooks({
+    load: (url, context, nextLoad) =>
+        BINDINGS_FUTURE_RE.test(url)
+            ? { format: "module", source: readFileSync(workerConfigPath(workerDir)), shortCircuit: true }
+            : nextLoad(url, context),
+});
 
 markForkedChildren(preloadUrl);
 
 if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
-    const workerDir = fileURLToPath(preloadUrl.hash.slice(1));
     const sources = openExisting(workerSourcesPath(workerDir));
 
     registerHooks({

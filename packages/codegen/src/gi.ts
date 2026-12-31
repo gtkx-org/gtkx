@@ -1,3 +1,4 @@
+import type { RuntimeFuture } from "@gtkx/utils";
 import type { Library } from "./gir/library.js";
 import type { PreparedStore, StoreOptions } from "./store/store-fs.js";
 import { computeGiFingerprint } from "./fingerprint.js";
@@ -13,6 +14,7 @@ type GiCodegenOptions = {
     gi: StoreOptions;
     libraries: string[];
     girPath: string[];
+    runtimeFuture: RuntimeFuture | null;
 };
 
 type GiCodegenResult = { namespaces: number; store: PreparedStore };
@@ -48,7 +50,7 @@ const splitNamespaces = (library: Library): SplitNamespaces => {
 };
 
 const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenResult => {
-    const { gi, libraries, girPath } = options;
+    const { gi, libraries, girPath, runtimeFuture } = options;
     const split = splitNamespaces(library);
 
     const fingerprint = computeGiFingerprint({
@@ -58,6 +60,7 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
         girPath: [...girPath],
         storeVersion: gi.version,
         future: library.future,
+        runtimeFuture,
     });
 
     const sharedLibraries =
@@ -75,7 +78,7 @@ const runGiCodegen = (library: Library, options: GiCodegenOptions): GiCodegenRes
             libraries: collectGeneratedLibraries(resolveBoundLibraries(libraries), library.namespaces),
             includes: collectNamespaceIncludes(library.namespaces.values()),
         },
-        { sharedLibraries, future: library.future },
+        { sharedLibraries, runtimeFuture, future: library.future },
     );
 
     return { namespaces: library.namespaces.size, store };

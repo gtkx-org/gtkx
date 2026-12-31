@@ -5,6 +5,7 @@ import { resourceBasePath } from "./resource-base-path.ts";
 const GTKX_CONFIG_VIRTUAL_ID = "virtual:gtkx-config";
 const RESOLVED_GTKX_CONFIG_VIRTUAL_ID = `\0${GTKX_CONFIG_VIRTUAL_ID}`;
 const GTKX_ELEMENTS_VIRTUAL_ID = "virtual:gtkx-elements";
+const BINDINGS_FUTURE_MODULE = `export { future } from ${JSON.stringify(GTKX_CONFIG_VIRTUAL_ID)};`;
 const RESOLVED_GTKX_ELEMENTS_VIRTUAL_ID = `\0${GTKX_ELEMENTS_VIRTUAL_ID}`;
 
 const appElements = (config: ResolvedConfig): Record<string, object> => {
@@ -80,6 +81,7 @@ const renderElementsModule = (config: ResolvedConfig): string =>
     [...renderComponentRegistration(config), ...renderBehaviorRegistration(config)].join("\n");
 
 export {
+    BINDINGS_FUTURE_MODULE,
     GTKX_CONFIG_VIRTUAL_ID,
     GTKX_ELEMENTS_VIRTUAL_ID,
     RESOLVED_GTKX_CONFIG_VIRTUAL_ID,

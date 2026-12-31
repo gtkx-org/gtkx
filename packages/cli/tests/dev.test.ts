@@ -23,6 +23,7 @@ import { isDeepStrictEqual, promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
+import { compileShared } from "./compile-shared.js";
 import { invoke, startDevSession, withSession, withMcpClient, writeWidgetApp, queryWidgets } from "./invoke.js";
 import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 
@@ -1681,6 +1682,124 @@ describe("gtkx dev", () => {
         await invoke(["build", "--cwd", project.root]);
         await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
         expectReplies();
+    });
+
+    it("applies future flags without @gtkx/react, in the app and in the children it forks, in development, tests and production", async () => {
+        const future = { v3CollectWrappers: true, v3InvalidTextErrors: true, v3LocalSymbols: true };
+        using project = createProject({ future });
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "replies.json");
+        const addon = join(project.root, "bundled-glib.node");
+        const applied = { copy: -42, isCollected: true, isRefused: true };
+        const expected = { app: applied, child: applied };
+
+        compileShared(
+            addon,
+            `extern int napi_create_int32(void *env, int value, void **result);
+            int g_get_num_processors(void) { return -42; }
+            void *napi_register_module_v1(void *env, void *exports) {
+                void *result;
+                napi_create_int32(env, g_get_num_processors(), &result);
+                return result;
+            }`,
+        );
+
+        project.write(
+            "src/flags.ts",
+            `import { ListStore, SimpleAction } from "@gtkx/gi/gio";
+            import { uriUnescapeString } from "@gtkx/gi/glib";
+            import { setTimeout as sleep } from "node:timers/promises";
+            import { setFlagsFromString } from "node:v8";
+            import { runInNewContext } from "node:vm";
+            setFlagsFromString("--expose-gc");
+            const collect = runInNewContext("gc") as () => void;
+            const store = ListStore.new(SimpleAction);
+            const append = () => {
+                const action = SimpleAction.new("open", null);
+                store.append(action);
+                return new WeakRef(action);
+            };
+            const isRefused = () => {
+                try {
+                    uriUnescapeString("caf%E9", null);
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            export const readFlags = async () => {
+                const action = append();
+                for (let round = 0; round < 50 && action.deref(); round++) {
+                    await sleep(10);
+                    collect();
+                }
+                const addon = { exports: 0 };
+                process.dlopen(addon, ${JSON.stringify(addon)});
+                return { copy: addon.exports, isCollected: action.deref() === undefined, isRefused: isRefused() };
+            };`,
+        );
+
+        project.write("src/child.ts", 'import { readFlags } from "./flags.ts";\nprocess.send?.(await readFlags());');
+
+        project.write(
+            "src/replies.ts",
+            `import { fork } from "node:child_process";
+            import { once } from "node:events";
+            import { readFlags } from "./flags.ts";
+            export const replies = async () => {
+                const [child] = await once(fork(new URL("./child.ts", import.meta.url)), "message");
+                return { app: await readFlags(), child };
+            };`,
+        );
+
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { replies } from "./replies.ts";
+            writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(await replies()));`,
+        );
+
+        project.write(
+            "tests/replies.test.ts",
+            `import { expect, test } from "vitest";
+            import { replies } from "../src/replies.ts";
+            test("applies the flags", async () => {
+                expect(await replies()).toEqual(${JSON.stringify(expected)});
+            });`,
+        );
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+
+        const result = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+
+        await withSession("dev", project.root, readyPath, () => {
+            expect(result()).toEqual(expected);
+
+            return Promise.resolve();
+        });
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", project.root]);
+        await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+        expect(result()).toEqual(expected);
     });
 
     it("restarts for edits to the files that only a forked child or its own child loaded, even once it has exited", async () => {

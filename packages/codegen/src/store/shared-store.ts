@@ -1,5 +1,5 @@
 import { configCandidatePaths } from "@gtkx/config/internal";
-import { findGlitterPackage, GLITTER_VERSION, sortStrings } from "@gtkx/utils";
+import { findGlitterPackage, GLITTER_VERSION, RUNTIME_FLAGS, sortStrings } from "@gtkx/utils";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { z } from "zod";
@@ -19,12 +19,14 @@ const sharedProjectSchema = z.object({
     libraries: z.array(z.string()),
     girPath: z.array(z.string()),
     future: z.record(z.enum(BINDING_FLAGS), z.boolean()),
+    runtimeFuture: z.record(z.enum(RUNTIME_FLAGS), z.boolean()),
     jsx: z.string().nullable(),
 });
 
 const sharedProjectsSchema = z.object({ projects: z.record(z.string(), sharedProjectSchema) });
 const PROJECTS_FILENAME = "projects.json";
 const PROJECT_LIBRARIES_FILENAME = "project-libraries.json";
+const PROJECT_FUTURE_FILENAME = "project-future.json";
 
 const sharedProjectsPath = (storeDir: string): string =>
     join(dirname(storeDir), `.${basename(storeDir)}-store`, PROJECTS_FILENAME);
@@ -143,6 +145,12 @@ const writeProjectLibraries = (giDir: string, projects: [string, SharedProject][
     writeFileIfChanged(join(giDir, PROJECT_LIBRARIES_FILENAME), `${JSON.stringify(libraries, null, 2)}\n`);
 };
 
+const writeProjectFuture = (giDir: string, projects: [string, SharedProject][]): void => {
+    const roots = new Map(projects.map(([root, { runtimeFuture }]) => [root, runtimeFuture]));
+    const future = Object.fromEntries(sortStrings(roots.keys()).map((root) => [root, roots.get(root)]));
+    writeFileIfChanged(join(giDir, PROJECT_FUTURE_FILENAME), `${JSON.stringify(future, null, 2)}\n`);
+};
+
 const sharedProjectRoots = (storeDir: string, owner: string, resolvesStore: ResolvesStore): string[] =>
     otherProjects(storeDir, owner, resolvesStore).map(([root]) => root);
 
@@ -150,11 +158,13 @@ const readSharedProject = (storeDir: string, owner: string): SharedProject | und
     readSharedProjects(storeDir)[owner];
 
 export {
+    PROJECT_FUTURE_FILENAME,
     PROJECT_LIBRARIES_FILENAME,
     readSharedProject,
     registerSharedProjects,
     shareStore,
     sharedProjectRoots,
+    writeProjectFuture,
     writeProjectLibraries,
     type SharedProject,
     type SharedStore,

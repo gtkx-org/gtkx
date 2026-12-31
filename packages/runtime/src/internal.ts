@@ -162,4 +162,5 @@ export {
     setWrapperBorrow,
 } from "./native.js";
 export { openLibraries, resolveFunction } from "./native-bindings.js";
-export { readProjectLibraries } from "@gtkx/utils";
+export { applyFuture } from "./future.js";
+export { readProjectFuture, readProjectLibraries, type RuntimeFuture } from "@gtkx/utils";

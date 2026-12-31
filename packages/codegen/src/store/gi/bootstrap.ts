@@ -1,13 +1,14 @@
-import { sortStrings, sourceStringLiteral } from "@gtkx/utils";
+import { type RuntimeFuture, sortStrings, sourceStringLiteral } from "@gtkx/utils";
 import type { BindingFlags } from "../../gir/library.js";
 import type { GeneratedClass, ModuleContext } from "../../writer/context.js";
 import { namespaceDirectory } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
-import { PROJECT_LIBRARIES_FILENAME } from "../shared-store.js";
+import { PROJECT_FUTURE_FILENAME, PROJECT_LIBRARIES_FILENAME } from "../shared-store.js";
 import { renderOverrideImports } from "./overrides.js";
 
 type StoreBootstrap = {
     sharedLibraries: string[] | null;
+    runtimeFuture: RuntimeFuture | null;
     future: BindingFlags;
 };
 
@@ -129,9 +130,11 @@ const renderFutureTypes = (future: BindingFlags): string[] => {
 
 const renderStoreBootstrapModule = (directories: string[], future: BindingFlags): string =>
     [
-        'import { openLibraries, registerGeneratedBindings } from "@gtkx/runtime/internal";',
+        'import { applyFuture, openLibraries, registerGeneratedBindings } from "@gtkx/runtime/internal";',
+        'import { future } from "./future.js";',
         'import { sharedLibraries } from "./shared-libraries.js";',
         `registerGeneratedBindings(import.meta, ${renderStringArray(sortStrings(directories))});`,
+        "applyFuture(future);",
         "openLibraries(sharedLibraries);",
         ...renderFutureTypes(future),
         "",
@@ -148,8 +151,18 @@ const renderSharedLibrariesModule = (sharedLibraries: string[] | null): string =
           ].join("\n")
         : `export const sharedLibraries: string[] = ${renderStringArray(sharedLibraries)};\n`;
 
+const renderFutureModule = (future: RuntimeFuture | null): string =>
+    [
+        'import { readProjectFuture, type RuntimeFuture } from "@gtkx/runtime/internal";',
+        future === null
+            ? `export const future: RuntimeFuture = readProjectFuture(new URL(${sourceStringLiteral(`./${PROJECT_FUTURE_FILENAME}`)}, import.meta.url));`
+            : `export const future: RuntimeFuture = ${JSON.stringify(future)};`,
+        "",
+    ].join("\n");
+
 export {
     renderBootstrapModule,
+    renderFutureModule,
     renderGeneratedClasses,
     renderSharedLibrariesModule,
     renderStoreBootstrapModule,
