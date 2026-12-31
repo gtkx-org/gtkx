@@ -10,7 +10,13 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { promiseDoc } from "../../writer/promise-doc.js";
 import { externalFinishOwner, keptReadyCallback } from "./async.js";
 import { annotationSpec, returnsDoc, THROWS_TEXT } from "./doc-spec.js";
-import { isCallbackParameter, isCancellable, returnedOutParameters, shouldTrimFinishBoolean } from "./method.js";
+import {
+    isCallbackParameter,
+    isCancellable,
+    requiresTextArguments,
+    returnedOutParameters,
+    shouldTrimFinishBoolean,
+} from "./method.js";
 
 type CallableDocOptions = {
     excludedParameters?: ReadonlySet<GirParameter>;
@@ -26,6 +32,9 @@ const PERMANENT_CALLBACK_NOTE =
 const UNTYPED_CALLBACK_NOTE =
     "GTKX calls a `GObject.Callback` with no arguments and discards its result, because the library does not declare " +
     "its signature.";
+
+const TEXT_CONVERSION_NOTE =
+    "Without arguments, as when JavaScript turns the object into text, it returns `[object Object]`.";
 
 const OWN_MAIN_LOOP_NOTE =
     "GLib's main loop runs until then: GTK still draws and calls signal handlers, but Node's event loop stands still, " +
@@ -171,6 +180,7 @@ const callableNote = (
         untypedCallbackNote(context, callable),
         callbackFinishNote(context, callable, finishFn),
         readyCallbackNote(context, callable, finishFn),
+        requiresTextArguments(context, callable) ? TEXT_CONVERSION_NOTE : undefined,
     ].filter((note): note is string => note !== undefined);
 
     return notes.length === 0 ? undefined : notes.join("\n\n");

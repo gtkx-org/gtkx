@@ -7376,6 +7376,98 @@ describe("generated bindings", () => {
         });
     });
 
+    it("turns an object into text when its to_string function takes arguments or returns several values", async () => {
+        using directory = createProject();
+
+        const record = (name: string, getType: string, members: string) =>
+            `<record name="${name}" c:type="G${name}" glib:type-name="G${name}" glib:get-type="${getType}">${members}</record>`;
+
+        const instance = (name: string) =>
+            `<instance-parameter name="self" transfer-ownership="none"><type name="${name}" c:type="G${name}*"/></instance-parameter>`;
+
+        const text = '<return-value transfer-ownership="full"><type name="utf8" c:type="gchar*"/></return-value>';
+
+        writeFileSync(
+            join(directory.path, "Texts-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Texts" version="1.0" shared-library="libglib-2.0.so.0,libgobject-2.0.so.0"
+                 c:identifier-prefixes="G" c:symbol-prefixes="g">
+                 ${record(
+                     "DateTime",
+                     "g_date_time_get_type",
+                     `<constructor name="new" c:identifier="g_date_time_new_from_unix_utc">
+                        <return-value transfer-ownership="full"><type name="DateTime" c:type="GDateTime*"/></return-value>
+                        <parameters>
+                          <parameter name="t" transfer-ownership="none"><type name="gint64" c:type="gint64"/></parameter>
+                        </parameters>
+                      </constructor>
+                      <method name="to_string" c:identifier="g_date_time_format">
+                        ${text}
+                        <parameters>
+                          ${instance("DateTime")}
+                          <parameter name="args" transfer-ownership="none">
+                            <type name="utf8" c:type="const gchar*"/>
+                          </parameter>
+                        </parameters>
+                      </method>`,
+                 )}
+                 ${record(
+                     "KeyFile",
+                     "g_key_file_get_type",
+                     `<constructor name="new" c:identifier="g_key_file_new">
+                        <return-value transfer-ownership="full"><type name="KeyFile" c:type="GKeyFile*"/></return-value>
+                      </constructor>
+                      <method name="to_string" c:identifier="g_key_file_to_data" throws="1">
+                        ${text}
+                        <parameters>
+                          ${instance("KeyFile")}
+                          <parameter name="length" direction="out" caller-allocates="0" transfer-ownership="full"
+                            optional="1">
+                            <type name="gsize" c:type="gsize*"/>
+                          </parameter>
+                        </parameters>
+                      </method>`,
+                 )}
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Texts-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
+        const consumer = `import { DateTime, KeyFile } from "@gtkx/gi/texts";
+            const date = DateTime.new(0);
+            const file = KeyFile.new();
+            const year: string = date.toString("%Y");
+            const text: string = date.toString();
+            const contents: [string, number] = file.toString();
+            // @ts-expect-error the format is a string
+            void (() => date.toString(1970));
+            console.log(JSON.stringify({ year, text, contents, texts: [\`\${date}\`, String(date), \`\${file}\`, "" + file] }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(sourceDiagnostics(gi.storeDir, "texts")).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        const objectText = String({});
+
+        expect(JSON.parse(output)).toEqual({
+            year: "1970",
+            text: objectText,
+            contents: ["", 0],
+            texts: [objectText, objectText, objectText, objectText],
+        });
+    });
+
     it("binds polkit agent registration through a named handle and the default object path", async () => {
         using directory = createProject();
 

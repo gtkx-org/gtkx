@@ -194,6 +194,11 @@ const memberName = (girName: string): string => escapeIdentifierStart(camelCase(
 const methodExportName = (fn: GirFunction): string => memberName(fn.name);
 const isNullableInput = (parameter: GirParameter): boolean => parameter.nullable || parameter.optional;
 
+const isTextMethod = (fn: GirFunction): boolean => fn.instance !== undefined && methodExportName(fn) === "toString";
+
+const requiresTextArguments = (context: ModuleContext, fn: GirFunction): boolean =>
+    isTextMethod(fn) && inputParameters(context.library, fn).some(({ parameter }) => !isNullableInput(parameter));
+
 const withNullableReceiver = (context: ModuleContext, fn: GirFunction, parameters: string): string => {
     if (fn.instance?.nullable !== true) {
         return parameters;
@@ -1190,6 +1195,7 @@ export {
     isCancellable,
     isNullableInput,
     isRequiredParameter,
+    isTextMethod,
     LOOKED_UP_CALLBACK_DEPRECATION,
     lookedUpCallbackSignature,
     memberName,
@@ -1201,6 +1207,7 @@ export {
     promiseBindingName,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
+    requiresTextArguments,
     resultClassTypeParameters,
     shouldTrimFinishBoolean,
     renderMethodBody,
