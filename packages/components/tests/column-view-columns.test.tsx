@@ -5,7 +5,7 @@ import { ColumnView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GMenu, GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
 import { GtkLabel } from "@gtkx/jsx/gtk";
-import { getWidgetText, render, within } from "@gtkx/testing";
+import { getWidgetText, render, screen, within } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
@@ -120,6 +120,27 @@ describe("ColumnView columns", () => {
         expect(columnTitles(ref)).toEqual(["C", "A", "B"]);
         await rerender(drawColumns(ref, { columns: titledColumns(["C", "B"]) }));
         expect(columnTitles(ref)).toEqual(["C", "B"]);
+    });
+
+    it("moves a column after a row that JavaScript still references was removed", async () => {
+        const ref = createRef<Gtk.ColumnView>();
+
+        const draw = (ids: string[], titles: string[]): ReactNode => (
+            <ScrollWrapper>
+                <ColumnView
+                    ref={ref}
+                    items={ids.map((id) => ({ id, value: { name: id } }))}
+                    columns={titledColumns(titles)}
+                />
+            </ScrollWrapper>
+        );
+
+        const { rerender } = await render(draw(["1", "2"], ["A", "B"]));
+        const rows = screen.getAllByRole(Gtk.AccessibleRole.ROW).filter((row) => row.getMapped());
+        await rerender(draw(["2"], ["A", "B"]));
+        expect(rows.filter((row) => row.getParent() === null)).toHaveLength(1);
+        await rerender(draw(["2"], ["B", "A"]));
+        expect(columnTitles(ref)).toEqual(["B", "A"]);
     });
 
     it("updates a column title when the prop changes", async () => {

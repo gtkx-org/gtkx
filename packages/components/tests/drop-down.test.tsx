@@ -657,6 +657,22 @@ describe.each([DropDown, ComboRow])("dropdown value rendering", (Component) => {
         expect(screen.getByText("React (5)")).toBeVisible();
     });
 
+    it("moves from the search to its first match when the selected item is far down", async () => {
+        const names = Array.from({ length: 80 }, (_, index) => `${index % 2 === 0 ? "Mono" : "Sans"} ${String(index)}`);
+        const items = names.map((name) => ({ id: name, value: name }));
+        await renderValue(<Component items={items} enableSearch selectedId="Sans 79" />);
+        const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);
+        await userEvent.click(combo);
+        await userEvent.type(await screen.findByRole(Gtk.AccessibleRole.SEARCH_BOX), "Sans");
+
+        await waitFor(() => {
+            expect(screen.queryAllByText(/^Mono/)).toEqual([]);
+        });
+
+        await userEvent.keyboard("{ArrowDown}");
+        expect(combo.getRoot()?.getFocus()).toHaveTextContent("Sans 1");
+    });
+
     it("displays the itemText of structured values without renderItem", async () => {
         await renderValue(<Component items={TAG_USES} itemText={(use) => use.tag} selectedId="react" />);
         const combo = screen.getByRole(Gtk.AccessibleRole.COMBO_BOX);

@@ -11132,6 +11132,45 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, source)).toEqual([]);
     });
 
+    it("binds the methods of GioUnix's classes and nullable results from Glitter's GIR files", async () => {
+        using directory = createProject();
+        const desktopFile = join(directory.path, "org.example.App.desktop");
+        writeFileSync(desktopFile, "[Desktop Entry]\nType=Application\nName=App\nExec=env\n");
+
+        symlinkSync(
+            realpathSync(join(workspace, "node_modules/@gtkx/glitter")),
+            join(directory.path, "node_modules/@gtkx/glitter"),
+            "dir",
+        );
+
+        await generateBindings({ cwd: directory.path, config: { glitter: true, libraries: ["GioUnix-2.0"] } });
+
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GioUnix from "@gtkx/gi/giounix";
+            import * as Pango from "@gtkx/gi/pango";
+            const info = GioUnix.DesktopAppInfo.newFromFilename(${JSON.stringify(desktopFile)});
+            const stream = GioUnix.InputStream.new(0, false);
+            // @ts-expect-error GioUnix has this class
+            void Gio.DesktopAppInfo;
+            null satisfies ReturnType<Gio.DBusInterface["getInfo"]>;
+            null satisfies ReturnType<Pango.FontMap["getFamily"]>;
+            console.log(JSON.stringify({
+                file: info?.getFilename(),
+                descriptor: stream.getFd(),
+            }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({ file: desktopFile, descriptor: 0 });
+    });
+
     it("binds the listed libraries that Glitter has from its GIR files, also for projects that list different ones", async () => {
         using directory = createProject();
         const consumer = createNestedProject(join(directory.path, "consumer"));

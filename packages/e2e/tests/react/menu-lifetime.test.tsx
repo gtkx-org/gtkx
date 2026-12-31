@@ -378,6 +378,74 @@ describe("an open menu whose entries change", () => {
     });
 });
 
+describe("a menu with an entry that hides while its action is disabled", () => {
+    const RENAME: Items[number] = { label: "Rename", action: "card.rename", hiddenWhen: "action-disabled" };
+    const EDIT: Items[number] = { label: "Edit", submenu: [RENAME] };
+    const actionGroups = <GSimpleActionGroup prefix="card" actions={<GSimpleAction name="rename" />} />;
+
+    const popover = (items: Items, flags?: Gtk.PopoverMenuFlags): ReactElement => (
+        <GtkButton label="Card">
+            <GtkPopoverMenu
+                visible
+                flags={flags}
+                actionGroups={actionGroups}
+                menuModel={<GMenu items={items} />}
+                customChildren={{ "due-date": <GtkLabel label="Due Date" /> }}
+            />
+        </GtkButton>
+    );
+
+    const menuBar = (items: Items): ReactElement => (
+        <GtkPopoverMenuBar actionGroups={actionGroups} menuModel={<GMenu items={items} />} />
+    );
+
+    it("unmounts with its custom child", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(popover([RENAME, DUE_DATE]));
+            expect(await shownEntries()).toEqual(["Rename"]);
+            await rerender(<GtkButton label="Card" />);
+            expect(screen.queryByText("Rename")).toBeNull();
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it.each([
+        {
+            change: "a custom child is added",
+            from: popover([RENAME]),
+            to: popover([RENAME, DUE_DATE]),
+            shown: ["Rename"],
+        },
+        {
+            change: "a custom child is removed",
+            from: popover([RENAME, DUE_DATE]),
+            to: popover([RENAME]),
+            shown: ["Rename"],
+        },
+        {
+            change: "its nested submenu moves",
+            from: popover([EDIT, DONE], Gtk.PopoverMenuFlags.NESTED),
+            to: popover([DONE, EDIT], Gtk.PopoverMenuFlags.NESTED),
+            shown: ["Done", "Edit"],
+        },
+        {
+            change: "its menu in a menu bar moves",
+            from: menuBar([EDIT, MORE]),
+            to: menuBar([MORE, EDIT]),
+            shown: [],
+        },
+    ])("stays usable when $change", async ({ from, to, shown }) => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(from);
+            await rerender(to);
+            expect(await shownEntries()).toEqual(shown);
+        });
+
+        expect(criticals).toEqual([]);
+    });
+});
+
 describe("a menu whose submenus share a label", () => {
     const LISTS: Items[number] = { label: "More", submenu: [PLAN, { label: "More", submenu: [{ label: "Backlog" }] }] };
     const MAIN: Items[number] = { label: "main", submenu: [{ label: "Backlog" }] };
