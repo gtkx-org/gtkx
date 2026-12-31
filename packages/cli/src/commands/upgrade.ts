@@ -8,18 +8,17 @@ import packageManifest from "../../package.json" with { type: "json" };
 import { cwdArg, resolveCwd } from "../internal/entry-arg.js";
 import { findPackagesWithoutGlitter } from "../upgrade/glitter.js";
 import {
-    dedupeWorkspace,
     detectInstaller,
     type Installer,
-    installLockedWorkspace,
     installWorkspace,
     readGtkxReleases,
     readUninstalledPeers,
     resolveTargetVersion,
+    upgradeWorkspace,
 } from "../upgrade/package-manager.js";
 import { snapshotUpgradeFiles } from "../upgrade/snapshot.js";
 import { planUpgrade, upgradedPackages, type UpgradePlan } from "../upgrade/specs.js";
-import { installedGtkxPackages, listedGtkxPackages } from "../upgrade/version-skew.js";
+import { installedGtkxPackages, libraryGtkxPackages, listedGtkxPackages } from "../upgrade/version-skew.js";
 import { findWorkspace, type Workspace } from "../upgrade/workspace.js";
 
 const report = (root: string, plan: UpgradePlan): void => {
@@ -104,8 +103,7 @@ const applyOrRestore = async (
         plan.write();
         exemptFromReleaseAgeGate(installer);
         info(`upgrade: installing with ${installer.name}`);
-        await installWorkspace(installer);
-        await dedupeWorkspace(installer);
+        await upgradeWorkspace(installer, workspace, version);
         assertInstalledVersion(workspace, version);
     } catch (error) {
         const restored = snapshot.restore().map((file) => relative(installer.root, file));
@@ -117,7 +115,7 @@ const applyOrRestore = async (
         if (!isDeepStrictEqual(workspace.members.map(installedGtkxPackages), installed)) {
             info("upgrade: installing the previous GTKX packages again");
 
-            await installLockedWorkspace(installer).catch((cause: unknown) => {
+            await installWorkspace(installer).catch((cause: unknown) => {
                 throw new SuppressedError(cause, error);
             });
         }
@@ -146,7 +144,11 @@ const upgrade = defineCommand({
         const workspace = findWorkspace(resolveCwd(args));
         const installer = await detectInstaller(workspace.root);
         const names = upgradedPackages(workspace, installer);
-        const releases = await readGtkxReleases(installer, names);
+        const releases = await readGtkxReleases(installer, [
+            ...names,
+            ...workspace.members.flatMap(libraryGtkxPackages),
+        ]);
+
         const version = resolveTargetVersion(releases, args.version, packageManifest.version);
         const publishedVersions = releases.flatMap(({ versions }) => versions);
         const peers = await readUninstalledPeers(installer, names, version);

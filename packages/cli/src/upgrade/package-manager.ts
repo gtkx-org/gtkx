@@ -10,18 +10,27 @@ import { execFile } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { dedupeDependencies, detectPackageManager, installDependencies, type PackageManager } from "nypm";
+import { detectPackageManager, type PackageManager } from "nypm";
 import { gt, lt, prerelease, rsort, valid } from "semver";
 import { z } from "zod";
+import type { Workspace } from "./workspace.js";
+import { runLongCliTool } from "../internal/run-cli-tool.js";
+import { findLibraryPins, pinLibraryPackages, staleYarnDescriptors } from "./library-pins.js";
 
-type SupportedName = RegistryClient["name"];
-type Installer = RegistryClient & { packageManager: PackageManager };
+type Installer = RegistryClient;
+type SupportedName = Installer["name"];
 
 const SUPPORTED_NAMES: readonly string[] = ["npm", "pnpm", "yarn"] satisfies SupportedName[];
 const RELEASE_PACKAGE = "@gtkx/cli";
 const PEER_FIELDS = ["peerDependencies", "peerDependenciesMeta"];
 const NPM_LOCKFILE = "package-lock.json";
 const NODE_MODULES_SEGMENT = "node_modules/";
+
+const UNFROZEN_LOCKFILE_ARGS: Record<SupportedName, string[]> = {
+    npm: [],
+    pnpm: ["--no-frozen-lockfile"],
+    yarn: ["--no-immutable"],
+};
 
 const PeersSchema = z.object({
     peerDependencies: z.record(z.string(), z.string()).default({}),
@@ -33,11 +42,9 @@ const execFileAsync = promisify(execFile);
 
 const isSupportedName = (name: string): name is SupportedName => SUPPORTED_NAMES.includes(name);
 
-const majorVersion = async (packageManager: PackageManager, root: string): Promise<string | undefined> =>
-    packageManager.majorVersion ??
-    (packageManager.name === "yarn"
-        ? (await execFileAsync("yarn", ["--version"], { cwd: root, encoding: "utf8" })).stdout.trim().split(".")[0]
-        : undefined);
+const yarnMajorVersion = async ({ majorVersion }: PackageManager, root: string): Promise<string | undefined> =>
+    majorVersion ??
+    (await execFileAsync("yarn", ["--version"], { cwd: root, encoding: "utf8" })).stdout.trim().split(".")[0];
 
 const detectInstaller = async (root: string): Promise<Installer> => {
     const detected = await detectPackageManager(root, { ignoreArgv: true });
@@ -54,14 +61,11 @@ const detectInstaller = async (root: string): Promise<Installer> => {
         throw new Error(`gtkx upgrade supports npm, pnpm and Yarn, not ${name}.`);
     }
 
-    const major = await majorVersion(detected, root);
-
     return {
         name,
         command: [name],
         root,
-        packageManager: { ...detected, ...(major !== undefined && { majorVersion: major }) },
-        isYarnClassic: name === "yarn" && major === "1",
+        isYarnClassic: name === "yarn" && (await yarnMajorVersion(detected, root)) === "1",
     };
 };
 
@@ -191,37 +195,44 @@ const releaseNpmLocks = (root: string): void => {
     writeFileSync(file, `${JSON.stringify(lockfile, null, 2)}\n`);
 };
 
-const commandOptions = (installer: Installer) => ({
-    cwd: installer.root,
-    packageManager: installer.packageManager,
-    corepack: false,
-});
-
-const installLockedWorkspace = async (installer: Installer): Promise<void> => {
-    await installDependencies(commandOptions(installer));
+const runInstaller = async ({ name, root }: Installer, args: string[]): Promise<void> => {
+    await runLongCliTool({ tool: name, args, target: root, shouldStream: true, options: { cwd: root } });
 };
 
-const installWorkspace = async (installer: Installer): Promise<void> => {
+const installWorkspace = async (installer: Installer): Promise<void> =>
+    runInstaller(installer, ["install", ...(installer.isYarnClassic ? [] : UNFROZEN_LOCKFILE_ARGS[installer.name])]);
+
+const upgradeWorkspace = async (installer: Installer, workspace: Workspace, version: string): Promise<void> => {
     if (installer.name === "npm") {
         releaseNpmLocks(installer.root);
     }
 
-    await installLockedWorkspace(installer);
-};
+    const pins = findLibraryPins(workspace, installer);
+    const unpin = pinLibraryPackages(pins, version);
+    await installWorkspace(installer);
 
-const dedupeWorkspace = async (installer: Installer): Promise<void> => {
-    if (!installer.isYarnClassic) {
-        await dedupeDependencies(commandOptions(installer));
+    if (pins.length > 0) {
+        unpin();
+        await installWorkspace(installer);
     }
+
+    if (installer.isYarnClassic) {
+        return;
+    }
+
+    for (const descriptor of installer.name === "yarn" ? staleYarnDescriptors(installer.root, version) : []) {
+        await runInstaller(installer, ["set", "resolution", descriptor, `npm:${version}`]);
+    }
+
+    await runInstaller(installer, ["dedupe"]);
 };
 
 export {
-    dedupeWorkspace,
     detectInstaller,
-    installLockedWorkspace,
     installWorkspace,
     type Installer,
     readGtkxReleases,
     readUninstalledPeers,
     resolveTargetVersion,
+    upgradeWorkspace,
 };

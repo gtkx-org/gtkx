@@ -6,6 +6,7 @@ import { ALL_FIELDS, isLinkedSource, PACKAGE_FIELDS, PROJECT_FIELDS } from "../i
 import { dependencyNames, type Manifest, manifestPath, readManifest } from "./manifest.js";
 
 type InstalledPackage = { name: string; version: string };
+type FollowedPackage = { name: string; directory: string; manifest: Manifest };
 
 const listedGtkxPackages = (root: string): InstalledPackage[] =>
     dependencyNames(readManifest(root), ALL_FIELDS)
@@ -26,25 +27,19 @@ const followedDependencies = (name: string, directory: string, manifest: Manifes
     return dependencies.some(isGtkxPackage) || isLinkedSource(directory) ? dependencies : [];
 };
 
-const installedGtkxPackages = (root: string): InstalledPackage[] => {
-    const installed: InstalledPackage[] = [];
-    const visited: Set<string> = new Set();
+const followedPackages = (root: string): FollowedPackage[] => {
+    const followed: Map<string, FollowedPackage> = new Map();
 
     const visit = (from: string, names: string[]): void => {
         for (const name of names) {
             const directory = installedDirectory(from, name);
 
-            if (directory === null || visited.has(directory)) {
+            if (directory === null || followed.has(directory)) {
                 continue;
             }
 
-            visited.add(directory);
             const manifest = readManifest(directory);
-
-            if (isGtkxPackage(name)) {
-                installed.push({ name, version: manifest.version ?? "" });
-            }
-
+            followed.set(directory, { name, directory, manifest });
             visit(directory, followedDependencies(name, directory, manifest));
         }
     };
@@ -54,7 +49,30 @@ const installedGtkxPackages = (root: string): InstalledPackage[] => {
         visit(project, dependencyNames(readManifest(project), PROJECT_FIELDS));
     }
 
-    return installed;
+    return [...followed.values()];
+};
+
+const installedGtkxPackages = (root: string): InstalledPackage[] =>
+    followedPackages(root)
+        .filter(({ name }) => isGtkxPackage(name))
+        .map(({ name, manifest }) => ({ name, version: manifest.version ?? "" }));
+
+const libraryGtkxPackages = (root: string): string[] => {
+    const required = followedPackages(root)
+        .filter(({ name }) => !isGtkxPackage(name))
+        .flatMap(({ directory, manifest }) =>
+            dependencyNames(manifest, PACKAGE_FIELDS).map((name) => ({ from: directory, name })),
+        );
+
+    const peers = dependencyNames(readManifest(root), ["peerDependencies"]).map((name) => ({ from: root, name }));
+
+    return [
+        ...new Set(
+            [...peers, ...required]
+                .filter(({ from, name }) => isGtkxPackage(name) && installedDirectory(from, name) !== null)
+                .map(({ name }) => name),
+        ),
+    ];
 };
 
 const mostCommonVersion = (packages: InstalledPackage[]): string => {
@@ -97,4 +115,4 @@ const withVersionSkewCheck = <T extends ArgsDef>(command: CommandDef<T>): Comman
     },
 });
 
-export { installedGtkxPackages, listedGtkxPackages, withVersionSkewCheck };
+export { installedGtkxPackages, libraryGtkxPackages, listedGtkxPackages, withVersionSkewCheck };
