@@ -4,6 +4,7 @@ import { createConfigLoader, LIBRARY_APPLICATION_ID } from "@gtkx/config/interna
 import { error } from "@gtkx/utils";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { StagedFonts } from "../internal/font-staging.js";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { createProjectStaging, type ProjectStaging } from "../internal/project-staging.js";
 import { projectViteOptions } from "../internal/project-vite-options.js";
@@ -18,8 +19,11 @@ import { prepareDevFontDir } from "./font-dir.js";
 import { prepareDevIconDir } from "./icon-dir.js";
 import { createLoadedCatalogs, type LoadedCatalogs } from "./loaded-catalogs.js";
 import { prepareDevLocaleDir } from "./locale-dir.js";
+import { ignoreOutputErrors } from "./output-errors.js";
 import { createDevRunner, STOPPED_FAILURE } from "./runner.js";
 import { prepareDevSchemaDir } from "./schema-dir.js";
+
+type StagedFiles = { localeDir: string | null; fonts: StagedFonts };
 
 const createDevConfigLoader = (configFile: string, isStorybook: boolean): ConfigLoader =>
     createConfigLoader({
@@ -42,7 +46,7 @@ const stageProjectFiles = async (
     staging: ProjectStaging,
     loadedCatalogs: LoadedCatalogs,
     isStorybook: boolean,
-): Promise<string | null> => {
+): Promise<StagedFiles> => {
     const localeDir = await prepareDevLocaleDir(root, translationDomain, loadedCatalogs);
     prepareDevSchemaDir(root, staging.schemas);
     prepareDevIconDir(root, config.applicationId, config.applicationIcon);
@@ -51,9 +55,7 @@ const stageProjectFiles = async (
         prepareExplorerIconDir(root, config);
     }
 
-    prepareDevFontDir(root, staging.fonts);
-
-    return localeDir;
+    return { localeDir, fonts: prepareDevFontDir(root, staging.fonts) };
 };
 
 const importRunnerDeps = async (isHeadless: boolean | undefined): Promise<typeof import("./runner-deps.js")> => {
@@ -86,8 +88,8 @@ const startRunner = async (
     const applicationId = isStorybook ? storybookApplicationId(config.applicationId) : config.applicationId;
     const staging = createProjectStaging();
     const loadedCatalogs = createLoadedCatalogs();
-    const localeDir = await stageProjectFiles(loaded, staging, loadedCatalogs, isStorybook);
-    await writeWorkerConfig(workerDir, root, loadConfig, { localeDir, applicationId });
+    const staged = await stageProjectFiles(loaded, staging, loadedCatalogs, isStorybook);
+    await writeWorkerConfig(workerDir, root, loadConfig, { localeDir: staged.localeDir, applicationId });
     writeFileSync(workerSourcesPath(workerDir), "");
     const entryPath = resolve(cwd, entryArg);
     const hasStoreChanged = trackStoreChanges(root);
@@ -107,7 +109,7 @@ const startRunner = async (
             mcpSocketPath,
             headless,
             staging,
-            localeDir,
+            ...staged,
             workerDir,
             startupSignals,
             startedAt,
@@ -121,6 +123,8 @@ const startRunner = async (
 };
 
 const main = async (): Promise<void> => {
+    ignoreOutputErrors();
+
     if (process.channel) {
         process.once("disconnect", () => {
             process.exit(0);

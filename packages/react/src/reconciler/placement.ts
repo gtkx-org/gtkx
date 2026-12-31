@@ -14,8 +14,8 @@ import {
     isReplacedByChild,
     keepsSetupValue,
     placeDependingProps,
-    propChangeError,
     queueCommittedHooks,
+    refusePropChange,
     refuseUnsupportedProp,
     returningProps,
     writeNamedChild,
@@ -543,7 +543,7 @@ const isConstructOnlySlot = (parent: ElementNode, slot: string): boolean => {
 
 const assertConstructedWith = (parent: ElementNode, entry: PlacedChild): void => {
     if (constructedSlots.get(parent)?.[entry.slot] !== entry.object) {
-        throw propChangeError(parent.typeName, entry.slot);
+        refusePropChange(parent.typeName, entry.slot);
     }
 };
 
@@ -874,7 +874,9 @@ const detachInfo = (
 
 const queueSlotClear = (parent: ElementNode, slot: string): void => {
     if (isConstructOnlySlot(parent, slot)) {
-        throw propChangeError(parent.typeName, slot);
+        refusePropChange(parent.typeName, slot);
+
+        return;
     }
 
     pendingSlotClears.getOrInsertComputed(parent, () => new Set()).add(slot);

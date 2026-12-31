@@ -31,6 +31,7 @@ import {
     kebabCase,
     type Logger,
     lowerFirst,
+    refuseChange,
     toCamelIdentifier,
     unsanitizeIdentifier,
     upperFirst,
@@ -964,15 +965,14 @@ const eachChangedName = (prev: Props, next: Props, visit: (name: string) => void
     }
 };
 
-const propChangeError = (typeName: string, name: string): Error =>
-    Object.assign(
-        new Error(
-            `Cannot change the construct-only prop '${name}' of <${typeName}> after it is created. ` +
-                "It is only accepted while the element is being built, so give the element a key that " +
-                `changes with '${name}' and React will build a new one.`,
-        ),
-        { code: CONSTRUCT_ONLY_PROP_CHANGE },
+const refusePropChange = (typeName: string, name: string): void => {
+    refuseChange(
+        CONSTRUCT_ONLY_PROP_CHANGE,
+        `Cannot change the construct-only prop '${name}' of <${typeName}> after it is created. ` +
+            "It is only accepted while the element is being built, so give the element a key that " +
+            `changes with '${name}' and React will build a new one.`,
     );
+};
 
 const hasAppliedValue = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : value !== undefined);
 
@@ -1021,12 +1021,16 @@ const findConstructOnlyChange = (typeName: string, prev: Props, next: Props): st
     return changed;
 };
 
-const assertPropsCanChange = (typeName: string, prev: Props, next: Props): void => {
+const didRefusePropChange = (typeName: string, prev: Props, next: Props): boolean => {
     const changed = findConstructOnlyChange(typeName, prev, next);
 
-    if (changed !== undefined) {
-        throw propChangeError(typeName, changed);
+    if (changed === undefined) {
+        return false;
     }
+
+    refusePropChange(typeName, changed);
+
+    return true;
 };
 
 const collectConsumed = (ctx: BehaviorUpdateContext, behavior: ElementBehavior): void => {
@@ -2090,12 +2094,12 @@ export {
     rewriteProps,
     applyAdoptedProps,
     adoptProps,
-    assertPropsCanChange,
     isReplacedByChild,
     isSameNativeValue,
     keepsSetupValue,
+    didRefusePropChange,
     findConstructOnlyChange,
-    propChangeError,
+    refusePropChange,
     canPlaceElement,
     isEmptyNode,
     refuseUnknownLazyProps,

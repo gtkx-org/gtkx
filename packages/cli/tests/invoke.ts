@@ -129,7 +129,12 @@ const startDevSession = (
     session.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
     const stop = hasTerminal ? stopWhenTestEnds(session, () => session.stdin.write("\x03")) : stopWhenTestEnds(session);
 
-    return { output: () => output, stop };
+    const closeOutput = () => {
+        session.stdout.destroy();
+        session.stderr.destroy();
+    };
+
+    return { output: () => output, closeOutput, stop };
 };
 
 const withMcpClient = async (root: string, run: (client: Client) => Promise<void>) => {

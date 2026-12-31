@@ -1,9 +1,7 @@
-import { sortStrings } from "@gtkx/utils";
 import { lstatSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { RetainedStagingDir } from "./staging-dir.js";
-import { ASSET_RE } from "../vite-plugins/asset-extensions.js";
 import { parseFontSpecifier } from "../vite-plugins/asset-specifier.js";
 import { fontFileName, FONTS_DIR } from "./font-path.js";
 import { isLinkedSource, libraryPackages, linkedSourcePackages } from "./linked-packages.js";
@@ -11,11 +9,17 @@ import {
     discoverSourceFiles,
     discoverSourceFilesIn,
     importsIn,
-    type SourceImport,
+    isSourceFileIn,
     sourceLanguage,
 } from "./source-imports.js";
 
 type FontStagingStatus = "absent" | "staged" | "unmanaged";
+type FontImport = { importer: string; assetSource: string };
+
+type StagedFonts = {
+    shareDir: string;
+    hasUnstagedImport: (path: string) => boolean;
+};
 
 const FONT_QUERY = "?font";
 const INSTALLED_PACKAGE_EXCLUDES = ["**/node_modules/**"];
@@ -39,7 +43,7 @@ const resolvePackageImport = (importer: string, assetSource: string): string | n
     }
 };
 
-const resolveFontImport = (root: string, importer: string, assetSource: string): string | null => {
+const resolveFontImport = (root: string, { importer, assetSource }: FontImport): string | null => {
     if (isRelativeImport(assetSource)) {
         return resolveRelativeImport(importer, assetSource);
     }
@@ -49,12 +53,6 @@ const resolveFontImport = (root: string, importer: string, assetSource: string):
     }
 
     return resolvePackageImport(importer, assetSource);
-};
-
-const fontFileFor = (root: string, { importer, source }: SourceImport): string | null => {
-    const specifier = parseFontSpecifier(source);
-
-    return specifier === null ? null : resolveFontImport(root, importer, specifier.assetSource);
 };
 
 const hasFontImportMention = (filePath: string): boolean => {
@@ -74,15 +72,14 @@ const installedLibraryFiles = (root: string): string[] =>
         .filter((directory) => !isLinkedSource(directory))
         .flatMap((directory) => discoverSourceFiles(directory, INSTALLED_PACKAGE_EXCLUDES));
 
-const projectFontFiles = (root: string): string[] => {
-    const files = [...discoverSourceFilesIn([root, ...linkedSourcePackages(root)]), ...installedLibraryFiles(root)]
-        .filter(hasFontImportMention)
-        .flatMap(importsIn)
-        .map((entry) => fontFileFor(root, entry))
-        .filter((path): path is string => path !== null);
+const fontImportsIn = (filePath: string): FontImport[] =>
+    hasFontImportMention(filePath)
+        ? importsIn(filePath).flatMap(({ importer, source }) => {
+              const specifier = parseFontSpecifier(source);
 
-    return sortStrings(new Set(files));
-};
+              return specifier === null ? [] : [{ importer, ...specifier }];
+          })
+        : [];
 
 const stagedPath = (fontsDir: string, sourcePath: string, content: Buffer): string =>
     join(fontsDir, fontFileName(sourcePath, content));
@@ -116,26 +113,40 @@ const stagedFontStatus = (staging: RetainedStagingDir, sourcePath: string, conte
 const isUnstagedFont = (fontsDir: string, sourcePath: string): boolean =>
     existingPath(stagedPath(fontsDir, sourcePath, readFileSync(sourcePath))) === null;
 
-const hasUnstagedFontImport = (staging: RetainedStagingDir, root: string, filePath: string): boolean => {
-    const fontsDir = stagedFontsDir(staging);
-
-    if (fontsDir === null || !(ASSET_RE.test(filePath) || hasFontImportMention(filePath))) {
-        return false;
-    }
-
-    return projectFontFiles(root).some((sourcePath) => isUnstagedFont(fontsDir, sourcePath));
-};
-
-const stageProjectFonts = (root: string, staging: RetainedStagingDir): string => {
+const stageProjectFonts = (root: string, staging: RetainedStagingDir): StagedFonts => {
+    const sourceDirs = [root, ...linkedSourcePackages(root)];
+    const files = [...discoverSourceFilesIn(sourceDirs), ...installedLibraryFiles(root)];
+    const imports = new Map(files.map((path) => [path, fontImportsIn(path)]));
     const shareDir = staging.retain();
     const fontsDir = join(shareDir, FONTS_DIR);
     mkdirSync(fontsDir, { recursive: true });
 
-    for (const sourcePath of projectFontFiles(root)) {
-        stageFont(fontsDir, sourcePath);
+    for (const entry of [...imports.values()].flat()) {
+        const sourcePath = resolveFontImport(root, entry);
+
+        if (sourcePath !== null) {
+            stageFont(fontsDir, sourcePath);
+        }
     }
 
-    return shareDir;
+    return {
+        shareDir,
+        hasUnstagedImport: (path) => {
+            if (sourceDirs.some((dir) => isSourceFileIn(dir, path))) {
+                imports.set(path, fontImportsIn(path));
+            }
+
+            return [...imports.values()].flat().some((entry) => {
+                const sourcePath = resolveFontImport(root, entry);
+
+                return (
+                    sourcePath !== null &&
+                    [entry.importer, sourcePath].includes(path) &&
+                    isUnstagedFont(fontsDir, sourcePath)
+                );
+            });
+        },
+    };
 };
 
-export { hasUnstagedFontImport, stagedFontStatus, stageProjectFonts };
+export { stagedFontStatus, type StagedFonts, stageProjectFonts };

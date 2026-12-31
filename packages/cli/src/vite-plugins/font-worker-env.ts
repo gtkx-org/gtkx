@@ -13,7 +13,7 @@ function gtkxFontWorkerEnv(staging: RetainedStagingDir, loadConfig: ConfigLoader
 
         async config(config: UserConfig) {
             const loaded = await loadConfig.load(viteProjectRoot(config));
-            const shareDir = stageProjectFonts(loaded.root, staging);
+            const { shareDir } = stageProjectFonts(loaded.root, staging);
             const existing = config.test?.env?.XDG_DATA_DIRS ?? process.env.XDG_DATA_DIRS;
 
             return {

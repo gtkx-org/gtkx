@@ -452,6 +452,86 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
+    it.each([
+        {
+            edit: "mounts the application element again",
+            app: (version: string) => `
+                import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+                import { useState } from "react";
+                import { useProbe } from "./probe.ts";
+                const Content = () => { useProbe("Content", ${JSON.stringify(version)}); return null; };
+                export const App = () => {
+                    ${version === "second" ? "useState(0);" : ""}
+                    return (
+                        <AdwApplication applicationId="org.gtkx.example">
+                            <AdwApplicationWindow><Content /></AdwApplicationWindow>
+                        </AdwApplication>
+                    );
+                };`,
+        },
+        {
+            edit: "replaces the element in a construct-only prop",
+            app: (version: string) => `
+                import * as Gtk from "@gtkx/gi/gtk";
+                import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+                import { GListStore } from "@gtkx/jsx/gio";
+                import { GtkLabel, GtkShortcutController } from "@gtkx/jsx/gtk";
+                import { useProbe } from "./probe.ts";
+                const model = <GListStore key=${JSON.stringify(version)} itemType={Gtk.Shortcut} />;
+                const Content = () => {
+                    useProbe("Content", ${JSON.stringify(version)});
+                    return <GtkLabel controllers={<GtkShortcutController model={model} />} />;
+                };
+                export const App = () => (
+                    <AdwApplication applicationId="org.gtkx.example">
+                        <AdwApplicationWindow><Content /></AdwApplicationWindow>
+                    </AdwApplication>
+                );`,
+        },
+    ])("restarts without an error in the app for an edit that $edit", async ({ app: source }) => {
+        using project = createProject();
+        const app = writeProbedApp(project, "", "");
+        const errorsPath = join(project.root, "errors");
+        project.write("src/app.tsx", source("first"));
+
+        project.write(
+            "src/index.tsx",
+            `import { createRoot } from "@gtkx/react";
+            import { appendFileSync } from "node:fs";
+            import { App } from "./app.tsx";
+            const report = (error) => appendFileSync(${JSON.stringify(errorsPath)}, String(error));
+            process.on("uncaughtExceptionMonitor", report);
+            process.on("uncaughtException", () => process.exit(1));
+            createRoot(undefined, { onUncaughtError: (error) => { report(error); throw error; } }).render(<App />);`,
+        );
+
+        await app.run(async () => {
+            const { pid } = app.probes();
+            project.write("src/app.tsx", source("second"));
+            await expect.poll(() => app.probes().pid).not.toBe(pid);
+            await expect.poll(app.value("Content")).toBe("second");
+            expect(existsSync(errorsPath)).toBe(false);
+        });
+    });
+
+    it("keeps refreshing and restarting the app once the reader of its output exits", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Greeting } from "./greeting.tsx";`, "<Greeting />");
+        project.write("src/greeting.tsx", label("Greeting", `"first"`));
+        project.write("tsconfig.json", "{}");
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(app.value("Greeting")).toBe("first");
+        const { pid } = app.probes();
+        session.closeOutput();
+        project.write("src/greeting.tsx", label("Greeting", `"second"`));
+        await expect.poll(app.value("Greeting")).toBe("second");
+        expect(app.probes().pid).toBe(pid);
+        project.write("tsconfig.json", "{ }");
+        await expect.poll(() => app.probes().pid).not.toBe(pid);
+        await session.stop();
+    });
+
     it("mounts a component again when an edit adds a hook inside the arguments of another hook", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Total } from "./total.tsx";`, "<Total />");
@@ -965,6 +1045,39 @@ describe("gtkx dev refreshes", () => {
         await expect.poll(session.output).toContain("Waiting for a change");
         writeFont("data/title.ttf", "Again");
         await expect.poll(app.value("Home")).toBe("GTKX Again");
+        await session.stop();
+    });
+
+    it("restarts for a font that was missing when the app started, but searches no files when a picture is saved", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import "./searches.ts"; import { Home } from "./home.tsx";`, "<Home />");
+        const searchesPath = join(project.root, "searches");
+
+        project.write(
+            "src/searches.ts",
+            `import fs, { appendFileSync } from "node:fs";
+            import { syncBuiltinESMExports } from "node:module";
+            const { globSync } = fs;
+            fs.globSync = (...args) => {
+                appendFileSync(${JSON.stringify(searchesPath)}, "searched ");
+                return globSync(...args);
+            };
+            syncBuiltinESMExports();`,
+        );
+
+        project.write("src/home.tsx", label("Home", `"first"`));
+        project.write("src/page.tsx", `import family from "../data/page.ttf?font"; export const Page = () => family;`);
+        const session = startDevSession(project.root);
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(app.value("Home")).toBe("first");
+        const { pid } = app.probes();
+        project.write("data/picture.png", "picture");
+        project.write("src/home.tsx", label("Home", `"second"`));
+        await expect.poll(app.value("Home")).toBe("second");
+        expect(app.probes().pid).toBe(pid);
+        expect(existsSync(searchesPath)).toBe(false);
+        project.write("data/page.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+        await expect.poll(() => app.probes().pid).not.toBe(pid);
         await session.stop();
     });
 
