@@ -417,6 +417,26 @@ describe("screenshot", () => {
         expect(pixelAt(pixels, width, 0, 0)).toEqual(FOREGROUND_BACKGROUND);
     });
 
+    it("captures an open popover whose content changes more often than frames are drawn", async () => {
+        const frameRef = createRef<Gtk.Box>();
+        const popoverRef = createRef<Gtk.Popover>();
+
+        await render(<AnchoredPopover direction={Gtk.ArrowType.DOWN} frameRef={frameRef} popoverRef={popoverRef} />, {
+            container: rootElement,
+        });
+
+        await open(popoverRef);
+        const changes = setInterval(() => widgetFor(popoverRef).getChild()?.queueResize(), 1);
+
+        try {
+            for (let shot = 0; shot < 5; shot += 1) {
+                expect(getCenter(await capture(firstWindow()), IN_POPOVER)).toBeDefined();
+            }
+        } finally {
+            clearInterval(changes);
+        }
+    });
+
     it("captures a popover with its arrow while its content waits for a frame", async () => {
         const popoverRef = createRef<Gtk.Popover>();
         await renderMenuButton(popoverRef);

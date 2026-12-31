@@ -21,6 +21,7 @@ type CaptureFailure = "no-size" | "no-content";
 
 type CaptureState = {
     probe: FrameProbe;
+    drawnNodes: DrawnNodes;
     failure: CaptureFailure | null;
 };
 
@@ -35,7 +36,7 @@ type StyledWidget = {
     getStyleContext(): object;
 };
 
-type PopoverLayer = { popover: Gtk.Popover; node: Gsk.RenderNode | null };
+type DrawnNodes = Map<Gtk.Widget, Gsk.RenderNode | null>;
 
 const DEFAULT_SCREENSHOT_INTERVAL = 10;
 const PRESENTATION_PROBE_MS = 250;
@@ -222,16 +223,20 @@ const getUnpresentedNode = (widget: Gtk.Widget): Gsk.RenderNode | null => {
     return content !== null && widget instanceof Gtk.Window ? addWindowBackground(widget, content, size) : content;
 };
 
-const getContentNode = (widget: Gtk.Widget): Gsk.RenderNode | null => {
-    const node = getPresentedNode(widget);
+const findNode = (widget: Gtk.Widget, drawnNodes: DrawnNodes): Gsk.RenderNode | null | undefined =>
+    getPresentedNode(widget) ??
+    (widget instanceof Gtk.Popover ? null : getUnpresentedNode(widget)) ??
+    drawnNodes.get(widget);
 
-    return node === null && !(widget instanceof Gtk.Popover) ? getUnpresentedNode(widget) : node;
-};
-
-const appendPopover = (snapshot: Gtk.Snapshot, target: Gtk.Widget, { popover, node }: PopoverLayer): void => {
+const appendPopover = (
+    snapshot: Gtk.Snapshot,
+    target: Gtk.Widget,
+    popover: Gtk.Popover,
+    node: Gsk.RenderNode,
+): void => {
     const origin = getOriginInTarget(popover, target);
 
-    if (origin === null || node === null) {
+    if (origin === null) {
         return;
     }
 
@@ -246,24 +251,26 @@ const getRenderNode = (
     widget: Gtk.Widget,
     popovers: Gtk.Popover[],
     scale: number,
-    isFrameDue: boolean,
+    drawnNodes: DrawnNodes,
 ): Gsk.RenderNode | null => {
-    const content = getContentNode(widget);
-    const layers = popovers.map((popover): PopoverLayer => ({ popover, node: getPresentedNode(popover) }));
+    const content = findNode(widget, drawnNodes);
+    const layers = popovers.map((popover) => ({ popover, node: findNode(popover, drawnNodes) }));
 
-    if (isFrameDue && (content === null || layers.some(({ node }) => node === null))) {
+    if (content === undefined || layers.some(({ node }) => node === undefined)) {
         return null;
     }
 
     const snapshot = new Gtk.Snapshot();
     snapshot.scale(scale, scale);
 
-    if (content !== null) {
+    if (content) {
         snapshot.appendNode(content);
     }
 
-    for (const layer of layers) {
-        appendPopover(snapshot, widget, layer);
+    for (const { popover, node } of layers) {
+        if (node) {
+            appendPopover(snapshot, widget, popover, node);
+        }
     }
 
     return snapshot.toNode();
@@ -286,7 +293,7 @@ const hasSize = (widget: Gtk.Widget): boolean => {
     return paintable.getIntrinsicWidth() > 0 && paintable.getIntrinsicHeight() > 0;
 };
 
-const captureSnapshot = (widget: Gtk.Widget, scale: number, probe: FrameProbe): CaptureResult => {
+const captureSnapshot = (widget: Gtk.Widget, scale: number, drawnNodes: DrawnNodes): CaptureResult => {
     const popovers = getMappedPopovers(widget);
     const renderer = widget.getNative()?.getRenderer();
 
@@ -294,7 +301,7 @@ const captureSnapshot = (widget: Gtk.Widget, scale: number, probe: FrameProbe): 
         return { status: "failed", failure: "no-size" };
     }
 
-    const node = getRenderNode(widget, popovers, scale, !hasFrameAdvanced(widget, probe));
+    const node = getRenderNode(widget, popovers, scale, drawnNodes);
 
     if (!node) {
         return { status: "failed", failure: "no-content" };
@@ -328,7 +335,7 @@ const explainTimeout = (error: Error, widget: Gtk.Widget, state: CaptureState): 
     getConfig().getElementError(`${error.message}\n\n${timeoutHint(widget, state)}`);
 
 const attemptCapture = (widget: Gtk.Widget, scale: number, state: CaptureState): CaptureOutcome => {
-    const attempt = captureSnapshot(widget, scale, state.probe);
+    const attempt = captureSnapshot(widget, scale, state.drawnNodes);
 
     if (attempt.status === "captured") {
         return attempt;
@@ -349,18 +356,31 @@ const writeScreenshot = (result: ScreenshotResult, path: string): void => {
     writeFileSync(path, Buffer.from(result.data, "base64"));
 };
 
-const captureUntilPaintable = (
+const captureUntilPaintable = async (
     widget: Gtk.Widget,
     scale: number,
     options: ScreenshotOptions | undefined,
 ): Promise<CaptureOutcome> => {
-    const state: CaptureState = { probe: startFrameProbe(widget), failure: null };
+    const state: CaptureState = { probe: startFrameProbe(widget), drawnNodes: new Map(), failure: null };
+    const clock = getFrameClock(widget);
 
-    return waitFor(() => attemptCapture(widget, scale, state), {
-        timeout: options?.timeout,
-        interval: options?.interval ?? DEFAULT_SCREENSHOT_INTERVAL,
-        onTimeout: (error) => explainTimeout(error, widget, state),
-    });
+    const keepDrawnNodes = (): void => {
+        for (const drawn of [widget, ...getMappedPopovers(widget)]) {
+            state.drawnNodes.set(drawn, getPresentedNode(drawn));
+        }
+    };
+
+    clock?.on("after-paint", keepDrawnNodes);
+
+    try {
+        return await waitFor(() => attemptCapture(widget, scale, state), {
+            timeout: options?.timeout,
+            interval: options?.interval ?? DEFAULT_SCREENSHOT_INTERVAL,
+            onTimeout: (error) => explainTimeout(error, widget, state),
+        });
+    } finally {
+        clock?.off("after-paint", keepDrawnNodes);
+    }
 };
 
 /**
