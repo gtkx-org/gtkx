@@ -1,10 +1,13 @@
+import type { DropTargetSetup } from "@gtkx/react";
 import * as Adw from "@gtkx/gi/adw";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwSidebar, AdwSidebarItem, AdwSidebarSection } from "@gtkx/jsx/adw";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
-import { act, render, screen, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
@@ -282,5 +285,68 @@ describe.each([
         section.append(new Adw.SidebarItem({ title: "beta" }));
         expect(list).toBeInstanceOf(Gtk.ListBox);
         expect(list?.getFirstChild()).toBeNull();
+    });
+});
+
+describe("Drops on sidebar items", () => {
+    const texts = { actions: Gdk.DragAction.COPY, types: [GObject.TYPE_STRING] };
+    const numbers = { actions: Gdk.DragAction.MOVE, types: [GObject.TYPE_INT] };
+
+    const setup = async (dropTarget?: DropTargetSetup | null) => {
+        const drops: [number, string | null][] = [];
+
+        const folders = (titles: string[], target?: DropTargetSetup | null) => (
+            <AdwSidebar
+                dropTarget={target}
+                onDrop={(index, value) => {
+                    drops.push([index, value.getString()]);
+
+                    return true;
+                }}
+            >
+                <AdwSidebarSection>
+                    {titles.map((title) => (
+                        <AdwSidebarItem key={title} title={title} />
+                    ))}
+                </AdwSidebarSection>
+            </AdwSidebar>
+        );
+
+        const { rerender } = await render(folders(["Inbox", "Archive"], dropTarget));
+
+        return {
+            drops,
+            rerender: (titles: string[], target?: DropTargetSetup | null) => rerender(folders(titles, target)),
+        };
+    };
+
+    it("takes a drop on an item, also on one that is added later", async () => {
+        const { drops, rerender } = await setup(texts);
+        await userEvent.drop(screen.getByText("Archive"), "report");
+        await rerender(["Inbox", "Archive", "Trash"], texts);
+        await userEvent.drop(screen.getByText("Trash"), "draft");
+
+        expect(drops).toEqual([
+            [1, "report"],
+            [2, "draft"],
+        ]);
+    });
+
+    it("takes the content that a changed drop target accepts", async () => {
+        const { drops, rerender } = await setup(numbers);
+        await userEvent.drop(screen.getByText("Inbox"), "report");
+        await rerender(["Inbox", "Archive"], texts);
+        await userEvent.drop(screen.getByText("Inbox"), "draft");
+        expect(drops).toEqual([[0, "draft"]]);
+    });
+
+    it.each([
+        ["null", null],
+        ["omission", undefined],
+    ])("turns drops off with %s", async (_kind, target) => {
+        const { drops, rerender } = await setup(texts);
+        await rerender(["Inbox", "Archive"], target);
+        await userEvent.drop(screen.getByText("Inbox"), "report");
+        expect(drops).toEqual([]);
     });
 });

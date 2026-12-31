@@ -19,10 +19,11 @@ import {
     resolveFunction,
     t,
 } from "@gtkx/runtime/internal";
-import { createLogger, type Logger, remove } from "@gtkx/utils";
+import { createLogger, isPlainObject, type Logger, remove } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type {
     ActionAccel,
+    ActionGroupsByPrefix,
     AlertDialogResponse,
     AboutDialogLink,
     AboutDialogSection,
@@ -30,12 +31,12 @@ import type {
     AboutDialogOtherApp,
     CreditSection,
     DragSourceIcon,
+    DropTargetSetup,
     LevelBarOffset,
     MainOption,
     OverlayChildPosition,
     OverlaySize,
     ScaleMark,
-    TabExtraDropTarget,
 } from "./prop-types.js";
 import { customChildId } from "./components/menu.js";
 import { placeLayoutManager } from "./reconciler/apply-props.js";
@@ -67,6 +68,7 @@ import {
     value,
 } from "./reconciler/behaviors.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
+import { markAttributes, markCategory } from "./reconciler/mark-attributes.js";
 import {
     didQueueRefill,
     emptyMenus,
@@ -97,6 +99,7 @@ import {
     registerElements,
 } from "./reconciler/registry.js";
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
+import { rowHeader } from "./reconciler/row-headers.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
 import { charLength } from "./reconciler/text-diff.js";
@@ -458,6 +461,23 @@ const commitCallback: ElementBehavior<Gtk.Widget, { runOnCommit?: (widget: Gtk.W
     },
 };
 
+const existingActionGroups: ElementBehavior<Gtk.Widget> = {
+    update: (widget, prev, next) => {
+        const previous = actionGroupsByPrefix(prev);
+        const current = actionGroupsByPrefix(next);
+
+        for (const prefix of new Set([...Object.keys(previous), ...Object.keys(current)])) {
+            const group = current[prefix] ?? null;
+
+            if (group !== (previous[prefix] ?? null)) {
+                insertHeldActionGroup(widget, prefix, group);
+            }
+        }
+
+        return isPlainObject(next.actionGroups) ? ["actionGroups"] : undefined;
+    },
+};
+
 const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
 const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, info: PlaceInfo): void => {
@@ -718,6 +738,18 @@ const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.Navig
     },
 });
 
+const toasts = slot<Adw.ToastOverlay | PreferencesHost, Adw.Toast>("children", Adw.Toast, {
+    attach: (host, toast) => {
+        host.addToast(toast);
+    },
+    detach: (_host, toast) => {
+        applyMutation(() => {
+            toast.dismiss();
+        });
+    },
+    reorder: () => undefined,
+});
+
 const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
 
 const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogResponse): void => {
@@ -802,9 +834,17 @@ const keepingSelectedChild = (flow: Gtk.FlowBox, child: Gtk.FlowBoxChild, move: 
 
 const isWidget = childMatcher(Gtk.Widget);
 
-const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, TabExtraDropTarget | null>(
+const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, DropTargetSetup | null>(
     "extraDropTarget",
     (tabs, target) => tabs.setupExtraDropTarget(target?.actions ?? 0, target?.types ?? null),
+    null,
+);
+
+const sidebarDropTarget = value<Adw.Sidebar, DropTargetSetup | null>(
+    "dropTarget",
+    (sidebar, target) => {
+        sidebar.setupDropTarget(target?.actions ?? 0, target?.types ?? null);
+    },
     null,
 );
 
@@ -1745,10 +1785,13 @@ const actionGroupPrefix = (props: Props): string => (props[ACTION_GROUP_PREFIX_P
 const actionGroupsFor = (widget: Gtk.Widget): Map<Gio.ActionGroup, string> =>
     heldActionGroups.getOrInsertComputed(widget, () => new Map());
 
-const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
+const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string, group: Gio.ActionGroup | null = null): void => {
     const holding = [...actionGroupsFor(widget)].findLast(([, held]) => held === prefix);
-    widget.insertActionGroup(prefix, holding?.[0] ?? null);
+    widget.insertActionGroup(prefix, group ?? holding?.[0] ?? null);
 };
+
+const actionGroupsByPrefix = ({ actionGroups }: Props): ActionGroupsByPrefix =>
+    isPlainObject(actionGroups) ? (actionGroups as ActionGroupsByPrefix) : {};
 
 const findPosition = (model: Gio.ListModel, item: GObject.Object): number =>
     itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
@@ -1789,6 +1832,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             ...contentReplacingProp<Gtk.ListBoxRow>("child", (row, child) => {
                 row.setChild(child);
             }),
+            rowHeader,
         ],
     },
     GtkHeaderBar: {
@@ -1912,6 +1956,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     actionGroupWidgets.delete(group);
                 },
             }),
+            existingActionGroups,
         ],
     },
     GActionGroup: {
@@ -2061,6 +2106,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 constructOnly: ["file", "inputStream"],
             },
         ],
+    },
+    GtkSourceView: {
+        behaviors: [markAttributes],
+    },
+    GtkSourceMarkAttributes: {
+        behaviors: [markCategory],
     },
     GtkTextView: {
         behaviors: [textViewBufferChild, textViewOverlay, textViewAnchorChildren, { init: realizeUnwrapped }],
@@ -2455,6 +2506,22 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             }),
         ],
     },
+    GtkTreeListModel: {
+        behaviors: [
+            {
+                create: ({ model, createFunc, passthrough = false, autoexpand = false }) =>
+                    model instanceof Gio.ListModel
+                        ? Gtk.TreeListModel.new(
+                              model,
+                              passthrough as boolean,
+                              autoexpand as boolean,
+                              createFunc as Gtk.TreeListModelCreateModelFunc,
+                          )
+                        : new Gtk.TreeListModel({ passthrough: passthrough as boolean }),
+                constructOnly: ["model", "createFunc"],
+            },
+        ],
+    },
     GListStore: {
         behaviors: [
             slot<Gio.ListStore, GObject.Object>("children", GObject.Object, {
@@ -2485,7 +2552,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [applicationCreator(Adw.Application)],
     },
     AdwSidebar: {
-        behaviors: [sidebarSections],
+        behaviors: [sidebarSections, sidebarDropTarget],
     },
     AdwSidebarSection: {
         behaviors: [sidebarItems],
@@ -2591,11 +2658,19 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             ),
         ],
     },
+    AdwToast: {
+        behaviors: [
+            replacing(["title"], setterSlot<Adw.Toast, Gtk.Widget>("customTitle", Gtk.Widget, "setCustomTitle")),
+        ],
+    },
+    AdwToastOverlay: {
+        behaviors: [childSetterSlot(), toasts],
+    },
     AdwPreferencesDialog: {
-        behaviors: [preferencesPages, subpages],
+        behaviors: [preferencesPages, subpages, toasts],
     },
     AdwPreferencesWindow: {
-        behaviors: [preferencesPages, subpages],
+        behaviors: [preferencesPages, subpages, toasts],
     },
     AdwPreferencesGroup: {
         behaviors: [methodSlot<Adw.PreferencesGroup, Gtk.Widget>("children", Gtk.Widget, "add", "remove")],

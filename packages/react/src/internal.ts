@@ -26,6 +26,7 @@ export { createPortaledComponent, createSlotPortal } from "./components/portaled
 export { createCallbackActionComponent, createShortcutTriggerComponent } from "./components/shortcut.js";
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
 export { createSvgComponent } from "./components/svg.js";
+export { createTreeListModelComponent } from "./components/tree-list-model.js";
 export { createPreferencesWindowComponent, createWindowComponent } from "./components/window.js";
 export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
 export { ParentWindowContext } from "./hooks/use-parent-window.js";
@@ -59,6 +60,9 @@ export type {
     GtkOverlayLayoutChildProps,
     GtkTextViewProps,
     GtkTextTagProps,
+    GtkTextBufferProps,
+    GtkSourceViewProps,
+    GtkSourceMarkAttributesProps,
     GtkTextTagTableProps,
     GtkTextChildAnchorProps,
     GtkConstraintLayoutProps,
@@ -68,6 +72,7 @@ export type {
     GtkNotebookPageProps,
     GtkScaleProps,
     GtkListBoxProps,
+    GtkListBoxRowProps,
     GtkFlowBoxProps,
     GtkCalendarProps,
     GtkLevelBarProps,
@@ -75,6 +80,7 @@ export type {
     GtkAboutDialogProps,
     AdwAboutDialogProps,
     AdwTabDropProps,
+    AdwSidebarProps,
     AdwTabPageProps,
     GtkApplicationProps,
     GtkDropTargetProps,
@@ -83,6 +89,7 @@ export type {
     GtkCustomSorterProps,
     GtkMultiFilterProps,
     GtkMultiSorterProps,
+    GtkTreeListModelElementProps,
     GListStoreProps,
     GtkDragSourceProps,
     AdwAlertDialogProps,
@@ -93,6 +100,7 @@ export type {
     AdwBreakpointsProps,
     AdwDialogProps,
     AdwNavigationPageProps,
+    AdwToastOverlayProps,
     AdwPreferencesDialogProps,
     AdwMultiLayoutViewProps,
 } from "./prop-types.js";

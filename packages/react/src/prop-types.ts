@@ -161,13 +161,16 @@ type AboutDialogOtherApp = {
     summary: string;
 };
 
-/** Extra content accepted by tabs in an `Adw.TabBar` or `Adw.TabOverview`. */
-type TabExtraDropTarget = {
+/** Content that the items of an `Adw.Sidebar`, or the tabs of an `Adw.TabBar` or `Adw.TabOverview`, accept in a drop. */
+type DropTargetSetup = {
     /** Supported drag actions. */
     actions: Gdk.DragAction;
     /** GTypes or generated classes accepted by the target. */
     types: ArrayProp<GObject.Type | AnyClass<TypedClass> | TypedEnum> | BigUint64Array;
 };
+
+/** @deprecated Since 2.15. Use {@link DropTargetSetup}. It will be removed in 3.0. */
+type TabExtraDropTarget = DropTargetSetup;
 
 /** One command-line option a `Gtk.Application` accepts. */
 type MainOption = {
@@ -339,6 +342,8 @@ type CustomProperties = Partial<Record<`--${string}`, string | number>>;
  * builds a style, so that TypeScript checks the declarations it returns.
  */
 type Style = StyleProperties & CustomProperties & Partial<Record<`&${string}`, StyleProperties & CustomProperties>>;
+/** Existing action groups by the prefix their actions are addressed by. */
+type ActionGroupsByPrefix = Readonly<Record<string, Gio.ActionGroup | null | undefined>>;
 
 /** Props of a `Gtk.Widget` element, including the objects it takes through a method call rather than a property. */
 type GtkWidgetProps = {
@@ -359,11 +364,24 @@ type GtkWidgetProps = {
      */
     controllers?: SlotNode | null | undefined;
     /**
-     * `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`. The widget and its descendants
-     * reach their actions. The application's `actionAccels` run them only when the widget is a window: on any other
-     * widget, bind their keys with a `GtkShortcutController` in its `controllers`.
+     * `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`, or an object that maps each
+     * prefix to a group that already exists. The widget and its descendants reach their actions. The application's
+     * `actionAccels` run them only when the widget is a window: on any other widget, bind their keys with a
+     * `GtkShortcutController` in its `controllers`.
+     *
+     * A `Gtk.ApplicationWindow` is an action group too, so another window can run the `win` actions of a document
+     * window.
+     *
+     * @example
+     * ```tsx
+     * const Inspector = ({ documentWindow }: { documentWindow: Gtk.ApplicationWindow }) => (
+     *     <GtkWindow title="Inspector" actionGroups={{ win: documentWindow }}>
+     *         <GtkButton label="Save" actionName="win.save" />
+     *     </GtkWindow>
+     * );
+     * ```
      */
-    actionGroups?: SlotNode | null | undefined;
+    actionGroups?: SlotNode | ActionGroupsByPrefix | null | undefined;
     /**
      * Style declarations applied to this widget alone, outranking any class in `cssClasses`. A number becomes a
      * length in pixels, so `minHeight: 48` becomes `min-height: 48px`, except in properties that take a plain number,
@@ -688,6 +706,56 @@ type GtkTextTagProps = {
     children?: ReactNode;
 };
 
+/** Props of a `Gtk.TextBuffer` element. */
+type GtkTextBufferProps = {
+    /**
+     * The text of the buffer, with `GtkTextTag` elements around the parts they style. A `GtkTextMark` or a
+     * `GtkSourceMark` between the parts marks that place, and moves with the text around it.
+     *
+     * @example
+     * ```tsx
+     * <GtkSourceBuffer>
+     *     {before}
+     *     <GtkSourceMark category="breakpoint" />
+     *     {after}
+     * </GtkSourceBuffer>
+     * ```
+     */
+    children?: ReactNode;
+};
+
+/** Props of a `GtkSource.View` element. */
+type GtkSourceViewProps = {
+    /**
+     * `GtkSourceMarkAttributes` elements, which give the marks of a `category` their icon and line color. The icons
+     * show with `showLineMarks`. When several marks share a line, the icon of the category with the highest
+     * `priority` is on top. A change on a view that is already drawn shows once the view draws the line again.
+     *
+     * @example
+     * ```tsx
+     * <GtkSourceView
+     *     showLineMarks
+     *     markAttributes={
+     *         <>
+     *             <GtkSourceMarkAttributes category="breakpoint" priority={1} iconName="media-record-symbolic" />
+     *             <GtkSourceMarkAttributes category="error" background={red} />
+     *         </>
+     *     }
+     *     buffer={<GtkSourceBuffer>{source}</GtkSourceBuffer>}
+     * />
+     * ```
+     */
+    markAttributes?: SlotNode | null | undefined;
+};
+
+/** Props of a `GtkSource.MarkAttributes` element in the `markAttributes` of a source view. */
+type GtkSourceMarkAttributesProps = {
+    /** Category of the marks that the element is for, as the `category` of a `GtkSourceMark` names it. */
+    category?: string | null | undefined;
+    /** Priority of the category among the marks of a line; defaults to 0, the lowest. */
+    priority?: number | null | undefined;
+};
+
 /** Props of a `Gtk.TextTagTable` element. */
 type GtkTextTagTableProps = {
     /**
@@ -778,6 +846,30 @@ type GtkListBoxProps = {
     placeholder?: SlotNode | null | undefined;
 } & ChildrenProps;
 
+/** Props of a `Gtk.ListBoxRow` element. */
+type GtkListBoxRowProps = {
+    /**
+     * Widget shown above the row, such as the title of the group that the row starts. It follows the row when the row
+     * moves, and leaves with it. The list shows headers through its header function, so an app that calls
+     * `setHeaderFunc()` on the list replaces them.
+     *
+     * @example
+     * ```tsx
+     * <GtkListBox>
+     *     {contacts.map(({ id, name }, index) => (
+     *         <GtkListBoxRow
+     *             key={id}
+     *             header={name[0] === contacts[index - 1]?.name[0] ? null : <GtkLabel label={name[0]} />}
+     *         >
+     *             <GtkLabel label={name} />
+     *         </GtkListBoxRow>
+     *     ))}
+     * </GtkListBox>
+     * ```
+     */
+    header?: SlotNode | null | undefined;
+} & ChildrenProps;
+
 /** Props of a `Gtk.FlowBox` element. */
 type GtkFlowBoxProps = {
     /**
@@ -856,8 +948,33 @@ type AdwTabDropProps = {
      * Additional drop formats and actions, whose `actions` and `types` can follow React state; drops are reported to
      * `onExtraDragDrop`. Removing the prop disables the extra target.
      */
-    extraDropTarget?: TabExtraDropTarget | null | undefined;
+    extraDropTarget?: DropTargetSetup | null | undefined;
 };
+
+/** Props of an `Adw.Sidebar` element, whose `children` are its sections. */
+type AdwSidebarProps = {
+    /**
+     * Content that can be dropped on the items, whose `actions` and `types` can follow React state. `onDrop` receives
+     * each drop. `null`, or removing the prop, turns the drops off.
+     *
+     * @example
+     * ```tsx
+     * const messages = { actions: Gdk.DragAction.COPY, types: [GObject.TYPE_STRING] };
+     *
+     * <AdwSidebar
+     *     dropTarget={isOnline ? messages : null}
+     *     onDrop={(index, value) => moveMessage(value.getString(), folders[index])}
+     * >
+     *     <AdwSidebarSection>
+     *         {folders.map((folder) => (
+     *             <AdwSidebarItem key={folder.id} title={folder.name} />
+     *         ))}
+     *     </AdwSidebarSection>
+     * </AdwSidebar>
+     * ```
+     */
+    dropTarget?: DropTargetSetup | null | undefined;
+} & ChildrenProps;
 
 /** Props of a page owned by an `Adw.TabView`. */
 type AdwTabPageProps = {
@@ -1036,6 +1153,44 @@ type GtkMultiSorterProps = {
     children?: ReactNode;
 };
 
+/**
+ * Props of a `Gtk.TreeListModel` element, which lists the items of a model and, below each expanded row, the children of
+ * its item. `useTreeListModel` of `@gtkx/components` builds the same model from nested arrays.
+ *
+ * @example
+ * ```tsx
+ * const Folders = ({ folders }: { folders: Gio.ListModel }) => (
+ *     <GtkListView
+ *         factory={factory}
+ *         model={
+ *             <GtkNoSelection
+ *                 model={
+ *                     <GtkTreeListModel
+ *                         model={folders}
+ *                         createFunc={(item) => (item instanceof Folder ? item.children : null)}
+ *                     />
+ *                 }
+ *             />
+ *         }
+ *     />
+ * );
+ * ```
+ */
+type GtkTreeListModelElementProps = {
+    /**
+     * Model with the items at the top of the tree. Without one, the tree is empty. Another model, or an element of
+     * another type or with another `key`, builds a new tree with its rows collapsed, which the widget showing the
+     * element switches to and the `ref` receives. A component passed here must render its model from the start and keep
+     * it, because the tree does not follow a later one.
+     */
+    model?: NativeInstance<Gio.ListModel> | ReactElement | null | undefined;
+    /**
+     * Returns the model with the children of an item, or `null` for an item that can never have any. Without it, no row
+     * can be expanded. A new function keeps the expanded rows and applies to those that expand later.
+     */
+    createFunc?: Gtk.TreeListModelCreateModelFunc | null | undefined;
+};
+
 /** Props of a `Gio.ListStore` element. */
 type GListStoreProps = {
     /** Objects the store holds, in order. Each must be an instance of the store's `itemType`. */
@@ -1149,12 +1304,38 @@ type AdwNavigationPageProps = {
     onPopped?: ((self: Adw.NavigationPage) => void) | null | undefined;
 } & ChildrenProps;
 
+/** Props of an `Adw.ToastOverlay` element. */
+type AdwToastOverlayProps = {
+    /**
+     * The content, and `AdwToast` elements. The overlay shows one toast at a time, and the others wait for it. A toast
+     * follows its props while it is shown. Removing its element dismisses it without calling `onDismissed`, which
+     * reports a toast that the user closed or whose time is up. Such a toast does not come back, so stop rendering its
+     * element there.
+     *
+     * @example
+     * ```tsx
+     * <AdwToastOverlay>
+     *     <NoteList onDelete={(note) => setDeleted([...deleted, note])} />
+     *     {deleted.length > 0 && (
+     *         <AdwToast
+     *             title={`Deleted notes: ${deleted.length}`}
+     *             buttonLabel="Undo"
+     *             onButtonClicked={() => restore(deleted)}
+     *             onDismissed={() => setDeleted([])}
+     *         />
+     *     )}
+     * </AdwToastOverlay>
+     * ```
+     */
+    children?: ReactNode;
+};
+
 /** Props of an `Adw.PreferencesDialog` or `Adw.PreferencesWindow` element. */
 type AdwPreferencesDialogProps = {
     /**
      * The `AdwPreferencesPage` elements of the dialog, and an `AdwNavigationPage` for each open subpage. Subpages cover
      * the preferences and each other in JSX order for as long as they are rendered, so stop rendering one from its
-     * `onPopped`.
+     * `onPopped`. An `AdwToast` element shows a toast over the preferences, as it does in an `AdwToastOverlay`.
      *
      * @example
      * ```tsx
@@ -1203,12 +1384,14 @@ export {
     type AboutDialogSection,
     type AboutDialogLegalSection,
     type AboutDialogOtherApp,
+    type DropTargetSetup,
     type TabExtraDropTarget,
     type MainOption,
     type ActionAccel,
     type DragSourceIcon,
     type ChildrenProps,
     type GtkWidgetProps,
+    type ActionGroupsByPrefix,
     type ActionGroupProps,
     type ActionMapProps,
     type MenuProps,
@@ -1233,6 +1416,9 @@ export {
     type GtkTextViewOverlayChildProps,
     type TextViewOverlayPosition,
     type GtkTextTagProps,
+    type GtkTextBufferProps,
+    type GtkSourceViewProps,
+    type GtkSourceMarkAttributesProps,
     type GtkTextTagTableProps,
     type GtkTextChildAnchorProps,
     type GtkConstraintLayoutProps,
@@ -1242,6 +1428,7 @@ export {
     type GtkNotebookPageProps,
     type GtkScaleProps,
     type GtkListBoxProps,
+    type GtkListBoxRowProps,
     type GtkFlowBoxProps,
     type GtkCalendarProps,
     type GtkLevelBarProps,
@@ -1249,6 +1436,7 @@ export {
     type GtkAboutDialogProps,
     type AdwAboutDialogProps,
     type AdwTabDropProps,
+    type AdwSidebarProps,
     type AdwTabPageProps,
     type GtkApplicationProps,
     type GtkDropTargetProps,
@@ -1257,6 +1445,7 @@ export {
     type GtkCustomSorterProps,
     type GtkMultiFilterProps,
     type GtkMultiSorterProps,
+    type GtkTreeListModelElementProps,
     type GListStoreProps,
     type GtkDragSourceProps,
     type AlertDialogResponse,
@@ -1268,6 +1457,7 @@ export {
     type AdwBreakpointsProps,
     type AdwDialogProps,
     type AdwNavigationPageProps,
+    type AdwToastOverlayProps,
     type AdwPreferencesDialogProps,
     type AdwMultiLayoutViewProps,
 };

@@ -485,6 +485,10 @@ const DOCUMENTED_PROPS: (ModuleExport & { props: string[] })[] = [
  */
 const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     ...forTypes(SINGLE_CHILD_TYPES, SINGLE_CHILD_CONFIG),
+    GtkListBoxRow: {
+        ...SINGLE_CHILD_CONFIG,
+        props: internal("GtkListBoxRowProps"),
+    },
     GtkSearchBar: {
         ...SINGLE_CHILD_CONFIG,
         props: internal("GtkSearchBarProps"),
@@ -543,7 +547,13 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("ChildrenProps"),
     },
     GtkTextBuffer: {
-        props: internal("ChildrenProps"),
+        props: internal("GtkTextBufferProps"),
+    },
+    GtkSourceView: {
+        props: internal("GtkSourceViewProps"),
+    },
+    GtkSourceMarkAttributes: {
+        props: internal("GtkSourceMarkAttributesProps"),
     },
     GtkTextTag: {
         props: internal("GtkTextTagProps"),
@@ -697,6 +707,14 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         acceptedChildTypes: ["GtkSorter"],
         props: internal("GtkMultiSorterProps"),
     },
+    GtkTreeListModel: {
+        component: internal("createTreeListModelComponent"),
+        props: {
+            ...internal("GtkTreeListModelElementProps"),
+            composition: "factory",
+            constructOnly: ["model", "createFunc"],
+        },
+    },
     GListStore: {
         acceptedChildTypes: ["GObject"],
         props: internal("GListStoreProps"),
@@ -742,7 +760,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     AdwSidebar: {
         acceptedChildTypes: ["AdwSidebarSection"],
-        props: internal("ChildrenProps"),
+        props: internal("AdwSidebarProps"),
     },
     AdwSidebarSection: {
         acceptedChildTypes: ["AdwSidebarItem"],
@@ -796,13 +814,17 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         acceptedChildTypes: ["AdwPreferencesGroup"],
         props: internal("ChildrenProps"),
     },
+    AdwToastOverlay: {
+        ...SINGLE_CHILD_CONFIG,
+        props: internal("AdwToastOverlayProps"),
+    },
     AdwPreferencesDialog: {
-        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage"],
+        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage", "AdwToast"],
         props: internal("AdwPreferencesDialogProps"),
         component: internal("createPreferencesDialogComponent"),
     },
     AdwPreferencesWindow: {
-        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage"],
+        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage", "AdwToast"],
         props: internal("AdwPreferencesDialogProps"),
         component: internal("createPreferencesWindowComponent"),
     },
