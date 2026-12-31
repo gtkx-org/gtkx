@@ -26,6 +26,7 @@ import {
     flushWindows,
     hasControlledChanges,
     canPlaceElement,
+    isChoice,
     isEmptyNode,
     keepAnimatedProps,
     refuseUnknownLazyProps,
@@ -35,6 +36,7 @@ import {
     restorePageNames,
     restoreControlledProps,
     rewriteProps,
+    writeModelAfterHandlers,
 } from "./apply-props.js";
 import { attachChild, detachChild, hideNode, revealNode, syncVisibility } from "./child-routing.js";
 import { findOwnWindow, removeOnceClosed, settleClosingWidgets } from "./closing-dialogs.js";
@@ -528,16 +530,9 @@ const signalTargets = (node: AnyNode): SignalTarget[] => {
     return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted)] : [];
 };
 
-/**
- * TODO: GTK 4.22 and libadwaita 1.9 expect a drop-down or a combo row to keep its model while they run the handlers of
- * its selection, so a removed one gives its model up after the running handlers have returned. Take the model at once
- * again when every release that GTKX supports allows it, or GTKX requires Glitter.
- */
 const releaseListModel = (object: GObject.Object): void => {
-    if (object instanceof Gtk.DropDown || object instanceof Adw.ComboRow) {
-        queueMicrotask(() => {
-            object.setModel(null);
-        });
+    if (isChoice(object)) {
+        writeModelAfterHandlers(object, null);
     } else if (object instanceof Gtk.ListView || object instanceof Gtk.GridView || object instanceof Gtk.ColumnView) {
         object.setModel(null);
     }
