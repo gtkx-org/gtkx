@@ -1,6 +1,9 @@
-import type * as GObject from "@gtkx/gi/gobject";
+import "../fixtures/list-box-headers.js";
+import * as Gio from "@gtkx/gi/gio";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
+    GtkButton,
     GtkCallbackAction,
     GtkCustomFilter,
     GtkCustomSorter,
@@ -8,11 +11,16 @@ import {
     GtkDropDown,
     GtkFilterListModel,
     GtkLabel,
+    GtkListBox,
+    GtkMenuButton,
+    GtkPopover,
     GtkScale,
     GtkShortcut,
     GtkShortcutController,
     GtkShortcutTrigger,
     GtkSortListModel,
+    GtkStack,
+    GtkStackPage,
 } from "@gtkx/jsx/gtk";
 import { isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { render } from "@gtkx/testing";
@@ -25,6 +33,16 @@ type Elements = (object: GObject.Object | null, setObject: (object: GObject.Obje
 
 const words = Gtk.StringList.new(["alpha", "bravo"]);
 
+const holding = (object: GObject.Object | null): Gio.ListStore => {
+    const store = Gio.ListStore.new(GObject.Object);
+
+    if (object !== null) {
+        store.append(object);
+    }
+
+    return store;
+};
+
 const SelfReferring = ({ elements, watch }: { elements: Elements; watch: Watch }): ReactNode => {
     const [object, setObject] = useState<GObject.Object | null>(null);
 
@@ -35,6 +53,21 @@ const SelfReferring = ({ elements, watch }: { elements: Elements; watch: Watch }
     }, [object, watch]);
 
     return elements(object, setObject);
+};
+
+const countKept = async (elements: Elements): Promise<number> => {
+    const witnesses: NativeHandle[] = [];
+
+    const watch: Watch = (object) => {
+        witnesses.push(finalizationWitness(object));
+    };
+
+    const { rerender } = await render(<SelfReferring elements={elements} watch={watch} />);
+    expect(witnesses.map(isNativeHandleAlive)).toEqual([true]);
+    await rerender(null);
+    await gcUntil(() => !witnesses.some(isNativeHandleAlive));
+
+    return witnesses.filter(isNativeHandleAlive).length;
 };
 
 it.each<{ name: string; elements: Elements }>([
@@ -89,16 +122,45 @@ it.each<{ name: string; elements: Elements }>([
             />
         ),
     },
+    {
+        name: "list box with a function from an app's behavior",
+        elements: (object, setObject) => <GtkListBox ref={setObject} headerFunc={() => void object} />,
+    },
 ])("frees a removed $name whose function refers to it", async ({ elements }) => {
-    const witnesses: NativeHandle[] = [];
+    expect(await countKept(elements)).toBe(0);
+});
 
-    const watch: Watch = (object) => {
-        witnesses.push(finalizationWitness(object));
-    };
+it.each<{ name: string; elements: Elements }>([
+    {
+        name: "button",
+        elements: (object, setObject) => {
+            const store = holding(object);
 
-    const { rerender } = await render(<SelfReferring elements={elements} watch={watch} />);
-    expect(witnesses.map(isNativeHandleAlive)).toEqual([true]);
-    await rerender(null);
-    await gcUntil(() => !witnesses.some(isNativeHandleAlive));
-    expect(witnesses.map(isNativeHandleAlive)).toEqual([false]);
+            return <GtkButton ref={setObject} onClicked={() => void store} />;
+        },
+    },
+    {
+        name: "popover",
+        elements: (object, setObject) => {
+            const store = holding(object);
+
+            return <GtkMenuButton popover={<GtkPopover ref={setObject} onClosed={() => void store} />} />;
+        },
+    },
+    {
+        name: "stack page",
+        elements: (object, setObject) => {
+            const store = holding(object);
+
+            return (
+                <GtkStack>
+                    <GtkStackPage ref={setObject} title="Page" onNotifyVisible={() => void store}>
+                        <GtkLabel />
+                    </GtkStackPage>
+                </GtkStack>
+            );
+        },
+    },
+])("frees a removed $name whose handler refers to a store that holds it", async ({ elements }) => {
+    expect(await countKept(elements)).toBe(0);
 });

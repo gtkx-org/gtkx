@@ -759,12 +759,16 @@ const removeMenuEntry = (model: Gio.Menu, index: number, menuHost: MenuHost, has
     }
 };
 
+const queueRefill = (object: GObject.Object, work: () => void): void => {
+    refillWork.set(object, work);
+};
+
 const didQueueRefill = (object: GObject.Object, work: () => void): boolean => {
     if (!getMenus(object).some((menu) => emptiedMenus.has(menu))) {
         return false;
     }
 
-    refillWork.set(object, work);
+    queueRefill(object, work);
 
     return true;
 };
@@ -825,6 +829,7 @@ const forgetPlaces = (): void => {
 
 export {
     didQueueRefill,
+    queueRefill,
     emptyMenus,
     findMenuHost,
     flushMenus,

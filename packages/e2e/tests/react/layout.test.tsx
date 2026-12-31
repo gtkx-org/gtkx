@@ -724,14 +724,13 @@ describe("render - GtkConstraint props", () => {
 });
 
 describe("render - GtkConstraint lifecycle", () => {
-    it("removes constraints before unmounting their entire layout subtree", async () => {
+    it("detaches the constraints of a layout that unmounts with its widget", async () => {
         const boxRef = createRef<Gtk.Box>();
         const { unmount } = await render(<WidthBox boxRef={boxRef} constant={100} />);
-        const layout = layoutFrom(boxRef);
         const constraint = onlyConstraint(boxRef);
-        await unmount();
-        expect(collectConstraints(layout)).toHaveLength(0);
+        const criticals = await collectCriticals(unmount);
         expect(constraint.isAttached()).toBe(false);
+        expect(criticals).toEqual([]);
     });
 
     it("recreates the constraint when its key changes with a construct-only prop", async () => {

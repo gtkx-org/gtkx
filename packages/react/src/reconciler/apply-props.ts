@@ -30,6 +30,7 @@ import {
     kebabCase,
     type Logger,
     lowerFirst,
+    pickBy,
     refuseChange,
     toCamelIdentifier,
     unsanitizeIdentifier,
@@ -58,7 +59,7 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
-import { isSameNativeValue } from "./native-values.js";
+import { isCallback, isSameNativeValue } from "./native-values.js";
 import {
     type AnyNode,
     childNodes,
@@ -949,18 +950,6 @@ const leaveHeldValues = (node: ElementNode): void => {
     }
 };
 
-const releaseFunctions = (node: ElementNode): void => {
-    for (const behavior of typeInfoFor(node.typeName).behaviors) {
-        const prop = valuePropFor(behavior);
-
-        if (prop !== undefined && typeof node.props[prop] === "function") {
-            queueMicrotask(() => {
-                behavior.update?.(node.object, node.props, {});
-            });
-        }
-    }
-};
-
 const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
     for (const { holder, name } of leftHolders.get(value) ?? []) {
         const object = holder.deref();
@@ -1520,6 +1509,22 @@ const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, n
             releaseSetProp(object, info, name, next);
         }
     });
+};
+
+const releaseProps = (node: ElementNode | LazyNode, object: GObject.Object | null): void => {
+    const { props } = node;
+    const kept: Props = pickBy(props, (value) => !isCallback(value));
+    node.props = {};
+
+    if (object === null || Object.keys(kept).length === Object.keys(props).length) {
+        return;
+    }
+
+    for (const behavior of typeInfoFor(node.typeName).behaviors) {
+        applyMutation(() => {
+            behavior.update?.(object, props, kept);
+        });
+    }
 };
 
 const applyAdoptedProps = (node: LazyNode, object: GObject.Object, prev: Props, next: Props): void => {
@@ -2130,8 +2135,7 @@ export {
     restorePageNames,
     returningProps,
     leaveHeldValues,
-    releaseFunctions,
-    writeModelAfterHandlers,
+    releaseProps,
     writeNamedChild,
     writeProperty,
     yieldNames,

@@ -1,5 +1,4 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import { type AnyClass, getClassType, TYPE_INVALID } from "@gtkx/runtime";
 import { isFastRefreshing, isPlainObject, omit } from "@gtkx/utils";
 import {
     createElement,
@@ -20,7 +19,7 @@ import { useAccessibleMap } from "../hooks/use-accessible-map.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { findConstructOnlyChange } from "../reconciler/apply-props.js";
 import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
-import { isSameNativeValue } from "../reconciler/native-values.js";
+import { isCallback, isSameNativeValue } from "../reconciler/native-values.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent } from "./named-component.js";
 
@@ -150,9 +149,6 @@ const LazyElement = ({ typeName, record }: { typeName: string; record: Props }):
 
     return buildElement(typeName, { ...record, ref: attach });
 };
-
-const isCallback = (value: unknown): boolean =>
-    typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID;
 
 const getBuildProps = ({ type, props }: ReactElement<Props>): Props =>
     omit(props, type === Fragment ? ["ref"] : ["children", "ref"]);
