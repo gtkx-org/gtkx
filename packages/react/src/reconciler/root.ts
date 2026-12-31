@@ -178,9 +178,8 @@ const quit = (): typeof Gdk.EVENT_PROPAGATE | typeof Gdk.EVENT_STOP => {
  *
  * An app that `gtkx deploy` packaged starts through its launcher, or from its image as an AppImage. After an update, the
  * new version therefore starts with its own `launcherEnv` and `nodeFlags`. A variable that this process changed in
- * `process.env` keeps its value, also when `launcherEnv` sets it. A Flatpak that was updated while it ran starts in the
- * sandbox of the new version, which gets the environment of the user's session and the variables that this process
- * changed.
+ * `process.env` keeps its value, also when `launcherEnv` sets it. A Flatpak that was updated while it ran starts again in
+ * the sandbox of the new version.
  *
  * A signal that ends the process, such as `SIGTERM`, cancels the new start. In a test that imports `@gtkx/testing`, it
  * only quits.

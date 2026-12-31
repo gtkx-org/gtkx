@@ -151,7 +151,7 @@ The publication build also refuses an addon that needs a newer glibc.
 Two targets package `examples/hello-world` with `gtkx.packages.config.ts`, which turns on `glitter`, and start the result. The app must open its window, and its process must have mapped only the GTK and libadwaita that the package includes.
 
 - `smoke-packages` installs the deb on Debian 13 and the rpm on Fedora 44, in clean containers that must still have no GTK 4 or libadwaita afterwards. It then removes the deb and libatomic, which the AppImage includes, and starts the AppImage on the other libraries that the deb depended on. It needs Docker or Podman's `docker` command.
-- `smoke-flatpak` installs the prebuilt Flatpak for the current user, starts it in a private headless display and uninstalls it. It needs `flatpak` and `flatpak-builder`, and downloads the GNOME runtime and SDK if they are missing.
+- `smoke-flatpak` installs the prebuilt Flatpak for the current user, starts it in a private headless display, updates it while it runs and uninstalls it. After the update, `relaunch()` must start the new version. It needs `flatpak` and `flatpak-builder`, and downloads the GNOME runtime and SDK if they are missing.
 
 ```bash
 pnpm exec nx run hello-world:smoke-packages

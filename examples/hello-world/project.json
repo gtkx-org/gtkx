@@ -109,7 +109,8 @@
                 "{workspaceRoot}/scripts/deploy-hello-world.ts",
                 "{workspaceRoot}/scripts/smoke-flatpak.ts",
                 "{workspaceRoot}/scripts/connect-swaymsg.ts",
-                "{workspaceRoot}/packages/cli/src/deploy/**/*"
+                "{workspaceRoot}/packages/cli/src/deploy/**/*",
+                "{workspaceRoot}/packages/runtime/src/relaunch.ts"
             ],
             "command": "node ../../scripts/smoke-flatpak.ts",
             "options": {

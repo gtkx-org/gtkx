@@ -60,6 +60,7 @@
         "examples/hello-world/src/fork-check.ts",
         "examples/hello-world/src/fork-child.ts",
         "examples/hello-world/src/relaunch-check.tsx",
+        "examples/hello-world/src/update-check.tsx",
         "packages/e2e/gtkx.behaviors-module.config.ts",
         "packages/e2e/bench/**/*.bench.{ts,tsx}",
         "packages/e2e/vite.bench.config.ts",
