@@ -547,7 +547,13 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         props: internal("ChildrenProps"),
     },
     GtkTextBuffer: {
-        props: internal("ChildrenProps"),
+        props: internal("GtkTextBufferProps"),
+    },
+    GtkSourceView: {
+        props: internal("GtkSourceViewProps"),
+    },
+    GtkSourceMarkAttributes: {
+        props: internal("GtkSourceMarkAttributesProps"),
     },
     GtkTextTag: {
         props: internal("GtkTextTagProps"),

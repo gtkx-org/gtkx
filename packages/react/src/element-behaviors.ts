@@ -68,6 +68,7 @@ import {
     value,
 } from "./reconciler/behaviors.js";
 import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.js";
+import { markAttributes, markCategory } from "./reconciler/mark-attributes.js";
 import {
     didQueueRefill,
     emptyMenus,
@@ -2104,6 +2105,12 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 constructOnly: ["file", "inputStream"],
             },
         ],
+    },
+    GtkSourceView: {
+        behaviors: [markAttributes],
+    },
+    GtkSourceMarkAttributes: {
+        behaviors: [markCategory],
     },
     GtkTextView: {
         behaviors: [textViewBufferChild, textViewOverlay, textViewAnchorChildren, { init: realizeUnwrapped }],

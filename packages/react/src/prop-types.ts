@@ -706,6 +706,56 @@ type GtkTextTagProps = {
     children?: ReactNode;
 };
 
+/** Props of a `Gtk.TextBuffer` element. */
+type GtkTextBufferProps = {
+    /**
+     * The text of the buffer, with `GtkTextTag` elements around the parts they style. A `GtkTextMark` or a
+     * `GtkSourceMark` between the parts marks that place, and moves with the text around it.
+     *
+     * @example
+     * ```tsx
+     * <GtkSourceBuffer>
+     *     {before}
+     *     <GtkSourceMark category="breakpoint" />
+     *     {after}
+     * </GtkSourceBuffer>
+     * ```
+     */
+    children?: ReactNode;
+};
+
+/** Props of a `GtkSource.View` element. */
+type GtkSourceViewProps = {
+    /**
+     * `GtkSourceMarkAttributes` elements, which give the marks of a `category` their icon and line color. The icons
+     * show with `showLineMarks`. When several marks share a line, the icon of the category with the highest
+     * `priority` is on top. A change on a view that is already drawn shows once the view draws the line again.
+     *
+     * @example
+     * ```tsx
+     * <GtkSourceView
+     *     showLineMarks
+     *     markAttributes={
+     *         <>
+     *             <GtkSourceMarkAttributes category="breakpoint" priority={1} iconName="media-record-symbolic" />
+     *             <GtkSourceMarkAttributes category="error" background={red} />
+     *         </>
+     *     }
+     *     buffer={<GtkSourceBuffer>{source}</GtkSourceBuffer>}
+     * />
+     * ```
+     */
+    markAttributes?: SlotNode | null | undefined;
+};
+
+/** Props of a `GtkSource.MarkAttributes` element in the `markAttributes` of a source view. */
+type GtkSourceMarkAttributesProps = {
+    /** Category of the marks that the element is for, as the `category` of a `GtkSourceMark` names it. */
+    category?: string | null | undefined;
+    /** Priority of the category among the marks of a line; defaults to 0, the lowest. */
+    priority?: number | null | undefined;
+};
+
 /** Props of a `Gtk.TextTagTable` element. */
 type GtkTextTagTableProps = {
     /**
@@ -1366,6 +1416,9 @@ export {
     type GtkTextViewOverlayChildProps,
     type TextViewOverlayPosition,
     type GtkTextTagProps,
+    type GtkTextBufferProps,
+    type GtkSourceViewProps,
+    type GtkSourceMarkAttributesProps,
     type GtkTextTagTableProps,
     type GtkTextChildAnchorProps,
     type GtkConstraintLayoutProps,
