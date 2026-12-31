@@ -9,6 +9,7 @@ import {
     collectInheritedMethods,
     collectInheritedPropertyTypes,
     collectInterfaceMergeOmissions,
+    collectNarrowedPropertyTypes,
     hasNaturalClassChainMember,
     hasNaturalMember,
     naturalSignalMemberNames,
@@ -17,12 +18,14 @@ import {
 import {
     type ClaimedMembers,
     claimInterfaceMembers,
+    claimNarrowedVfuncs,
     inheritedMembers,
     interfaceConflicts,
     omittedKeys,
     omittedTypeRef,
     precedentInterfaceMethods,
 } from "../../analysis/interface-conflicts.js";
+import { redeclaredInterfaceMethods } from "../../analysis/redeclared-methods.js";
 import { ancestorChain, getParentRef, type ResolvedAncestor } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredFunctionName } from "../../gir/function.js";
@@ -36,6 +39,7 @@ import {
     instanceScope,
     isEmittableCallable,
     renderClassInstanceMember,
+    renderInstanceMethodSignature,
     renderShadowingClassInstanceMember,
     renderShadowingInstanceMethodSignature,
     renderStaticHead,
@@ -55,7 +59,7 @@ import { gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype } from "./gty
 import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
 import { appendReadablePropertyRegistration, renderPropertyDeclarations } from "./properties.js";
-import { renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
+import { renderAccessorPairSignature, renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
 import { type FieldOwner, renderRecordFieldAccessor } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
@@ -71,6 +75,7 @@ type ImplementedRef = {
     conflicts: string[];
     signalMembers: string[];
     precedentMethods: GirFunction[];
+    narrowedVfuncs: Map<string, string>;
 };
 
 type MemberDeclarationsOptions = {
@@ -228,7 +233,13 @@ const appendInterfaceMerge = (
     }
 
     const merges = implemented.map((ref) => interfaceMerge(context, klass, ref));
-    const members = merges.flatMap((merge) => merge.members);
+
+    const narrowedProperties = Array.from(collectNarrowedPropertyTypes(context, klass), ([jsName, types]) =>
+        renderAccessorPairSignature(jsName, types),
+    );
+
+    const narrowedVfuncs = new Map(implemented.flatMap((ref) => [...ref.narrowedVfuncs]));
+    const members = [...narrowedProperties, ...narrowedVfuncs.values(), ...merges.flatMap((merge) => merge.members)];
     const body = members.length === 0 ? "{}" : `{\n${indentMembers(members)}\n}`;
 
     context.declare({
@@ -523,6 +534,20 @@ const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: Implemente
         .map((method) => renderShadowingInstanceMethodSignature(context, method, scope))
         .filter((member): member is string => member !== undefined);
 
+    if (mergeOmissions.length > 0) {
+        const source = { klass: ref.interfaceKlass, namespaceName: ref.interfaceNamespace };
+
+        for (const { owner, method } of redeclaredInterfaceMethods(context, klass, source)) {
+            const signature = mergeOmissions.includes(methodExportName(method))
+                ? undefined
+                : renderInstanceMethodSignature(context, method, instanceScope(owner.name, owner));
+
+            if (signature !== undefined) {
+                members.push(signature);
+            }
+        }
+    }
+
     return { typeRef: omittedTypeRef(ref.typeRef, mergeOmissions), members };
 };
 
@@ -553,6 +578,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
 
     const conflicts = [...new Set([...interfaceConflicts(conflictOptions, options.claimed), ...classSignalMembers])];
     const precedentMethods = precedentInterfaceMethods(conflictOptions, options.claimed);
+    const narrowedVfuncs = claimNarrowedVfuncs(conflictOptions, options.claimed);
     claimInterfaceMembers(conflictOptions, options.claimed);
 
     return {
@@ -566,6 +592,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
             (member) => !hasNaturalClassChainMember(context, klass, member),
         ),
         precedentMethods,
+        narrowedVfuncs,
     };
 };
 

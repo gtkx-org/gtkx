@@ -107,6 +107,7 @@ type VfuncSignature = {
 type VfuncCallable = {
     callable: GirFunction;
     returnType: string;
+    renderSignature: (context: ModuleContext) => string;
 };
 
 type VfuncEntry = {
@@ -660,6 +661,7 @@ const vfuncCallables = (context: ModuleContext, namespaceName: string, klass: Gi
         members.set(slot.key, {
             callable: { ...callbackAsFunction(slot.callback), parameters },
             returnType: vfuncSlotSignature(context, slot).returnType,
+            renderSignature: (target) => `${vfuncSlotSignature(target, slot).header};`,
         });
     }
 
@@ -1034,5 +1036,6 @@ export {
     vfuncMemberKey,
     vfuncMemberNames,
     vfuncSlotCallbacks,
+    type VfuncCallable,
     type VfuncMemberMode,
 };
