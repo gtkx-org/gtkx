@@ -8,24 +8,24 @@ import { type ExternalTool, missingToolLines, resolveExecutable, tryResolveExecu
 
 type GlitterPackage = { dir: string; version: string };
 
-const GLITTER_VERSION = "50.37";
+const GLITTER_VERSION = "50.43";
 
 const GLITTER_DIGESTS: Record<string, string> = {
-    flatpak: "89364a273d61cd4732082643f23abdbe0a02004c50fa7641207f181e2ab5327b",
-    "linux-arm64": "37ed7144b4d60d77f2aaa51557cc3ea67864e4765548a74e332e7abce57f87dd",
-    "linux-arm64-gir": "e965e54b42a66190b795944b5789135b2c871942cee262aac2e90b828310e1bf",
-    "linux-arm64-gtksourceview": "7eef9a97c9b079516b0fb4b2c804553ca7a1e1d1b8243759773a31cd0fd4ce31",
-    "linux-arm64-libshumate": "35e6ac34f3f3a34c166cba7096ed0ff004fe3b281ac54534d09a1e938eb2411f",
-    "linux-arm64-vte": "a12bf5e9591cb868b85e7e5baad937bd31366763f3ca6b5e1685547b3969420d",
-    "linux-x64": "6eb86f8a9837f0d5c93d534665a9d226b505d1f17f9e1c01ba70b00ef8091474",
-    "linux-x64-gir": "cffb39d4a7a58d497c1443019850765176e942d7190cd14623a9a83240fe7cac",
-    "linux-x64-gtksourceview": "a05945817c485cc58c687fb5884404d9cd86d14aa5542e41bd85a04112fb1e46",
-    "linux-x64-libshumate": "ddab4c4ccae1eda7744a710a9246e5e6e9104a31a2a461a8c584f9ceb9dcf3b8",
-    "linux-x64-vte": "9c8155b5701d316af82b891c690d2db0f05467ef445f770adf1f4f927b590b30",
+    flatpak: "26e777aa547d7edb10c8c02a14108b9ec05698e92be3ec81d10aceecc9c39fe8",
+    "linux-arm64": "93e0cceedf030fc4a4f66da47060243d67968dcace825a7b34ec2460284cc51c",
+    "linux-arm64-gir": "2572a500c08bc1d16a92c6ae8d65acdcbbc14031677ef2d4bc9115e3d083a916",
+    "linux-arm64-gtksourceview": "7b215278f9669a6af28f350d51c9f03851610e634243e0e501d31b37b5478f3b",
+    "linux-arm64-libshumate": "8754a8ad971c9b0605f0e44404c65f79e9e9a4763773cbdc7218521e0fd747fd",
+    "linux-arm64-vte": "e9de28ea30ee1ae3de5f38efec82f66f14e051d3fc7325a928316cde87f5d9b2",
+    "linux-x64": "64a39f2e25666e6c3b0defe22bde1a5e1ffb3943f7b8b17f5e4f197e992a8807",
+    "linux-x64-gir": "0fa12d5a2eb2c7ca4f567310813bba0f3445df44cff19072ca890bb7b48dca4c",
+    "linux-x64-gtksourceview": "a29394170ba43ff9a01fbe94567934af94f31416f2ef7dd03047c4435223b6ba",
+    "linux-x64-libshumate": "80f17addc1a1b7e0fdd79bb308641a6134f0c26ee9c7f62e96cc6f41a8af4775",
+    "linux-x64-vte": "b16bbd37f0a22f351325d161a6c3455b2c875b771ca2c47cb8c80ac6af291fdd",
 };
 
 const GLITTER_PACKAGE = "@gtkx/glitter";
-const GLITTER_RANGE: string = "^50.38.0";
+const GLITTER_RANGE: string = "^50.43.0";
 
 const LIBRARY_ARCHIVES: Record<string, string> = {
     "GtkSource-5": "gtksourceview",
