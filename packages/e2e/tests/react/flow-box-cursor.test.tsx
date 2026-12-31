@@ -183,3 +183,11 @@ describe("flow box cursor", () => {
         expect(remaining.filter((name) => (tileNamed(name) as Gtk.FlowBoxChild).isSelected())).toEqual(expected);
     });
 });
+
+it("reports no index for a child that is removed from a flow box", async () => {
+    const { rerender } = await render(<Tiles names={NAMES} />);
+    const tile = screen.getByText("Tile B").getAncestor(Gtk.FlowBoxChild);
+    expect(tile?.getIndex()).toBe(1);
+    await rerender(<Tiles names={NAMES_WITHOUT_B} />);
+    expect(tile?.getIndex()).toBe(-1);
+});
