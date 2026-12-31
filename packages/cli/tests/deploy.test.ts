@@ -401,16 +401,17 @@ const stubFlatpak = (directory: string, builder: string): void => {
 
 const packagedContents = (directory: string, module: unknown): string[] => {
     const {
+        type,
         path,
         paths = [],
         sources = [],
         modules = [],
-    } = module as { path?: string; paths?: string[]; sources?: unknown[]; modules?: unknown[] };
+    } = module as { type?: string; path?: string; paths?: string[]; sources?: unknown[]; modules?: unknown[] };
 
     const files = [...(path === undefined ? [] : [path]), ...paths].map((file) => resolve(directory, file));
 
     return [
-        ...files.map((file) => (statSync(file).isDirectory() ? readdirSync(file).join() : readFileSync(file, "utf8"))),
+        ...files.map((file) => (type === "dir" ? readdirSync(file).join() : readFileSync(file, "utf8"))),
         ...[...sources, ...modules].flatMap((nested) => packagedContents(directory, nested)),
     ];
 };
