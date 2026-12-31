@@ -2,6 +2,7 @@ import type { ParseContext } from "./type-id.js";
 import { BORROWED_PARAMETERS } from "./borrowed-parameters.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
 import { applyHandlerOverrides, type GirFunction } from "./function.js";
+import { HIDDEN_CALLBACK_PARAMETERS } from "./hidden-symbols.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import { attr, type RawNode } from "./parse.js";
 
@@ -15,7 +16,9 @@ const callbackFromNode = (node: RawNode, context: ParseContext, owner?: string):
         applyHandlerOverrides(owner, callback, node, context);
 
         for (const parameter of callback.parameters) {
-            parameter.isBorrowed = BORROWED_PARAMETERS.has(`${owner}:${parameter.name}`);
+            const key = `${owner}:${parameter.name}`;
+            parameter.isBorrowed = BORROWED_PARAMETERS.has(key);
+            parameter.isHidden = HIDDEN_CALLBACK_PARAMETERS.has(key);
         }
     }
 

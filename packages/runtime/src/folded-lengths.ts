@@ -4,6 +4,7 @@ type FoldedLengthSpec = {
     argDescriptors: Descriptor[];
     returnDescriptor: Descriptor;
     userDataIndex?: number | undefined;
+    hiddenArgs?: number[] | undefined;
 };
 
 const sizedArrayLengthIndex = (descriptor: Descriptor): number | undefined =>
@@ -46,8 +47,9 @@ const collectIndices = (spec: FoldedLengthSpec, lengthIndices: (number | undefin
     return indices;
 };
 
-const foldedLengthArgIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
+const omittedArgIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
     collectIndices(spec, [
+        ...(spec.hiddenArgs ?? []),
         sizedArrayLengthIndex(spec.returnDescriptor),
         ...spec.argDescriptors.flatMap((descriptor) => [
             sizedArrayLengthIndex(descriptor),
@@ -61,4 +63,4 @@ const foldedInputLengthIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =
 const foldedOutputLengthIndices = (spec: FoldedLengthSpec): ReadonlySet<number> =>
     collectIndices(spec, [sizedArrayLengthIndex(spec.returnDescriptor), ...spec.argDescriptors.map(outArgLengthIndex)]);
 
-export { foldedInputLengthIndices, foldedLengthArgIndices, foldedOutputLengthIndices };
+export { foldedInputLengthIndices, foldedOutputLengthIndices, omittedArgIndices };

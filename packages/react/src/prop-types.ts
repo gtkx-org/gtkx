@@ -1380,6 +1380,7 @@ export {
     type ConstructOnlyPropNames,
     type GeneratedElementProps,
     type constructOnlyProps,
+    type WiderProp,
     type Style,
     type MenuItem,
     type VflConstraints,

@@ -51,6 +51,7 @@ type GirParameter = {
     isReleasedOnFailure: boolean;
     isHandedOver: boolean;
     isBorrowed: boolean;
+    isHidden: boolean;
 };
 
 type GirReturnValue = {
@@ -138,6 +139,7 @@ const parameterFromNode = (node: RawNode, context: ParseContext): GirParameter =
     isReleasedOnFailure: false,
     isHandedOver: false,
     isBorrowed: false,
+    isHidden: false,
 });
 
 const isOutParameter = (parameter: GirParameter): boolean =>

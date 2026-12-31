@@ -1,10 +1,12 @@
+import type * as GObject from "@gtkx/gi/gobject";
+import type * as Gtk from "@gtkx/gi/gtk";
 import type {
     Camelized,
     RegisteredPropertyName,
     RegisteredSignalName,
     TypedSignalHandler,
 } from "@gtkx/runtime/internal";
-import type { ReactNode, Ref } from "react";
+import type { ReactElement, ReactNode, Ref } from "react";
 import {
     type AnyClass,
     type FutureTypes,
@@ -15,6 +17,7 @@ import {
     typeName,
 } from "@gtkx/runtime";
 import { isUnregisteredClass, unregisteredLabel } from "@gtkx/runtime/internal";
+import type { WiderProp } from "../prop-types.js";
 import * as internal from "../internal.js";
 import { findComponent } from "../reconciler/metadata.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
@@ -24,9 +27,16 @@ type RegisteredSignalHandler<Self, Name extends string> = "v3ExactHandlerTypes" 
     ? (...args: [...args: SignalArguments<Self, Name>, self: Self]) => unknown
     : TypedSignalHandler<Self, Name>;
 
+/** The elements that a prop takes for a property that holds a `T`: any for an object other than a window or an application. */
+type ObjectElement<T> = T extends GObject.Object
+    ? T extends Gtk.Application | Gtk.Window
+        ? never
+        : ReactElement
+    : never;
+
 /** Props for the properties, with their notifications, and signals that registering `Self`'s class declared. */
 type RegisteredElementProps<Self, K extends keyof Self = RegisteredPropertyName<Self> & keyof Self> = {
-    [Name in K]?: Self[Name] | undefined;
+    [Name in K]?: WiderProp<Self[Name], ObjectElement<Self[Name]>> | undefined;
 } & {
     [Name in K & string as `onNotify${Capitalize<Name>}`]?:
         | ((value: Self[Name], self: Self) => void)
@@ -45,6 +55,9 @@ type RegisteredElementProps<Self, K extends keyof Self = RegisteredPropertyName<
 type ElementComponentProps<P> = P extends { ref?: Ref<(infer Self) | null> | undefined }
     ? P & Omit<RegisteredElementProps<Self>, keyof P>
     : P;
+
+/** The component that {@link createElementComponent} creates for the props `P`. */
+type ElementComponent<P> = (props: ElementComponentProps<P>) => ReactNode;
 
 const componentFactories: Record<string, unknown> = internal;
 
@@ -100,17 +113,18 @@ const assertRegistered = (name: string, cls: unknown): void => {
  * the default `unknown` accepts no attributes. When the props type types `ref` with an instance of a
  * class that `registerClass` returned, as `GtkWidgetProps<Gauge>` does for a registered `Gauge`, the
  * component also takes the properties that registration declared, typed and documented from the class, an
- * `onNotify…` handler for each of them, and an `on…` handler for each signal it declared.
+ * `onNotify…` handler for each of them, and an `on…` handler for each signal it declared. Under
+ * `future.v3WiderPropTypes`, a property that holds an object also takes the element that creates it.
  *
  * @param typeName GType name, such as `GtkButton` or a custom `registerClass` type name.
  * @param cls Wrapper class to retain with its registration during tree shaking. Rendering
  * uses `typeName` for lookup and throws when no type is registered under it.
  * @returns A component accepting the specified props.
  */
-const createElementComponent: <P = unknown>(
-    typeName: string,
-    cls?: unknown,
-) => (props: ElementComponentProps<P>) => ReactNode = (typeName, cls) => {
+const createElementComponent: <P = unknown>(typeName: string, cls?: unknown) => ElementComponent<P> = (
+    typeName,
+    cls,
+) => {
     const Element = internal.createElementComponent(typeName);
     let component: NamedComponent<unknown> | undefined;
 
@@ -125,4 +139,4 @@ const createElementComponent: <P = unknown>(
     return nameComponent(ElementComponent, typeName);
 };
 
-export { createElementComponent };
+export { createElementComponent, type ElementComponent };

@@ -318,7 +318,10 @@ type RegisteredConstructor<TClass, TArgs extends unknown[], TInstance> = {
     ? new (...args: TArgs) => TInstance
     : abstract new (...args: TArgs) => TInstance);
 
-/** The statics a registered class keeps from the class it was, joined with {@link RegisteredConstructor}. */
+/**
+ * A class that {@link registerClass} returns: the static members of `TClass`, the class it registered, with a constructor
+ * that takes `TArgs` and creates a `TInstance`.
+ */
 type RegisteredParts<TClass, TArgs extends unknown[], TInstance> = Omit<TClass, "prototype"> &
     RegisteredConstructor<TClass, TArgs, TInstance>;
 
@@ -630,6 +633,10 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * registered class, use its class-struct wrapper, as in
  * `GObject.ObjectClass.peek(TaggedScale).findProperty("tag")`.
  *
+ * To tell an instance from another type with `instanceof`, test against the class that you passed in, as in
+ * `owner instanceof CanvasBase`. The result is the same as with the returned class, for which TypeScript narrows the type
+ * only where the test is true, and not in the `else` branch.
+ *
  * @param klass The wrapper subclass to register.
  * @param options Additional GType configuration.
  * @returns The registered class with declared properties and signals in its type.
@@ -940,7 +947,7 @@ function discoverClassVfuncs(klass: AnyClass, methods: MethodTable): DiscoveredV
 function wrapVfunc(fn: VfuncFn, argDescriptors: Descriptor[], descriptor: VfuncDescriptor): VfuncFn {
     return wrapCallback(
         fn as (...args: unknown[]) => unknown,
-        { argDescriptors, returnDescriptor: descriptor.returnDescriptor },
+        { argDescriptors, returnDescriptor: descriptor.returnDescriptor, hiddenArgs: descriptor.hiddenArgs },
         descriptor.hasInstanceArg === false ? "static-vfunc" : "vfunc",
     );
 }
@@ -1331,6 +1338,7 @@ export {
     type RegisteredClass,
     type RegisteredInstance,
     type RegisteredInstanceMembers,
+    type RegisteredParts,
     getSharedClass,
     type SignalBaseClass,
     type SignalClass,

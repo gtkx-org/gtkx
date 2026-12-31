@@ -81,6 +81,7 @@ type CallbackOptions = Pick<
     | "hasDestroy"
     | "hasUserData"
     | "userDataIndex"
+    | "hiddenArgs"
     | "canThrow"
     | "fallbackReturn"
     | "fallbackArgIndex"

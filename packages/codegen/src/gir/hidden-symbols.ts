@@ -239,6 +239,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
 ]);
 
 const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([
+    "GES.UriClipAssetClass.discovered",
     "Gio.DBusInterfaceSkeletonClass.get_vtable",
     "GstAudio.AudioRingBufferClass.commit",
     "PangoXft.RendererClass.composite_glyphs",
@@ -269,6 +270,8 @@ const HIDDEN_FIELDS: Set<string> = new Set([
     "PangoOTRulesetDescription.static_gsub_features",
 ]);
 
+const HIDDEN_CALLBACK_PARAMETERS: ReadonlySet<string> = new Set(["SnapdProgressCallback:deprecated"]);
+
 const DEFINE_CLASS_IN_SCRIPT = "No instance of a registered class can exist. Define the class in a script instead.";
 
 const KEEP_CALLBACK_INSTALLED =
@@ -294,6 +297,7 @@ const UNUSABLE_CALLBACK_SYMBOLS: Map<string, string> = new Map([
 const LOOKED_UP_CALLBACKS: ReadonlySet<string> = new Set(["gst_debug_remove_log_function:func"]);
 
 export {
+    HIDDEN_CALLBACK_PARAMETERS,
     HIDDEN_FIELDS,
     HIDDEN_SYMBOLS,
     HIDDEN_VTABLE_SLOTS,

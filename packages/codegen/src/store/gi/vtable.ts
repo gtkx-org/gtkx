@@ -54,6 +54,7 @@ import {
 } from "../../analysis/type-shape.js";
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../../gir/ancestry.js";
 import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
+import { isUntypedPointer } from "../../gir/closure-convention.js";
 import { HIDDEN_VTABLE_SLOTS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
 import { globalTypeRef, namespaceDirectory } from "../../gir/namespace.js";
 import { type GirParameter, isCallerAllocatedOut } from "../../gir/parameter.js";
@@ -138,6 +139,7 @@ type SlotParamPlan = {
     parameters: GirParameter[];
     argIndexMap: Map<number, number>;
     decoded: Set<GirParameter>;
+    userData: GirParameter | undefined;
 };
 
 const PADDING_FIELD_NAME = /^(?:reserved|padding)\d*$/i;
@@ -271,7 +273,13 @@ const slotParamPlan = (context: ModuleContext, callback: GirCallback): SlotParam
         parameters.push(parameter);
     }
 
-    return { parameters, argIndexMap, decoded };
+    const userData = parameters.find(
+        (parameter) =>
+            callback.parameters[parameter.closureIndex ?? -1] === parameter &&
+            isUntypedPointer(context.library, parameter),
+    );
+
+    return { parameters, argIndexMap, decoded, userData };
 };
 
 const renderSlotParamDescriptor = (
@@ -754,6 +762,7 @@ const slotDocParameters = (context: ModuleContext, slot: VtableSlot): GirParamet
             ({ parameter, index }) =>
                 plan.argIndexMap.has(index + (slot.hasInstanceArg ? 1 : 0)) &&
                 !folded.has(parameter) &&
+                parameter !== plan.userData &&
                 !isLeftOut(slot, parameter),
         )
         .map(({ parameter, index }) =>
@@ -827,10 +836,13 @@ const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
 const isCallableSlot = (slot: VtableSlot): boolean => !UNCALLABLE_SLOT_KEYS.has(slot.key);
 
 const slotInputParameters = (context: ModuleContext, slot: VtableSlot): GirParameter[] => {
-    const parameters = slotParamPlan(context, slot.callback).parameters.slice(slot.hasInstanceArg ? 1 : 0);
+    const { parameters, userData } = slotParamPlan(context, slot.callback);
     const folded = foldedLengthParameters(context.library, slot.callback);
 
-    return handlerParameters(parameters, (parameter) => folded.has(parameter));
+    return handlerParameters(
+        parameters.slice(slot.hasInstanceArg ? 1 : 0),
+        (parameter) => parameter === userData || folded.has(parameter),
+    );
 };
 
 const vfuncInputParameters = (context: ModuleContext, slot: VtableSlot): GirParameter[] =>
@@ -943,6 +955,7 @@ const isVtableSlotEligible = (context: ModuleContext, callback: GirCallback): bo
     return plan.parameters.every(
         (parameter) =>
             parameter === buffer ||
+            parameter === plan.userData ||
             (isEligibleVtableParam(context, parameter) &&
                 !hasUnsupportedCallbackInlineRecordArray(context, parameter) &&
                 !hasUnsupportedHashTableSlot(context.library, parameter.type) &&
@@ -1014,6 +1027,10 @@ const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: Vtabl
 
     if (requiredArgs.length > 0) {
         lines.push(`requiredArgs: [${requiredArgs.join(", ")}],`);
+    }
+
+    if (plan.userData !== undefined) {
+        lines.push(`hiddenArgs: [${String(plan.parameters.indexOf(plan.userData))}],`);
     }
 
     if (!slot.hasInstanceArg) {
