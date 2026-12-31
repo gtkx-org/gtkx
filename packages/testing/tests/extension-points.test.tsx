@@ -187,8 +187,8 @@ describe("library-facing helpers", () => {
         );
 
         const buttons = getRoles(container).get("button") ?? [];
-        expect(buttons.map((button) => computeAccessibleName(button))).toEqual(["Delete", ""]);
-        expect(buttons.map((button) => computeAccessibleDescription(button))).toEqual(["Delete the note", ""]);
+        expect(buttons.map(computeAccessibleName)).toEqual(["Delete", ""]);
+        expect(buttons.map(computeAccessibleDescription)).toEqual(["Delete the note", ""]);
     });
 });
 

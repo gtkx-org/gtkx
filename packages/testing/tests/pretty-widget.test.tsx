@@ -48,9 +48,9 @@ const openMenuPopover = async (): Promise<Gtk.Widget> => {
     throw new Error("The menu item is not inside a popover");
 };
 
-class UnregisteredButton extends Gtk.Button {}
-
 const printTree = (widget: Gtk.Widget): string => prettyWidget(widget, { shouldHighlight: false });
+
+class UnregisteredButton extends Gtk.Button {}
 
 describe("prettyWidget", () => {
     it("summarizes descendants past maxDepth and renders them in full otherwise", async () => {
@@ -171,10 +171,12 @@ describe("accessible attributes in the widget tree", () => {
         await renderForm();
         expect(printTag("unnamed")).toBe('<Button name="unnamed" role="button">');
         expect(printTag("named")).toBe('<Button accessible-name="Delete" name="named" role="button">');
+
         expect(printTag("user")).toBe(
             '<Entry accessible-description="Enter a user name" accessible-invalid="true" accessible-name="User" ' +
                 'accessible-required="true" name="user" role="text_box">',
         );
+
         expect(printTag("follow")).toBe('<CheckButton accessible-checked="true" name="follow" role="checkbox">');
         expect(printTag("pause")).toBe('<ToggleButton name="pause" role="toggle_button">');
         expect(printTag("advanced")).toContain('accessible-expanded="true"');

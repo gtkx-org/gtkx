@@ -235,6 +235,7 @@ describe("gtkx mcp", () => {
         await withMcpClient(project.root, async (client) => {
             await withSession("dev", project.root, readyPath, async () => {
                 const hidden = expect.stringMatching(/^(.)\1{7}$/u) as string;
+
                 const inspect = (widgetId: unknown) =>
                     callTool(client, "gtkx_get_widget_props", { widgetId, properties: ["text"] });
 
@@ -261,6 +262,7 @@ describe("gtkx mcp", () => {
                     value: "button",
                     options: { name: "Show Password" },
                 });
+
                 await callTool(client, "gtkx_click", { widgetId: reveal?.id });
                 expect((await inspect(row?.id)).text).not.toContain("secret-");
                 const { text: tree } = await callTool(client, "gtkx_get_widget_tree", {});

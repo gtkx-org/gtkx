@@ -103,6 +103,8 @@ type LabelledByProps = {
     labeller: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
 };
 
+const DOTS = /^(.)\1{6}$/u;
+
 const SignIn = (): ReactNode => {
     const [isOpen, setIsOpen] = useState(false);
 
@@ -314,6 +316,13 @@ const renderTwoButtons = () =>
             <GtkButton label="Same" />
             <GtkButton label="Same" />
         </VBox>,
+    );
+
+const renderPresentationalBox = (role: Gtk.AccessibleRole) =>
+    render(
+        <GtkBox accessibleRole={role}>
+            <GtkButton name="save" label="Save" />
+        </GtkBox>,
     );
 
 class RatingBase extends Gtk.Widget implements Gtk.AccessibleRangeImpl {
@@ -672,15 +681,7 @@ describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenN
     });
 });
 
-const DOTS = /^(.)\1{6}$/u;
 const PRESENTATIONAL_ROLES = [Gtk.AccessibleRole.PRESENTATION, Gtk.AccessibleRole.NONE];
-
-const renderPresentationalBox = (role: Gtk.AccessibleRole) =>
-    render(
-        <GtkBox accessibleRole={role}>
-            <GtkButton name="save" label="Save" />
-        </GtkBox>,
-    );
 
 describe.skipIf(future.v3SpokenNames)("presentational containers without future.v3SpokenNames", () => {
     it.each(PRESENTATIONAL_ROLES)("has role queries find what a container with role %s holds", async (role) => {

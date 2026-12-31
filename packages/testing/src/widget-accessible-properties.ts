@@ -845,9 +845,7 @@ const isHiddenWithin = (widget: Gtk.Accessible, hiddenWidgets: Map<Gtk.Accessibl
     }
 
     const parent = widget instanceof Gtk.Widget ? widget.getParent() : widget.getAccessibleParent();
-
     const isHidden = isExcluded(widget) || (parent !== null && isHiddenWithin(parent, hiddenWidgets));
-
     hiddenWidgets.set(widget, isHidden);
 
     return isHidden;
@@ -867,7 +865,6 @@ const buildInaccessibilityCheck = (): ((target: Gtk.Accessible) => boolean) => {
  * @param target The widget or accessible object to test.
  */
 const isInaccessible = (target: Gtk.Accessible): boolean => buildInaccessibilityCheck()(target);
-
 /**
  * Returns the accessible name of a widget or another accessible object, as `toHaveAccessibleName` compares it, or
  * an empty string when it has none.
@@ -875,7 +872,6 @@ const isInaccessible = (target: Gtk.Accessible): boolean => buildInaccessibility
  * @param widget The widget or accessible object to name.
  */
 const computeAccessibleName = (widget: Gtk.Accessible): string => getWidgetAccessibleName(widget) ?? "";
-
 /**
  * Returns the accessible description of a widget or another accessible object, as `toHaveAccessibleDescription`
  * compares it, or an empty string when it has none.
@@ -911,7 +907,6 @@ export {
     getWidgetExpandedState,
     getWidgetSelectedState,
     getWidgetLevel,
-    getWidgetInvalidState,
     isWidgetInvalid,
     getWidgetErrorMessage,
     getWidgetBusyState,
