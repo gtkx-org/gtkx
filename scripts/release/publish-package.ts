@@ -69,14 +69,14 @@ const checkReleaseChannel = async (packages: ReleasePackage[]): Promise<Registry
     return resolved;
 };
 
-const publishPackage = async (directory: string): Promise<void> => {
+const publishPackage = async (directory: string): Promise<RegistryPackage> => {
     const entry = resolveRegistry(packageAt(directory));
     const document = await registryDocument(entry);
 
     if (document?.versions?.[entry.version] !== undefined) {
         console.log(`${entry.name}@${entry.version} is already published, skipping`);
 
-        return;
+        return entry;
     }
 
     const result = spawnSync(
@@ -104,8 +104,12 @@ const publishPackage = async (directory: string): Promise<void> => {
         result.status !== 0 &&
         !/cannot publish over|EPUBLISHCONFLICT|previously published version/i.test(`${result.stdout}${result.stderr}`)
     ) {
-        throw new Error(`pnpm publish failed with exit code ${String(result.status ?? "unknown")}`);
+        throw new Error(
+            `Publishing ${entry.name}@${entry.version} failed with exit code ${String(result.status ?? "unknown")}`,
+        );
     }
+
+    return entry;
 };
 
 const advanceReleaseChannel = async (packages: RegistryPackage[], timeoutMs = VISIBILITY_TIMEOUT_MS): Promise<void> => {

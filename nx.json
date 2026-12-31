@@ -136,8 +136,7 @@
         },
         "release": {
             "cache": false,
-            "parallelism": false,
-            "dependsOn": ["build", "^release"]
+            "dependsOn": ["build"]
         },
         "e2e": {
             "dependsOn": ["^build"],

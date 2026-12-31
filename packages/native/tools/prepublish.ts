@@ -1,9 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { publishPackage } from "../../../scripts/release/publish-package.ts";
-import { nativePlatforms, readManifest, type PackageManifest } from "../../../scripts/release/verify-release.ts";
+import {
+    nativePlatforms,
+    readManifest,
+    verifyVersions,
+    VISIBILITY_TIMEOUT_MS,
+    type PackageManifest,
+    type RegistryPackage,
+} from "../../../scripts/release/verify-release.ts";
 import { nativeArtifactHash, verifyNativeArtifacts } from "./verify-artifacts.ts";
 
 const { values } = parseArgs({ options: { "from-artifacts": { type: "boolean", default: false } } });
@@ -13,6 +20,7 @@ const manifest = readManifest(packageDir);
 const npmDir = join(packageDir, "npm");
 const artifactsDir = join(packageDir, "artifacts");
 const optionalDependencies: Record<string, string> = {};
+const published: RegistryPackage[] = [];
 
 const preparePlatformManifest = (platformManifest: PackageManifest): PackageManifest => {
     const { cpu, libc, os, publishConfig, ...remaining } = platformManifest;
@@ -73,8 +81,10 @@ for (const platform of platforms) {
     }
 
     writeFileSync(platformManifestPath, `${JSON.stringify(platformManifest, null, 2)}\n`);
-    await publishPackage(platformDir);
+    published.push(await publishPackage(platformDir));
 }
 
+await verifyVersions(published, VISIBILITY_TIMEOUT_MS);
 manifest.optionalDependencies = optionalDependencies;
-writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 4)}\n`);
+writeFileSync(`${manifestPath}.tmp`, `${JSON.stringify(manifest, null, 4)}\n`);
+renameSync(`${manifestPath}.tmp`, manifestPath);
