@@ -41,7 +41,7 @@ const i18nToolkitConfig = (
     types: {
         input: join(resourceDir, "en", "*.json"),
         output: i18nTypesPath(root),
-        resourcesFile: i18nResourcesPath(root),
+        resourcesFile: join(resourceDir, I18N_RESOURCES_FILENAME),
     },
 });
 
@@ -90,7 +90,7 @@ const typegenLogger = (): { errors: string[]; logger: Logger } => {
 
 const emitI18nTypes = async (root: string, resourceDir: string): Promise<void> => {
     const typesPath = i18nTypesPath(root);
-    const resourcesPath = i18nResourcesPath(root);
+    const resourcesPath = join(resourceDir, I18N_RESOURCES_FILENAME);
     writeChanged(typesPath, declarations());
     const { errors, logger } = typegenLogger();
     await runTypesGenerator(i18nToolkitConfig(root, resourceDir, []), { logger, quiet: true });
@@ -98,6 +98,8 @@ const emitI18nTypes = async (root: string, resourceDir: string): Promise<void> =
     if (errors.length > 0 || !existsSync(typesPath) || !existsSync(resourcesPath)) {
         throw new Error(errors.join("\n") || "i18next type generation did not produce its outputs");
     }
+
+    writeChanged(i18nResourcesPath(root), readFileSync(resourcesPath, "utf8"));
 };
 
 const clearI18nTypes = (root: string): void => {

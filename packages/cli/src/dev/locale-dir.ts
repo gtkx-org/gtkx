@@ -2,7 +2,13 @@ import { existsSync, mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { LoadedCatalogs } from "./loaded-catalogs.js";
-import { type CatalogProject, compileCatalogs, resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
+import {
+    type CatalogProject,
+    compileCatalogs,
+    getCatalogSources,
+    resolveCatalogProject,
+    synchronizeCatalogs,
+} from "../i18n/catalogs.js";
 import { extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
 import { createRetainedStagingDir } from "../internal/staging-dir.js";
 
@@ -27,7 +33,7 @@ const prepareDevLocaleDir = async (
 
     const outputDir = createRetainedStagingDir("locale").retain();
     await mergeCatalogs(project);
-    loadedCatalogs.record(project.poFiles);
+    loadedCatalogs.record(getCatalogSources(project).map(({ catalog }) => catalog.path));
     compileCatalogs(project, outputDir);
 
     return outputDir;
