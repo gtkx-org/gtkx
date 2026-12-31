@@ -10,7 +10,6 @@ const BYTES = [1, 2, 3, 4];
 
 const inOtherContext = (code: string): unknown => runInNewContext(code, { Gio, GLib });
 const contents = (bytes: GLib.Bytes | null): number[] => [...(bytes?.getData() ?? [])];
-
 const iconWith = (bytes: unknown) => Reflect.construct(Gio.BytesIcon, [{ bytes }]) as Gio.BytesIcon;
 
 const boxedProperty = (name: string, type: bigint) =>
