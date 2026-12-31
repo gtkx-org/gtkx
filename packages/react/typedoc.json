@@ -2,6 +2,7 @@
     "entryPoints": ["./src/index.ts", "./src/config.ts", "./src/settings.ts"],
     "intentionallyNotExported": [
         "Container",
+        "ControlledImplementation",
         "CustomProperties",
         "DeclaredValue",
         "ElementComponentProps",

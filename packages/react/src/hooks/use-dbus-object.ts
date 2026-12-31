@@ -1,6 +1,50 @@
 import * as Gio from "@gtkx/gi/gio";
-import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { reconciler } from "../reconciler/host-config.js";
+import { useConnection } from "./use-connection.js";
+import { useLatestRef } from "./use-latest-ref.js";
+
+type WideImplementation<Xml extends string, Name extends string> = Gio.DBusImplementation<
+    Xml,
+    Name,
+    "v3WiderPropTypes"
+>;
+
+type ControlledImplementation<Xml extends string, Name extends string> = string extends Xml
+    ? object
+    : {
+          [Member in keyof WideImplementation<Xml, Name>]:
+              | WideImplementation<Xml, Name>[Member]
+              | (Member extends keyof Gio.DBusControlledProperties<Xml, Name>
+                    ? Gio.DBusControlledProperties<Xml, Name>[Member]
+                    : never);
+      } & ThisType<Gio.DBusImplementation<Xml, Name, never>>;
+
+type ControlledProperty = { value?: unknown; onChange: (value: unknown) => void };
+
+const isControlled = (member: unknown): member is ControlledProperty =>
+    typeof member === "object" && member !== null && "onChange" in member && typeof member.onChange === "function";
+
+const withAccessors = <T extends object>(implementation: T): T => {
+    const accessors: PropertyDescriptorMap = {};
+
+    for (const [name, descriptor] of Object.entries<PropertyDescriptor>(
+        Object.getOwnPropertyDescriptors(implementation),
+    )) {
+        const member: unknown = descriptor.value;
+
+        if (isControlled(member)) {
+            accessors[name] = {
+                get: () => member.value,
+                set: (value: unknown) => {
+                    member.onChange(value);
+                },
+            };
+        }
+    }
+
+    return Object.keys(accessors).length === 0 ? implementation : (Object.create(implementation, accessors) as T);
+};
 
 const commitCalls = <T extends object>(implementation: T): T =>
     new Proxy(Object.create(implementation) as T, {
@@ -27,11 +71,14 @@ const commitCalls = <T extends object>(implementation: T): T =>
  * `invalidates`, and leaves out one annotated `const` or `false`.
  *
  * The state that a method sets before it returns, or before its first `await`, is committed before the client gets the
- * reply and before the next call runs. Give a property that clients can write as a getter and a setter that sets the
- * state behind it.
+ * reply and before the next call runs. Give a property that clients can write as `{ value, onChange }`, like a
+ * controlled prop: `onChange` runs with the value a client writes, and the write fails when it throws. A property that
+ * clients can only write takes `onChange` alone. A getter and a setter that sets the state behind it work too, but the
+ * React Compiler does not compile a component that has them. The form `{ value, onChange }` is new in GTKX 2.15.
  *
  * The object is exported when the component mounts, again when the connection, path, XML or interface name changes, and
- * no longer once it unmounts. To emit a signal of the interface, call the connection's `emitSignal()`.
+ * no longer once it unmounts. It stays exported while a `Suspense` boundary around the component shows its fallback. A
+ * hidden `Activity` takes it off the bus until it is shown again.
  *
  * @param connection The connection to export on, such as the application's from `getDbusConnection()`, or `null` to
  * export nothing.
@@ -39,44 +86,70 @@ const commitCalls = <T extends object>(implementation: T): T =>
  * @param xml D-Bus introspection XML that declares the interface.
  * @param interfaceName The interface to export.
  * @param implementation The methods and properties of the interface.
+ * @returns An object, the same on every render, whose `emitSignal()` emits a signal of the interface to its clients. It
+ * does nothing while the object is not exported, as when `connection` is `null`. Since GTKX 2.15.
  * @throws What `Gio.exportDBusObject` throws, and a `TypeError` when a value does not fit its property's type.
  * @since 2.10
  * @example
- * useDBusObject(connection, "/com/example/Counter", COUNTER_XML, "com.example.Counter", {
+ * const counter = useDBusObject(connection, "/com/example/Counter", COUNTER_XML, "com.example.Counter", {
  *     Increment(step) {
  *         setValue(value + step);
  *         return value + step;
  *     },
  *     Value: value,
+ *     Limit: { value: limit, onChange: setLimit },
  * });
+ *
+ * useEffect(() => {
+ *     if (value === limit) counter.emitSignal("LimitReached", value);
+ * }, [counter, value, limit]);
  */
 function useDBusObject<Xml extends string, Name extends Gio.DBusInterfaceName<Xml>>(
     connection: Gio.DBusConnection | null | undefined,
     objectPath: string,
     xml: Xml,
     interfaceName: Name,
-    implementation: Gio.DBusImplementation<Xml, Name> | Gio.DBusImplementation<Xml, Name, "v3WiderPropTypes">,
-): void {
+    implementation:
+        | Gio.DBusImplementation<Xml, Name>
+        | WideImplementation<Xml, Name>
+        | ControlledImplementation<Xml, Name>,
+): Pick<Gio.DBusExportedObject<Xml, Name>, "emitSignal"> {
     const exportedRef = useRef<Gio.DBusExportedObject<Xml, Name> | null>(null);
-    const getImplementation = useEffectEvent(() => commitCalls(implementation));
 
-    useLayoutEffect(() => {
+    const committed = useMemo(
+        () => commitCalls(withAccessors(implementation)) as WideImplementation<Xml, Name>,
+        [implementation],
+    );
+
+    const committedRef = useLatestRef(committed);
+
+    const connect = useCallback(() => {
         if (connection == null) {
             return;
         }
 
-        const exported = Gio.exportDBusObject(connection, objectPath, xml, interfaceName, getImplementation());
+        const exported = Gio.exportDBusObject(connection, objectPath, xml, interfaceName, committedRef.current);
         exportedRef.current = exported;
 
         return () => {
             exportedRef.current = null;
             exported[Symbol.dispose]();
         };
-    }, [connection, objectPath, xml, interfaceName]);
+    }, [connection, objectPath, xml, interfaceName, committedRef]);
+
+    useConnection(connect);
 
     useLayoutEffect(() => {
-        exportedRef.current?.setImplementation(commitCalls(implementation));
-    }, [implementation]);
+        exportedRef.current?.setImplementation(committed);
+    }, [connect, committed]);
+
+    const [emitter] = useState<Pick<Gio.DBusExportedObject<Xml, Name>, "emitSignal">>(() => ({
+        emitSignal: (name, ...args) => {
+            exportedRef.current?.emitSignal(name, ...args);
+        },
+    }));
+
+    return emitter;
 }
 
 export { useDBusObject };

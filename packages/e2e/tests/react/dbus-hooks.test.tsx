@@ -1,8 +1,9 @@
 import * as Gio from "@gtkx/gi/gio";
+import * as GLib from "@gtkx/gi/glib";
 import { useDBusObject, useProperty } from "@gtkx/react";
 import { act, renderHook, waitFor } from "@gtkx/testing";
-import { useState } from "react";
-import { describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
+import { useRef, useState } from "react";
+import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { openConnection } from "../helpers/dbus.js";
 
 type Player = Gio.DBusInterfaceProxy<typeof PLAYER_XML, typeof PLAYER>;
@@ -21,6 +22,9 @@ const PLAYER_XML = `<node>
     <property name="Tracks" type="as" access="read"/>
     <property name="Volume" type="d" access="readwrite"/>
     <property name="Secret" type="s" access="write"/>
+    <signal name="Seeked">
+      <arg type="x" name="position"/>
+    </signal>
   </interface>
 </node>`;
 
@@ -80,6 +84,38 @@ const useWriteOnlyProperty = (proxy: Player) =>
 const useMethod = (proxy: Player) =>
     // @ts-expect-error Skip is a method
     useProperty(proxy, "Skip");
+
+const useReadOnlyHandler = (service: Gio.DBusConnection) =>
+    useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+        ...createImplementation(),
+        // @ts-expect-error a client can only read Status
+        Status: { value: "Stopped", onChange: () => undefined },
+    });
+
+const useMismatchedHandler = (service: Gio.DBusConnection) =>
+    useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+        ...createImplementation(),
+        // @ts-expect-error Volume is a number
+        Volume: { value: 1, onChange: (volume: string) => volume },
+    });
+
+const emitMisspelledSignal = (player: ReturnType<typeof usePlayer>) => {
+    // @ts-expect-error the interface declares no signal Seekd
+    player.emitSignal("Seekd", 1n);
+};
+
+const usePlayer = (connection: Gio.DBusConnection | null) =>
+    useDBusObject(connection, PATH, PLAYER_XML, PLAYER, createImplementation());
+
+const recordSignals = (proxy: Gio.DBusProxy): unknown[] => {
+    const signals: unknown[] = [];
+
+    proxy.connect("g-signal", (_sender, name, parameters) => {
+        signals.push([name, parameters.deepUnpack()]);
+    });
+
+    return signals;
+};
 
 describe("useProperty (D-Bus proxies)", () => {
     it("follows a D-Bus property until the service leaves", async () => {
@@ -327,5 +363,143 @@ describe("useDBusObject", () => {
                 useDBusObject(service, PATH, xml, PLAYER, { ...createImplementation(), Status: 7 });
             }),
         ).rejects.toThrow(TypeError);
+    });
+});
+
+describe("useDBusObject (writable properties)", () => {
+    it("reads the value and runs the handler with what a client writes", async () => {
+        const service = await connect();
+        const onSecretChange = vi.fn();
+
+        const { result } = await renderHook(() => {
+            const [volume, setVolume] = useState(0.2);
+
+            useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+                ...createImplementation(),
+                Volume: { value: volume, onChange: (value) => setVolume(Math.min(value, 1)) },
+                Secret: { onChange: onSecretChange },
+            });
+
+            return volume;
+        });
+
+        const proxy = await createProxy(service);
+        const changes = recordChanges(proxy);
+        expect(proxy.Volume).toBe(0.2);
+        await act(() => proxy.setRemoteProperty("Volume", 7));
+        expect(result.current).toBe(1);
+
+        await waitFor(() => {
+            expect(changes).toEqual([[{ Volume: 1 }, []]]);
+        });
+
+        await act(() => proxy.setRemoteProperty("Secret", "hunter2"));
+        expect(onSecretChange).toHaveBeenCalledExactlyOnceWith("hunter2");
+    });
+
+    it("refuses a write whose handler throws", async () => {
+        const service = await connect();
+
+        await renderHook(() =>
+            useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+                ...createImplementation(),
+                Volume: {
+                    value: 1,
+                    onChange: () => {
+                        throw new Error("The volume is locked");
+                    },
+                },
+            }),
+        );
+
+        const proxy = await createProxy(service);
+        await expect(proxy.setRemoteProperty("Volume", 0.5)).rejects.toThrow(GLib.Error);
+    });
+
+    it("gives the methods the value through this", async () => {
+        const service = await connect();
+
+        const { result } = await renderHook(() => {
+            const [volume, setVolume] = useState(0.5);
+
+            useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+                ...createImplementation(),
+                Skip(count) {
+                    this.Volume += count;
+
+                    return count;
+                },
+                Volume: { value: volume, onChange: setVolume },
+            });
+
+            return volume;
+        });
+
+        const proxy = await createProxy(service);
+        await act(() => proxy.Skip(2));
+        expect(result.current).toBe(2.5);
+    });
+
+    it("types the handler from the interface's XML", () => {
+        type Controlled = Gio.DBusControlledProperties<typeof PLAYER_XML, typeof PLAYER>;
+        expectTypeOf<keyof Controlled>().toEqualTypeOf<"Volume" | "Secret">();
+        expectTypeOf<Controlled["Volume"]>().toMatchObjectType<{ value: number; onChange: (value: number) => void }>();
+        expectTypeOf<Controlled["Secret"]>().toEqualTypeOf<{ onChange: (value: string) => void }>();
+        expectTypeOf(useReadOnlyHandler).toBeFunction();
+        expectTypeOf(useMismatchedHandler).toBeFunction();
+    });
+});
+
+describe("useDBusObject (reports)", () => {
+    it("reads each property once when it mounts and reports the first change of a getter", async () => {
+        const service = await connect();
+        const onRead = vi.fn();
+
+        const { rerender } = await renderHook(
+            ({ title }: { title: string }) => {
+                const titleRef = useRef(title);
+                titleRef.current = title;
+
+                useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+                    ...createImplementation(),
+                    get Status() {
+                        onRead();
+
+                        return titleRef.current;
+                    },
+                });
+            },
+            { initialProps: { title: "One" } },
+        );
+
+        expect(onRead).toHaveBeenCalledOnce();
+        const proxy = await createProxy(service);
+        await rerender({ title: "Two" });
+
+        await waitFor(() => {
+            expect(proxy.Status).toBe("Two");
+        });
+    });
+
+    it("emits the interface's signals through one emitter while there is a connection", async () => {
+        const service = await connect();
+        const initialProps: { connection: Gio.DBusConnection | null } = { connection: null };
+        const { result, rerender } = await renderHook(({ connection }) => usePlayer(connection), { initialProps });
+        const player = result.current;
+        player.emitSignal("Seeked", 1n);
+        await rerender({ connection: service });
+        const signals = recordSignals(await createProxy(service));
+        expect(result.current).toBe(player);
+        player.emitSignal("Seeked", 2n);
+
+        await waitFor(() => {
+            expect(signals).toEqual([["Seeked", [2n]]]);
+        });
+
+        expectTypeOf(player.emitSignal<"Seeked">).parameters.toEqualTypeOf<
+            [name: "Seeked", position: number | bigint]
+        >();
+
+        expectTypeOf(emitMisspelledSignal).toBeFunction();
     });
 });
