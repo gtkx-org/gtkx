@@ -39,7 +39,12 @@ const shapeExclusions: { reason: string; cells: string[] }[] = [
     },
 ];
 
-const releaseExclusions: { reason: string; cells: string[] }[] = [];
+const releaseExclusions: { reason: string; cells: string[] }[] = [
+    {
+        reason: "Only calls that fail have this output, and the output of such a call is not read.",
+        cells: ["call.out variant none"],
+    },
+];
 
 const listNames: { [Name in ListDescriptorName]: Name } = {
     list: "list",

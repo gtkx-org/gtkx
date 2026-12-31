@@ -275,12 +275,7 @@ fn execute_call_inner<'e>(
 
     commit_pending_transfers(completion.as_ref(), signature, &stashes);
 
-    let decoded = decode_outputs(env, signature, &parsed_values, &stashes, outputs);
-
-    let return_value = decode_return(env, signature, &parsed_values, &result, &stashes)
-        .with_context(|| format!("decoding return value of {label}"));
-
-    release_sized_array_return(return_codec, &result);
+    let return_value = decode_results(env, signature, &parsed_values, &result, &stashes, outputs);
 
     if let Some(completion) = completion {
         completion.retain(stashes.into_vec());
@@ -288,9 +283,14 @@ fn execute_call_inner<'e>(
 
     restored.with_context(|| format!("restoring the views lent to {label}"))?;
 
-    let return_value = return_value?;
-    keep_received_alive(return_codec, return_value, &decoded?)?;
-    Ok(return_value)
+    return_value
+}
+
+/// The argument a call wrote its `GError` to, when it failed.
+fn written_error_index(signature: &FunctionSignature, stashes: &[ffi::Stash]) -> Option<usize> {
+    signature
+        .error_index
+        .filter(|&index| !RefCodec::written_pointer(&stashes[index]).is_null())
 }
 
 /// Gives C the callbacks a call has returned from, which C may keep past it.
@@ -305,9 +305,7 @@ fn commit_pending_transfers(
     signature: &FunctionSignature,
     stashes: &[ffi::Stash],
 ) {
-    let failed = signature
-        .error_index
-        .is_some_and(|index| !RefCodec::written_pointer(&stashes[index]).is_null());
+    let failed = written_error_index(signature, stashes).is_some();
     for (index, (codec, stash)) in signature.arg_codecs.iter().zip(stashes).enumerate() {
         let releases_with_completion = matches!(
             codec,
@@ -562,6 +560,66 @@ fn decode_outputs<'env>(
     first_error.map_or(Ok(received), Err)
 }
 
+/// Adds what a call wrote to `outputs`, and returns its result, which keeps alive the instances the
+/// call received when it is a record that can point into them. After a call that failed, only the
+/// `GError` it wrote is read.
+fn decode_results<'env>(
+    env: &'env Env,
+    signature: &FunctionSignature,
+    values: &[Unknown<'env>],
+    result: &ffi::Stash,
+    stashes: &[ffi::Stash],
+    outputs: &mut Outputs<'env>,
+) -> anyhow::Result<Unknown<'env>> {
+    if let Some(error_index) = written_error_index(signature, stashes) {
+        return decode_failure(env, signature, error_index, values, stashes, outputs);
+    }
+
+    let return_codec = &signature.return_codec;
+    let received = decode_outputs(env, signature, values, stashes, outputs);
+    let return_value = decode_return(env, signature, values, result, stashes)
+        .with_context(|| format!("decoding return value of {}", signature.label));
+    release_sized_array_return(return_codec, result);
+
+    let return_value = return_value?;
+    keep_received_alive(return_codec, return_value, &received?)?;
+    Ok(return_value)
+}
+
+/// Adds to `outputs` the `GError` a failed call wrote at `error_index` and the unset value of every
+/// other output, and returns the unset value of its result. A match info is still decoded, since
+/// `GLib` creates one however the match ends. A record in storage the caller allocated keeps the
+/// instances the call received alive, and is released as storage alone.
+fn decode_failure<'env>(
+    env: &'env Env,
+    signature: &FunctionSignature,
+    error_index: usize,
+    values: &[Unknown<'env>],
+    stashes: &[ffi::Stash],
+    outputs: &mut Outputs<'env>,
+) -> anyhow::Result<Unknown<'env>> {
+    let received = received_handles(signature, values)?;
+
+    for (index, (codec, &value)) in signature.arg_codecs.iter().zip(values).enumerate() {
+        match codec {
+            Codec::Ref(reference)
+                if index == error_index
+                    || matches!(reference.inner_codec(), Codec::MatchInfo(_)) =>
+            {
+                outputs.push(codec.decode(env, &stashes[index])?);
+            }
+            Codec::Ref(reference) => outputs.push(reference.inner_codec().unset_value(env)?),
+            _ if codec.is_caller_allocated() && value.get_type()? == ValueType::External => {
+                crate::value::read_handle(value)?.release_storage_only();
+                keep_received_alive(codec, value, &received)?;
+            }
+            _ => {}
+        }
+    }
+
+    signature.return_codec.unset_value(env)
+}
+
 /// The property `name` of the options of a call, when they and it are given.
 fn option<T: FromNapiValue + ValidateNapiValue>(
     options: Unknown<'_>,
@@ -624,9 +682,11 @@ fn call_bound<'e>(
 /// native buffers are prepared after all arguments are normalized. When the signature has reference
 /// arguments and `collect` is given, the call returns what `collect` returns given the callee's
 /// result and then, for each reference argument in order, the value its cell received, or what was
-/// given in place of a cell. A value refused as of the wrong type or length throws what
-/// `options.rejectArgument` returns for the argument's index and the `TypeError` or `RangeError`
-/// that refuses it. A signature that cannot be called throws here.
+/// given in place of a cell. After a call that sets its `GError`, the result and every output but
+/// the error and a match info are zero for a number and null for any other type. A value refused as
+/// of the wrong type or length throws what `options.rejectArgument` returns for the argument's index
+/// and the `TypeError` or `RangeError` that refuses it. A signature that cannot be called throws
+/// here.
 #[napi(catch_unwind, ts_return_type = "BoundFunction")]
 pub fn bind_call<'env>(
     env: &'env Env,

@@ -527,6 +527,7 @@
         "call.out struct full",
         "call.out struct none",
         "call.out variant full",
+        "call.out variant none",
         "call.out-caller-allocated boxed none",
         "call.out-caller-allocated gvalue none",
         "call.out-caller-allocated struct none",
