@@ -1,6 +1,7 @@
 import type { AddressInfo } from "node:net";
 import { cacheDir, downloadGlitter, GLITTER_VERSION, readElfInfo, readOptionalElfInfo } from "@gtkx/utils";
-import { execFile, execFileSync } from "node:child_process";
+import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import {
@@ -23,6 +24,7 @@ import {
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1023,6 +1025,65 @@ describe("gtkx deploy", () => {
         expect(existsSync(earlier)).toBe(false);
         expect(readdirSync(updated)).not.toHaveLength(0);
         expect(await startInstalled(launcher, project.root)).toBe(updated);
+    });
+
+    it("starts an updated app through its new launcher when it relaunches, with the variables that the app changed", async () => {
+        const createVersion = (deploy: Record<string, unknown>) => {
+            const project = createHelperProject({}, { node: { source: "host", shouldStrip: false }, ...deploy });
+            linkWorkspaceBindings(project.root);
+
+            project.write(
+                "src/index.ts",
+                `import { relaunch } from "@gtkx/react";
+                import { once } from "node:events";
+                const { API_SERVER, LANGUAGE, THEME } = process.env;
+                process.stdout.write(JSON.stringify([API_SERVER, LANGUAGE, THEME, process.execArgv, process.argv.slice(2)]) + "\\n");
+
+                if (process.argv[2] === "first") {
+                    await once(process.stdin, "data");
+                    process.stdin.destroy();
+                    process.env.LANGUAGE = "it";
+                    delete process.env.THEME;
+                    process.argv.splice(2, 1);
+                    relaunch();
+                } else if (process.argv[2] === "second") {
+                    process.argv.splice(2);
+                    relaunch();
+                }`,
+            );
+
+            return project;
+        };
+
+        const installed = createVersion({ launcherEnv: { LANGUAGE: "en", THEME: "light" } });
+
+        const update = createVersion({
+            launcherEnv: { API_SERVER: "https://api.example.com", LANGUAGE: "fr", THEME: "dark" },
+            nodeFlags: ["--max-old-space-size=512"],
+        });
+
+        onTestFinished(await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" })));
+        const { launcher } = await stageApp(installed.root);
+        const updated = dirname(dirname((await stageApp(update.root)).launcher));
+        const app = spawn(launcher, ["first", "second"], { env: { ...process.env, XDG_CACHE_HOME: installed.root } });
+        const output = text(app.stdout);
+        await once(app.stdout, "readable");
+        const stage = dirname(dirname(launcher));
+        rmSync(stage, { recursive: true });
+        cpSync(updated, stage, { recursive: true });
+        app.stdin.write("relaunch\n");
+        const flags = ["--max-old-space-size=512"];
+
+        expect(
+            (await output)
+                .trimEnd()
+                .split("\n")
+                .map((line) => JSON.parse(line) as unknown),
+        ).toEqual([
+            [null, "en", "light", [], ["first", "second"]],
+            ["https://api.example.com", "it", null, flags, ["second"]],
+            ["https://api.example.com", "it", null, flags, []],
+        ]);
     });
 
     it("starts an AppImage without a compile cache, since its files have a new path on every start", async () => {

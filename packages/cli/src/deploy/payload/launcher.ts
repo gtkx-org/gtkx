@@ -1,3 +1,4 @@
+import { CHANGED_VARIABLES } from "@gtkx/utils";
 import type { DeploySettings } from "../types.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 
@@ -21,7 +22,10 @@ const shellQuote = (value: string): string =>
 const launcherEnvLines = (settings: DeploySettings): string[] =>
     Object.entries(settings.deploy.launcherEnv ?? {})
         .toSorted(([left], [right]) => left.localeCompare(right))
-        .map(([name, value]) => `export ${name}=${shellQuote(value)}`);
+        .map(
+            ([name, value]) =>
+                `case " $${CHANGED_VARIABLES} " in *" ${name} "*) ;; *) export ${name}=${shellQuote(value)} ;; esac`,
+        );
 
 const launcherCommand = (settings: DeploySettings, libDir: string): string =>
     [
