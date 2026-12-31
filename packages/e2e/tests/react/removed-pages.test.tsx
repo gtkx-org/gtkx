@@ -1,8 +1,9 @@
+import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactNode } from "react";
 import { ListView } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import { AdwNavigationPage, AdwNavigationView } from "@gtkx/jsx/adw";
-import { GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, type RenderOptions, screen, waitFor } from "@gtkx/testing";
 import { Activity, createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -99,13 +100,23 @@ describe("an AdwNavigationPage that is no longer rendered", () => {
     });
 
     it("gives the focus back to the page below", async () => {
-        const button = (label: string): ReactNode => <GtkButton label={label} />;
-        const { view, rerender } = await renderView(["Notes", "Note"]);
-        const notes = renderPage("Notes", [button("First"), button("Second")][1]);
-        await rerender([notes, renderPage("Note", button("Close"))]);
-        await act(() => void screen.getByRole("button", { name: "Close" }).grabFocus());
+        const [first, open, close] = [createRef<Gtk.Button>(), createRef<Gtk.Button>(), createRef<Gtk.Button>()];
+
+        const notes = renderPage(
+            "Notes",
+            <GtkBox>
+                <GtkButton ref={first} label="First" />
+                <GtkButton ref={open} label="Open" />
+            </GtkBox>,
+        );
+
+        const { view, rerender } = await renderView([], ANIMATED);
+        await rerender([notes, renderPage("Note", <GtkButton ref={close} label="Close" />)]);
+        await act(() => void open.current?.grabFocus());
+        await act(() => void view.pushByTag("Note"));
+        await act(() => void close.current?.grabFocus());
         await rerender(notes);
-        expect(view.getRoot()?.getFocus()).toBe(screen.getByRole("button", { name: "Second" }));
+        expect(view.getRoot()?.getFocus()).toBe(open.current);
     });
 
     it("can be rendered again while its animation runs", async () => {

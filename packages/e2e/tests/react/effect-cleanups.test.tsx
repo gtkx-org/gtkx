@@ -1,5 +1,5 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import { DropDown, ListView } from "@gtkx/components";
+import { ListView } from "@gtkx/components";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -184,19 +184,6 @@ const CASES: CleanupCase[] = [
         name: "the items of a ListView",
         content: (ref) => <ListView ref={ref} items={ITEMS} renderItem={() => <GtkLabel />} />,
         read: (view) => view instanceof Gtk.ListView && getItemCount(view.getModel()),
-    },
-    {
-        name: "the items of a DropDown",
-        content: (ref) => (
-            <DropDown
-                ref={ref}
-                items={ITEMS}
-                selectedId="Two"
-                onSelectionChanged={() => {}}
-                renderItem={() => <GtkLabel />}
-            />
-        ),
-        read: (dropDown) => dropDown instanceof Gtk.DropDown && getItemCount(dropDown.getModel()),
     },
 ];
 

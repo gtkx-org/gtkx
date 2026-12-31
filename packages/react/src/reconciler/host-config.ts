@@ -161,7 +161,7 @@ const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true, refusesText: tr
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
-const treeMutation: { isRunning: boolean; container: HostContainer | null } = { isRunning: false, container: null };
+const treeMutation: { container: HostContainer | null } = { container: null };
 const removals: WeakMap<AnyNode, Removal> = new WeakMap();
 
 const inspectionConfig: InspectionConfig = {
@@ -258,13 +258,12 @@ const hostConfig = {
     },
     getPublicInstance,
     prepareForCommit: (containerInfo: HostContainer): null => {
-        treeMutation.isRunning = true;
         treeMutation.container = containerInfo;
 
         return null;
     },
     resetAfterCommit: (containerInfo: HostContainer): void => {
-        treeMutation.isRunning = false;
+        treeMutation.container = null;
         settleClosingWidgets();
 
         settleCommit(containerInfo, () => {
@@ -489,7 +488,7 @@ const restoreAfterEvent = (): void => {
     settleHistory();
 };
 
-const isMutatingTree = (): boolean => treeMutation.isRunning;
+const isMutatingTree = (): boolean => treeMutation.container !== null;
 
 const dispatchEvent: Dispatch = (fn) => {
     const result = priority.withDiscrete(fn);
@@ -592,10 +591,11 @@ const releaseTextResources = (node: AnyNode): void => {
     }
 };
 
-const disconnectNestedControllers = (child: AnyNode): void => {
-    const nested = child.kind === ELEMENT_KIND ? removedChildren(child).flatMap(removedNodes) : [];
+const nestedNodes = (node: AnyNode): AnyNode[] =>
+    node.kind === ELEMENT_KIND ? removedChildren(node).flatMap(removedNodes) : childNodes(node).flatMap(nestedNodes);
 
-    for (const target of nested.flatMap(signalTargets)) {
+const disconnectNestedControllers = (child: AnyNode): void => {
+    for (const target of nestedNodes(child).flatMap(signalTargets)) {
         if (target.object instanceof Gtk.EventController) {
             disconnectAllHandlers(target, pendingEndSignals(target.object));
         }
@@ -640,7 +640,7 @@ const releaseNode = (node: AnyNode, adopted: Removal["adopted"]): void => {
 };
 
 const tearDown = ({ child, nodes, adopted, container }: Removal): void => {
-    const run = (): void => {
+    settleCommit(container, () => {
         runCommitWork(child, releaseSubtree);
 
         for (const node of nodes) {
@@ -655,13 +655,7 @@ const tearDown = ({ child, nodes, adopted, container }: Removal): void => {
         flushMenus();
         forgetPlaces();
         flushTextHosts(rewriteProps);
-    };
-
-    if (container === null) {
-        run();
-    } else {
-        settleCommit(container, run);
-    }
+    });
 };
 
 const settleRemoval = (removal: Removal): void => {

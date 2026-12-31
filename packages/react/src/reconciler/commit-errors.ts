@@ -79,8 +79,8 @@ const reportKeptErrors = (): void => {
     }
 };
 
-const settleCommit = (container: object, work: () => void): void => {
-    settling.handler = uncaughtErrorHandlers.get(container) ?? rethrowUncaughtError;
+const settleCommit = (container: object | null, work: () => void): void => {
+    settling.handler = (container && uncaughtErrorHandlers.get(container)) ?? rethrowUncaughtError;
 
     try {
         work();

@@ -11,6 +11,8 @@ import {
     GtkEventControllerKey,
     GtkGestureClick,
     GtkListBox,
+    GtkStack,
+    GtkStackPage,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
 import { flushSync } from "@gtkx/react";
@@ -188,7 +190,13 @@ describe("a signal handler that removes elements", () => {
         expect(controller?.getWidget()).toBeNull();
     });
 
-    it("hears nothing more from the gestures of a widget it removes", async () => {
+    it.each<{ name: string; inPage: (content: ReactNode) => ReactNode }>([
+        { name: "a widget", inPage: (content) => content },
+        {
+            name: "a widget in a stack page",
+            inPage: (content) => <GtkStack>{content && <GtkStackPage>{content}</GtkStackPage>}</GtkStack>,
+        },
+    ])("hears nothing more from the gestures of $name it removes", async ({ inPage }) => {
         const area = createRef<Gtk.DrawingArea>();
         const onEnd = vi.fn();
 
@@ -199,7 +207,7 @@ describe("a signal handler that removes elements", () => {
                 flushSync(() => setShown(false));
             };
 
-            return (
+            return inPage(
                 isShown && (
                     <GtkDrawingArea
                         ref={area}
@@ -207,7 +215,7 @@ describe("a signal handler that removes elements", () => {
                         contentHeight={100}
                         controllers={<GtkGestureClick onPressed={remove} onCancel={onEnd} onEnd={onEnd} />}
                     />
-                )
+                ),
             );
         };
 
