@@ -4,7 +4,7 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GMenu, GMenuItem, GSimpleAction, GThemedIcon } from "@gtkx/jsx/gio";
+import { GMenu, GMenuItem, GSimpleAction, GSimpleActionGroup, GThemedIcon } from "@gtkx/jsx/gio";
 import {
     GtkApplication,
     GtkApplicationWindow,
@@ -12,6 +12,8 @@ import {
     GtkButton,
     GtkCalendar,
     GtkCallbackAction,
+    GtkEntry,
+    GtkEventControllerFocus,
     GtkMenuButton,
     GtkPopoverMenu,
     GtkPopoverMenuBar,
@@ -1613,5 +1615,49 @@ describe("render - Shortcut", () => {
         expect(shortcutRef.current).toBe(shortcut);
         expect(controller).toHaveObjectProperty("nItems", 1);
         expect(shortcut.getTrigger()).toBe(Gtk.NeverTrigger.get());
+    });
+});
+
+describe("the focus when a menu closes", () => {
+    it("stays where the action of the chosen item gives it", async () => {
+        const entry = createRef<Gtk.Entry>();
+        const events: string[] = [];
+
+        await render(
+            <GtkBox
+                actionGroups={
+                    <GSimpleActionGroup
+                        prefix="page"
+                        actions={<GSimpleAction name="rename" onActivate={() => void entry.current?.grabFocus()} />}
+                    />
+                }
+            >
+                <GtkMenuButton
+                    label="Menu"
+                    menuModel={<GMenu items={[{ label: "Rename", action: "page.rename" }]} />}
+                />
+                <GtkEntry
+                    ref={entry}
+                    controllers={
+                        <GtkEventControllerFocus
+                            onEnter={() => events.push("enter")}
+                            onLeave={() => events.push("leave")}
+                        />
+                    }
+                />
+            </GtkBox>,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Menu" }));
+        await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.MENU_ITEM, { name: "Rename" }));
+
+        await waitFor(() => {
+            expect(screen.queryByRole(Gtk.AccessibleRole.MENU_ITEM)).toBeNull();
+        });
+
+        await act(() => Gdk.Display.getDefault()?.sync());
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(entry.current).toHaveFocus();
+        expect(events).toEqual(["enter"]);
     });
 });

@@ -173,6 +173,22 @@ test("the value tables of an enumeration refuse field writes", () => {
     expect(GObject.enumGetValue(enumClass, 99)).toBeNull();
 });
 
+test("the class of an enumeration or a set of flags lists all of its values", () => {
+    const { READWRITE } = GObject.ParamFlags;
+    const fileType = GObject.paramSpecEnum("file-type", null, null, Gio.FileType, Gio.FileType.REGULAR, READWRITE);
+    const flags = GObject.paramSpecFlags("flags", null, null, Gio.ApplicationFlags, 0, READWRITE);
+    assert(fileType instanceof GObject.ParamSpecEnum);
+    assert(flags instanceof GObject.ParamSpecFlags);
+
+    expect(fileType.enumClass?.values.map((value) => value.valueNick)).toEqual(
+        expect.arrayContaining(["directory", "mountable"]),
+    );
+
+    expect(flags.flagsClass?.values.map((value) => value.valueNick)).toEqual(
+        expect.arrayContaining(["is-service", "non-unique"]),
+    );
+});
+
 test("the signature of an image format a library lists refuses field writes", () => {
     const png = () => GdkPixbuf.Pixbuf.getFormats().find((format) => format.getName() === "png");
     const signature = png()?.signature;

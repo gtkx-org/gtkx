@@ -1,6 +1,9 @@
 /// <reference types="@gtkx/react/env" />
+import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { render, screen, waitFor } from "@gtkx/testing";
+import { AdwBreakpoint, AdwWindow } from "@gtkx/jsx/adw";
+import { act, render, screen, waitFor } from "@gtkx/testing";
+import { createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import {
@@ -148,6 +151,35 @@ describe("split view - collapsing", () => {
 
         await waitFor(() => {
             expectVisible("Sidebar expanded");
+        });
+    });
+});
+
+describe("split view - collapsing in a window with a breakpoint", () => {
+    it("moves the focus out of the hidden sidebar", async () => {
+        const window = createRef<Adw.Window>();
+        const condition = "max-width: 500sp";
+
+        await render(
+            <AdwWindow
+                ref={window}
+                defaultWidth={760}
+                widthRequest={300}
+                heightRequest={200}
+                breakpoints={<AdwBreakpoint condition={Adw.BreakpointCondition.parse(condition)} />}
+            >
+                {buildSplit({ navigator: { collapseCondition: condition, initialRouteName: "Draft" } })}
+            </AdwWindow>,
+        );
+
+        const sidebar = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Open personal" });
+        await act(() => sidebar.grabFocus());
+        expect(sidebar).toHaveFocus();
+        await act(() => window.current?.setDefaultSize(340, 500));
+
+        await waitFor(() => {
+            expectHidden("Lists Content");
+            expect(window.current?.getFocus()).toBeVisible();
         });
     });
 });

@@ -184,8 +184,8 @@ settings:
 catalogs:
   default:
     '@gtkx/glitter':
-      specifier: ^50.38.0
-      version: 50.40.0
+      specifier: ^50.41.0
+      version: 50.41.0
     '@types/ejs':
       specifier: ^3.1.5
       version: 3.1.5
@@ -238,7 +238,7 @@ importers:
         version: link:packages/config
       '@gtkx/glitter':
         specifier: 'catalog:'
-        version: 50.40.0
+        version: 50.41.0
       '@gtkx/native':
         specifier: workspace:*
         version: link:packages/native
@@ -477,7 +477,7 @@ importers:
         version: link:../../packages/config
       '@gtkx/glitter':
         specifier: 'catalog:'
-        version: 50.40.0
+        version: 50.41.0
       vite:
         specifier: 'catalog:'
         version: 8.4.6(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
@@ -1311,7 +1311,7 @@ importers:
         version: 8.1.8
       '@gtkx/glitter':
         specifier: ^50.38.0
-        version: 50.40.0
+        version: 50.41.0
       es-toolkit:
         specifier: ^1.54.0
         version: 1.54.0
@@ -2385,20 +2385,20 @@ packages:
   '@gerrit0/mini-shiki@3.23.0':
     resolution: {integrity: sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg==}
 
-  '@gtkx/glitter-linux-arm64-gnu@50.40.0':
-    resolution: {integrity: sha512-gdKa0UpfipaY2B2NAfyDhSUWDjtSb9IhJ6UeC8a1jE45z82MGMZ/MAr08hOTPCuB8P/X535oOEAgtA48my6CTQ==}
+  '@gtkx/glitter-linux-arm64-gnu@50.41.0':
+    resolution: {integrity: sha512-XUl5t3DyXTAm/La4JL/PLjDtMw90SaHEa1jwJ9UZ8OL9JRgiRB5GseuPyt6hDZIWg/+IAuyAFi3taBYRey54uA==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@gtkx/glitter-linux-x64-gnu@50.40.0':
-    resolution: {integrity: sha512-YJz4LoYb5lHbOM/gW/wTjNr+3V7EuznuV2DgEe8FvYIfg9unkVYpkZtSRDOIZ1j3ycuhFUlGBEhZGgEZIvHs+g==}
+  '@gtkx/glitter-linux-x64-gnu@50.41.0':
+    resolution: {integrity: sha512-6c0wnxgLj3U5mL6XEoVp/AqhsnBZqoePyrfE82OCJ7Ds5nP9fqxBFEbtAhDfGizFAjR2l7AbKHgRXqVZ00ruhw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@gtkx/glitter@50.40.0':
-    resolution: {integrity: sha512-9rU5cRgNhC3o7tacu3GqSrKF9ZK6eley1sMne1nz0oSrUd6D7sFH4gqxz3t5xIN7ZbrpIQsDFsJ+hhCRmrUzgg==}
+  '@gtkx/glitter@50.41.0':
+    resolution: {integrity: sha512-YEFprCpYsgNlE+p84BYmv62HkmvG0VU2Ch+uaghP1jWCkyDmBQfwJ4zhb2mM2lg+4pXJqMYa7YYBZC0KK0JExw==}
 
   '@homebridge/dbus-native@0.7.9':
     resolution: {integrity: sha512-PFOeWyXfH2eoM4o6Zmj9PzCUDlrrbtrbAJVzHYXpXK5rh/dz84Ygu79WHKK3DWW2/oXieYPV6up+i1izSPbc3g==}
@@ -8294,16 +8294,16 @@ snapshots:
       '@shikijs/types': 3.23.0
       '@shikijs/vscode-textmate': 10.0.2
 
-  '@gtkx/glitter-linux-arm64-gnu@50.40.0':
+  '@gtkx/glitter-linux-arm64-gnu@50.41.0':
     optional: true
 
-  '@gtkx/glitter-linux-x64-gnu@50.40.0':
+  '@gtkx/glitter-linux-x64-gnu@50.41.0':
     optional: true
 
-  '@gtkx/glitter@50.40.0':
+  '@gtkx/glitter@50.41.0':
     optionalDependencies:
-      '@gtkx/glitter-linux-arm64-gnu': 50.40.0
-      '@gtkx/glitter-linux-x64-gnu': 50.40.0
+      '@gtkx/glitter-linux-arm64-gnu': 50.41.0
+      '@gtkx/glitter-linux-x64-gnu': 50.41.0
 
   '@homebridge/dbus-native@0.7.9':
     dependencies:

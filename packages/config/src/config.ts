@@ -655,8 +655,18 @@ type FutureOptions = {
      * library includes. A terminal of this VTE supports only UTF-8. Other libraries still come from the system, and so
      * does GStreamer, which `GtkVideo` and `GtkMediaFile` need in version 1.24 or later to play files.
      *
-     * In Glitter's GTK, a menu item that shows a boolean state has the role `MENU_ITEM_CHECKBOX` instead of
-     * `MENU_ITEM`, so tests find it by that role.
+     * Glitter's GTK and libadwaita give some widgets another role, name or state, which the queries of `@gtkx/testing`
+     * follow:
+     *
+     * - A menu item that shows a boolean state has the role `MENU_ITEM_CHECKBOX` instead of `MENU_ITEM`. One that has a
+     *   target and whose action has a state, such as `win.color-scheme::dark`, has the role `MENU_ITEM_RADIO`.
+     * - The `alternativeText` of a `GtkPicture` is its name instead of its description.
+     * - The open tab of an `AdwInlineViewSwitcher` has the state `selected` instead of `checked`.
+     *
+     * Since Glitter 50.41, `Gio` no longer has `DesktopAppInfo`, `FileDescriptorBased`, `UnixInputStream`,
+     * `UnixOutputStream`, `UnixFDMessage`, `UnixMountMonitor` and the functions for Unix mounts, such as
+     * `unixMountsGet`. Add `GioUnix-2.0` to `libraries` and import them from `@gtkx/gi/giounix`, where they have no
+     * `Unix` prefix, as in `GioUnix.InputStream`.
      *
      * Glitter's GIR files correct some types. `GLibUnix.openPipe` and `GLib.unixOpenPipe` take only the flags, and
      * return the descriptors of the pipe after the boolean. `GLibUnix.signalAddFull` is `signalAdd`, and `GLib.Bytes`
