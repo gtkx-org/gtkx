@@ -35,7 +35,12 @@ import {
     type ResolvedQualifiedInterface,
 } from "./intrinsic-elements.js";
 import { omittedPropKeysFor } from "./omitted-props.js";
-import { buildElementPropsEntries, buildInterfacePropsEntries, shadowedParentOwnedProps } from "./props.js";
+import {
+    buildElementPropsEntries,
+    buildInterfacePropsEntries,
+    retypedPropKeys,
+    shadowedParentOwnedProps,
+} from "./props.js";
 
 type GenerateJsxOptions = {
     excludeNames: Set<string>;
@@ -469,7 +474,11 @@ const resolveElementExtends = (library: Library, entry: GlibNamedClass, context:
 
     const inherited = omitInheritedProps(
         extendsList,
-        [...omittedPropKeysFor(entry.glibName), ...shadowedParentOwnedProps(library, entry.klass, entry.namespace)],
+        [
+            ...omittedPropKeysFor(entry.glibName),
+            ...shadowedParentOwnedProps(library, entry.klass, entry.namespace),
+            ...retypedPropKeys(library, entry.klass, entry.namespace),
+        ],
         context.imports,
     );
 

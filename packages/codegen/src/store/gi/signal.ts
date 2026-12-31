@@ -223,6 +223,7 @@ const renderSignalDeclarations = (
         (collectClassSignals(context, klass).length > 0 ||
             collectNotifyDetails(context, klass).length > 0 ||
             klass.implements.length > 0 ||
+            klass.prerequisites.length > 1 ||
             effectiveNaturalSignalMemberNames(context, klass).length > 0)
     ) {
         declarations.push({

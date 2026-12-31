@@ -854,6 +854,8 @@ type FutureOptions = {
      *   `AdwHeaderBarProps["start"]`, because a `ReactNode` can be text.
      * - An `on…` handler receives a record that its library owns as a `ReadonlyView`, as a handler given to `connect`
      *   does.
+     * - A prop that holds a hash table, such as `data` on an `NMSettingVpn`, takes a `Map` instead of a `Record`, and an
+     *   `on…` handler receives one.
      * - The `drawFunc` of an element of a registered `Gtk.DrawingArea` subclass receives the subclass.
      * - A signal name after `notify::` must be a property that the object's type declares. Narrow the object to the class
      *   that has the property, or mark the name with `GObject.undeclared`, as the body of a class must for the properties
@@ -871,9 +873,10 @@ type FutureOptions = {
      * set it alike.
      *
      * @defaultValue `false`: the types accept all of these. The widget is shown nowhere, the text is dropped, writing to
-     * the record throws, `drawFunc` receives a `Gtk.DrawingArea`, the handler of the misspelled name never runs, a
-     * behavior's hook receives an object typed as an element, binding the key throws, the rows ignore the three names,
-     * and GTKX logs a warning in development for a popover's `layoutManager`
+     * the record throws, so does a `Record` in a prop that holds a hash table, `drawFunc` receives a `Gtk.DrawingArea`,
+     * the handler of the misspelled name never runs, a behavior's hook receives an object typed as an element, binding
+     * the key throws, the rows ignore the three names, and GTKX logs a warning in development for a popover's
+     * `layoutManager`
      */
     v3ExactPropTypes?: boolean | undefined;
     /**

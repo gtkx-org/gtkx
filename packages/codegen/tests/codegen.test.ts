@@ -306,10 +306,10 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
     writeFileSync(file, source);
 
     const program = ts.createProgram([file], {
+        skipLibCheck: true,
         ...options,
         strict: true,
         noEmit: true,
-        skipLibCheck: true,
         target: ts.ScriptTarget.ESNext,
         module: ts.ModuleKind.NodeNext,
         moduleResolution: ts.ModuleResolutionKind.NodeNext,
@@ -12409,6 +12409,155 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             export const asButton = (props: NarrowedBackButtonProps<Gtk.Button>): GtkButtonProps<Gtk.Button> => props;`;
 
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("gives an interface without members the signals and properties of all its prerequisites", async () => {
+        using directory = createProject();
+
+        const member = (name: string, signal: string, property: string) => `
+            <interface name="${name}" glib:type-name="Merged${name}" glib:get-type="merged_${name.toLowerCase()}_get_type">
+              <prerequisite name="GObject.Object"/>
+              <property name="${property}" writable="1"><type name="utf8" c:type="gchar*"/></property>
+              <glib:signal name="${signal}" when="last">
+                <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              </glib:signal>
+            </interface>`;
+
+        writeFileSync(
+            join(directory.path, "Merged-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0"
+               xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Merged" version="1.0" shared-library="libgobject-2.0.so.0"
+                 c:identifier-prefixes="Merged" c:symbol-prefixes="merged">
+                 ${member("Table", "renamed", "title")}
+                 ${member("Result", "closed", "query")}
+                 <interface name="ResultTable" glib:type-name="MergedResultTable"
+                   glib:get-type="merged_result_table_get_type">
+                   <prerequisite name="Table"/>
+                   <prerequisite name="Result"/>
+                 </interface>
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Merged-1.0"], girPath: resolveGirPath([directory.path]), gi });
+
+        const consumer = `import { getProperty, setProperty } from "@gtkx/gi/gobject";
+            import type { ResultTable } from "@gtkx/gi/merged";
+            export const watch = (table: ResultTable): void => {
+                table.connect("renamed", () => {});
+                table.connect("closed", () => {});
+            };
+            export const read = (table: ResultTable): (string | null)[] => [
+                getProperty(table, "title"),
+                getProperty(table, "query"),
+            ];
+            export const write = (table: ResultTable): void => {
+                setProperty(table, "title", "Files");
+                setProperty(table, "query", "SELECT 1");
+            };`;
+
+        expect(diagnostics(directory.path, consumer, { types: ["node"], skipLibCheck: false })).toEqual([]);
+    });
+
+    it.each([false, true])(
+        "types the hash tables that props take and handlers receive under future.v3ExactPropTypes: %s",
+        async (v3ExactPropTypes) => {
+            using directory = createProject();
+
+            const table = (key: string, value: string) =>
+                `<type name="GLib.HashTable" c:type="GHashTable*"><type name="${key}"/><type name="${value}"/></type>`;
+
+            writeFileSync(
+                join(directory.path, "Tables-1.0.gir"),
+                `<?xml version="1.0"?>
+                 <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+                   xmlns:c="http://www.gtk.org/introspection/c/1.0"
+                   xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+                   <include name="Gtk" version="4.0"/>
+                   <namespace name="Tables" version="1.0" shared-library="libgtk-4.so.1"
+                     c:identifier-prefixes="Tables" c:symbol-prefixes="tables">
+                     <class name="Call" parent="GObject.Object" glib:type-name="TablesCall"
+                       glib:get-type="tables_call_get_type">
+                       <property name="options" writable="1" transfer-ownership="none">${table("utf8", "utf8")}</property>
+                       <glib:signal name="members-changed" when="last">
+                         <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                         <parameters>
+                           <parameter name="updates" transfer-ownership="none">${table("GObject.Object", "guint")}</parameter>
+                         </parameters>
+                       </glib:signal>
+                     </class>
+                   </namespace>
+                 </repository>`,
+            );
+
+            const { gi, jsx } = resolveStore(directory.path);
+            const girPath = resolveGirPath([directory.path]);
+            const future = { v3ExactPropTypes };
+            await runCodegen({ libraries: ["Tables-1.0"], girPath, gi, jsx: jsx ?? undefined, future });
+
+            const records = [
+                "export const record = createElement(TablesCall, { options: { theme: 'dark' } });",
+                "export const readRecord = createElement(TablesCall, { onNotifyOptions: (options) => options?.['theme'] });",
+            ];
+
+            const maps = [
+                "export const map = createElement(TablesCall, { options: new Map([['theme', 'dark']]) });",
+                "export const readMap = createElement(TablesCall, { onNotifyOptions: (options) => options?.get('theme') });",
+            ];
+
+            const consumer = `import { createElement } from "react";
+                import type { Object as GObject } from "@gtkx/gi/gobject";
+                import { TablesCall } from "@gtkx/jsx/tables";
+                export const members = createElement(TablesCall, {
+                    onMembersChanged: (updates: Map<GObject, number>) => [...updates.keys()],
+                });
+                ${[...expectedLines(records, !v3ExactPropTypes), ...expectedLines(maps, v3ExactPropTypes)].join("\n")}`;
+
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
+
+    it("types the notify handler of a property that a subclass gives an unrelated type", async () => {
+        using directory = createProject();
+
+        writeFileSync(
+            join(directory.path, "Retyped-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0"
+               xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gtk" version="4.0"/>
+               <namespace name="Retyped" version="1.0" shared-library="libgtk-4.so.1"
+                 c:identifier-prefixes="Retyped" c:symbol-prefixes="retyped">
+                 <class name="Navigator" parent="GObject.Object" glib:type-name="RetypedNavigator"
+                   glib:get-type="retyped_navigator_get_type"/>
+                 <class name="PathBar" parent="Gtk.Widget" glib:type-name="RetypedPathBar"
+                   glib:get-type="retyped_path_bar_get_type">
+                   <property name="root" writable="1" transfer-ownership="none"><type name="Navigator"/></property>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi, jsx } = resolveStore(directory.path);
+        const girPath = resolveGirPath([directory.path]);
+        await runCodegen({ libraries: ["Adw-1", "Retyped-1.0"], girPath, gi, jsx: jsx ?? undefined });
+
+        const consumer = `import { createElement } from "react";
+            import type { Navigator } from "@gtkx/gi/retyped";
+            import { RetypedPathBar } from "@gtkx/jsx/retyped";
+            export const pathBar = (root: Navigator) => createElement(RetypedPathBar, {
+                root,
+                onNotifyRoot: (value: Navigator | null) => value === root,
+                onNotifyParent: (parent) => parent?.getVisible(),
+            });`;
+
+        expect(diagnostics(directory.path, consumer, { types: ["node"], skipLibCheck: false })).toEqual([]);
     });
 
     it("binds a library its typelib gives by a file name through its soname", async () => {

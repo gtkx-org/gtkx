@@ -26,7 +26,7 @@ type ReferenceName = {
 };
 
 type TsTypeTarget = {
-    mapType: string;
+    mapTypeFor: (key: TypeId) => string;
     callbackType: string;
     isInput: boolean;
     canAcceptReadonlyArrays: boolean;
@@ -164,7 +164,7 @@ const renderContainerType = (
         const key = renderBaseType(library, target, type.key);
         const value = renderBaseType(library, target, type.value);
 
-        return `${target.mapType}<${key}, ${value}>`;
+        return `${target.mapTypeFor(type.key)}<${key}, ${value}>`;
     }
 
     return renderSequenceType(library, target, type);
@@ -294,7 +294,7 @@ const renderNamedModuleType = (
 };
 
 const moduleTarget = (context: ModuleContext, options: ModuleTypeOptions): TsTypeTarget => ({
-    mapType: globalTypeRef(context.namespace, "Map"),
+    mapTypeFor: () => globalTypeRef(context.namespace, "Map"),
     callbackType: "((...args: any[]) => any)",
     isInput: options.isInput,
     canAcceptReadonlyArrays: options.canAcceptReadonlyArrays,
@@ -396,6 +396,15 @@ const renderParameterTsType = (
     return isTextWidened && isByteSequenceRef(context.library, ref) ? `string | ${type}` : type;
 };
 
+const canKeyRecord = (library: Library, ref: TypeId): boolean => {
+    const type = underlyingType(library, ref);
+
+    return (
+        type?.kind === "enum" ||
+        (type?.kind === "primitive" && ["number", "string"].includes(PRIMITIVE_TS_TYPE[type.category]))
+    );
+};
+
 const recordTypeTarget = (
     library: Library,
     renderNamedRef: (name: ReferenceName) => string,
@@ -405,7 +414,7 @@ const recordTypeTarget = (
     const { isInput = false, canAcceptReadonlyArrays = false, canAcceptTypedArrayViews = true } = options;
 
     const target: TsTypeTarget = {
-        mapType: "Record",
+        mapTypeFor: (key) => (library.future.v3ExactPropTypes || !canKeyRecord(library, key) ? "Map" : "Record"),
         callbackType: "((...args: unknown[]) => unknown)",
         isInput,
         canAcceptReadonlyArrays,
