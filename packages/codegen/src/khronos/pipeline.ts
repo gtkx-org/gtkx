@@ -110,6 +110,7 @@ const DRAW_THROWS = [
 
 const INDEXED_THROWS = [
     ...DRAW_THROWS,
+    "When an index selects a vertex past the end of an enabled vertex attribute's buffer. The restart index selects no vertex while primitive restart is enabled, but a `GL_PATCHES` draw reads it as a vertex index unless `GL_PRIMITIVE_RESTART_FOR_PATCHES_SUPPORTED` is true.",
     "When no element array buffer is bound, or the indices are misaligned, negative or run past its end.",
 ];
 
@@ -276,53 +277,63 @@ const TRACKED_COMMANDS: Map<string, GlTrackedCommand> = new Map([
         tracked("requireArraysDraw", "first, count, instancecount, baseinstance", "none", DRAW_THROWS),
     ],
     ["glMultiDrawArrays", tracked("requireMultiArraysDraw", "first, count, drawcount", "none", DRAW_THROWS)],
-    ["glDrawElements", tracked("requireIndexedDraw", "type, indices, count, 1, 0, 0", "none", INDEXED_THROWS)],
+    ["glDrawElements", tracked("requireIndexedDraw", "mode, type, indices, count, 1, 0, 0", "none", INDEXED_THROWS)],
     [
         "glDrawElementsBaseVertex",
-        tracked("requireIndexedDraw", "type, indices, count, 1, basevertex, 0", "none", INDEXED_THROWS),
+        tracked("requireIndexedDraw", "mode, type, indices, count, 1, basevertex, 0", "none", INDEXED_THROWS),
     ],
     [
         "glDrawElementsInstanced",
-        tracked("requireIndexedDraw", "type, indices, count, instancecount, 0, 0", "none", INDEXED_THROWS),
+        tracked("requireIndexedDraw", "mode, type, indices, count, instancecount, 0, 0", "none", INDEXED_THROWS),
     ],
     [
         "glDrawElementsInstancedBaseInstance",
-        tracked("requireIndexedDraw", "type, indices, count, instancecount, 0, baseinstance", "none", INDEXED_THROWS),
+        tracked(
+            "requireIndexedDraw",
+            "mode, type, indices, count, instancecount, 0, baseinstance",
+            "none",
+            INDEXED_THROWS,
+        ),
     ],
     [
         "glDrawElementsInstancedBaseVertex",
-        tracked("requireIndexedDraw", "type, indices, count, instancecount, basevertex, 0", "none", INDEXED_THROWS),
+        tracked(
+            "requireIndexedDraw",
+            "mode, type, indices, count, instancecount, basevertex, 0",
+            "none",
+            INDEXED_THROWS,
+        ),
     ],
     [
         "glDrawElementsInstancedBaseVertexBaseInstance",
         tracked(
             "requireIndexedDraw",
-            "type, indices, count, instancecount, basevertex, baseinstance",
+            "mode, type, indices, count, instancecount, basevertex, baseinstance",
             "none",
             INDEXED_THROWS,
         ),
     ],
     [
         "glDrawRangeElements",
-        tracked("requireRangeIndexedDraw", "start, end, type, indices, count, 0", "none", [
+        tracked("requireRangeIndexedDraw", "mode, start, end, type, indices, count, 0", "none", [
             ...INDEXED_THROWS,
             "When `end` is less than `start`, or the declared range is past the end of an enabled vertex attribute's buffer.",
         ]),
     ],
     [
         "glDrawRangeElementsBaseVertex",
-        tracked("requireRangeIndexedDraw", "start, end, type, indices, count, basevertex", "none", [
+        tracked("requireRangeIndexedDraw", "mode, start, end, type, indices, count, basevertex", "none", [
             ...INDEXED_THROWS,
             "When `end` is less than `start`, or the declared range is past the end of an enabled vertex attribute's buffer.",
         ]),
     ],
     [
         "glMultiDrawElements",
-        tracked("requireMultiIndexedDraw", "type, indices, count, drawcount, null", "none", INDEXED_THROWS),
+        tracked("requireMultiIndexedDraw", "mode, type, indices, count, drawcount, null", "none", INDEXED_THROWS),
     ],
     [
         "glMultiDrawElementsBaseVertex",
-        tracked("requireMultiIndexedDraw", "type, indices, count, drawcount, basevertex", "none", INDEXED_THROWS),
+        tracked("requireMultiIndexedDraw", "mode, type, indices, count, drawcount, basevertex", "none", INDEXED_THROWS),
     ],
     [
         "glDrawArraysIndirect",
@@ -345,11 +356,14 @@ const TRACKED_COMMANDS: Map<string, GlTrackedCommand> = new Map([
     ],
     [
         "glDrawElementsIndirect",
-        tracked("requireIndexedIndirectDraw", "type, indirect, 1, 0", "none", [...INDEXED_THROWS, ...INDIRECT_THROWS]),
+        tracked("requireIndexedIndirectDraw", "mode, type, indirect, 1, 0", "none", [
+            ...INDEXED_THROWS,
+            ...INDIRECT_THROWS,
+        ]),
     ],
     [
         "glMultiDrawElementsIndirect",
-        tracked("requireIndexedIndirectDraw", "type, indirect, drawcount, stride", "none", [
+        tracked("requireIndexedIndirectDraw", "mode, type, indirect, drawcount, stride", "none", [
             ...INDEXED_THROWS,
             ...INDIRECT_THROWS,
         ]),
@@ -358,7 +372,7 @@ const TRACKED_COMMANDS: Map<string, GlTrackedCommand> = new Map([
         "glMultiDrawElementsIndirectCount",
         tracked(
             "requireIndexedIndirectDraw",
-            "type, indirect, indirectCount(drawcount, maxdrawcount), stride",
+            "mode, type, indirect, indirectCount(drawcount, maxdrawcount), stride",
             "none",
             [
                 ...INDEXED_THROWS,

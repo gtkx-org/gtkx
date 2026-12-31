@@ -19,6 +19,32 @@ in vec4 tint;
 out vec4 result;
 void main() { result = tint; }`;
 
+const embeddedForms: Record<string, (mode: number) => void> = {
+    drawElements: (mode) => gl.drawElements(mode, 4, gl.UNSIGNED_SHORT, 0),
+    drawElementsBaseVertex: (mode) => gl.drawElementsBaseVertex(mode, 4, gl.UNSIGNED_SHORT, 0, 0),
+    drawElementsInstanced: (mode) => gl.drawElementsInstanced(mode, 4, gl.UNSIGNED_SHORT, 0, 1),
+    drawElementsInstancedBaseVertex: (mode) => gl.drawElementsInstancedBaseVertex(mode, 4, gl.UNSIGNED_SHORT, 0, 1, 0),
+    drawRangeElements: (mode) => gl.drawRangeElements(mode, 0, 2, 4, gl.UNSIGNED_SHORT, 0),
+    drawRangeElementsBaseVertex: (mode) => gl.drawRangeElementsBaseVertex(mode, 0, 2, 4, gl.UNSIGNED_SHORT, 0, 0),
+};
+
+const desktopForms: Record<string, (mode: number) => void> = {
+    ...embeddedForms,
+    drawElementsInstancedBaseInstance: (mode) =>
+        gl.drawElementsInstancedBaseInstance(mode, 4, gl.UNSIGNED_SHORT, 0, 1, 0),
+    drawElementsInstancedBaseVertexBaseInstance: (mode) =>
+        gl.drawElementsInstancedBaseVertexBaseInstance(mode, 4, gl.UNSIGNED_SHORT, 0, 1, 0, 0),
+    multiDrawElements: (mode) => gl.multiDrawElements(mode, [3, 4], gl.UNSIGNED_SHORT, [0, 0], 2),
+    multiDrawElementsBaseVertex: (mode) =>
+        gl.multiDrawElementsBaseVertex(mode, [3, 4], gl.UNSIGNED_SHORT, [0, 0], 2, [0, 0]),
+    drawElementsIndirect: (mode) => gl.drawElementsIndirect(mode, gl.UNSIGNED_SHORT, 0),
+    multiDrawElementsIndirect: (mode) => gl.multiDrawElementsIndirect(mode, gl.UNSIGNED_SHORT, 0, 1, 0),
+};
+
+const countForms: Record<string, (mode: number) => void> = {
+    multiDrawElementsIndirectCount: (mode) => gl.multiDrawElementsIndirectCount(mode, gl.UNSIGNED_SHORT, 0, 0, 1, 0),
+};
+
 const vertexArray = (): number => {
     const array = gl.genVertexArray();
     gl.bindVertexArray(array);
@@ -37,14 +63,15 @@ const attribute = (index: number, vertices: number, divisor = 0): number => {
     return buffer;
 };
 
-const elements = (indices: number[]): number => {
+const elementData = (data: Uint8Array | Uint16Array | Uint32Array): number => {
     const buffer = gl.genBuffer();
-    const data = new Uint16Array(indices);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.byteLength, data, gl.STATIC_DRAW);
 
     return buffer;
 };
+
+const elements = (indices: number[]): number => elementData(new Uint16Array(indices));
 
 const commandBuffer = (target: number, words: number[]): number => {
     const buffer = gl.genBuffer();
@@ -54,6 +81,16 @@ const commandBuffer = (target: number, words: number[]): number => {
 
     return buffer;
 };
+
+const hasCountDraws = (): boolean => Number.parseFloat(gl.getString(gl.VERSION)) >= 4.6;
+
+const refusedForms = (forms: Record<string, (mode: number) => void>, mode: number): string[] =>
+    Object.keys(forms).filter(
+        (name) =>
+            errorFrom(() => {
+                forms[name]?.(mode);
+            }) !== undefined,
+    );
 
 describe("indexed draws", () => {
     it("refuses an index count past the end of the element array buffer", async () => {
@@ -145,6 +182,144 @@ describe("indexed draws", () => {
 
         expect(result.disabled).toBeInstanceOf(RangeError);
         expect(result.enabled).toBeUndefined();
+    });
+
+    it.each([
+        ["8-bit", new Uint8Array([0, 1, 2, 200, 2, 1, 0]), gl.UNSIGNED_BYTE, 200],
+        ["16-bit", new Uint16Array([0, 1, 2, 1000, 2, 1, 0]), gl.UNSIGNED_SHORT, 1000],
+        ["32-bit", new Uint32Array([0, 1, 2, 0xff_ff, 2, 1, 0]), gl.UNSIGNED_INT, 0xff_ff],
+        ["the largest 32-bit", new Uint32Array([0, 1, 2, 0xff_ff_ff_ff, 2, 1, 0]), gl.UNSIGNED_INT, 0xff_ff_ff_ff],
+    ])("skips a chosen %s restart index", async (_name, indices, type, restart) => {
+        const result = await inGlContext(() => {
+            vertexArray();
+            attribute(0, 3);
+            elementData(indices);
+
+            const draw = (): unknown =>
+                errorFrom(() => {
+                    gl.drawElements(gl.TRIANGLE_STRIP, 7, type, 0);
+                });
+
+            gl.primitiveRestartIndex(restart);
+            const disabled = draw();
+            gl.enable(gl.PRIMITIVE_RESTART);
+            const enabled = [draw(), gl.getError()];
+            gl.primitiveRestartIndex(restart - 1);
+            const changed = draw();
+
+            return { disabled, enabled, changed };
+        });
+
+        expect(result.disabled).toBeInstanceOf(RangeError);
+        expect(result.enabled).toEqual([undefined, gl.NO_ERROR]);
+        expect(result.changed).toBeInstanceOf(RangeError);
+    });
+
+    it("refuses other indices past the vertex buffer while a restart index is chosen", async () => {
+        const result = await inGlContext(() => {
+            vertexArray();
+            attribute(0, 3);
+            gl.enable(gl.PRIMITIVE_RESTART);
+            gl.primitiveRestartIndex(1000);
+
+            const draw = (indices: number[], baseVertex = 0): unknown => {
+                elements(indices);
+
+                return errorFrom(() => {
+                    gl.drawElementsBaseVertex(gl.POINTS, indices.length, gl.UNSIGNED_SHORT, 0, baseVertex);
+                });
+            };
+
+            const beside = draw([0, 1000, 3]);
+            const largest = draw([0, 1000, 0xff_ff]);
+            const afterBaseVertex = draw([999], 1);
+            const beforeBaseVertex = draw([0, 1000], 2);
+            gl.primitiveRestartIndex(0xff_ff_ff_ff);
+            const wider = draw([0, 0xff_ff]);
+
+            return { beside, largest, afterBaseVertex, beforeBaseVertex, wider };
+        });
+
+        expect(result.beside).toBeInstanceOf(RangeError);
+        expect(result.largest).toBeInstanceOf(RangeError);
+        expect(result.afterBaseVertex).toBeInstanceOf(RangeError);
+        expect(result.beforeBaseVertex).toBeUndefined();
+        expect(result.wider).toBeInstanceOf(RangeError);
+    });
+
+    it("uses the fixed restart index while both restart modes are enabled", async () => {
+        const result = await inGlContext(() => {
+            vertexArray();
+            attribute(0, 3);
+            gl.enable(gl.PRIMITIVE_RESTART);
+            gl.primitiveRestartIndex(1000);
+            gl.enable(gl.PRIMITIVE_RESTART_FIXED_INDEX);
+
+            const draw = (indices: number[]): unknown => {
+                elements(indices);
+
+                return errorFrom(() => {
+                    gl.drawElements(gl.POINTS, indices.length, gl.UNSIGNED_SHORT, 0);
+                });
+            };
+
+            return { fixed: draw([0, 0xff_ff]), chosen: draw([0, 1000]) };
+        });
+
+        expect(result.fixed).toBeUndefined();
+        expect(result.chosen).toBeInstanceOf(RangeError);
+    });
+
+    it.each([
+        ["desktop OpenGL", Gdk.GLAPI.GL],
+        ["OpenGL ES", Gdk.GLAPI.GLES],
+    ])("refuses patches whose restart index is past the vertex buffer in %s", async (_name, api) => {
+        const result = await inGlContext(() => {
+            vertexArray();
+            attribute(0, 3);
+            elements([0, 1, 2, 0xff_ff]);
+            const forms = api === Gdk.GLAPI.GL ? { ...desktopForms } : embeddedForms;
+
+            if (api === Gdk.GLAPI.GL) {
+                commandBuffer(gl.DRAW_INDIRECT_BUFFER, [4, 1, 0, 0, 0]);
+            }
+
+            if (api === Gdk.GLAPI.GL && hasCountDraws()) {
+                commandBuffer(gl.PARAMETER_BUFFER, [1]);
+                Object.assign(forms, countForms);
+            }
+
+            gl.enable(gl.PRIMITIVE_RESTART_FIXED_INDEX);
+
+            return {
+                names: Object.keys(forms),
+                strips: refusedForms(forms, gl.TRIANGLE_STRIP),
+                patches: refusedForms(forms, gl.PATCHES),
+            };
+        }, api);
+
+        expect(result.strips).toEqual([]);
+        expect(result.patches).toEqual(result.names);
+    });
+
+    it("refuses patches whose chosen restart index is past the vertex buffer", async () => {
+        const result = await inGlContext(() => {
+            vertexArray();
+            attribute(0, 3);
+            elements([0, 1, 2, 0xff_ff]);
+            gl.enable(gl.PRIMITIVE_RESTART);
+            gl.primitiveRestartIndex(0xff_ff);
+
+            const draw = (count: number): unknown =>
+                errorFrom(() => {
+                    gl.drawElements(gl.PATCHES, count, gl.UNSIGNED_SHORT, 0);
+                });
+
+            return { within: draw(3), restart: draw(4) };
+        });
+
+        expect(result.within).toBeUndefined();
+        expect(result.restart).toBeInstanceOf(RangeError);
     });
 });
 
@@ -360,7 +535,7 @@ describe("buffer changes", () => {
 describe("draw forms", () => {
     it("passes a draw of each form within its buffers", async () => {
         const { outcomes, hasCountForms } = await inGlContext(() => {
-            const hasCountForms = Number.parseFloat(gl.getString(gl.VERSION)) >= 4.6;
+            const hasCountForms = hasCountDraws();
 
             const program = link(
                 compile(gl.VERTEX_SHADER, VERTEX_SOURCE),

@@ -27,6 +27,7 @@ import {
     DYNAMIC_STORAGE_BIT,
     ELEMENT_ARRAY_BUFFER,
     ELEMENT_ARRAY_BUFFER_BINDING,
+    EXTENSIONS,
     FIXED,
     FLOAT,
     HALF_FLOAT,
@@ -37,14 +38,17 @@ import {
     MAX_VERTEX_ATTRIB_RELATIVE_OFFSET,
     MAX_VERTEX_ATTRIB_STRIDE,
     MAX_VERTEX_ATTRIBS,
+    NUM_EXTENSIONS,
     PARAMETER_BUFFER,
     PARAMETER_BUFFER_BINDING,
+    PATCHES,
     PIXEL_PACK_BUFFER,
     PIXEL_PACK_BUFFER_BINDING,
     PIXEL_UNPACK_BUFFER,
     PIXEL_UNPACK_BUFFER_BINDING,
     PRIMITIVE_RESTART,
     PRIMITIVE_RESTART_FIXED_INDEX,
+    PRIMITIVE_RESTART_FOR_PATCHES_SUPPORTED,
     PRIMITIVE_RESTART_INDEX,
     QUERY_BUFFER,
     QUERY_BUFFER_BINDING,
@@ -78,8 +82,6 @@ type BufferKind = "undefined" | "element" | "other";
 type IndexRange = {
     min: number;
     max: number;
-    restartMin: number;
-    restartMax: number;
 };
 
 type BufferState = {
@@ -136,6 +138,7 @@ type ContextState = {
     api: "gl" | "gles";
     version: number;
     isCore: boolean;
+    hasFixedRestart: boolean;
     maxAttributes: number;
     maxBindings: number;
     maxStride: number;
@@ -246,11 +249,14 @@ const INTEGER_COMPONENT_BYTES: Map<number, number> = new Map([
 const FLOAT_COMPONENT_BYTES: Map<number, number> = new Map([...INTEGER_COMPONENT_BYTES, [HALF_FLOAT, 2], [FLOAT, 4]]);
 const PACKED_TYPES: Set<number> = new Set([INT_2_10_10_10_REV, UNSIGNED_INT_2_10_10_10_REV]);
 const cell = new Int32Array(1);
+const int64Cell = new BigInt64Array(1);
 let objectCalls: ObjectCalls | undefined;
 const contexts: Map<bigint, ContextState> = new Map();
 const groups: Map<bigint, ShareGroup> = new Map();
 let lastId = 0n;
 const ATTRIB_BINDING: Requirement = { gl: 43, gles: 31 };
+const FIXED_RESTART: Requirement = { gl: 43, gles: 30 };
+const PATCH_RESTART_QUERY: Requirement = { gl: 44, gles: 32 };
 
 const getterFor = <T>(prototype: object | null, key: string): (() => T) => {
     const descriptor: { get?: () => T } | undefined = Object.getOwnPropertyDescriptor(prototype, key);
@@ -275,8 +281,18 @@ const glGetIntegerv = /* @__PURE__ */ t.fn(LIB, "glGetIntegerv", () => ({
     returns: t.void,
 }));
 
+const glGetInteger64v = /* @__PURE__ */ t.fn(LIB, "glGetInteger64v", () => ({
+    args: [{ type: t.uint32 }, { type: t.buffer }],
+    returns: t.void,
+}));
+
 const glGetString = /* @__PURE__ */ t.fn(LIB, "glGetString", () => ({
     args: [{ type: t.uint32 }],
+    returns: t.string("borrowed"),
+}));
+
+const glGetStringi = /* @__PURE__ */ t.fn(LIB, "glGetStringi", () => ({
+    args: [{ type: t.uint32 }, { type: t.uint32 }],
     returns: t.string("borrowed"),
 }));
 
@@ -361,7 +377,18 @@ const readBinding = (pname: number): number => {
     return cell[0] ?? -1;
 };
 
+const readInt64 = (pname: number): bigint => {
+    int64Cell[0] = 0n;
+    glGetInteger64v(pname, int64Cell);
+
+    return int64Cell[0] ?? 0n;
+};
+
+const readUnsigned = (pname: number): number => Number(readInt64(pname)) >>> 0;
 const versionString = (): string => glGetString(VERSION) as string;
+
+const hasExtension = (name: string): boolean =>
+    Array.from({ length: readInteger(NUM_EXTENSIONS) }, (_, index) => glGetStringi(EXTENSIONS, index)).includes(name);
 
 const objects = (): ObjectCalls =>
     (objectCalls ??= {
@@ -459,6 +486,8 @@ const createState = (context: unknown, id: bigint): ContextState => {
         api,
         version,
         isCore: api === "gl" && version >= 32 && (readInteger(CONTEXT_PROFILE_MASK) & CONTEXT_CORE_PROFILE_BIT) !== 0,
+        hasFixedRestart:
+            supports({ api, version }, FIXED_RESTART) || (api === "gl" && hasExtension("GL_ARB_ES3_compatibility")),
         maxAttributes,
         maxBindings,
         maxStride: hasStride ? readInteger(MAX_VERTEX_ATTRIB_STRIDE) : 2 ** 31 - 1,
@@ -783,24 +812,20 @@ const checkArrays = (
     }
 };
 
-const scanIndices = (values: ArrayLike<number>, restart: number): IndexRange => {
+const scanIndices = (values: ArrayLike<number>, restart: number | null): IndexRange => {
     let min = Infinity;
     let max = -Infinity;
-    let restartMin = Infinity;
-    let restartMax = -Infinity;
 
     for (let index = 0; index < values.length; index++) {
         const value = values[index] ?? 0;
-        min = Math.min(min, value);
-        max = Math.max(max, value);
 
         if (value !== restart) {
-            restartMin = Math.min(restartMin, value);
-            restartMax = Math.max(restartMax, value);
+            min = Math.min(min, value);
+            max = Math.max(max, value);
         }
     }
 
-    return { min, max, restartMin, restartMax };
+    return { min, max };
 };
 
 const indexView = (shadow: Uint8Array, type: number, offset: number, count: number): ArrayLike<number> => {
@@ -813,8 +838,14 @@ const indexView = (shadow: Uint8Array, type: number, offset: number, count: numb
         : shadow.subarray(offset, offset + count);
 };
 
-const indexRange = (buffer: BufferState, type: number, offset: number, count: number, bytes: number): IndexRange => {
-    const key = `${String(type)}:${String(offset)}:${String(count)}`;
+const indexRange = (
+    buffer: BufferState,
+    type: number,
+    offset: number,
+    count: number,
+    restart: number | null,
+): IndexRange => {
+    const key = `${String(type)}:${String(offset)}:${String(count)}:${String(restart)}`;
     const known = buffer.ranges.get(key);
 
     if (known !== undefined) {
@@ -822,7 +853,7 @@ const indexRange = (buffer: BufferState, type: number, offset: number, count: nu
     }
 
     const shadow = buffer.shadow ?? refuse(`Buffer ${String(buffer.name)} holds no index data`);
-    const range = scanIndices(indexView(shadow, type, offset, count), 2 ** (8 * bytes) - 1);
+    const range = scanIndices(indexView(shadow, type, offset, count), restart);
 
     if (buffer.ranges.size >= MAX_INDEX_RANGES) {
         buffer.ranges.clear();
@@ -833,16 +864,19 @@ const indexRange = (buffer: BufferState, type: number, offset: number, count: nu
     return range;
 };
 
-const skipsRestartIndex = (state: ContextState, bytes: number): boolean => {
-    if (supports(state, { gl: 43, gles: 30 }) && glIsEnabled(PRIMITIVE_RESTART_FIXED_INDEX) !== 0) {
-        return true;
+const restartsPatches = (state: ContextState): boolean =>
+    supports(state, PATCH_RESTART_QUERY) && readInteger(PRIMITIVE_RESTART_FOR_PATCHES_SUPPORTED) !== 0;
+
+const restartIndex = (state: ContextState, mode: number, bytes: number): number | null => {
+    if (mode === PATCHES && !restartsPatches(state)) {
+        return null;
     }
 
-    return (
-        state.api === "gl" &&
-        glIsEnabled(PRIMITIVE_RESTART) !== 0 &&
-        readInteger(PRIMITIVE_RESTART_INDEX) >>> 0 === 2 ** (8 * bytes) - 1
-    );
+    if (state.hasFixedRestart && glIsEnabled(PRIMITIVE_RESTART_FIXED_INDEX) !== 0) {
+        return 2 ** (8 * bytes) - 1;
+    }
+
+    return state.api === "gl" && glIsEnabled(PRIMITIVE_RESTART) !== 0 ? readUnsigned(PRIMITIVE_RESTART_INDEX) : null;
 };
 
 const checkIndices = (
@@ -850,6 +884,7 @@ const checkIndices = (
     array: VertexArray,
     limits: FetchLimits,
     draw: {
+        mode: number;
         type: number;
         offset: number;
         count: number;
@@ -877,15 +912,13 @@ const checkIndices = (
     }
 
     if (limits.hasVertexArrays) {
-        const range = indexRange(element, draw.type, draw.offset, draw.count, bytes);
+        const fits = (restart: number | null): boolean => {
+            const { min, max } = indexRange(element, draw.type, draw.offset, draw.count, restart);
 
-        const fits = (low: number, high: number): boolean =>
-            low > high || (low + draw.baseVertex >= 0 && high + draw.baseVertex < limits.vertices);
+            return min > max || (min + draw.baseVertex >= 0 && max + draw.baseVertex < limits.vertices);
+        };
 
-        if (
-            !fits(range.min, range.max) &&
-            !(fits(range.restartMin, range.restartMax) && skipsRestartIndex(state, bytes))
-        ) {
+        if (!fits(null) && !fits(restartIndex(state, draw.mode, bytes))) {
             refuse("An index selects a vertex past the end of an enabled vertex attribute's buffer");
         }
     }
@@ -908,6 +941,7 @@ const requireMultiArraysDraw = (first: ArrayLike<number>, count: ArrayLike<numbe
 };
 
 const requireIndexedDraw = (
+    mode: number,
     type: number,
     offset: number,
     count: number,
@@ -916,10 +950,11 @@ const requireIndexedDraw = (
     baseInstance: number,
 ): void => {
     const { state, array, limits } = drawState();
-    checkIndices(state, array, limits, { type, offset, count, instanceCount, baseVertex, baseInstance });
+    checkIndices(state, array, limits, { mode, type, offset, count, instanceCount, baseVertex, baseInstance });
 };
 
 const requireRangeIndexedDraw = (
+    mode: number,
     start: number,
     end: number,
     type: number,
@@ -937,10 +972,11 @@ const requireRangeIndexedDraw = (
         requireVertices(limits, start + baseVertex, end + baseVertex);
     }
 
-    checkIndices(state, array, limits, { type, offset, count, instanceCount: 1, baseVertex, baseInstance: 0 });
+    checkIndices(state, array, limits, { mode, type, offset, count, instanceCount: 1, baseVertex, baseInstance: 0 });
 };
 
 const requireMultiIndexedDraw = (
+    mode: number,
     type: number,
     offsets: ArrayLike<number>,
     count: ArrayLike<number>,
@@ -952,6 +988,7 @@ const requireMultiIndexedDraw = (
 
     for (let index = 0; index < drawCount; index++) {
         checkIndices(state, array, limits, {
+            mode,
             type,
             offset: offsets[index] ?? 0,
             count: count[index] ?? 0,
@@ -1029,7 +1066,13 @@ const requireArraysIndirectDraw = (offset: number, drawCount: number, stride: nu
     }
 };
 
-const requireIndexedIndirectDraw = (type: number, offset: number, drawCount: number, stride: number): void => {
+const requireIndexedIndirectDraw = (
+    mode: number,
+    type: number,
+    offset: number,
+    drawCount: number,
+    stride: number,
+): void => {
     const { state, array, limits } = drawState();
     requireCount(drawCount, "drawcount");
     const bytes = INDEX_BYTES.get(type) ?? refuse(`Unsupported index type 0x${type.toString(16)}`);
@@ -1041,6 +1084,7 @@ const requireIndexedIndirectDraw = (type: number, offset: number, drawCount: num
         const base = index * step;
 
         checkIndices(state, array, limits, {
+            mode,
             type,
             offset: (words[base + 2] ?? 0) * bytes,
             count: words[base] ?? 0,
@@ -1970,8 +2014,10 @@ export {
     indirectCount,
     isSharedView,
     readBufferSubData,
+    readInt64,
     readInteger,
     readSize,
+    readUnsigned,
     requireArraysDraw,
     requireArraysIndirectDraw,
     requireCurrentContext,

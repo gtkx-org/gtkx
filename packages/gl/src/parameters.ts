@@ -1,6 +1,6 @@
 import { t } from "@gtkx/runtime/internal";
 import type { GLenum, GLuint } from "./generated/types.js";
-import { requireCurrentContext } from "./checks.js";
+import { readInt64, readUnsigned, requireCurrentContext } from "./checks.js";
 import {
     ACTIVE_TEXTURE,
     ALIASED_LINE_WIDTH_RANGE,
@@ -1170,11 +1170,6 @@ const glGetIntegerv = /* @__PURE__ */ t.fn(LIB, "glGetIntegerv", () => ({
     returns: t.void,
 }));
 
-const glGetInteger64v = /* @__PURE__ */ t.fn(LIB, "glGetInteger64v", () => ({
-    args: [{ type: t.uint32 }, { type: t.buffer }],
-    returns: t.void,
-}));
-
 const glGetFloatv = /* @__PURE__ */ t.fn(LIB, "glGetFloatv", () => ({
     args: [{ type: t.uint32 }, { type: t.buffer }],
     returns: t.void,
@@ -1235,15 +1230,7 @@ const booleans =
         return readBooleans(count);
     };
 
-const readInt64: Read<bigint> = (pname) => {
-    int64Cells.fill(0n);
-    glGetInteger64v(pname, int64Cells);
-
-    return int64Cells[0] ?? 0n;
-};
-
 const readInteger: Read<number> = (pname) => Number(readInt64(pname));
-const readUnsigned: Read<number> = (pname) => readInteger(pname) >>> 0;
 
 const integers =
     (count: number): Read<Int32Array> =>
