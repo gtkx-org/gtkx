@@ -323,6 +323,21 @@ An agent copies text in the app through the [MCP tools](/guide/mcp#tools), and `
 
 <span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error says which option to set. The failed build can also leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
 
+### A dependency cannot find its native addon
+
+The app runs in its project, but the built app stops with `No native build was found for platform=linux`. Packages such as serialport search for their addon at run time through `node-gyp-build`, and the build cannot ship a file that it does not know. `node-gyp-build` also searches the `prebuilds` directory beside the running Node.js, so install the prebuild there in the package:
+
+```ts
+deploy: {
+    extraFiles: {
+        "lib/tasks/prebuilds/linux-x64":
+            "node_modules/@serialport/bindings-cpp/prebuilds/linux-x64",
+    },
+},
+```
+
+`tasks` is the app's `binaryName`. pnpm creates the source directory only when `publicHoistPattern` in `pnpm-workspace.yaml` lists `@serialport/bindings-cpp`. The entry applies to packages, so `node dist/bundle.mjs` still stops.
+
 ### An executable from `bun compile` crashes at startup
 
 The executable prints `panic: Segmentation fault` and its window never opens on a system without a GPU driver, such as a container, where GTK draws with Mesa's software drivers. These drivers generate machine code while the app runs, which Bun forbids in the executables it compiles. Have GTK draw with Cairo instead:

@@ -170,7 +170,6 @@ const createDevServerConfig = (
         },
     },
     optimizeDeps: { noDiscovery: true, include: [] },
-    resolve: { dedupe: ["@gtkx/gi", "@gtkx/jsx"] },
     ssr: {
         external: true,
         noExternal: [/^@gtkx\/(?!(?:native|gi|gl|runtime|utils|css)(?:\/|$))/, /[/\\]\.gtkx[/\\]/],

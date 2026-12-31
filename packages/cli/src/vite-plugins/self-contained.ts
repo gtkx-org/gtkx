@@ -14,7 +14,7 @@ import {
     requiredModules,
 } from "./guarded-require.js";
 import { isAddon } from "./is-addon.js";
-import { addonAdvice, bundledAddonMessage } from "./native.js";
+import { bundledAddonMessage, checkRuntimeCopies } from "./native.js";
 
 type BindingKind = "factory" | "require";
 type Scope = NodePath["scope"];
@@ -295,14 +295,22 @@ const unbundledImports = ({ ctx, root, chunk, emitted }: Check, scanned: Load[])
                 .map((importer) => ({ importer, specifier }));
         });
 
+const requiredAddons = (ctx: Rollup.PluginContext, id: string): string[] =>
+    (ctx.getModuleInfo(id)?.importedIds ?? []).filter((imported) => isAddon(imported) && existsSync(imported));
+
+const hasShippedAddon = (ctx: Rollup.PluginContext, id: string): boolean =>
+    isDependency(id) &&
+    [id, ...(ctx.getModuleInfo(id)?.importedIds ?? [])].some((loader) => requiredAddons(ctx, loader).length > 0);
+
 const addonLoads = async ({ ctx, chunk }: Check): Promise<Load[]> => {
     const loads: Load[] = [];
     const addons = chunk.moduleIds.filter(isAddon);
 
     for (const importer of new Set(addons.flatMap((addon) => moduleImporters(ctx, addon)))) {
         const required = await requiredModules(ctx, importer);
+        const isShipped = (addon: string): boolean => isDependency(importer) && existsSync(addon);
 
-        for (const addon of addons.filter((id) => moduleImporters(ctx, id).includes(importer))) {
+        for (const addon of addons.filter((id) => moduleImporters(ctx, id).includes(importer) && !isShipped(id))) {
             loads.push({ importer, specifier: addon, isGuarded: required.get(addon) === true });
         }
     }
@@ -484,14 +492,12 @@ const unbundledModules = (module: string, chunk: string, specifiers: Set<string>
 const leftOutWarning = (root: string, importer: string, leftOut: ResolvedLoad[]): string => {
     const found = leftOut.filter(({ target }) => target !== null);
     const names = new Set((found.length > 0 ? found : leftOut).map(({ name }) => name));
-    const addon = found.map(({ target }) => target ?? "").find(isAddon);
 
     return [
         `${relative(root, importer)} tries to load ${[...names].toSorted().join(", ")}, which the build leaves out.`,
         ...(found.length > 0 && isDependency(importer)
             ? ["The app stops at start unless the package that needs it has a fallback."]
             : []),
-        ...(addon === undefined ? [] : [addonAdvice(root, addon)]),
     ].join(" ");
 };
 
@@ -519,8 +525,8 @@ const settleLoad = async (check: Check, importer: Importer, load: Load): Promise
     const name = isAbsolute(specifier) ? relative(root, specifier) : specifier;
     const canStay = load.isGuarded || importer.isOptional;
 
-    if (target !== null && isAddon(target) && !(canStay && importer.isInstalled)) {
-        throw new Error(bundledAddonMessage(root, target, importer.id));
+    if (target !== null && isAddon(target) && !importer.isInstalled) {
+        throw new Error(bundledAddonMessage(root, target, importer.id, specifier));
     }
 
     if (canStay) {
@@ -563,7 +569,7 @@ const checkLoads = async (check: Check, id: string, loads: Load[]): Promise<void
         throw unbundledModules(relative(root, id), chunk.fileName, unbundled);
     }
 
-    if (leftOut.length > 0) {
+    if (leftOut.length > 0 && !hasShippedAddon(ctx, id)) {
         ctx.warn(leftOutWarning(root, id, leftOut));
     }
 
@@ -648,6 +654,7 @@ function gtkxSelfContained(root: string): Plugin {
         },
 
         async generateBundle(_options, bundle) {
+            checkRuntimeCopies(bundle, root);
             const emitted = new Set(Object.keys(bundle));
 
             for (const chunk of Object.values(bundle)) {
@@ -659,4 +666,12 @@ function gtkxSelfContained(root: string): Plugin {
     };
 }
 
-export { gtkxSelfContained, locatedFiles, locatedMessage };
+export {
+    expressionKind,
+    getInitializer,
+    gtkxSelfContained,
+    isDependency,
+    locatedFiles,
+    locatedMessage,
+    moduleLocation,
+};

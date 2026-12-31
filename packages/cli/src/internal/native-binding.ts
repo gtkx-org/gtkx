@@ -2,11 +2,11 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
-const resolveNativeManifest = (root: string): string => {
-    const runtimeManifest = createRequire(join(root, "package.json")).resolve("@gtkx/runtime/package.json");
+const resolveRuntimeManifest = (root: string): string =>
+    createRequire(join(root, "package.json")).resolve("@gtkx/runtime/package.json");
 
-    return createRequire(runtimeManifest).resolve("@gtkx/native/package.json");
-};
+const resolveNativeManifest = (root: string): string =>
+    createRequire(resolveRuntimeManifest(root)).resolve("@gtkx/native/package.json");
 
 const resolveBinding = (root: string, arch: "x64" | "arm64"): string | undefined => {
     const nativeManifest = resolveNativeManifest(root);
@@ -28,4 +28,4 @@ const resolveBinding = (root: string, arch: "x64" | "arm64"): string | undefined
     }
 };
 
-export { resolveBinding, resolveNativeManifest };
+export { resolveBinding, resolveNativeManifest, resolveRuntimeManifest };

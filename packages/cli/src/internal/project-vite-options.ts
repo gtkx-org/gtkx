@@ -3,7 +3,9 @@ import type { InlineConfig, Plugin } from "vite";
 import { warn } from "@gtkx/utils";
 import { basename } from "node:path";
 
-type ProjectViteOptions = Pick<InlineConfig, "configFile" | "plugins">;
+type ProjectViteOptions = Pick<InlineConfig, "configFile" | "plugins" | "resolve">;
+
+const APP_BINDINGS: ProjectViteOptions["resolve"] = { dedupe: ["@gtkx/gi", "@gtkx/jsx"] };
 
 const gtkxViteConfigWarning = (): Plugin => ({
     name: "gtkx:vite-config-warning",
@@ -20,7 +22,7 @@ const gtkxViteConfigWarning = (): Plugin => ({
 
 const projectViteOptions = ({ future, vite }: Config): ProjectViteOptions =>
     future?.v3IgnoredViteConfig === true
-        ? { configFile: false, plugins: vite?.plugins ?? [] }
-        : { plugins: [vite?.plugins, gtkxViteConfigWarning()] };
+        ? { configFile: false, plugins: vite?.plugins ?? [], resolve: APP_BINDINGS }
+        : { plugins: [vite?.plugins, gtkxViteConfigWarning()], resolve: APP_BINDINGS };
 
 export { projectViteOptions, type ProjectViteOptions };
