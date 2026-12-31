@@ -406,6 +406,11 @@ const reconciler: ReactReconciler.Reconciler<HostContainer, Instance, TextNode, 
 const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
 const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
 
+const PREEDIT_END_SIGNALS: EndSignals = {
+    names: new Set(["commit", "preedit-changed", "preedit-end"]),
+    last: "preedit-end",
+};
+
 const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
     "drag-cancel",
     "drag-end",
@@ -480,6 +485,10 @@ const dispatchEvent: Dispatch = (fn) => {
 const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
     if (object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote()) {
         return SHUTDOWN_SIGNALS;
+    }
+
+    if (object instanceof Gtk.IMContext && object.getPreeditString()[0] !== "") {
+        return PREEDIT_END_SIGNALS;
     }
 
     return object instanceof Gtk.DragSource && object.getDrag() !== null ? DRAG_END_SIGNALS : null;
