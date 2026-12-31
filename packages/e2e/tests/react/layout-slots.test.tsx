@@ -16,8 +16,10 @@ import { Component, createRef, useLayoutEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
-type ViewProps = Pick<AdwMultiLayoutViewProps, "layoutName" | "mainSlot" | "paneSlot" | "onNotifyLayoutName"> & {
+type ViewProps = Pick<AdwMultiLayoutViewProps, "layoutName" | "onNotifyLayoutName"> & {
+    mainSlot?: ReactNode;
     pane?: ReactNode;
+    paneSlot?: ReactNode;
 };
 
 const PANE = <AdwLayoutSlot id="pane" />;
