@@ -1,3 +1,16 @@
+## 2.14.3 (2026-12-31)
+
+### Fixes
+
+- After a child of a `GtkFlowBox` is removed or moved, the arrow keys and Ctrl+Space start from the child that has the focus, and a selection being dragged with the pointer goes on. ([#3892](https://github.com/gtkx-org/gtkx/pull/3892))
+- `getIndex()` of a `Gtk.FlowBoxChild` returns -1 once the child is no longer in a flow box. ([#3892](https://github.com/gtkx-org/gtkx/pull/3892))
+- Two items with the same key in `useListModel`, `useTreeListModel` or `useFlattenListModel` now each have a row of their own in a production build, and a row that moves among more than 4,096 rows is no longer in the list twice while the change is applied. ([#3905](https://github.com/gtkx-org/gtkx/pull/3905))
+- A `$` in the metadata of a deb or an RPM, such as the description or the homepage, now stays as written: `Save $5` no longer loses its price. ([#3877](https://github.com/gtkx-org/gtkx/pull/3877))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.14.2 (2026-12-31)
 
 ### Fixes
