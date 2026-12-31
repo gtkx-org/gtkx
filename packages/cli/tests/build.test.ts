@@ -540,6 +540,37 @@ describe("gtkx build", () => {
         expect(notices).toContain("typed-license 1.0.0\nLicense: ISC\n");
     });
 
+    it("lists a package once when the folder of an entry point has a named package.json", async () => {
+        using project = createProject();
+
+        for (const [name, entryName] of [
+            ["phone", "phone/min"],
+            ["@studio/dial", "studio-dial-min"],
+        ]) {
+            project.write(
+                `node_modules/${name}/package.json`,
+                JSON.stringify({ name, version: "1.0.0", license: "MIT", exports: { "./min": "./min/index.js" } }),
+            );
+
+            project.write(`node_modules/${name}/min/package.json`, JSON.stringify({ name: entryName, type: "module" }));
+            project.write(`node_modules/${name}/min/index.js`, `export const label = ${JSON.stringify(name)};`);
+        }
+
+        project.write(
+            "src/index.ts",
+            `import { label as phone } from "phone/min";
+            import { label as dial } from "@studio/dial/min";
+            process.stdout.write(phone + dial);`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const notices = readFileSync(join(project.root, "dist/BUNDLED-NOTICES"), "utf8");
+        expect(notices).toContain("phone 1.0.0\nLicense: MIT\n");
+        expect(notices).toContain("@studio/dial 1.0.0\nLicense: MIT\n");
+        expect(notices).not.toContain("License: unknown");
+        expect(notices).not.toContain("studio-dial-min");
+    });
+
     it("builds identical output for the same project at another path", async () => {
         const build = async () => {
             using project = createProject();
