@@ -134,15 +134,20 @@ type ComponentMeta<TArgs extends object> = Annotations<TArgs> &
         globals?: Args;
     };
 
+/** Props a component declares, which are inferred as `object` when it declares none. */
+type DeclaredProps<Props extends object> = [keyof Props] extends [never] ? Record<never, never> : Props;
+
 /** Resolves a component's props or accepts an explicitly supplied args object type. */
-type ComponentOrProps<T> = T extends ComponentType<infer Props extends object> ? Props : T extends object ? T : Args;
+type ComponentOrProps<T> =
+    T extends ComponentType<infer Props extends object> ? DeclaredProps<Props> : T extends object ? T : Args;
+
 /** Presents combined inferred args as a single object type. */
 type Simplify<T> = { [Key in keyof T]: T[Key] };
 
 /** Infers story args from component props, render functions, decorators, or declared defaults. */
 type ArgsFrom<T> = T extends { component?: infer Component; render?: unknown; decorators?: unknown }
     ? Simplify<
-          (NonNullable<Component> extends ComponentType<infer Props extends object> ? Props : object) &
+          (NonNullable<Component> extends ComponentType<infer Props extends object> ? DeclaredProps<Props> : object) &
               ArgsFromMeta<NativeRenderer, T>
       >
     : T extends { args: infer Defaults extends object }
