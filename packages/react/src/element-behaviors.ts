@@ -55,6 +55,7 @@ import {
     keyedList,
     list,
     methodSlot,
+    orderingOnce,
     replacing,
     rowHooks,
     rowSlot,
@@ -1066,17 +1067,11 @@ const closeTabPage = (view: Adw.TabView, page: Adw.TabPage, props: Props): void 
     }
 };
 
-const reorderTabPages = (view: Adw.TabView, children: readonly GObject.Object[]): void => {
-    const pages = children
-        .filter((child): child is Gtk.Widget => child instanceof Gtk.Widget && tabViewParent(child) === view)
-        .map((child) => view.getPage(child));
-
+const orderTabPages = (view: Adw.TabView, children: readonly Gtk.Widget[]): void => {
+    const pages = children.filter((child) => tabViewParent(child) === view).map((child) => view.getPage(child));
     const ordered = [...pages.filter((page) => page.getPinned()), ...pages.filter((page) => !page.getPinned())];
     const known = new Set(pages);
-
-    const positions = Array.from({ length: view.getNPages() }, (_, index) => index).filter((index) =>
-        known.has(view.getNthPage(index)),
-    );
+    const positions = itemRange(0, view.getNPages()).filter((index) => known.has(view.getNthPage(index)));
 
     for (const [index, position] of positions.entries()) {
         const page = ordered[index];
@@ -1087,12 +1082,20 @@ const reorderTabPages = (view: Adw.TabView, children: readonly GObject.Object[])
     }
 };
 
-const orderColumns = (view: Gtk.ColumnView, children: readonly GObject.Object[]): void => {
+const orderNotebookPages = (notebook: Gtk.Notebook, children: readonly Gtk.Widget[]): void => {
+    for (const [index, child] of children.entries()) {
+        if (notebook.getNthPage(index) !== child) {
+            notebook.reorderChild(child, index);
+        }
+    }
+};
+
+const orderColumns = (view: Gtk.ColumnView, children: readonly Gtk.ColumnViewColumn[]): void => {
     const columns = view.getColumns();
 
-    for (const [index, child] of children.entries()) {
-        if (child instanceof Gtk.ColumnViewColumn && columns.getItem(index) !== child) {
-            view.insertColumn(index, child);
+    for (const [index, column] of children.entries()) {
+        if (columns.getItem(index) !== column) {
+            view.insertColumn(index, column);
         }
     }
 };
@@ -2071,9 +2074,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     view.appendColumn(column);
                     view.insertColumn(info.index, column);
                 },
-                reorder: (view, _column, info) => {
-                    orderColumns(view, info.children);
-                },
+                ...orderingOnce(orderColumns),
                 detach: (view, column) => {
                     view.removeColumn(column);
                 },
@@ -2144,9 +2145,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             slot<Gtk.Notebook, Gtk.Widget>("children", Gtk.Widget, {
                 attach: (notebook, child, info) =>
                     insertShownPage(notebook, info, () => notebook.insertPage(child, null, info.index)),
-                reorder: (notebook, child, info) => {
-                    notebook.reorderChild(child, info.index);
-                },
+                ...orderingOnce(orderNotebookPages),
                 detach: (notebook, child, info) => {
                     /* TODO: GTK 4.22 reports a removed page at the wrong position, which crashes a list view that
                      * shows the notebook's pages. Remove this check once a GTK release reports the position the page
@@ -2539,11 +2538,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             slot<Adw.TabView, Gtk.Widget>("children", Gtk.Widget, {
                 attach: attachTabPage,
-                reorder: (view, _child, info) => {
-                    reorderTabPages(view, info.children);
-
-                    return info.adopted;
-                },
+                ...orderingOnce(orderTabPages),
                 detach: (_view, child, info) => {
                     const owner = tabViewParent(child);
 

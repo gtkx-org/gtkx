@@ -81,6 +81,7 @@ import {
 } from "./node.js";
 import {
     flushAdoptions,
+    flushArrangements,
     flushAncestorChecks,
     flushLayoutChildren,
     flushSlotChecks,
@@ -261,6 +262,7 @@ const hostConfig = {
             }
 
             flushReattaches();
+            flushArrangements();
             flushSlotClears();
 
             for (const node of flushHandovers()) {
