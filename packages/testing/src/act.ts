@@ -16,6 +16,7 @@ type Step = () => unknown;
 type ActEnvironment = { isActing: boolean };
 
 const FLUSH_TURNS = 10;
+const MAX_SUSPENSIONS = 1000;
 const environments: Set<ActEnvironment> = new Set();
 let isAmbientActEnvironment: boolean | undefined;
 let lastScope: Promise<void> = Promise.resolve();
@@ -110,15 +111,25 @@ const flushSynchronously = (): void => {
     void reactAct(() => undefined);
 };
 
-const endFlush = (leave: () => void): Promise<void> => {
+const finishSuspendedRenders = async (): Promise<void> => {
+    for (let suspension = 0; suspension < MAX_SUSPENSIONS; suspension += 1) {
+        reactAct(() => null).then(
+            () => undefined,
+            () => undefined,
+        );
+
+        await Promise.resolve();
+    }
+};
+
+const endFlush = async (leave: () => void): Promise<void> => {
     try {
+        await finishSuspendedRenders();
         flushSynchronously();
     } finally {
         void settle(flushSynchronously);
         leave();
     }
-
-    return nextTurn();
 };
 
 const settleFlush = async <T>(flushed: Promise<T>, leave: () => void): Promise<T> => {
@@ -130,7 +141,7 @@ const settleFlush = async <T>(flushed: Promise<T>, leave: () => void): Promise<T
     } catch (reason) {
         lastFlush = nextTurn()
             .then(() => endFlush(leave))
-            .catch(nextTurn);
+            .then(nextTurn, nextTurn);
 
         return rethrowUncaught(reason);
     }
@@ -194,7 +205,8 @@ const limitFlush = async (flushed: Promise<unknown>, leave: () => void): Promise
     const isFlushed = await Promise.race([flushed.then(() => true), nextTurns(FLUSH_TURNS).then(() => false)]);
 
     if (!isFlushed) {
-        lastFlush = endFlush(leave);
+        await endFlush(leave);
+        lastFlush = nextTurn();
     }
 };
 
