@@ -71,7 +71,6 @@ import { focusWithin, keepingFocus, watchHiddenFocus } from "./reconciler/focus.
 import { markAttributes, markCategory } from "./reconciler/mark-attributes.js";
 import {
     didQueueRefill,
-    queueRefill,
     emptyMenus,
     findMenuHost,
     getMenus,
@@ -80,6 +79,7 @@ import {
     keepingPlaces,
     linkedMenuModels,
     MENU_LINKS,
+    queueRefill,
     removeMenuEntry,
 } from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
