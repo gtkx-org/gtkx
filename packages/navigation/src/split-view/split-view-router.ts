@@ -1,5 +1,6 @@
 import type { ParamListBase, RouterConfigOptions, StackNavigationState } from "@react-navigation/core";
 import { StackRouter } from "@react-navigation/routers";
+import { future } from "virtual:gtkx-config";
 import { isContentKept } from "./kept-content.js";
 
 type StackState = StackNavigationState<ParamListBase>;
@@ -9,6 +10,7 @@ type StackRouterInstance = ReturnType<StackRouterFactory>;
 type SidebarSlot = { route: StackRoute | undefined; serial: number };
 type RouterAction = Parameters<StackRouterInstance["getStateForAction"]>[1];
 type StateResult = ReturnType<StackRouterInstance["getStateForAction"]>;
+type SavedState = Parameters<StackRouterInstance["getRehydratedState"]>[0];
 
 const CONTENT_ACTIONS = new Set(["POP_TO", "POP_TO_TOP", "REPLACE"]);
 
@@ -46,6 +48,12 @@ const pinSidebar = (slot: SidebarSlot, state: StackState, config: RouterConfigOp
     return { ...state, routes, index: index === -1 ? routes.length - 1 : index };
 };
 
+const wasSidebarShown = (saved: SavedState, config: RouterConfigOptions): boolean =>
+    future.v3KeptSplitViewContent &&
+    saved.stale !== false &&
+    saved.index === 0 &&
+    saved.routes[0]?.name === sidebarName(config);
+
 const asSelection = (action: RouterAction): RouterAction => {
     if (action.type !== "NAVIGATE" || action.payload.pop !== undefined) {
         return action;
@@ -67,7 +75,11 @@ const withPinnedSidebar = (
 ): StackRouterInstance => ({
     ...router,
     getInitialState: (config) => pinSidebar(slot, router.getInitialState(config), config),
-    getRehydratedState: (state, config) => pinSidebar(slot, router.getRehydratedState(state, config), config),
+    getRehydratedState: (state, config) => {
+        const restored = pinSidebar(slot, router.getRehydratedState(state, config), config);
+
+        return wasSidebarShown(state, config) ? { ...restored, index: 0 } : restored;
+    },
     getStateForRouteNamesChange: (state, config) =>
         pinSidebar(slot, router.getStateForRouteNamesChange(state, config), config),
     getStateForAction: (state, action, config) => {
@@ -78,6 +90,17 @@ const withPinnedSidebar = (
         const result = router.getStateForAction(refocusContent(state, action), asSelection(action), config);
 
         return pinActionResult(slot, result, config);
+    },
+    getStateForRouteFocus: (state, key) => {
+        const isCoveredSidebar = state.index > 0 && state.routes[0]?.key === key;
+
+        if (isCoveredSidebar && !isCollapsed()) {
+            return state;
+        }
+
+        return isCoveredSidebar && isContentKept(true)
+            ? { ...state, index: 0 }
+            : router.getStateForRouteFocus(state, key);
     },
 });
 

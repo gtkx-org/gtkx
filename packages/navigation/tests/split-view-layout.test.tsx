@@ -122,15 +122,10 @@ describe("split view - layout", () => {
         expectHidden("Lists Content");
     });
 
-    it("puts an empty content pane back when the widget reveals it on its own", async () => {
+    it("keeps a collapsed sidebar at the end in front of an empty content pane on Escape", async () => {
         await renderSplit({ navigator: { collapsed: true, sidebarPosition: "end" } });
-        await screen.findByText("Lists Content");
         await pressKeys("Lists Content", "{Escape}");
-
-        await waitFor(() => {
-            expect(splitView()).toHaveObjectProperty("showContent", false);
-        });
-
+        expect(splitView()).toHaveObjectProperty("showContent", false);
         expectVisible("Lists Content");
     });
 });

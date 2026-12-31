@@ -11,8 +11,9 @@ import {
     AdwNavigationSplitView,
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
-import { CommonActions, NavigationProvider, StackActions } from "@react-navigation/core";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useAfterLayout } from "@gtkx/react";
+import { CommonActions, StackActions } from "@react-navigation/core";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type {
     SplitViewDescriptor,
     SplitViewDescriptorMap,
@@ -20,8 +21,8 @@ import type {
     SplitViewNavigationHelpers,
 } from "./types.js";
 import { EscapeGuard } from "../shared/escape-guard.js";
-import { HeaderBar } from "../shared/header-bar.js";
 import { requireDescriptor } from "../shared/routes.js";
+import { StackPageContent } from "../stack/stack-page-content.js";
 import { StackView } from "../stack/stack-view.js";
 import { isContentKept } from "./kept-content.js";
 import { SplitViewCollapsedContext } from "./split-view-collapsed.js";
@@ -113,7 +114,9 @@ const useContentSync = (
 
             if (hasContent(state) && isContentKept(view?.getCollapsed() === true)) {
                 focusPane(navigation, isShown);
-            } else if (!isShown) {
+            } else if (isShown) {
+                navigation.goBack();
+            } else {
                 popContent(navigation);
             }
 
@@ -122,40 +125,21 @@ const useContentSync = (
         [view, navigation],
     );
 
-const useWidenedFocus = (
-    state: StackNavigationState<ParamListBase>,
-    navigation: SplitViewNavigationHelpers,
-    isCollapsed: boolean,
-): void => {
+const useWidenedFocus = ({ view, state, navigation, isCollapsed }: SplitViewProps): void => {
     const isUnfocused = !isCollapsed && hasContent(state) && !isContentFocused(state);
 
-    useEffect(() => {
-        if (isUnfocused) {
+    useAfterLayout(isUnfocused ? view : null, (laidOut) => {
+        if (!laidOut.getCollapsed()) {
             focusPane(navigation, true);
         }
-    }, [isUnfocused, navigation]);
+    });
 };
 
-const SidebarPage = ({ descriptor }: { descriptor: SplitViewDescriptor }): ReactNode => {
-    const { route, options, navigation } = descriptor;
-
-    const topBar =
-        options.headerShown === false ? null : (
-            <NavigationProvider route={route} navigation={navigation}>
-                {options.header === undefined ? (
-                    <HeaderBar options={options} showBackButton={false} />
-                ) : (
-                    options.header({ route, navigation, options, back: undefined })
-                )}
-            </NavigationProvider>
-        );
-
-    return (
-        <AdwNavigationPage title={options.title ?? route.name}>
-            <AdwToolbarView top={topBar}>{descriptor.render()}</AdwToolbarView>
-        </AdwNavigationPage>
-    );
-};
+const SidebarPage = ({ descriptor, canPop }: { descriptor: SplitViewDescriptor; canPop: boolean }): ReactNode => (
+    <AdwNavigationPage title={descriptor.options.title ?? descriptor.route.name} canPop={canPop}>
+        <StackPageContent descriptor={descriptor} />
+    </AdwNavigationPage>
+);
 
 const SplitView = (props: SplitViewProps): ReactNode => {
     const { view, isCollapsed, state, navigation, descriptors, describe, contentPlaceholder, collapseCondition } =
@@ -165,8 +149,9 @@ const SplitView = (props: SplitViewProps): ReactNode => {
     const onShowContentChanged = useContentSync(view, navigation);
     const collapseBreakpoint = useCollapseBreakpoint(view, collapseCondition);
     const sidebar = requireDescriptor(descriptors, state.routes[0]?.key ?? "");
+    const canPopSidebar = sidebarPosition === "start" || hasContent(state) || navigation.canGoBack();
     const isAlwaysCollapsed = collapseCondition === undefined ? (props.collapsed ?? false) : undefined;
-    useWidenedFocus(state, navigation, isCollapsed);
+    useWidenedFocus(props);
 
     return (
         <SplitViewCollapsedContext value={isCollapsed}>
@@ -180,7 +165,7 @@ const SplitView = (props: SplitViewProps): ReactNode => {
                     maxSidebarWidth={maxSidebarWidth}
                     sidebarWidthFraction={props.sidebarWidthFraction}
                     onNotifyShowContent={onShowContentChanged}
-                    sidebar={<SidebarPage descriptor={sidebar} />}
+                    sidebar={<SidebarPage descriptor={sidebar} canPop={canPopSidebar} />}
                 >
                     <AdwNavigationPage
                         title={contentTitle(state, descriptors)}

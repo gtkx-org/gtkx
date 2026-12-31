@@ -342,6 +342,70 @@ describe.runIf(future.v3KeptSplitViewContent)("split view - kept content (future
         expect(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Start" })).toBeVisible();
     });
 
+    it.each([
+        ["the collapsed prop", {}],
+        ["a collapse condition", { collapseCondition: "max-width: 10000px" }],
+    ])("restores the sidebar that covered the content under %s", async (_, navigator: NavigatorProps) => {
+        const ref = createNavigationContainerRef<Params>();
+
+        const { unmount } = await render(
+            <NavigationContainer ref={ref}>
+                <Boardspace {...navigator} />
+            </NavigationContainer>,
+        );
+
+        await clickButton("Close board");
+        await screen.findByText("Boards all focused");
+        const saved = structuredClone(ref.getRootState());
+        await unmount();
+
+        await render(
+            <NavigationContainer ref={ref} initialState={saved}>
+                <Boardspace {...navigator} />
+            </NavigationContainer>,
+        );
+
+        await screen.findByText("Boards all focused");
+
+        await waitFor(() => {
+            expectHidden("Board home blurred");
+        });
+
+        expect(ref.getRootState()).toMatchObject({ index: 0, routes: [{ name: "Boards" }, { name: "Board" }] });
+        await clickButton("Open work");
+        expect(await screen.findByText("Board work focused")).toBeVisible();
+    });
+
+    it.each([
+        ["the collapsed prop", { collapsed: false }],
+        ["a collapse condition", { collapseCondition: "max-width: 1px" }],
+    ])("restores the content beside the sidebar that covered it under %s", async (_, navigator: NavigatorProps) => {
+        const ref = createNavigationContainerRef<Params>();
+        const routes = [{ name: "Boards" }, { name: "Board", params: { title: "saved" } }] as const;
+
+        await render(
+            <NavigationContainer ref={ref} initialState={{ index: 0, routes: [...routes] }}>
+                <Boardspace {...navigator} />
+            </NavigationContainer>,
+        );
+
+        expect(await screen.findByText("Board saved focused")).toBeVisible();
+        expectVisible("Boards all blurred");
+        expect(ref.getRootState()).toMatchObject({ index: 1 });
+    });
+
+    it("opens the last screen of a state without an index", async () => {
+        await render(
+            <NavigationContainer
+                initialState={{ routes: [{ name: "Boards" }, { name: "Board", params: { title: "linked" } }] }}
+            >
+                <Boardspace />
+            </NavigationContainer>,
+        );
+
+        expect(await screen.findByText("Board linked focused")).toBeVisible();
+    });
+
     it("returns to the content on Escape from a sidebar at the end", async () => {
         await render(
             <NavigationContainer>
