@@ -5,7 +5,7 @@ import { registerClass } from "@gtkx/runtime";
 import { getSharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
-import { announceValues, type Change, changingRows, IMMEDIATELY } from "./internal/announcer.js";
+import { type Change, changingRows, IMMEDIATELY, type RenewedRow } from "./internal/announcer.js";
 import {
     boundedSplices,
     findLeavingRows,
@@ -19,7 +19,7 @@ import {
     SEARCH_LIMIT,
 } from "./internal/keyed-splice.js";
 import { pairKeys } from "./internal/keys.js";
-import { joinSection, notifyValues } from "./internal/shown-rows.js";
+import { joinSection } from "./internal/shown-rows.js";
 
 type KeyGetter<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
 
@@ -71,7 +71,10 @@ function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | 
         return existing;
     }
 
-    const created = new ItemObjectClass(array.itemKeys[index] as ItemKey, array.items[index] as T);
+    const { items, positions } = model.latest;
+    const latest = positions.get(key);
+    const value = latest === undefined ? array.items[index] : items[latest];
+    const created = new ItemObjectClass(array.itemKeys[index] as ItemKey, value as T);
     objects.set(key, created);
 
     if (model.section !== null) {
@@ -101,39 +104,27 @@ function toKeyedRows(keys: readonly ItemKey[]): KeyedRows {
     return toKeyedRows(pairKeys(keys));
 }
 
-function assignValue<T>(object: ItemObject<T>, value: T): void {
-    const target: { value: T } = object;
-    target.value = value;
-}
+function findRenewedRows<T>({ current, latest, objects }: KeyedListModel<T>): RenewedRow[] {
+    const rows: RenewedRow[] = [];
 
-function takesValue<T>(model: KeyedListModel<T>, object: ItemObject<T>, value: T): boolean {
-    const previous = object.value;
+    for (const [key, object] of objects) {
+        const position = latest.positions.get(key);
+        const value = position === undefined ? object.value : latest.items[position];
 
-    if (Object.is(previous, value)) {
-        return false;
-    }
-
-    assignValue(object, value);
-
-    return !model.isSameValue(previous, value);
-}
-
-function refreshValues<T>(model: KeyedListModel<T>): void {
-    const { items, positions } = model.current;
-    const changed: Set<GObject.Object> = new Set();
-
-    for (const [key, object] of model.objects) {
-        const position = positions.get(key);
-
-        if (position === undefined) {
-            model.objects.delete(key);
-        } else if (takesValue(model, object, items[position] as T)) {
-            changed.add(object);
-            model.renewed.push(key);
+        if (!Object.is(object.value, value)) {
+            rows.push({ object, value, findPosition: () => current.positions.get(key) });
         }
     }
 
-    notifyValues(changed);
+    return rows;
+}
+
+function dropObjects<T>({ current, objects }: KeyedListModel<T>): void {
+    for (const key of objects.keys()) {
+        if (!current.positions.has(key)) {
+            objects.delete(key);
+        }
+    }
 }
 
 function renewObjects<T>(model: KeyedListModel<T>, keys: readonly ItemKey[]): void {
@@ -169,7 +160,7 @@ function spliceItems<T>(
     model.splicing = null;
     model.leaving = new Map();
     model.current = next;
-    refreshValues(model);
+    dropObjects(model);
 }
 
 function withLeavingRows<T>(
@@ -198,13 +189,11 @@ function withLeavingRows<T>(
 }
 
 function applyItems<T>(
-    model: KeyedListModel<T>,
+    model: ListModelStore<T>,
     items: readonly T[],
     key: KeyGetter<T>,
     change: Change = IMMEDIATELY,
 ): void {
-    model.renewed = [];
-
     if (items === model.latest.items) {
         return;
     }
@@ -213,6 +202,7 @@ function applyItems<T>(
     const next = { items, itemKeys, ...toKeyedRows(itemKeys) };
     const { shouldSplitMoves } = model;
     model.latest = next;
+    change.renew(model, findRenewedRows(model), change.announce);
     const changes = keyedSplices(model.current, next, shouldSplitMoves);
     const shown = withLeavingRows(model, next, changes, change);
     const splices = shown === next ? changes : keyedSplices(model.current, shown, shouldSplitMoves);
@@ -224,10 +214,6 @@ function applyItems<T>(
             spliceItems(model, next, keyedSplices(shown, next, shouldSplitMoves), IMMEDIATELY);
         });
     }
-}
-
-function findRenewedPositions<T>({ current, renewed }: KeyedListModel<T>): number[] {
-    return renewed.flatMap((key) => current.positions.get(key) ?? []);
 }
 
 function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelStore<T> {
@@ -279,10 +265,6 @@ function useListModel<T>(items: readonly T[], options: ListModelOptions<T>): Gio
     useLayoutEffect(() => {
         changingRows((change) => {
             applyItems(model, items, key.current, change);
-
-            change.later(() => {
-                announceValues(model, findRenewedPositions(model));
-            });
         });
     }, [model, items, key]);
 
@@ -322,10 +304,8 @@ class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     objects: Map<ItemKey, ItemObject<T>> = new Map();
     leaving: RowObjects<T> = new Map();
     splicing: Splicing<T> | null = null;
-    renewed: ItemKey[] = [];
     section: ItemObject | null = null;
     shouldSplitMoves = false;
-    isSameValue: (previous: T, next: T) => boolean = Object.is;
 
     vfuncGetItemType(): typeof ItemObject {
         return ItemObjectClass;
@@ -352,9 +332,7 @@ const KeyedListModelClass = getSharedClass(Symbol.for("gtkx.components.keyed-lis
 
 export {
     applyItems,
-    assignValue,
     createListModel,
-    findRenewedPositions,
     ItemObject,
     ItemObjectClass,
     toKeyedRows,

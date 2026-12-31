@@ -1,13 +1,21 @@
 import type * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
+import type { ItemObject } from "../list-model.js";
 import { canJoin, joinSplices, type Splice, spanSplices } from "./keyed-splice.js";
 import { keepingListFocus } from "./list-focus.js";
-import { findShownObjects } from "./shown-rows.js";
+import { assignValue, findShownObjects, notifyValues } from "./shown-rows.js";
 
 type Announce = (rows: Splice, splice: () => void) => void;
 
+type RenewedRow = {
+    object: ItemObject;
+    value: unknown;
+    findPosition: () => number | undefined;
+};
+
 type Change = {
     announce: Announce;
+    renew: (model: Gio.ListModel, rows: readonly RenewedRow[], announce: Announce) => void;
     later: (splice: () => void) => void;
     isShown: (object: GObject.Object) => boolean;
 };
@@ -22,11 +30,45 @@ const IMMEDIATELY: Change = {
     announce: (_rows, splice) => {
         splice();
     },
+    renew: announceValues,
     later: (splice) => {
         splice();
     },
     isShown: () => false,
 };
+
+function announceValues(model: Gio.ListModel, rows: readonly RenewedRow[], announce: Announce): void {
+    const placed = rows
+        .map(({ object, value, findPosition }) => ({ object, value, position: findPosition() ?? -1 }))
+        .sort((a, b) => a.position - b.position);
+
+    let next = 0;
+
+    const assignUntil = (end: number): void => {
+        for (let row = placed[next]; row !== undefined && row.position < end; row = placed[next]) {
+            assignValue(row.object, row.value);
+            next += 1;
+        }
+    };
+
+    assignUntil(0);
+
+    const splices = placed.map(({ position }) => ({
+        start: position,
+        previousStart: position,
+        removed: 1,
+        added: 1,
+    }));
+
+    for (const { start, removed, added } of joinSplices(splices)) {
+        announce({ start, removed, added }, () => {
+            assignUntil(start + added);
+            model.itemsChanged(start, removed, added);
+        });
+    }
+
+    notifyValues(new Set(rows.map(({ object }) => object)));
+}
 
 function createAnnouncer(model: Gio.ListModel): Announcer {
     const announcer: Announcer = { model: new WeakRef(model), pending: null, isHolding: false };
@@ -86,6 +128,7 @@ function announcingSplices(announcer: Announcer, change: (change: Change) => voi
                     splice();
                     announcer.isHolding = false;
                 },
+                renew: announceValues,
                 later: (splice) => {
                     lateSplices.push(splice);
                 },
@@ -101,22 +144,13 @@ function announcingSplices(announcer: Announcer, change: (change: Change) => voi
     });
 }
 
-function announceValues(model: Gio.ListModel, positions: number[]): void {
-    const rows = positions
-        .toSorted((a, b) => a - b)
-        .map((start) => ({ start, previousStart: start, removed: 1, added: 1 }));
-
-    for (const { start, removed, added } of joinSplices(rows)) {
-        model.itemsChanged(start, removed, added);
-    }
-}
-
 export {
-    announceValues,
+    type Announce,
     announcingSplices,
     type Announcer,
     type Change,
     changingRows,
     createAnnouncer,
     IMMEDIATELY,
+    type RenewedRow,
 };

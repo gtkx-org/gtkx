@@ -3,11 +3,10 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { ItemKey, TreeListModelOptions } from "./types.js";
-import { announceValues, announcingSplices, type Change, createAnnouncer } from "./internal/announcer.js";
+import { type Announce, announcingSplices, type Change, createAnnouncer } from "./internal/announcer.js";
 import {
     applyItems,
     createListModel,
-    findRenewedPositions,
     type ItemObject,
     ItemObjectClass,
     type KeyGetter,
@@ -16,7 +15,6 @@ import {
 
 type TreeOptions<T> = Omit<TreeListModelOptions<T>, "key"> & {
     key: KeyGetter<T>;
-    isSameValue?: ((previous: T, next: T) => boolean) | undefined;
 };
 
 type TreeState<T> = {
@@ -41,14 +39,9 @@ type Tree<T> = {
 
 const NO_ITEMS: readonly never[] = [];
 
-function createLevel<T>(
-    items: readonly T[],
-    key: KeyGetter<T>,
-    isSameValue: (previous: T, next: T) => boolean = Object.is,
-): ListModelStore<T> {
+function createLevel<T>(items: readonly T[], key: KeyGetter<T>): ListModelStore<T> {
     const level = createListModel(items, key);
     level.shouldSplitMoves = true;
-    level.isSameValue = isSameValue;
 
     return level;
 }
@@ -64,9 +57,9 @@ function childModel<T>(state: TreeState<T> | undefined, object: GObject.Object):
         return answered;
     }
 
-    const { getChildren, key, isSameValue } = state.options.current;
+    const { getChildren, key } = state.options.current;
     const items = getChildren(object.value as T);
-    const model = items == null ? null : createLevel(items, key, isSameValue);
+    const model = items == null ? null : createLevel(items, key);
     state.children.set(object, model);
 
     return model;
@@ -83,34 +76,48 @@ function* answeredItems<T>(state: TreeState<T>, model: ListModelStore<T>): Gener
     }
 }
 
-function syncRoots<T>(tree: Tree<T>, items: readonly T[], key: KeyGetter<T>, change: Change): void {
-    const { state, model } = tree;
-    const findRow: FindRow = (index) => model.getChildRow(index);
-
-    applyItems(state.root, items, key, {
-        ...change,
-        announce: (rows, splice) => {
-            change.announce({ ...rows, start: findRow(rows.start)?.getPosition() ?? model.getNItems() }, splice);
-        },
-    });
-
-    syncChildren(state, state.root, findRow, change);
-}
-
-function changeBranch(findBranch: () => Gtk.TreeListRow | null, change: Change): Change {
+function changeLevel(model: Gtk.TreeListModel, findRow: FindRow, change: Change, announce: Announce): Change {
     return {
         ...change,
-        announce: (rows, splice) => {
-            const row = findBranch();
+        announce,
+        renew: (_level, rows) => {
+            const placed = rows.map(({ findPosition, ...row }) => ({
+                ...row,
+                findPosition: () => findRow(findPosition() ?? -1)?.getPosition(),
+            }));
 
-            if (row?.getExpanded() === true) {
-                const start = row.getChildRow(rows.start)?.getPosition() ?? row.getPosition() + 1 + rows.start;
-                change.announce({ ...rows, start }, splice);
-            } else {
-                splice();
-            }
+            change.renew(model, placed, change.announce);
         },
     };
+}
+
+function changeRoots(model: Gtk.TreeListModel, change: Change): Change {
+    const findRow: FindRow = (index) => model.getChildRow(index);
+
+    return changeLevel(model, findRow, change, (rows, splice) => {
+        change.announce({ ...rows, start: findRow(rows.start)?.getPosition() ?? model.getNItems() }, splice);
+    });
+}
+
+function changeBranch(model: Gtk.TreeListModel, findBranch: () => Gtk.TreeListRow | null, change: Change): Change {
+    const findRow: FindRow = (index) => findBranch()?.getChildRow(index) ?? null;
+
+    return changeLevel(model, findRow, change, (rows, splice) => {
+        const row = findBranch();
+
+        if (row?.getExpanded() === true) {
+            const start = findRow(rows.start)?.getPosition() ?? row.getPosition() + 1 + rows.start;
+            change.announce({ ...rows, start }, splice);
+        } else {
+            splice();
+        }
+    });
+}
+
+function syncRoots<T>(tree: Tree<T>, items: readonly T[], key: KeyGetter<T>, change: Change): void {
+    const { state, model } = tree;
+    applyItems(state.root, items, key, changeRoots(model, change));
+    syncChildren(tree, state.root, (index) => model.getChildRow(index), change);
 }
 
 function replaceRow<T>(
@@ -130,12 +137,13 @@ function replaceRow<T>(
     }
 }
 
-function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>, findRow: FindRow, change: Change): void {
+function syncChildren<T>(tree: Tree<T>, level: ListModelStore<T>, findRow: FindRow, change: Change): void {
+    const { state, model } = tree;
     const { getChildren, key } = state.options.current;
 
-    for (const answered of answeredItems(state, model)) {
+    for (const answered of answeredItems(state, level)) {
         const { index, object, children } = answered;
-        const isLeaving = !model.latest.positions.has(answered.key);
+        const isLeaving = !level.latest.positions.has(answered.key);
         const items = isLeaving ? children && NO_ITEMS : getChildren(object.value);
 
         if (children !== null && items != null) {
@@ -143,29 +151,13 @@ function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>, findRow:
                 children,
                 items,
                 key,
-                changeBranch(() => findRow(index), change),
+                changeBranch(model, () => findRow(index), change),
             );
 
-            syncChildren(state, children, (child) => findRow(index)?.getChildRow(child) ?? null, change);
+            syncChildren(tree, children, (child) => findRow(index)?.getChildRow(child) ?? null, change);
         } else if (children !== null || items != null) {
             state.children.delete(object);
-            replaceRow(model, answered, findRow(index), change);
-        }
-    }
-}
-
-function* renewedPositions<T>(state: TreeState<T>, model: ListModelStore<T>, findRow: FindRow): Generator<number> {
-    for (const index of findRenewedPositions(model)) {
-        const position = findRow(index)?.getPosition();
-
-        if (position !== undefined) {
-            yield position;
-        }
-    }
-
-    for (const { index, children } of answeredItems(state, model)) {
-        if (children !== null) {
-            yield* renewedPositions(state, children, (child) => findRow(index)?.getChildRow(child) ?? null);
+            replaceRow(level, answered, findRow(index), change);
         }
     }
 }
@@ -224,10 +216,6 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     useLayoutEffect(() => {
         announcingSplices(announcer, (change) => {
             syncRoots({ state, model }, items, latest.current.key, change);
-
-            change.later(() => {
-                announceValues(model, [...renewedPositions(state, state.root, (index) => model.getChildRow(index))]);
-            });
         });
     }, [state, model, announcer, items, getChildren, latest]);
 

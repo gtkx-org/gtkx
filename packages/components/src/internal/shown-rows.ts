@@ -31,6 +31,11 @@ function notifyValues(changed: ReadonlySet<GObject.Object>): void {
     }
 }
 
+function assignValue<T>(object: ItemObject<T>, value: T): void {
+    const target: { value: T } = object;
+    target.value = value;
+}
+
 function joinSection(object: GObject.Object, section: ItemObject): void {
     sections.set(object, section);
 }
@@ -71,4 +76,4 @@ function findShownObjects(): ReadonlySet<GObject.Object> {
     return shown;
 }
 
-export { findShownObjects, joinSection, notifyValues, openCells, sectionFor };
+export { assignValue, findShownObjects, joinSection, notifyValues, openCells, sectionFor };

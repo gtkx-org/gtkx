@@ -6,7 +6,6 @@ import type { ItemKey, ListItem, ListSection } from "../types.js";
 import type { ItemView } from "./item-view.js";
 import {
     applyItems,
-    assignValue,
     createListModel,
     type ItemObject,
     ItemObjectClass,
@@ -14,12 +13,19 @@ import {
     toKeyedRows,
 } from "../list-model.js";
 import { createTree, syncRoots, type Tree } from "../tree-list-model.js";
-import { type Announcer, announcingSplices, type Change, createAnnouncer, IMMEDIATELY } from "./announcer.js";
+import {
+    type Announcer,
+    announcingSplices,
+    type Change,
+    createAnnouncer,
+    IMMEDIATELY,
+    type RenewedRow,
+} from "./announcer.js";
 import { isSameList, occurrenceKey, pairKeys } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
 import { findSection, spliceSections } from "./section-store.js";
-import { notifyValues } from "./shown-rows.js";
+import { assignValue, notifyValues } from "./shown-rows.js";
 
 type CollectionSource = {
     items: readonly ListItem[] | undefined;
@@ -122,7 +128,7 @@ const isSameItem = (previous: ListItem, next: ListItem): boolean =>
     previous.shouldIndentForDepth === next.shouldIndentForDepth &&
     previous.shouldIndentForIcon === next.shouldIndentForIcon;
 
-const TREE_OPTIONS = { current: { key: keyFor, getChildren, isSameValue: isSameItem } };
+const TREE_OPTIONS = { current: { key: keyFor, getChildren } };
 
 function getListItem(object: GObject.Object | null): ListItem | null {
     return object instanceof ItemObjectClass ? (object.value as ListItem) : null;
@@ -158,7 +164,6 @@ function createGroup({ key, section, items }: GroupSource, isTree: boolean): Gro
     const object = section === null ? null : new ItemObjectClass(key, section);
     const root = createListModel(items, keyFor);
     root.section = object;
-    root.isSameValue = isSameItem;
 
     return arrangeRows({ section: object, root }, isTree);
 }
@@ -169,11 +174,23 @@ function arrangeRows({ section, root }: Pick<Group, "section" | "root">, isTree:
     return { section, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
 }
 
+function renewItems(_model: Gio.ListModel, rows: readonly RenewedRow[]): void {
+    const changed = rows.filter(({ object, value }) => !isSameItem(object.value as ListItem, value as ListItem));
+
+    for (const { object, value } of rows) {
+        assignValue(object, value);
+    }
+
+    notifyValues(new Set(changed.map(({ object }) => object)));
+}
+
 function syncItems({ root, tree }: Group, items: readonly ListItem[], change: Change): void {
+    const itemChange = { ...change, renew: renewItems };
+
     if (tree === null) {
-        applyItems(root, items, keyFor, change);
+        applyItems(root, items, keyFor, itemChange);
     } else {
-        syncRoots(tree, items, keyFor, change);
+        syncRoots(tree, items, keyFor, itemChange);
     }
 }
 

@@ -71,6 +71,11 @@ const getTask = (object: GObject.Object | null): Task => {
 const getNames = (model: Gio.ListModel | null): string[] =>
     Array.from({ length: model?.getNItems() ?? 0 }, (_, position) => getTask(model?.getItem(position) ?? null).name);
 
+const getSize = ({ size }: Task): number => size;
+
+const getSizes = (model: Gio.ListModel | null): number[] =>
+    Array.from({ length: model?.getNItems() ?? 0 }, (_, position) => getTask(model?.getItem(position) ?? null).size);
+
 const bySize: SortFunc = (a, b) => getTask(a).size - getTask(b).size;
 const bySizeDown: SortFunc = (a, b) => getTask(b).size - getTask(a).size;
 const isLarge = (object: GObject.Object): boolean => getTask(object).size > 1;
@@ -109,6 +114,32 @@ describe.each(hooks)("a model from %s", (_name, useModel) => {
         const { rerender } = await render(<Sorted ref={ref} items={tasks} sort={bySize} />);
         await rerender(<Sorted ref={ref} items={grown} sort={bySizeDown} />);
         expect(getNames(ref.current)).toEqual(["a", "c", "b"]);
+    });
+
+    it("keeps a sort model around it in order when values change far apart while items join, leave and move", async () => {
+        const ref = createRef<Gtk.SortListModel>();
+        const before = Array.from({ length: 600 }, (_, index) => ({
+            name: String(index),
+            size: (index * 7919) % 10_007,
+        }));
+
+        const changed = before
+            .filter((_, index) => index % 11 !== 3)
+            .map((task, index) => (index % 7 === 2 ? { ...task, size: (task.size * 31 + 17) % 10_007 } : task));
+
+        const moved = [...changed.slice(400), ...changed.slice(0, 400)];
+
+        const after = moved.flatMap((task, index) =>
+            index % 50 === 0 ? [{ name: `new ${String(index)}`, size: (index * 101) % 10_007 }, task] : [task],
+        );
+
+        const { rerender } = await render(<Sorted ref={ref} items={before} sort={bySize} />);
+        await rerender(<Sorted ref={ref} items={changed} sort={bySize} />);
+        expect(getSizes(ref.current)).toEqual(changed.map(getSize).toSorted((a, b) => a - b));
+        await rerender(<Sorted ref={ref} items={after} sort={bySize} />);
+        expect(getSizes(ref.current)).toEqual(after.map(getSize).toSorted((a, b) => a - b));
+        await rerender(<Sorted ref={ref} items={before} sort={bySize} />);
+        expect(getSizes(ref.current)).toEqual(before.map(getSize).toSorted((a, b) => a - b));
     });
 
     it("lets a filter model around it test an item whose value changed under the same key", async () => {

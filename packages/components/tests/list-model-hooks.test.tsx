@@ -542,7 +542,7 @@ describe("useTreeListModel", () => {
         }
     });
 
-    it("removes the rows it shows from a tree's branches, keeps the rows between them, then announces the new values", async () => {
+    it("keeps the rows between those it removes from a tree's branches, also when their values change", async () => {
         const viewRef = createRef<Gtk.ListView>();
         const names = ["a", "b", "c", "d"];
         const full = names.map((name) => folder(name, [folder(`${name}1`), folder(`${name}2`), folder(`${name}3`)]));
@@ -571,8 +571,7 @@ describe("useTreeListModel", () => {
             expect(labelTexts(container)).toEqual(["a", "a2", "c", "c2", "d", "d2"]);
         });
 
-        expect(splices.slice(0, -1).filter(([, , added]) => added > 0)).toEqual([]);
-        expect(splices.at(-1)).toEqual([0, 6, 6]);
+        expect(splices.filter(([, removed, added]) => added > 0 && added !== removed)).toEqual([]);
 
         for (const [name, row] of kept) {
             expect(listRowByName(name)).toBe(row);

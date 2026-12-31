@@ -4,15 +4,13 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { useLatestRef } from "@gtkx/react/internal";
 import { useLayoutEffect, useState } from "react";
 import type { FlattenListModelOptions, ItemKey } from "./types.js";
-import { announceValues, type Announcer, announcingSplices, createAnnouncer } from "./internal/announcer.js";
+import { type Announcer, announcingSplices, createAnnouncer } from "./internal/announcer.js";
 import { announceWholeSections } from "./internal/section-end.js";
 import { findSection, type SectionList, spliceSections } from "./internal/section-store.js";
-import { notifyValues } from "./internal/shown-rows.js";
+import { assignValue, notifyValues } from "./internal/shown-rows.js";
 import {
     applyItems,
-    assignValue,
     createListModel,
-    findRenewedPositions,
     type ItemObject,
     ItemObjectClass,
     type ListModelStore,
@@ -40,19 +38,6 @@ function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModel
     model.section = object;
 
     return { object, model };
-}
-
-function takeRenewedPositions<S, T>(sections: readonly Section<S, T>[]): number[] {
-    let offset = 0;
-
-    return sections.flatMap(({ model }) => {
-        const start = offset;
-        const positions = findRenewedPositions(model).map((position) => start + position);
-        model.renewed = [];
-        offset += model.current.keys.length;
-
-        return positions;
-    });
 }
 
 function applySections<S, T>(
@@ -99,10 +84,6 @@ function applySections<S, T>(
 
                 return section;
             },
-        });
-
-        change.later(() => {
-            announceValues(state.model, takeRenewedPositions(sections));
         });
     });
 
