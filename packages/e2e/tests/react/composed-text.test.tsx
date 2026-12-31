@@ -54,7 +54,7 @@ const ENTRIES: [string, (props: FieldProps) => ReactNode][] = [
 ];
 
 const splitAtCursor = (marked: string): { text: string; cursor: number } => ({
-    text: marked.replace("|", ""),
+    text: marked.replaceAll("|", ""),
     cursor: marked.indexOf("|"),
 });
 
