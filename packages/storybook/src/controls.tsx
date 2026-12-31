@@ -1,8 +1,12 @@
-import type { ReactNode } from "react";
+import type * as Adw from "@gtkx/gi/adw";
+import type { ReactNode, RefCallback } from "react";
 import { ComboRow } from "@gtkx/components";
+import * as Gdk from "@gtkx/gi/gdk";
 import { markupEscapeText } from "@gtkx/gi/glib";
+import * as Gtk from "@gtkx/gi/gtk";
 import { AdwActionRow, AdwEntryRow, AdwPreferencesGroup, AdwSpinRow, AdwSwitchRow } from "@gtkx/jsx/adw";
-import { GtkAdjustment } from "@gtkx/jsx/gtk";
+import { GtkAdjustment, GtkButton, GtkColorDialog, GtkColorDialogButton } from "@gtkx/jsx/gtk";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Args, ArgTypes } from "./types.js";
 import { isConditionalArgIncluded } from "./upstream.js";
 
@@ -19,6 +23,16 @@ type ControlProps = {
     onChange: (update: Args) => void;
 };
 
+type SettableControlProps = ControlProps & {
+    focusRef: RefCallback<Gtk.Widget> | undefined;
+    onSet: (value: unknown) => void;
+};
+
+type UnsetControlProps = Pick<SettableControlProps, "argument" | "title" | "isDisabled" | "onSet"> & {
+    label: string;
+    initialValue: unknown;
+};
+
 type Bounds = { min: number; max: number; step: number };
 
 const NO_SELECTION_ID = "no-selection";
@@ -27,8 +41,8 @@ const NO_SELECTION_LABEL = "Choose option...";
 const isObject = (value: unknown): value is Args =>
     value !== null && typeof value === "object" && !Array.isArray(value);
 
-const isWithinBoundsOrAbsent = (value: unknown, min: number, max: number): boolean =>
-    value === undefined || (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max);
+const isWithinBounds = (value: unknown, { min, max }: Bounds): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
 
 const getBounds = (settings: Args): Bounds | null => {
     const min = settings.min ?? -Number.MAX_SAFE_INTEGER;
@@ -75,30 +89,82 @@ const NoControl = ({ title, description }: { title: string; description?: string
     />
 );
 
-const NumberControl = ({
-    argument,
-    title,
-    value,
-    settings,
-    isDisabled,
-    onChange,
-}: Omit<ControlProps, "type" | "options">): ReactNode => {
+const UnsetControl = ({ argument, title, label, initialValue, isDisabled, onSet }: UnsetControlProps): ReactNode => {
+    const set = (): void => {
+        onSet(initialValue);
+    };
+
+    return (
+        <AdwActionRow
+            name={`storybook-control-${argument}`}
+            title={markupEscapeText(title, -1)}
+            sensitive={!isDisabled}
+            activatable
+            onActivated={set}
+            suffix={<GtkButton label={label} valign={Gtk.Align.CENTER} onClicked={set} />}
+        />
+    );
+};
+
+const BooleanControl = (props: SettableControlProps): ReactNode => {
+    const { argument, title, value, isDisabled, onChange, focusRef } = props;
+
+    if (value === undefined) {
+        return <UnsetControl {...props} label="Set boolean" initialValue={false} />;
+    }
+
+    return (
+        <AdwSwitchRow
+            ref={focusRef}
+            name={`storybook-control-${argument}`}
+            title={markupEscapeText(title, -1)}
+            sensitive={!isDisabled}
+            active={value === true}
+            onNotifyActive={(isActive) => {
+                if (!Object.is(isActive, value)) {
+                    onChange({ [argument]: isActive });
+                }
+            }}
+        />
+    );
+};
+
+const TextControl = ({ argument, title, value, isDisabled, onChange }: ControlProps): ReactNode => (
+    <AdwEntryRow
+        name={`storybook-control-${argument}`}
+        title={markupEscapeText(title, -1)}
+        sensitive={!isDisabled}
+        text={typeof value === "string" ? value : ""}
+        onNotifyText={(text) => {
+            if (!Object.is(text, value)) {
+                onChange({ [argument]: text });
+            }
+        }}
+    />
+);
+
+const NumberControl = (props: SettableControlProps): ReactNode => {
+    const { argument, title, value, settings, isDisabled, onChange, focusRef } = props;
     const bounds = getBounds(settings);
 
-    if (bounds === null || !isWithinBoundsOrAbsent(value, bounds.min, bounds.max)) {
+    if (bounds === null || !(value === undefined || isWithinBounds(value, bounds))) {
         return <NoControl title={title} description="Provide a finite number and valid bounds." />;
     }
 
     const { min, max, step } = bounds;
-    const currentValue = typeof value === "number" ? value : Math.max(min, Math.min(0, max));
+
+    if (value === undefined) {
+        return <UnsetControl {...props} label="Set number" initialValue={Math.max(min, Math.min(0, max))} />;
+    }
 
     return (
         <AdwSpinRow
+            ref={focusRef}
             name={`storybook-control-${argument}`}
             title={markupEscapeText(title, -1)}
             sensitive={!isDisabled}
-            value={currentValue}
-            digits={Math.max(numberDigits(step), numberDigits(currentValue))}
+            value={value}
+            digits={Math.max(numberDigits(step), numberDigits(value))}
             numeric
             widthChars={8}
             adjustment={
@@ -107,7 +173,7 @@ const NumberControl = ({
                     upper={max}
                     stepIncrement={step}
                     pageIncrement={Math.min(Number.MAX_VALUE, step * 10)}
-                    value={currentValue}
+                    value={value}
                 />
             }
             onNotifyValue={(next) => {
@@ -173,8 +239,121 @@ const SelectControl = (props: Omit<ControlProps, "type">): ReactNode => {
     );
 };
 
+const parseColor = (value: unknown): Gdk.RGBA | null => {
+    const color = new Gdk.RGBA();
+
+    return typeof value === "string" && color.parse(value) ? color : null;
+};
+
+const ColorControl = (props: SettableControlProps): ReactNode => {
+    const { argument, title, value, isDisabled, onChange, focusRef } = props;
+    const [button, setButton] = useState<Gtk.ColorDialogButton | null>(null);
+    const color = parseColor(value);
+
+    if (value === undefined) {
+        return <UnsetControl {...props} label="Set color" initialValue="#000000" />;
+    }
+
+    if (color === null) {
+        return <NoControl title={title} description="Provide a CSS color." />;
+    }
+
+    return (
+        <AdwActionRow
+            ref={focusRef}
+            name={`storybook-control-${argument}`}
+            title={markupEscapeText(title, -1)}
+            sensitive={!isDisabled}
+            activatableWidget={button ?? undefined}
+            suffix={
+                <GtkColorDialogButton
+                    ref={setButton}
+                    valign={Gtk.Align.CENTER}
+                    dialog={<GtkColorDialog />}
+                    rgba={color}
+                    onNotifyRgba={(picked) => {
+                        if (picked !== null && picked.toString() !== color.toString()) {
+                            onChange({ [argument]: picked.toString() });
+                        }
+                    }}
+                />
+            }
+        />
+    );
+};
+
+const stringifyJson = (value: unknown): string | undefined => {
+    try {
+        return JSON.stringify(value);
+    } catch {
+        return undefined;
+    }
+};
+
+const parseJson = (text: string): unknown => {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+};
+
+const ObjectControl = ({ argument, title, value, isDisabled, onChange }: ControlProps): ReactNode => {
+    const rowRef = useRef<Adw.EntryRow>(null);
+    const [text, setText] = useState(() => (value === undefined ? "" : stringifyJson(value)));
+    const isUnset = value === undefined && text === "";
+    const isInvalid = text !== undefined && !isUnset && parseJson(text) === undefined;
+
+    useLayoutEffect(() => {
+        const delegate = rowRef.current?.getDelegate();
+
+        if (isInvalid) {
+            delegate?.updateState([Gtk.AccessibleState.INVALID], [Gtk.AccessibleInvalidState.TRUE]);
+        } else {
+            delegate?.resetState(Gtk.AccessibleState.INVALID);
+        }
+    }, [isInvalid]);
+
+    if (text === undefined) {
+        return <NoControl title={title} description="Provide a value that JSON can represent." />;
+    }
+
+    return (
+        <AdwEntryRow
+            ref={rowRef}
+            name={`storybook-control-${argument}`}
+            title={markupEscapeText(title, -1)}
+            sensitive={!isDisabled}
+            cssClasses={isInvalid ? ["error"] : []}
+            text={text}
+            onNotifyText={(next) => {
+                const parsed = parseJson(next);
+                setText(next);
+
+                if (parsed !== undefined) {
+                    onChange({ [argument]: parsed });
+                }
+            }}
+        />
+    );
+};
+
+const focusWidget = (widget: Gtk.Widget | null): void => {
+    widget?.grabFocus();
+};
+
 const Control = (props: ControlProps): ReactNode => {
-    const { argument, title, value, type, settings, isDisabled, onChange } = props;
+    const { argument, title, type, settings, onChange } = props;
+    const [isSetHere, setIsSetHere] = useState(false);
+
+    const settableProps: SettableControlProps = {
+        ...props,
+        focusRef: isSetHere ? focusWidget : undefined,
+        onSet: (initialValue) => {
+            setIsSetHere(true);
+            onChange({ [argument]: initialValue });
+        },
+    };
 
     if (settings.disable === true) {
         return <NoControl title={title} />;
@@ -182,38 +361,20 @@ const Control = (props: ControlProps): ReactNode => {
 
     switch (type) {
         case "boolean": {
-            return (
-                <AdwSwitchRow
-                    name={`storybook-control-${argument}`}
-                    title={markupEscapeText(title, -1)}
-                    sensitive={!isDisabled}
-                    active={value === true}
-                    onNotifyActive={(isActive) => {
-                        if (!Object.is(isActive, value)) {
-                            onChange({ [argument]: isActive });
-                        }
-                    }}
-                />
-            );
+            return <BooleanControl {...settableProps} />;
         }
         case "text": {
-            return (
-                <AdwEntryRow
-                    name={`storybook-control-${argument}`}
-                    title={markupEscapeText(title, -1)}
-                    sensitive={!isDisabled}
-                    text={typeof value === "string" ? value : ""}
-                    onNotifyText={(text) => {
-                        if (!Object.is(text, value)) {
-                            onChange({ [argument]: text });
-                        }
-                    }}
-                />
-            );
+            return <TextControl {...props} />;
         }
         case "number":
         case "range": {
-            return <NumberControl {...props} />;
+            return <NumberControl {...settableProps} />;
+        }
+        case "color": {
+            return <ColorControl {...settableProps} />;
+        }
+        case "object": {
+            return <ObjectControl {...props} />;
         }
         case "select":
         case "radio":

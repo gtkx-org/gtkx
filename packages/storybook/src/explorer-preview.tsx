@@ -10,6 +10,7 @@ import type { StoryEntry } from "./catalog.js";
 import type { Args, ArgTypes, ComposedStory, StoryContext } from "./types.js";
 import { ActionsPanel } from "./actions-panel.js";
 import { ActionStore, bindActions } from "./actions.js";
+import { useFailureAnnouncement } from "./announcement.js";
 import { Controls } from "./controls.js";
 import { isConditionalArgIncluded } from "./upstream.js";
 
@@ -27,7 +28,9 @@ type PreviewState = {
 type BoundaryProps = { children: ReactNode; args: Args };
 type BoundaryState = { error: Error | null; args: Args };
 type SetupProps = PreviewProps & { args: Args; children: ReactNode };
-type InspectorProps = PreviewProps & { actions: ActionStore; args: Args; onChange: (args: Args) => void };
+
+type InspectorProps = PreviewProps &
+    Pick<PreviewState, "actions" | "args" | "generation"> & { onChange: (args: Args) => void };
 
 let previousCleanup: Promise<void> = Promise.resolve();
 
@@ -201,7 +204,7 @@ const usePreviewState = ({ entry }: PreviewProps) => {
     return { state, boundArgs, reset, onChange };
 };
 
-const StoryInspector = ({ entry, actions, args, onChange }: InspectorProps): ReactNode => (
+const StoryInspector = ({ entry, actions, args, generation, onChange }: InspectorProps): ReactNode => (
     <GtkScrolledWindow name="storybook-inspector" widthRequest={280} hscrollbarPolicy={Gtk.PolicyType.NEVER} vexpand>
         <GtkBox
             orientation={Gtk.Orientation.VERTICAL}
@@ -211,7 +214,13 @@ const StoryInspector = ({ entry, actions, args, onChange }: InspectorProps): Rea
             marginStart={12}
             marginEnd={12}
         >
-            <Controls argTypes={entry.controls} args={args} globals={entry.story.globals} onChange={onChange} />
+            <Controls
+                key={generation}
+                argTypes={entry.controls}
+                args={args}
+                globals={entry.story.globals}
+                onChange={onChange}
+            />
             <ActionsPanel store={actions} />
         </GtkBox>
     </GtkScrolledWindow>
@@ -239,9 +248,31 @@ const StorybookPreview = ({ entry }: PreviewProps): ReactNode => {
                         </StorySetup>
                     </PreviewBoundary>
                 </GtkBox>
-                <StoryInspector entry={entry} actions={state.actions} args={state.args} onChange={onChange} />
+                <StoryInspector
+                    entry={entry}
+                    actions={state.actions}
+                    args={state.args}
+                    generation={state.generation}
+                    onChange={onChange}
+                />
             </GtkBox>
         </AdwToolbarView>
+    );
+};
+
+const PreviewFailure = ({ error }: { error: Error }): ReactNode => {
+    useFailureAnnouncement([{ title: "Preview failed", error }]);
+
+    return (
+        <AdwStatusPage
+            name="storybook-preview-error"
+            title="Preview failed"
+            iconName="dialog-error-symbolic"
+            description={
+                markupEscapeText(error.message.slice(0, 500), -1) +
+                "\n\nAdjust controls, reset the preview, or select another story to continue."
+            }
+        />
     );
 };
 
@@ -257,19 +288,7 @@ class PreviewBoundary extends Component<BoundaryProps, BoundaryState> {
     override state: BoundaryState = { error: null, args: this.props.args };
 
     override render(): ReactNode {
-        return this.state.error === null ? (
-            this.props.children
-        ) : (
-            <AdwStatusPage
-                name="storybook-preview-error"
-                title="Preview failed"
-                iconName="dialog-error-symbolic"
-                description={
-                    markupEscapeText(this.state.error.message.slice(0, 500), -1) +
-                    "\n\nAdjust controls, reset the preview, or select another story to continue."
-                }
-            />
-        );
+        return this.state.error === null ? this.props.children : <PreviewFailure error={this.state.error} />;
     }
 }
 
