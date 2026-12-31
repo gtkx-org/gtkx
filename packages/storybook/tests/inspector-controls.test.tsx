@@ -3,7 +3,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import { Storybook, StoryCatalog } from "@gtkx/storybook/explorer";
-import { render, screen, userEvent, within } from "@gtkx/testing";
+import { render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 import { ControlFixture, controlMeta, controlStories, replaceControl, showInspector } from "./fixtures/inspector.js";
 
@@ -86,6 +86,9 @@ describe("native story controls", () => {
         expect(screen.getByName("storybook-control-choice")).toHaveDisplayValue("Choose option...");
         await replaceControl("text", "Defined");
         await userEvent.click(screen.getByName("storybook-control-enabled"));
+        expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^false$/);
+        await userEvent.click(screen.getByName("storybook-control-enabled"));
+        await userEvent.click(screen.getByName("storybook-control-quantity"));
         await replaceControl("quantity", "5");
         await userEvent.selectOptions(screen.getByName("storybook-control-choice"), 2);
         expect(screen.getByName("inspector-text")).toHaveTextContent(/^Defined$/);
@@ -101,6 +104,41 @@ describe("native story controls", () => {
         for (const argument of ["text", "enabled", "quantity", "choice"]) {
             expect(screen.getByName(`inspector-${argument}`)).toHaveTextContent(/^unset$/);
         }
+    });
+
+    it("shows a boolean, a number and a color that the story leaves unset as unset until they are set", async () => {
+        await showInspector({
+            default: {
+                ...controlMeta,
+                args: {},
+                argTypes: {
+                    enabled: { control: "boolean" },
+                    quantity: { control: { type: "range", min: 5, max: 10 } },
+                    choice: { control: "color" },
+                },
+            },
+            Default: {},
+        });
+
+        expect(screen.queryByRole(Gtk.AccessibleRole.SWITCH)).toBeNull();
+        expect(screen.queryByRole(Gtk.AccessibleRole.SPIN_BUTTON)).toBeNull();
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Set boolean" }));
+        expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^false$/);
+        expect(screen.getByName("storybook-control-enabled")).toHaveFocus();
+        await userEvent.click(screen.getByName("storybook-control-enabled"));
+        expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^true$/);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Set number" }));
+        expect(screen.getByName("inspector-quantity")).toHaveTextContent(/^5$/);
+        expect(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON)).toHaveFocus();
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Set color" }));
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^"#000000"$/);
+        expect(screen.getByName("storybook-control-choice")).toHaveFocus();
+        await userEvent.click(screen.getByName("storybook-control-enabled"));
+        expect(screen.getByName("storybook-control-enabled")).toHaveFocus();
+        await userEvent.click(screen.getByText("Reset story"));
+        expect(screen.getByName("inspector-enabled")).toHaveTextContent(/^unset$/);
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Set boolean" })).toBeVisible();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Set number" })).toBeVisible();
     });
 
     it.each([
@@ -180,7 +218,7 @@ describe("native story controls", () => {
         { type: "number", min: NaN },
         { type: "number", min: 3, max: 10 },
         { type: "number", min: 0, max: 1 },
-        { type: "object" },
+        { type: "date" },
     ])("keeps invalid numeric or unsupported control settings from changing the preview", async (control) => {
         await showInspector({
             default: { ...controlMeta, argTypes: { quantity: { control } } },
@@ -248,6 +286,96 @@ describe("native story controls", () => {
         expect(screen.getByName("inspector-choice")).toHaveTextContent(/^true$/);
         await userEvent.selectOptions(screen.getByName("storybook-control-choice"), 3);
         expect(screen.getByName("inspector-choice")).toHaveTextContent(/^42$/);
+    });
+
+    it("passes the color picked in the color dialog as a CSS color", async () => {
+        await showInspector({
+            default: { ...controlMeta, args: { choice: "#3584e4" }, argTypes: { choice: { control: "color" } } },
+            Default: {},
+        });
+
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^"#3584e4"$/);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "choice" }));
+        const dialog = await screen.findByRole(Gtk.AccessibleRole.DIALOG);
+        await userEvent.click(within(dialog).getByRole(Gtk.AccessibleRole.RADIO, { name: "Red" }));
+        await userEvent.click(within(dialog).getByRole(Gtk.AccessibleRole.BUTTON, { name: "Select" }));
+        await waitFor(() => expect(screen.getByName("inspector-choice")).toHaveTextContent(/^"rgb\(224,27,36\)"$/));
+        await userEvent.click(screen.getByText("Reset story"));
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^"#3584e4"$/);
+    });
+
+    it.each(["not a color", 7])(
+        "keeps %s, which is not a CSS color, out of an editable color control",
+        async (choice) => {
+            await showInspector({
+                default: { ...controlMeta, args: { choice }, argTypes: { choice: { control: "color" } } },
+                Default: {},
+            });
+
+            expect(screen.queryByName("storybook-control-choice")).toBeNull();
+            expect(screen.getByName("inspector-choice")).toHaveTextContent(JSON.stringify(choice));
+        },
+    );
+
+    it("leaves an object unset until the text is valid JSON", async () => {
+        await showInspector({
+            default: { ...controlMeta, args: {}, argTypes: { choice: { control: "object" } } },
+            Default: {},
+        });
+
+        const text = within(screen.getByName("storybook-control-choice")).getByRole(Gtk.AccessibleRole.TEXT_BOX);
+        expect(text).toHaveDisplayValue("");
+        expect(text).toBeValid();
+        await userEvent.type(text, "[1");
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^unset$/);
+        expect(text).toBeInvalid();
+        await userEvent.type(text, "]");
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^\[1\]$/);
+        expect(text).toBeValid();
+    });
+
+    it("keeps an object that JSON cannot represent out of an editable control", async () => {
+        const circular: { self?: object } = {};
+        circular.self = circular;
+
+        await showInspector({
+            default: {
+                title: "Circular",
+                args: { settings: circular },
+                argTypes: { settings: { control: "object" } },
+                render: ({ settings }: { settings: object }) => (
+                    <GtkLabel name="inspector-circular">{String(settings === circular)}</GtkLabel>
+                ),
+            },
+            Default: {},
+        });
+
+        expect(screen.queryByName("storybook-control-settings")).toBeNull();
+        expect(screen.getByName("inspector-circular")).toHaveTextContent(/^true$/);
+    });
+
+    it("passes the JSON typed for an object and keeps the last value while it is not valid", async () => {
+        await showInspector({
+            default: { ...controlMeta, args: { choice: [0, 100] }, argTypes: { choice: { control: "object" } } },
+            Default: {},
+        });
+
+        const row = screen.getByName("storybook-control-choice");
+        const text = within(row).getByRole(Gtk.AccessibleRole.TEXT_BOX);
+        expect(text).toHaveDisplayValue("[0,100]");
+        await replaceControl("choice", '{{ "low": 5 }');
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^\{"low":5\}$/);
+        expect(text).toHaveDisplayValue('{ "low": 5 }');
+        expect(text).toBeValid();
+        await replaceControl("choice", "[1, 2");
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^\{"low":5\}$/);
+        expect(text).toBeInvalid();
+        await userEvent.click(screen.getByText("Reset story"));
+        expect(screen.getByName("inspector-choice")).toHaveTextContent(/^\[0,100\]$/);
+
+        expect(
+            within(screen.getByName("storybook-control-choice")).getByRole(Gtk.AccessibleRole.TEXT_BOX),
+        ).toHaveDisplayValue("[0,100]");
     });
 
     it("renders the mapped value of an option with an argTypes mapping", async () => {

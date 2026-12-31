@@ -890,7 +890,7 @@ const applyChange = async (session: DevSession, change: WatchedChange): Promise<
         return;
     }
 
-    const hasUpdatedStories = await session.storybook?.handleChange(change);
+    const isHandledByStorybook = await session.storybook?.handleChange(change);
 
     if (change.event === "add") {
         await handleFileCreate(session, change.path);
@@ -898,7 +898,7 @@ const applyChange = async (session: DevSession, change: WatchedChange): Promise<
         return;
     }
 
-    if (hasUpdatedStories) {
+    if (isHandledByStorybook) {
         return;
     }
 
@@ -1148,6 +1148,7 @@ const loadEntry = async (
 
         if (storybookConfig !== undefined) {
             session.storybook = createStorybookSession(entry, {
+                entryPath,
                 server: session.server,
                 loader: session.loader,
                 configured: storybookConfig,

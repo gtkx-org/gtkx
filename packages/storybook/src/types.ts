@@ -27,14 +27,16 @@ type NativeRenderer<TArgs extends object = Args> = Renderer & {
 /**
  * Explicit argument metadata used to configure native controls and named actions. An argument gets a native control
  * only when its entry sets `control`, as a string or `{ type }`, to `boolean`, `text`, `number`, `range`, `select`,
- * `radio` or `inline-radio`; another control type shows an unsupported-control row. Controls are not inferred from the
- * args, so an argument without `control` has no row and needs no `control: false`. `control: false`, or a `control`
- * object with `disable: true`, keeps the argument's row without a control; `table.readonly: true` shows a disabled
- * control, and `table.disable: true` hides the row. The component still receives the argument with each of these
- * settings. A conditional `if` hides the row, and passes the argument as `undefined`, while its arg or global condition
- * is false. An entry's `action` string names the callback's calls in the action panel; an asynchronous callback is
- * recorded once when it settles. The component receives what the callback returns or throws, and a returned promise
- * fulfills or rejects as the callback's own does.
+ * `radio`, `inline-radio`, `color` or `object`; another control type shows an unsupported-control row. `color` opens
+ * GTK's color dialog and passes a CSS color, such as `rgb(53,132,228)`. `object` takes an array or an object as JSON,
+ * and the component keeps the last value while the text is not valid. A boolean, number or color that the story leaves
+ * unset has a button that sets it. Controls are not inferred from the args, so an argument without `control` has no row
+ * and needs no `control: false`. `control: false`, or a `control` object with `disable: true`, keeps the argument's row
+ * without a control; `table.readonly: true` shows a disabled control, and `table.disable: true` hides the row. The
+ * component still receives the argument with each of these settings. A conditional `if` hides the row, and passes the
+ * argument as `undefined`, while its arg or global condition is false. An entry's `action` string names the callback's
+ * calls in the action panel; an asynchronous callback is recorded once when it settles. The component receives what the
+ * callback returns or throws, and a returned promise fulfills or rejects as the callback's own does.
  */
 type ArgTypes<TArgs extends object = Args> = Partial<StorybookArgTypes<TArgs>>;
 

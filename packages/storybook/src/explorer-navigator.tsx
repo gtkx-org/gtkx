@@ -5,6 +5,7 @@ import { AdwActionRow, AdwStatusPage } from "@gtkx/jsx/adw";
 import { GtkBox, GtkLabel, GtkListBox, GtkScrolledWindow, GtkSearchEntry } from "@gtkx/jsx/gtk";
 import { useState } from "react";
 import type { StoryEntry, StoryLoadError } from "./catalog.js";
+import { useFailureAnnouncement } from "./announcement.js";
 
 type NavigatorProps = {
     stories: StoryEntry[];
@@ -61,6 +62,7 @@ const StoryGroup = ({ title, entries, selectedId, onSelect }: GroupProps): React
     <GtkBox orientation={Gtk.Orientation.VERTICAL} spacing={6}>
         <GtkLabel label={title} xalign={0} marginStart={18} marginEnd={18} cssClasses={["heading"]} wrap />
         <GtkListBox
+            accessibleLabel={title}
             cssClasses={["navigation-sidebar"]}
             selectedIndex={entries.findIndex((entry) => entry.id === selectedId)}
             onRowSelected={(row) => {
@@ -86,8 +88,10 @@ const StoryGroup = ({ title, entries, selectedId, onSelect }: GroupProps): React
     </GtkBox>
 );
 
-const LoadErrors = ({ errors }: Pick<NavigatorProps, "errors">): ReactNode =>
-    errors.length > 0 && (
+const LoadErrors = ({ errors }: Pick<NavigatorProps, "errors">): ReactNode => {
+    useFailureAnnouncement(errors.map(({ source, error }) => ({ title: `${source} failed to load`, error })));
+
+    return (
         <GtkBox name="storybook-load-errors" orientation={Gtk.Orientation.VERTICAL} spacing={6}>
             {errors.map(({ source, error }, index) => (
                 <GtkLabel
@@ -103,6 +107,7 @@ const LoadErrors = ({ errors }: Pick<NavigatorProps, "errors">): ReactNode =>
             ))}
         </GtkBox>
     );
+};
 
 const StoryNavigator = ({ stories, errors, selectedId, onSelect }: NavigatorProps): ReactNode => {
     const [search, setSearch] = useState("");
@@ -143,7 +148,7 @@ const StoryNavigator = ({ stories, errors, selectedId, onSelect }: NavigatorProp
                             cssClasses={["compact"]}
                         />
                     )}
-                    <LoadErrors errors={errors} />
+                    {errors.length > 0 && <LoadErrors errors={errors} />}
                 </GtkBox>
             </GtkScrolledWindow>
         </GtkBox>

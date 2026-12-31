@@ -119,6 +119,18 @@ const excludePatterns = (config: StorybookConfig): string[] => {
     return [...patterns, ...[...prefixes].flatMap((prefix) => anywhere.map((pattern) => `${prefix}${pattern}`))];
 };
 
+const matchingFiles = (root: string, config: StorybookConfig): string[] =>
+    globSync(config.stories, {
+        cwd: root,
+        exclude: excludePatterns(config),
+        withFileTypes: true,
+    })
+        .filter((entry) => entry.isFile())
+        .map((entry) => resolve(entry.parentPath, entry.name));
+
+const isStoryFile = (root: string, config: StorybookConfig, path: string): boolean =>
+    !isMdx(path) && matchingFiles(root, config).includes(path);
+
 const autoTitle = (root: string, workspaceRoot: string, path: string): string =>
     relative(isPathInside(root, path) ? root : workspaceRoot, path)
         .split(sep)
@@ -141,15 +153,7 @@ const discoverStorybookFiles = (
     }
 
     const workspaceRoot = searchForWorkspaceRoot(root);
-
-    const paths = globSync(config.stories, {
-        cwd: root,
-        exclude: excludePatterns(config),
-        withFileTypes: true,
-    })
-        .filter((entry) => entry.isFile())
-        .map((entry) => storyPath(workspaceRoot, resolve(entry.parentPath, entry.name)));
-
+    const paths = matchingFiles(root, config).map((path) => storyPath(workspaceRoot, path));
     const matched = sortStringsBy([...new Set(paths)], (path) => path);
 
     const stories = matched
@@ -175,8 +179,10 @@ const isStorybookConfigCandidate = (root: string, path: string): boolean =>
 export {
     discoverStorybookFiles,
     isStorybookConfigCandidate,
+    isStoryFile,
     parseStorybookConfig,
     prepareStorybookFiles,
     resolveStorybookConfigPath,
+    type StorybookConfig,
     type StorybookFiles,
 };

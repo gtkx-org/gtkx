@@ -5,10 +5,10 @@ import { AdwAlertDialog, AdwApplication, AdwApplicationWindow, AdwWindow } from 
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { rootElement, useApplication, useParentWindow } from "@gtkx/react";
 import { StoryCatalog, Storybook } from "@gtkx/storybook/explorer";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, userEvent, within } from "@gtkx/testing";
 import { useState } from "react";
 import { applicationId } from "virtual:gtkx-config";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as counterStories from "./fixtures/counter.stories.js";
 
 const loadCounter = async (): Promise<StoryCatalog> => {
@@ -118,6 +118,27 @@ describe("native story explorer", () => {
             "storybook-story-pantry-spices-pepper--default",
             "storybook-story-pantry-tins-olives--default",
         ]);
+    });
+
+    it("names the list of each component's stories after the component", async () => {
+        const catalog = new StoryCatalog();
+
+        await catalog.load(
+            ["Forms/Entry", "Forms/Switch"].map((title) => ({
+                id: `${title}.stories.tsx`,
+                title,
+                load: () =>
+                    Promise.resolve({
+                        default: { ...counterStories.default, title },
+                        Default: counterStories.Default,
+                    }),
+            })),
+        );
+
+        await showExplorer(catalog);
+        const stories = screen.getByRole(Gtk.AccessibleRole.LIST, { name: "Forms/Switch" });
+        expect(within(stories).getByText("Default")).toBeVisible();
+        expect(within(stories).getByName("storybook-story-forms-switch--default")).toBeVisible();
     });
 
     it("starts empty and updates after stories are loaded and removed", async () => {
@@ -404,6 +425,70 @@ describe("native story explorer", () => {
         expect(naturalWidth).toBeGreaterThan(4000);
         expect(naturalHeight).toBeGreaterThan(4000);
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
+    });
+
+    it("announces a story that fails to render", async () => {
+        const catalog = new StoryCatalog();
+
+        const Reading = ({ unit, step }: { unit: string; step: number }): ReactNode => {
+            if (unit !== "") {
+                throw new Error(`Unknown unit ${unit}`);
+            }
+
+            return <GtkLabel name="reading">{String(step)}</GtkLabel>;
+        };
+
+        await catalog.load([
+            {
+                id: "reading.stories.tsx",
+                title: "Reading",
+                load: () =>
+                    Promise.resolve({
+                        default: {
+                            title: "Reading",
+                            component: Reading,
+                            args: { unit: "", step: 1 },
+                            argTypes: { unit: { control: "text" }, step: { control: "number" } },
+                        },
+                        Default: {},
+                    }),
+            },
+        ]);
+
+        await showExplorer(catalog);
+        const explorer = screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "GTKX Storybook", as: Gtk.Window });
+        const announce = vi.spyOn(explorer, "announce");
+        const messages = () => announce.mock.calls.map(([message]) => message);
+        const step = within(screen.getByName("storybook-control-step")).getByRole(Gtk.AccessibleRole.SPIN_BUTTON);
+        await userEvent.keyboard(step, "{ArrowUp}");
+        expect(messages()).toEqual([]);
+        await userEvent.type(screen.getByName("storybook-control-unit"), "K");
+        expect(messages()).toEqual([expect.stringContaining("Unknown unit K")]);
+        await userEvent.clear(screen.getByName("storybook-control-unit"));
+        expect(screen.getByName("reading")).toHaveTextContent(/^2$/);
+        expect(messages()).toHaveLength(1);
+        await userEvent.type(screen.getByName("storybook-control-unit"), "K");
+        expect(messages()).toHaveLength(2);
+    });
+
+    it("announces story files that fail to load", async () => {
+        const catalog = await loadCounter();
+        await showExplorer(catalog);
+        const explorer = screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "GTKX Storybook", as: Gtk.Window });
+        const announce = vi.spyOn(explorer, "announce");
+
+        const broken = {
+            id: "broken.stories.tsx",
+            title: "Broken",
+            load: () => Promise.reject(new SyntaxError("Unexpected token\n2 | export")),
+        };
+
+        await act(() => expect(catalog.load([broken])).rejects.toThrow());
+        await act(() => expect(catalog.load([broken])).rejects.toThrow());
+
+        expect(announce.mock.calls).toEqual([
+            [expect.stringMatching(/broken\.stories\.tsx.*Unexpected token$/), expect.anything()],
+        ]);
     });
 
     it("keeps navigation usable after a selected story throws during rendering", async () => {
