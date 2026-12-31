@@ -3,10 +3,12 @@ import {
     ColumnView,
     GridView,
     type ItemFactoryRenderArgs,
+    ItemObject,
     type ListItem,
     ListView,
     useFlattenListModel,
     useItemFactory,
+    useListModel,
     useTreeListModel,
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -42,10 +44,25 @@ const toParent = (row: Row): Row => ({ ...row, children: [{ id: `${row.id} child
 
 const branchIds = toBranches(rows).map(({ id }) => id);
 
+const getText = (value: unknown): unknown =>
+    typeof value === "object" && value !== null && "value" in value ? value.value : value;
+
 const getId = ({ id }: { id: string }): string => id;
 const getData = ({ data }: Group): Row[] => data;
 const getChildren = ({ children }: Row): readonly Row[] | null => children ?? null;
 const renderRow = ({ item }: ItemFactoryRenderArgs<Row>): ReactNode => <GtkLabel label={item.value} />;
+
+const FlatList = ({ items, onView }: ViewProps): ReactNode => {
+    const model = useListModel(items, { key: getId });
+    const [factory, cells] = useItemFactory(renderRow);
+
+    return (
+        <>
+            <GtkListView ref={onView} model={<GtkNoSelection model={model} />} factory={factory} />
+            {cells}
+        </>
+    );
+};
 
 const FlattenedList = ({ items, onView }: ViewProps): ReactNode => {
     const model = useFlattenListModel(toGroups(items, 100), { key: getId, getItems: getData, itemKey: getId });
@@ -89,6 +106,7 @@ const views: [string, (props: ViewProps) => ReactNode][] = [
             <ListView ref={onView} items={toBranches(items)} expandedIds={branchIds} renderItem={renderText} />
         ),
     ],
+    ["GtkListView through useListModel", FlatList],
     ["GtkListView through useFlattenListModel", FlattenedList],
     ["GtkListView through useTreeListModel", TreeList],
 ];
@@ -126,6 +144,108 @@ const scrollTo = (view: View, position: number): void => {
         view.scrollTo(position, Gtk.ListScrollFlags.NONE, null);
     }
 };
+
+const findRow = (view: View, text: string): number => {
+    const model = view.getModel();
+
+    for (let position = 0; position < (model?.getNItems() ?? 0); position++) {
+        const row = model?.getItem(position) ?? null;
+        const item = row instanceof Gtk.TreeListRow ? row.getItem() : row;
+
+        if (item instanceof ItemObject && getText(item.value) === text) {
+            return position;
+        }
+    }
+
+    throw new Error(`Expected the model to hold ${text}`);
+};
+
+const findList = (widget: Gtk.Widget): Gtk.Widget => {
+    let list = widget;
+
+    for (let parent = widget.getParent(); parent !== null && !(list instanceof Gtk.ListBase);) {
+        list = parent;
+        parent = parent.getParent();
+    }
+
+    return list;
+};
+
+const findOffset = (widget: Gtk.Widget, text: string): number | null => {
+    if (widget instanceof Gtk.Label && widget.getLabel() === text && widget.getMapped()) {
+        return widget.computeBounds(findList(widget))[1].getY();
+    }
+
+    for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
+        const offset = findOffset(child, text);
+
+        if (offset !== null) {
+            return offset;
+        }
+    }
+
+    return null;
+};
+
+const renderAt = async (View: (props: ViewProps) => ReactNode, text: string) => {
+    const shown: { view: View | null } = { view: null };
+
+    const page = (items: Row[]): ReactNode => (
+        <GtkScrolledWindow minContentHeight={400} maxContentHeight={400}>
+            <View
+                items={items}
+                onView={(view) => {
+                    shown.view = view;
+                }}
+            />
+        </GtkScrolledWindow>
+    );
+
+    const { rerender } = await render(page(rows));
+    const { view } = shown;
+
+    if (view === null) {
+        throw new TypeError("Expected the view to be mounted");
+    }
+
+    scrollTo(view, COUNT - 1);
+    await frames(view, 3);
+    scrollTo(view, findRow(view, text));
+    await frames(view, 3);
+
+    return {
+        view,
+        show: async (items: Row[]): Promise<void> => {
+            await rerender(page(items));
+            await frames(view, 3);
+        },
+    };
+};
+
+describe.each(views)("a filtered %s", (_name, View) => {
+    it("shows the next remaining row in the place of a top row that a filter removes with rows near it", async () => {
+        const { view, show } = await renderAt(View, "Row 5000");
+        const offset = findOffset(view, "Row 5000");
+        await show(rows.filter((_, index) => index < 3000 || index > 5020 || (index < 5000 && index % 2 === 1)));
+        expect(offset).not.toBeNull();
+        expect(findOffset(view, "Row 5021")).toBe(offset);
+    });
+
+    it("joins the changes of a filter that keeps most rows, and keeps the top row in its place", async () => {
+        const { view, show } = await renderAt(View, "Row 5002");
+        const offset = findOffset(view, "Row 5002");
+        let changes = 0;
+
+        view.getModel()?.connect("items-changed", () => {
+            changes += 1;
+        });
+
+        await show(rows.filter((_, index) => index % 5 > 1));
+        expect(changes).toBeLessThan(1000);
+        expect(offset).not.toBeNull();
+        expect(findOffset(view, "Row 5002")).toBe(offset);
+    });
+});
 
 describe.each(views)("a %s of 10,000 rows", (_name, View) => {
     it.each([

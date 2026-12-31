@@ -68,10 +68,27 @@ function useHeldIds(options: HeldIdsOptions): HeldIds {
 }
 
 function hasSameIds(reported: readonly string[], requested: readonly string[]): boolean {
-    const wanted = new Set(requested);
-    const actual = new Set(reported);
+    const shorter = Math.min(reported.length, requested.length);
+    let start = 0;
 
-    return actual.size === wanted.size && actual.isSubsetOf(wanted);
+    while (start < shorter && reported[start] === requested[start]) {
+        start += 1;
+    }
+
+    let end = 0;
+
+    while (end < shorter - start && reported.at(-1 - end) === requested.at(-1 - end)) {
+        end += 1;
+    }
+
+    const actual = new Set(reported.slice(start, reported.length - end));
+    const different = actual.symmetricDifference(new Set(requested.slice(start, requested.length - end)));
+
+    for (let index = 0; different.size > 0 && index < start + end; index++) {
+        different.delete(reported[index < start ? index : index - start - end + reported.length] as string);
+    }
+
+    return different.size === 0;
 }
 
 function useControlledSync<T>(options: ControlledSyncOptions<T>): ControlledSync {

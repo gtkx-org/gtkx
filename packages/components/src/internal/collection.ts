@@ -6,20 +6,26 @@ import type { ItemKey, ListItem, ListSection } from "../types.js";
 import type { ItemView } from "./item-view.js";
 import {
     applyItems,
-    assignValue,
     createListModel,
     type ItemObject,
     ItemObjectClass,
     type ListModelStore,
-    notifyValues,
     toKeyedRows,
 } from "../list-model.js";
-import { createTree, syncChildren, type Tree } from "../tree-list-model.js";
-import { type Announce, type Announcer, announcingSplices, createAnnouncer, spliceNow } from "./announcer.js";
-import { occurrenceKey, pairKeys } from "./keys.js";
+import { createTree, syncRoots, type Tree } from "../tree-list-model.js";
+import {
+    type Announcer,
+    announcingSplices,
+    type Change,
+    createAnnouncer,
+    IMMEDIATELY,
+    type RenewedRow,
+} from "./announcer.js";
+import { isSameList, occurrenceKey, pairKeys } from "./keys.js";
 import { keepingListFocus } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
 import { findSection, spliceSections } from "./section-store.js";
+import { assignValue, notifyValues } from "./shown-rows.js";
 
 type CollectionSource = {
     items: readonly ListItem[] | undefined;
@@ -55,6 +61,7 @@ type CollectionState = {
     listeners: Set<() => void>;
     toggleListeners: Set<() => void>;
     keptIds: readonly string[];
+    requestedRows: readonly RequestedRows[];
     isSyncing: boolean;
     isApplying: boolean;
     subscribe: (listener: () => void) => () => void;
@@ -69,6 +76,11 @@ type Collection = {
 type MatchedRows = {
     positions: number[];
     ids: string[];
+};
+
+type RequestedRows = {
+    requested: readonly string[];
+    rows: MatchedRows;
 };
 
 type Match = {
@@ -86,7 +98,7 @@ type ExpandedRow = {
 
 type Level = {
     store: ListModelStore<ListItem>;
-    rowAt: (index: number) => Gtk.TreeListRow | null;
+    rowAt: ((index: number) => Gtk.TreeListRow | null) | null;
 };
 
 type Identified = { id: string };
@@ -116,7 +128,7 @@ const isSameItem = (previous: ListItem, next: ListItem): boolean =>
     previous.shouldIndentForDepth === next.shouldIndentForDepth &&
     previous.shouldIndentForIcon === next.shouldIndentForIcon;
 
-const TREE_OPTIONS = { current: { key: keyFor, getChildren, isSameValue: isSameItem } };
+const TREE_OPTIONS = { current: { key: keyFor, getChildren } };
 
 function getListItem(object: GObject.Object | null): ListItem | null {
     return object instanceof ItemObjectClass ? (object.value as ListItem) : null;
@@ -152,7 +164,6 @@ function createGroup({ key, section, items }: GroupSource, isTree: boolean): Gro
     const object = section === null ? null : new ItemObjectClass(key, section);
     const root = createListModel(items, keyFor);
     root.section = object;
-    root.isSameValue = isSameItem;
 
     return arrangeRows({ section: object, root }, isTree);
 }
@@ -163,14 +174,27 @@ function arrangeRows({ section, root }: Pick<Group, "section" | "root">, isTree:
     return { section, root, tree: isTree ? createTree(root, TREE_OPTIONS) : null, expanded: new Set() };
 }
 
-function syncGroup(
-    group: Group,
-    { section, items }: GroupSource,
-    announce: Announce,
-    renamed: Set<GObject.Object>,
-): void {
-    const { root, tree } = group;
+function renewItems(_model: Gio.ListModel, rows: readonly RenewedRow[]): void {
+    const changed = rows.filter(({ object, value }) => !isSameItem(object.value as ListItem, value as ListItem));
 
+    for (const { object, value } of rows) {
+        assignValue(object, value);
+    }
+
+    notifyValues(new Set(changed.map(({ object }) => object)));
+}
+
+function syncItems({ root, tree }: Group, items: readonly ListItem[], change: Change): void {
+    const itemChange = { ...change, renew: renewItems };
+
+    if (tree === null) {
+        applyItems(root, items, keyFor, itemChange);
+    } else {
+        syncRoots(tree, items, keyFor, itemChange);
+    }
+}
+
+function syncGroup(group: Group, { section, items }: GroupSource, change: Change, renamed: Set<GObject.Object>): void {
     if (group.section !== null && section !== null && !Object.is(group.section.value, section)) {
         if (!Object.is(group.section.value.value, section.value)) {
             renamed.add(group.section);
@@ -179,14 +203,8 @@ function syncGroup(
         assignValue(group.section, section);
     }
 
-    if (items === root.current.items) {
-        return;
-    }
-
-    applyItems(root, items, keyFor, announce);
-
-    if (tree !== null) {
-        syncChildren(tree.state, root, (index) => tree.model.getChildRow(index), announce);
+    if (items !== group.root.current.items) {
+        syncItems(group, items, change);
     }
 }
 
@@ -207,29 +225,36 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
         return isRearranged ? arrangeRows(group, isTree) : group;
     });
 
-    const sync = (index: number, announce: Announce) => {
-        syncGroup(groups[index] as Group, sources[index] as GroupSource, announce, renamed);
+    const sync = (index: number, change: Change) => {
+        syncGroup(groups[index] as Group, sources[index] as GroupSource, change, renamed);
     };
 
-    announcingSplices(state.announcer, (announce) => {
+    announcingSplices(state.announcer, (change) => {
         if (isRegrouped || isRearranged) {
-            announce({ start: 0, removed: model.getNItems(), added: 0 }, () => {
+            change.announce({ start: 0, removed: model.getNItems(), added: 0 }, () => {
                 store.removeAll();
 
                 for (const index of groups.keys()) {
-                    sync(index, spliceNow);
+                    sync(index, IMMEDIATELY);
                 }
 
                 store.splice(0, 0, groups.map(groupModel));
             });
         } else {
-            spliceSections(previous, { sections: groups, keys, positions }, announce, {
+            spliceSections(previous, { sections: groups, keys, positions }, change, {
                 store,
                 getModel: groupModel,
+                getObject: ({ section }) => section,
                 getSize: groupSize,
                 sync,
+                empty: (group, changeRows) => {
+                    syncItems(group, NO_ITEMS, changeRows);
+                },
                 renew: (index) => {
-                    groups[index] = createGroup(sources[index] as GroupSource, isTree);
+                    const group = createGroup(sources[index] as GroupSource, isTree);
+                    groups[index] = group;
+
+                    return group;
                 },
             });
         }
@@ -294,6 +319,7 @@ function createCollectionState(componentName: string): CollectionState {
         listeners: new Set(),
         toggleListeners: new Set(),
         keptIds: [],
+        requestedRows: [],
         isSyncing: false,
         isApplying: false,
         subscribe: (listener) => {
@@ -307,6 +333,10 @@ function createCollectionState(componentName: string): CollectionState {
     };
 
     states.set(state.model, state);
+
+    model.connect("items-changed", () => {
+        state.requestedRows = [];
+    });
 
     return state;
 }
@@ -336,7 +366,7 @@ function isIdle(state: CollectionState): boolean {
 
 function* indexesFor(store: ListModelStore<ListItem>, id: string): Generator<number> {
     for (let occurrence = 0; ; occurrence++) {
-        const index = store.positions.get(occurrenceKey(id, occurrence));
+        const index = store.current.positions.get(occurrenceKey(id, occurrence));
 
         if (index === undefined) {
             return;
@@ -344,6 +374,19 @@ function* indexesFor(store: ListModelStore<ListItem>, id: string): Generator<num
 
         yield index;
     }
+}
+
+function matchIndexes(store: ListModelStore<ListItem>, wanted: ReadonlySet<string>): number[] {
+    const { items } = store.current;
+
+    if (wanted.size < items.length) {
+        return [...wanted].flatMap((id) => [...indexesFor(store, id)]).sort((a, b) => a - b);
+    }
+
+    return items
+        .keys()
+        .filter((index) => wanted.has((items[index] as ListItem).id))
+        .toArray();
 }
 
 function childStore(group: Group, row: Gtk.TreeListRow): ListModelStore<ListItem> | null {
@@ -377,36 +420,25 @@ function expandedIds(state: CollectionState): string[] {
     return expandedRows(state).map(({ id }) => id);
 }
 
-function matchRoots({ root, tree }: Group, offset: number, wanted: ReadonlySet<string>, matches: Match[]): void {
-    for (const id of wanted) {
-        for (const index of indexesFor(root, id)) {
-            const position = tree === null ? index : tree.model.getChildRow(index)?.getPosition();
+function rootLevel({ root, tree }: Group): Level {
+    return { store: root, rowAt: tree === null ? null : (index) => tree.model.getChildRow(index) };
+}
 
-            if (position !== undefined) {
-                matches.push({ position: offset + position, id });
-            }
+function childLevel(store: ListModelStore<ListItem>, row: Gtk.TreeListRow): Level {
+    return { store, rowAt: (index) => row.getChildRow(index) };
+}
+
+function matchLevel({ store, rowAt }: Level, offset: number, wanted: ReadonlySet<string>, matches: Match[]): void {
+    for (const index of matchIndexes(store, wanted)) {
+        const position = rowAt === null ? index : rowAt(index)?.getPosition();
+
+        if (position !== undefined) {
+            matches.push({ position: offset + position, id: (store.current.items[index] as ListItem).id });
         }
     }
 }
 
-function matchChildren(
-    { row, offset }: ExpandedRow,
-    store: ListModelStore<ListItem>,
-    wanted: ReadonlySet<string>,
-    matches: Match[],
-): void {
-    for (const id of wanted) {
-        for (const index of indexesFor(store, id)) {
-            const child = row.getChildRow(index);
-
-            if (child !== null) {
-                matches.push({ position: offset + child.getPosition(), id });
-            }
-        }
-    }
-}
-
-function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
+function findRows(state: CollectionState, ids: Iterable<string>): MatchedRows {
     const wanted = new Set(ids);
 
     if (wanted.size === 0) {
@@ -417,7 +449,7 @@ function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
     let offset = 0;
 
     for (const group of state.groups) {
-        matchRoots(group, offset, wanted, matches);
+        matchLevel(rootLevel(group), offset, wanted, matches);
         offset += groupSize(group);
     }
 
@@ -425,13 +457,35 @@ function rowsFor(state: CollectionState, ids: Iterable<string>): MatchedRows {
         const store = childStore(expanded.group, expanded.row);
 
         if (store !== null) {
-            matchChildren(expanded, store, wanted, matches);
+            matchLevel(childLevel(store, expanded.row), expanded.offset, wanted, matches);
         }
     }
 
     matches.sort((a, b) => a.position - b.position);
 
     return { positions: matches.map(({ position }) => position), ids: matches.map(({ id }) => id) };
+}
+
+function keepRows(state: CollectionState, ids: readonly string[], rows: MatchedRows): void {
+    state.requestedRows = [{ requested: ids, rows }, ...state.requestedRows.slice(0, 1)];
+}
+
+function rowsFor(state: CollectionState, ids: readonly string[]): MatchedRows {
+    const known = state.requestedRows.find(({ requested }) => isSameList(requested, ids));
+    const rows = known?.rows ?? findRows(state, ids);
+
+    if (known === undefined) {
+        keepRows(state, ids, rows);
+    }
+
+    return rows;
+}
+
+function rowsAt(state: CollectionState, positions: number[]): MatchedRows {
+    const rows = { positions, ids: idsAt(state, positions) };
+    keepRows(state, rows.ids, rows);
+
+    return rows;
 }
 
 function warnRepeatedIds(state: CollectionState): void {
@@ -463,7 +517,7 @@ function warnRepeatedIds(state: CollectionState): void {
 }
 
 function positionFor(state: CollectionState, id: string): number {
-    return rowsFor(state, [id]).positions[0] ?? -1;
+    return findRows(state, [id]).positions[0] ?? -1;
 }
 
 function groupItemAt({ root, tree }: Group, index: number): ListItem | null {
@@ -472,55 +526,35 @@ function groupItemAt({ root, tree }: Group, index: number): ListItem | null {
         : getListItem(tree.model.getRow(index)?.getItem() ?? null);
 }
 
-function itemAt(state: CollectionState, position: number): ListItem | null {
-    let offset = 0;
-
-    for (const group of state.groups) {
-        const size = groupSize(group);
-        const index = position - offset;
-
-        if (index < size) {
-            return groupItemAt(group, index);
-        }
-
-        offset += size;
-    }
-
-    return null;
-}
-
-function idAt(state: CollectionState, position: number): string | null {
-    return position < 0 ? null : (itemAt(state, position)?.id ?? null);
-}
-
-function idsAt(state: CollectionState, positions: number[]): string[] {
-    return positions.flatMap((position) => itemAt(state, position)?.id ?? []);
-}
-
-function idsFrom(state: CollectionState, position: number, count: number): string[] {
+function idsAt(state: CollectionState, positions: readonly number[]): string[] {
     const ids: string[] = [];
-    const end = position + count;
     let offset = 0;
+    let next = 0;
 
     for (const group of state.groups) {
-        const size = groupSize(group);
+        const end = offset + groupSize(group);
 
-        for (let index = Math.max(position - offset, 0); index < Math.min(size, end - offset); index++) {
-            const item = groupItemAt(group, index);
+        for (let position = positions[next]; position !== undefined && position < end; position = positions[next]) {
+            const item = groupItemAt(group, position - offset);
+            next += 1;
 
             if (item !== null) {
                 ids.push(item.id);
             }
         }
 
-        offset += size;
-
-        if (offset >= end) {
+        if (next === positions.length) {
             break;
         }
+
+        offset = end;
     }
 
     return ids;
+}
+
+function idAt(state: CollectionState, position: number): string | null {
+    return position < 0 ? null : (idsAt(state, [position])[0] ?? null);
 }
 
 function indexOf(state: CollectionState, object: ItemObject, position: number): number {
@@ -531,7 +565,7 @@ function indexOf(state: CollectionState, object: ItemObject, position: number): 
     let offset = 0;
 
     for (const group of state.groups) {
-        const index = group.root.positions.get(object.key);
+        const index = group.root.current.positions.get(object.key);
 
         if (index !== undefined && group.root.objects.get(object.key) === object) {
             return offset + index;
@@ -543,7 +577,7 @@ function indexOf(state: CollectionState, object: ItemObject, position: number): 
     return position;
 }
 
-function expandRow(row: Gtk.TreeListRow, children: ListModelStore<ListItem>, announce: Announce): void {
+function expandRow(row: Gtk.TreeListRow, children: ListModelStore<ListItem>, { announce }: Change): void {
     if (!row.getExpanded()) {
         announce({ start: row.getPosition() + 1, removed: 0, added: children.current.keys.length }, () => {
             row.setExpanded(true);
@@ -551,24 +585,42 @@ function expandRow(row: Gtk.TreeListRow, children: ListModelStore<ListItem>, ann
     }
 }
 
-function expandWanted(group: Group, tree: Tree<ListItem>, wanted: ReadonlySet<string>, announce: Announce): void {
-    const levels: Level[] = [{ store: group.root, rowAt: (index) => tree.model.getChildRow(index) }];
+function collapseRow(
+    row: Gtk.TreeListRow,
+    position: number,
+    children: ListModelStore<ListItem> | null,
+    change: Change,
+): void {
+    const object = row.getItem();
+
+    const collapse = (): void => {
+        row.setExpanded(false);
+    };
+
+    if (object !== null && change.isShown(object)) {
+        change.later(collapse);
+    } else {
+        change.announce({ start: position + 1, removed: children?.current.keys.length ?? 0, added: 0 }, collapse);
+    }
+}
+
+function expandWanted(group: Group, wanted: ReadonlySet<string>, change: Change): void {
+    const levels: Level[] = [rootLevel(group)];
 
     for (let level = levels.pop(); level !== undefined; level = levels.pop()) {
         const { store, rowAt } = level;
-        const indexes = [...wanted].flatMap((id) => [...indexesFor(store, id)]);
 
-        for (const index of indexes.toSorted((a, b) => a - b)) {
-            const row = rowAt(index);
+        for (const index of matchIndexes(store, wanted)) {
+            const row = rowAt?.(index) ?? null;
             const children = row?.isExpandable() === true ? childStore(group, row) : null;
 
             if (row === null || children === null) {
                 continue;
             }
 
-            expandRow(row, children, announce);
+            expandRow(row, children, change);
             group.expanded.add(row);
-            levels.push({ store: children, rowAt: (child) => row.getChildRow(child) });
+            levels.push(childLevel(children, row));
         }
     }
 }
@@ -579,15 +631,10 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
     state.isApplying = true;
 
     try {
-        announcingSplices(state.announcer, (announce) => {
+        announcingSplices(state.announcer, (change) => {
             for (const { row, group, id, position } of expandedRows(state).toReversed()) {
                 if (!wanted.has(id)) {
-                    const removed = childStore(group, row)?.current.keys.length ?? 0;
-
-                    announce({ start: position + 1, removed, added: 0 }, () => {
-                        row.setExpanded(false);
-                    });
-
+                    collapseRow(row, position, childStore(group, row), change);
                     group.expanded.delete(row);
                 }
             }
@@ -596,8 +643,11 @@ function applyExpansion(state: CollectionState, ids: readonly string[]): void {
 
             for (const group of state.groups) {
                 if (group.tree !== null) {
-                    expandWanted(group, group.tree, wanted, (rows, splice) => {
-                        announce({ ...rows, start: offset + rows.start }, splice);
+                    expandWanted(group, wanted, {
+                        ...change,
+                        announce: (rows, splice) => {
+                            change.announce({ ...rows, start: offset + rows.start }, splice);
+                        },
                     });
                 }
 
@@ -666,10 +716,10 @@ export {
     getViewState,
     idAt,
     idsAt,
-    idsFrom,
     indexOf,
     isIdle,
     positionFor,
+    rowsAt,
     rowsFor,
     syncCollection,
     toggleRow,

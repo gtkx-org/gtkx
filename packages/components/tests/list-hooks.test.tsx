@@ -216,7 +216,7 @@ describe("useListModel", () => {
         expect(list.log.mounts).toEqual([]);
     });
 
-    it("changes rows with few kept rows between them in one splice that keeps those rows' state and selection", async () => {
+    it("removes the rows it shows one stretch at a time, and keeps the state and selection of the rows between them", async () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
         const list = await renderWords(words("a", "b", "c", "d", "e", "f"), { selectionRef });
         await list.texts(["a:a", "b:b", "c:c", "d:d", "e:e", "f:f"]);
@@ -228,7 +228,12 @@ describe("useListModel", () => {
         await list.to(words("a", "d", "f"));
         await list.texts(["a:a", "d:d", "f:f"]);
         const selected = selectionRef.current?.getSelectedItem();
-        expect(list.log.splices).toEqual([[1, 4, 1]]);
+
+        expect(list.log.splices).toEqual([
+            [1, 2, 0],
+            [2, 1, 0],
+        ]);
+
         expect(selected instanceof ItemObject ? selected.key : null).toBe("d");
         expect(list.log.mounts).toEqual([]);
     });
@@ -289,13 +294,13 @@ describe("useListModel", () => {
         expect(repeated).toEqual([0, 0, 0]);
     });
 
-    it("renders again only the row whose item changed, without a splice", async () => {
+    it("announces the item whose value changed, and renders only its row again", async () => {
         const items = words("a", "b");
         const list = await renderWords(items);
         await list.texts(["a:a", "b:b"]);
         await list.to([{ id: "a", text: "A" }, ...items.slice(1)]);
         await list.texts(["A:a", "b:b"]);
-        expect(list.log.splices).toEqual([]);
+        expect(list.log.splices).toEqual([[0, 1, 1]]);
         expect(list.log.renders).toEqual(["a"]);
         expect(list.log.mounts).toEqual([]);
     });

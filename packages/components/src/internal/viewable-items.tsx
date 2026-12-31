@@ -4,7 +4,7 @@ import { useSignal } from "@gtkx/react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { EdgeReachedProps, ViewableItemsProps } from "../types.js";
 import { findRowPosition } from "../item-factory.js";
-import { type CollectionState, idsFrom } from "./collection.js";
+import { type CollectionState, idsAt } from "./collection.js";
 import { findList, isSectionHeader } from "./first-header.js";
 import { isRowOrHeader, type ItemView } from "./item-view.js";
 import { findRowPlace, getEnd, isCountedFromRight, isOnScreen, TOLERANCE } from "./scrolling.js";
@@ -101,7 +101,12 @@ function getViewableIds(state: CollectionState, { first, last }: ScreenEnds): st
     const start = findOutermostPosition(fromStart, first, 1);
     const end = findOutermostPosition(fromEnd, last, -1);
 
-    return start === null || end === null ? [] : idsFrom(state, start, end - start + 1);
+    return start === null || end === null
+        ? []
+        : idsAt(
+              state,
+              Array.from({ length: end - start + 1 }, (_, index) => start + index),
+          );
 }
 
 function getDistance(edge: Edge, list: Gtk.ListBase, adjustment: Gtk.Adjustment): number {

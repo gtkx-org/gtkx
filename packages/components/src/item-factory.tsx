@@ -22,7 +22,8 @@ import { passCellKeys } from "./internal/cell-keys.js";
 import { clearCellNames, restoreCellNames } from "./internal/cell-names.js";
 import { findItemView, isInert, type ItemView } from "./internal/item-view.js";
 import { onNotify } from "./internal/notify.js";
-import { type ItemObject, ItemObjectClass, sectionFor, subscribeItemValues } from "./list-model.js";
+import { openCells, sectionFor } from "./internal/shown-rows.js";
+import { type ItemObject, ItemObjectClass } from "./list-model.js";
 
 type CellHost = Gtk.ListItem | Gtk.ListHeader | Gtk.ColumnViewRow;
 type PositionedHost = Gtk.ListItem | Gtk.ColumnViewRow;
@@ -89,7 +90,7 @@ type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     version: number;
     listeners: Set<() => void>;
     outlets: number;
-    closeValues: (() => void) | null;
+    closeCells: (() => void) | null;
     serial: number;
     hasCheckedOutlet: boolean;
     hasCommittedOutlet: boolean;
@@ -709,6 +710,14 @@ function refreshValues<H extends CellHost>(store: CellStore<H>, objects: Readonl
     }
 }
 
+function* boundItems<H extends CellHost>(store: CellStore<H>): Generator<BoundItem> {
+    for (const { bound } of [...store.records.values(), ...store.aside.values()]) {
+        if (bound !== null) {
+            yield bound;
+        }
+    }
+}
+
 function commitOutlet<H extends CellHost>(store: CellStore<H>): void {
     store.hasCommittedOutlet = true;
 }
@@ -716,16 +725,19 @@ function commitOutlet<H extends CellHost>(store: CellStore<H>): void {
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
     store.outlets += 1;
 
-    store.closeValues ??= subscribeItemValues((objects) => {
-        refreshValues(store, objects);
+    store.closeCells ??= openCells({
+        getRows: () => boundItems(store),
+        refreshValues: (objects) => {
+            refreshValues(store, objects);
+        },
     });
 
     return () => {
         store.outlets -= 1;
 
         if (store.outlets === 0) {
-            store.closeValues?.();
-            store.closeValues = null;
+            store.closeCells?.();
+            store.closeCells = null;
         }
     };
 }
@@ -785,7 +797,7 @@ function createCellStore<H extends CellHost>(
         version: 0,
         listeners: new Set(),
         outlets: 0,
-        closeValues: null,
+        closeCells: null,
         serial: 0,
         hasCheckedOutlet: false,
         hasCommittedOutlet: false,

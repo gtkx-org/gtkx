@@ -4,9 +4,9 @@ import { GtkMultiSelection, GtkNoSelection, GtkSingleSelection } from "@gtkx/jsx
 import { useState } from "react";
 import type { Collection, MatchedRows } from "./collection.js";
 import type { ItemView } from "./item-view.js";
-import { idsAt, isIdle, rowsFor } from "./collection.js";
+import { idsAt, isIdle, rowsAt, rowsFor } from "./collection.js";
 import { hasSameIds, useControlledSync, useHeldIds } from "./controlled-sync.js";
-import { joinParts } from "./keys.js";
+import { isSameList } from "./keys.js";
 import { PlaceKeeper } from "./place-keeper.js";
 
 type SelectionOptions = {
@@ -21,7 +21,7 @@ type SelectionOptions = {
 
 type LastSelection = {
     selection: Gtk.SelectionModel | null;
-    key: string | null;
+    ids: readonly string[] | null;
     requested: readonly string[];
 };
 
@@ -48,34 +48,39 @@ type SelectionElementProps = {
     onSelectionChanged: () => void;
 };
 
-function contiguousPositions(bitset: Gtk.Bitset, size: number): number[] | null {
-    const first = bitset.getMinimum();
+function countContiguous(bitset: Gtk.Bitset, index: number, first: number, limit: number): number {
+    const isContiguous = (length: number): boolean =>
+        length <= limit && bitset.getNth(index + length - 1) === first + length - 1;
 
-    if (bitset.getMaximum() - first + 1 !== size) {
-        return null;
+    let length = 1;
+    let step = 1;
+
+    while (isContiguous(length + step)) {
+        length += step;
+        step *= 2;
     }
 
-    return Array.from({ length: size }, (_, offset) => first + offset);
+    for (step /= 2; step >= 1; step /= 2) {
+        if (isContiguous(length + step)) {
+            length += step;
+        }
+    }
+
+    return length;
 }
 
 function selectedPositions(selection: Gtk.SelectionModel): number[] {
     const bitset = selection.getSelection();
     const size = Number(bitset.getSize());
-
-    if (size === 0) {
-        return [];
-    }
-
-    const contiguous = contiguousPositions(bitset, size);
-
-    if (contiguous !== null) {
-        return contiguous;
-    }
-
     const positions: number[] = [];
 
-    for (let index = 0; index < size; index++) {
-        positions.push(bitset.getNth(index));
+    while (positions.length < size) {
+        const first = bitset.getNth(positions.length);
+        const length = countContiguous(bitset, positions.length, first, size - positions.length);
+
+        for (let offset = 0; offset < length; offset++) {
+            positions.push(first + offset);
+        }
     }
 
     return positions;
@@ -148,17 +153,17 @@ function applySelection(selection: Gtk.SelectionModel, positions: number[]): Gtk
 }
 
 function rememberSelection(context: SelectionContext, ids: string[]): boolean {
-    const key = joinParts(ids);
-    const isKnown = context.last.selection === context.selection && context.last.key === key;
-    context.last.selection = context.selection;
-    context.last.key = key;
+    const { last, selection } = context;
+    const isKnown = last.selection === selection && last.ids !== null && isSameList(last.ids, ids);
+    last.selection = selection;
+    last.ids = ids;
 
     return isKnown;
 }
 
 function reportSelection(context: SelectionContext, ids: string[]): void {
     if (!rememberSelection(context, ids)) {
-        context.onSelectionChanged?.(ids);
+        context.onSelectionChanged?.([...ids]);
     }
 }
 
@@ -167,7 +172,7 @@ function settleSelection(context: SelectionContext, ids: string[], selectedIds: 
 
     if (!hasSameIds(selectedIds, last.requested)) {
         last.requested = selectedIds;
-        last.key = joinParts(selectedIds);
+        last.ids = selectedIds;
     }
 
     if (hasSameIds(ids, selectedIds)) {
@@ -257,13 +262,13 @@ function observeSelection(
         return;
     }
 
-    const positions = selectedPositions(selection);
-    reportSelection(context, idsAt(collection.state, positions));
+    const { positions, ids } = rowsAt(collection.state, selectedPositions(selection));
+    reportSelection(context, ids);
     reportDrift(context, selectedIds, positions, onDrift);
 }
 
 function newLastSelection(): LastSelection {
-    return { selection: null, key: null, requested: [] };
+    return { selection: null, ids: null, requested: [] };
 }
 
 function newApplyState(): ApplyState {

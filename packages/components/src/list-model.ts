@@ -5,24 +5,29 @@ import { registerClass } from "@gtkx/runtime";
 import { getSharedClass } from "@gtkx/runtime/internal";
 import { useLayoutEffect, useState } from "react";
 import type { ItemKey, ListModelOptions } from "./types.js";
-import { type Announce, spliceNow } from "./internal/announcer.js";
+import { type Change, changingRows, IMMEDIATELY, type RenewedRow } from "./internal/announcer.js";
 import {
     boundedSplices,
+    findLeavingRows,
     findRowsAddedFirst,
+    indexKeys,
+    insertRows,
+    joinSplices,
     type KeyedRows,
+    type KeyedSplice,
     keyedSplices,
     SEARCH_LIMIT,
-    spliceRuns,
+    type SpliceRun,
+    toRun,
 } from "./internal/keyed-splice.js";
 import { pairKeys } from "./internal/keys.js";
-import { keepingListFocus } from "./internal/list-focus.js";
+import { joinSection } from "./internal/shown-rows.js";
 
 type KeyGetter<T> = (item: T, index: number, items: readonly T[]) => ItemKey;
 
-type ItemArray<T> = {
+type ItemArray<T> = KeyedRows & {
     items: readonly T[];
     itemKeys: readonly ItemKey[];
-    keys: readonly ItemKey[];
 };
 
 type RowObjects<T> = Map<ItemKey, ItemObject<T> | undefined>;
@@ -39,11 +44,9 @@ type Row<T> = {
     objects: RowObjects<T>;
 };
 
-type ValuesListener = (changed: ReadonlySet<GObject.Object>) => void;
 type ListModelStore<T> = Gio.ListModel & KeyedListModel<T>;
 
-const valuesListeners: Set<ValuesListener> = new Set();
-const sections: WeakMap<GObject.Object, ItemObject> = new WeakMap();
+const NO_ROWS: ItemArray<never> = { items: [], itemKeys: [], keys: [], positions: new Map() };
 
 function rowAt<T>({ current, objects, leaving, splicing }: KeyedListModel<T>, position: number): Row<T> {
     if (splicing !== null && position < splicing.end) {
@@ -70,21 +73,25 @@ function itemAt<T>(model: KeyedListModel<T>, position: number): ItemObject<T> | 
         return existing;
     }
 
-    const created = new ItemObjectClass(array.itemKeys[index] as ItemKey, array.items[index] as T);
+    const { items, positions } = model.latest;
+    const latest = positions.get(key);
+    const value = latest === undefined ? array.items[index] : items[latest];
+    const created = new ItemObjectClass(array.itemKeys[index] as ItemKey, value as T);
     objects.set(key, created);
 
     if (model.section !== null) {
-        sections.set(created, model.section);
+        joinSection(created, model.section);
     }
 
     return created;
 }
 
 function toKeyedRows(keys: readonly ItemKey[]): KeyedRows {
-    const positions = new Map(keys.map((key, position) => [key, position]));
+    const rows = indexKeys(keys);
+    const { positions } = rows;
 
     if (positions.size === keys.length) {
-        return { keys, positions };
+        return rows;
     }
 
     if (process.env.NODE_ENV !== "production") {
@@ -99,42 +106,27 @@ function toKeyedRows(keys: readonly ItemKey[]): KeyedRows {
     return toKeyedRows(pairKeys(keys));
 }
 
-function assignValue<T>(object: ItemObject<T>, value: T): void {
-    const target: { value: T } = object;
-    target.value = value;
-}
+function findRenewedRows<T>({ current, latest, objects }: KeyedListModel<T>): RenewedRow[] {
+    const rows: RenewedRow[] = [];
 
-function refreshValue<T>(
-    model: KeyedListModel<T>,
-    object: ItemObject<T>,
-    value: T,
-    changed: Set<GObject.Object>,
-): void {
-    if (Object.is(object.value, value)) {
-        return;
-    }
+    for (const [key, object] of objects) {
+        const position = latest.positions.get(key);
+        const value = position === undefined ? object.value : latest.items[position];
 
-    if (!model.isSameValue(object.value, value)) {
-        changed.add(object);
-    }
-
-    assignValue(object, value);
-}
-
-function refreshValues<T>(model: KeyedListModel<T>): Set<GObject.Object> {
-    const changed: Set<GObject.Object> = new Set();
-
-    for (const [key, object] of model.objects) {
-        const position = model.positions.get(key);
-
-        if (position === undefined) {
-            model.objects.delete(key);
-        } else {
-            refreshValue(model, object, model.current.items[position] as T, changed);
+        if (!Object.is(object.value, value)) {
+            rows.push({ object, value, findPosition: () => current.positions.get(key) });
         }
     }
 
-    return changed;
+    return rows;
+}
+
+function dropObjects<T>({ current, objects }: KeyedListModel<T>): void {
+    for (const key of objects.keys()) {
+        if (!current.positions.has(key)) {
+            objects.delete(key);
+        }
+    }
 }
 
 function renewObjects<T>(model: KeyedListModel<T>, keys: readonly ItemKey[]): void {
@@ -145,46 +137,27 @@ function renewObjects<T>(model: KeyedListModel<T>, keys: readonly ItemKey[]): vo
     }
 }
 
-function applyItems<T>(
+function spliceItems<T>(
     model: KeyedListModel<T>,
-    items: readonly T[],
-    key: KeyGetter<T>,
-    announce: Announce = spliceNow,
+    next: ItemArray<T>,
+    runs: readonly SpliceRun[],
+    { announce }: Change,
 ): void {
-    const previous = model.current;
-
-    if (items === previous.items) {
-        return;
-    }
-
-    const itemKeys = items.map(key);
-    const { keys, positions } = toKeyedRows(itemKeys);
-    const next = { items, itemKeys, keys };
-    const previousRows = { keys: previous.keys, positions: model.positions };
-    const nextRows = { keys, positions };
-    const splices = keyedSplices(previousRows, nextRows, model.shouldSplitMoves);
-    const runs = spliceRuns(boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT));
-
     if (!model.shouldSplitMoves) {
         const spans = runs.map(({ span }) => span);
-        const rows = findRowsAddedFirst(spans, previousRows, nextRows);
+        const rows = findRowsAddedFirst(spans, model.current, next);
 
         renewObjects(
             model,
-            rows.map((row) => keys[row] as ItemKey),
+            rows.map((row) => next.keys[row] as ItemKey),
         );
     }
 
-    for (const run of runs) {
-        announce(run.span, () => {
-            for (const splice of model.shouldSplitMoves ? run.splices : [run.span]) {
-                model.splicing = {
-                    next,
-                    end: splice.start + splice.added,
-                    previousEnd: splice.previousStart + splice.removed,
-                };
-
-                model.itemsChanged(splice.start, splice.removed, splice.added);
+    for (const { span, splices } of runs) {
+        announce(span, () => {
+            for (const { start, previousStart, removed, added } of splices) {
+                model.splicing = { next, end: start + added, previousEnd: previousStart + removed };
+                model.itemsChanged(start, removed, added);
             }
         });
     }
@@ -192,8 +165,61 @@ function applyItems<T>(
     model.splicing = null;
     model.leaving = new Map();
     model.current = next;
-    model.positions = positions;
-    notifyValues(refreshValues(model));
+    dropObjects(model);
+}
+
+function withLeavingRows<T>(
+    { current, objects }: KeyedListModel<T>,
+    next: ItemArray<T>,
+    splices: readonly KeyedSplice[],
+    { isShown }: Change,
+): ItemArray<T> {
+    const leaving = findLeavingRows(splices, current, next, (key) => {
+        const object = objects.get(key);
+
+        return object !== undefined && isShown(object);
+    });
+
+    const isReplaced = splices.length === 1 && splices[0]?.added !== 0;
+
+    if (leaving.length === 0 || isReplaced) {
+        return next;
+    }
+
+    return {
+        items: insertRows(leaving, current.items, next.items),
+        itemKeys: insertRows(leaving, current.itemKeys, next.itemKeys),
+        ...indexKeys(insertRows(leaving, current.keys, next.keys)),
+    };
+}
+
+function applyItems<T>(
+    model: ListModelStore<T>,
+    items: readonly T[],
+    key: KeyGetter<T>,
+    change: Change = IMMEDIATELY,
+): void {
+    if (items === model.latest.items) {
+        return;
+    }
+
+    const itemKeys = items.map(key);
+    const next = { items, itemKeys, ...toKeyedRows(itemKeys) };
+    const { shouldSplitMoves } = model;
+    model.latest = next;
+    change.renew(model, findRenewedRows(model), change.announce);
+    const changes = keyedSplices(model.current, next, shouldSplitMoves);
+    const shown = withLeavingRows(model, next, changes, change);
+    const splices = shown === next ? changes : keyedSplices(model.current, shown, shouldSplitMoves);
+    const bounded = boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT);
+    const runs = joinSplices(bounded);
+    spliceItems(model, shown, shouldSplitMoves ? runs : runs.map(({ span }) => toRun(span)), change);
+
+    if (shown !== next) {
+        change.later(() => {
+            spliceItems(model, next, keyedSplices(shown, next, shouldSplitMoves).map(toRun), IMMEDIATELY);
+        });
+    }
 }
 
 function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelStore<T> {
@@ -203,26 +229,6 @@ function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelSt
     return model;
 }
 
-function notifyValues(changed: ReadonlySet<GObject.Object>): void {
-    if (changed.size > 0) {
-        for (const listener of valuesListeners) {
-            listener(changed);
-        }
-    }
-}
-
-function sectionFor(object: GObject.Object): ItemObject | null {
-    return sections.get(object) ?? null;
-}
-
-function subscribeItemValues(listener: ValuesListener): () => void {
-    valuesListeners.add(listener);
-
-    return () => {
-        valuesListeners.delete(listener);
-    };
-}
-
 /**
  * Returns a `Gio.ListModel` that holds one {@link ItemObject} per item of `items`, for a list view's `model` or a
  * selection model around it. Position `n` of the model is `items[n]`.
@@ -230,20 +236,29 @@ function subscribeItemValues(listener: ValuesListener): () => void {
  * The model is created once per component and never changes. It holds the first array before the first commit, and
  * takes a later array in a layout effect of the commit that rendered it. An item keeps its object while its key stays
  * in the array, so GTK keeps its row, selection and focus. When a change removes the row that holds the focus, the
- * focus moves to the row that takes its place, and the view keeps its scroll position. An item that is no longer
- * `Object.is`-equal to the previous one under its key becomes the object's new `value`, and only the cells bound to
- * that object render again.
+ * focus moves to the row that takes its place. An item that is no longer `Object.is`-equal to the previous one under
+ * its key becomes the object's new `value`, and only the cells bound to that object render again.
  *
- * A change emits `items-changed` for each stretch of rows that changed, and nothing for the rows between them that kept
- * their place. A stretch spans every row a moved key crosses, so that GTK finds the moved row among the rows the same
- * emission adds and keeps its list item, selection and focus. It also spans the rows kept between two changes when they
- * are no more than the rows the second change removes and adds, up to 4,096 rows: GTK fills the view after each
- * emission, so a filter that keeps few rows would otherwise show rows that the next emission removes. When a stretch
- * removes the focused, selected or first visible row, GTK reads every row the stretch adds to find it again, so a
- * reorder costs time in proportion to the rows it moves. A stretch of more than 4,096 rows is spliced in blocks of
- * 4,096 rows instead, which bounds what GTK reads: a row that moves out of its block loses its list item, selection
- * and focus, and the view keeps its position rather than its rows. A row that moves to an earlier block also gets a new
- * object.
+ * A change emits `items-changed` for each stretch of rows that changed. A stretch spans every row a moved key crosses,
+ * so that GTK finds the moved row among the rows the same emission adds and keeps its list item, selection and focus.
+ * It also spans the rows kept between two changes when they are no more than the rows the second change removes and
+ * adds, or when the change has many stretches, up to 4,096 rows: GTK fills the view after each emission, and each
+ * emission takes time. When a stretch removes the focused, selected or first visible row, GTK reads every row the
+ * stretch adds to find it again, so a reorder costs time in proportion to the rows it moves. A stretch of more than
+ * 4,096 rows is spliced in blocks of 4,096 rows instead, which bounds what GTK reads: a row that moves out of its block
+ * loses its list item, selection and focus, and the view keeps its position rather than its rows. A row that moves to
+ * an earlier block also gets a new object.
+ *
+ * Before the rows change, the model emits `items-changed` for the objects whose `value` changed, as rows replaced by
+ * themselves. Each object takes its new `value` in the emission that announces it, so a sort or filter model around the
+ * model places and tests it again, and a list keeps its cells, selection and focus. Plain objects and arrays compare by
+ * their contents and everything else by identity, so an item that a render builds again with the same data is not
+ * announced. An item that holds a new function or class instance on every render is announced each time. Keep those
+ * stable, or a handler of `items-changed` that sets state renders the component without end.
+ *
+ * Rows that leave the array while a cell from {@link useItemFactory} shows them are removed last, in emissions that
+ * only remove rows, so that the next remaining row takes the place of the first visible one. The model holds them until
+ * then.
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
@@ -258,8 +273,8 @@ function useListModel<T>(items: readonly T[], options: ListModelOptions<T>): Gio
     const [model] = useState(() => createListModel(items, options.key));
 
     useLayoutEffect(() => {
-        keepingListFocus(() => {
-            applyItems(model, items, key.current);
+        changingRows((change) => {
+            applyItems(model, items, key.current, change);
         });
     }, [model, items, key]);
 
@@ -294,14 +309,13 @@ class ItemObject<T = unknown> extends GObject.Object {
 
 class KeyedListModel<T> extends GObject.Object implements Gio.ListModelImpl {
     declare itemsChanged: Gio.ListModel["itemsChanged"];
-    current: ItemArray<T> = { items: [], itemKeys: [], keys: [] };
-    positions: ReadonlyMap<ItemKey, number> = new Map();
+    current: ItemArray<T> = NO_ROWS;
+    latest: ItemArray<T> = NO_ROWS;
     objects: Map<ItemKey, ItemObject<T>> = new Map();
     leaving: RowObjects<T> = new Map();
     splicing: Splicing<T> | null = null;
     section: ItemObject | null = null;
     shouldSplitMoves = false;
-    isSameValue: (previous: T, next: T) => boolean = Object.is;
 
     vfuncGetItemType(): typeof ItemObject {
         return ItemObjectClass;
@@ -328,13 +342,9 @@ const KeyedListModelClass = getSharedClass(Symbol.for("gtkx.components.keyed-lis
 
 export {
     applyItems,
-    assignValue,
     createListModel,
     ItemObject,
     ItemObjectClass,
-    notifyValues,
-    sectionFor,
-    subscribeItemValues,
     toKeyedRows,
     useListModel,
     type KeyGetter,

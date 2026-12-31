@@ -11,14 +11,19 @@ type KeyedSplice = Splice & {
     previousStart: number;
 };
 
+type KeyedRows = {
+    keys: readonly ItemKey[];
+    positions: ReadonlyMap<ItemKey, number>;
+};
+
 type SpliceRun = {
     span: KeyedSplice;
     splices: KeyedSplice[];
 };
 
-type KeyedRows = {
-    keys: readonly ItemKey[];
-    positions: ReadonlyMap<ItemKey, number>;
+type LeavingRow = {
+    index: number;
+    place: number;
 };
 
 type Cursors = {
@@ -27,6 +32,7 @@ type Cursors = {
 };
 
 const SEARCH_LIMIT = 4096;
+const SEPARATE_LIMIT = 32;
 
 const positionFor = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
     key === undefined ? -1 : (positions.get(key) ?? -1);
@@ -142,23 +148,28 @@ function spanSplices(last: Splice, splice: Splice): Splice {
     return { start, removed: rows - last.added + last.removed, added: rows - splice.removed + splice.added };
 }
 
-function isNear(last: Splice, splice: Splice): boolean {
+function canJoin(last: Splice, splice: Splice, separate: number): boolean {
     const { added } = spanSplices(last, splice);
+    const kept = added - last.added - splice.added;
 
-    return added - last.added - splice.added <= splice.removed + splice.added && added <= SEARCH_LIMIT;
+    return added <= SEARCH_LIMIT && (separate >= SEPARATE_LIMIT || kept <= splice.removed + splice.added);
 }
 
-function spliceRuns(splices: KeyedSplice[]): SpliceRun[] {
+function toRun(span: KeyedSplice): SpliceRun {
+    return { span, splices: [span] };
+}
+
+function joinSplices(splices: readonly KeyedSplice[]): SpliceRun[] {
     const runs: SpliceRun[] = [];
 
     for (const splice of splices) {
         const last = runs.at(-1);
 
-        if (last !== undefined && isNear(last.span, splice)) {
+        if (last !== undefined && canJoin(last.span, splice, runs.length)) {
             last.span = { previousStart: last.span.previousStart, ...spanSplices(last.span, splice) };
             last.splices.push(splice);
         } else {
-            runs.push({ span: splice, splices: [splice] });
+            runs.push(toRun(splice));
         }
     }
 
@@ -203,15 +214,54 @@ function findRowsAddedFirst(splices: readonly KeyedSplice[], previous: KeyedRows
     return rows;
 }
 
+function findLeavingRows(
+    splices: readonly KeyedSplice[],
+    previous: KeyedRows,
+    next: KeyedRows,
+    isShown: (key: ItemKey) => boolean,
+): LeavingRow[] {
+    return splices.flatMap(({ start, previousStart, removed, added }) =>
+        previous.keys.slice(previousStart, previousStart + removed).flatMap((key, offset) => {
+            const isLeaving = isShown(key) && !next.positions.has(key);
+
+            return isLeaving
+                ? { index: previousStart + offset, place: start + Math.floor((offset * added) / removed) }
+                : [];
+        }),
+    );
+}
+
+function insertRows<T>(leaving: readonly LeavingRow[], previous: readonly T[], next: readonly T[]): T[] {
+    let end = 0;
+
+    const parts = leaving.map(({ index, place }) => {
+        const part = [...next.slice(end, place), previous[index] as T];
+        end = place;
+
+        return part;
+    });
+
+    return [...parts.flat(), ...next.slice(end)];
+}
+
+function indexKeys(keys: readonly ItemKey[]): KeyedRows {
+    return { keys, positions: new Map(keys.map((key, position) => [key, position])) };
+}
+
 export {
     boundedSplices,
+    canJoin,
+    findLeavingRows,
     findRowsAddedFirst,
-    isNear,
+    indexKeys,
+    insertRows,
+    joinSplices,
     type KeyedRows,
     keyedSplices,
     SEARCH_LIMIT,
     spanSplices,
-    spliceRuns,
+    toRun,
     type KeyedSplice,
     type Splice,
+    type SpliceRun,
 };

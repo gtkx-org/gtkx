@@ -7,14 +7,13 @@ import type { FlattenListModelOptions, ItemKey } from "./types.js";
 import { type Announcer, announcingSplices, createAnnouncer } from "./internal/announcer.js";
 import { announceWholeSections } from "./internal/section-end.js";
 import { findSection, type SectionList, spliceSections } from "./internal/section-store.js";
+import { assignValue, notifyValues } from "./internal/shown-rows.js";
 import {
     applyItems,
-    assignValue,
     createListModel,
     type ItemObject,
     ItemObjectClass,
     type ListModelStore,
-    notifyValues,
     toKeyedRows,
 } from "./list-model.js";
 
@@ -30,6 +29,8 @@ type FlattenState<S, T> = {
     source: readonly S[];
     list: SectionList<Section<S, T>>;
 };
+
+const NO_ITEMS: readonly never[] = [];
 
 function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModelOptions<S, T>): Section<S, T> {
     const object = new ItemObjectClass(key, section);
@@ -58,23 +59,30 @@ function applySections<S, T>(
 
     const list = { sections, keys, positions };
 
-    announcingSplices(state.announcer, (announce) => {
-        spliceSections(previous, list, announce, {
+    announcingSplices(state.announcer, (change) => {
+        spliceSections(previous, list, change, {
             store: state.store,
             getModel: ({ model }) => model,
+            getObject: ({ object }) => object,
             getSize: ({ model }) => model.current.keys.length,
-            sync: (index, announceRows) => {
+            sync: (index, changeRows) => {
                 const { object, model } = sections[index] as Section<S, T>;
                 const section = source[index] as S;
 
                 if (!Object.is(object.value, section)) {
                     assignValue(object, section);
-                    applyItems(model, options.getItems(section), options.itemKey, announceRows);
+                    applyItems(model, options.getItems(section), options.itemKey, changeRows);
                     changed.add(object);
                 }
             },
+            empty: ({ model }, changeRows) => {
+                applyItems(model, NO_ITEMS, options.itemKey, changeRows);
+            },
             renew: (index) => {
-                sections[index] = createSection(keys[index] as ItemKey, source[index] as S, options);
+                const section = createSection(keys[index] as ItemKey, source[index] as S, options);
+                sections[index] = section;
+
+                return section;
             },
         });
     });
@@ -110,16 +118,16 @@ function createFlatten<S, T>(source: readonly S[], options: FlattenListModelOpti
  *
  * The model is created once per component and never changes. It holds the first array before the first commit, and
  * takes a later array in a layout effect of the commit that rendered it. A section keeps its place in the model while
- * its key stays in the array, and a section that is no longer `Object.is`-equal to the previous one under its key
- * takes the items `getItems` returns for it: only the rows that changed are spliced, and the header bound to the
- * section renders again. Changes close to each other emit one `items-changed`, as those of {@link useListModel} do, also
- * when they are in different sections, so a filter does not fill the view once for each section. Rows added at the end
- * of a section that another one follows splice the whole section, whose other rows keep their list items, selection and
- * focus, because the system's GTK before 4.25.1 can crash otherwise. A section that moves is spliced with the sections it crosses,
- * as a moved item of {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans
- * more than 4,096 rows, it is emitted in parts of one section or up to 4,096 rows instead, and the rows of a section
- * that moves to another part lose their list items, selection and focus. A section that moves to an earlier part also
- * gets new objects.
+ * its key stays in the array, and a section that is no longer `Object.is`-equal to the previous one under its key takes
+ * the items `getItems` returns for it: only the rows that changed are spliced, and the header bound to the section
+ * renders again. Changes are joined, rows that are shown leave last, and changed values are announced as in a model
+ * from {@link useListModel}, also across sections. Rows added at the end of a section that another one follows splice
+ * the whole section, whose other rows keep their list items, selection and focus, because the system's GTK before
+ * 4.25.1 can crash otherwise. A section that moves is spliced with the sections it crosses, as a moved item of
+ * {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans more than 4,096
+ * rows, it is emitted in parts of one section or up to 4,096 rows instead, and the rows of a section that moves to
+ * another part lose their list items, selection and focus. A section that moves to an earlier part also gets new
+ * objects.
  *
  * The model reads the arrays by position after the commit, so pass new arrays for a change rather than mutating them.
  *
