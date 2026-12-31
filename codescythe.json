@@ -85,6 +85,7 @@
         "packages/native/tools/prepublish.ts",
         "scripts/release/publish-package.ts",
         "scripts/release/publish-release.ts",
+        "scripts/release/registry-fixture.ts",
         "scripts/release/resolve-release.ts",
         "scripts/record-loaded-gtk.ts",
         "scripts/register-workspace-loader.ts",

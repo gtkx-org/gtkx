@@ -56,7 +56,6 @@ test("a release becomes the latest once the registry has every package", { timeo
 
     await advanceReleaseChannel(await checkReleaseChannel(NAMES.map((name) => packageAt(join(root.path, name)))));
     expect(await readLatest(registry)).toEqual(["1.0.0", "1.0.0"]);
-
     const [scaffold, react] = writeRelease(root.path, registry, "1.1.0") as [string, string];
     const release = await checkReleaseChannel([packageAt(scaffold), packageAt(react)]);
     await publishPackage(scaffold);
@@ -64,7 +63,6 @@ test("a release becomes the latest once the registry has every package", { timeo
     expect(Object.keys(published?.versions ?? {})).toContain("1.1.0");
     await expect(advanceReleaseChannel(release, 1)).rejects.toThrow();
     expect(await readLatest(registry)).toEqual(["1.0.0", "1.0.0"]);
-
     await publishPackage(react);
     await advanceReleaseChannel(release);
     expect(await readLatest(registry)).toEqual(["1.1.0", "1.1.0"]);

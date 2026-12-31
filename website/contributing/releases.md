@@ -53,7 +53,7 @@ Publish takes no inputs; its dispatched ref identifies the release. Validation r
 
 Both native binaries and their generated JavaScript and type declarations are built on Ubuntu 26.04 runners with [`@gtkx/native:build-portable`](/contributing/testing#portable-addon) and uploaded with SHA-256 checksums. After dependency installation, `pnpm release --from-artifacts` selects the `release-artifacts` Nx configuration throughout the release dependency graph. The publication build verifies and restores the staged native bindings without recompiling. Publication requires both architectures to produce identical shared JavaScript and declarations.
 
-Every Publish run shares a single queue, including different versions and retries. Each package is published directly to its stable or prerelease channel with `pnpm publish --tag`, and its exact version and channel tag must become visible before publication continues. The channel can only move forward. npm cannot publish multiple packages atomically, so channel tags advance package by package.
+Every Publish run shares a single queue, including different versions and retries. npm cannot publish multiple packages atomically, so each package is first published under the `publishing` tag. Once the registry serves the new version of every package, `pnpm dist-tag add` moves the stable or prerelease channel tag of each to it. Until then, `npm create gtkx@latest` and `gtkx upgrade` keep using the previous release. The channel can only move forward.
 
 The final job runs `node scripts/release/publish-release.ts --verify-only` to freshly check every exact package version and channel before publishing the GitHub draft, preserving its notes, and dispatching Website for that tag. A retry of that job fails if a newer release has advanced any package channel.
 
@@ -61,9 +61,9 @@ The tutorial installs published packages, so it moves to a release only after Pu
 
 ## Retry a failed publish
 
-A failed build, upload, or registry check leaves the GitHub release in draft. Fix the cause and rerun Publish on the same tag. A rerun uses the workflow files and scripts stored at that tag, so a fix merged to `main` does not reach it; when the cause is in the tagged code, prepare a newer release. Already-published versions are skipped and checked for both exact-version visibility and the expected channel tag. Missing packages are published directly to that channel, then the complete package family is verified. If any package in the channel has advanced beyond the candidate version, the retry fails before publishing anything. An old partial release cannot move the channel backwards; prepare a newer release to supersede it.
+A failed build, upload, or registry check leaves the GitHub release in draft. Fix the cause and rerun Publish on the same tag. A rerun uses the workflow files and scripts stored at that tag, so a fix merged to `main` does not reach it; when the cause is in the tagged code, prepare a newer release. Already-published versions are skipped, missing packages are published, and the channel tags move once the package family is complete. If any package in the channel has advanced beyond the candidate version, the retry fails before publishing anything. An old partial release cannot move the channel backwards; prepare a newer release to supersede it.
 
-If an existing version has a missing or incorrect channel tag, the retry fails rather than attempting a separate tag update with OIDC. You must then correct the tag through authenticated npm access, or prepare a newer release. Existing package versions and Git release tags must remain unchanged.
+If npm refuses to move a channel tag, check that the package's trusted publisher [allows `npm dist-tag`](#repository-configuration), then rerun Publish. Existing package versions and Git release tags must remain unchanged.
 
 If the GitHub release was published but the Website dispatch failed, rerun only the failed `publish-release` job. It recognizes the already-published release and retries the Website dispatch without editing the published release. Starting a new full Publish run still requires a draft.
 
@@ -131,6 +131,6 @@ These settings are made once, not for each release.
 
 The release GitHub App needs read and write access to contents and pull requests. Its credentials are the repository variable `RELEASE_APP_CLIENT_ID` and secret `RELEASE_APP_PRIVATE_KEY`.
 
-The publication job uses the `npm-release` GitHub environment. Configure each npm trusted publisher to allow `npm publish` and require that environment and `publish.yml`, limit the environment's deployment tags to `v*`, and enable immutable releases. Environment reviewers are optional. The publishing client authenticates through [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) and sets the channel tag as part of publication.
+The publication job uses the `npm-release` GitHub environment. Configure each npm trusted publisher to allow `npm publish` and `npm dist-tag`, which npm leaves off by default, and to require that environment and `publish.yml`. Limit the environment's deployment tags to `v*`, and enable immutable releases. Environment reviewers are optional. pnpm authenticates through [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) to publish a package and to move its channel tag.
 
 PR CI runs `nx release plan:check` against the PR commit range using only plans added or updated by that PR. Bot pull requests and the repository's `release/next` PR are exempt; release preparation consumes the existing plans. The exclusions are in `release.versionPlans.ignorePatternsForPlanCheck` in `nx.json`.

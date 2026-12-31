@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
 import { parentPort } from "node:worker_threads";
 
@@ -8,7 +8,7 @@ type Packument = { "dist-tags": Record<string, string>; versions: Record<string,
 
 const packages = new Map<string, Packument>();
 
-const server = createServer(async (request, response) => {
+const respond = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const path = decodeURIComponent(request.url ?? "").slice(1);
     const [, tagged, tag] = /^-\/package\/(.+)\/dist-tags\/(.+)$/.exec(path) ?? [];
     const name = tagged ?? path;
@@ -31,6 +31,10 @@ const server = createServer(async (request, response) => {
     response
         .writeHead(packages.has(name) ? 200 : 404, { "Content-Type": "application/json" })
         .end(JSON.stringify(packument));
+};
+
+const server = createServer((request, response) => {
+    void respond(request, response);
 }).listen(0, "127.0.0.1");
 
 await once(server, "listening");

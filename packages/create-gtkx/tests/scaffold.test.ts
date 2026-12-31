@@ -656,7 +656,6 @@ describe("scaffold command", () => {
         expect((await create(join(workspace, "apps/one"), ["--package-manager", "pnpm"])).status).toBe(0);
         expect(existsSync(join(workspace, "apps/one/package.json"))).toBe(true);
         expect(existsSync(join(workspace, "apps/one/.git"))).toBe(false);
-
         expect((await create(join(directory.path, "standalone"), ["--package-manager", "pnpm"])).status).toBe(0);
         expect(existsSync(join(directory.path, "standalone/.git"))).toBe(true);
     });
@@ -775,11 +774,9 @@ describe("scaffold command", () => {
             mkdirSync(bin, { recursive: true });
             const target = join(directory.path, "example");
             const args = ["--no-skip-install", "--package-manager", packageManager];
-
             writeInstallStub(bin, packageManager, "", { "@gtkx/cli": { latest: "1.6.0", versions: ["1.6.0"] } });
             expect((await create(target, args)).status).toBe(1);
             expect(readdirSync(directory.path)).toEqual(["node_modules"]);
-
             writeInstallStub(bin, packageManager, "");
             expect((await create(target, args)).status).toBe(0);
             expect(existsSync(join(target, "package.json"))).toBe(true);
