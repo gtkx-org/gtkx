@@ -88,11 +88,11 @@ const declareEmbeddedRecords = (context: ModuleContext, className: string, embed
         return;
     }
 
-    context.addRuntimeInternalImport("embeddedRecords");
+    const embeddedRecords = context.addRuntimeInternalImport("embeddedRecords");
 
     context.declare({
         name: className,
-        code: `export interface ${className} {\n    readonly [embeddedRecords]?: ${embedded.join(" | ")};\n}`,
+        code: `export interface ${className} {\n    readonly [${embeddedRecords}]?: ${embedded.join(" | ")};\n}`,
     });
 };
 

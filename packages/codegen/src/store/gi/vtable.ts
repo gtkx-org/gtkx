@@ -17,6 +17,7 @@ import {
     renderDescriptor,
     renderParamDescriptor,
 } from "../../analysis/descriptor-render.js";
+import { tScalar } from "../../analysis/descriptor.js";
 import {
     hasTransferredNumericHashTable,
     hasTransferredNumericHashTableInput,
@@ -264,7 +265,7 @@ const renderSlotParamDescriptor = (
     pair: AsyncPair | undefined,
 ): string => {
     if (parameter === pair?.buffer) {
-        return "t.biguint64";
+        return tScalar("biguint64");
     }
 
     if (plan.decoded.has(parameter)) {
@@ -805,10 +806,6 @@ const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
         return [];
     }
 
-    if (mode === "implementation") {
-        context.addRuntimeInternalImport("callVfunc");
-    }
-
     const protectedKeys = protectedSlotKeys(options, slots);
 
     return slots.map((slot) =>
@@ -890,7 +887,8 @@ const renderVfuncMember = (options: VfuncMemberOptions): string => {
     }
 
     const inputs = vfuncInputParameters(context, slot).map(parameterIdentifier);
-    const call = `callVfunc(${ownerRef}, ${sourceStringLiteral(slot.key)}, this, [${inputs.join(", ")}])`;
+    const callVfunc = context.addRuntimeInternalImport("callVfunc");
+    const call = `${callVfunc}(${ownerRef}, ${sourceStringLiteral(slot.key)}, this, [${inputs.join(", ")}])`;
     const body = returnType === "void" ? `${call};` : `return ${call} as ${returnType};`;
 
     return `${doc}${renderBlock(declaration, body)}`;

@@ -8,7 +8,7 @@ import { omittedTypeRef, prerequisiteConflicts } from "../../analysis/interface-
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { resolveClassOrInterface, resolveInterfaces } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
-import { declaredTypeNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
+import { declaredNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { privateName, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import {
@@ -359,7 +359,7 @@ const renderInterfaceType = (
 };
 
 const implTypeName = (namespace: GirNamespace, className: string): string => {
-    const taken = declaredTypeNames(namespace);
+    const taken = declaredNames(namespace);
     let name = `${className}Impl`;
 
     while (taken.has(name)) {
@@ -521,12 +521,12 @@ const renderInterfaceMaker = (
     className: string,
     callables: Callables,
 ): string => {
-    context.addRuntimeTypeImport("Mixin");
+    const mixin = context.addRuntimeTypeImport("Mixin");
     const members = renderInterfaceInstanceMembers(context, iface, callables);
     const classExpression = renderBracedOrEmpty("class extends Base", members.join("\n\n"));
     const layer = renderInterfaceExtension(context, className, classExpression);
 
-    return `${getDoc(context.docLinks, iface)}export const ${makerName(className)}: Mixin = (Base) =>\n${layer};`;
+    return `${getDoc(context.docLinks, iface)}export const ${makerName(className)}: ${mixin} = (Base) =>\n${layer};`;
 };
 
 const renderInterfaceExtension = (context: ModuleContext, className: string, classExpression: string): string => {

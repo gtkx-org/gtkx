@@ -517,7 +517,7 @@ const bindNativeCallable = (
     const nativeArgTypes = buildNativeArgTypes(spec.args, spec.canThrow ?? false);
     const plans = compileCallPlan(nativeArgTypes, spec.returns);
     const layout = callLayout(nativeArgTypes, spec.fixedArgCount, spec.canThrow);
-    const descriptor = nativeBind(sharedLibrary, symbol, callSignature(plans, layout));
+    const descriptor = nativeBind(sharedLibrary, symbol, callSignature(plans, layout), entry);
     const rejections = callRejections(symbol, spec.args, entry);
 
     return releasingCallable(

@@ -274,9 +274,7 @@ const renderNamedModuleType = (
     const qualified = context.qualifyType(name.namespaceName, name.typeName);
 
     if (options.isValueWidened && isValueTypeName(name)) {
-        context.addRuntimeTypeImport("JsValue");
-
-        return `${qualified} | JsValue`;
+        return `${qualified} | ${context.addRuntimeTypeImport("JsValue")}`;
     }
 
     if (options.isBytesWidened && isBytesTypeName(name)) {

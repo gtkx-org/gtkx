@@ -1,7 +1,7 @@
 import type { Library } from "../gir/library.js";
 import type { DocLinks } from "./gtk-doc.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
-import { declaredTypeNames, type GirNamespace } from "../gir/namespace.js";
+import { declaredNames, type GirNamespace } from "../gir/namespace.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
 import { namespaceOverrides } from "../store/gi/overrides.js";
 import { privateName } from "./emit.js";
@@ -52,12 +52,12 @@ class ModuleContext {
         return docLinksFor(this.library, this.namespace);
     }
 
-    addRuntimeImport(name: string): void {
-        this.module.imports.addNamed("@gtkx/runtime", name);
+    addRuntimeImport(name: string): string {
+        return this.module.imports.addPrivate("@gtkx/runtime", name);
     }
 
-    addRuntimeInternalImport(name: string): void {
-        this.module.imports.addNamed("@gtkx/runtime/internal", name);
+    addRuntimeInternalImport(name: string): string {
+        return this.module.imports.addPrivate("@gtkx/runtime/internal", name);
     }
 
     addRuntimeInternalTypeImport(name: string): string {
@@ -67,7 +67,7 @@ class ModuleContext {
     }
 
     addRuntimeTypeImport(name: string): string {
-        const local = declaredTypeNames(this.namespace).has(name) ? `Runtime${name}` : name;
+        const local = declaredNames(this.namespace).has(name) ? `Runtime${name}` : name;
         this.module.imports.addNamed("@gtkx/runtime", name, true, local === name ? undefined : local);
 
         return local;

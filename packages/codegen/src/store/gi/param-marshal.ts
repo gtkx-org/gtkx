@@ -119,19 +119,19 @@ const renderCallerOutInstance = (context: ModuleContext, parameter: GirParameter
         return `new ${classExpression}()`;
     }
 
-    context.addRuntimeInternalImport("alloc");
-    context.addRuntimeInternalImport("wrapHandle");
+    const alloc = context.addRuntimeInternalImport("alloc");
+    const wrapHandle = context.addRuntimeInternalImport("wrapHandle");
 
     if (allocation.strategy === "struct") {
         const holdsPointers = allocation.holdsPointers ? "true" : "undefined";
         const recordType = sourceStringLiteral(allocation.recordType);
 
-        return `wrapHandle(alloc(${String(allocation.size)}, undefined, ${holdsPointers}, ${recordType}), ${classExpression})`;
+        return `${wrapHandle}(${alloc}(${String(allocation.size)}, undefined, ${holdsPointers}, ${recordType}), ${classExpression})`;
     }
 
-    context.addRuntimeImport("getClassType");
+    const getClassType = context.addRuntimeImport("getClassType");
 
-    return `wrapHandle(alloc(${String(allocation.size)}, getClassType(${classExpression})), ${classExpression})`;
+    return `${wrapHandle}(${alloc}(${String(allocation.size)}, ${getClassType}(${classExpression})), ${classExpression})`;
 };
 
 const isCollectibleCallerOut = (context: ModuleContext, parameter: GirParameter): boolean =>

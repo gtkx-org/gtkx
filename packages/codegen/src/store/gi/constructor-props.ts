@@ -399,9 +399,9 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
     }
 
     if (SINGLETON_ACTIONS.has(`${context.namespace.name}.${klass.name}`)) {
-        context.addRuntimeInternalImport("registerConstructFactory");
+        const registerConstructFactory = context.addRuntimeInternalImport("registerConstructFactory");
         const target = privateName(className);
-        context.collectRegistration(`registerConstructFactory(${target}, ${target}.get);`);
+        context.collectRegistration(`${registerConstructFactory}(${target}, ${target}.get);`);
 
         return undefined;
     }
@@ -420,10 +420,10 @@ const renderClassConstructor = (context: ModuleContext, spec: ClassConstructorSp
 };
 
 const renderRootConstructor = (context: ModuleContext, className: string): string => {
-    context.addRuntimeTypeImport("AnyClass");
-    context.addRuntimeImport("getClassType");
-    context.addRuntimeInternalImport("newObjectWithProperties");
-    const body = "return newObjectWithProperties(getClassType(this.constructor as AnyClass), props, this);";
+    const anyClass = context.addRuntimeTypeImport("AnyClass");
+    const getClassType = context.addRuntimeImport("getClassType");
+    const newObjectWithProperties = context.addRuntimeInternalImport("newObjectWithProperties");
+    const body = `return ${newObjectWithProperties}(${getClassType}(this.constructor as ${anyClass}), props, this);`;
     const doc = renderPropsConstructorDoc(context, className, "properties");
 
     return `${doc}${renderBlock("constructor(props: object = {})", body)}`;
@@ -503,10 +503,10 @@ const renderTranslatingConstructor = (
 
     if (admitted.length > 0) {
         context.addRuntimeInternalImport("t");
-        context.addRuntimeInternalImport("registerConstructProperties");
+        const registerConstructProperties = context.addRuntimeInternalImport("registerConstructProperties");
         const bindings = renderConstructBindings(context, klass, admitted, requirements);
         const target = privateName(className);
-        context.collectRegistration(`registerConstructProperties(${target}, ${bindings});`);
+        context.collectRegistration(`${registerConstructProperties}(${target}, ${bindings});`);
     }
 
     const propsType = `${constructorPropsRef(context, className)}${renderAlternativesType(context, alternatives)}`;

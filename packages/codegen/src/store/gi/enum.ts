@@ -71,10 +71,10 @@ const staticsValue = (context: ModuleContext, target: string, statics: EnumStati
         return target;
     }
 
-    context.addRuntimeInternalImport("defineStatics");
+    const defineStatics = context.addRuntimeInternalImport("defineStatics");
     const entries = statics.map(({ name, exportName }) => `${name}: ${exportName}`);
 
-    return pure(`defineStatics(${target}, { ${entries.join(", ")} })`);
+    return pure(`${defineStatics}(${target}, { ${entries.join(", ")} })`);
 };
 
 const companionType = (context: ModuleContext, base: string, { statics, gtype }: EnumCompanion): string => {
@@ -90,9 +90,9 @@ const companionValue = (context: ModuleContext, target: string, { statics, gtype
         return value;
     }
 
-    context.addRuntimeInternalImport("defineEnumType");
+    const defineEnumType = context.addRuntimeInternalImport("defineEnumType");
 
-    return pure(`defineEnumType(${value}, () => ${gtype})`);
+    return pure(`${defineEnumType}(${value}, () => ${gtype})`);
 };
 
 const appendErrorDomain = (
@@ -103,8 +103,8 @@ const appendErrorDomain = (
 ): void => {
     const memberEntries = members.map((member) => `${member.key}: ${member.value}`);
     const typeFields = members.map((member) => `${getDoc(context.docLinks, member)}${member.key}: number;`);
-    context.addRuntimeImport("createErrorDomain");
-    context.addRuntimeImport("ErrorDomain");
+    const createErrorDomain = context.addRuntimeImport("createErrorDomain");
+    const errorDomain = context.addRuntimeTypeImport("ErrorDomain");
     const quarkExpression = renderQuarkExpression(context, enumeration.errorDomain);
     const doc = getDoc(context.docLinks, enumeration);
     const shape = typeFields.length === 0 ? "{}" : `{\n${indent(typeFields.join("\n"), 1)}\n}`;
@@ -116,8 +116,8 @@ const appendErrorDomain = (
         owner: enumeration.name,
     });
 
-    const created = pure(`createErrorDomain(${quarkExpression}, { ${memberEntries.join(", ")} })`);
-    const type = companionType(context, `ErrorDomain<${shape}>`, companion);
+    const created = pure(`${createErrorDomain}(${quarkExpression}, { ${memberEntries.join(", ")} })`);
+    const type = companionType(context, `${errorDomain}<${shape}>`, companion);
 
     context.declare({
         name,

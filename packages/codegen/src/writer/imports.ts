@@ -1,4 +1,5 @@
 import { sortStrings, sortStringsBy, sourceStringLiteral } from "@gtkx/utils";
+import { privateName } from "./emit.js";
 
 type NamespaceImport = {
     alias: string;
@@ -52,6 +53,13 @@ class ImportsBuilder {
 
         const existing = bucket.get(local);
         bucket.set(local, { name, isType: (existing?.isType ?? true) && isType });
+    }
+
+    addPrivate(specifier: string, name: string): string {
+        const local = privateName(name);
+        this.addNamed(specifier, name, false, local);
+
+        return local;
     }
 
     addNamespace(specifier: string, alias: string, isType = false): void {

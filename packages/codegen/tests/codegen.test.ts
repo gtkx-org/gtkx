@@ -133,6 +133,13 @@ const sourceDiagnostics = (giStoreDir: string, directory = "") => {
         );
 };
 
+const runtimeImportNames = (path: string): string[] =>
+    readFileSync(path, "utf8")
+        .matchAll(/^import \{ (.+) \} from "@gtkx\/runtime(?:\/internal)?";$/gm)
+        .flatMap(([, list = ""]) => list.split(", "))
+        .map((entry) => entry.replace(/^type /, "").replace(/ as .+$/, ""))
+        .toArray();
+
 const getReferencedName = (node: ts.Node): ts.Node | undefined => {
     if (ts.isTypeReferenceNode(node)) {
         return node.typeName;
@@ -461,7 +468,7 @@ const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean =>
             : undefined;
 
     return (
-        call.expression.getText() === "t.callback" &&
+        call.expression.getText() === "$t.callback" &&
         userDataIndex !== undefined &&
         ts.isPropertyAssignment(userDataIndex) &&
         userDataIndex.initializer.getText() === String(parent.elements.indexOf(descriptor))
@@ -474,7 +481,7 @@ const addressDescriptors = (giStoreDir: string): string[] =>
         const found: string[] = [];
 
         const visit = (node: ts.Node): void => {
-            if (ts.isPropertyAccessExpression(node) && node.getText() === "t.buffer" && !isCallbackUserData(node)) {
+            if (ts.isPropertyAccessExpression(node) && node.getText() === "$t.buffer" && !isCallbackUserData(node)) {
                 const { line } = source.getLineAndCharacterOfPosition(node.getStart());
                 found.push(`${file}:${String(line + 1)}`);
             }
@@ -529,7 +536,7 @@ const getEmittedArguments = (clause: ts.CaseClause): ts.Expression | undefined =
         .map((statement) => statement.expression)
         .filter((expression) => expression !== undefined)
         .filter(ts.isCallExpression)
-        .find((call) => call.expression.getText() === "emitSignal")?.arguments[2];
+        .find((call) => call.expression.getText() === "$emitSignal")?.arguments[2];
 
 const hasValue = (element: ts.Expression): boolean =>
     !ts.isObjectLiteralExpression(element) ||
@@ -6770,14 +6777,14 @@ describe("generated bindings", () => {
 
         expect(module.filter((line) => /"Kinds(Kind|List|FlagList)"/u.test(line))).toEqual(
             [
-                'registerElementMetadata("KindsKind", {}, {});',
-                'registerElementMetadata("KindsList", {}, {});',
-                'registerElementMetadata("KindsFlagList", {}, {});',
+                '$registerElementMetadata("KindsKind", {}, {});',
+                '$registerElementMetadata("KindsList", {}, {});',
+                '$registerElementMetadata("KindsFlagList", {}, {});',
             ].map((line) => `\t${line}`),
         );
 
         expect(module.filter((line) => line.includes("kinds_kind_get_type"))).toEqual([
-            '\tregisterWrapperClass($Kind, resolveType("libkinds.so", "kinds_kind_get_type"));',
+            '\t$registerWrapperClass($Kind, $resolveType("libkinds.so", "kinds_kind_get_type"));',
         ]);
     });
 
@@ -12165,6 +12172,63 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         );
 
         expect(JSON.parse(cancelled)).toEqual([false, true]);
+    });
+
+    it.each([
+        {
+            kind: "constants",
+            declared: "string",
+            render: (name: string) =>
+                `<constant name="${name}" value="${name}" c:type="G_${name}"><type name="utf8" c:type="gchar*"/></constant>`,
+        },
+        {
+            kind: "functions and types",
+            declared: "function",
+            render: (name: string) =>
+                /^[a-z]/.test(name)
+                    ? `<function name="${name}" c:identifier="g_get_monotonic_time">
+                         <return-value transfer-ownership="none"><type name="gint64" c:type="gint64"/></return-value>
+                       </function>`
+                    : `<alias name="${name}" c:type="G${name}"><type name="gint" c:type="gint"/></alias>`,
+        },
+    ])("binds a library whose $kind have the names of what its bindings import", async ({ declared, render }) => {
+        using directory = createProject();
+        const libraries = ["Gio-2.0"];
+        const gi = { ...resolveStore(directory.path).gi, shouldKeepSources: true };
+        const installed = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries, girPath: installed, gi });
+        const names = runtimeImportNames(join(gi.storeDir, "gio/gio.ts"));
+        expect(names).toEqual(expect.arrayContaining(["AnyClass", "ErrorDomain", "alloc", "promisify", "t"]));
+        const gir = installed.map((path) => join(path, "Gio-2.0.gir")).find(existsSync) ?? "";
+
+        writeFileSync(
+            join(directory.path, "Gio-2.0.gir"),
+            readFileSync(gir, "utf8").replace("</namespace>", `${names.map(render).join("\n")}\n</namespace>`),
+        );
+
+        await runCodegen({ libraries, girPath: [directory.path, ...installed], gi });
+        expect(sourceDiagnostics(gi.storeDir, "gio")).toEqual([]);
+
+        const consumer = `import * as Gio from "@gtkx/gi/gio";
+            const cancellable = new Gio.Cancellable();
+            let handled = 0;
+            cancellable.on("cancelled", () => handled++);
+            cancellable.cancel();
+            const [contents] = await Gio.File.newForPath("package.json").loadContentsAsync(null);
+            const names = ${JSON.stringify(names.filter((name) => /^[a-z]/.test(name)))};
+            const declared = [...new Set(names.map((name) => typeof Reflect.get(Gio, name)))];
+            console.log(JSON.stringify({ handled, isRead: contents.length > 0, declared }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({ handled: 1, isRead: true, declared: [declared] });
     });
 
     it("binds a namespace whose GIR gives no shared library through the library its typelib gives", async () => {

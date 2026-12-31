@@ -66,13 +66,13 @@ type Config = {
      * project root. With Glitter, its GIR files come first. A GIR file newer than the installed library changes the
      * declarations, not the library that runs the app.
      *
-     * Bindings load a library's functions from the shared library its GIR names in the `shared-library` attribute.
-     * When the GIR has no such attribute, codegen takes the name from the library's typelib, as GJS does. It looks for
+     * Bindings load a library's functions from the shared libraries its GIR lists in the `shared-library` attribute.
+     * When the GIR has no such attribute, codegen takes the list from the library's typelib, as GJS does. It looks for
      * the typelib beside the GIR, then in the typelib directory of the prefix the GIR is installed in, such as
      * `/opt/example/lib/girepository-1.0` for `/opt/example/share/gir-1.0`, then on `GI_TYPELIB_PATH` and in the
      * system typelib directories. Codegen fails for a library with functions to bind when it finds neither.
      *
-     * When that name is the path of a file in a system library directory, such as
+     * When a listed library is the path of a file in a system library directory, such as
      * `/usr/lib/libastal-bluetooth.so.0.1.0`, codegen records the file's soname instead, so the app also finds the
      * library where another distribution or a Flatpak installs it. The dynamic linker loads any other path as written.
      *

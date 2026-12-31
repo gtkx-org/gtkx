@@ -1782,11 +1782,11 @@ describe("gtkx deploy", () => {
         expect(depends.deb.filter((entry) => entry.includes(".so") || entry.includes("/"))).toEqual([]);
     });
 
-    it("requires only the shared library that a namespace opens, and warns only about those GTK's packages lack", async () => {
+    it("requires every shared library of a namespace, and warns only about those GTK's packages lack", async () => {
         const { rpm, output } = await packageDepends({
             Unix: "libgio-2.0.so.0",
             Wayland: "libgtk-4.so.1",
-            Document: "libstudio-document.so.8,libstudio-internal.so.156",
+            Document: "libstudio-document.so.8,libstudio-viewer.so.2",
         });
 
         expect(rpm).toEqual(
@@ -1794,13 +1794,23 @@ describe("gtkx deploy", () => {
                 "libgio-2.0.so.0()(64bit)",
                 "libgtk-4.so.1()(64bit)",
                 "libstudio-document.so.8()(64bit)",
+                "libstudio-viewer.so.2()(64bit)",
             ]),
         );
 
-        expect(rpm).not.toContain("libstudio-internal.so.156()(64bit)");
-        expect(output).toContain("Document-1.0 (libstudio-document.so.8)");
-        expect(["libgio-2.0", "libgtk-4", "libstudio-internal"].filter((name) => output.includes(name))).toEqual([]);
+        expect(output).toContain("libstudio-document.so.8");
+        expect(output).toContain("libstudio-viewer.so.2");
+        expect(["libgio-2.0", "libgtk-4"].filter((name) => output.includes(name))).toEqual([]);
     });
+
+    it.each(["libgmodule-2.0.so.0,libgio-2.0.so.0", "libgio-2.0.so.0,libgmodule-2.0.so.0"])(
+        "requires no shared library that another one of %s links",
+        async (sharedLibrary) => {
+            const { rpm } = await packageDepends({ Linked: sharedLibrary });
+            expect(rpm).toContain("libgio-2.0.so.0()(64bit)");
+            expect(rpm).not.toContain("libgmodule-2.0.so.0()(64bit)");
+        },
+    );
 
     it("requires the shared libraries that packaged binaries link, but none that the package contains", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-linked-"));
@@ -2170,7 +2180,7 @@ export const cards = (count: number) =>
         const deploy = (...args: string[]) =>
             invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak", ...args]);
 
-        const lacking = ["libmissing-1.so.0", ...missingFromAddon];
+        const lacking = ["libmissing-1.so.0", "libstudio-internal.so.156", ...missingFromAddon];
         const lackingIn = (output: string) => lacking.filter((name) => output.includes(name));
         expect(lackingIn(await deploy())).toEqual([]);
 
@@ -2182,7 +2192,6 @@ export const cards = (count: number) =>
         const output = await deploy("--skip-build");
         expect(lackingIn(output)).toEqual(lacking);
         expect(output).not.toContain("libshipped-1.so.0");
-        expect(output).not.toContain("libstudio-internal");
         project.write("gtkx.config.ts", `export default ${JSON.stringify(configFor([{ name: "missing" }]))};`);
         expect(lackingIn(await deploy("--skip-build"))).toEqual([]);
     });

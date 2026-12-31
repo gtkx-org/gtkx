@@ -234,7 +234,7 @@ const renderFieldsConstructor = (
         ...(spec.isErrorSubclass ? ["super();"] : []),
         `const __handle = ${handle};`,
         ...writes,
-        "setHandle(this, __handle);",
+        `${context.addRuntimeInternalImport("setHandle")}(this, __handle);`,
     ];
 
     return { doc, member: renderBlock(header, statements.join("\n")) };
@@ -258,12 +258,11 @@ const renderConstructedRecord = (
     constructorCall: string,
     slots: RecordFieldSlot[],
 ): RecordConstructor => {
-    context.addRuntimeInternalImport("getHandle");
-    context.addRuntimeInternalImport("setHandle");
+    const getHandle = context.addRuntimeInternalImport("getHandle");
     const writes = renderFieldWrites(context, recordFieldOwner(context, spec.record), slots);
 
     return renderFieldsConstructor(context, spec, {
-        handle: `getHandle(${constructorCall} as ${spec.className})`,
+        handle: `${getHandle}(${constructorCall} as ${spec.className})`,
         writes,
         hasFields: writes.length > 0,
     });
@@ -292,7 +291,6 @@ const renderRecordConstructor = (
         return renderEmptyConstructor(context, className, isErrorSubclass);
     }
 
-    context.addRuntimeInternalImport("setHandle");
     const owner = recordFieldOwner(context, record);
     const writable = slots.filter((entry) => isWritableFieldSlot(context, owner, entry));
     const allocated = writable.filter((entry) => entry.slot.bitWidth === undefined);
@@ -314,13 +312,13 @@ const renderAllocation = (
     const { gtype, recordType } = allocTypes(context, record);
 
     if (entries.length === 0) {
-        context.addRuntimeInternalImport("alloc");
+        const alloc = context.addRuntimeInternalImport("alloc");
         const holdsPointers = recordType === undefined ? undefined : "undefined";
 
-        return `alloc(${joinArgs([String(size), gtype, holdsPointers, recordType])})`;
+        return `${alloc}(${joinArgs([String(size), gtype, holdsPointers, recordType])})`;
     }
 
-    context.addRuntimeInternalImport("allocRecord");
+    const allocRecord = context.addRuntimeInternalImport("allocRecord");
 
     const fields = entries.map(
         (entry) => `{ descriptor: ${renderFieldDescriptor(context, entry)}, offset: ${String(entry.slot.byteOffset)} }`,
@@ -329,7 +327,7 @@ const renderAllocation = (
     const values = entries.map((entry) => `props.${toCamelIdentifier(entry.field.name)}`);
     const layout = context.hoistDescriptor(`{ fields: [${fields.join(", ")}], size: ${String(size)} }`);
 
-    return `allocRecord(${joinArgs([layout, `[${values.join(", ")}]`, gtype, recordType])})`;
+    return `${allocRecord}(${joinArgs([layout, `[${values.join(", ")}]`, gtype, recordType])})`;
 };
 
 const allocTypes = (context: ModuleContext, record: GirRecord): { gtype: string; recordType?: string } => {

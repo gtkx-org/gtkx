@@ -12,7 +12,6 @@ type ToolReport = {
 const FLATPAK_BUILDER_REF = "org.flatpak.Builder";
 const FLATPAK_NODE_GENERATOR_COMMAND = "flatpak-node-generator";
 const GENERATOR_PNPM_OPTION = "--pnpm-store-version";
-const LIBATOMIC_ENTRY = /^\tlibatomic\.so\.1 \(libc6,(?:AArch64|x86-64)\) => (.+)$/m;
 
 const APPSTREAMCLI: DeployTool = {
     command: "appstreamcli",
@@ -137,8 +136,13 @@ const findFlatpakRef = (ref: string): string | null => {
     return status === 0 ? stdout.trim() : null;
 };
 
-const findLibatomic = (): string | undefined =>
-    LIBATOMIC_ENTRY.exec(spawnSync("/sbin/ldconfig", ["-p"], { encoding: "utf8" }).stdout)?.[1];
+const findSystemLibrary = (soname: string): string | undefined => {
+    const entry = new RegExp(String.raw`^\t${RegExp.escape(soname)} \(libc6,(?:AArch64|x86-64)\) => (.+)$`, "m");
+
+    return entry.exec(spawnSync("/sbin/ldconfig", ["-p"], { encoding: "utf8" }).stdout)?.[1];
+};
+
+const findLibatomic = (): string | undefined => findSystemLibrary(LIBATOMIC_SONAME);
 
 function hasGeneratorPnpmSupport(): boolean {
     const generator = tryResolveExecutable(FLATPAK_NODE_GENERATOR_COMMAND);
@@ -199,6 +203,7 @@ export {
     FILE_TOOL,
     findFlatpakRef,
     findLibatomic,
+    findSystemLibrary,
     FLATPAK,
     FLATPAK_BUILDER,
     LIBATOMIC,

@@ -99,8 +99,8 @@ const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] 
         return [];
     }
 
-    context.addRuntimeInternalImport("connectSignalByName");
-    context.addRuntimeInternalImport("emitSignalByName");
+    const connectSignalByName = context.addRuntimeInternalImport("connectSignalByName");
+    const emitSignalByName = context.addRuntimeInternalImport("emitSignalByName");
     const receiver = context.addRuntimeInternalTypeImport("SignalMethodReceiver");
     const handler = context.addRuntimeInternalTypeImport("TypedSignalHandler");
     const handlerId = context.addRuntimeInternalTypeImport("SignalHandlerId");
@@ -114,7 +114,7 @@ const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] 
         `connect<TThis extends object, K extends ${signalName}<TThis>>(` +
             `this: TThis & ${receiver}<TThis, "connect">, ` +
             `signal: K, handler: ${handler}<TThis, K>, isAfter?: boolean): ${handlerId}`,
-        "return connectSignalByName(this, signal, handler, isAfter);",
+        `return ${connectSignalByName}(this, signal, handler, isAfter);`,
     );
 
     const emit = renderBlock(
@@ -122,7 +122,7 @@ const renderSignalMembers = (context: ModuleContext, klass: GirClass): string[] 
             `this: TThis & ${receiver}<TThis, "emit">, ` +
             `sigName: K, ...args: ${args}<TThis, K>): ` +
             `${result}<TThis, K>`,
-        `return emitSignalByName(this, sigName, args) as ${result}<TThis, K>;`,
+        `return ${emitSignalByName}(this, sigName, args) as ${result}<TThis, K>;`,
     );
 
     return [
@@ -140,9 +140,9 @@ const renderSyntheticSignalMarker = (
         return undefined;
     }
 
-    context.addRuntimeInternalImport("markSyntheticSignalMembers");
+    const markSyntheticSignalMembers = context.addRuntimeInternalImport("markSyntheticSignalMembers");
 
-    return `markSyntheticSignalMembers(${targetName}, ["connect", "disconnect", "emit", "off", "on", "once"]);`;
+    return `${markSyntheticSignalMembers}(${targetName}, ["connect", "disconnect", "emit", "off", "on", "once"]);`;
 };
 
 const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targetName: string): string | undefined => {
@@ -157,10 +157,9 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
         return marker;
     }
 
-    context.addRuntimeInternalImport("emitSignal");
-    context.addRuntimeInternalImport("canonicalSignalName");
-    context.addRuntimeInternalImport("installSignalDispatch");
-    context.addRuntimeInternalImport("t");
+    const canonicalSignalName = context.addRuntimeInternalImport("canonicalSignalName");
+    const installSignalDispatch = context.addRuntimeInternalImport("installSignalDispatch");
+    const t = context.addRuntimeInternalImport("t");
     const callbackCases = signals.map((signal) => renderCallbackCase(context, klass, signal));
 
     const emitCases = signals
@@ -170,12 +169,12 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
     const callbackDefault = 'default:\n    throw new globalThis.Error("Unknown signal \'" + signal + "\'");';
     const emitDefault = 'default:\n    throw new globalThis.Error("Unknown signal \'" + sigName + "\'");';
     const callbackBody = indent([...callbackCases, callbackDefault].join("\n"), 1);
-    const callbackSwitch = `switch (canonicalSignalName(signal)) {\n${callbackBody}\n}`;
+    const callbackSwitch = `switch (${canonicalSignalName}(signal)) {\n${callbackBody}\n}`;
     const emitBody = indent([...emitCases, emitDefault].join("\n"), 1);
-    const emitSwitch = `switch (canonicalSignalName(sigName)) {\n${emitBody}\n}`;
+    const emitSwitch = `switch (${canonicalSignalName}(sigName)) {\n${emitBody}\n}`;
 
     const members = [
-        renderBlock("callback(signal: string): ReturnType<typeof t.callback>", callbackSwitch),
+        renderBlock(`callback(signal: string): ReturnType<typeof ${t}.callback>`, callbackSwitch),
         renderBlock("emit(instance: object, sigName: string, args: unknown[]): unknown", emitSwitch),
         ...(context.library.future.v3SignalHandlerArguments ? ["hasUnpackedArguments: true"] : []),
     ];
@@ -183,7 +182,7 @@ const renderSignalRegistration = (context: ModuleContext, klass: GirClass, targe
     const names = signals.map((signal) => sourceStringLiteral(signal.name.replaceAll("_", "-"))).join(", ");
 
     const registration =
-        `installSignalDispatch(${targetName}, [${names}], {\n` + `${indent(members.join(",\n\n"), 1)}\n});`;
+        `${installSignalDispatch}(${targetName}, [${names}], {\n` + `${indent(members.join(",\n\n"), 1)}\n});`;
 
     return marker === undefined ? registration : `${marker}\n${registration}`;
 };
@@ -350,21 +349,21 @@ const renderMemberRecord = (names: string[]): string => `Record<${names.map(sour
 
 const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void => {
     const { context, klass, map, emitMap, lines } = options;
-    context.addRuntimeInternalImport("signalEmitMapOverride");
-    context.addRuntimeInternalImport("signalMapOverride");
-    lines.push(`[signalMapOverride]?: () => ${map};`, `[signalEmitMapOverride]?: () => ${emitMap};`);
+    const signalEmitMapOverride = context.addRuntimeInternalImport("signalEmitMapOverride");
+    const signalMapOverride = context.addRuntimeInternalImport("signalMapOverride");
+    lines.push(`[${signalMapOverride}]?: () => ${map};`, `[${signalEmitMapOverride}]?: () => ${emitMap};`);
     const naturalMembers = effectiveNaturalSignalMemberNames(context, klass);
 
     if (naturalMembers.length > 0) {
-        context.addRuntimeInternalImport("naturalSignalMember");
-        lines.push(`[naturalSignalMember]?: ${renderMemberRecord(naturalMembers)};`);
+        const naturalSignalMember = context.addRuntimeInternalImport("naturalSignalMember");
+        lines.push(`[${naturalSignalMember}]?: ${renderMemberRecord(naturalMembers)};`);
     }
 
     const classSignals = classSignalMemberNames(context, klass);
 
     if (classSignals.length > 0) {
-        context.addRuntimeInternalImport("classSignalMember");
-        lines.push(`[classSignalMember]?: ${renderMemberRecord(classSignals)};`);
+        const classSignalMember = context.addRuntimeInternalImport("classSignalMember");
+        lines.push(`[${classSignalMember}]?: ${renderMemberRecord(classSignals)};`);
     }
 };
 
@@ -506,7 +505,8 @@ const renderEmitCase = (context: ModuleContext, signal: GirCallable): string => 
     });
 
     const returnArg = renderEmitReturnArg(context, signal.returnValue);
-    const call = `return emitSignal(instance, sigName, [${argLiterals.join(", ")}]${returnArg});`;
+    const emitSignal = context.addRuntimeInternalImport("emitSignal");
+    const call = `return ${emitSignal}(instance, sigName, [${argLiterals.join(", ")}]${returnArg});`;
 
     return renderBlock(`case ${sourceStringLiteral(signal.name)}:`, call);
 };

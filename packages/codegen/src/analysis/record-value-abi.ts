@@ -5,6 +5,7 @@ import type { EntityType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { PRIMITIVE_SIZE, type PrimitiveCategory } from "../gir/primitives.js";
 import { computeRecordFieldSlots, recordInlineSize } from "../store/gi/record-layout.js";
+import { privateName } from "../writer/emit.js";
 import { cTypePointerDepth, underlyingType } from "./type-shape.js";
 
 type Atom = { kind: string; size: number; offset: number };
@@ -175,7 +176,7 @@ const recordValueAbi = (context: ModuleContext, record: GirRecord): string[] | u
             return undefined;
         }
 
-        fields.push(`t.${atom.kind}`);
+        fields.push(`${privateName("t")}.${atom.kind}`);
         cursor = aligned + atom.size;
         alignment = Math.max(alignment, atom.size);
     }

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, test } from "vitest";
+import { getThrownStack } from "./helpers/thrown-stack.js";
 
 const run = promisify(execFile);
 const fixture = fileURLToPath(new URL("./fixtures/library-handles.ts", import.meta.url));
@@ -24,13 +25,23 @@ test("a handle of another native addon is refused", () => {
     expect(() => isNativeHandleAlive(addon.alloc(16))).toThrow();
 });
 
-test("bound symbols use the first loadable candidate without searching later libraries", () => {
-    const clock = t.bind("libgtkx-missing.so,libglib-2.0.so.0", "g_get_monotonic_time", [], t.bigint64);
-    const absent = t.bind("libc.so.6,libglib-2.0.so.0", "g_get_monotonic_time", [], t.bigint64);
-    expect(clock()).toBeGreaterThan(0n);
+test.each(["libgtkx-missing.so,libglib-2.0.so.0", "libc.so.6,libgtkx-missing.so,libglib-2.0.so.0"])(
+    "a symbol is found in whichever library of %s has it",
+    (sharedLibrary) => {
+        const clock = t.bind(sharedLibrary, "g_get_monotonic_time", [], t.bigint64);
+        expect(clock()).toBeGreaterThan(0n);
+    },
+);
+
+test("a symbol that no listed library has is refused on each use", () => {
+    const absent = t.bind("libc.so.6,libglib-2.0.so.0,libgtkx-missing.so", "gtkx_missing_symbol", [], t.void);
     expect(() => absent()).toThrow();
     expect(() => absent()).toThrow();
-    expect(clock()).toBeGreaterThan(0n);
+});
+
+test("the error of a call to a missing symbol shows the caller", () => {
+    const absent = t.fn("libc.so.6", "gtkx_missing_symbol", { args: [], returns: t.void });
+    expect(getThrownStack(() => absent())).toContain(import.meta.filename);
 });
 
 test("a loadable library does not inspect malformed later candidates", () => {

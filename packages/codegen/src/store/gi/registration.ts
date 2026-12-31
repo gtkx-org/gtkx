@@ -23,9 +23,9 @@ const appendWrapperClassRegistration = (context: ModuleContext, registration: Wr
         return;
     }
 
-    context.addRuntimeInternalImport("registerWrapperClass");
+    const registerWrapperClass = context.addRuntimeInternalImport("registerWrapperClass");
     const args = layout === undefined ? gtypeExpr : `${gtypeExpr}, ${layout}`;
-    context.collectRegistration(`registerWrapperClass(${className}, ${args});`);
+    context.collectRegistration(`${registerWrapperClass}(${className}, ${args});`);
 };
 
 const appendInterfaceRegistration = (context: ModuleContext, registration: InterfaceRegistration): void => {
@@ -35,14 +35,14 @@ const appendInterfaceRegistration = (context: ModuleContext, registration: Inter
         return;
     }
 
-    context.addRuntimeInternalImport("registerInterface");
+    const registerInterface = context.addRuntimeInternalImport("registerInterface");
     const base = `${className}, ${gtypeExpr}, ${makerName}`;
     const args = layout === undefined ? base : `${base}, ${layout}`;
-    context.collectRegistration(`registerInterface(${args});`);
+    context.collectRegistration(`${registerInterface}(${args});`);
 
     if (prerequisites.length > 0) {
-        context.addRuntimeInternalImport("retainWrapperClasses");
-        context.collectRegistration(`retainWrapperClasses(() => [${prerequisites.join(", ")}]);`);
+        const retainWrapperClasses = context.addRuntimeInternalImport("retainWrapperClasses");
+        context.collectRegistration(`${retainWrapperClasses}(() => [${prerequisites.join(", ")}]);`);
     }
 };
 

@@ -12,6 +12,7 @@ import {
     parseGirFile,
     type RawNode,
 } from "../../../codegen/src/gir/parse.js";
+import { privateName } from "../../../codegen/src/writer/emit.js";
 
 type Namespace = "GIMarshallingTests" | "Regress";
 type CallableOmission = { symbol: string; owner: string; name: string };
@@ -184,11 +185,11 @@ const registeredSlots = (call: ts.CallExpression): ts.Expression | undefined => 
 
     const [, , slots, options] = call.arguments;
 
-    if (call.expression.text === "registerWrapperClass") {
+    if (call.expression.text === privateName("registerWrapperClass")) {
         return slots;
     }
 
-    return call.expression.text === "registerInterface" &&
+    return call.expression.text === privateName("registerInterface") &&
         options !== undefined &&
         ts.isObjectLiteralExpression(options)
         ? objectProperty(options, "vfuncs")

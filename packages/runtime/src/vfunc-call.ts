@@ -99,7 +99,7 @@ function buildSlotInvoker(slot: ResolvedSlot, vtable: VtableOwner, caller: strin
     };
 
     const shaped = fromNativeCallable(
-        { descriptor: bindVfunc(bindOptionsFor(slot, vtable, label, signature)), plans },
+        { descriptor: bindVfunc(bindOptionsFor(slot, vtable, label, signature), invoke), plans },
         {
             args,
             returns: descriptor.returnDescriptor,
