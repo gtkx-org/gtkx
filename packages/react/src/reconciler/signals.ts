@@ -58,7 +58,7 @@ const whileRendering = <T>(render: () => T): T => {
     }
 };
 
-const whileSilenced = (targets: readonly SignalTarget[], change: () => void): void => {
+const whileSilenced = <T>(targets: readonly SignalTarget[], change: () => T): T => {
     const records = targets.flatMap((target) => [...target.handlers.values()]);
 
     for (const record of records) {
@@ -66,7 +66,7 @@ const whileSilenced = (targets: readonly SignalTarget[], change: () => void): vo
     }
 
     try {
-        change();
+        return change();
     } finally {
         for (const record of records) {
             silencedHandlers.delete(record);
