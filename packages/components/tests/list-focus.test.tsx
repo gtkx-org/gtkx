@@ -9,10 +9,24 @@ import {
     useHeaderFactory,
     useItemFactory,
     useListModel,
+    useTreeListModel,
 } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkEntry, GtkLabel, GtkListView, GtkNoSelection, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
-import { rootElement } from "@gtkx/react";
+import {
+    GtkBox,
+    GtkCheckButton,
+    GtkColumnView,
+    GtkColumnViewColumn,
+    GtkEntry,
+    GtkGridView,
+    GtkLabel,
+    GtkListView,
+    GtkNoSelection,
+    GtkScrolledWindow,
+    GtkTreeExpander,
+    GtkWindow,
+} from "@gtkx/jsx/gtk";
+import { flushSync, rootElement, useSignal } from "@gtkx/react";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -22,6 +36,7 @@ type Note = ListItem<string>;
 type ViewProps = { ids: string[] };
 type View = (props: ViewProps) => ReactNode;
 type SetIds = (ids: string[]) => void;
+type NativeNotesProps = { notes: Note[]; autoexpand?: boolean; revision?: string };
 
 const NOTES = Array.from({ length: 30 }, (_, index) => `note ${String(index)}`);
 
@@ -89,6 +104,53 @@ const NativeSectionedList: View = ({ ids }) => {
     );
 };
 
+const toFolders = (ids: string[]): Note[] =>
+    ids.map((id) => ({ id, value: id, children: [{ id: `${id} child`, value: `${id} child` }] }));
+
+const renderCheck = ({ item }: { item: string }): ReactNode => <GtkCheckButton label={item} />;
+const FolderList: View = ({ ids }) => <ListView items={toFolders(ids)} renderItem={renderNote} />;
+const getFolderChildren = (note: Note): Note[] | null => note.children?.slice() ?? null;
+
+const NativeNotes = ({ notes, autoexpand, revision }: NativeNotesProps): ReactNode => {
+    const model = useTreeListModel(notes, { key: (note) => note.id, getChildren: getFolderChildren, autoexpand });
+
+    const [factory, cells] = useItemFactory<Note>(({ item, row }) => (
+        <GtkTreeExpander key={revision} listRow={row}>
+            <GtkLabel label={item.value} heightRequest={40} />
+        </GtkTreeExpander>
+    ));
+
+    return (
+        <>
+            <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+            {cells}
+        </>
+    );
+};
+
+const NativeTree: View = ({ ids }) => <NativeNotes notes={toFolders(ids)} />;
+
+const treeViews: [string, View][] = [
+    ["GtkListView through useTreeListModel", NativeTree],
+    ["ListView", FolderList],
+    [
+        "ColumnView",
+        ({ ids }) => (
+            <ColumnView items={toFolders(ids)} columns={[{ id: "note", title: "Note", renderCell: renderNote }]} />
+        ),
+    ],
+    [
+        "ListView with one open branch",
+        ({ ids }) => (
+            <ListView
+                items={[{ id: "all", value: "all", children: toNotes(ids) }]}
+                expandedIds={["all"]}
+                renderItem={renderNote}
+            />
+        ),
+    ],
+];
+
 const views: [string, View][] = [
     ["ListView", ListOfNotes],
     ["GridView", ({ ids }) => <GridView items={toNotes(ids)} renderItem={renderNote} minColumns={3} maxColumns={3} />],
@@ -143,11 +205,14 @@ const getView = (window: Gtk.ScrolledWindow): Gtk.Widget => {
     return view;
 };
 
-const setNotes = async (window: Gtk.Widget, setIds: RefObject<SetIds | null>, ids: string[]): Promise<void> => {
+const setIdsNow = async (setIds: RefObject<SetIds | null>, ids: string[]): Promise<void> => {
     await act(() => {
         mounted(setIds)(ids);
     });
+};
 
+const setNotes = async (window: Gtk.Widget, setIds: RefObject<SetIds | null>, ids: string[]): Promise<void> => {
+    await setIdsNow(setIds, ids);
     await frames(window, 10);
 };
 
@@ -163,6 +228,12 @@ const renderNotes = async (View: View) => {
         view: getView(window),
         adjustment: window.getVadjustment(),
         change: (ids: string[]) => setNotes(window, setIds, ids),
+        changeNow: (ids: string[]) => setIdsNow(setIds, ids),
+        changeAtOnce: (ids: string[]) => {
+            flushSync(() => {
+                mounted(setIds)(ids);
+            });
+        },
     };
 };
 
@@ -214,6 +285,14 @@ const getFocusedTop = (window: Gtk.ScrolledWindow): number | null => {
     const row = findFocusedRow(window);
 
     return row === null ? null : row.computeBounds(window)[1].origin.y;
+};
+
+const moveNote = (from: number, to: number): string[] =>
+    NOTES.toSpliced(from, 1).toSpliced(to, 0, `note ${String(from)}`);
+
+const focusNote = async (window: Gtk.Widget, name: string): Promise<void> => {
+    await userEvent.click(screen.getByText(name));
+    await frames(window, 3);
 };
 
 describe("a list whose focused row a change removes", () => {
@@ -511,5 +590,549 @@ describe("a list whose focused row a change keeps", () => {
         await setNotes(window, setIds, NOTES.with(29, "saved"));
         expect(mounted(otherEntry)).toHaveFocus();
         expect(getFocusedText(window)).toBe("saved");
+    });
+});
+
+describe("a tree whose focused row a change moves", () => {
+    describe.each(treeViews)("in a %s", (_name, View) => {
+        it.each([
+            ["up", 3, 0],
+            ["down", 1, 3],
+            ["to the other end of the rows above the view", 0, 5],
+        ])("keeps the focus on a row that moves %s, and the scroll position the user chose", async (_way, from, to) => {
+            const { window, adjustment, change } = await renderNotes(View);
+            await focusNote(window, `note ${String(from)}`);
+
+            await act(() => {
+                adjustment.setValue(605);
+            });
+
+            await frames(window, 3);
+            await change(moveNote(from, to));
+            expect(getFocusedText(window)).toBe(`note ${String(from)}`);
+            expect(adjustment.getValue()).toBe(605);
+            await userEvent.keyboard("{ArrowDown}");
+            expect(getFocusedText(window)).toBe(moveNote(from, to)[to + 1]);
+        });
+
+        it("keeps the focus and the scroll position when every row moves", async () => {
+            const { window, adjustment, change } = await renderNotes(View);
+            await focusNote(window, "note 2");
+
+            await act(() => {
+                adjustment.setValue(405);
+            });
+
+            await frames(window, 3);
+            await change(NOTES.toReversed());
+            expect(getFocusedText(window)).toBe("note 2");
+            expect(adjustment.getValue()).toBe(405);
+            await userEvent.keyboard("{ArrowDown}");
+            expect(getFocusedText(window)).toBe("note 1");
+        });
+    });
+
+    describe.each(treeViews.slice(0, 2))("in a long %s", (_name, View) => {
+        it.each([
+            ["up", 2, 0, 0],
+            ["up while scrolled away", 2, 0, 30_000],
+            ["down while scrolled away", 1, 3, 30_000],
+            ["far down", 1, 600, 0],
+            ["far down while scrolled away", 1, 600, 10_000],
+        ])("follows a row that moves %s", async (_move, from, to, value) => {
+            const ids = Array.from({ length: 1000 }, (_, index) => `note ${String(index)}`);
+            const moved = ids.toSpliced(from, 1).toSpliced(to, 0, `note ${String(from)}`);
+            const { window, adjustment, change } = await renderNotes(View);
+            await change(ids);
+            await focusNote(window, `note ${String(from)}`);
+
+            await act(() => {
+                adjustment.setValue(value);
+            });
+
+            await frames(window, 3);
+            await change(moved);
+            expect(getFocusedText(window)).toBe(`note ${String(from)}`);
+            expect(Math.abs(adjustment.getValue() - value)).toBeLessThanOrEqual(44);
+            await userEvent.keyboard("{ArrowDown}");
+            expect(getFocusedText(window)).toBe(moved[to + 1]);
+        });
+    });
+
+    it("follows a row of a long tree through a second change that removes its neighbor", async () => {
+        const ids = Array.from({ length: 1000 }, (_, index) => `note ${String(index)}`);
+        const moved = ids.toSpliced(1, 1).toSpliced(600, 0, "note 1");
+        const { window, change, changeAtOnce } = await renderNotes(FolderList);
+        await change(ids);
+        await focusNote(window, "note 1");
+
+        await act(() => {
+            changeAtOnce(moved);
+            changeAtOnce(moved.filter((id) => id !== "note 2"));
+        });
+
+        await frames(window, 10);
+        expect(getFocusedText(window)).toBe("note 1");
+    });
+
+    it("follows a row that moves as the view scrolls far away", async () => {
+        const ids = Array.from({ length: 1000 }, (_, index) => `note ${String(index)}`);
+        const { window, adjustment, change, changeAtOnce } = await renderNotes(FolderList);
+        await change(ids);
+        await focusNote(window, "note 1");
+
+        await act(() => {
+            changeAtOnce(ids.toSpliced(1, 1).toSpliced(3, 0, "note 1"));
+            adjustment.setValue(20_000);
+        });
+
+        await frames(window, 10);
+        expect(getFocusedText(window)).toBe("note 1");
+        expect(adjustment.getValue()).toBe(20_000);
+    });
+
+    it("follows a row that moves as another folder expands", async () => {
+        const later = toNotes(Array.from({ length: 600 }, (_, index) => `later ${String(index)}`));
+
+        const Folders: View = ({ ids }) => (
+            <ListView
+                items={[{ id: "folder", value: "folder", children: later }, ...toFolders(ids)]}
+                expandedIds={ids[1] === "note 1" ? [] : ["folder"]}
+                renderItem={renderNote}
+            />
+        );
+
+        const { window, change } = await renderNotes(Folders);
+        await focusNote(window, "note 1");
+        await change(moveNote(1, 3));
+        expect(getFocusedText(window)).toBe("note 1");
+    });
+
+    const openFolderViews: [string, View][] = [
+        ["ListView", ({ ids }) => <ListView items={toFolders(ids)} expandedIds={ids} renderItem={renderNote} />],
+        ["GtkListView through useTreeListModel", ({ ids }) => <NativeNotes notes={toFolders(ids)} autoexpand />],
+    ];
+
+    describe.each(openFolderViews)("with its folders open in a %s", (_name, Folders) => {
+        it.each([
+            ["up", 0],
+            ["down", 8],
+            ["far down", 200],
+        ])("follows a child of a folder that moves %s", async (_move, to) => {
+            const ids = Array.from({ length: 300 }, (_, index) => `note ${String(index)}`);
+            const { window, adjustment, change } = await renderNotes(Folders);
+            await change(ids);
+            await focusNote(window, "note 1 child");
+
+            await act(() => {
+                adjustment.setValue(900);
+            });
+
+            await frames(window, 3);
+            await change(ids.toSpliced(1, 1).toSpliced(to, 0, "note 1"));
+            expect(getFocusedText(window)).toBe("note 1 child");
+            expect(Math.abs(adjustment.getValue() - 900)).toBeLessThanOrEqual(2 * 44);
+            await userEvent.keyboard("{ArrowUp}");
+            expect(getFocusedText(window)).toBe("note 1");
+        });
+    });
+
+    it("keeps the state of a moved row of a long tree", async () => {
+        const Editor = ({ item }: { item: string }) => {
+            const [text, setText] = useState(item);
+
+            return <GtkEntry name={item} text={text} onChanged={(entry) => setText(entry.getText())} />;
+        };
+
+        const Editors: View = ({ ids }) => (
+            <ListView items={toFolders(ids)} renderItem={({ item }) => <Editor item={item} />} />
+        );
+
+        const ids = Array.from({ length: 1000 }, (_, index) => `note ${String(index)}`);
+        const { window, change } = await renderNotes(Editors);
+        await change(ids);
+        const entry = screen.getByName("note 2", { as: Gtk.Entry });
+
+        await act(() => {
+            entry.grabFocus();
+        });
+
+        await userEvent.keyboard("{End}!");
+        await change(["note 2", ...ids.toSpliced(2, 1)]);
+        await userEvent.keyboard("?");
+        expect(window.getRoot()?.getFocus()?.isAncestor(entry)).toBe(true);
+        expect(entry.getText()).toBe("note 2!?");
+    });
+
+    it("starts from the moved row when a key is pressed before the next frame", async () => {
+        const { window, changeNow } = await renderNotes(FolderList);
+        await focusNote(window, "note 1");
+        await changeNow(moveNote(1, 3));
+        await changeNow(moveNote(1, 0));
+        expect(getFocusedText(window)).toBe("note 1");
+        await userEvent.keyboard("{ArrowDown}");
+        expect(getFocusedText(window)).toBe("note 0");
+    });
+
+    it.each(treeViews.slice(0, 3))(
+        "moves on from a row far out of view before the next frame in a %s",
+        async (_name, View) => {
+            const { window, view, change, changeNow } = await renderNotes(View);
+            const ids = Array.from({ length: 300 }, (_, index) => `note ${String(index)}`);
+            const moved = ids.toSpliced(1, 1).toSpliced(200, 0, "note 1");
+            await change(ids);
+            await focusRow(window, view, 1);
+            await changeNow(moved);
+            await userEvent.keyboard("{ArrowDown}");
+            await frames(window, 10);
+            expect(getFocusedText(window)).toBe("note 201");
+        },
+    );
+
+    it("keeps the scroll position of a viewport around it", async () => {
+        const Page: View = ({ ids }) => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkLabel label="Notes" />
+                <FolderList ids={ids} />
+            </GtkBox>
+        );
+
+        const { window, adjustment, change } = await renderNotes(Page);
+        await focusNote(window, "note 1");
+
+        await act(() => {
+            adjustment.setValue(605);
+        });
+
+        await frames(window, 3);
+        await change(moveNote(1, 3));
+        expect(getFocusedText(window)).toBe("note 1");
+        expect(adjustment.getValue()).toBe(605);
+    });
+
+    it("follows its end when items arrive as the focused row moves", async () => {
+        const Log: View = ({ ids }) => <ListView items={toFolders(ids)} renderItem={renderNote} shouldStickToEnd />;
+        const { window, adjustment, change } = await renderNotes(Log);
+        await focusNote(window, "note 27");
+        const later = Array.from({ length: 400 }, (_, index) => `note ${String(index + 30)}`);
+        await change([...moveNote(27, 25), ...later]);
+        expect(getFocusedText(window)).toBe("note 27");
+        expect(adjustment.getUpper()).toBeGreaterThanOrEqual(400 * 40);
+        expect(adjustment.getValue()).toBe(adjustment.getUpper() - adjustment.getPageSize());
+    });
+
+    it.each([
+        ["start", 0, 29, { shouldStickToStart: true }],
+        ["end", 29, 0, { shouldStickToEnd: true }],
+    ])("stays at its %s when the focused row leaves it", async (_edge, from, to, props) => {
+        const Tree: View = ({ ids }) => <ListView items={toFolders(ids)} renderItem={renderNote} {...props} />;
+        const { window, adjustment, change } = await renderNotes(Tree);
+        const value = adjustment.getValue();
+        await focusNote(window, `note ${String(from)}`);
+        await change(moveNote(from, to));
+        expect(getFocusedText(window)).toBe(`note ${String(from)}`);
+        expect(adjustment.getValue()).toBe(value);
+    });
+});
+
+describe("a handler of items-changed that moves the focus", () => {
+    const onItems = (
+        view: Gtk.ListView | null,
+        move: (view: Gtk.ListView, position: number) => void,
+    ): ((position: number) => void) => {
+        return (position) => {
+            if (view !== null) {
+                move(view, position);
+            }
+        };
+    };
+
+    const goTo = (view: Gtk.ListView, position: number): void => {
+        view.scrollTo(position, Gtk.ListScrollFlags.FOCUS, null);
+    };
+
+    const Followed: View = ({ ids }) => {
+        const [view, setView] = useState<Gtk.ListView | null>(null);
+        useSignal(view?.getModel() ?? null, "items-changed", onItems(view, goTo));
+
+        return <ListView ref={setView} items={toNotes(ids)} renderItem={renderNote} />;
+    };
+
+    const FollowedNative: View = ({ ids }) => {
+        const [view, setView] = useState<Gtk.ListView | null>(null);
+        const model = useListModel(toNotes(ids), { key: (note) => note.id });
+        const [factory, cells] = useItemFactory<Note>(({ item }) => renderNote({ item: item.value }));
+        useSignal(model, "items-changed", onItems(view, goTo));
+
+        return (
+            <>
+                <GtkListView ref={setView} model={<GtkNoSelection model={model} />} factory={factory} />
+                {cells}
+            </>
+        );
+    };
+
+    const FollowedTree: View = ({ ids }) => {
+        const [view, setView] = useState<Gtk.ListView | null>(null);
+
+        const goToLast = (list: Gtk.ListView): void => {
+            goTo(list, (list.getModel()?.getNItems() ?? 0) - 1);
+        };
+
+        useSignal(view?.getModel() ?? null, "items-changed", onItems(view, goToLast), { isAfter: true });
+
+        return <ListView ref={setView} items={toFolders(ids)} renderItem={renderNote} />;
+    };
+
+    it.each([
+        ["ListView", Followed],
+        ["GtkListView through useListModel", FollowedNative],
+    ])("leaves it on the new row of a %s", async (_name, View) => {
+        const { window, view, change } = await renderNotes(View);
+        await focusRow(window, view, 2);
+        await change([...NOTES, "note 30"]);
+        expect(getFocusedText(window)).toBe("note 30");
+    });
+
+    it("leaves it there when the same change moves the row that had it", async () => {
+        const { window, change } = await renderNotes(FollowedTree);
+        await focusNote(window, "note 1");
+        await change([...moveNote(1, 3), "note 30"]);
+        expect(getFocusedText(window)).toBe("note 30");
+    });
+
+    it("leaves it on a widget outside the list", async () => {
+        const entry = createRef<Gtk.Entry>();
+
+        const FollowedByEntry: View = ({ ids }) => {
+            const [view, setView] = useState<Gtk.ListView | null>(null);
+
+            useSignal(view?.getModel() ?? null, "items-changed", () => {
+                mounted(entry).grabFocus();
+            });
+
+            return (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkEntry ref={entry} />
+                    <ListView ref={setView} name="notes" items={toNotes(ids)} renderItem={renderNote} />
+                </GtkBox>
+            );
+        };
+
+        const { window, change } = await renderNotes(FollowedByEntry);
+        await focusRow(window, screen.getByName("notes"), 2);
+        await change(NOTES.with(2, "saved"));
+        expect(mounted(entry)).toHaveFocus();
+    });
+});
+
+describe("a focused row that a change gives a new cell", () => {
+    const NativeChecks = ({ ids, kind }: ViewProps & { kind: "list" | "grid" | "column" }): ReactNode => {
+        const model = useListModel(ids, { key: (id) => id });
+        const [numbers, numberCells] = useItemFactory<string>(() => <GtkCheckButton label="number" />);
+        const [factory, cells] = useItemFactory<string>(renderCheck);
+        const selection = <GtkNoSelection model={model} />;
+
+        return (
+            <>
+                {kind === "list" && <GtkListView model={selection} factory={factory} />}
+                {kind === "grid" && <GtkGridView model={selection} factory={factory} />}
+                {kind === "column" && (
+                    <GtkColumnView model={selection}>
+                        <GtkColumnViewColumn title="Number" factory={numbers} />
+                        <GtkColumnViewColumn title="Note" factory={factory} />
+                    </GtkColumnView>
+                )}
+                {numberCells}
+                {cells}
+            </>
+        );
+    };
+
+    const checkViews: [string, View][] = [
+        ["GtkListView through useItemFactory", ({ ids }) => <NativeChecks ids={ids} kind="list" />],
+        ["GtkGridView through useItemFactory", ({ ids }) => <NativeChecks ids={ids} kind="grid" />],
+        ["GtkColumnView through useItemFactory", ({ ids }) => <NativeChecks ids={ids} kind="column" />],
+        [
+            "ColumnView",
+            ({ ids }) => (
+                <ColumnView
+                    items={toNotes(ids)}
+                    columns={[
+                        { id: "number", title: "Number", renderCell: () => <GtkCheckButton label="number" /> },
+                        { id: "note", title: "Note", renderCell: renderCheck },
+                    ]}
+                />
+            ),
+        ],
+    ];
+
+    const checkNamed = (name: string): Gtk.CheckButton =>
+        screen.getByRole(Gtk.AccessibleRole.CHECKBOX, { name, as: Gtk.CheckButton });
+
+    it.each(checkViews)("passes the keys to the cell that replaced the focused one in a %s", async (_name, View) => {
+        const { rerender } = await render(<View ids={["inbox", "sent"]} />);
+
+        await act(() => {
+            checkNamed("inbox").grabFocus();
+        });
+
+        await rerender(<View ids={["milk", "sent"]} />);
+        expect(checkNamed("milk")).toHaveFocus();
+        await userEvent.keyboard(" ");
+        expect(checkNamed("milk")).toBeChecked();
+    });
+
+    it.each(checkViews)("moves it into the next row of a %s when its row leaves out of view", async (_name, View) => {
+        const ids = Array.from({ length: 1000 }, (_, index) => `note ${String(index)}`);
+        const { window, adjustment, change } = await renderNotes(View);
+        await change(ids);
+
+        await act(() => {
+            checkNamed("note 1").grabFocus();
+        });
+
+        await act(() => {
+            adjustment.setValue(5000);
+        });
+
+        await frames(window, 3);
+        await change(ids.toSpliced(1, 1));
+        const focus = window.getRoot()?.getFocus();
+        expect(focus instanceof Gtk.CheckButton ? focus.getLabel() : null).toBe("note 2");
+    });
+
+    it("passes the keys to the new cell of the app's own model", async () => {
+        const model = Gtk.StringList.new(["inbox", "sent"]);
+
+        const Checks = (): ReactNode => {
+            const [factory, cells] = useItemFactory<Gtk.StringObject>(({ item }) =>
+                renderCheck({ item: item.getString() }),
+            );
+
+            return (
+                <>
+                    <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+                    {cells}
+                </>
+            );
+        };
+
+        await render(<Checks />);
+
+        await act(() => {
+            checkNamed("inbox").grabFocus();
+        });
+
+        await act(() => {
+            model.splice(0, 1, ["milk"]);
+        });
+
+        await frames(checkNamed("milk"), 3);
+        await userEvent.keyboard(" ");
+        expect(checkNamed("milk")).toBeChecked();
+    });
+
+    const revisedViews: [string, View][] = [
+        [
+            "ListView",
+            ({ ids: [revision = "", ...ids] }) => (
+                <ListView
+                    items={toFolders(ids)}
+                    renderItem={({ item }) => <GtkCheckButton key={revision} label={item} heightRequest={40} />}
+                />
+            ),
+        ],
+        [
+            "GtkListView through useTreeListModel",
+            ({ ids: [revision = "", ...ids] }) => <NativeNotes notes={toFolders(ids)} revision={revision} />,
+        ],
+    ];
+
+    it.each(revisedViews)("keeps the row of a %s when every cell is replaced", async (_name, View) => {
+        const { window, view, change } = await renderNotes(View);
+        await change(["first", ...NOTES]);
+        await focusRow(window, view, 2);
+        await change(["second", ...NOTES]);
+        expect(getFocusedText(window)).toBe("note 2");
+        await userEvent.keyboard("{ArrowDown}");
+        expect(getFocusedText(window)).toBe("note 3");
+    });
+
+    it.each(revisedViews)(
+        "keeps the row of a %s that moves right before every cell is replaced",
+        async (_name, View) => {
+            const ids = Array.from({ length: 300 }, (_, index) => `note ${String(index)}`);
+            const moved = ids.toSpliced(290, 1).toSpliced(3, 0, "note 290");
+            const { window, view, adjustment, change, changeAtOnce } = await renderNotes(View);
+            await change(["first", ...ids]);
+            await focusRow(window, view, 290);
+
+            await act(() => {
+                adjustment.setValue(0);
+            });
+
+            await frames(window, 3);
+
+            await act(() => {
+                changeAtOnce(["first", ...moved]);
+                changeAtOnce(["second", ...moved]);
+            });
+
+            await frames(window, 10);
+            expect(getFocusedText(window)).toBe("note 290");
+            await userEvent.keyboard("{ArrowDown}");
+            expect(getFocusedText(window)).toBe("note 3");
+        },
+    );
+
+    it("keeps the row of an app-built tree that gains its first child as rows arrive above it", async () => {
+        const Tree: View = ({ ids }) => (
+            <NativeNotes
+                notes={toNotes(ids).map((note, index) =>
+                    note.id === "note 100" && index > 100 ? { ...note, children: toNotes(["child"]) } : note,
+                )}
+                autoexpand
+            />
+        );
+
+        const ids = Array.from({ length: 220 }, (_, index) => `note ${String(index)}`);
+        const later = Array.from({ length: 20 }, (_, index) => `later ${String(index)}`);
+        const { window, view, change } = await renderNotes(Tree);
+        await change(ids);
+        await focusRow(window, view, 100);
+        await change(ids.toSpliced(100, 0, ...later));
+        expect(getFocusedText(window)).toBe("note 100");
+        await userEvent.keyboard("{ArrowDown}");
+        expect(getFocusedText(window)).toBe("child");
+    });
+
+    it("opens a focused folder with the keyboard once it has its first child", async () => {
+        const Folder = ({ files }: { files: string[] }): ReactNode => {
+            const model = useTreeListModel([{ name: "folder", files }], {
+                key: ({ name }) => name,
+                getChildren: (item) =>
+                    item.files.length === 0 ? null : item.files.map((name) => ({ name, files: [] })),
+            });
+
+            const [factory, cells] = useItemFactory<{ name: string }>(({ item, row }) => (
+                <GtkTreeExpander listRow={row}>
+                    <GtkLabel label={item.name} />
+                </GtkTreeExpander>
+            ));
+
+            return (
+                <>
+                    <GtkListView model={<GtkNoSelection model={model} />} factory={factory} />
+                    {cells}
+                </>
+            );
+        };
+
+        const { rerender } = await render(<Folder files={[]} />);
+        await userEvent.keyboard("{Tab}");
+        await rerender(<Folder files={["file"]} />);
+        await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}");
+        expect(await screen.findByText("file")).toBeVisible();
     });
 });

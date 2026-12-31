@@ -4,6 +4,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { createLogger, type Logger } from "@gtkx/utils";
 import type { ItemKey, ListItem, ListSection } from "../types.js";
 import type { ItemView } from "./item-view.js";
+import { trackRow } from "../item-factory.js";
 import {
     applyItems,
     createListModel,
@@ -22,7 +23,7 @@ import {
     type RenewedRow,
 } from "./announcer.js";
 import { isSameList, occurrenceKey, pairKeys } from "./keys.js";
-import { keepingListFocus } from "./list-focus.js";
+import { keepingListFocus, type RowTracker } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
 import { findSection, spliceSections } from "./section-store.js";
 import { assignValue, notifyValues } from "./shown-rows.js";
@@ -266,6 +267,18 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     notifyValues(renamed);
 }
 
+function trackTreeRow(state: CollectionState, row: Gtk.Widget): RowTracker | undefined {
+    if (!state.isTree) {
+        return undefined;
+    }
+
+    return trackRow(row, (object) => {
+        const item = getListItem(object);
+
+        return item === null ? -1 : positionFor(state, item.id);
+    });
+}
+
 function syncCollection(state: CollectionState, source: CollectionSource): void {
     const previous = state.source;
     const isTree = isTreeSource(source);
@@ -290,8 +303,11 @@ function syncCollection(state: CollectionState, source: CollectionSource): void 
                 listener();
             }
         },
-        () => {
-            applyExpansion(state, state.keptIds);
+        {
+            trackRow: (row) => trackTreeRow(state, row),
+            restoreRows: () => {
+                applyExpansion(state, state.keptIds);
+            },
         },
     );
 

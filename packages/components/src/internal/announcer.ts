@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import { isDeepEqual } from "@gtkx/utils";
 import type { ItemObject } from "../list-model.js";
 import { canJoin, joinSplices, type Splice, spanSplices } from "./keyed-splice.js";
-import { keepingListFocus } from "./list-focus.js";
+import { keepingListFocus, type RowKeeper } from "./list-focus.js";
 import { assignValue, findShownObjects, notifyValues } from "./shown-rows.js";
 
 type Announce = (rows: Splice, splice: () => void) => void;
@@ -127,7 +127,7 @@ function changingRows(change: (change: Change) => void): void {
     });
 }
 
-function announcingSplices(announcer: Announcer, change: (change: Change) => void): void {
+function announcingSplices(announcer: Announcer, change: (change: Change) => void, keeper?: RowKeeper): void {
     const lateSplices: (() => void)[] = [];
     let announced = 0;
 
@@ -157,7 +157,7 @@ function announcingSplices(announcer: Announcer, change: (change: Change) => voi
         for (const splice of lateSplices) {
             splice();
         }
-    });
+    }, keeper);
 }
 
 export {

@@ -317,7 +317,7 @@ function attach(follower: Follower, view: ItemView | null, edge: Edge): void {
         follower.edge = edge;
         follower.surface = surface;
         follower.hasNewItems = true;
-        surface.on("layout", follower.onLayout);
+        surface.on("layout", follower.onLayout, true);
 
         if (follower.isFollowing) {
             follow(follower, view);

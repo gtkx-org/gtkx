@@ -12,8 +12,9 @@ import {
     GtkStringList,
     GtkTreeExpander,
 } from "@gtkx/jsx/gtk";
-import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { describe, expect, it, vi } from "vitest";
+import { frames } from "./helpers/frames.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
 type Column = ColumnViewColumn<string>;
@@ -61,6 +62,23 @@ const drawTable = (props: TableProps): ReactNode => (
         <ColumnView<string> accessibleLabel="Folders" items={flat} columns={columns} {...props} />
     </ScrollWrapper>
 );
+
+const drawTree = (
+    view: string,
+    { items = tree, ...props }: Pick<TableProps, "items" | "defaultExpandedIds" | "onExpandedChange">,
+): ReactNode =>
+    view === "ListView" ? (
+        <ScrollWrapper minContentHeight={200}>
+            <ListView<string>
+                accessibleLabel="Folders"
+                items={items}
+                renderItem={({ item }) => <GtkLabel label={item} />}
+                {...props}
+            />
+        </ScrollWrapper>
+    ) : (
+        drawTable({ items, ...props })
+    );
 
 const getFocus = (): Gtk.Widget | null => screen.getByLabelText("Folders").getRoot()?.getFocus() ?? null;
 
@@ -131,22 +149,29 @@ describe("the keys of a tree ColumnView", () => {
         "keeps the focus on the expander of a row that End jumps to in a %s",
         async (view) => {
             const onExpandedChange = vi.fn();
-            const props = { accessibleLabel: "Folders", items: longTree, defaultExpandedIds: [], onExpandedChange };
-
-            await render(
-                view === "ListView" ? (
-                    <ScrollWrapper minContentHeight={200}>
-                        <ListView<string> {...props} renderItem={({ item }) => <GtkLabel label={item} />} />
-                    </ScrollWrapper>
-                ) : (
-                    drawTable(props)
-                ),
-            );
-
+            await render(drawTree(view, { items: longTree, defaultExpandedIds: [], onExpandedChange }));
             await press("{End}");
             await pressMore("{Control>}{Space}{/Control}");
             expect(getFocus()).toBeInstanceOf(Gtk.TreeExpander);
             expect(onExpandedChange.mock.calls).toEqual([[["999"]]]);
+        },
+    );
+
+    it.each(["ColumnView", "ListView"])(
+        "reach a focused row that moves while it is out of view in a %s",
+        async (view) => {
+            const { rerender } = await render(drawTree(view, { items: longTree }));
+            const list = screen.getByLabelText("Folders");
+            await press("{PageDown}".repeat(8));
+            const start = longTree.findIndex(({ value }) => value === getFocusedText());
+            const end = start - 10;
+            const moved = longTree.slice(start, start + 1);
+            await act(() => list.getAncestor(Gtk.ScrolledWindow)?.getVadjustment().setValue(0));
+            await rerender(drawTree(view, { items: longTree.toSpliced(start, 1).toSpliced(end, 0, ...moved) }));
+            await frames(list, 5);
+            expect(getFocusedText()).toBe(`Folder ${String(start)}`);
+            await pressMore("{ArrowDown}");
+            expect(getFocusedText()).toBe(`Folder ${String(end)}`);
         },
     );
 });

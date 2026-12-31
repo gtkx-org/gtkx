@@ -21,6 +21,7 @@ import type { HeaderFactoryRenderArgs, ItemFactoryOptions, ItemFactoryRenderArgs
 import { passCellKeys } from "./internal/cell-keys.js";
 import { clearCellNames, restoreCellNames } from "./internal/cell-names.js";
 import { findItemView, isInert, type ItemView } from "./internal/item-view.js";
+import { isWaitingForRow, type RowTracker } from "./internal/list-focus.js";
 import { onNotify } from "./internal/notify.js";
 import { openCells, sectionFor } from "./internal/shown-rows.js";
 import { type ItemObject, ItemObjectClass } from "./list-model.js";
@@ -86,6 +87,7 @@ type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     handlers: CellHandlers;
     records: Map<H, CellRecord<H>>;
     aside: Map<GObject.Object, CellRecord<H>>;
+    unrendered: Set<CellRecord<H>>;
     watches: Map<ItemView, () => void>;
     version: number;
     listeners: Set<() => void>;
@@ -94,6 +96,7 @@ type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     serial: number;
     hasCheckedOutlet: boolean;
     hasCommittedOutlet: boolean;
+    hasLostFocus: boolean;
     isHost: (object: GObject.Object) => object is H;
     subscribe: (listener: () => void) => () => void;
     getSnapshot: () => number;
@@ -296,6 +299,7 @@ function showContent<H extends CellHost>(store: CellStore<H>, record: CellRecord
             leaveHost(host, content);
         }
     } else if (isNew) {
+        store.hasLostFocus ||= content.shown !== null && isListFocused(content.shown);
         host.setChild(shown);
         content.shown = shown;
     }
@@ -304,7 +308,34 @@ function showContent<H extends CellHost>(store: CellStore<H>, record: CellRecord
 
     if (isNew && content.shown !== null) {
         watchShown(store, record, content, content.shown);
+        takeRowFocus(store, content.shown);
     }
+}
+
+function isListFocused(cell: Gtk.Widget): boolean {
+    const focus = cell.getRoot()?.getFocus() ?? null;
+
+    return focus instanceof Gtk.ListBase && cell.isAncestor(focus) && !isWaitingForRow(focus);
+}
+
+function takeRowFocus<H extends CellHost>(store: CellStore<H>, shown: Gtk.Widget): void {
+    const focus = shown.getRoot()?.getFocus() ?? null;
+
+    if (store.hasLostFocus && isListFocused(shown)) {
+        focus?.grabFocus();
+    } else if (
+        focus?.getParent() instanceof Gtk.ListBase &&
+        shown.isAncestor(focus) &&
+        (store.hasLostFocus || !focus.getFocusable())
+    ) {
+        shown.grabFocus();
+    }
+}
+
+function hasFormerFocus(view: ItemView | null, shown: Gtk.Widget): boolean {
+    const focus = view?.getRoot()?.getFocus() ?? null;
+
+    return focus !== null && (focus === shown || focus.isAncestor(shown));
 }
 
 function enterView(content: CellContent, shown: Gtk.Widget): void {
@@ -340,6 +371,7 @@ function watchShown<H extends CellHost>(
         if (shown.getRoot() !== null) {
             enterView(content, shown);
         } else if (record.bound !== null && hasContent(host) && host.getChild() === shown) {
+            store.hasLostFocus ||= host instanceof Gtk.ColumnViewCell && hasFormerFocus(content.view, shown);
             content.view = null;
             setAside(store, record);
         }
@@ -361,6 +393,20 @@ function findHost<H extends ContentHost>(row: Gtk.Widget, hosts: WeakMap<Gtk.Wid
 
 const findRowPosition = (row: Gtk.Widget): number | null => findHost(row, cellItems)?.getPosition() ?? null;
 const findSectionStart = (header: Gtk.Widget): number | null => findHost(header, cellHeaders)?.getStart() ?? null;
+
+function findRowObject(row: Gtk.Widget): GObject.Object | null {
+    const item = findHost(row, cellItems)?.getItem() ?? null;
+
+    return item instanceof Gtk.TreeListRow ? item.getItem() : item;
+}
+
+function trackRow(row: Gtk.Widget, findPosition: (object: GObject.Object) => number): RowTracker | undefined {
+    const object = findRowObject(row);
+
+    return object === null
+        ? undefined
+        : { isShownBy: (other) => findRowObject(other) === object, getPosition: () => findPosition(object) };
+}
 
 function releaseRow(record: CellRecord<CellHost>): void {
     if (record.expandedHandler !== null) {
@@ -435,6 +481,10 @@ function bindRecord<H extends CellHost>(store: CellStore<H>, record: CellRecord<
         store.serial += 1;
         record.keyedObject = object;
         record.itemKey = String(store.serial);
+
+        if (record.content !== null) {
+            store.unrendered.add(record);
+        }
     }
 
     record.bound = bound;
@@ -552,13 +602,14 @@ function teardownCell<H extends CellHost>(store: CellStore<H>, record: CellRecor
 }
 
 function handOverCells<H extends CellHost>(store: CellStore<H>): void {
-    for (const own of [...store.records.values()]) {
-        const { bound, content } = own;
+    for (const own of store.unrendered) {
+        const { bound, host } = own;
         const kept = bound === null ? undefined : store.aside.get(keyFor(bound));
 
-        if (bound !== null && kept !== undefined && content?.widget === null) {
+        if (bound !== null && kept !== undefined && store.records.get(host) === own) {
             releaseHost(own);
-            bindRecord(store, kept, own.host, bound);
+            own.bound = null;
+            bindRecord(store, kept, host, bound);
         }
     }
 }
@@ -567,7 +618,10 @@ function isKept({ content }: CellRecord<CellHost>): boolean {
     return content !== null && content.view !== null && isInert(content.view);
 }
 
-function dropCells<H extends CellHost>(store: CellStore<H>): void {
+function commitCells<H extends CellHost>(store: CellStore<H>): void {
+    store.hasLostFocus = false;
+    store.unrendered.clear();
+
     for (const [object, record] of store.aside) {
         if (!isKept(record)) {
             store.aside.delete(object);
@@ -799,6 +853,7 @@ function createCellStore<H extends CellHost>(
         },
         records: new Map(),
         aside: new Map(),
+        unrendered: new Set(),
         watches: new Map(),
         version: 0,
         listeners: new Set(),
@@ -807,6 +862,7 @@ function createCellStore<H extends CellHost>(
         serial: 0,
         hasCheckedOutlet: false,
         hasCommittedOutlet: false,
+        hasLostFocus: false,
         isHost,
         subscribe: (listener) => {
             store.listeners.add(listener);
@@ -905,7 +961,7 @@ function ItemCells<H extends CellHost>({ store, render, renderExpander, shouldRe
     );
 
     useLayoutEffect(() => {
-        dropCells(store);
+        commitCells(store);
     });
 
     return Array.from(records, (record) => (
@@ -1062,6 +1118,7 @@ export {
     touch,
     trackExpanded,
     trackPosition,
+    trackRow,
     useCellRecords,
     useHeaderFactory,
     useItemFactory,

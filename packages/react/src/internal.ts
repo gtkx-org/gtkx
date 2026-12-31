@@ -107,7 +107,7 @@ export type {
 export type { InspectionConfig } from "./reconciler/host-config.js";
 export { didApplyAnimatedProps } from "./reconciler/animated-props.js";
 export { flushAnimatedProps } from "./reconciler/apply-props.js";
-export { keepingFocus, regrabFocus } from "./reconciler/focus.js";
+export { findReleasedFocus, keepingFocus, regrabFocus } from "./reconciler/focus.js";
 export { dispatchEvent } from "./reconciler/host-config.js";
 export { isSameNativeValue } from "./reconciler/native-values.js";
 export { isRootElement } from "./reconciler/root-element.js";

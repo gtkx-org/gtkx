@@ -13,6 +13,13 @@ const SELECT_KEYS = ["space", "KP_Space"]
 const passingCells: WeakSet<Gtk.Widget> = new WeakSet();
 
 const isCell = (widget: Gtk.Widget): boolean => typeName(getInstanceType(widget)) === CELL_TYPE_NAME;
+
+const isShownRow = (widget: Gtk.Widget): boolean => {
+    const list = widget.getParent();
+
+    return list instanceof Gtk.ListBase && list.getRealized();
+};
+
 const activateRow = (cell: Gtk.Widget): boolean => cell.getParent()?.activate() ?? false;
 
 const selectRow = (cell: Gtk.Widget): boolean =>
@@ -32,9 +39,15 @@ function passKeys(cell: Gtk.Widget): void {
 
 function passCellKeys(window: Gtk.Window): void {
     const passFocusedKeys = (): void => {
-        for (let widget = window.getFocus(); widget !== null; widget = widget.getParent()) {
+        const focus = window.getFocus();
+
+        for (let widget = focus; widget !== null; widget = widget.getParent()) {
             if (isCell(widget) && !passingCells.has(widget)) {
                 passKeys(widget);
+            }
+
+            if (isShownRow(widget)) {
+                focus?.realize();
             }
         }
     };

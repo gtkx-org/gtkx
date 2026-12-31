@@ -7,6 +7,7 @@ import { isWithinHiddenActivity } from "./on-screen.js";
 
 const startedOffScreen: Set<Gtk.EditableLabel> = new Set();
 const emptiedLists: Set<Gtk.ListBox> = new Set();
+const releasedFocuses: WeakMap<Gtk.Widget, Gtk.Widget> = new WeakMap();
 
 const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
     if (node.kind === TEXT_KIND) {
@@ -171,6 +172,15 @@ const noteEmptiedList = (parent: Gtk.Widget | null): void => {
     }
 };
 
+const noteReleasedFocus = (focus: Gtk.Widget, root: Gtk.Root): void => {
+    const next = root.getFocus();
+
+    if (next !== null) {
+        releasedFocuses.delete(next);
+        releasedFocuses.set(focus, next);
+    }
+};
+
 const releaseFocus = (node: AnyNode): Adw.TabView | null => {
     let closingView: Adw.TabView | null = null;
 
@@ -184,6 +194,7 @@ const releaseFocus = (node: AnyNode): Adw.TabView | null => {
             if (view === null) {
                 moveFocusOutside(widget, root);
                 noteEmptiedList(widget.getParent());
+                noteReleasedFocus(focus, root);
             } else {
                 closingView = view;
             }
@@ -207,6 +218,16 @@ const flushEmptiedLists = (): void => {
             emptiedLists.delete(list);
         }
     }
+};
+
+const findReleasedFocus = (focus: Gtk.Widget): Gtk.Widget => {
+    let current = focus;
+
+    for (let next = releasedFocuses.get(focus); next !== undefined; next = releasedFocuses.get(current)) {
+        current = next;
+    }
+
+    return current;
 };
 
 const watchHiddenFocus = (widget: Gtk.Widget): void => {
@@ -266,6 +287,7 @@ const flushEditing = (): void => {
 };
 
 export {
+    findReleasedFocus,
     flushEditing,
     flushEmptiedLists,
     focusEditing,
