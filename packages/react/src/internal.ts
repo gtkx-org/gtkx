@@ -96,6 +96,7 @@ export type {
     AdwBreakpointsProps,
     AdwDialogProps,
     AdwNavigationPageProps,
+    AdwToastOverlayProps,
     AdwPreferencesDialogProps,
     AdwMultiLayoutViewProps,
 } from "./prop-types.js";

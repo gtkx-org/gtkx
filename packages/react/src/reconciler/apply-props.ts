@@ -557,7 +557,8 @@ const isReplacedByChild = (node: ElementNode, info: TypeInfo, name: string): boo
     info.behaviors.some(
         (behavior) =>
             replacedPropsFor(behavior).includes(name) &&
-            node.placements.get(DEFAULT_SLOT)?.some((entry) => entry.behavior === behavior) === true,
+            node.placements.get(slotNameFor(behavior) ?? DEFAULT_SLOT)?.some((entry) => entry.behavior === behavior) ===
+                true,
     );
 
 const placedChildName = ({ adopted, object }: PlacedChild): unknown => Reflect.get(adopted ?? object, "name");

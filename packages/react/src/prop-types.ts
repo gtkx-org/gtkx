@@ -1230,12 +1230,38 @@ type AdwNavigationPageProps = {
     onPopped?: ((self: Adw.NavigationPage) => void) | null | undefined;
 } & ChildrenProps;
 
+/** Props of an `Adw.ToastOverlay` element. */
+type AdwToastOverlayProps = {
+    /**
+     * The content, and `AdwToast` elements. The overlay shows one toast at a time, and the others wait for it. A toast
+     * follows its props while it is shown. Removing its element dismisses it without calling `onDismissed`, which
+     * reports a toast that the user closed or whose time is up. Such a toast does not come back, so stop rendering its
+     * element there.
+     *
+     * @example
+     * ```tsx
+     * <AdwToastOverlay>
+     *     <NoteList onDelete={(note) => setDeleted([...deleted, note])} />
+     *     {deleted.length > 0 && (
+     *         <AdwToast
+     *             title={`Deleted notes: ${deleted.length}`}
+     *             buttonLabel="Undo"
+     *             onButtonClicked={() => restore(deleted)}
+     *             onDismissed={() => setDeleted([])}
+     *         />
+     *     )}
+     * </AdwToastOverlay>
+     * ```
+     */
+    children?: ReactNode;
+};
+
 /** Props of an `Adw.PreferencesDialog` or `Adw.PreferencesWindow` element. */
 type AdwPreferencesDialogProps = {
     /**
      * The `AdwPreferencesPage` elements of the dialog, and an `AdwNavigationPage` for each open subpage. Subpages cover
      * the preferences and each other in JSX order for as long as they are rendered, so stop rendering one from its
-     * `onPopped`.
+     * `onPopped`. An `AdwToast` element shows a toast over the preferences, as it does in an `AdwToastOverlay`.
      *
      * @example
      * ```tsx
@@ -1353,6 +1379,7 @@ export {
     type AdwBreakpointsProps,
     type AdwDialogProps,
     type AdwNavigationPageProps,
+    type AdwToastOverlayProps,
     type AdwPreferencesDialogProps,
     type AdwMultiLayoutViewProps,
 };

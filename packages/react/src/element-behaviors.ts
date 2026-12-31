@@ -736,6 +736,18 @@ const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.Navig
     },
 });
 
+const toasts = slot<Adw.ToastOverlay | PreferencesHost, Adw.Toast>("children", Adw.Toast, {
+    attach: (host, toast) => {
+        host.addToast(toast);
+    },
+    detach: (_host, toast) => {
+        applyMutation(() => {
+            toast.dismiss();
+        });
+    },
+    reorder: () => undefined,
+});
+
 const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
 
 const applyResponseState = (dialog: Adw.AlertDialog, response: AlertDialogResponse): void => {
@@ -2636,11 +2648,19 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             ),
         ],
     },
+    AdwToast: {
+        behaviors: [
+            replacing(["title"], setterSlot<Adw.Toast, Gtk.Widget>("customTitle", Gtk.Widget, "setCustomTitle")),
+        ],
+    },
+    AdwToastOverlay: {
+        behaviors: [childSetterSlot(), toasts],
+    },
     AdwPreferencesDialog: {
-        behaviors: [preferencesPages, subpages],
+        behaviors: [preferencesPages, subpages, toasts],
     },
     AdwPreferencesWindow: {
-        behaviors: [preferencesPages, subpages],
+        behaviors: [preferencesPages, subpages, toasts],
     },
     AdwPreferencesGroup: {
         behaviors: [methodSlot<Adw.PreferencesGroup, Gtk.Widget>("children", Gtk.Widget, "add", "remove")],

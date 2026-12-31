@@ -804,13 +804,17 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         acceptedChildTypes: ["AdwPreferencesGroup"],
         props: internal("ChildrenProps"),
     },
+    AdwToastOverlay: {
+        ...SINGLE_CHILD_CONFIG,
+        props: internal("AdwToastOverlayProps"),
+    },
     AdwPreferencesDialog: {
-        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage"],
+        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage", "AdwToast"],
         props: internal("AdwPreferencesDialogProps"),
         component: internal("createPreferencesDialogComponent"),
     },
     AdwPreferencesWindow: {
-        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage"],
+        acceptedChildTypes: ["AdwPreferencesPage", "AdwNavigationPage", "AdwToast"],
         props: internal("AdwPreferencesDialogProps"),
         component: internal("createPreferencesWindowComponent"),
     },

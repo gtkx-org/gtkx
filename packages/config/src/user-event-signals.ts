@@ -4,6 +4,7 @@ const DEFAULT_USER_EVENT_SIGNALS: Record<string, string[]> = {
     AdwDialog: ["closed"],
     AdwNavigationView: ["pushed"],
     AdwTabView: ["close-page", "page-attached", "page-detached", "page-reordered"],
+    AdwToast: ["dismissed"],
     GObject: ["notify"],
     GtkAdjustment: ["changed", "value-changed"],
     GtkCalendar: ["day-selected"],
