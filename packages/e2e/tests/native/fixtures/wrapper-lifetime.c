@@ -28,6 +28,7 @@ static GHashTable *finalized;
 static GHashTable *probes;
 static GHashTable *measures;
 static GPtrArray *held;
+static GPtrArray *emptied;
 
 G_DEFINE_TYPE(GtkxLifetimeProbe, gtkx_lifetime_probe, G_TYPE_OBJECT)
 
@@ -250,4 +251,42 @@ void gtkx_lifetime_held_emit(guint index)
 void gtkx_lifetime_release(void)
 {
     g_ptr_array_set_size(held, 0);
+}
+
+typedef GtkxLifetimeProbe GtkxKeptProbe;
+typedef GtkxLifetimeProbeClass GtkxKeptProbeClass;
+
+G_DEFINE_TYPE(GtkxKeptProbe, gtkx_kept_probe, gtkx_lifetime_probe_get_type())
+
+static void gtkx_kept_probe_class_init(GtkxKeptProbeClass *klass)
+{
+    (void)klass;
+    emptied = g_ptr_array_new();
+}
+
+static void gtkx_kept_probe_init(GtkxKeptProbe *self)
+{
+    (void)self;
+}
+
+GtkxKeptProbe *gtkx_kept_probe_new(void)
+{
+    return g_object_new(gtkx_kept_probe_get_type(), NULL);
+}
+
+void gtkx_kept_probe_set_source(GtkxKeptProbe *self, GObject *source)
+{
+    if (source == NULL) {
+        g_ptr_array_add(emptied, self);
+    }
+}
+
+guint gtkx_kept_probe_count_emptied(guint id)
+{
+    guint count = 0;
+
+    for (guint i = 0; i < emptied->len; i++) {
+        count += ((GtkxLifetimeProbe *)g_ptr_array_index(emptied, i))->id == id;
+    }
+    return count;
 }

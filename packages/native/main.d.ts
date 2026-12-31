@@ -42,6 +42,7 @@ export {
     init,
     isHandleAlive,
     isHandleReleasable,
+    keepInstances,
     newObject,
     openLibrary,
     quit,
