@@ -4,6 +4,7 @@ import { useLatestRef } from "@gtkx/react/internal";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import type { ItemKey, TreeListModelOptions } from "./types.js";
 import { type Announce, announcingSplices, type Change, createAnnouncer } from "./internal/announcer.js";
+import { trackRow } from "./item-factory.js";
 import {
     applyItems,
     createListModel,
@@ -162,6 +163,30 @@ function syncChildren<T>(tree: Tree<T>, level: ListModelStore<T>, findRow: FindR
     }
 }
 
+function findObjectRow<T>(
+    state: TreeState<T>,
+    level: ListModelStore<T>,
+    object: ItemObject,
+    findRow: FindRow,
+): Gtk.TreeListRow | null {
+    const position = level.current.positions.get(object.key);
+
+    if (position !== undefined && level.objects.get(object.key) === object) {
+        return findRow(position);
+    }
+
+    for (const { index, children } of answeredItems(state, level)) {
+        const parent = children === null ? null : findRow(index);
+        const row = children && parent && findObjectRow(state, children, object, (child) => parent.getChildRow(child));
+
+        if (row !== null) {
+            return row;
+        }
+    }
+
+    return null;
+}
+
 function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T>>): Tree<T> {
     const state: TreeState<T> = { root, children: new WeakMap(), options };
     const owner = new WeakRef(state);
@@ -193,8 +218,9 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  * their `Gtk.TreeListRow` and their expanded state. Changes are joined, rows that are shown leave last, and changed
  * values are announced as in a model from {@link useListModel}, also across branches. GTK creates a new row for every
  * item a change adds, so a moved row, and a row whose children turn on or off, lose their selection and start collapsed
- * again unless `autoexpand` is set. The focus stays at the position of a row that leaves, on the row that takes its
- * place.
+ * again unless `autoexpand` is set. In a view that takes its cells from {@link useItemFactory}, the focus stays on a
+ * row that moves, and the view does not scroll to it. When the focused row leaves, the row that takes its place gets the
+ * focus.
  *
  * @param items The top-level items, one row each.
  * @param options `key` returns the key of an item, `getChildren` its children, and `autoexpand` expands every new row.
@@ -214,9 +240,18 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     const { getChildren, autoexpand = false } = options;
 
     useLayoutEffect(() => {
-        announcingSplices(announcer, (change) => {
-            syncRoots({ state, model }, items, latest.current.key, change);
-        });
+        const findPosition = (object: GObject.Object): number =>
+            object instanceof ItemObjectClass
+                ? (findObjectRow(state, state.root, object, (index) => model.getChildRow(index))?.getPosition() ?? -1)
+                : -1;
+
+        announcingSplices(
+            announcer,
+            (change) => {
+                syncRoots({ state, model }, items, latest.current.key, change);
+            },
+            { trackRow: (row) => trackRow(row, findPosition) },
+        );
     }, [state, model, announcer, items, getChildren, latest]);
 
     useLayoutEffect(() => {
