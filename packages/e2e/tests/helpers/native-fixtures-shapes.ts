@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import type { ListDescriptorName, Ownership } from "../../../codegen/src/analysis/descriptor.js";
 import * as builders from "../../../codegen/src/analysis/descriptor.js";
+import { privateName } from "../../../codegen/src/writer/emit.js";
 import { boxedKinds, fundamentalKinds, kindFor, transferFor } from "../../../native/tools/asan-shapes.js";
 import { opaquePointerT } from "../../../runtime/src/descriptors.js";
 import { toAbi } from "../../../runtime/src/scalar-plan.js";
@@ -153,7 +154,10 @@ const getShapeVocabulary = (): Set<string> => {
         Object.values(samples)
             .flatMap((sample) => ownerships.flatMap(sample))
             .flatMap((source) => {
-                const descriptor: unknown = runInNewContext(source, { t, opaquePointerT });
+                const descriptor: unknown = runInNewContext(source, {
+                    [privateName("t")]: t,
+                    [privateName("opaquePointerT")]: opaquePointerT,
+                });
 
                 if (!isDescriptor(descriptor)) {
                     throw new Error(`${source} is not a descriptor`);
