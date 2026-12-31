@@ -177,5 +177,5 @@ npx gtkx dev
 
 - [Tutorial](/tutorial/): build Notes, a Markdown notes app with file watching, search, tests, and packaging.
 - [JSX Elements](/guide/jsx-elements): how elements map props, signals and child slots to the native API.
-- [Examples](https://github.com/gtkx-org/gtkx/tree/v2.14.1/examples): complete apps, from Hello World to the GTK and Adwaita demos, run from the GTKX repository.
+- [Examples](https://github.com/gtkx-org/gtkx/tree/v2.14.2/examples): complete apps, from Hello World to the GTK and Adwaita demos, run from the GTKX repository.
 - [Discussions](https://github.com/gtkx-org/gtkx/discussions): ask questions and share what you build.
