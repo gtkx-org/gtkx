@@ -417,26 +417,23 @@ describe("gtkx dev restarts", () => {
         async ({ lockfile, record }) => {
             using project = createProject({ codegen: true });
             const readyPath = join(project.root, "ready.txt");
-            const launchesPath = join(project.root, "launches.txt");
             const cli = join(project.root, "node_modules/@gtkx/cli");
-            const processes: number[] = [];
             project.write(lockfile, "{}");
             project.write(record, "{}");
 
             project.write(
                 "src/index.ts",
                 `import { Application } from "@gtkx/gi/gio";
-                import { appendFileSync, writeFileSync } from "node:fs";
+                import { writeFileSync } from "node:fs";
                 export const application = new Application({ applicationId: "org.gtkx.example" });
                 application.setDefault();
                 application.register(null);
                 application.hold();
-                appendFileSync(${JSON.stringify(launchesPath)}, "x");
                 writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
             );
 
-            await withSession("dev", project.root, readyPath, async () => {
-                processes.push(Number(readFileSync(readyPath, "utf8")));
+            const output = await withSession("dev", project.root, readyPath, async () => {
+                const pid = Number(readFileSync(readyPath, "utf8"));
                 project.write(lockfile, '{ "step": 1 }');
                 await setTimeout(1000);
                 unlinkSync(cli);
@@ -447,10 +444,10 @@ describe("gtkx dev restarts", () => {
                 );
 
                 project.write(record, '{ "step": 1 }');
-                await expect.poll(() => processes.some(isRunning)).toBe(false);
+                await expect.poll(() => isRunning(pid)).toBe(false);
             });
 
-            expect(readFileSync(launchesPath, "utf8")).toBe("x");
+            expect(output).not.toContain("Restarting dev runner");
         },
     );
 
