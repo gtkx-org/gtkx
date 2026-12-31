@@ -797,7 +797,11 @@ type GtkCalendarProps = {
 
 /** Props of a `Gtk.LevelBar` element. */
 type GtkLevelBarProps = {
-    /** Offsets that split the bar's range into differently styled intervals. */
+    /**
+     * Offsets that split the bar's range into differently styled intervals, added to the ones GTK gives every bar:
+     * `low` at 0.25, `high` at 0.75 and `full` at 1. An entry with one of these names replaces GTK's value until the
+     * entry is removed.
+     */
     offsets?: ArrayProp<LevelBarOffset> | null | undefined;
 };
 

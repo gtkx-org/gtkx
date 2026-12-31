@@ -321,6 +321,12 @@ const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     },
 };
 
+const defaultLevelOffsets: ReadonlyMap<string, number> = new Map([
+    [Gtk.LEVEL_BAR_OFFSET_LOW, 0.25],
+    [Gtk.LEVEL_BAR_OFFSET_HIGH, 0.75],
+    [Gtk.LEVEL_BAR_OFFSET_FULL, 1],
+]);
+
 const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
 const shownReplacedLayouts: WeakSet<Props> = new WeakSet();
 const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
@@ -1116,6 +1122,16 @@ const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPla
     const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
 
     return typeof title === "string" ? stack.addTitled(child, null, "") : stack.add(child);
+};
+
+const removeLevelOffset = (bar: Gtk.LevelBar, { name }: LevelBarOffset): void => {
+    const value = defaultLevelOffsets.get(name);
+
+    if (value === undefined) {
+        bar.removeOffsetValue(name);
+    } else {
+        bar.addOffsetValue(name, Math.min(Math.max(value, bar.getMinValue()), bar.getMaxValue()));
+    }
 };
 
 const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
@@ -2343,9 +2359,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 add: (bar, offset) => {
                     bar.addOffsetValue(offset.name, offset.value ?? 0);
                 },
-                remove: (bar, offset) => {
-                    bar.removeOffsetValue(offset.name);
-                },
+                remove: removeLevelOffset,
             }),
         ],
     },
