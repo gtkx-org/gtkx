@@ -938,6 +938,8 @@ const commitAttaches = (parent: ElementNode): void => {
                 });
             }
         });
+
+        queueArrangement(parent, entry);
     }
 };
 

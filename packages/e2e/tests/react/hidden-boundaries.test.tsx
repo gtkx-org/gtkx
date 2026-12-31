@@ -168,6 +168,16 @@ const tagNames = (table: Gtk.TextTagTable): (string | null)[] => {
     return held.toSorted((first, second) => first.getPriority() - second.getPriority()).map((tag) => tag.name);
 };
 
+const taggedView = (tableTags: ReactNode, content?: ReactNode) => (
+    <GtkTextView
+        buffer={
+            <GtkTextBuffer ref={buffer} tagTable={<GtkTextTagTable ref={tags}>{tableTags}</GtkTextTagTable>}>
+                {content}
+            </GtkTextBuffer>
+        }
+    />
+);
+
 const controllerNames = (widget: Gtk.Widget): (string | null)[] =>
     items(widget.observeControllers())
         .map((controller) => (controller as Gtk.EventController).name)
@@ -1183,24 +1193,26 @@ describe("a sibling of hidden content", () => {
         expect(controllerNames(mounted(box))).toEqual(shown);
     });
 
-    it("takes the name of a hidden text tag", async () => {
-        const view = (isHidden: boolean) => (
-            <GtkTextView
-                buffer={
-                    <GtkTextBuffer
-                        tagTable={
-                            <GtkTextTagTable ref={tags}>
-                                <ActivityBoundary isHidden={isHidden}>
-                                    <GtkTextTag name="match" background="yellow" />
-                                </ActivityBoundary>
-                                {isHidden && <GtkTextTag name="match" background="olive" />}
-                                <GtkTextTag name="error" />
-                            </GtkTextTagTable>
-                        }
-                    />
-                }
-            />
-        );
+    it.each(
+        BOUNDARIES.flatMap((boundary) => [
+            { ...boundary, place: "before", isBefore: true },
+            { ...boundary, place: "after", isBefore: false },
+        ]),
+    )("takes the name of a text tag hidden by $boundary $place it", async ({ Boundary, isBefore }) => {
+        const view = (isHidden: boolean) => {
+            const added = isHidden && <GtkTextTag key="added" name="match" />;
+
+            return taggedView(
+                <>
+                    {!isBefore && added}
+                    <Boundary isHidden={isHidden}>
+                        <GtkTextTag name="match" />
+                    </Boundary>
+                    {isBefore && added}
+                    <GtkTextTag name="error" />
+                </>,
+            );
+        };
 
         const { rerender } = await render(view(false));
         const tag = mounted(tags).lookup("match");
@@ -1209,6 +1221,73 @@ describe("a sibling of hidden content", () => {
         expect(mounted(tags).lookup("match")).not.toBe(tag);
         await rerender(view(false));
         expect(tagNames(mounted(tags))).toEqual(["match", "error"]);
+        expect(mounted(tags).lookup("match")).toBe(tag);
+    });
+
+    it.each([
+        { shown: "first", isSecond: false },
+        { shown: "second", isSecond: true },
+    ])("swaps two text tags of one name, with the $shown shown at first", async ({ isSecond }) => {
+        const first = createRef<Gtk.TextTag>();
+        const second = createRef<Gtk.TextTag>();
+
+        const view = (isSecond: boolean) =>
+            taggedView(
+                <>
+                    <ActivityBoundary isHidden={isSecond}>
+                        <GtkTextTag ref={first} name="match" />
+                    </ActivityBoundary>
+                    <ActivityBoundary isHidden={!isSecond}>
+                        <GtkTextTag ref={second} name="match" />
+                    </ActivityBoundary>
+                    <GtkTextTag name="error" />
+                </>,
+            );
+
+        const { rerender } = await render(view(isSecond));
+
+        for (const isSwapped of [isSecond, !isSecond, isSecond]) {
+            await rerender(view(isSwapped));
+            expect(tagNames(mounted(tags))).toEqual(["match", "error"]);
+            expect(mounted(tags).lookup("match")).toBe(mounted(isSwapped ? second : first));
+        }
+    });
+
+    it("takes the name of a hidden tag around text", async () => {
+        const added = createRef<Gtk.TextTag>();
+
+        const view = (isHidden: boolean) =>
+            taggedView(
+                isHidden && <GtkTextTag ref={added} name="match" />,
+                <ActivityBoundary isHidden={isHidden}>
+                    <GtkTextTag name="match">3 overdue</GtkTextTag>
+                </ActivityBoundary>,
+            );
+
+        const { rerender } = await render(view(false));
+        await rerender(view(true));
+        expect(tagNames(mounted(tags))).toEqual(["match"]);
+        expect(mounted(tags).lookup("match")).toBe(mounted(added));
+        await rerender(view(false));
+        expect(tagNames(mounted(tags))).toEqual(["match"]);
+        expect(mounted(buffer).getStartIter().getTags()).toEqual([mounted(tags).lookup("match")]);
+    });
+
+    it("refuses to show a text tag whose name another tag has", async () => {
+        const view = (isHidden: boolean) =>
+            taggedView(
+                <>
+                    <GtkTextTag name="match" />
+                    <ActivityBoundary isHidden={isHidden}>
+                        <GtkTextTag name="match" />
+                    </ActivityBoundary>
+                </>,
+            );
+
+        const { rerender } = await render(view(true));
+        const tag = mounted(tags).lookup("match");
+        await expect(rerender(view(false))).rejects.toThrow();
+        expect(tagNames(mounted(tags))).toEqual(["match"]);
         expect(mounted(tags).lookup("match")).toBe(tag);
     });
 });
