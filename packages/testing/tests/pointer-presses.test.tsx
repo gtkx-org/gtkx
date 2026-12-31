@@ -9,6 +9,7 @@ import {
     GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
+    GtkGesturePan,
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
@@ -556,6 +557,26 @@ describe("a gesture during a press", () => {
         drag.reset();
         await userEvent.pointer(plot, "[/MouseLeft]");
         expect(log.slice(1)).toEqual(["cancel", "end false false false,0,0"]);
+    });
+
+    it("is denied a pan across its orientation", async () => {
+        const log: string[] = [];
+
+        const plot = await renderPlot(
+            <GtkGesturePan
+                orientation={Gtk.Orientation.HORIZONTAL}
+                onPan={(direction, offset) => log.push(`pan ${String(direction)} ${String(offset)}`)}
+                onDragUpdate={(x, y) => log.push(`update ${String(x)},${String(y)}`)}
+                onDragEnd={(x, y) => log.push(`end ${String(x)},${String(y)}`)}
+            />,
+        );
+
+        await userEvent.drag(plot, 40, 60, { offsets: [{ x: 0, y: 30 }] });
+        expect(log).toEqual(["update 0,30", "end 0,30"]);
+        log.length = 0;
+        await userEvent.drag(plot, 40, 60, { offsets: [{ x: 30, y: 0 }] });
+        const right = String(Gtk.PanDirection.RIGHT);
+        expect(log).toEqual(["update 30,0", `pan ${right} 30`, "update 40,60", `pan ${right} 40`, "end 40,60"]);
     });
 
     it("is cancelled by the press of another button", async () => {

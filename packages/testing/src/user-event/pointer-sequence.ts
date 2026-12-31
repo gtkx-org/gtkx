@@ -64,6 +64,7 @@ type GestureProgress = {
     isRecognized: boolean;
     isCounting: boolean;
     isTimerPending: boolean;
+    isPanning: boolean;
     restore: () => void;
 };
 
@@ -151,6 +152,7 @@ const BUTTON_MASKS: Record<number, Gdk.ModifierType> = {
 
 const MOUSE: PointerTool = { tool: null, axes: new Map() };
 const OFF_WINDOW: Point = { x: -1, y: -1 };
+const PAN_RATIO = 2;
 const FINGERS_SIDE_BY_SIDE: Pinch = { scale: 1, angle: (3 * Math.PI) / 2, deltaAngle: 0 };
 
 const MOTION_EVENT_READER_TYPE_NAMES = [
@@ -365,7 +367,34 @@ const beginGesture = (sequence: PointerSequence, tracked: TrackedGesture): void 
     }
 };
 
-const updateGesture = ({ pinch }: PointerSequence, tracked: TrackedGesture): void => {
+const panOrientationFor = ({ start, last }: TrackedGesture): Gtk.Orientation | null => {
+    const x = Math.abs(last.x - start.x);
+    const y = Math.abs(last.y - start.y);
+
+    if (x > y * PAN_RATIO) {
+        return Gtk.Orientation.HORIZONTAL;
+    }
+
+    return y > x * PAN_RATIO ? Gtk.Orientation.VERTICAL : null;
+};
+
+const denyPanAcross = (sequence: PointerSequence, tracked: TrackedGesture, gesture: Gtk.GesturePan): void => {
+    const { progress } = tracked;
+    const orientation = panOrientationFor(tracked);
+
+    if (progress.isPanning || orientation === null) {
+        return;
+    }
+
+    if (orientation === gesture.getOrientation()) {
+        progress.isPanning = true;
+    } else {
+        setSequenceState(sequence, tracked, Gtk.EventSequenceState.DENIED);
+    }
+};
+
+const updateGesture = (sequence: PointerSequence, tracked: TrackedGesture): void => {
+    const { pinch } = sequence;
     const { gesture, start, last } = tracked;
     emitToHandlers(gesture, "update");
 
@@ -373,6 +402,10 @@ const updateGesture = ({ pinch }: PointerSequence, tracked: TrackedGesture): voi
         stopCounting(tracked);
     } else if (gesture instanceof Gtk.GestureDrag) {
         gesture.emit("drag-update", last.x - start.x, last.y - start.y);
+
+        if (gesture instanceof Gtk.GesturePan) {
+            denyPanAcross(sequence, tracked, gesture);
+        }
     } else if (gesture instanceof Gtk.GestureLongPress && travel(tracked) > dragThreshold(tracked)) {
         cancelTimer(tracked);
     } else if (gesture instanceof Gtk.GestureZoom) {
@@ -615,6 +648,7 @@ const trackPress = (
         isRecognized: false,
         isCounting: previous?.isCounting ?? false,
         isTimerPending: false,
+        isPanning: false,
         restore: () => undefined,
     };
 
