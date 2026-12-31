@@ -1,11 +1,10 @@
 import * as Adw from "@gtkx/gi/adw";
-import * as Gtk from "@gtkx/gi/gtk";
+import type * as Gtk from "@gtkx/gi/gtk";
 import { type ReactNode, use, useCallback, useLayoutEffect, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
-import { type ParentWindow, ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
+import { type ParentWindow, ParentWindowContext, useParentWindow, useRootWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
-import { useProperty } from "../hooks/use-property.js";
 import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
@@ -32,7 +31,7 @@ const usePresentDialog = (): ((dialog: Adw.Dialog) => void) | null => {
 
 const useTargetWindow = (parent: Gtk.Widget | null | undefined): ParentWindow => {
     const nearest = use(ParentWindowContext);
-    const root = useProperty(parent, "root");
+    const window = useRootWindow(parent);
     const [isAwaitingParent, setAwaitingParent] = useState(parent === null);
 
     useLayoutEffect(() => {
@@ -43,7 +42,7 @@ const useTargetWindow = (parent: Gtk.Widget | null | undefined): ParentWindow =>
         return isAwaitingParent ? null : nearest;
     }
 
-    return root instanceof Gtk.Window ? root : null;
+    return window;
 };
 
 const usePresentation = (target: ParentWindow): Presentation => {
