@@ -644,7 +644,7 @@ type FutureOptions = {
      *
      * Glitter comes from the project's `@gtkx/glitter` package. The `glitter` option wins over this flag.
      *
-     * Without the package, GTKX downloads Glitter 50.37 from GitHub into `gtkx/glitter` in the user's cache directory.
+     * Without the package, GTKX downloads Glitter 50.43 from GitHub into `gtkx/glitter` in the user's cache directory.
      * This download is deprecated since 2.12: install `@gtkx/glitter`, which `gtkx upgrade` does. It will be removed in
      * 3.0.
      *

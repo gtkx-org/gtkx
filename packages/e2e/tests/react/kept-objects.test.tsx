@@ -15,7 +15,8 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRef } from "react";
-import { expect, it } from "vitest";
+import { future } from "virtual:gtkx-config";
+import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { finalizationWitness, gcUntil, handleWitness } from "../helpers/native-utils.js";
 
@@ -160,12 +161,15 @@ const paste = (chooser: Gtk.FileChooserWidget): void => {
 
 class AnsweredPermission extends Gio.Permission {
     requests: Gio.Task[] = [];
+    finished: Gio.AsyncResult[] = [];
 
     override vfuncAcquireAsync(cancellable: Gio.Cancellable | null, callback: Gio.AsyncReadyCallback | null): void {
         this.requests.push(Gio.Task.new(this, cancellable, callback));
     }
 
     override vfuncAcquireFinish(result: Gio.AsyncResult): boolean {
+        this.finished.push(result);
+
         return result instanceof Gio.Task && result.propagateBoolean();
     }
 }
@@ -237,4 +241,43 @@ it.each([
     const chooser = await remove(() => undefined);
     await gcUntil(() => !isNativeHandleAlive(chooser));
     expect(isNativeHandleAlive(chooser)).toBe(false);
+});
+
+describe.runIf(future.v3UseGlitter)("a widget that waits for an answer", () => {
+    it.each([
+        ["another", createPermission],
+        ["no", () => null],
+    ])("ends the request of a lock button that has %s permission by then", async (_name, createNext) => {
+        const permission = createPermission();
+        const { rerender } = await render(<GtkLockButton permission={permission} />);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON));
+        await rerender(<GtkLockButton permission={createNext()} />);
+        const [request] = permission.requests;
+        request?.returnBoolean(true);
+
+        await waitFor(() => {
+            expect(permission.finished).toEqual([request]);
+        });
+    });
+
+    it("selects a file that is pasted twice into a file chooser", async () => {
+        using folder = mkdtempDisposableSync(join(tmpdir(), "gtkx-pasted-file-"));
+        const path = join(folder.path, "report.txt");
+        writeFileSync(path, "Report");
+        const ref = createRef<Gtk.FileChooserWidget>();
+        await render(<GtkFileChooserWidget ref={ref} />);
+        const chooser = ref.current;
+
+        if (chooser === null) {
+            throw new Error("Expected a file chooser");
+        }
+
+        chooser.getClipboard().set(Gio.fileNewForPath(path).getUri());
+        paste(chooser);
+        paste(chooser);
+
+        await waitFor(() => {
+            expect(chooser.getFile()?.getPath()).toBe(path);
+        });
+    });
 });
