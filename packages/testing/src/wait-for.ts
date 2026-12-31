@@ -180,7 +180,6 @@ const waitForElementToBeRemoved = async (
     options?: WaitForOptions,
 ): Promise<void> => {
     const stackTraceError = new Error("STACK_TRACE_MESSAGE");
-
     assertPresent(getTarget(elementOrCallback));
 
     await waitFor(
