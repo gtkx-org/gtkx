@@ -25,7 +25,8 @@ import { render } from "@gtkx/testing";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRef, type ReactElement, type ReactNode, useEffect } from "react";
+import { runInNewContext } from "node:vm";
+import { createRef, type ElementType, type ReactElement, type ReactNode, useEffect } from "react";
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
@@ -494,6 +495,21 @@ describe("icons whose props are all construct-only", () => {
         const [icon] = icons;
         expect(icons).toHaveLength(1);
         expect(icon instanceof Gio.BytesIcon && icon.getBytes()?.equal(pngBytes(255))).toBe(true);
+    });
+
+    it("takes a Uint8Array for a bytes icon and compares it by content", async () => {
+        const image = createRef<Gtk.Image>();
+        const BytesIcon: ElementType = GBytesIcon;
+        const picture = (bytes: unknown) => <GtkImage ref={image} gicon={<BytesIcon bytes={bytes} />} />;
+        const { rerender } = await render(picture(new Uint8Array([1, 2])));
+        const icons = recordIcons(image.current);
+        await rerender(picture(new Uint8Array([1, 2])));
+        await rerender(picture(runInNewContext("new Uint8Array([1, 2])")));
+        expect(icons).toEqual([]);
+        await rerender(picture(new Uint8Array([3])));
+        const [icon] = icons;
+        expect(icons).toHaveLength(1);
+        expect(icon instanceof Gio.BytesIcon && icon.getBytes()?.getData()).toEqual(new Uint8Array([3]));
     });
 
     it.each<{ form: string; wrap: (icon: ReactElement) => ReactElement }>([

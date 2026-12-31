@@ -76,6 +76,15 @@ const arrayFunction = (name: string, transfer: string, element: string) =>
        </parameters>
      </function>`;
 
+const countedFunction = (name: string, array: string, transfer: string) =>
+    `<function name="${name}" c:identifier="gtkx_checked_${name}">
+       ${intReturn}
+       <parameters>
+         <parameter name="values" transfer-ownership="${transfer}">${array}</parameter>
+         <parameter name="n_values" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter>
+       </parameters>
+     </function>`;
+
 const keptFunction = (name: string) =>
     `<function name="${name}" c:identifier="gtkx_checked_${name}">${intReturn}</function>`;
 
@@ -322,6 +331,17 @@ writeFileSync(
            <parameters><parameter name="index" transfer-ownership="none"><type name="gint" c:type="gint"/></parameter></parameters>
          </function>
          ${arrayFunction("count_tags", "none", "Tag")}
+         ${tableFunction("sum_chunk_values", "none", "utf8", "GLib.Bytes")}
+         ${countedFunction("chunk_sizes", '<array length="1" c:type="GBytes**"><type name="GLib.Bytes" c:type="GBytes*"/></array>', "none")}
+         ${countedFunction("take_ints", '<array length="1" c:type="gint*"><type name="gint" c:type="gint"/></array>', "full")}
+         <function name="take_terminated_ints" c:identifier="gtkx_checked_take_terminated_ints">
+           ${intReturn}
+           <parameters>
+             <parameter name="values" transfer-ownership="full">
+               <array zero-terminated="1" c:type="gint*"><type name="gint" c:type="gint"/></array>
+             </parameter>
+           </parameters>
+         </function>
        </namespace>
      </repository>`,
 );
@@ -398,7 +418,15 @@ const GtkxChecked = (await import(join(linkDir, "gtkxchecked", "index.js"))) as 
     releaseSetItems: () => void;
     tagGet: (index: number) => unknown;
     countTags: (array: unknown[]) => number;
+    sumChunkValues: (table: Map<string, unknown>) => number;
+    chunkSizes: (chunks: unknown[]) => number;
+    takeInts: (values: number[] | Int32Array) => number;
+    takeTerminatedInts: (values: number[] | Int32Array) => number;
     releaseKept: () => void;
+};
+
+const { Bytes } = (await import(join(linkDir, "glib", "index.js"))) as {
+    Bytes: { new: (data: Uint8Array) => object };
 };
 
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as { Object: new () => object };
@@ -866,4 +894,23 @@ test("a wrong value for a value parameter of a constructor, static method or asy
     expect(GtkxChecked.Item.newForValue(5).isItem()).toBe(true);
     expect(GtkxChecked.Item.valueInt(5)).toBe(5);
     await expect(GtkxChecked.valueIntAsync(5)).resolves.toBe(5);
+});
+
+test("Uint8Array elements stand for the GBytes of an array or a table", () => {
+    const chunks = [new Uint8Array(1), Bytes.new(new Uint8Array(2)), new Uint8Array(3)];
+    expect(GtkxChecked.chunkSizes(chunks)).toBe(123);
+    expect(GtkxChecked.sumChunkValues(new Map(chunks.map((chunk, index) => [`${index}`, chunk])))).toBe(6);
+    expect(() => GtkxChecked.chunkSizes([new Float64Array(1)])).toThrow(TypeError);
+});
+
+test("a function that takes over its array gets a copy of a typed array", () => {
+    const view = new Int32Array([1, 2, 3]);
+
+    for (const take of [GtkxChecked.takeInts, GtkxChecked.takeTerminatedInts]) {
+        expect(take(view)).toBe(6);
+        expect(take([1, 2, 3])).toBe(6);
+        expect(take(new Int32Array())).toBe(0);
+    }
+
+    expect([...view]).toEqual([1, 2, 3]);
 });

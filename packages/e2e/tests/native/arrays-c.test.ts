@@ -128,6 +128,12 @@ test("a string given for a byte array is encoded as UTF-8", () => {
     expect(GLib.Variant.newBytestring("né").getBytestring()).toEqual(encoder.encode("né"));
 });
 
+test("a typed array passed for an array the function replaces is copied", () => {
+    const view = new Int32Array([-1, 0, 1, 2]);
+    expect(GIMarshallingTests.arrayInout(view)).toEqual([-2, -1, 0, 1, 2]);
+    expect([...view]).toEqual([-1, 0, 1, 2]);
+});
+
 test("typed-array views pass through when the element type matches", () => {
     GIMarshallingTests.arrayIn(new Int32Array([-1, 0, 1, 2]));
     GIMarshallingTests.arrayFixedIntIn(new Int32Array([-1, 0, 1, 2]));

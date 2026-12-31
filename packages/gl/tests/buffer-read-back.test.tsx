@@ -101,3 +101,52 @@ describe.each(APIS)("getBufferSubData on %s", (_, allowedApis, version) => {
 it("refuses to read a buffer without a current GdkGLContext", () => {
     expect(() => gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, 4, new Uint8Array(4))).toThrow(RangeError);
 });
+
+describe("a Float16Array", () => {
+    it("fills a buffer and reads it back", async () => {
+        const result = await inGlContext(() => {
+            const buffer = gl.genBuffer();
+            const values = new Float16Array([0.5, 2, 4, -1]);
+            const out = new Float16Array(4);
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+            gl.bufferData(gl.ARRAY_BUFFER, values.byteLength, values, gl.STATIC_READ);
+            gl.getBufferSubData(gl.ARRAY_BUFFER, 0, out.byteLength, out);
+            gl.deleteBuffer(buffer);
+
+            return { values: [...out], error: gl.getError() };
+        });
+
+        expect(result).toEqual({ values: [0.5, 2, 4, -1], error: gl.NO_ERROR });
+    });
+
+    it("uploads and reads back half-float pixels", async () => {
+        const result = await inGlContext(() => {
+            const texture = gl.genTexture();
+            const framebuffer = gl.genFramebuffer();
+            const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+            const pixels = new Float16Array(4);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texImage2D(
+                gl.TEXTURE_2D,
+                0,
+                gl.RGBA16F,
+                1,
+                1,
+                0,
+                gl.RGBA,
+                gl.HALF_FLOAT,
+                new Float16Array([0.5, 2, 4, 1]),
+            );
+            gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.HALF_FLOAT, pixels);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+            gl.deleteFramebuffer(framebuffer);
+            gl.deleteTexture(texture);
+
+            return { pixels: [...pixels], error: gl.getError() };
+        });
+
+        expect(result).toEqual({ pixels: [0.5, 2, 4, 1], error: gl.NO_ERROR });
+    });
+});

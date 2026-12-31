@@ -724,3 +724,54 @@ gtkx_checked_count_tags (GPtrArray *array)
 
   return sum;
 }
+
+gint
+gtkx_checked_chunk_sizes (GBytes **chunks, gint n_chunks)
+{
+  gint sizes = 0;
+
+  for (gint i = 0; i < n_chunks; i++)
+    sizes = sizes * 10 + (gint) g_bytes_get_size (chunks[i]);
+
+  return sizes;
+}
+
+gint
+gtkx_checked_sum_chunk_values (GHashTable *table)
+{
+  GHashTableIter iter;
+  gpointer value;
+  gint sum = 0;
+
+  g_hash_table_iter_init (&iter, table);
+  while (g_hash_table_iter_next (&iter, NULL, &value))
+    sum += (gint) g_bytes_get_size (value);
+
+  return sum;
+}
+
+gint
+gtkx_checked_take_ints (gint *values, gint n_values)
+{
+  gint sum = 0;
+
+  for (gint i = 0; i < n_values; i++)
+    sum += values[i];
+
+  g_free (values);
+
+  return sum;
+}
+
+gint
+gtkx_checked_take_terminated_ints (gint *values)
+{
+  gint sum = 0;
+
+  for (gint *value = values; *value != 0; value++)
+    sum += *value;
+
+  g_free (values);
+
+  return sum;
+}
