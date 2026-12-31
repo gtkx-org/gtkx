@@ -98,6 +98,7 @@ import {
     registerElements,
 } from "./reconciler/registry.js";
 import { addNavigationPage, removeNavigationPage } from "./reconciler/removed-pages.js";
+import { rowHeader } from "./reconciler/row-headers.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
 import { charLength } from "./reconciler/text-diff.js";
@@ -1829,6 +1830,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             ...contentReplacingProp<Gtk.ListBoxRow>("child", (row, child) => {
                 row.setChild(child);
             }),
+            rowHeader,
         ],
     },
     GtkHeaderBar: {

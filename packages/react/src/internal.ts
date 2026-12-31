@@ -69,6 +69,7 @@ export type {
     GtkNotebookPageProps,
     GtkScaleProps,
     GtkListBoxProps,
+    GtkListBoxRowProps,
     GtkFlowBoxProps,
     GtkCalendarProps,
     GtkLevelBarProps,

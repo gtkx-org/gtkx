@@ -485,6 +485,10 @@ const DOCUMENTED_PROPS: (ModuleExport & { props: string[] })[] = [
  */
 const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     ...forTypes(SINGLE_CHILD_TYPES, SINGLE_CHILD_CONFIG),
+    GtkListBoxRow: {
+        ...SINGLE_CHILD_CONFIG,
+        props: internal("GtkListBoxRowProps"),
+    },
     GtkSearchBar: {
         ...SINGLE_CHILD_CONFIG,
         props: internal("GtkSearchBarProps"),

@@ -796,6 +796,30 @@ type GtkListBoxProps = {
     placeholder?: SlotNode | null | undefined;
 } & ChildrenProps;
 
+/** Props of a `Gtk.ListBoxRow` element. */
+type GtkListBoxRowProps = {
+    /**
+     * Widget shown above the row, such as the title of the group that the row starts. It follows the row when the row
+     * moves, and leaves with it. The list shows headers through its header function, so an app that calls
+     * `setHeaderFunc()` on the list replaces them.
+     *
+     * @example
+     * ```tsx
+     * <GtkListBox>
+     *     {contacts.map(({ id, name }, index) => (
+     *         <GtkListBoxRow
+     *             key={id}
+     *             header={name[0] === contacts[index - 1]?.name[0] ? null : <GtkLabel label={name[0]} />}
+     *         >
+     *             <GtkLabel label={name} />
+     *         </GtkListBoxRow>
+     *     ))}
+     * </GtkListBox>
+     * ```
+     */
+    header?: SlotNode | null | undefined;
+} & ChildrenProps;
+
 /** Props of a `Gtk.FlowBox` element. */
 type GtkFlowBoxProps = {
     /**
@@ -1351,6 +1375,7 @@ export {
     type GtkNotebookPageProps,
     type GtkScaleProps,
     type GtkListBoxProps,
+    type GtkListBoxRowProps,
     type GtkFlowBoxProps,
     type GtkCalendarProps,
     type GtkLevelBarProps,
