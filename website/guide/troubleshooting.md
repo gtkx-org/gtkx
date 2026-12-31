@@ -26,7 +26,7 @@ YARN_NPM_PREAPPROVED_PACKAGES='@gtkx/*,create-gtkx' \
 ::: code-group
 
 ```bash [npm]
-npx --min-release-age=0 @gtkx/cli@2.13.0 upgrade
+npx --min-release-age=0 @gtkx/cli@2.14.1 upgrade
 ```
 
 ```bash [pnpm]
