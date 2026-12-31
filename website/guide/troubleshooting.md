@@ -105,6 +105,10 @@ export const watchFile = (path: string, onChange: () => void) => {
 
 The monitor reports changes for as long as the caller keeps the returned function.
 
+### A callback is skipped on a fiber
+
+A warning says that a callback, a signal handler or a virtual function "was called on a fiber and was skipped". Some libraries, such as libdex, run work on fibers. Each fiber has a stack of its own, and JavaScript cannot run there. The library continues with an empty result, or with an error where the call can report one. Write the work as an `async` function instead of passing it to `Dex.Scheduler.spawn`.
+
 ### Timers and requests stop while a print dialog is open
 
 `Gtk.PrintOperation.run` without `allowAsync`, `WebKit.PrintOperation.runDialog` and `GLib.MainLoop.run` run GLib's main loop themselves until they return, and Node's event loop stands still meanwhile. Set `allowAsync` on a `Gtk.PrintOperation`. For a web page's `window.print()`, handle `onPrint` and ask for the settings with `Gtk.PrintDialog`:

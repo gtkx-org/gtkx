@@ -201,7 +201,7 @@ pub struct ClosureData {
     /// implementation a virtual function override overrides, or a callback's fallback function.
     stand_in: Cell<*mut c_void>,
     role: Cell<CallbackRole>,
-    warned_foreign_thread: AtomicBool,
+    warned_skip: AtomicBool,
     pub signature: crate::api::bind::FunctionSignature,
     is_oneshot: bool,
     pub state_ptr: Cell<*mut ClosureState>,
@@ -237,7 +237,7 @@ impl ClosureData {
             owner: release_queue::owner(),
             stand_in: Cell::new(std::ptr::null_mut()),
             role: Cell::new(CallbackRole::Callback),
-            warned_foreign_thread: AtomicBool::new(false),
+            warned_skip: AtomicBool::new(false),
             signature,
             is_oneshot,
             state_ptr: Cell::new(std::ptr::null_mut()),
@@ -1649,14 +1649,19 @@ impl ClosureData {
         self.arg_codecs[..index].iter().map(ffi_slot_count).sum()
     }
 
-    /// Reports, once per callback, a call from a thread other than the one that owns the JavaScript
-    /// environment that was skipped because the owning thread could not run it. A log handler, which
+    /// Reports, once per callback, a call that was skipped because JavaScript could not run it
+    /// where `place` says it was called, for the reason `cause` gives. A log handler, which
     /// `GLib`'s default handler stands in for, reports nothing: `GLib` calls it from inside its
     /// logging, where a message logged on the same thread aborts the process, and the default
     /// handler prints the message the handler would have received.
-    unsafe fn warn_foreign_thread(&self, args: &[*const c_void]) {
+    unsafe fn warn_skipped(
+        &self,
+        args: &[*const c_void],
+        place: &str,
+        cause: std::fmt::Arguments<'_>,
+    ) {
         if self.stand_in.get() == glib::ffi::g_log_default_handler as *mut c_void
-            || self.warned_foreign_thread.swap(true, Ordering::Relaxed)
+            || self.warned_skip.swap(true, Ordering::Relaxed)
         {
             return;
         }
@@ -1668,11 +1673,7 @@ impl ClosureData {
         };
         glib::g_warning!(
             "Gtkx",
-            "{subject} was called on another thread and was skipped{fallback}. GTKX runs such \
-             a call on the main thread while the calling thread waits, but the main thread had \
-             shut down or stayed inside one native call for {} ms, which may be waiting for the \
-             calling thread. See https://gtkx.dev/v2/guide/workers#callbacks-from-other-threads",
-            OWNER_STALL_LIMIT.as_millis()
+            "{subject} was called on {place} and was skipped{fallback}. {cause}"
         );
     }
 
@@ -1894,6 +1895,23 @@ unsafe fn call_on_owner(
         unsafe { emission.refuse() };
         return;
     }
+    if !data.owner.is_on_own_stack() {
+        // SAFETY: `cif`, `result`, `args` and `logical_args` are the trampoline's own, as for any
+        // skipped call.
+        unsafe {
+            data.warn_skipped(
+                logical_args,
+                "a fiber",
+                format_args!(
+                    "JavaScript cannot run on the stack of a fiber. See \
+                     https://gtkx.dev/v2/guide/troubleshooting#a-callback-is-skipped-on-a-fiber"
+                ),
+            );
+            skip_call(cif, result, args, logical_args, data);
+        }
+        data.release_skipped_oneshot();
+        return;
+    }
     if lends_javascript_memory() {
         // SAFETY: `logical_args` are the arguments this callback was invoked with, in order.
         let subject = unsafe { data.describe_call(logical_args) };
@@ -1975,7 +1993,19 @@ unsafe extern "C" fn closure_entry(
         } else if !unsafe {
             call_from_other_thread(cif, result, args, &logical_args, data, emission)
         } {
-            unsafe { data.warn_foreign_thread(&logical_args) };
+            unsafe {
+                data.warn_skipped(
+                    &logical_args,
+                    "another thread",
+                    format_args!(
+                        "GTKX runs such a call on the main thread while the calling thread waits, \
+                         but the main thread had shut down or stayed inside one native call for \
+                         {} ms, which may be waiting for the calling thread. See \
+                         https://gtkx.dev/v2/guide/workers#callbacks-from-other-threads",
+                        OWNER_STALL_LIMIT.as_millis()
+                    ),
+                );
+            }
             unsafe { skip_call(cif, result, args, &logical_args, data) };
             data.release_skipped_oneshot();
         }
