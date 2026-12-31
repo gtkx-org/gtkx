@@ -7,6 +7,7 @@ import * as Pango from "@gtkx/gi/pango";
 import {
     GtkBox,
     GtkButton,
+    GtkDropTarget,
     GtkEntry,
     GtkEntryBuffer,
     GtkLabel,
@@ -786,6 +787,22 @@ const expectOverText = (marks: string[]): Promise<void> =>
 
         expect(getMarks().map((button) => originIn(view, button))).toEqual(places);
     });
+
+const pressPointer = async (widget: Gtk.Widget, at: { x: number; y: number }, presses = 1): Promise<void> => {
+    const display = widget.getDisplay();
+    const pointer = await openDisplayPointer();
+
+    try {
+        await reach(pointer, getAim(widget, at));
+
+        for (let press = 0; press < presses; press++) {
+            await setButton(pointer, display, true);
+            await setButton(pointer, display, false);
+        }
+    } finally {
+        await closeDisplayPointer(pointer, display);
+    }
+};
 
 class Boundary extends Component<{ children: ReactNode }, { hasFailed: boolean }> {
     static getDerivedStateFromError(): { hasFailed: boolean } {
@@ -2500,6 +2517,121 @@ describe("render - TextView overlay", () => {
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "over" }));
         expect(onClicked).toHaveBeenCalledTimes(1);
     });
+
+    it.each<[string, (view: Gtk.TextView) => void]>([
+        [
+            "scrolls",
+            (view) => {
+                const adjustment = view.getVadjustment();
+                adjustment?.setValue(adjustment.getValue() + 20);
+            },
+        ],
+        [
+            "changes",
+            (view) => {
+                view.getBuffer().insert(view.getBuffer().getStartIter(), "line\n", -1);
+            },
+        ],
+    ])("asks each widget for its place once in a frame while the text %s", async (_, change) => {
+        const places = { a: vi.fn(() => ({ x: 0, y: 40 })), b: vi.fn(() => ({ x: 0, y: 400 })) };
+
+        await render(
+            <GtkScrolledWindow heightRequest={200}>
+                <GtkTextView
+                    overlay={Object.entries(places).map(([name, position]) => (
+                        <GtkTextViewOverlayChild key={name} position={position}>
+                            <GtkButton label={name} />
+                        </GtkTextViewOverlayChild>
+                    ))}
+                    buffer={<GtkTextBuffer defaultText={NOTE_LINES.join("\n")} />}
+                />
+            </GtkScrolledWindow>,
+        );
+
+        const view = getNoteView();
+        const calls: number[][] = [];
+
+        const countCalls = () => {
+            calls.push(Object.values(places).map((position) => position.mock.calls.length));
+            vi.clearAllMocks();
+        };
+
+        const clock = view.getFrameClock();
+
+        clock?.once("before-paint", () => {
+            vi.clearAllMocks();
+            clock.on("after-paint", countCalls);
+        });
+
+        await new Promise<void>((resolve) => {
+            view.addTickCallback(() => {
+                change(view);
+
+                if (calls.length < 5) {
+                    return true;
+                }
+
+                resolve();
+
+                return false;
+            });
+        });
+
+        clock?.off("after-paint", countCalls);
+        expect(calls).toEqual(calls.map(() => [1, 1]));
+    });
+
+    it.runIf(future.v3UseGlitter)("leaves clicks and drops beside its widgets to the widgets in the text", async () => {
+        const onClicked = vi.fn();
+        const onDrop = vi.fn(() => true);
+
+        const buildPlayer = (isPlaying: boolean) => (
+            <GtkTextView
+                heightRequest={200}
+                overlay={
+                    isPlaying && (
+                        <GtkTextViewOverlayChild position={() => ({ x: 200, y: 100 })}>
+                            <GtkLabel label="Playing" widthRequest={90} heightRequest={40} />
+                        </GtkTextViewOverlayChild>
+                    )
+                }
+                buffer={
+                    <GtkTextBuffer>
+                        <GtkTextChildAnchor>
+                            <GtkButton
+                                label="Play"
+                                onClicked={onClicked}
+                                controllers={
+                                    <GtkDropTarget
+                                        actions={Gdk.DragAction.COPY}
+                                        types={[GObject.TYPE_STRING]}
+                                        onDrop={onDrop}
+                                    />
+                                }
+                            />
+                        </GtkTextChildAnchor>
+                    </GtkTextBuffer>
+                }
+            />
+        );
+
+        const { rerender } = await render(buildPlayer(false));
+        await rerender(buildPlayer(true));
+        const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Play" });
+
+        await waitFor(() => {
+            expect(originIn(getNoteView(), screen.getByText("Playing"))).toEqual([200, 100]);
+        });
+
+        await pressPointer(button, { x: 10, y: 10 });
+
+        await waitFor(() => {
+            expect(onClicked).toHaveBeenCalledTimes(1);
+        });
+
+        await userEvent.drop(button, "song");
+        expect(onDrop).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe("text lengths", () => {
@@ -2593,7 +2725,6 @@ describe("render - TextView - pointer selection", () => {
 
         const view = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Notes", as: Gtk.TextView });
         const buffer = view.getBuffer();
-        const display = view.getDisplay();
         const word = view.getIterLocation(buffer.getIterAtOffset(17));
 
         const [x, y] = view.bufferToWindowCoords(
@@ -2602,23 +2733,12 @@ describe("render - TextView - pointer selection", () => {
             word.y + Math.trunc(word.height / 2),
         );
 
-        const pointer = await openDisplayPointer();
+        await pressPointer(view, { x, y }, 2);
 
-        try {
-            await reach(pointer, getAim(view, { x, y }));
-
-            for (let press = 0; press < 2; press++) {
-                await setButton(pointer, display, true);
-                await setButton(pointer, display, false);
-            }
-
-            await waitFor(() => {
-                const [hasSelection, start, end] = buffer.getSelectionBounds();
-                expect([hasSelection, start.getOffset(), end.getOffset()]).toEqual([true, 11, 30]);
-            });
-        } finally {
-            await closeDisplayPointer(pointer, display);
-        }
+        await waitFor(() => {
+            const [hasSelection, start, end] = buffer.getSelectionBounds();
+            expect([hasSelection, start.getOffset(), end.getOffset()]).toEqual([true, 11, 30]);
+        });
     });
 });
 
