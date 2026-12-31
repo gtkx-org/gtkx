@@ -1,5 +1,5 @@
 import type { Environment } from "vite";
-import { errorMessage, isPathInside, isPathWithin, sortStrings, toPosixPath, uniqBy } from "@gtkx/utils";
+import { errorMessage, isPathWithin, sortStrings, uniqBy } from "@gtkx/utils";
 import {
     copyFileSync,
     existsSync,
@@ -12,7 +12,7 @@ import {
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { SourceImport } from "../internal/source-imports.js";
 import { I18N_TYPES_FILENAME, i18nTypesPath } from "../i18n/types.js";
 import { isRelativeImport, resolvePackageImport } from "../internal/import-path.js";
