@@ -171,7 +171,7 @@ const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?:
 
 const getIcon = ({ drag }: DisplayDrag): Gtk.Widget => {
     if (drag === null) {
-        throw usageError(new Error("The drag has no icon: GTK reorders the item without one"));
+        throw usageError(new Error("There is no icon: GTK reorders the item without a drag"));
     }
 
     return Gtk.DragIcon.getForDrag(drag);

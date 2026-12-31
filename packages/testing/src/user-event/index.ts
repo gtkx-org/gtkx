@@ -478,9 +478,10 @@ const createGestureHelpers = (state: UserEventState, after: HelperWrapper) => ({
  * User interactions that dispatch GTK events and gestures. Keyboard modifiers and pointer buttons held with `>` stay
  * held across calls until released, and the pointer stays where `hover`, or under `future.v3PointerCrossings` any
  * pointer helper, moved it; the cleanup after a test that rendered clears what this default instance still holds,
- * without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until GTK has laid out the
- * target and a pointer can reach it; when the target or an ancestor inside its window or popover has `canTarget` off,
- * they reject with the nearest ancestor a pointer would land on.
+ * without sending release or leave events. Pointer helpers wait up to `actionabilityTimeout` until a pointer can reach
+ * the target, and until GTK's next layout, so they act where the target is after a state change; when the target or an
+ * ancestor inside its window or popover has `canTarget` off, they reject with the nearest ancestor a pointer would land
+ * on.
  *
  * Helpers send one key, click or pointer motion after another, and React commits the state its handlers set, also from
  * a promise or a timer without a delay, before the next one. A helper resolves while work that a handler started goes on
