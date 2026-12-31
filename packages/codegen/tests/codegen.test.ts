@@ -5652,6 +5652,114 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `traverseReachableRefs`");
     });
 
+    it("omits the Camel and libskk functions whose arguments GIR misdescribes and keeps those beside them", async () => {
+        using directory = createProject();
+
+        const callable = (tag: string, name: string, identifier: string, ...parameters: string[]) => `
+            <${tag} name="${name}" c:identifier="${identifier}">
+              <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+              <parameters>${parameters.join("")}</parameters>
+            </${tag}>`;
+
+        const instance = (name: string, cType: string) => `
+            <instance-parameter name="self" transfer-ownership="none">
+              <type name="${name}" c:type="${cType}"/>
+            </instance-parameter>`;
+
+        const parameter = (name: string, type: string, attributes = "") =>
+            `<parameter name="${name}" transfer-ownership="none" ${attributes}>${type}</parameter>`;
+
+        const repository = (namespace: string, version: string, library: string, body: string) =>
+            writeFileSync(
+                join(directory.path, `${namespace}-${version}.gir`),
+                `<?xml version="1.0"?>
+                 <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+                   xmlns:c="http://www.gtk.org/introspection/c/1.0"
+                   xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+                   <include name="GObject" version="2.0"/>
+                   <namespace name="${namespace}" version="${version}" shared-library="${library}"
+                     c:identifier-prefixes="${namespace}" c:symbol-prefixes="${namespace.toLowerCase()}">${body}</namespace>
+                 </repository>`,
+            );
+
+        const address = '<type name="HeaderAddress" c:type="CamelHeaderAddress*"/>';
+
+        repository(
+            "Camel",
+            "1.2",
+            "libcamel-1.2.so.67",
+            `<record name="HeaderAddress" c:type="CamelHeaderAddress" glib:type-name="CamelHeaderAddress"
+               glib:get-type="camel_header_address_get_type">
+               <constructor name="new" c:identifier="camel_header_address_new">
+                 <return-value transfer-ownership="full">${address}</return-value>
+               </constructor>
+               ${callable(
+                   "method",
+                   "add_member",
+                   "camel_header_address_add_member",
+                   instance("HeaderAddress", "CamelHeaderAddress*"),
+                   parameter("member", address),
+               )}
+               ${callable(
+                   "method",
+                   "set_members",
+                   "camel_header_address_set_members",
+                   instance("HeaderAddress", "CamelHeaderAddress*"),
+                   parameter("group", `<array c:type="CamelHeaderAddress*">${address}</array>`),
+               )}
+             </record>
+             ${callable("function", "free_sqlized_string", "camel_db_free_sqlized_string", parameter("string", '<type name="utf8" c:type="gchar*"/>'))}`,
+        );
+
+        repository(
+            "Skk",
+            "1.0",
+            "libskk.so.0",
+            `<record name="RuleMetadata" c:type="SkkRuleMetadata" glib:type-name="SkkRuleMetadata"
+               glib:get-type="skk_rule_metadata_get_type">
+               <field name="name" writable="1"><type name="utf8" c:type="gchar*"/></field>
+             </record>
+             <class name="Rule" c:type="SkkRule" parent="GObject.Object" glib:type-name="SkkRule"
+               glib:get-type="skk_rule_get_type">
+               ${callable(
+                   "method",
+                   "get_metadata",
+                   "skk_rule_get_metadata",
+                   instance("Rule", "SkkRule*"),
+                   parameter(
+                       "result",
+                       '<type name="RuleMetadata" c:type="SkkRuleMetadata*"/>',
+                       'direction="out" caller-allocates="1"',
+                   ),
+               )}
+               <property name="metadata" transfer-ownership="none">
+                 <type name="RuleMetadata" c:type="SkkRuleMetadata*"/>
+               </property>
+             </class>`,
+        );
+
+        const { gi } = resolveStore(directory.path);
+
+        await runCodegen({
+            libraries: ["Camel-1.2", "Skk-1.0"],
+            girPath: resolveGirPath([directory.path], directory.path),
+            gi,
+        });
+
+        const consumer = `import * as Camel from "@gtkx/gi/camel";
+            import * as Skk from "@gtkx/gi/skk";
+            export const add = (group: Camel.HeaderAddress, member: Camel.HeaderAddress): void => group.addMember(member);
+            export const name = (rule: Skk.Rule): string | null | undefined => rule.metadata?.name;
+            // @ts-expect-error addMember adds each member
+            void Camel.HeaderAddress.prototype.setMembers;
+            // @ts-expect-error listed as not generated
+            void Camel.freeSqlizedString;
+            // @ts-expect-error the metadata property gives the value
+            void Skk.Rule.prototype.getMetadata;`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("omits the VTE text getters that return null whenever they are given an attributes array", async () => {
         using directory = createProject();
 
