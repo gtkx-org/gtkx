@@ -163,11 +163,11 @@ const keepPlacementError = (node: AnyNode, place: () => void): boolean => {
     }
 };
 
-const placeMounting = (node: AnyNode, place: () => void): void => {
+const placeMounting = (node: AnyNode, place: () => void): boolean => {
     mounting.isInserting = true;
 
     try {
-        keepPlacementError(node, place);
+        return keepPlacementError(node, place);
     } finally {
         mounting.isInserting = false;
     }

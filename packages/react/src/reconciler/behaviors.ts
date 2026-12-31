@@ -82,6 +82,7 @@ const singleChildBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const commitAttachingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const keepingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
+const refusingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const replacedProps: WeakMap<object, readonly string[]> = new WeakMap();
 const arrangements: WeakMap<ElementBehavior, Arrange> = new WeakMap();
 const reorderedParents: WeakSet<GObject.Object> = new WeakSet();
@@ -204,6 +205,14 @@ const appending = (behavior: ElementBehavior): ElementBehavior => {
 };
 
 const appendsChildren = (behavior: ElementBehavior): boolean => appendingBehaviors.has(behavior);
+
+const refusingChildren = (behavior: ElementBehavior): ElementBehavior => {
+    refusingBehaviors.add(behavior);
+
+    return behavior;
+};
+
+const refusesChildren = (behavior: ElementBehavior): boolean => refusingBehaviors.has(behavior);
 
 const replacing = <P extends GObject.Object>(
     props: readonly string[],
@@ -611,6 +620,8 @@ export {
     holdsOneChild,
     keepingChildren,
     keepsChildren,
+    refusingChildren,
+    refusesChildren,
     attachingOnCommit,
     attachesOnCommit,
     type SlotMoveInfo,

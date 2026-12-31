@@ -1,11 +1,20 @@
-import type { ReactElement } from "react";
+import type { ReactElement, RefCallback } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel, GtkPicture, GtkScrolledWindow } from "@gtkx/jsx/gtk";
-import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
+import {
+    GtkBox,
+    GtkEntry,
+    GtkEntryBuffer,
+    GtkLabel,
+    GtkPicture,
+    GtkScrolledWindow,
+    GtkTextBuffer,
+    GtkTextView,
+} from "@gtkx/jsx/gtk";
+import { GtkSourceBuffer, GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { registerClass } from "@gtkx/runtime";
-import { isNativeHandleAlive } from "@gtkx/runtime/internal";
+import { isNativeHandleAlive, type NativeHandle } from "@gtkx/runtime/internal";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
@@ -17,6 +26,21 @@ type Tagged<T> = T & { tag?: string };
 const onDestroy = vi.fn<() => void>();
 const destroyedLabels: Gtk.Label[] = [];
 const destroyedTexts: string[] = [];
+
+const BUFFER_ELEMENT_WIDGETS: { name: string; element: (ref: RefCallback<Gtk.Widget>) => ReactElement }[] = [
+    {
+        name: "a text view",
+        element: (ref) => <GtkTextView ref={ref} buffer={<GtkTextBuffer>Hello</GtkTextBuffer>} />,
+    },
+    {
+        name: "a source view",
+        element: (ref) => <GtkSourceView ref={ref} buffer={<GtkSourceBuffer>Hello</GtkSourceBuffer>} />,
+    },
+    {
+        name: "an entry",
+        element: (ref) => <GtkEntry ref={ref} buffer={<GtkEntryBuffer text="Hello" />} />,
+    },
+];
 
 const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -154,4 +178,25 @@ it("runs the destroy override of a widget disposed while JavaScript references i
     const box = new HandlingBox();
     box.runDispose();
     expect(onDestroy).toHaveBeenCalledOnce();
+});
+
+it.each(BUFFER_ELEMENT_WIDGETS)("frees $name with a buffer element once it is removed", async ({ element }) => {
+    const witnesses: NativeHandle[] = [];
+
+    const recordWitness = (widget: Gtk.Widget | null): void => {
+        if (widget !== null) {
+            witnesses.push(finalizationWitness(widget));
+        }
+    };
+
+    const { rerender } = await render(<GtkBox />);
+
+    for (let round = 0; round < 10; round++) {
+        await rerender(<GtkBox>{element(recordWitness)}</GtkBox>);
+        await rerender(<GtkBox />);
+    }
+
+    await gcUntil(() => !witnesses.some(isNativeHandleAlive));
+    expect(witnesses).toHaveLength(10);
+    expect(witnesses.filter(isNativeHandleAlive)).toEqual([]);
 });

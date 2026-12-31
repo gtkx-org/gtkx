@@ -56,6 +56,7 @@ import {
     list,
     methodSlot,
     orderingOnce,
+    refusingChildren,
     replacing,
     rowHooks,
     rowSlot,
@@ -602,7 +603,7 @@ const contentReplacingSlot = <P extends Gtk.Widget>(
     placement: string,
     show: ShowContent<P>,
 ): ElementBehavior =>
-    holdingOneChild(
+    refusingChildren(
         slot<P, Gtk.Widget>(slotName, Gtk.Widget, {
             accepts: buildsOwnContent,
             attach: (parent, child) => {
