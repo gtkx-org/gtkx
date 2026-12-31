@@ -27,7 +27,7 @@ type Cursors = {
 };
 
 const SEARCH_LIMIT = 4096;
-const SEPARATE_LIMIT = 256;
+const SEPARATE_LIMIT = 32;
 
 const positionFor = (positions: ReadonlyMap<ItemKey, number>, key: ItemKey | undefined): number =>
     key === undefined ? -1 : (positions.get(key) ?? -1);

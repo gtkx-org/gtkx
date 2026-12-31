@@ -243,12 +243,14 @@ function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelSt
  * loses its list item, selection and focus, and the view keeps its position rather than its rows. A row that moves to
  * an earlier block also gets a new object.
  *
+ * Before the rows change, the model emits `items-changed` for the objects whose `value` changed, as rows replaced by
+ * themselves. Each object takes its new `value` in the emission that announces it, so a sort or filter model around the
+ * model places and tests it again, and a list keeps its cells, selection and focus. A handler of `items-changed` that
+ * sets state must not lead to new item values on every render, or the component renders without end.
+ *
  * Rows that leave the array while a cell from {@link useItemFactory} shows them are removed last, in emissions that
  * only remove rows, so that the next remaining row takes the place of the first visible one. The model holds them until
- * then. Last of all, the model emits `items-changed` for the objects whose `value` changed, as rows replaced by
- * themselves: a sort or filter model around it places and tests them again, and a list keeps their cells, selection and
- * focus. A handler of `items-changed` that sets state must not lead to new item values on every render, or the
- * component renders without end.
+ * then.
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
