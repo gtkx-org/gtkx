@@ -750,7 +750,7 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     AdwSidebar: {
         acceptedChildTypes: ["AdwSidebarSection"],
-        props: internal("ChildrenProps"),
+        props: internal("AdwSidebarProps"),
     },
     AdwSidebarSection: {
         acceptedChildTypes: ["AdwSidebarItem"],

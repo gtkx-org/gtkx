@@ -47,6 +47,7 @@ export type {
     AlertDialogResponse,
     CreditSection,
     DragSourceIcon,
+    DropTargetSetup,
     GtkTextViewOverlayChildProps,
     LevelBarOffset,
     MainOption,

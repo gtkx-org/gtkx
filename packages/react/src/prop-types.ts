@@ -161,13 +161,16 @@ type AboutDialogOtherApp = {
     summary: string;
 };
 
-/** Extra content accepted by tabs in an `Adw.TabBar` or `Adw.TabOverview`. */
-type TabExtraDropTarget = {
+/** Content that the items of an `Adw.Sidebar`, or the tabs of an `Adw.TabBar` or `Adw.TabOverview`, accept in a drop. */
+type DropTargetSetup = {
     /** Supported drag actions. */
     actions: Gdk.DragAction;
     /** GTypes or generated classes accepted by the target. */
     types: ArrayProp<GObject.Type | AnyClass<TypedClass> | TypedEnum> | BigUint64Array;
 };
+
+/** @deprecated Since 2.15. Use {@link DropTargetSetup}. It will be removed in 3.0. */
+type TabExtraDropTarget = DropTargetSetup;
 
 /** One command-line option a `Gtk.Application` accepts. */
 type MainOption = {
@@ -856,8 +859,33 @@ type AdwTabDropProps = {
      * Additional drop formats and actions, whose `actions` and `types` can follow React state; drops are reported to
      * `onExtraDragDrop`. Removing the prop disables the extra target.
      */
-    extraDropTarget?: TabExtraDropTarget | null | undefined;
+    extraDropTarget?: DropTargetSetup | null | undefined;
 };
+
+/** Props of an `Adw.Sidebar` element, whose `children` are its sections. */
+type AdwSidebarProps = {
+    /**
+     * Content that can be dropped on the items, whose `actions` and `types` can follow React state. `onDrop` receives
+     * each drop. `null`, or removing the prop, turns the drops off.
+     *
+     * @example
+     * ```tsx
+     * const messages = { actions: Gdk.DragAction.COPY, types: [GObject.TYPE_STRING] };
+     *
+     * <AdwSidebar
+     *     dropTarget={isOnline ? messages : null}
+     *     onDrop={(index, value) => moveMessage(value.getString(), folders[index])}
+     * >
+     *     <AdwSidebarSection>
+     *         {folders.map((folder) => (
+     *             <AdwSidebarItem key={folder.id} title={folder.name} />
+     *         ))}
+     *     </AdwSidebarSection>
+     * </AdwSidebar>
+     * ```
+     */
+    dropTarget?: DropTargetSetup | null | undefined;
+} & ChildrenProps;
 
 /** Props of a page owned by an `Adw.TabView`. */
 type AdwTabPageProps = {
@@ -1241,6 +1269,7 @@ export {
     type AboutDialogSection,
     type AboutDialogLegalSection,
     type AboutDialogOtherApp,
+    type DropTargetSetup,
     type TabExtraDropTarget,
     type MainOption,
     type ActionAccel,
@@ -1287,6 +1316,7 @@ export {
     type GtkAboutDialogProps,
     type AdwAboutDialogProps,
     type AdwTabDropProps,
+    type AdwSidebarProps,
     type AdwTabPageProps,
     type GtkApplicationProps,
     type GtkDropTargetProps,

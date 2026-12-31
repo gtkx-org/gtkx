@@ -30,12 +30,12 @@ import type {
     AboutDialogOtherApp,
     CreditSection,
     DragSourceIcon,
+    DropTargetSetup,
     LevelBarOffset,
     MainOption,
     OverlayChildPosition,
     OverlaySize,
     ScaleMark,
-    TabExtraDropTarget,
 } from "./prop-types.js";
 import { customChildId } from "./components/menu.js";
 import { placeLayoutManager } from "./reconciler/apply-props.js";
@@ -802,9 +802,17 @@ const keepingSelectedChild = (flow: Gtk.FlowBox, child: Gtk.FlowBoxChild, move: 
 
 const isWidget = childMatcher(Gtk.Widget);
 
-const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, TabExtraDropTarget | null>(
+const tabExtraDropTarget = value<Adw.TabBar | Adw.TabOverview, DropTargetSetup | null>(
     "extraDropTarget",
     (tabs, target) => tabs.setupExtraDropTarget(target?.actions ?? 0, target?.types ?? null),
+    null,
+);
+
+const sidebarDropTarget = value<Adw.Sidebar, DropTargetSetup | null>(
+    "dropTarget",
+    (sidebar, target) => {
+        sidebar.setupDropTarget(target?.actions ?? 0, target?.types ?? null);
+    },
     null,
 );
 
@@ -2500,7 +2508,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [applicationCreator(Adw.Application)],
     },
     AdwSidebar: {
-        behaviors: [sidebarSections],
+        behaviors: [sidebarSections, sidebarDropTarget],
     },
     AdwSidebarSection: {
         behaviors: [sidebarItems],

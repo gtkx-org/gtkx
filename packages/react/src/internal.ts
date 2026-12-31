@@ -76,6 +76,7 @@ export type {
     GtkAboutDialogProps,
     AdwAboutDialogProps,
     AdwTabDropProps,
+    AdwSidebarProps,
     AdwTabPageProps,
     GtkApplicationProps,
     GtkDropTargetProps,
