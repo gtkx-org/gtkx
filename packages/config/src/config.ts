@@ -936,6 +936,25 @@ type FutureOptions = {
      * @defaultValue `false`: the element constructs an object that has no effect, and GTKX logs a warning in development
      */
     v3ProvidedObjectErrors?: boolean | undefined;
+    /**
+     * Whether the symbols of the libraries that GTKX opens stay hidden from the other native code of the process, as
+     * `RTLD_LOCAL` of `dlopen` hides them. Without the flag, a native addon that contains its own copy of such a
+     * library, as `sharp` contains GLib and libvips, calls the system's copy for part of its work. This can end the app
+     * with a segmentation fault or an abort at the first use of the addon.
+     *
+     * With the flag, a `.ui` file can name no C function: `Gtk.Builder` throws for `handler="gtk_window_destroy"`,
+     * `function="g_strdup"` and `type-func="adw_bin_get_type"`. Connect the signal and compute the value in JavaScript,
+     * and leave out `type-func`. A `.ui` file can use the types of a library once the app imports its bindings, as in
+     * `import "@gtkx/gi/gtksource"`.
+     *
+     * In an app that lists `Gtk4LayerShell-1.0`, the symbols of gtk4-layer-shell, GTK and GLib stay visible, because
+     * gtk4-layer-shell replaces functions that GTK calls.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: these symbols are visible to the whole process
+     */
+    v3LocalSymbols?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -989,6 +1008,7 @@ type ResolvedConfig = {
         v3AsyncVfuncs: boolean;
         v3ExactHandlerTypes: boolean;
         v3ProvidedObjectErrors: boolean;
+        v3LocalSymbols: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1170,6 +1190,7 @@ const futureSchema = z.strictObject({
     v3AsyncVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
     v3ExactHandlerTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3ProvidedObjectErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3LocalSymbols: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1382,6 +1403,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3AsyncVfuncs: config.future?.v3AsyncVfuncs === true,
         v3ExactHandlerTypes: config.future?.v3ExactHandlerTypes === true,
         v3ProvidedObjectErrors: config.future?.v3ProvidedObjectErrors === true,
+        v3LocalSymbols: config.future?.v3LocalSymbols === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

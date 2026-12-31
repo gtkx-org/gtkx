@@ -80,6 +80,10 @@ The app ends at once, and `gtkx dev` reports `Application quit`. A first render 
 
 A timer, a request or a child process that is still running keeps the process alive. `gtkx dev` prints a warning that identifies the pending work. End it in the cleanup of the effect that started it, as [Ending work on unmount](/guide/application-lifecycle#ending-work-on-unmount) shows.
 
+### The app crashes when it uses `sharp` or another native addon
+
+The process ends with a segmentation fault or an abort when an addon that contains its own copy of a library, such as GLib, calls the system's copy instead. Set [`future.v3LocalSymbols`](/reference/@gtkx/config/index/type-aliases/FutureOptions#v3localsymbols), which hides the libraries that GTKX opens from native addons. 3.0 will always hide them.
+
 ### The app exits when a promise read with `use` rejects
 
 The app ends with an uncaught rejection, although an [error boundary](/guide/error-handling#react-error-boundaries) surrounds the component. Node checks whether a rejected promise has a handler, which can happen before React reads the promise. Attach an empty handler before you store it, as in `promise.catch(() => {})`. The rejection still reaches `use` and the boundary.

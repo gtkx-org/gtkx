@@ -570,12 +570,13 @@ describe("gtkx build", () => {
     });
 
     it.each([
-        ["the system's GTK", false],
-        ["Glitter", true],
+        ["the system's GTK", { glitter: false }],
+        ["Glitter", { glitter: true }],
+        ["Glitter under future.v3LocalSymbols", { glitter: true, future: { v3LocalSymbols: true } }],
     ])(
         "opens the libraries a project lists before %s, so gtk4-layer-shell makes layer surfaces",
-        async (_, glitter) => {
-            using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"], glitter });
+        async (_, options) => {
+            using project = createProject({ codegen: true, libraries: ["Gtk4LayerShell-1.0"], ...options });
 
             project.write(
                 "src/panel.ts",
@@ -617,6 +618,39 @@ describe("gtkx build", () => {
             }
         },
     );
+
+    it.each([
+        ["loads a .ui file that names a C function", false],
+        ["refuses a .ui file that names a C function under future.v3LocalSymbols", true],
+    ])("%s", async (_, v3LocalSymbols) => {
+        using project = createProject({ future: { v3LocalSymbols } });
+        linkWorkspaceBindings(project.root);
+
+        project.write(
+            "src/index.ts",
+            `import { Builder } from "@gtkx/gi/gtk";
+            const load = (signal: string) => {
+                try {
+                    const builder = new Builder();
+                    builder.addFromString(\`<interface><object class="GtkWindow" id="window">\${signal}</object></interface>\`, -1);
+                    return builder.getObject("window") !== null;
+                } catch {
+                    return false;
+                }
+            };
+            const signal = '<signal name="activate-default" handler="gtk_window_destroy"/>';
+            process.stdout.write(JSON.stringify({ plain: load(""), named: load(signal) }));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            expect(JSON.parse(await runBundle(project.root))).toEqual({ plain: true, named: !v3LocalSymbols });
+        } finally {
+            stopDisplay();
+        }
+    });
 
     it("opens the libraries that each app of a workspace lists, in its order", { timeout: 900_000 }, async () => {
         const libraries = ["Gtk4LayerShell-1.0", "GdkWayland-4.0"];

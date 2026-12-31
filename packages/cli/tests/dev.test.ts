@@ -23,6 +23,7 @@ import { isDeepStrictEqual, promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createVitest } from "vitest/node";
 import { WebSocketServer } from "ws";
+import { compileShared } from "./compile-shared.js";
 import { invoke, startDevSession, withSession, withMcpClient, writeWidgetApp, queryWidgets } from "./invoke.js";
 import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 
@@ -1684,12 +1685,24 @@ describe("gtkx dev", () => {
     });
 
     it("applies future flags without @gtkx/react, in the app and in the children it forks, in development, tests and production", async () => {
-        const future = { v3CollectWrappers: true, v3InvalidTextErrors: true };
+        const future = { v3CollectWrappers: true, v3InvalidTextErrors: true, v3LocalSymbols: true };
         using project = createProject({ future });
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "replies.json");
-        const applied = { isCollected: true, isRefused: true };
+        const addon = join(project.root, "bundled-glib.node");
+        const applied = { copy: -42, isCollected: true, isRefused: true };
         const expected = { app: applied, child: applied };
+
+        compileShared(
+            addon,
+            `extern int napi_create_int32(void *env, int value, void **result);
+            int g_get_num_processors(void) { return -42; }
+            void *napi_register_module_v1(void *env, void *exports) {
+                void *result;
+                napi_create_int32(env, g_get_num_processors(), &result);
+                return result;
+            }`,
+        );
 
         project.write(
             "src/flags.ts",
@@ -1720,7 +1733,9 @@ describe("gtkx dev", () => {
                     await sleep(10);
                     collect();
                 }
-                return { isCollected: action.deref() === undefined, isRefused: isRefused() };
+                const addon = { exports: 0 };
+                process.dlopen(addon, ${JSON.stringify(addon)});
+                return { copy: addon.exports, isCollected: action.deref() === undefined, isRefused: isRefused() };
             };`,
         );
 

@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_NOW};
+use libloading::os::unix::{Library, RTLD_GLOBAL, RTLD_LOCAL, RTLD_NOW};
 
-static LIBRARIES: OnceLock<Mutex<HashMap<String, Arc<Library>>>> = OnceLock::new();
+type LibraryMap = HashMap<(String, bool), Arc<Library>>;
 
-fn with_libraries<T>(use_cache: impl FnOnce(&mut HashMap<String, Arc<Library>>) -> T) -> T {
+static LIBRARIES: OnceLock<Mutex<LibraryMap>> = OnceLock::new();
+
+fn with_libraries<T>(use_cache: impl FnOnce(&mut LibraryMap) -> T) -> T {
     let mut libraries = LIBRARIES
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
@@ -21,21 +23,21 @@ pub struct LibraryHandle {
 }
 
 impl LibraryHandle {
-    pub fn open(candidate: &str) -> anyhow::Result<Self> {
+    /// Opening a loaded library again with `is_global` makes its symbols, and those of the libraries
+    /// it needs, visible to the whole process.
+    pub fn open(candidate: &str, is_global: bool) -> anyhow::Result<Self> {
         anyhow::ensure!(
             !candidate.contains('\0'),
             "Invalid library name: NUL bytes are not allowed"
         );
-        if let Some(library) = with_libraries(|libraries| libraries.get(candidate).cloned()) {
+        let key = (candidate.to_owned(), is_global);
+        if let Some(library) = with_libraries(|libraries| libraries.get(&key).cloned()) {
             return Ok(Self { library });
         }
-        let loaded = unsafe { Library::open(Some(candidate), RTLD_NOW | RTLD_GLOBAL) }?;
+        let visibility = if is_global { RTLD_GLOBAL } else { RTLD_LOCAL };
+        let loaded = unsafe { Library::open(Some(candidate), RTLD_NOW | visibility) }?;
         let library = with_libraries(|libraries| {
-            Arc::clone(
-                libraries
-                    .entry(candidate.to_owned())
-                    .or_insert_with(|| Arc::new(loaded)),
-            )
+            Arc::clone(libraries.entry(key).or_insert_with(|| Arc::new(loaded)))
         });
         Ok(Self { library })
     }

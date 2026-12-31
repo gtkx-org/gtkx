@@ -30,7 +30,7 @@ fn surface_fns() -> Option<(IsDestroyedFn, DestroyFn)> {
         return Some(cached);
     }
 
-    let library = LibraryHandle::open(GTK_LIBRARY).ok()?;
+    let library = LibraryHandle::open(GTK_LIBRARY, false).ok()?;
     let is_destroyed =
         unsafe { library.resolve_symbol::<IsDestroyedFn>("gdk_surface_is_destroyed", true) }
             .ok()??;

@@ -37,7 +37,12 @@ type BindVfuncOptions = CallSignature & {
     label: string;
 };
 
+const SYMBOL_REPLACING_LIBRARY = "libgtk4-layer-shell.so";
 const libraries: Map<string, ExternalObject<LibraryHandle>> = new Map();
+let areSymbolsGlobal = false;
+
+const openNamedLibrary = (name: string): ExternalObject<LibraryHandle> =>
+    openLibrary(name, areSymbolsGlobal || name.includes(SYMBOL_REPLACING_LIBRARY));
 
 const openListedLibrary = (name: string, failures: unknown[]): ExternalObject<LibraryHandle> | undefined => {
     if (name.includes("\0")) {
@@ -45,7 +50,7 @@ const openListedLibrary = (name: string, failures: unknown[]): ExternalObject<Li
     }
 
     try {
-        return libraries.getOrInsertComputed(name, openLibrary);
+        return libraries.getOrInsertComputed(name, openNamedLibrary);
     } catch (error) {
         failures.push(error);
 
@@ -78,6 +83,13 @@ const openLibraries = (sharedLibraries: readonly string[]): void => {
     for (const sharedLibrary of sharedLibraries) {
         loadedLibraries(sharedLibrary).next();
     }
+};
+
+const makeSymbolsGlobal = (): void => {
+    const opened = [...libraries.keys()];
+    areSymbolsGlobal = true;
+    libraries.clear();
+    openLibraries(opened);
 };
 
 const resolveFunctionOptional = (
@@ -188,5 +200,14 @@ const bindVfunc = (
 const call = (descriptor: BoundCall, values: unknown[]): unknown =>
     descriptor.function()(undefined, undefined, ...values);
 
-export { bind, bindFunctionPointer, bindVfunc, call, openLibraries, resolveFunction, resolveFunctionOptional };
+export {
+    bind,
+    bindFunctionPointer,
+    bindVfunc,
+    call,
+    makeSymbolsGlobal,
+    openLibraries,
+    resolveFunction,
+    resolveFunctionOptional,
+};
 export type { BoundCall, BindVfuncOptions, CallSignature };
