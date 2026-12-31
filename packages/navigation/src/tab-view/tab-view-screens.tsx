@@ -242,6 +242,9 @@ const TabScreens = (props: TabScreensProps): ReactNode => (
  * navigator, unless the screen or the navigator's `screenLayout` renders boundaries of its own. See
  * [Tabs Across Windows](https://gtkx.dev/v2/guide/tab-windows).
  *
+ * An update that closes a tab and removes its data doesn't render the screen again. An update that removes the whole
+ * navigator does, so remove the data of its tabs in a later update, or let the screens render without it.
+ *
  * @example
  * ```tsx
  * <Tabs.Navigator
