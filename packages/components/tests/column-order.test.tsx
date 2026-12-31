@@ -63,7 +63,13 @@ const dropColumn = async (id: string, index: number): Promise<void> => {
 };
 
 describe("onColumnOrderChanged of a ColumnView", () => {
-    const Adopting = ({ onChanged, adopt }: { onChanged: (ids: string[]) => void; adopt: (ids: string[]) => string[] }) => {
+    const Adopting = ({
+        onChanged,
+        adopt,
+    }: {
+        onChanged: (ids: string[]) => void;
+        adopt: (ids: string[]) => string[];
+    }) => {
         const [order, setOrder] = useState(["a", "b", "c"]);
 
         return (

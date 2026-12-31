@@ -11,10 +11,11 @@ import { findFocusedRow } from "./list-focus.js";
 import { getShownArea, MENU_KEYS } from "./view-menu.js";
 
 type ColumnTitle = { title: Gtk.Widget; column: Gtk.ColumnViewColumn };
+type HasMenu = (id: string | null) => id is string;
 
 type HeaderKeysProps = {
     view: Gtk.ColumnView;
-    hasMenu: (id: string | null) => id is string;
+    hasMenu: HasMenu;
     onOpenMenu: (id: string, title: Gtk.Widget, place: Gdk.Rectangle) => void;
 };
 
@@ -47,10 +48,11 @@ function focusTitle(view: Gtk.ColumnView, title: Gtk.Widget): void {
     title.grabFocus();
 }
 
-function sortBy(view: Gtk.ColumnView, column: Gtk.ColumnViewColumn): boolean {
+function sortByFocusedTitle(view: Gtk.ColumnView): boolean {
+    const column = findFocusedTitle(view)?.column;
     const sorter = view.getSorter();
 
-    if (column.getSorter() === null || !(sorter instanceof Gtk.ColumnViewSorter)) {
+    if (column === undefined || column.getSorter() === null || !(sorter instanceof Gtk.ColumnViewSorter)) {
         return false;
     }
 
@@ -83,6 +85,41 @@ function isOnFirstRow(view: Gtk.ColumnView): boolean {
     return row !== null && (focus === row || focus === row.getFocusChild()) && findRowPosition(row) === 0;
 }
 
+function openHeader(view: Gtk.ColumnView, hasMenu: HasMenu): void {
+    const header = getHeader(view);
+    header?.setFocusable(false);
+    header?.setCanFocus(true);
+
+    for (const { title, column } of getTitles(view)) {
+        title.setFocusable(column.getSorter() !== null || hasMenu(column.getId()));
+    }
+}
+
+function settleHeader(view: Gtk.ColumnView): void {
+    const header = getHeader(view);
+    header?.setCanFocus(header.getFocusChild() !== null);
+}
+
+function enterHeader(view: Gtk.ColumnView, hasMenu: HasMenu): boolean {
+    if (!isOnFirstRow(view)) {
+        return false;
+    }
+
+    openHeader(view, hasMenu);
+    const hasEntered = getHeader(view)?.grabFocus() ?? false;
+    settleHeader(view);
+
+    return hasEntered;
+}
+
+function leaveHeader(view: Gtk.ColumnView, direction: Gtk.DirectionType): boolean {
+    if (findFocusedTitle(view) === null) {
+        return false;
+    }
+
+    return getHeader(view)?.childFocus(direction) === true || focusRows(view);
+}
+
 const Key = ({ keys, onPressed }: KeyProps): ReactNode => (
     <GtkShortcut
         trigger={<GtkShortcutTrigger accelerator={keys} />}
@@ -92,45 +129,6 @@ const Key = ({ keys, onPressed }: KeyProps): ReactNode => (
 
 function HeaderKeys({ view, hasMenu, onOpenMenu }: HeaderKeysProps): ReactNode {
     const root = useRootWindow(view);
-
-    const open = (): void => {
-        const header = getHeader(view);
-        header?.setFocusable(false);
-        header?.setCanFocus(true);
-
-        for (const { title, column } of getTitles(view)) {
-            title.setFocusable(column.getSorter() !== null || hasMenu(column.getId()));
-        }
-    };
-
-    const settle = (): void => {
-        const header = getHeader(view);
-        header?.setCanFocus(header.getFocusChild() !== null);
-    };
-
-    const enter = (): boolean => {
-        if (!isOnFirstRow(view)) {
-            return false;
-        }
-
-        open();
-        const hasEntered = getHeader(view)?.grabFocus() ?? false;
-        settle();
-
-        return hasEntered;
-    };
-
-    const leave = (direction: Gtk.DirectionType): boolean => {
-        const header = getHeader(view);
-
-        return findFocusedTitle(view) !== null && (header?.childFocus(direction) === true || focusRows(view));
-    };
-
-    const sort = (): boolean => {
-        const focused = findFocusedTitle(view);
-
-        return focused !== null && sortBy(view, focused.column);
-    };
 
     const openMenu = (): boolean => {
         const focused = findFocusedTitle(view);
@@ -145,23 +143,23 @@ function HeaderKeys({ view, hasMenu, onOpenMenu }: HeaderKeysProps): ReactNode {
         return true;
     };
 
-    useSignal(root, "move-focus", open);
-    useSignal(root, "move-focus", settle, { isAfter: true });
-    useSignal(root, "notify::focus-widget", settle);
+    useSignal(root, "move-focus", () => openHeader(view, hasMenu));
+    useSignal(root, "move-focus", () => settleHeader(view), { isAfter: true });
+    useSignal(root, "notify::focus-widget", () => settleHeader(view));
 
     return (
         <>
             <GtkShortcutController>
                 <Key keys={MENU_KEYS} onPressed={openMenu} />
-                <Key keys="Tab|KP_Tab" onPressed={() => leave(TAB_FORWARD)} />
-                <Key keys="Down|KP_Down" onPressed={() => leave(DOWN)} />
+                <Key keys="Tab|KP_Tab" onPressed={() => leaveHeader(view, TAB_FORWARD)} />
+                <Key keys="Down|KP_Down" onPressed={() => leaveHeader(view, DOWN)} />
             </GtkShortcutController>
             <GtkShortcutController propagationPhase={Gtk.PropagationPhase.CAPTURE}>
-                <Key keys={SORT_KEYS} onPressed={sort} />
-                <Key keys="Up|KP_Up" onPressed={enter} />
+                <Key keys={SORT_KEYS} onPressed={() => sortByFocusedTitle(view)} />
+                <Key keys="Up|KP_Up" onPressed={() => enterHeader(view, hasMenu)} />
             </GtkShortcutController>
         </>
     );
 }
 
-export { focusTitle, getHeader, getTitles, HeaderKeys };
+export { focusTitle, getHeader, getTitles, HeaderKeys, type HasMenu };

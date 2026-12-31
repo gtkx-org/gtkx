@@ -146,18 +146,21 @@ describe.runIf(future.v3FocusableColumnHeaders)("column headers with future.v3Fo
         expect(onSortChanged).not.toHaveBeenCalled();
     });
 
-    it.each(["{ContextMenu}", "{Shift>}{F10}{/Shift}"])("open their menu with %s and take the focus back", async (keys) => {
-        await render(draw());
-        await focusWidget(getButton("Before"));
-        await press(`{Tab}${keys}`);
-        expect(getShownMenus()).toEqual([]);
-        await press(`{Tab}${keys}`);
-        await waitFor(() => expect(getShownMenus()).toHaveLength(1));
-        expect(await screen.findByText("Hide")).toBeVisible();
-        await press("{Escape}");
-        await waitFor(() => expect(getShownMenus()).toEqual([]));
-        expect(getHeader("Land")).toHaveFocus();
-    });
+    it.each(["{ContextMenu}", "{Shift>}{F10}{/Shift}"])(
+        "open their menu with %s and take the focus back",
+        async (keys) => {
+            await render(draw());
+            await focusWidget(getButton("Before"));
+            await press(`{Tab}${keys}`);
+            expect(getShownMenus()).toEqual([]);
+            await press(`{Tab}${keys}`);
+            await waitFor(() => expect(getShownMenus()).toHaveLength(1));
+            expect(await screen.findByText("Hide")).toBeVisible();
+            await press("{Escape}");
+            await waitFor(() => expect(getShownMenus()).toEqual([]));
+            expect(getHeader("Land")).toHaveFocus();
+        },
+    );
 
     it("let the keys work in a menu that a right-click opened", async () => {
         await render(draw());

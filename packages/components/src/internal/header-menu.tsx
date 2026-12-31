@@ -6,7 +6,7 @@ import { createLogger, type Logger } from "@gtkx/utils";
 import { type ReactNode, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import type { ColumnViewColumn } from "../types.js";
-import { focusTitle, getHeader, getTitles, HeaderKeys } from "./header-keys.js";
+import { focusTitle, getHeader, getTitles, type HasMenu, HeaderKeys } from "./header-keys.js";
 import { findChildAt, getPointArea, ViewMenu } from "./view-menu.js";
 
 type HeaderMenusProps = {
@@ -15,6 +15,15 @@ type HeaderMenusProps = {
 };
 
 type HeaderControlsProps = HeaderMenusProps & { view: Gtk.ColumnView };
+
+type HeaderMenuProps = {
+    view: Gtk.ColumnView;
+    column: ColumnViewColumn<never>;
+    popovers: Map<string, Gtk.PopoverMenu>;
+    place: Gdk.Rectangle | null;
+    onClosed: () => void;
+};
+
 type OpenMenu = { id: string; place: Gdk.Rectangle; title: Gtk.Widget | null };
 
 const log: Logger = createLogger("components");
@@ -42,13 +51,36 @@ const opensOwnMenu = ({ headerMenu, headerMenuCustomChildren }: ColumnViewColumn
 function findColumnId(view: Gtk.ColumnView, x: number, y: number): string | null {
     const title = findChildAt(view, getHeader(view), x, y);
 
-    return getTitles(view).find((candidate) => candidate.title === title)?.column.getId() ?? null;
+    return (
+        getTitles(view)
+            .find((candidate) => candidate.title === title)
+            ?.column.getId() ?? null
+    );
 }
+
+const HeaderMenu = ({ view, column, popovers, place, onClosed }: HeaderMenuProps): ReactNode => (
+    <ViewMenu
+        ref={(popover) => {
+            if (popover !== null) {
+                popovers.set(column.id, popover);
+            }
+
+            return () => {
+                popovers.delete(column.id);
+            };
+        }}
+        view={view}
+        menuModel={getMenuModel(column)}
+        customChildren={column.headerMenuCustomChildren}
+        place={place}
+        onClosed={onClosed}
+    />
+);
 
 function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
     const [menu, setMenu] = useState<OpenMenu | null>(null);
     const [popovers] = useState(() => new Map<string, Gtk.PopoverMenu>());
-    const hasMenu = (id: string | null): id is string => id !== null && popovers.get(id)?.getMenuModel() != null;
+    const hasMenu: HasMenu = (id): id is string => id !== null && popovers.get(id)?.getMenuModel() != null;
 
     const openAtPointer = (x: number, y: number, gesture: Gtk.Gesture): void => {
         const id = findColumnId(view, x, y);
@@ -82,20 +114,11 @@ function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
                 />
             )}
             {columns.filter(opensOwnMenu).map((column) => (
-                <ViewMenu
+                <HeaderMenu
                     key={column.id}
-                    ref={(popover) => {
-                        if (popover !== null) {
-                            popovers.set(column.id, popover);
-                        }
-
-                        return () => {
-                            popovers.delete(column.id);
-                        };
-                    }}
                     view={view}
-                    menuModel={getMenuModel(column)}
-                    customChildren={column.headerMenuCustomChildren}
+                    column={column}
+                    popovers={popovers}
                     place={menu?.id === column.id ? menu.place : null}
                     onClosed={() => menu !== null && close(menu)}
                 />

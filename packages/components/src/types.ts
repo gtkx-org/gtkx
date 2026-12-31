@@ -622,7 +622,10 @@ type ColumnViewColumn<T = unknown> = Omit<
     title: string;
     /** Renders the contents of this column's cell for one item. */
     renderCell: ListItemRenderer<T>;
-    /** Makes the column header clickable, reporting the choice through `onSortChanged`. */
+    /**
+     * Makes the column header clickable, reporting the choice through `onSortChanged`. Under
+     * `future.v3FocusableColumnHeaders`, Enter and Space sort from the header too.
+     */
     isSortable?: boolean | undefined;
     /**
      * Lets the cells of this column take the keyboard focus: Left and Right then move it from cell to cell, and Up and
@@ -639,7 +642,8 @@ type ColumnViewColumn<T = unknown> = Omit<
     hasExpander?: boolean | undefined;
     /**
      * The menu that a right-click on the column's header opens: a `GMenu` element, or a menu model that the app has. A
-     * node that renders nothing leaves the header without a menu.
+     * node that renders nothing leaves the header without a menu. Under `future.v3FocusableColumnHeaders`, the Menu key
+     * and Shift+F10 also open it from the header.
      */
     headerMenu?: ReactNode | GtkColumnViewColumnProps["headerMenu"];
     /**

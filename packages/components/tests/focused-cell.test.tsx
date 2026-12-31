@@ -23,6 +23,7 @@ type TableProps = {
 };
 
 const toItems = (ids: string[]): ListItem<string>[] => ids.map((id) => ({ id, value: id }));
+
 const cities = toItems(["Oslo", "Rome", "Turin"]);
 
 const column = (id: string, extra?: Partial<ColumnViewColumn<string>>): ColumnViewColumn<string> => ({
@@ -130,9 +131,11 @@ describe("onFocusedCellChanged of a ColumnView", () => {
 
     it("follows the focused item through a new order, and reports the cell that takes over when it goes", async () => {
         const onChanged = vi.fn();
+
         const draw = (ids: string[]): ReactNode => (
             <Table items={toItems(ids)} columns={columns} onFocusedCellChanged={onChanged} />
         );
+
         const { rerender } = await render(draw(["Oslo", "Rome", "Turin"]));
         await focusCell("Rome", "note");
         await rerender(draw(["Rome", "Turin", "Oslo"]));
@@ -144,9 +147,11 @@ describe("onFocusedCellChanged of a ColumnView", () => {
 
     it("tells the columns apart after one was hidden, shown again and moved", async () => {
         const onChanged = vi.fn();
+
         const draw = (shown: ColumnViewColumn<string>[]): ReactNode => (
             <Table items={cities} columns={shown} onFocusedCellChanged={onChanged} />
         );
+
         const { rerender } = await render(draw(columns));
         await rerender(draw([column("name", { visible: false }), column("size"), column("note")]));
         await rerender(draw([column("name"), column("size"), column("note")]));
