@@ -960,6 +960,21 @@ type FutureOptions = {
      * @defaultValue `false`: these symbols are visible to the whole process
      */
     v3LocalSymbols?: boolean | undefined;
+    /**
+     * Whether the paths in `deploy.flatpak.modules` start at the project root, as in
+     * `sources: [{ type: "patch", path: "vendor/fix.patch" }]`: the `path` and `paths` of a source, and the name of a
+     * file that lists a module or sources. The paths in the file of a module start at the folder of that file, and
+     * those in a file of sources start where the paths of their module do.
+     *
+     * `gtkx deploy` writes the contents of such a file into the manifest. In source mode, it copies the files that the
+     * modules use to `modules` beside the manifest, to be published with it, and refuses one outside the project.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the paths start at the folder of the generated manifest, which each deployment replaces,
+     * and `gtkx deploy` logs a warning about them
+     */
+    v3ProjectModulePaths?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1014,6 +1029,7 @@ type ResolvedConfig = {
         v3ExactHandlerTypes: boolean;
         v3ProvidedObjectErrors: boolean;
         v3LocalSymbols: boolean;
+        v3ProjectModulePaths: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1196,6 +1212,7 @@ const futureSchema = z.strictObject({
     v3ExactHandlerTypes: z.boolean({ error: "must be a boolean" }).optional(),
     v3ProvidedObjectErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3LocalSymbols: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ProjectModulePaths: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1409,6 +1426,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ExactHandlerTypes: config.future?.v3ExactHandlerTypes === true,
         v3ProvidedObjectErrors: config.future?.v3ProvidedObjectErrors === true,
         v3LocalSymbols: config.future?.v3LocalSymbols === true,
+        v3ProjectModulePaths: config.future?.v3ProjectModulePaths === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

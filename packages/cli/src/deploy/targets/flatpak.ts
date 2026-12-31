@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
+import { outputStagingDir } from "../../internal/output-directory.js";
 import { runCliTool, runLongCliTool } from "../../internal/run-cli-tool.js";
 import {
     APPSTREAMCLI,
@@ -13,7 +14,8 @@ import {
     FLATPAK_BUILDER,
 } from "../tools.js";
 import { stageGlitterModules } from "./flatpak-glitter.js";
-import { branchFor, renderFlatpakManifest, runtimeLabelFor } from "./flatpak-manifest.js";
+import { branchFor, isSourceMode, renderFlatpakManifest, runtimeLabelFor } from "./flatpak-manifest.js";
+import { resolveModules } from "./flatpak-modules.js";
 import { warnMissingLibraries } from "./flatpak-runtime.js";
 import { detectPackageManager, generateNodeSources, pnpmPinFor, yarnPinFor } from "./flatpak-sources.js";
 
@@ -24,6 +26,7 @@ type BuilderInvocation = {
 
 const PREFIX = "/app";
 const TARGET_DIR = "flatpak";
+const STATE_DIR = "flatpak-builder";
 const FLATHUB_REPO = "https://dl.flathub.org/repo/flathub.flatpakrepo";
 const BUILDER_REF = "org.flatpak.Builder";
 const GPG_COMMAND = "gpg";
@@ -33,6 +36,7 @@ const flatpakTarget: DeployTarget = {
     name: "flatpak",
     prefix: PREFIX,
     isHostOnly: true,
+    areCategoriesRequired: true,
     tools: [FLATPAK, FLATPAK_BUILDER, DESKTOP_FILE_VALIDATE, APPSTREAMCLI],
     render: renderManifests,
     pack: packFlatpak,
@@ -51,8 +55,6 @@ const resolveBuilder = (): BuilderInvocation => {
     return { tool: FLATPAK.command, prefix: ["run", BUILDER_REF] };
 };
 
-const isSourceMode = (settings: DeploySettings): boolean => settings.deploy.flatpak?.mode === "source";
-
 async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]> {
     const settings = payload.settings;
 
@@ -65,11 +67,12 @@ async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]
     }
 
     warnMissingLibraries(payload);
+    const modules = resolveModules(settings, flatpakDir(settings));
 
     return [
         {
             path: manifestPathFor(settings),
-            contents: stringify(await renderFlatpakManifest(payload), { lineWidth: 0 }),
+            contents: stringify(await renderFlatpakManifest(payload, modules), { lineWidth: 0 }),
         },
     ];
 }
@@ -89,11 +92,13 @@ const signingArgsFor = (settings: DeploySettings): string[] => {
 
 const builderArgsFor = (settings: DeploySettings, dir: string): string[] => [
     "--force-clean",
+    "--delete-build-dirs",
+    "--rebuild-on-sdk-change",
     "--user",
     "--install-deps-from=flathub",
     `--default-branch=${branchFor(settings)}`,
     ...(settings.deploy.flatpak?.shouldUseRofilesFuse === false ? ["--disable-rofiles-fuse"] : []),
-    `--state-dir=${join(dir, "state")}`,
+    `--state-dir=${join(outputStagingDir(settings.paths.root), STATE_DIR)}`,
     `--repo=${join(dir, "repo")}`,
     ...signingArgsFor(settings),
     join(dir, "build"),

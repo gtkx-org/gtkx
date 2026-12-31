@@ -24,7 +24,7 @@ import {
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -382,6 +382,65 @@ const deployHelpers = async (
                 return info === null ? [] : [[path, info.machine]];
             });
     };
+};
+
+const stubFlatpak = (directory: string, builder: string): void => {
+    const tools = {
+        flatpak: `import { writeFileSync } from "node:fs";
+        const [command, , target] = process.argv.slice(2);
+        if (command === "info") process.exit(1);
+        if (command === "build-bundle") writeFileSync(target, "bundle");`,
+        "flatpak-builder": builder,
+    };
+
+    for (const [name, source] of Object.entries(tools)) {
+        writeFileSync(join(directory, name), `#!${process.execPath}\n${source}`);
+        chmodSync(join(directory, name), 0o755);
+    }
+};
+
+const packagedContents = (directory: string, module: unknown): string[] => {
+    const {
+        path,
+        paths = [],
+        sources = [],
+        modules = [],
+    } = module as { path?: string; paths?: string[]; sources?: unknown[]; modules?: unknown[] };
+
+    const files = [...(path === undefined ? [] : [path]), ...paths].map((file) => resolve(directory, file));
+
+    return [
+        ...files.map((file) => (statSync(file).isDirectory() ? readdirSync(file).join() : readFileSync(file, "utf8"))),
+        ...[...sources, ...modules].flatMap((nested) => packagedContents(directory, nested)),
+    ];
+};
+
+const createModulesProject = (mode: string, modules: unknown[], future: Record<string, boolean>) => {
+    const project = createHelperProject(
+        { future },
+        {
+            homepage: "https://gtkx.dev",
+            node: { source: "host", shouldStrip: false },
+            flatpak: {
+                mode,
+                source: { url: "https://example.org/cli-example.git", commit: "0".repeat(40) },
+                modules,
+            },
+        },
+    );
+
+    linkWorkspaceBindings(project.root);
+    project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
+    const directory = join(project.root, "build", process.arch, "targets/flatpak");
+    const deploy = () => invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+
+    const manifestModules = (): Record<string, unknown>[] => {
+        const manifest = readFileSync(join(directory, "org.gtkx.example.yml"), "utf8");
+
+        return (parse(manifest) as { modules: Record<string, unknown>[] }).modules.slice(0, -1);
+    };
+
+    return { ...project, directory, deploy, manifestModules };
 };
 
 const writeVendor = (project: ReturnType<typeof createProject>): void => {
@@ -1104,6 +1163,94 @@ describe("gtkx deploy", () => {
         using project = createCompileCacheProject();
         const { appRun } = await stageApp(project.root);
         expect(await startInstalled(appRun, project.root)).toBe("undefined");
+    });
+
+    it("starts the program of an AppImage that the link to it is named after", async () => {
+        const project = createHelperProject(
+            {},
+            {
+                node: { source: "host", shouldStrip: false },
+                extraFiles: { "bin/cli-example-report": { source: "packaging/report", mode: "0755" } },
+            },
+        );
+
+        linkWorkspaceBindings(project.root);
+        project.write("src/index.ts", 'process.stdout.write(["app", ...process.argv.slice(2)].join(" "));');
+        project.write("packaging/report", '#!/bin/sh\necho report "$@"\n');
+        const { appRun } = await stageApp(project.root);
+
+        const startAs = (name: string): string =>
+            execFileSync("sh", [appRun, "--all"], { encoding: "utf8", env: { ...process.env, ARGV0: name } }).trim();
+
+        expect(startAs("/home/ada/bin/cli-example-report")).toBe("report --all");
+        expect(startAs("./CLI_Example-1.0.0-x86_64.AppImage")).toBe("app --all");
+        expect(startAs("")).toBe("app --all");
+    });
+
+    it("names a prerelease AppImage and its update file as GitHub Releases stores them", async () => {
+        const project = createHelperProject(
+            {},
+            {
+                name: "CLI Example (Beta)",
+                version: "1.0.0-beta-2.1",
+                node: { source: "host", shouldStrip: false },
+                appimage: { updateInformation: "gh-releases-zsync|example|example|latest-pre|*.AppImage.zsync" },
+            },
+        );
+
+        linkWorkspaceBindings(project.root);
+        await invoke(["deploy", "--cwd", project.root, "--target", "appimage"]);
+        const output = join(project.root, "build/out");
+        const name = `cli-example-1.0.0-beta-2.1-${process.arch === "arm64" ? "aarch64" : "x86_64"}.AppImage`;
+        expect(readdirSync(output).toSorted()).toEqual([name, `${name}.zsync`]);
+        const update = readFileSync(join(output, `${name}.zsync`), "latin1").split("\n\n", 1)[0];
+        expect(update?.split("\n")).toEqual(expect.arrayContaining([`Filename: ${name}`, `URL: ${name}`]));
+    });
+
+    it("refuses an AppImage and a Flatpak without a category before it builds", async () => {
+        const project = createHelperProject(
+            {},
+            { categories: undefined, node: { source: "host", shouldStrip: false } },
+        );
+
+        linkWorkspaceBindings(project.root);
+
+        const preview = (target: string) =>
+            invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", target]);
+
+        await expect(preview("appimage")).rejects.toThrow();
+        await expect(preview("deb,flatpak")).rejects.toThrow();
+        expect(existsSync(join(project.root, "dist"))).toBe(false);
+        await preview("deb,rpm");
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        const entry = '"desktopEntry":{"Categories":"Utility;"}';
+        project.write("gtkx.config.ts", config.replace('"license":"MIT"', `"license":"MIT",${entry}`));
+        await preview("appimage,flatpak");
+    });
+
+    it("keeps the modules that flatpak-builder built for the next deployment", async () => {
+        using tools = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-tools-"));
+        const report = join(tools.path, "report");
+
+        stubFlatpak(
+            tools.path,
+            `import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+            const state = process.argv.find((arg) => arg.startsWith("--state-dir=")).slice("--state-dir=".length);
+            appendFileSync(${JSON.stringify(report)}, existsSync(state) ? "cached\\n" : "built\\n");
+            mkdirSync(state, { recursive: true });`,
+        );
+
+        vi.stubEnv("PATH", `${tools.path}:${process.env.PATH ?? ""}`);
+
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+
+        const project = createHelperProject({}, { node: { source: "host", shouldStrip: false } });
+        linkWorkspaceBindings(project.root);
+        await invoke(["deploy", "--cwd", project.root, "--target", "flatpak"]);
+        await invoke(["deploy", "--cwd", project.root, "--target", "flatpak", "--skip-build"]);
+        expect(readFileSync(report, "utf8")).toBe("built\ncached\n");
     });
 
     it("reserves .gtkx, where it stages the previous output, from the deploy output directory", async () => {
@@ -2142,6 +2289,96 @@ export const cards = (count: number) =>
 
         expect(patches).not.toEqual([]);
         expect(patches.filter((patch) => !existsSync(join(output, "glitter", patch)))).toEqual([]);
+    });
+
+    it("refuses a source Flatpak that builds Glitter on the GNOME runtime of another version", async () => {
+        const source = { url: "https://example.org/cli-example.git", commit: "0".repeat(40) };
+
+        const project = createHelperProject(
+            { glitter: true },
+            { homepage: "https://gtkx.dev", flatpak: { mode: "source", runtimeVersion: "51", source } },
+        );
+
+        linkWorkspaceBindings(project.root);
+        project.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n");
+        const deploy = () => invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+        await expect(deploy()).rejects.toThrow();
+        expect(existsSync(join(project.root, "dist"))).toBe(false);
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        const version = String(Number.parseInt(GLITTER_VERSION, 10));
+        project.write("gtkx.config.ts", config.replace('"runtimeVersion":"51"', `"runtimeVersion":"${version}"`));
+        await deploy();
+    });
+
+    it.each(["prebuilt", "source"])(
+        "takes the paths of the modules of a %s Flatpak from the project root under future.v3ProjectModulePaths",
+        async (mode) => {
+            const project = createModulesProject(
+                mode,
+                [
+                    {
+                        name: "hello",
+                        sources: [
+                            { type: "file", path: "vendor/hello.txt" },
+                            { type: "patch", paths: ["vendor/hello.patch"] },
+                            "vendor/hello-sources.json",
+                        ],
+                        modules: [{ name: "words", sources: [{ type: "dir", path: "vendor/speller" }] }],
+                    },
+                    "vendor/speller/speller.yml",
+                ],
+                { v3ProjectModulePaths: true },
+            );
+
+            project.write("vendor/hello.txt", "hello");
+            project.write("vendor/hello.patch", "patch");
+            project.write("vendor/hello-sources.json", '[{ "type": "file", "path": "vendor/listed.txt" }]');
+            project.write("vendor/listed.txt", "listed");
+            project.write("vendor/speller/words.txt", "words");
+
+            project.write(
+                "vendor/speller/speller.yml",
+                "name: speller\nsources:\n  - type: file\n    path: words.txt\n  - type: git\n    tag: 1.10\n",
+            );
+
+            expect(await project.deploy()).not.toContain("v3ProjectModulePaths");
+            const modules = project.manifestModules();
+
+            expect(modules.flatMap((module) => packagedContents(project.directory, module))).toEqual([
+                "hello",
+                "patch",
+                "listed",
+                "speller.yml,words.txt",
+                "words",
+            ]);
+
+            expect(modules[1]?.sources).toContainEqual({ type: "git", tag: "1.10" });
+            expect(JSON.stringify(modules)).not.toContain(project.root);
+            expect(JSON.stringify(modules).includes('"../')).toBe(mode === "prebuilt");
+        },
+    );
+
+    it("refuses a module's file outside the project only in a source Flatpak, whose manifest is published", async () => {
+        using shared = mkdtempDisposableSync(join(tmpdir(), "gtkx-shared-"));
+        writeFileSync(join(shared.path, "shared.txt"), "shared");
+        const modules = [{ name: "shared", sources: [{ type: "file", path: join(shared.path, "shared.txt") }] }];
+        const project = createModulesProject("source", modules, { v3ProjectModulePaths: true });
+        await expect(project.deploy()).rejects.toThrow();
+        const config = readFileSync(join(project.root, "gtkx.config.ts"), "utf8");
+        project.write("gtkx.config.ts", config.replace('"mode":"source"', '"mode":"prebuilt"'));
+        await project.deploy();
+        const [module] = project.manifestModules();
+        expect(packagedContents(project.directory, module)).toEqual(["shared"]);
+    });
+
+    it("keeps the paths of a Flatpak's modules as written without the flag, and warns about relative ones", async () => {
+        const module = (path: string) => ({ name: "hello", sources: [{ type: "file", path }] });
+        const relativeModules = [module("../../../../vendor/hello.txt"), "../../../../vendor/speller.yml"];
+        const project = createModulesProject("prebuilt", relativeModules, {});
+        expect(await project.deploy()).toContain("v3ProjectModulePaths");
+        expect(project.manifestModules()).toEqual(relativeModules);
+        const absolute = createModulesProject("prebuilt", [module("/opt/vendor/hello.txt")], {});
+        expect(await absolute.deploy()).not.toContain("v3ProjectModulePaths");
     });
 
     it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {

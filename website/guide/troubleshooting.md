@@ -329,7 +329,7 @@ An agent copies text in the app through the [MCP tools](/guide/mcp#tools), and `
 
 ### Flatpak stops at `rofiles-fuse`
 
-<span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error says which option to set. The failed build can also leave a `rofiles-fuse` mount below `build/<arch>/targets/flatpak/state/rofiles/`, so GTKX cannot restore the output directory and reports "Device or resource busy". Unmount it with `fusermount3 -u <mount>` before retrying.
+<span id="deployment-refuses-its-output-directory"></span>When the system cannot provide FUSE, the error says which option to set.
 
 ### A dependency cannot find its native addon
 

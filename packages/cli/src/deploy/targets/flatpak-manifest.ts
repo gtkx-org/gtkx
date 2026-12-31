@@ -91,28 +91,28 @@ const sdkExtensionsFor = (settings: DeploySettings): string[] => {
     return [...nodeExtension, ...(flatpak.sdkExtensions ?? [])];
 };
 
-const modulesFor = async (payload: DeployPayload): Promise<unknown[]> => {
+const modulesFor = async (payload: DeployPayload, modules: unknown[]): Promise<unknown[]> => {
     const settings = payload.settings;
-    const modules = settings.deploy.flatpak?.modules ?? [];
 
     return isSourceMode(settings)
         ? [...glitterModules(settings), ...modules, await flatpakSourceModule(payload)]
         : [...modules, flatpakPrebuiltModule(payload)];
 };
 
-const runtimeVersionFor = (settings: DeploySettings): string => {
-    const glitterVersion = isSourceMode(settings) ? settings.glitter[0]?.version : undefined;
-    const defaultVersion = glitterVersion === undefined ? DEFAULT_RUNTIME_VERSION : gnomeVersionFor(glitterVersion);
+const findGlitterRuntimeVersion = (settings: DeploySettings): string | undefined =>
+    isSourceMode(settings) ? settings.glitter.map(({ version }) => gnomeVersionFor(version))[0] : undefined;
 
-    return settings.deploy.flatpak?.runtimeVersion ?? defaultVersion;
-};
+const runtimeFor = (settings: DeploySettings): string => settings.deploy.flatpak?.runtime ?? DEFAULT_RUNTIME;
+
+const runtimeVersionFor = (settings: DeploySettings): string =>
+    settings.deploy.flatpak?.runtimeVersion ?? findGlitterRuntimeVersion(settings) ?? DEFAULT_RUNTIME_VERSION;
 
 const runtimeKeys = (settings: DeploySettings): FlatpakManifest => {
     const flatpak = settings.deploy.flatpak ?? {};
     const extensions = sdkExtensionsFor(settings);
 
     return {
-        runtime: flatpak.runtime ?? DEFAULT_RUNTIME,
+        runtime: runtimeFor(settings),
         "runtime-version": runtimeVersionFor(settings),
         sdk: flatpak.sdk ?? DEFAULT_SDK,
         ...optional("base", flatpak.base),
@@ -121,10 +121,22 @@ const runtimeKeys = (settings: DeploySettings): FlatpakManifest => {
     };
 };
 
-const runtimeLabelFor = (settings: DeploySettings): string =>
-    `${settings.deploy.flatpak?.runtime ?? DEFAULT_RUNTIME}//${runtimeVersionFor(settings)}`;
+const runtimeLabelFor = (settings: DeploySettings): string => `${runtimeFor(settings)}//${runtimeVersionFor(settings)}`;
 
-const renderFlatpakManifest = async (payload: DeployPayload): Promise<FlatpakManifest> => {
+const assertGlitterRuntime = (settings: DeploySettings): void => {
+    const version = findGlitterRuntimeVersion(settings);
+
+    if (version === undefined || runtimeFor(settings) !== DEFAULT_RUNTIME || runtimeVersionFor(settings) === version) {
+        return;
+    }
+
+    throw new Error(
+        `Cannot build a source Flatpak with Glitter on ${runtimeLabelFor(settings)}: this release of Glitter builds ` +
+            `for GNOME ${version}. Remove \`deploy.flatpak.runtimeVersion\`, or set it to "${version}".`,
+    );
+};
+
+const renderFlatpakManifest = async (payload: DeployPayload, modules: unknown[]): Promise<FlatpakManifest> => {
     const settings = payload.settings;
 
     return {
@@ -134,8 +146,16 @@ const renderFlatpakManifest = async (payload: DeployPayload): Promise<FlatpakMan
         "finish-args": finishArgsFor(settings),
         cleanup: cleanupFor(settings),
         ...when(!isSourceMode(settings), { "separate-locales": false }),
-        modules: await modulesFor(payload),
+        modules: await modulesFor(payload, modules),
     };
 };
 
-export { branchFor, finishArgsFor, hasDisplaySocket, renderFlatpakManifest, runtimeLabelFor };
+export {
+    assertGlitterRuntime,
+    branchFor,
+    finishArgsFor,
+    hasDisplaySocket,
+    isSourceMode,
+    renderFlatpakManifest,
+    runtimeLabelFor,
+};

@@ -53,7 +53,14 @@ const resolveVersions = ({ version, release, epoch }: VersionRequest): DeployVer
     const revision = release ?? DEFAULT_RELEASE;
     assertMatches(revision, RELEASE_PATTERN, "a packaging revision", "deploy.release");
 
-    return { upstream, packageVersion, debRevision: revision, rpmRelease: revision, epoch: epoch ?? null };
+    return {
+        version: normalized,
+        upstream,
+        packageVersion,
+        debRevision: revision,
+        rpmRelease: revision,
+        epoch: epoch ?? null,
+    };
 };
 
 export { resolveVersions };
