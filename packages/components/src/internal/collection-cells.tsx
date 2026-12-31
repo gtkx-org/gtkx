@@ -198,6 +198,11 @@ function useRowResolver<H extends RowHost>(
     );
 }
 
+/**
+ * TODO: GTK names a `Gtk.TreeExpander` by each child it gets, and ignores the label set on it
+ * (https://github.com/gtkx-org/gtkx/issues/3826). Remove this once every GTK release that GTKX supports names an
+ * expander by its label, or GTKX requires a Glitter that does.
+ */
 function nameByLabel(expander: Gtk.TreeExpander): () => void {
     const leaveContent = (): void => {
         expander.resetRelation(Gtk.AccessibleRelation.LABELLED_BY);

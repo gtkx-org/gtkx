@@ -43,6 +43,13 @@ type LifetimeProps = { name: string; log: string[] };
 
 const VIEWS: ViewKind[] = ["ListView", "GridView", "ColumnView"];
 const TREES: ViewKind[] = ["ListView", "ColumnView"];
+
+const ROW_ROLES = {
+    ListView: Gtk.AccessibleRole.LIST_ITEM,
+    GridView: Gtk.AccessibleRole.GRID_CELL,
+    ColumnView: Gtk.AccessibleRole.ROW,
+};
+
 const letters = toItems(["Alpha", "Beta", "Gamma"]);
 const many = toItems(Array.from({ length: 2000 }, (_, index) => `Item ${String(index)}`));
 const office: ListItem<string>[] = [{ id: "office", value: "Office", children: [{ id: "writer", value: "Writer" }] }];
@@ -211,24 +218,55 @@ describe.each(VIEWS)("controllers of the rowProps of a %s", (kind) => {
     });
 });
 
-describe("rowProps of a row without content", () => {
+describe.each(VIEWS)("rowProps of the rows of a %s without content", (kind) => {
     it("reach the row and let go of it when its item leaves", async () => {
         const log: string[] = [];
 
+        const getRows = (): Gtk.Accessible[] =>
+            screen.getAllByRole(ROW_ROLES[kind]).slice(kind === "ColumnView" ? 1 : 0);
+
+        const rowProps = ({ item }: ListItemRenderArgs<string>): ListRowProps => ({
+            cssClasses: ["added"],
+            controllers: <Lifetime name={item} log={log} />,
+        });
+
         const draw = (items: ListItem<string>[]): ReactNode => (
-            <ScrollWrapper>
-                <ListView
-                    items={items}
-                    rowProps={({ item }) => ({ controllers: <Lifetime name={item} log={log} /> })}
-                    renderItem={() => null}
-                />
-            </ScrollWrapper>
+            <View kind={kind} items={items} rowProps={rowProps} renderItem={() => null} />
         );
 
         const { rerender } = await render(draw(letters));
         expect(log.toSorted()).toEqual(["mount Alpha", "mount Beta", "mount Gamma"]);
+        expect(getRows()).toHaveLength(3);
+
+        for (const row of getRows()) {
+            expect(row).toHaveClass("added");
+        }
+
         await rerender(draw(letters.slice(1)));
         expect(log).toContain("unmount Alpha");
+    });
+});
+
+describe("rowProps of a ColumnView whose first column hides", () => {
+    it("stay on the rows", async () => {
+        const drops: string[] = [];
+
+        const draw = (isFirstVisible: boolean): ReactNode => (
+            <ColumnView
+                items={letters}
+                rowProps={(args) => ({ ...markOnly("Beta")(args), ...logDrops(drops)(args) })}
+                columns={[
+                    { id: "copy", title: "Copy", visible: isFirstVisible, renderCell: renderCopy },
+                    { id: "name", title: "Name", renderCell: renderText },
+                ]}
+            />
+        );
+
+        const { rerender } = await render(draw(true));
+        await rerender(draw(false));
+        expect(getRowsWithClass("added")).toEqual(["Beta"]);
+        await userEvent.drop(getRow("Gamma"), "note");
+        expect(drops).toEqual(["note on Gamma"]);
     });
 });
 
