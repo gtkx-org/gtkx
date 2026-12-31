@@ -8,6 +8,7 @@ import * as Pango from "@gtkx/gi/pango";
 import { AdwEntryRow, AdwTabOverview, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
 import {
     GtkAdjustment,
+    GtkBox,
     GtkCalendar,
     GtkCheckButton,
     GtkColorDialog,
@@ -22,6 +23,7 @@ import {
     GtkNotebook,
     GtkNotebookPage,
     GtkScale,
+    GtkScrolledWindow,
     GtkSearchEntry,
     GtkSpinButton,
     GtkStringList,
@@ -59,6 +61,8 @@ type FlushingField = {
     change: () => Promise<void>;
 };
 
+type ScrolledLinesProps = { value: number; count?: number; height?: number };
+
 type TypedField = ControlledCase<boolean | number | string> & { widget: () => Gtk.Widget; cursor: () => number };
 
 const LATE_UPDATES: { when: string; defer: (update: () => void) => void }[] = [
@@ -72,6 +76,7 @@ const TABS = ["First", "Second", "Third"];
 const UNDO = "{Control>}z{/Control}";
 const REDO = "{Control>}y{/Control}";
 const entryRef = createRef<Gtk.Entry>();
+const scrollerRef = createRef<Gtk.ScrolledWindow>();
 const entryRowRef = createRef<Adw.EntryRow>();
 const checkRef = createRef<Gtk.CheckButton>();
 const toggleRef = createRef<Gtk.ToggleButton>();
@@ -745,6 +750,28 @@ const renderEditor = async (): Promise<(text: string) => Promise<void>> => {
     };
 };
 
+const ScrolledLines = ({ value, count = 100, height = 300 }: ScrolledLinesProps): ReactNode => (
+    <GtkScrolledWindow
+        ref={scrollerRef}
+        valign={Gtk.Align.START}
+        minContentHeight={height}
+        maxContentHeight={height}
+        vadjustment={<GtkAdjustment value={value} />}
+    >
+        <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+            {Array.from({ length: count }, (_, index) => (
+                <GtkLabel key={index} label={`Line ${index}`} heightRequest={30} />
+            ))}
+        </GtkBox>
+    </GtkScrolledWindow>
+);
+
+const expectScrolledTo = async (position: number): Promise<void> => {
+    await waitFor(() => {
+        expect(mounted(scrollerRef).getVadjustment().getValue()).toBe(position);
+    });
+};
+
 const ControlledTabOverview = ({ overviewRef }: { overviewRef: (overview: Adw.TabOverview | null) => void }) => {
     const [isOpen, setIsOpen] = useState(true);
     const [view, setView] = useState<Adw.TabView | null>(null);
@@ -1358,6 +1385,27 @@ describe.runIf(future.v3ControlledRestore)("controlled props with future.v3Contr
     it("selects the rendered item once the drop-down's model is placed", async () => {
         await render(<GtkDropDown ref={dropDownRef} model={<GtkStringList strings={STRINGS} />} selected={2} />);
         expect(mounted(dropDownRef).getSelected()).toBe(2);
+    });
+
+    describe("the value rendered on a scrolled window's adjustment", () => {
+        it("is the scroll position once the content has its height", async () => {
+            await render(<ScrolledLines value={900} />);
+            await expectScrolledTo(900);
+        });
+
+        it("comes closer as the content grows", async () => {
+            const { rerender } = await render(<ScrolledLines value={900} count={30} />);
+            await expectScrolledTo(600);
+            await rerender(<ScrolledLines value={900} />);
+            await expectScrolledTo(900);
+        });
+
+        it("comes back once the view is short enough for it", async () => {
+            const { rerender } = await render(<ScrolledLines value={2700} height={600} />);
+            await expectScrolledTo(2400);
+            await rerender(<ScrolledLines value={2700} />);
+            await expectScrolledTo(2700);
+        });
     });
 });
 

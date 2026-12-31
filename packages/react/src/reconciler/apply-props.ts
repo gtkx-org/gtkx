@@ -1294,7 +1294,7 @@ const refuse = (): boolean => true;
 
 const watchedSignals = (prop: string, { signal, range }: ControlledProp): [string, string][] => [
     [prop, signal],
-    ...(range ?? []).map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
+    ...(range ?? []).filter((bound) => bound !== undefined).map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
 ];
 
 const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
@@ -1720,9 +1720,9 @@ const reachableValue = (object: GObject.Object, value: unknown, { range }: Contr
         return value;
     }
 
-    const [min, max] = range;
+    const [min, max, length] = range.map((name) => (name === undefined ? 0 : Number(Reflect.get(object, name))));
 
-    return Math.min(Math.max(Number(value), Number(Reflect.get(object, min))), Number(Reflect.get(object, max)));
+    return Math.max(Math.min(Number(value), max - length), min);
 };
 
 const controlledValues = (node: ElementNode, info: TypeInfo): [string, unknown][] =>
