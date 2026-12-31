@@ -5,7 +5,8 @@ import { writeAtomically } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const BACKEND_NAME = "gtkx-session";
+const BACKEND_NAME = "memory";
+const PRIORITY_ABOVE_MEMORY_BACKEND = 100;
 const VALUES_PATH = join(GLib.getUserRuntimeDir(), "settings.json");
 
 const readValues = (): Map<string, string> =>
@@ -74,10 +75,13 @@ const SessionSettingsBackend = registerClass(
 
 const keepSettingsForSession = (): void => {
     Gio.memorySettingsBackendNew();
-    Gio.IOExtensionPoint.implement("gsettings-backend", SessionSettingsBackend, BACKEND_NAME, 0);
-    process.env.GSETTINGS_BACKEND = BACKEND_NAME;
-    Gio.SettingsBackend.getDefault();
-    process.env.GSETTINGS_BACKEND = "memory";
+
+    Gio.IOExtensionPoint.implement(
+        "gsettings-backend",
+        SessionSettingsBackend,
+        BACKEND_NAME,
+        PRIORITY_ABOVE_MEMORY_BACKEND,
+    );
 };
 
 export { keepSettingsForSession };
