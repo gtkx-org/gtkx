@@ -9,7 +9,7 @@ import {
     collectInheritedMethods,
     collectInheritedPropertyTypes,
     collectInterfaceMergeOmissions,
-    collectNarrowedPropertyTypes,
+    collectNarrowedProperties,
     hasNaturalClassChainMember,
     hasNaturalMember,
     naturalSignalMemberNames,
@@ -234,12 +234,12 @@ const appendInterfaceMerge = (
 
     const merges = implemented.map((ref) => interfaceMerge(context, klass, ref));
 
-    const narrowedProperties = Array.from(collectNarrowedPropertyTypes(context, klass), ([jsName, types]) =>
-        renderAccessorPairSignature(jsName, types),
-    );
-
     const narrowedVfuncs = new Map(implemented.flatMap((ref) => [...ref.narrowedVfuncs]));
-    const members = [...narrowedProperties, ...narrowedVfuncs.values(), ...merges.flatMap((merge) => merge.members)];
+    const members = [
+        ...collectNarrowedProperties(context, klass).map(renderAccessorPairSignature),
+        ...narrowedVfuncs.values(),
+        ...merges.flatMap((merge) => merge.members),
+    ];
     const body = members.length === 0 ? "{}" : `{\n${indentMembers(members)}\n}`;
 
     context.declare({
@@ -576,9 +576,9 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
         hasNaturalClassChainMember(context, klass, member),
     );
 
+    const narrowedVfuncs = claimNarrowedVfuncs(conflictOptions, options.claimed);
     const conflicts = [...new Set([...interfaceConflicts(conflictOptions, options.claimed), ...classSignalMembers])];
     const precedentMethods = precedentInterfaceMethods(conflictOptions, options.claimed);
-    const narrowedVfuncs = claimNarrowedVfuncs(conflictOptions, options.claimed);
     claimInterfaceMembers(conflictOptions, options.claimed);
 
     return {

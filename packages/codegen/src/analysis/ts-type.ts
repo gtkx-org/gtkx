@@ -1,10 +1,10 @@
 import { sanitizeTypeIdentifier } from "@gtkx/utils";
 import type { Library } from "../gir/library.js";
-import type { GirAlias } from "../gir/namespace.js";
 import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { isEmittableEntity } from "../gir/emittable.js";
+import { type GirAlias, globalTypeRef } from "../gir/namespace.js";
 import { PRIMITIVE_TS_TYPE } from "../gir/primitives.js";
 import {
     type CArrayType,
@@ -25,7 +25,7 @@ type ReferenceName = {
 };
 
 type TsTypeTarget = {
-    containerStyle: "map" | "record";
+    mapType: string;
     callbackType: string;
     isInput: boolean;
     canAcceptReadonlyArrays: boolean;
@@ -163,7 +163,7 @@ const renderContainerType = (
         const key = renderBaseType(library, target, type.key);
         const value = renderBaseType(library, target, type.value);
 
-        return target.containerStyle === "record" ? `Record<${key}, ${value}>` : `Map<${key}, ${value}>`;
+        return `${target.mapType}<${key}, ${value}>`;
     }
 
     return renderSequenceType(library, target, type);
@@ -293,7 +293,7 @@ const renderNamedModuleType = (
 };
 
 const moduleTarget = (context: ModuleContext, options: ModuleTypeOptions): TsTypeTarget => ({
-    containerStyle: "map",
+    mapType: globalTypeRef(context.namespace, "Map"),
     callbackType: "((...args: any[]) => any)",
     isInput: options.isInput,
     canAcceptReadonlyArrays: options.canAcceptReadonlyArrays,
@@ -404,7 +404,7 @@ const recordTypeTarget = (
     const { isInput = false, canAcceptReadonlyArrays = false, canAcceptTypedArrayViews = true } = options;
 
     const target: TsTypeTarget = {
-        containerStyle: "record",
+        mapType: "Record",
         callbackType: "((...args: unknown[]) => unknown)",
         isInput,
         canAcceptReadonlyArrays,

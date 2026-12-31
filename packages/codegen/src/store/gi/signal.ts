@@ -32,6 +32,7 @@ import { canEmitSignal, isEmittableSignal } from "../../analysis/signal-admissio
 import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
 import { resolveInterfaces } from "../../gir/ancestry.js";
 import { DISPOSAL_SIGNALS } from "../../gir/disposal-signals.js";
+import { globalTypeRef } from "../../gir/namespace.js";
 import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
@@ -345,7 +346,8 @@ const classSignalMemberNames = (context: ModuleContext, klass: GirClass): string
     return [...names];
 };
 
-const renderMemberRecord = (names: string[]): string => `Record<${names.map(sourceStringLiteral).join(" | ")}, true>`;
+const renderMemberRecord = (context: ModuleContext, names: string[]): string =>
+    `${globalTypeRef(context.namespace, "Record")}<${names.map(sourceStringLiteral).join(" | ")}, true>`;
 
 const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void => {
     const { context, klass, map, emitMap, lines } = options;
@@ -356,14 +358,14 @@ const appendSignalMemberMetadata = (options: SignalMemberMetadataOptions): void 
 
     if (naturalMembers.length > 0) {
         const naturalSignalMember = context.addRuntimeInternalImport("naturalSignalMember");
-        lines.push(`[${naturalSignalMember}]?: ${renderMemberRecord(naturalMembers)};`);
+        lines.push(`[${naturalSignalMember}]?: ${renderMemberRecord(context, naturalMembers)};`);
     }
 
     const classSignals = classSignalMemberNames(context, klass);
 
     if (classSignals.length > 0) {
         const classSignalMember = context.addRuntimeInternalImport("classSignalMember");
-        lines.push(`[${classSignalMember}]?: ${renderMemberRecord(classSignals)};`);
+        lines.push(`[${classSignalMember}]?: ${renderMemberRecord(context, classSignals)};`);
     }
 };
 

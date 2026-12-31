@@ -217,11 +217,6 @@ const resolveAccessor = (args: PropertyAccessorArgs): ResolvedAccessor | undefin
     return accessor;
 };
 
-const getAccessorTypes = (accessor: ResolvedAccessor): InheritedAccessorTypes => ({
-    readType: accessor.hasGetter ? accessor.readType : undefined,
-    writeType: accessor.isWritable ? accessor.writeType : undefined,
-});
-
 const resolveAccessorTypes = (
     context: ModuleContext,
     property: GirProperty,
@@ -229,7 +224,14 @@ const resolveAccessorTypes = (
 ): InheritedAccessorTypes | undefined => {
     const accessor = resolvePropertyMetadata(context, property, inheritedTypes);
 
-    return accessor === undefined ? undefined : getAccessorTypes(accessor);
+    if (accessor === undefined) {
+        return undefined;
+    }
+
+    return {
+        readType: accessor.hasGetter ? accessor.readType : undefined,
+        writeType: accessor.isWritable ? accessor.writeType : undefined,
+    };
 };
 
 const withAccessor = (
@@ -270,12 +272,14 @@ const renderResolvedPropertyAccessor = (
 const renderPropertyAccessor = (args: PropertyAccessorArgs): string | undefined =>
     withAccessor(args, (accessor) => renderResolvedPropertyAccessor(args.context, args.property, accessor));
 
-const renderAccessorPairSignature = (jsName: string, { readType, writeType }: InheritedAccessorTypes): string => {
-    if (readType === undefined) {
-        return `set ${jsName}(value: ${String(writeType)});`;
+const renderAccessorPairSignature = (accessor: ResolvedAccessor): string => {
+    const { jsName, readType, writeType, hasGetter, isWritable } = accessor;
+
+    if (!hasGetter) {
+        return `set ${jsName}(value: ${writeType});`;
     }
 
-    if (writeType === undefined) {
+    if (!isWritable) {
         return `get ${jsName}(): ${readType};`;
     }
 
@@ -289,9 +293,7 @@ const renderAccessorPairSignature = (jsName: string, { readType, writeType }: In
 const renderPropertyAccessorSignature = (args: PropertyAccessorArgs): string | undefined =>
     withAccessor(
         args,
-        (accessor) =>
-            getDoc(args.context.docLinks, args.property) +
-            renderAccessorPairSignature(accessor.jsName, getAccessorTypes(accessor)),
+        (accessor) => `${getDoc(args.context.docLinks, args.property)}${renderAccessorPairSignature(accessor)}`,
     );
 
 const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty): string => {

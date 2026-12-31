@@ -42,6 +42,7 @@ import {
     underlyingType,
 } from "../../analysis/type-shape.js";
 import { callbackAsFunction } from "../../gir/callback.js";
+import { globalTypeRef } from "../../gir/namespace.js";
 import {
     type GirParameter,
     type GirReturnValue,
@@ -722,7 +723,7 @@ const renderPromisifiedSignature = (
 
     return {
         signature: withNullableReceiver(context, asyncFn, signature),
-        returnType: `Promise<${finishReturn}>`,
+        returnType: `${globalTypeRef(context.namespace, "Promise")}<${finishReturn}>`,
         callbackSignature:
             keptReadyCallback(context.library, asyncFn) === undefined
                 ? undefined

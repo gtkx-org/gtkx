@@ -20,7 +20,9 @@ import { memberName, methodExportName } from "../store/gi/method.js";
 import {
     type InheritedAccessorTypes,
     isNullablePropertyRead,
+    type ResolvedAccessor,
     resolveAccessorTypes,
+    resolvePropertyMetadata,
 } from "../store/gi/property-accessor.js";
 import { vfuncMemberNames } from "../store/gi/vtable.js";
 import { comparisonContextFor } from "../writer/comparison-context.js";
@@ -35,7 +37,7 @@ type AncestryContext = {
 type OwnedProperty = { owner: GirClass; property: GirProperty };
 type PropertyFilter = (owner: GirClass, property: GirProperty) => boolean;
 type DeclaredAccessorType = { type: string; owner: string };
-type DeclaredReadType = DeclaredAccessorType & { holdsNull: boolean; typeId: TypeId | undefined };
+type DeclaredReadType = DeclaredAccessorType & { holdsNull: boolean; property: GirProperty };
 type DeclaredAccessorTypes = { read: DeclaredReadType | undefined; write: DeclaredAccessorType | undefined };
 type MethodSignature = { returnType: string; arity: number };
 type InheritedMethod = { method: GirFunction; returnType: string };
@@ -340,7 +342,7 @@ const declaredAccessorTypes = (
                       type: readType,
                       owner: owner.name,
                       holdsNull: isNullablePropertyRead(context, property),
-                      typeId: property.type,
+                      property,
                   },
         write: declaredBy(writeType, owner.name),
     };
@@ -368,7 +370,7 @@ const reconcileAccessorType = <T extends DeclaredAccessorType>(
 };
 
 const narrowsRead = (context: ModuleContext, read: DeclaredReadType, base: DeclaredReadType): boolean =>
-    (base.holdsNull || !read.holdsNull) && isSubtype(context.library, read.typeId, base.typeId);
+    (base.holdsNull || !read.holdsNull) && isSubtype(context.library, read.property.type, base.property.type);
 
 const reconcileReadType = (
     context: ModuleContext,
@@ -500,10 +502,7 @@ const collectAncestorPropertyTypes = (
     return declared;
 };
 
-const collectInheritedPropertyTypes = (
-    context: ModuleContext,
-    klass: GirClass,
-): Map<string, InheritedAccessorTypes> => {
+const collectDeclaredPropertyTypes = (context: ModuleContext, klass: GirClass): Map<string, DeclaredAccessorTypes> => {
     const visitedInterfaces: Set<string> = new Set();
     const declared = collectAncestorPropertyTypes(context, klass, visitedInterfaces);
 
@@ -516,27 +515,49 @@ const collectInheritedPropertyTypes = (
         recordRedeclaredPropertyType(context, declared, klass, property);
     }
 
+    return declared;
+};
+
+const inheritedAccessorTypes = ({ read, write }: DeclaredAccessorTypes): InheritedAccessorTypes => ({
+    readType: read?.type,
+    writeType: write?.type,
+});
+
+const collectInheritedPropertyTypes = (
+    context: ModuleContext,
+    klass: GirClass,
+): Map<string, InheritedAccessorTypes> => {
     const types: Map<string, InheritedAccessorTypes> = new Map();
 
-    for (const [jsName, entry] of declared) {
-        types.set(jsName, { readType: entry.read?.type, writeType: entry.write?.type });
+    for (const [jsName, declared] of collectDeclaredPropertyTypes(context, klass)) {
+        types.set(jsName, inheritedAccessorTypes(declared));
     }
 
     return types;
 };
 
-/** Types of the properties that the interfaces of a class narrow and that the class itself does not declare. */
-const collectNarrowedPropertyTypes = (context: ModuleContext, klass: GirClass): Map<string, InheritedAccessorTypes> => {
+/** Properties that the parent of a class has, that an interface of the class narrows, and that the class leaves out. */
+const collectNarrowedProperties = (context: ModuleContext, klass: GirClass): ResolvedAccessor[] => {
     const inherited = collectAncestorPropertyTypes(context, klass, new Set());
     const own = new Set(klass.properties.map((property) => toCamelIdentifier(property.name)));
+    const narrowed: ResolvedAccessor[] = [];
 
-    return new Map(
-        [...collectInheritedPropertyTypes(context, klass)].filter(([jsName, { readType }]) => {
-            const read = inherited.get(jsName)?.read;
+    for (const [jsName, declared] of collectDeclaredPropertyTypes(context, klass)) {
+        const { read, write } = declared;
+        const parentRead = inherited.get(jsName)?.read;
 
-            return read !== undefined && read.type !== readType && !own.has(jsName);
-        }),
-    );
+        if (read === undefined || parentRead === undefined || parentRead.type === read.type || own.has(jsName)) {
+            continue;
+        }
+
+        const accessor = resolvePropertyMetadata(context, read.property, inheritedAccessorTypes(declared));
+
+        if (accessor !== undefined) {
+            narrowed.push({ ...accessor, isWritable: write !== undefined });
+        }
+    }
+
+    return narrowed;
 };
 
 const collectInheritedMethods = (context: ModuleContext, klass: GirClass): InheritedMethods => {
@@ -782,7 +803,7 @@ export {
     collectInterfaceProperties,
     collectInterfaceMergeOmissions,
     collectInheritedPropertyTypes,
-    collectNarrowedPropertyTypes,
+    collectNarrowedProperties,
     collectInheritedMethods,
     effectiveNaturalSignalMemberNames,
     hasNaturalMember,

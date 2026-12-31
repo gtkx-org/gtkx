@@ -5,7 +5,7 @@ import { callbackFromNode, type GirCallback } from "./callback.js";
 import { classFromNode, type GirClass } from "./class.js";
 import { CONSTANT_TYPE_OVERRIDES } from "./constant-type-overrides.js";
 import { enumFromNode, type GirEnum } from "./enum.js";
-import { functionFromNode, type GirFunction } from "./function.js";
+import { functionFromNode, type GirFunction, withPlainInstance } from "./function.js";
 import { HIDDEN_SYMBOLS } from "./hidden-symbols.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import { attr, getChildren, nameAttr, rawAttr, type RawNode } from "./parse.js";
@@ -139,7 +139,9 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
         callbackFromNode(callback, context, attr(callback, "c:type")),
     );
 
-    shell.functions = getChildren(namespaceNode, "function").map((fn) => functionFromNode(fn, context));
+    shell.functions = getChildren(namespaceNode, "function").map((fn) =>
+        functionFromNode(withPlainInstance(fn), context),
+    );
 
     shell.constants = getChildren(namespaceNode, "constant")
         .filter((constant) => !HIDDEN_SYMBOLS.has(attr(constant, "c:type") ?? ""))
@@ -215,8 +217,13 @@ const collectDeclaredNames = (namespace: GirNamespace): ReadonlySet<string> =>
 const declaredNames = (namespace: GirNamespace): ReadonlySet<string> =>
     declaredNamesByNamespace.getOrInsertComputed(namespace, collectDeclaredNames);
 
+/** Reference to a global type from the module of a namespace, which can declare a type of the same name. */
+const globalTypeRef = (namespace: GirNamespace, name: "Map" | "Promise" | "Record"): string =>
+    declaredNames(namespace).has(name) ? `globalThis.${name}` : name;
+
 export {
     declaredNames,
+    globalTypeRef,
     getCallables,
     namespaceDirectory,
     parseNamespaceHeader,

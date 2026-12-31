@@ -6,9 +6,10 @@ import type { Declaration } from "../../writer/module.js";
 import {
     collectInheritedPropertyTypes,
     collectInterfaceProperties,
+    collectNarrowedProperties,
     resolvePrerequisiteReference,
 } from "../../analysis/inheritance.js";
-import { declaredNames, type GirNamespace } from "../../gir/namespace.js";
+import { declaredNames, type GirNamespace, globalTypeRef } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
@@ -124,13 +125,17 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
     const bases = omitted === undefined ? [] : [omitted];
 
     if (parentRef !== undefined && unavailableKeys.length > 0) {
-        bases.push(`Record<Extract<keyof ${parentRef}, ${unavailableKeys.join(" | ")}>, never>`);
+        bases.push(
+            `${globalTypeRef(context.namespace, "Record")}<Extract<keyof ${parentRef}, ${unavailableKeys.join(" | ")}>, never>`,
+        );
     }
 
     const extendsClause = bases.length === 0 ? "" : ` extends ${bases.join(", ")}`;
 
+    const narrowed = collectNarrowedProperties(context, klass).filter((accessor) => spec.accepts(accessor));
+
     const entries = [
-        ...accepted.map((accessor) => propertyEntry(context, accessor, spec)),
+        ...[...accepted, ...narrowed].map((accessor) => propertyEntry(context, accessor, spec)),
         ...interfaceEntries(context, klass, spec),
     ];
 
