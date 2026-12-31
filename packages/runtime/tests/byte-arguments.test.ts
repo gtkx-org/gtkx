@@ -11,6 +11,8 @@ const BYTES = [1, 2, 3, 4];
 const inOtherContext = (code: string): unknown => runInNewContext(code, { Gio, GLib });
 const contents = (bytes: GLib.Bytes | null): number[] => [...(bytes?.getData() ?? [])];
 
+const iconWith = (bytes: unknown) => Reflect.construct(Gio.BytesIcon, [{ bytes }]) as Gio.BytesIcon;
+
 const boxedProperty = (name: string, type: bigint) =>
     GObject.paramSpecBoxed(name, null, null, type, GObject.ParamFlags.READWRITE);
 
@@ -47,8 +49,7 @@ describe("a function that takes over its bytes", () => {
 
 describe("a property that holds a GBytes", () => {
     test("takes a Uint8Array in a constructor", () => {
-        const icon: Gio.BytesIcon = Reflect.construct(Gio.BytesIcon, [{ bytes: new Uint8Array(BYTES) }]);
-        expect(contents(icon.getBytes())).toEqual(BYTES);
+        expect(contents(iconWith(new Uint8Array(BYTES)).getBytes())).toEqual(BYTES);
     });
 
     test("takes a Uint8Array in an assignment", () => {
@@ -66,8 +67,8 @@ describe("a property that holds a GBytes", () => {
     });
 
     test("refuses a value that holds no bytes", () => {
-        expect(() => Reflect.construct(Gio.BytesIcon, [{ bytes: new Float32Array(1) }])).toThrow(TypeError);
-        expect(() => Reflect.construct(Gio.BytesIcon, [{ bytes: BYTES }])).toThrow(TypeError);
+        expect(() => iconWith(new Float32Array(1))).toThrow(TypeError);
+        expect(() => iconWith(BYTES)).toThrow(TypeError);
     });
 });
 

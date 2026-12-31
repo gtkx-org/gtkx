@@ -126,6 +126,7 @@ describe("a Float16Array", () => {
             const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
             const pixels = new Float16Array(4);
             gl.bindTexture(gl.TEXTURE_2D, texture);
+
             gl.texImage2D(
                 gl.TEXTURE_2D,
                 0,
@@ -137,6 +138,7 @@ describe("a Float16Array", () => {
                 gl.HALF_FLOAT,
                 new Float16Array([0.5, 2, 4, 1]),
             );
+
             gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.HALF_FLOAT, pixels);
