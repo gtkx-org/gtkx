@@ -1,7 +1,18 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { APPLICATION_ID_IN_USE, error, getProgramName, pickBy } from "@gtkx/utils";
-import { type Context, createContext, type ReactNode, type Ref, use, useLayoutEffect, useRef, useState } from "react";
+import {
+    type Context,
+    createContext,
+    type ReactNode,
+    type Ref,
+    use,
+    useCallback,
+    useInsertionEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import {
     applicationId as configuredApplicationId,
     resourceBasePath as defaultResourceBasePath,
@@ -28,7 +39,6 @@ type ApplicationStage = "idle" | "started" | "activated";
 
 type ApplicationLifecycle = {
     application: Gtk.Application;
-    stage: ApplicationStage;
     generation: number;
     hasCommitted: boolean;
     isMounted: boolean;
@@ -90,14 +100,15 @@ const applicationIdInUseError = (applicationId: string): Error =>
         { code: APPLICATION_ID_IN_USE },
     );
 
-const createLifecycle = (application: Gtk.Application, applicationId: string | null): ApplicationLifecycle => {
+const createLifecycle = (application: Gtk.Application): ApplicationLifecycle => {
+    const { applicationId } = application;
+
     if (applicationId !== null && isApplicationIdInUse(application, applicationId)) {
         throw applicationIdInUseError(applicationId);
     }
 
     return {
         application,
-        stage: "idle",
         generation: 0,
         hasCommitted: false,
         isMounted: true,
@@ -109,7 +120,6 @@ const createLifecycle = (application: Gtk.Application, applicationId: string | n
 
 const settleLifecycle = (lifecycle: ApplicationLifecycle): void => {
     lifecycle.settled = true;
-    lifecycle.stage = "idle";
     lifecycle.releaseStartup?.();
 
     if (!lifecycle.isMounted) {
@@ -126,13 +136,9 @@ const completeRun = (lifecycle: ApplicationLifecycle): void => {
     }
 };
 
-const startApplication = (
-    lifecycle: ApplicationLifecycle,
-    applicationId: string | null,
-    setFailure: (failure: ApplicationFailure) => void,
-): void => {
+const startApplication = (lifecycle: ApplicationLifecycle, setFailure: (failure: ApplicationFailure) => void): void => {
     const { application } = lifecycle;
-    const completion = application.runAsync(commandLine(applicationId));
+    const completion = application.runAsync(commandLine(application.applicationId));
     const generation = lifecycle.generation;
 
     void completion.then(
@@ -166,15 +172,11 @@ const startApplication = (
     );
 };
 
-const startAfterCommit = (
-    lifecycle: ApplicationLifecycle,
-    applicationId: string | null,
-    setFailure: (failure: ApplicationFailure) => void,
-): void => {
+const startAfterCommit = (lifecycle: ApplicationLifecycle, setFailure: (failure: ApplicationFailure) => void): void => {
     queueMicrotask(() => {
         reconciler.flushSyncFromReconciler(() => {
             if (lifecycle.isMounted) {
-                startApplication(lifecycle, applicationId, setFailure);
+                startApplication(lifecycle, setFailure);
             } else {
                 settleLifecycle(lifecycle);
             }
@@ -182,20 +184,11 @@ const startAfterCommit = (
     });
 };
 
-const resumeStage = (lifecycle: ApplicationLifecycle, setStage: (stage: ApplicationStage) => void): void => {
-    if (lifecycle.stage === "activated") {
-        holdForStartup(lifecycle);
-    }
-
-    setStage(lifecycle.stage);
-};
-
 const followStage = (lifecycle: ApplicationLifecycle, setStage: (stage: ApplicationStage) => void): (() => void) => {
     const { application } = lifecycle;
 
     const onStartup = (): void => {
         addAppIcons();
-        lifecycle.stage = "started";
         reconciler.flushSyncFromReconciler(() => setStage("started"));
     };
 
@@ -206,12 +199,10 @@ const followStage = (lifecycle: ApplicationLifecycle, setStage: (stage: Applicat
         }
 
         holdForStartup(lifecycle);
-        lifecycle.stage = "activated";
         setStage("activated");
     };
 
     const onShutdown = (): void => {
-        lifecycle.stage = "idle";
         lifecycle.hasCommitted = false;
         lifecycle.settled = true;
         lifecycle.releaseStartup?.();
@@ -233,33 +224,25 @@ const followStage = (lifecycle: ApplicationLifecycle, setStage: (stage: Applicat
 
 const useApplicationLifecycle = (
     application: Gtk.Application | null,
-    applicationId: string | null,
 ): { stage: ApplicationStage; failure: ApplicationFailure | null } => {
     const [stage, setStage] = useState<ApplicationStage>("idle");
     const [failure, setFailure] = useState<ApplicationFailure | null>(null);
     const currentLifecycle = useRef<ApplicationLifecycle | null>(null);
 
-    useLayoutEffect(() => {
+    useInsertionEffect(() => {
         if (!application) {
             return;
         }
 
-        const previous = currentLifecycle.current;
-        const isResumed = previous?.application === application && !previous.settled;
-        const lifecycle = isResumed ? previous : createLifecycle(application, applicationId);
+        const lifecycle = createLifecycle(application);
         currentLifecycle.current = lifecycle;
-        lifecycle.isMounted = true;
         const stopFollowingStage = followStage(lifecycle, setStage);
 
         const stopWatchingQuit = onQuit(() => {
             lifecycle.isQuitting = true;
         });
 
-        if (isResumed) {
-            resumeStage(lifecycle, setStage);
-        } else {
-            startAfterCommit(lifecycle, applicationId, setFailure);
-        }
+        startAfterCommit(lifecycle, setFailure);
 
         return () => {
             lifecycle.isMounted = false;
@@ -270,19 +253,17 @@ const useApplicationLifecycle = (
             if (lifecycle.settled || lifecycle.isQuitting) {
                 application.quit();
             }
-
-            setStage("idle");
         };
-    }, [application, applicationId]);
+    }, [application]);
 
     useLayoutEffect(() => {
         const lifecycle = currentLifecycle.current;
 
-        if (stage === "activated" && lifecycle?.application === application) {
+        if (stage === "activated" && lifecycle !== null) {
             lifecycle.hasCommitted = true;
             lifecycle.releaseStartup?.();
         }
-    }, [stage, application]);
+    }, [stage]);
 
     return { stage, failure };
 };
@@ -297,8 +278,15 @@ const createApplicationElement = (Component: NamedComponent<Props>): NamedCompon
         ...rest
     }: ApplicationComponentProps): ReactNode => {
         const [application, setApplication] = useState<Gtk.Application | null>(null);
-        const { stage, failure } = useApplicationLifecycle(application, applicationId);
-        const mergedRef = useMergedRef(ref, setApplication);
+        const { stage, failure } = useApplicationLifecycle(application);
+
+        const keepApplication = useCallback((instance: Gtk.Application | null) => {
+            if (instance !== null) {
+                setApplication(instance);
+            }
+        }, []);
+
+        const mergedRef = useMergedRef(ref, keepApplication);
         const isStarted = stage !== "idle";
         const appliedProps = isStarted ? rest : pickBy(rest, (_value, key) => !STARTUP_PROPS.has(key));
 

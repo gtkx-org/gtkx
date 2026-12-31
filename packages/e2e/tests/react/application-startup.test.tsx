@@ -6,11 +6,12 @@ import { GMenu, GSimpleAction } from "@gtkx/jsx/gio";
 import { createRoot, rootElement, useApplication } from "@gtkx/react";
 import { act } from "@gtkx/testing";
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { StrictMode, useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { startApplicationOwner, stopApplicationOwners } from "../helpers/application-owner.js";
+import { startApplicationOwner, startWaitingLaunch, stopApplicationOwners } from "../helpers/application-owner.js";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
 type LoggedProps = { events: string[]; name: string };
@@ -244,6 +245,16 @@ describe("render - Application launches that do not start", () => {
 
         expect(events).toEqual([]);
     });
+
+    it.each<NodeJS.Signals>(["SIGINT", "SIGTERM"])(
+        "end by %s while the running instance handles their command line",
+        async (signal) => {
+            const launch = await startWaitingLaunch(uniqueAppId());
+            const exited = once(launch, "exit");
+            launch.kill(signal);
+            expect(await exited).toEqual([null, signal]);
+        },
+    );
 
     it("print the option context in --help and mount nothing", { timeout: 120_000 }, async () => {
         await run(process.execPath, [CLI, "build", HELP_FIXTURE, "--out", HELP_OUTPUT], { cwd: PACKAGE_ROOT });

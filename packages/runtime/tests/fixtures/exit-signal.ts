@@ -19,6 +19,7 @@ const HANDLED_MODE = "handled";
 const HANDLED_EXIT_CODE = 7;
 const NATIVE_EXIT_MODE = "native-exit";
 const SIGNAL_EXIT_MODE = "signal-exit";
+const BLOCKED_MODE = "blocked";
 
 class Application {}
 
@@ -61,7 +62,17 @@ const exitInsideNativeCall = (): void => {
     run(getHandle(application), 2, ["exit-signal", "--help"]);
 };
 
+const blockEventLoop = (): void => {
+    process.stdout.write("READY\n");
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+};
+
 const start = (mode: string): void => {
+    if (mode === BLOCKED_MODE) {
+        blockEventLoop();
+        return;
+    }
+
     if (mode === NATIVE_EXIT_MODE) {
         exitInsideNativeCall();
         return;

@@ -56,8 +56,9 @@ declare module "../gio.js" {
          * application windows or has unmatched JavaScript `hold()` calls. With neither, it
          * shuts down after the current JavaScript turn, respecting `inactivityTimeout` after
          * the final release. Service instances initially wait up to ten seconds for activity.
-         * `quit()` forces shutdown regardless of windows or holds. Cleanup releases the
-         * process-wide default before this Promise resolves.
+         * `quit()` forces shutdown regardless of windows or holds. The `shutdown` handlers
+         * still find the application's windows, which are removed from it afterwards. Cleanup
+         * releases the process-wide default before this Promise resolves.
          *
          * Call `hold()` before asynchronous startup work and `release()` when it finishes;
          * closing a window does not cancel an explicit hold. Holds persist across runs, and
@@ -187,6 +188,17 @@ const requestApplicationQuit = (application: Application): boolean => {
 
 const derivedTypeName = (base: AnyClass<Application>): string => `Gtkx${typeName(getClassType(base)) ?? base.name}`;
 
+const registerApplicationClass = (
+    klass: AnyClass<ManagedApplication>,
+    base: AnyClass<Application>,
+): AnyClass<ManagedApplication> => {
+    const derived = registerClass(klass, { typeName: derivedTypeName(base) });
+    derivedApplicationClasses.add(derived);
+    derivedClasses.set(derived, derived);
+
+    return derived;
+};
+
 const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApplication> => {
     class DerivedApplication extends base {
         override hold(): void {
@@ -232,6 +244,10 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
             return isHandled;
         }
 
+        protected override vfuncShutdown(): void {
+            super.vfuncShutdown();
+        }
+
         override quit(): void {
             if (shuttingDownApplications.has(this)) {
                 quitApplications.add(this);
@@ -246,11 +262,7 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
         }
     }
 
-    const derived = registerClass(DerivedApplication, { typeName: derivedTypeName(base) });
-    derivedApplicationClasses.add(derived);
-    derivedClasses.set(derived, derived);
-
-    return derived;
+    return registerApplicationClass(DerivedApplication, base);
 };
 
 const scheduleCompletionAfterStartup = (application: Application): void => {
@@ -326,6 +338,14 @@ const Application: WrapperClass<
     }
 > = wrapApplicationConstructor(GeneratedApplication);
 
+const shutDownNatively = Application.prototype["vfuncShutdown"];
+
+const removeWindows = (application: Application & WindowOwner): void => {
+    for (const window of application.getWindows?.() ?? []) {
+        application.removeWindow?.(window);
+    }
+};
+
 const releaseDefaultApplication = (application: Application): void => {
     if (Application.getDefault() === application) {
         Application.prototype.setDefault.call(null);
@@ -389,13 +409,6 @@ const tearDownApplication = (application: Application): void => {
         return;
     }
 
-    const owner: Application & WindowOwner = application;
-    const windows = owner.getWindows?.() ?? [];
-
-    for (const window of windows) {
-        owner.removeWindow?.(window);
-    }
-
     shutDownThroughRun(application);
 
     if (application.getIsRegistered()) {
@@ -457,6 +470,11 @@ const finishApplication = (application: Application): void => {
 };
 
 onTerminationSignal(() => Promise.all([...activeApplications].map(quitActiveApplication)));
+
+Application.prototype["vfuncShutdown"] = function (this: Application): void {
+    removeWindows(this);
+    shutDownNatively.call(this);
+};
 
 Application.prototype.runAsync = function (argv: readonly string[] | null): Promise<number> {
     if (!isDerivedApplication(this)) {

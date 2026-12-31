@@ -1,4 +1,3 @@
-import "./exit-hook.js";
 import "./report-error.js";
 import type { AnyClass } from "@gtkx/utils";
 import { installMixins as installMixinsImpl, type Mixin } from "./mixin.js";
@@ -58,8 +57,8 @@ export { CallbackMarshalError } from "./callback.js";
 export { type ClosureCallback, ClosureMarshalError } from "./closure.js";
 export { createErrorDomain, type ErrorDomain } from "./error.js";
 export type { ArrayProp, FutureTypes } from "./future-types.js";
-export { onExit, quit } from "./lifecycle.js";
-export { keepAlive } from "./keep-alive.js";
+export { quit } from "./lifecycle.js";
+export { keepAlive, onExit } from "./exit-hook.js";
 export { offSignal, once, type OnceOptions, onceSignal, onSignal, type SignalArguments } from "./listeners.js";
 export type { Mixin };
 export type { OpaquePointer } from "./opaque-pointer.js";

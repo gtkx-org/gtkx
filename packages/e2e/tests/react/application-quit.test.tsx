@@ -2,14 +2,16 @@ import type { Root } from "@gtkx/react";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
+import * as Gtk from "@gtkx/gi/gtk";
 import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
-import { createRoot, rootElement } from "@gtkx/react";
+import { createRoot, rootElement, useApplication } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { act, userEvent } from "@gtkx/testing";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRef, useEffect } from "react";
+import { createRef, useEffect, useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
@@ -104,6 +106,13 @@ const Cleanup = ({ onCleanup, children }: { onCleanup: () => void; children?: Re
     useEffect(() => onCleanup, [onCleanup]);
 
     return children;
+};
+
+const WindowCount = ({ counts }: { counts: number[] }): ReactNode => {
+    const application = useApplication();
+    useLayoutEffect(() => () => void counts.push(application.getWindows().length), [application, counts]);
+
+    return null;
 };
 
 const createMountedRoot = (onUncaughtError?: (error: unknown) => void): Root => {
@@ -258,6 +267,31 @@ describe("render - Application quit cleanups", () => {
         expect(seen).toEqual([true, true, expect.any(Gio.DBusConnection)]);
     });
 
+    it("run in a layout effect while the application still has its window, like its shutdown handler", async () => {
+        const counts: number[] = [];
+        const appRef = createRef<Adw.Application>();
+
+        await act(() => {
+            createMountedRoot().render(
+                <AdwApplication
+                    ref={appRef}
+                    applicationId={uniqueAppId()}
+                    flags={Gio.ApplicationFlags.NON_UNIQUE}
+                    onShutdown={(application) => counts.push(application.getWindows().length)}
+                >
+                    <AdwApplicationWindow>
+                        <WindowCount counts={counts} />
+                    </AdwApplicationWindow>
+                </AdwApplication>,
+            );
+        });
+
+        const application = requireApplication(appRef.current);
+        await quitAndWait(application);
+        expect(counts).toEqual([1, 1]);
+        expect(application.getWindows()).toEqual([]);
+    });
+
     it("run above the application element after its run ends, where settings, files and D-Bus still work", async () => {
         const seen: unknown[] = [];
         const appRef = createRef<Adw.Application>();
@@ -310,5 +344,54 @@ describe("render - Application quit cleanups", () => {
         }
 
         expect(seen).toEqual([null, false, true, "saved", "(s)"]);
+    });
+});
+
+describe("an application that quits without React", () => {
+    const runWithWindow = async (application: Gtk.Application): Promise<Gtk.Window> => {
+        const window = new Gtk.ApplicationWindow();
+        application.on("activate", () => application.addWindow(window));
+        const completion = application.runAsync(null);
+        application.quit();
+        await completion;
+
+        return window;
+    };
+
+    it("still has its window in a shutdown handler, and lets go of it afterwards", async () => {
+        const application = new Gtk.Application({
+            applicationId: uniqueAppId(),
+            flags: Gio.ApplicationFlags.NON_UNIQUE,
+        });
+
+        const seen: unknown[] = [];
+        application.on("shutdown", () => seen.push(application.getWindows(), application.getActiveWindow()));
+        const window = await runWithWindow(application);
+        expect(seen).toEqual([[window], window]);
+        expect(window.getApplication()).toBeNull();
+        window.destroy();
+    });
+
+    it("still has its window when a subclass shuts down", async () => {
+        const seen: unknown[] = [];
+
+        class ClosingApplication extends Gtk.Application {
+            protected override vfuncShutdown(): void {
+                seen.push(this.getWindows());
+                super.vfuncShutdown();
+            }
+        }
+
+        registerClass(ClosingApplication);
+
+        const application = new ClosingApplication({
+            applicationId: uniqueAppId(),
+            flags: Gio.ApplicationFlags.NON_UNIQUE,
+        });
+
+        const window = await runWithWindow(application);
+        expect(seen).toEqual([[window]]);
+        expect(window.getApplication()).toBeNull();
+        window.destroy();
     });
 });

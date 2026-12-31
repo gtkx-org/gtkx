@@ -52,14 +52,4 @@ function createQuit(): () => void {
     };
 }
 
-/**
- * Registers a callback to run once when the process quits, before the native
- * runtime is torn down.
- *
- * @param callback Invoked during shutdown.
- */
-const onExit = (callback: () => void): void => {
-    shutdownCallbacks.push(callback);
-};
-
-export { onExit, quit };
+export { quit, shutdownCallbacks };
