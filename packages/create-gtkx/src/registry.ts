@@ -115,7 +115,7 @@ const assertCompleteRelease = (releases: PackageReleases[], version: string): vo
     if (missing.length > 0) {
         throw new Error(
             `GTKX ${version} is incomplete on the registry, which has no ${version} of ${missing.join(", ")}. The ` +
-                "packages of a release are published one at a time, which can take over an hour. Try again later.",
+                "packages of a release are published one at a time. Try again later.",
         );
     }
 };

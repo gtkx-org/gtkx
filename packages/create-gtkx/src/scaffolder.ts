@@ -24,7 +24,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { addDependency, detectPackageManager as nypmDetectPackageManager, installDependencies } from "nypm";
-import { maxSatisfying } from "semver";
+import { gte, maxSatisfying } from "semver";
 import { x } from "tinyexec";
 import packageManifest from "../package.json" with { type: "json" };
 import {
@@ -76,6 +76,7 @@ type ResolvedOptions = {
     shouldInstallDependencies: boolean;
 };
 
+type DependencyVersions = Record<"dependencies" | "devDependencies", Record<string, string>>;
 type ScaffoldFile = { destination: string; contents: string };
 type ScaffoldChanges = string[];
 
@@ -91,11 +92,11 @@ type Progress = {
     error: (message: string) => void;
 };
 
-type SpinnerStep = {
+type SpinnerStep<T> = {
     pending: string;
     done: string;
     failed: string;
-    run: () => Promise<void> | void;
+    run: () => Promise<T> | T;
     explain?: (() => void) | undefined;
 };
 
@@ -539,6 +540,7 @@ const resolveOptions = async (options: CreateOptions): Promise<ResolvedOptions> 
     const root = resolve(process.cwd(), target);
     const shouldInitialize = shouldInitializeGit(root);
     const packageManager = await resolvePackageManager(requested, options);
+    const workspace = enclosingWorkspace(root, packageManager);
     const isTypescript = await isOptionEnabled(options.isTypescript, options.isInteractive, "Use TypeScript?");
 
     const shouldIncludeTesting = await isOptionEnabled(
@@ -554,10 +556,10 @@ const resolveOptions = async (options: CreateOptions): Promise<ResolvedOptions> 
         displayName,
         applicationId,
         packageManager,
-        workspace: enclosingWorkspace(root, packageManager),
+        workspace,
         isTypescript,
         shouldIncludeTesting,
-        shouldInitializeGit: shouldInitialize,
+        shouldInitializeGit: shouldInitialize && workspace === null,
         shouldInstallDependencies: options.shouldInstallDependencies !== false,
     };
 };
@@ -723,11 +725,11 @@ const withoutInheritedScriptPolicy = async (run: () => Promise<void>): Promise<v
     }
 };
 
-const dependencyVersions = (names: string[]): Record<string, string> =>
+const dependencyVersions = (names: string[], gtkxRange: string): Record<string, string> =>
     Object.fromEntries(
         names.map((dependency) => {
             if (isGtkxPackage(dependency)) {
-                return [dependency, GTKX_RANGE];
+                return [dependency, gtkxRange];
             }
 
             const range = DEPENDENCY_RANGES[dependency];
@@ -740,21 +742,21 @@ const dependencyVersions = (names: string[]): Record<string, string> =>
         }),
     );
 
-const dependencyArguments = (names: string[]): string[] =>
-    Object.entries(dependencyVersions(names)).map(([name, version]) => `${name}@${version}`);
+const dependencyArguments = (versions: Record<string, string>): string[] =>
+    Object.entries(versions).map(([name, version]) => `${name}@${version}`);
 
 const declaredDependencies = (value: unknown): Record<string, unknown> =>
     typeof value === "object" && value !== null ? { ...value } : {};
 
-const writeDependencies = (root: string, devDependencies: string[]): void => {
+const writeDependencies = (root: string, { dependencies, devDependencies }: DependencyVersions): void => {
     updateManifest(root, (manifest) => {
         manifest.dependencies = {
-            ...dependencyVersions(DEPENDENCIES),
+            ...dependencies,
             ...declaredDependencies(manifest.dependencies),
         };
 
         manifest.devDependencies = {
-            ...dependencyVersions(devDependencies),
+            ...devDependencies,
             ...declaredDependencies(manifest.devDependencies),
         };
     });
@@ -776,12 +778,14 @@ const startProgress = (message: string): Progress => {
     return { stop: (done) => p.log.step(done), error: (failed) => p.log.error(failed) };
 };
 
-const runWithSpinner = async (step: SpinnerStep): Promise<void> => {
+const runWithSpinner = async <T>(step: SpinnerStep<T>): Promise<T> => {
     const progress = startProgress(step.pending);
 
     try {
-        await step.run();
+        const result = await step.run();
         progress.stop(step.done);
+
+        return result;
     } catch (error) {
         progress.error(step.failed);
         p.log.error(errorMessage(error));
@@ -812,7 +816,7 @@ const printWorkspaceAllowances = ({ root, packageManager, workspace }: ResolvedO
 const hasMissingAllowances = (resolved: ResolvedOptions): boolean =>
     resolved.workspace?.packageManager === "pnpm" && resolved.workspace.missingSettings.length > 0;
 
-const installAllDependencies = async (resolved: ResolvedOptions, devDependencies: string[]): Promise<void> => {
+const installAllDependencies = async (resolved: ResolvedOptions, versions: DependencyVersions): Promise<void> => {
     const { root, packageManager, workspace } = resolved;
     const env = hasMissingAllowances(resolved) ? LENIENT_PNPM_BUILDS_ENV : {};
 
@@ -831,11 +835,11 @@ const installAllDependencies = async (resolved: ResolvedOptions, devDependencies
                         return;
                     }
 
-                    await addDependency(dependencyArguments(DEPENDENCIES), options);
-                    await addDependency(dependencyArguments(devDependencies), { ...options, dev: true });
+                    await addDependency(dependencyArguments(versions.dependencies), options);
+                    await addDependency(dependencyArguments(versions.devDependencies), { ...options, dev: true });
                 });
             } catch (error) {
-                writeDependencies(root, devDependencies);
+                writeDependencies(root, versions);
                 throw error;
             }
         },
@@ -927,17 +931,25 @@ const printNextSteps = (resolved: ResolvedOptions): void => {
 const packageManagerCommand = (name: PackageManager): RegistryClient["command"] =>
     name !== "npm" && tryResolveExecutable("corepack") !== undefined ? ["corepack", name] : [name];
 
-const assertInstallableRelease = async (client: RegistryClient, names: string[]): Promise<void> => {
+const readInstallableRange = async (client: RegistryClient, names: string[]): Promise<string> => {
     const releases = await readReleases(client, names);
     const published = releases.flatMap(({ versions }) => versions);
-    assertCompleteRelease(releases, maxSatisfying(published, GTKX_RANGE) ?? selfVersion);
+    const newest = maxSatisfying(published, GTKX_RANGE) ?? selfVersion;
+
+    if (releases.every(({ distTags: { latest } }) => latest !== undefined && gte(latest, newest))) {
+        return GTKX_RANGE;
+    }
+
+    assertCompleteRelease(releases, selfVersion);
+
+    return newest === selfVersion ? GTKX_RANGE : selfVersion;
 };
 
-const checkRelease = async (
+const findInstallableRange = async (
     { packageManager, root, workspace }: ResolvedOptions,
     pin: string | null,
     names: string[],
-): Promise<void> => {
+): Promise<string> => {
     const isYarnClassic =
         packageManager === "yarn" && (workspace === null ? isClassicYarnPin(pin) : isClassicYarn(workspace.root));
 
@@ -949,31 +961,29 @@ const checkRelease = async (
     };
 
     if (packageManager !== "yarn" || isYarnClassic || workspace !== null) {
-        await assertInstallableRelease(client, names);
-
-        return;
+        return readInstallableRange(client, names);
     }
 
     using project = mkdtempDisposableSync(join(client.root, ".create-gtkx-"));
     writeFileSync(join(project.path, "package.json"), JSON.stringify({ packageManager: pin }));
-    await assertInstallableRelease({ ...client, root: project.path }, names);
+
+    return await readInstallableRange({ ...client, root: project.path }, names);
 };
 
 const checkInstallableRelease = async (
     resolved: ResolvedOptions,
     pin: string | null,
     devDependencies: string[],
-): Promise<void> => {
-    await runWithSpinner({
+): Promise<string> =>
+    runWithSpinner({
         pending: "Checking the GTKX release...",
         done: "GTKX release found",
         failed: "Cannot install GTKX",
-        run: () => checkRelease(resolved, pin, [...DEPENDENCIES, ...devDependencies].filter(isGtkxPackage)),
+        run: () => findInstallableRange(resolved, pin, [...DEPENDENCIES, ...devDependencies].filter(isGtkxPackage)),
         explain: () => {
             p.log.info("No project was created. To create one without installing it, pass --skip-install.");
         },
     });
-};
 
 const createProjectStructure = async (root: string, resolved: ResolvedOptions, plan: ScaffoldPlan): Promise<void> => {
     await runWithSpinner({
@@ -1000,17 +1010,22 @@ const scaffold = async (options: CreateOptions = {}): Promise<void> => {
     const plan = await planScaffoldProject(root, resolved);
     await validateTargetAvailability(root, resolved.target, options, plan.changes);
 
-    if (resolved.shouldInstallDependencies) {
-        await checkInstallableRelease(resolved, plan.packageManagerPin, devDeps);
-    }
+    const gtkxRange = resolved.shouldInstallDependencies
+        ? await checkInstallableRelease(resolved, plan.packageManagerPin, devDeps)
+        : GTKX_RANGE;
+
+    const versions: DependencyVersions = {
+        dependencies: dependencyVersions(DEPENDENCIES, gtkxRange),
+        devDependencies: dependencyVersions(devDeps, gtkxRange),
+    };
 
     await createProjectStructure(root, resolved, plan);
-    writeDependencies(root, devDeps);
+    writeDependencies(root, versions);
     reportCompletedChanges(plan.changes);
     addRootMcpServer(resolved);
 
     if (resolved.shouldInstallDependencies) {
-        await installAllDependencies(resolved, devDeps);
+        await installAllDependencies(resolved, versions);
     }
 
     await initializeGitRepo(root, resolved.shouldInitializeGit);
