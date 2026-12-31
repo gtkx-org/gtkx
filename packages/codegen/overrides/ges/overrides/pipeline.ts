@@ -25,6 +25,7 @@ const withIdleSinks = <T>(pipeline: Pipeline, change: () => T): T => {
 
 /* TODO: Keep the internal sinks of a pipeline idle, without flags, while it stops or changes its mode. Remove once GTKX
  * requires GStreamer 1.29.2.
+ * https://github.com/gtkx-org/gtkx/issues/4051
  */
 if (minor < 29 || (minor === 29 && micro < 2)) {
     methods.setState = function (this: Pipeline, state) {

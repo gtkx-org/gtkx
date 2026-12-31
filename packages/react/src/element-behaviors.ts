@@ -931,6 +931,7 @@ const keyControllerInputMethod = holdingOneChild(
  * therefore reset at once and leaves its widget after the running handlers have returned, and one that moves is added
  * again after that. Use `methodSlot` once every GTK release that GTKX supports allows a handler to remove controllers,
  * or GTKX requires Glitter.
+ * https://github.com/gtkx-org/gtkx/issues/4040
  */
 const controllerSlot = appending(
     slot<Gtk.Widget, Gtk.EventController>("controllers", Gtk.EventController, {

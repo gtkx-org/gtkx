@@ -390,6 +390,7 @@ const placeWaitingModel = (choice: Choice): void => {
  * its selection. One that is removed, or that gets another model in one of its handlers, therefore changes its model
  * after the running handlers have returned. Write the model at once when every release that GTKX supports allows it, or
  * GTKX requires Glitter.
+ * https://github.com/gtkx-org/gtkx/issues/4041
  */
 const writeModelAfterHandlers = (choice: Choice, model: unknown): void => {
     if (!waitingModels.has(choice)) {
