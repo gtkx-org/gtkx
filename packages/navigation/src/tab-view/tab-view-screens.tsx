@@ -15,6 +15,7 @@ import {
 } from "react";
 import type { PageRecord, PageStore, ScreenStore, TabScene } from "./page-registry.js";
 import { createScreenStore, dropScreens, keepScreens, releaseScreens, setOutlet, showScene } from "./page-registry.js";
+import { useWaitingFocus } from "./screen-host.js";
 
 type NavigatorScene = Omit<TabScene, "contexts">;
 
@@ -75,6 +76,8 @@ const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
     useLayoutEffect(() => {
         setOutlet(record, show);
     }, [record]);
+
+    useWaitingFocus(record.host);
 
     return scene === undefined ? null : (
         <Activity mode={scene === ownScene || record.holder.isMounted() ? "visible" : "hidden"}>

@@ -31,6 +31,7 @@ import {
     registerPage,
     setDropLeftTabs,
 } from "./page-registry.js";
+import { createScreenHost } from "./screen-host.js";
 import { createRouteKey, focusedKey, hasRoute, TabViewActions } from "./tab-view-router.js";
 import { type NavigatorScene, TabScreens, useKeptScreens } from "./tab-view-screens.js";
 
@@ -136,7 +137,7 @@ const applyPageOptions = (record: PageRecord, options: TabViewNavigationOptions)
 };
 
 const createPage = (view: Adw.TabView, store: PageStore, route: Route, placement: PagePlacement): PageRecord => {
-    const host = new Adw.Bin();
+    const host = createScreenHost();
     const pinnedCount = view.getNPinnedPages();
 
     const page = placement.pinned
