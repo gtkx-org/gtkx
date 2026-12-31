@@ -160,15 +160,20 @@ const findRow = (view: View, text: string): number => {
     throw new Error(`Expected the model to hold ${text}`);
 };
 
+const findList = (widget: Gtk.Widget): Gtk.Widget => {
+    let list = widget;
+
+    for (let parent = widget.getParent(); parent !== null && !(list instanceof Gtk.ListBase);) {
+        list = parent;
+        parent = parent.getParent();
+    }
+
+    return list;
+};
+
 const findOffset = (widget: Gtk.Widget, text: string): number | null => {
     if (widget instanceof Gtk.Label && widget.getLabel() === text && widget.getMapped()) {
-        let list = widget.getParent();
-
-        while (list !== null && !(list instanceof Gtk.ListBase)) {
-            list = list.getParent();
-        }
-
-        return list === null ? null : widget.computeBounds(list)[1].getY();
+        return widget.computeBounds(findList(widget))[1].getY();
     }
 
     for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {

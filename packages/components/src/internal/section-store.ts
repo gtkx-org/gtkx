@@ -50,6 +50,30 @@ function withLeavingSections<S>(
     };
 }
 
+function shiftRows(change: Change, start: number): Change {
+    return {
+        ...change,
+        announce: (rows, splice) => {
+            change.announce({ ...rows, start: start + rows.start }, splice);
+        },
+    };
+}
+
+function removeLeavingSections(
+    store: Gio.ListStore,
+    keys: readonly ItemKey[],
+    next: KeyedRows,
+    { later }: Change,
+): void {
+    for (const [index, key] of [...keys.entries()].toReversed()) {
+        if (!next.positions.has(key)) {
+            later(() => {
+                store.splice(index, 1, []);
+            });
+        }
+    }
+}
+
 function spliceSections<S>(
     previous: SectionList<S>,
     next: SectionList<S>,
@@ -75,17 +99,10 @@ function spliceSections<S>(
         for (const section of shown.slice(position, end)) {
             const index = findIndex(position);
 
-            const changeRows: Change = {
-                ...change,
-                announce: (rows, splice) => {
-                    change.announce({ ...rows, start: start + rows.start }, splice);
-                },
-            };
-
             if (index === undefined) {
-                empty(section, changeRows);
+                empty(section, shiftRows(change, start));
             } else {
-                sync(index, changeRows);
+                sync(index, shiftRows(change, start));
             }
 
             start += getSize(section);
@@ -93,11 +110,7 @@ function spliceSections<S>(
         }
     };
 
-    for (const left of keys.keys().filter((row) => findIndex(row) === undefined).toArray().toReversed()) {
-        change.later(() => {
-            store.splice(left, 1, []);
-        });
-    }
+    removeLeavingSections(store, keys, next, change);
 
     for (const row of findRowsAddedFirst(splices, previous, { keys, positions })) {
         shown[row] = renew(findIndex(row) as number);

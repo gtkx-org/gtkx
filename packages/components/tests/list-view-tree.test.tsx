@@ -246,7 +246,7 @@ describe("ListView tree order", () => {
         expect(removedAt).toEqual([7, 1]);
     });
 
-    it("announces rows close to each other that collapse or expand as one change, and keeps their tree rows", async () => {
+    it("collapses the branches it shows one at a time, expands them as one change, and keeps their tree rows", async () => {
         const items = ["a", "b", "c"].map((id) => treeBranch(id, [treeLeaf(`${id}0`), treeLeaf(`${id}1`)]));
         const { ref, rerender } = await renderListView<TreeName>(items, { expandedIds: ["a", "b", "c"] });
         await expectRowTexts(ref, ["a", "a0", "a1", "b", "b0", "b1", "c", "c0", "c1"]);
@@ -267,7 +267,9 @@ describe("ListView tree order", () => {
         expect([0, 3, 6].map((position) => getTreeRow(model, position))).toEqual(branches);
 
         expect(changes).toEqual([
-            [1, 8, 2],
+            [7, 2, 0],
+            [4, 2, 0],
+            [1, 2, 0],
             [1, 2, 8],
         ]);
     });

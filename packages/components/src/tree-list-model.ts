@@ -97,44 +97,59 @@ function syncRoots<T>(tree: Tree<T>, items: readonly T[], key: KeyGetter<T>, cha
     syncChildren(state, state.root, findRow, change);
 }
 
-function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>, findRow: FindRow, change: Change): void {
-    const { getChildren, key: getKey } = state.options.current;
+function changeBranch(findBranch: () => Gtk.TreeListRow | null, change: Change): Change {
+    return {
+        ...change,
+        announce: (rows, splice) => {
+            const row = findBranch();
 
-    for (const { key, index, object, children } of answeredItems(state, model)) {
-        const isLeaving = !model.latest.positions.has(key);
+            if (row?.getExpanded() === true) {
+                const start = row.getChildRow(rows.start)?.getPosition() ?? row.getPosition() + 1 + rows.start;
+                change.announce({ ...rows, start }, splice);
+            } else {
+                splice();
+            }
+        },
+    };
+}
+
+function replaceRow<T>(
+    model: ListModelStore<T>,
+    { key, index, object }: AnsweredItem<T>,
+    row: Gtk.TreeListRow | null,
+    change: Change,
+): void {
+    const replace = (): void => {
+        model.itemsChanged(model.current.positions.get(key) ?? index, 1, 1);
+    };
+
+    if (row !== null && change.isShown(object)) {
+        change.later(replace);
+    } else if (row !== null) {
+        change.announce({ start: row.getPosition(), removed: 1, added: 1 }, replace);
+    }
+}
+
+function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>, findRow: FindRow, change: Change): void {
+    const { getChildren, key } = state.options.current;
+
+    for (const answered of answeredItems(state, model)) {
+        const { index, object, children } = answered;
+        const isLeaving = !model.latest.positions.has(answered.key);
         const items = isLeaving ? children && NO_ITEMS : getChildren(object.value);
 
         if (children !== null && items != null) {
-            const findChild: FindRow = (child) => findRow(index)?.getChildRow(child) ?? null;
+            applyItems(
+                children,
+                items,
+                key,
+                changeBranch(() => findRow(index), change),
+            );
 
-            applyItems(children, items, getKey, {
-                ...change,
-                announce: (rows, splice) => {
-                    const row = findRow(index);
-
-                    if (row?.getExpanded() === true) {
-                        const start = findChild(rows.start)?.getPosition() ?? row.getPosition() + 1 + rows.start;
-                        change.announce({ ...rows, start }, splice);
-                    } else {
-                        splice();
-                    }
-                },
-            });
-
-            syncChildren(state, children, findChild, change);
+            syncChildren(state, children, (child) => findRow(index)?.getChildRow(child) ?? null, change);
         } else if (children !== null || items != null) {
-            const position = findRow(index)?.getPosition();
             state.children.delete(object);
-
-            const replace = (): void => {
-                model.itemsChanged(model.current.positions.get(key) ?? index, 1, 1);
-            };
-
-            if (position !== undefined && change.isShown(object)) {
-                change.later(replace);
-            } else if (position !== undefined) {
-                change.announce({ start: position, removed: 1, added: 1 }, replace);
-            }
+            replaceRow(model, answered, findRow(index), change);
         }
     }
 }
@@ -182,11 +197,12 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
  *
  * GTK expands and collapses rows: call `row.setExpanded`, render a `GtkTreeExpander`, and read the state with
  * `useProperty(row, "expanded")`. A change splices each level by key and keeps in place the longest run of rows that
- * kept their order: a row that moves is removed at its old place and added at its new one, and the rows it crosses
- * keep their `Gtk.TreeListRow` and their expanded state. Changes close to each other emit one `items-changed`, as those
- * of {@link useListModel} do, also when they are in different branches. GTK creates a new row for every item a change
- * adds, so a moved row, and a row whose children turn on or off, lose their selection and start collapsed again unless
- * `autoexpand` is set. The focus stays at the position of a row that leaves, on the row that takes its place.
+ * kept their order: a row that moves is removed at its old place and added at its new one, and the rows it crosses keep
+ * their `Gtk.TreeListRow` and their expanded state. Changes are joined, rows that are shown leave last, and changed
+ * values are announced as in a model from {@link useListModel}, also across branches. GTK creates a new row for every
+ * item a change adds, so a moved row, and a row whose children turn on or off, lose their selection and start collapsed
+ * again unless `autoexpand` is set. The focus stays at the position of a row that leaves, on the row that takes its
+ * place.
  *
  * @param items The top-level items, one row each.
  * @param options `key` returns the key of an item, `getChildren` its children, and `autoexpand` expands every new row.

@@ -177,12 +177,7 @@ function syncItems({ root, tree }: Group, items: readonly ListItem[], change: Ch
     }
 }
 
-function syncGroup(
-    group: Group,
-    { section, items }: GroupSource,
-    change: Change,
-    renamed: Set<GObject.Object>,
-): void {
+function syncGroup(group: Group, { section, items }: GroupSource, change: Change, renamed: Set<GObject.Object>): void {
     if (group.section !== null && section !== null && !Object.is(group.section.value, section)) {
         if (!Object.is(group.section.value.value, section.value)) {
             renamed.add(group.section);
@@ -416,12 +411,7 @@ function childLevel(store: ListModelStore<ListItem>, row: Gtk.TreeListRow): Leve
     return { store, rowAt: (index) => row.getChildRow(index) };
 }
 
-function matchLevel(
-    { store, rowAt }: Level,
-    offset: number,
-    wanted: ReadonlySet<string>,
-    matches: Match[],
-): void {
+function matchLevel({ store, rowAt }: Level, offset: number, wanted: ReadonlySet<string>, matches: Match[]): void {
     for (const index of matchIndexes(store, wanted)) {
         const position = rowAt === null ? index : rowAt(index)?.getPosition();
 

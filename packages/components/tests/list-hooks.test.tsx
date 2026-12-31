@@ -228,10 +228,12 @@ describe("useListModel", () => {
         await list.to(words("a", "d", "f"));
         await list.texts(["a:a", "d:d", "f:f"]);
         const selected = selectionRef.current?.getSelectedItem();
+
         expect(list.log.splices).toEqual([
             [1, 2, 0],
             [2, 1, 0],
         ]);
+
         expect(selected instanceof ItemObject ? selected.key : null).toBe("d");
         expect(list.log.mounts).toEqual([]);
     });

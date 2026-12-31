@@ -328,12 +328,12 @@ describe("useFlattenListModel", () => {
         });
 
         expect(list.log.splices).toEqual([
+            [5, 0, 1],
             [2, 1, 0],
-            [4, 0, 1],
         ]);
     });
 
-    it("announces the changes of neighboring sections as one, and keeps the selected row between them", async () => {
+    it("removes the rows it shows from neighboring sections without adding the rows between them again", async () => {
         const selectionRef = createRef<Gtk.SingleSelection>();
         const names = ["a", "b", "c", "d"];
         const full = names.map((name) => group(name, name, rows(`${name}1`, `${name}2`, `${name}3`)));
@@ -354,7 +354,7 @@ describe("useFlattenListModel", () => {
         });
 
         const selected = selectionRef.current?.getSelectedItem();
-        expect(list.log.splices).toEqual([[0, 12, 3]]);
+        expect(list.log.splices.filter(([, , added]) => added > 0)).toEqual([]);
         expect(selected instanceof ItemObject ? selected.key : null).toBe("c2");
     });
 
@@ -542,7 +542,7 @@ describe("useTreeListModel", () => {
         }
     });
 
-    it("announces the changes of a tree's branches as one, and keeps the rows between them", async () => {
+    it("removes the rows it shows from a tree's branches, keeps the rows between them, then announces the new values", async () => {
         const viewRef = createRef<Gtk.ListView>();
         const names = ["a", "b", "c", "d"];
         const full = names.map((name) => folder(name, [folder(`${name}1`), folder(`${name}2`), folder(`${name}3`)]));
@@ -571,7 +571,8 @@ describe("useTreeListModel", () => {
             expect(labelTexts(container)).toEqual(["a", "a2", "c", "c2", "d", "d2"]);
         });
 
-        expect(splices).toEqual([[1, 15, 5]]);
+        expect(splices.slice(0, -1).filter(([, , added]) => added > 0)).toEqual([]);
+        expect(splices.at(-1)).toEqual([0, 6, 6]);
 
         for (const [name, row] of kept) {
             expect(listRowByName(name)).toBe(row);

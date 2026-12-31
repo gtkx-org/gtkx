@@ -231,7 +231,7 @@ function insertRows<T>(leaving: readonly LeavingRow[], previous: readonly T[], n
         return part;
     });
 
-    return [...parts, next.slice(end)].flat() as T[];
+    return [...parts.flat(), ...next.slice(end)];
 }
 
 function indexKeys(keys: readonly ItemKey[]): KeyedRows {

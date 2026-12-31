@@ -50,8 +50,10 @@ type SelectionElementProps = {
 
 function countContiguous(bitset: Gtk.Bitset, index: number, limit: number): number {
     const first = bitset.getNth(index);
+
     const isContiguous = (length: number): boolean =>
         length <= limit && bitset.getNth(index + length - 1) === first + length - 1;
+
     let length = 1;
     let step = 1;
 

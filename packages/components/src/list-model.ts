@@ -244,20 +244,25 @@ function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelSt
  * The model is created once per component and never changes. It holds the first array before the first commit, and
  * takes a later array in a layout effect of the commit that rendered it. An item keeps its object while its key stays
  * in the array, so GTK keeps its row, selection and focus. When a change removes the row that holds the focus, the
- * focus moves to the row that takes its place, and the view keeps its scroll position. An item that is no longer
- * `Object.is`-equal to the previous one under its key becomes the object's new `value`, and only the cells bound to
- * that object render again.
+ * focus moves to the row that takes its place. An item that is no longer `Object.is`-equal to the previous one under
+ * its key becomes the object's new `value`, and only the cells bound to that object render again.
  *
- * A change emits `items-changed` for each stretch of rows that changed, and nothing for the rows between them that kept
- * their place. A stretch spans every row a moved key crosses, so that GTK finds the moved row among the rows the same
- * emission adds and keeps its list item, selection and focus. It also spans the rows kept between two changes when they
- * are no more than the rows the second change removes and adds, up to 4,096 rows: GTK fills the view after each
- * emission, so a filter that keeps few rows would otherwise show rows that the next emission removes. When a stretch
- * removes the focused, selected or first visible row, GTK reads every row the stretch adds to find it again, so a
- * reorder costs time in proportion to the rows it moves. A stretch of more than 4,096 rows is spliced in blocks of
- * 4,096 rows instead, which bounds what GTK reads: a row that moves out of its block loses its list item, selection
- * and focus, and the view keeps its position rather than its rows. A row that moves to an earlier block also gets a new
- * object.
+ * A change emits `items-changed` for each stretch of rows that changed. A stretch spans every row a moved key crosses,
+ * so that GTK finds the moved row among the rows the same emission adds and keeps its list item, selection and focus.
+ * It also spans the rows kept between two changes when they are no more than the rows the second change removes and
+ * adds, or when the change has many stretches, up to 4,096 rows: GTK fills the view after each emission, and each
+ * emission takes time. When a stretch removes the focused, selected or first visible row, GTK reads every row the
+ * stretch adds to find it again, so a reorder costs time in proportion to the rows it moves. A stretch of more than
+ * 4,096 rows is spliced in blocks of 4,096 rows instead, which bounds what GTK reads: a row that moves out of its block
+ * loses its list item, selection and focus, and the view keeps its position rather than its rows. A row that moves to
+ * an earlier block also gets a new object.
+ *
+ * Rows that leave the array while a cell from {@link useItemFactory} shows them are removed last, in emissions that
+ * only remove rows, so that the next remaining row takes the place of the first visible one. The model holds them until
+ * then. Last of all, the model emits `items-changed` for the objects whose `value` changed, as rows replaced by
+ * themselves: a sort or filter model around it places and tests them again, and a list keeps their cells, selection and
+ * focus. A handler of `items-changed` that sets state must not lead to new item values on every render, or the
+ * component renders without end.
  *
  * The model reads the array by position after the commit, so pass a new array for a change rather than mutating one.
  *
