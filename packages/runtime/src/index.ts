@@ -96,6 +96,7 @@ export {
     type SignalHandlerId,
     signalForHandlerName,
 } from "./signal.js";
+export { readThirdPartyNotices } from "./third-party-notices.js";
 export {
     TYPE_BOOLEAN,
     TYPE_BOXED,
