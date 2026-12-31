@@ -9,7 +9,6 @@ const website = join(here, "..");
 const manifestPath = join(website, "versions.json");
 const staging = join(website, ".promote-version");
 const SECTIONS = ["guide", "tutorial", "reference"];
-const AUTHORED_SECTIONS = ["guide", "tutorial"];
 const LINK_PATTERN = /\]\((\/[^)\s]*)\)/g;
 const SOURCE_LINK_PATTERN = /(https:\/\/github\.com\/gtkx-org\/gtkx\/(?:tree|blob))\/main(?=[/#)])/g;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "reference"]);
@@ -101,7 +100,7 @@ const rewriteLinks = (rewrite) => {
 const pinSourceLinks = (directory, ref) => {
     let changed = 0;
 
-    for (const file of AUTHORED_SECTIONS.flatMap((section) => markdownFiles(join(directory, section)))) {
+    for (const file of markdownFiles(directory)) {
         const source = readFileSync(file, "utf8");
         const updated = source.replaceAll(SOURCE_LINK_PATTERN, `$1/${ref}`);
 
@@ -235,7 +234,10 @@ unstageSections(incoming, "");
 pruneEmptyDirectory(incoming.prefix);
 
 const changed = rewriteLinks(createRewriter(moves));
-const pinned = pinSourceLinks(website, values["examples-ref"]);
+
+const pinned =
+    pinSourceLinks(join(website, "guide"), values["examples-ref"]) +
+    pinSourceLinks(join(versionDirectory(values.to), "tutorial"), outgoing.examplesRef);
 
 outgoing.aliases = (outgoing.aliases ?? []).filter((alias) => alias !== values.to);
 outgoing.prefix = values.to;
@@ -254,5 +256,5 @@ syncReferenceOutputs(manifest.versions);
 rmSync(staging, { force: true, recursive: true });
 console.log(`Promoted the prerelease to the site root and moved GTKX ${outgoing.id} to ${values.to}.`);
 console.log(`Rewrote documentation links in ${changed} files.`);
-console.log(`Pinned source links on main to ${values["examples-ref"]} in ${pinned} files.`);
+console.log(`Pinned source links on main to a release tag in ${pinned} files.`);
 console.log("Regenerate the API references, then rebuild the site.");
