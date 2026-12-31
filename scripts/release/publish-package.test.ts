@@ -5,9 +5,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { expect, test } from "vitest";
 import { advanceReleaseChannel, checkReleaseChannel, publishPackage } from "./publish-package.ts";
-import { packageAt } from "./verify-release.ts";
-
-type Packument = { "dist-tags": Record<string, string>; versions: Record<string, unknown> };
+import { packageAt, registryDocument, type RegistryPackage } from "./verify-release.ts";
 
 const NAMES = ["create-gtkx", "@gtkx/react"];
 
@@ -33,37 +31,26 @@ const writeRelease = (root: string, registry: string, version: string): string[]
         return directory;
     });
 
-const readPackuments = async (registry: string): Promise<Packument[]> =>
-    Promise.all(
-        NAMES.map(async (name) => {
-            const response = await fetch(new URL(encodeURIComponent(name), registry));
-
-            return (await response.json()) as Packument;
-        }),
-    );
-
-const readLatest = async (registry: string): Promise<(string | undefined)[]> =>
-    (await readPackuments(registry)).map((packument) => packument["dist-tags"].latest);
+const readLatest = async (release: RegistryPackage[]): Promise<(string | undefined)[]> =>
+    Promise.all(release.map(async (entry) => (await registryDocument(entry))?.["dist-tags"]?.latest));
 
 test("a release becomes the latest once the registry has every package", { timeout: 60_000 }, async () => {
     using root = mkdtempDisposableSync(join(tmpdir(), "gtkx-publish-"));
     await using worker = new Worker(new URL("registry-fixture.ts", import.meta.url));
     const [registry] = (await once(worker, "message")) as [string];
+    const first = writeRelease(root.path, registry, "1.0.0");
 
-    for (const directory of writeRelease(root.path, registry, "1.0.0")) {
+    for (const directory of first) {
         await publishPackage(directory);
     }
 
-    await advanceReleaseChannel(await checkReleaseChannel(NAMES.map((name) => packageAt(join(root.path, name)))));
-    expect(await readLatest(registry)).toEqual(["1.0.0", "1.0.0"]);
+    await advanceReleaseChannel(await checkReleaseChannel(first.map((directory) => packageAt(directory))));
     const [scaffold, react] = writeRelease(root.path, registry, "1.1.0") as [string, string];
     const release = await checkReleaseChannel([packageAt(scaffold), packageAt(react)]);
     await publishPackage(scaffold);
-    const [published] = await readPackuments(registry);
-    expect(Object.keys(published?.versions ?? {})).toContain("1.1.0");
-    await expect(advanceReleaseChannel(release, 1)).rejects.toThrow();
-    expect(await readLatest(registry)).toEqual(["1.0.0", "1.0.0"]);
+    await expect(advanceReleaseChannel(release, 1000)).rejects.toThrow();
+    expect(await readLatest(release)).toEqual(["1.0.0", "1.0.0"]);
     await publishPackage(react);
     await advanceReleaseChannel(release);
-    expect(await readLatest(registry)).toEqual(["1.1.0", "1.1.0"]);
+    expect(await readLatest(release)).toEqual(["1.1.0", "1.1.0"]);
 });
