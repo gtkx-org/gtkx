@@ -6,7 +6,7 @@ import { GMenu } from "@gtkx/jsx/gio";
 import { GtkBox, GtkButton, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { future } from "virtual:gtkx-config";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clickWithPointer } from "./helpers/real-click.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
@@ -181,6 +181,29 @@ describe.runIf(future.v3FocusableColumnHeaders)("column headers with future.v3Fo
         await userEvent.drag(header, 60, 0, { startX: width + 5, startY: 5 });
         expect(header.getWidth()).toBeGreaterThan(width);
         expect(getRow("Rome")).toHaveFocus();
+    });
+
+    it("skip a hidden column", async () => {
+        const hidden = columns.map((entry) => ({ ...entry, visible: entry.id !== "city" }));
+        await render(draw({ columns: hidden }));
+        await focusWidget(getButton("Before"));
+        await press("{Tab}");
+        expect(getHeader("Land")).toHaveFocus();
+    });
+
+    it("follow Left and Right in a right-to-left language", async () => {
+        Gtk.Widget.setDefaultDirection(Gtk.TextDirection.RTL);
+
+        onTestFinished(() => {
+            Gtk.Widget.setDefaultDirection(Gtk.TextDirection.LTR);
+        });
+
+        await render(draw());
+        await focusWidget(getButton("Before"));
+        await press("{Tab}{ArrowLeft}");
+        expect(getHeader("Land")).toHaveFocus();
+        await press("{ArrowRight}");
+        expect(getHeader("City")).toHaveFocus();
     });
 
     it("leave Tab to the widget after a view without rows", async () => {

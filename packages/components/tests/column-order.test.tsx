@@ -151,4 +151,18 @@ describe("onColumnOrderChanged of a ColumnView", () => {
         expect(onChanged.mock.calls).toEqual([[["b", "c", "a"]]]);
         expect(getOrder()).toEqual(["b", "c", "a"]);
     });
+
+    it.runIf(future.v3UseGlitter)("shows the order that the app renders for a dragged header", async () => {
+        const onChanged = vi.fn();
+        await render(<Adopting onChanged={onChanged} adopt={(ids) => ids.toReversed()} />);
+
+        await userEvent.dragAndDrop(
+            screen.getByRole(COLUMN_HEADER, { name: "a" }),
+            screen.getByRole(COLUMN_HEADER, { name: "c" }),
+        );
+
+        expect(onChanged.mock.calls).toEqual([[["b", "c", "a"]]]);
+        expect(getOrder()).toEqual(["a", "c", "b"]);
+        await waitFor(() => expect(getTitles()).toEqual(["a", "c", "b"]));
+    });
 });
