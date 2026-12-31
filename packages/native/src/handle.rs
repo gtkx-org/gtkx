@@ -632,6 +632,17 @@ impl Handle {
         }
     }
 
+    /// Releases only the memory of an owned plain struct or boxed value from now on, and nothing it
+    /// holds, as storage this side allocated needs once the call that was to fill it has failed.
+    /// Any other handle keeps its release.
+    pub(crate) fn release_storage_only(&self) {
+        match &self.inner.kind {
+            HandleKind::Struct { free_fn, .. } => free_fn.set(None),
+            HandleKind::Boxed(boxed) => boxed.release_storage_only(),
+            _ => {}
+        }
+    }
+
     pub(crate) fn is_owned_struct(&self) -> bool {
         matches!(&self.inner.kind, HandleKind::Struct { .. })
     }

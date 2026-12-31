@@ -36,7 +36,7 @@ unsafe extern "C" fn free_boxed(
 pub struct Boxed {
     ptr: Cell<*mut c_void>,
     type_: Option<glib::Type>,
-    free_fn: Option<BoxedFreeFn>,
+    free_fn: Cell<Option<BoxedFreeFn>>,
 }
 
 impl Drop for Boxed {
@@ -52,7 +52,7 @@ impl Boxed {
         Self {
             ptr: Cell::new(ptr),
             type_: Some(type_),
-            free_fn: None,
+            free_fn: Cell::new(None),
         }
     }
 
@@ -60,7 +60,7 @@ impl Boxed {
         Self {
             ptr: Cell::new(ptr),
             type_: None,
-            free_fn: Some(free_fn),
+            free_fn: Cell::new(Some(free_fn)),
         }
     }
 
@@ -112,6 +112,11 @@ impl Boxed {
         self.ptr.set(std::ptr::null_mut());
     }
 
+    /// Frees only the memory of the value from now on, and nothing the value holds.
+    pub(super) fn release_storage_only(&self) {
+        self.free_fn.set(Some(glib::ffi::g_free));
+    }
+
     /// Frees the value now rather than on drop, leaving nothing for the drop to free again.
     pub(super) fn free(&self) {
         let ptr = self.ptr.replace(std::ptr::null_mut());
@@ -119,7 +124,7 @@ impl Boxed {
             return;
         }
         unsafe {
-            match self.free_fn {
+            match self.free_fn.get() {
                 Some(free_fn) => free_fn(ptr),
                 None => {
                     if let Some(type_) = self.type_ {

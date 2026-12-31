@@ -5,7 +5,7 @@ use anyhow::bail;
 use enum_dispatch::enum_dispatch;
 use libffi::middle as libffi;
 use napi::Env;
-use napi::bindgen_prelude::Unknown;
+use napi::bindgen_prelude::{ToNapiValue as _, Unknown};
 use napi_derive::napi;
 
 use crate::handle::{DeclaredType, Handle};
@@ -694,6 +694,16 @@ impl Codec {
     #[must_use]
     pub fn is_scalar(&self) -> bool {
         matches!(self, Codec::Integer(_) | Codec::BigInt(_) | Codec::Float(_))
+    }
+
+    /// The value JavaScript is given for a result or output that is not set: zero for a number, and
+    /// null for any other type.
+    pub(crate) fn unset_value<'e>(&self, env: &'e Env) -> anyhow::Result<Unknown<'e>> {
+        match self {
+            Self::BigInt(_) => bigint::bigint_to_unknown(env, 0),
+            Self::Integer(_) | Self::Float(_) => Ok(0.0_f64.into_unknown(env)?),
+            _ => Ok(value::js_null(env)?),
+        }
     }
 
     /// Whether an argument encoded by this codec can give the callee a view's memory.

@@ -71,6 +71,11 @@ test.each(Object.entries(subjects))("regex matches own their encoded %s input af
     expect(info.fetchPos(2)).toEqual([true, 6, 8]);
 });
 
+test("a match that fails with an error throws it and releases its match info", () => {
+    const regex = compile("(*LIMIT_MATCH=1)(a|aa)+$");
+    expect(() => regex.matchFull("aaaaaaaa!", 0, 0)).toThrow(GLib.Error);
+});
+
 test("DFA matches retain their subject and empty input has native terminated storage", async () => {
     const [matched, info] = compile("a|ab").matchAllFull(["z", "ab"], 0, 0);
     const [emptyMatched, empty] = compile("^$").matchFull(new Uint8Array(), 0, 0);
