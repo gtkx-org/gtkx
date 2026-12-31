@@ -32,6 +32,8 @@ type FlattenState<S, T> = {
     list: SectionList<Section<S, T>>;
 };
 
+const NO_ITEMS: readonly never[] = [];
+
 function createSection<S, T>(key: ItemKey, section: S, options: FlattenListModelOptions<S, T>): Section<S, T> {
     const object = new ItemObjectClass(key, section);
     const model = createListModel(options.getItems(section), options.itemKey);
@@ -87,6 +89,9 @@ function applySections<S, T>(
                     applyItems(model, options.getItems(section), options.itemKey, changeRows);
                     changed.add(object);
                 }
+            },
+            empty: ({ model }, changeRows) => {
+                applyItems(model, NO_ITEMS, options.itemKey, changeRows);
             },
             renew: (index) => {
                 const section = createSection(keys[index] as ItemKey, source[index] as S, options);

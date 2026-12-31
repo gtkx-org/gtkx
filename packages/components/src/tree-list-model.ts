@@ -39,6 +39,8 @@ type Tree<T> = {
     model: Gtk.TreeListModel;
 };
 
+const NO_ITEMS: readonly never[] = [];
+
 function createLevel<T>(
     items: readonly T[],
     key: KeyGetter<T>,
@@ -75,7 +77,7 @@ function* answeredItems<T>(state: TreeState<T>, model: ListModelStore<T>): Gener
         const object = model.objects.get(key);
         const children = object === undefined ? undefined : state.children.get(object);
 
-        if (object !== undefined && children !== undefined && model.latest.positions.has(key)) {
+        if (object !== undefined && children !== undefined) {
             yield { key, index, object, children };
         }
     }
@@ -99,7 +101,8 @@ function syncChildren<T>(state: TreeState<T>, model: ListModelStore<T>, findRow:
     const { getChildren, key: getKey } = state.options.current;
 
     for (const { key, index, object, children } of answeredItems(state, model)) {
-        const items = getChildren(object.value);
+        const isLeaving = !model.latest.positions.has(key);
+        const items = isLeaving ? children && NO_ITEMS : getChildren(object.value);
 
         if (children !== null && items != null) {
             const findChild: FindRow = (child) => findRow(index)?.getChildRow(child) ?? null;

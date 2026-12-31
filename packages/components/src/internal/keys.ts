@@ -21,4 +21,7 @@ function pairKeys(keys: readonly ItemKey[]): ItemKey[] {
     });
 }
 
-export { joinParts, occurrenceKey, pairKeys };
+const isSameList = (previous: readonly string[], next: readonly string[]): boolean =>
+    previous === next || (previous.length === next.length && previous.every((value, index) => value === next[index]));
+
+export { isSameList, joinParts, occurrenceKey, pairKeys };

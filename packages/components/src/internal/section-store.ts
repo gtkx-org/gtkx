@@ -23,6 +23,7 @@ type SectionStore<S> = {
     getObject: (section: S) => GObject.Object | null;
     getSize: (section: S) => number;
     sync: (index: number, change: Change) => void;
+    empty: (section: S, change: Change) => void;
     renew: (index: number) => S;
 };
 
@@ -53,7 +54,7 @@ function spliceSections<S>(
     previous: SectionList<S>,
     next: SectionList<S>,
     change: Change,
-    { store, getModel, getObject, getSize, sync, renew }: SectionStore<S>,
+    { store, getModel, getObject, getSize, sync, empty, renew }: SectionStore<S>,
 ): void {
     const { keys, positions, sections } = withLeavingSections(previous, next, (section) => {
         const object = getObject(section);
@@ -74,19 +75,29 @@ function spliceSections<S>(
         for (const section of shown.slice(position, end)) {
             const index = findIndex(position);
 
-            if (index !== undefined) {
-                sync(index, {
-                    ...change,
-                    announce: (rows, splice) => {
-                        change.announce({ ...rows, start: start + rows.start }, splice);
-                    },
-                });
+            const changeRows: Change = {
+                ...change,
+                announce: (rows, splice) => {
+                    change.announce({ ...rows, start: start + rows.start }, splice);
+                },
+            };
+
+            if (index === undefined) {
+                empty(section, changeRows);
+            } else {
+                sync(index, changeRows);
             }
 
             start += getSize(section);
             position += 1;
         }
     };
+
+    for (const left of keys.keys().filter((row) => findIndex(row) === undefined).toArray().toReversed()) {
+        change.later(() => {
+            store.splice(left, 1, []);
+        });
+    }
 
     for (const row of findRowsAddedFirst(splices, previous, { keys, positions })) {
         shown[row] = renew(findIndex(row) as number);
@@ -110,12 +121,6 @@ function spliceSections<S>(
     position = 0;
     start = 0;
     syncUntil(shown.length);
-
-    for (const left of keys.keys().filter((row) => findIndex(row) === undefined).toArray().toReversed()) {
-        change.later(() => {
-            store.splice(left, 1, []);
-        });
-    }
 }
 
 export { findSection, type SectionList, spliceSections };
