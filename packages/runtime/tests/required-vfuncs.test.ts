@@ -3,6 +3,7 @@ import * as GLib from "@gtkx/gi/glib";
 import * as Soup from "@gtkx/gi/soup";
 import { registerClass, withSignals } from "@gtkx/runtime";
 import { expect, test } from "vitest";
+import { getThrownStack } from "./helpers/thrown-stack.js";
 
 const bytes = (stream: Gio.InputStream): Promise<number[]> =>
     stream.readBytesAsync(8, GLib.PRIORITY_DEFAULT).then((read) => [...(read.getData() ?? [])]);
@@ -70,4 +71,18 @@ test("registers a subclass of a class that implements what its library requires"
     expect(address.getNativeSize()).toBeGreaterThan(0);
     expect(new Message().getSize()).toBeGreaterThan(0);
     expect(await bytes(new Nested({ baseStream }))).toEqual([1, 2, 3]);
+});
+
+test("the error of a super call to a virtual function without a parent implementation shows the caller", () => {
+    const Task = registerClass(
+        class Task extends Gio.Cancellable {
+            override vfuncCancelled(): void {
+                super.vfuncCancelled();
+            }
+        },
+        { typeName: "GtkxUnimplementedTask" },
+    );
+
+    const task = new Task();
+    expect(getThrownStack(() => task.vfuncCancelled())).toContain(import.meta.filename);
 });
