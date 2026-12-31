@@ -161,14 +161,15 @@ const REQUIRED_PARENTS: Record<string, string[]> = {
 };
 
 /**
- * Widgets that their library supports only as the child of a widget of certain types but that render elsewhere with
- * GTK criticals, keyed by GLib type name, with those types. Subtypes inherit an entry, and a subtype of one of those
- * types will do. The parent is the widget that holds the widget once it is placed, such as the list box an
- * `AdwPreferencesGroup` holds. When that parent is of none of the types, elements throw under
+ * Widgets that their library supports only as the child of a widget of certain types but that render elsewhere, with
+ * GTK criticals or without being shown, keyed by GLib type name, with those types. Subtypes inherit an entry, and a
+ * subtype of one of those types will do. The parent is the widget that holds the widget once it is placed, such as the
+ * list box an `AdwPreferencesGroup` holds. When that parent is of none of the types, elements throw under
  * `future.v3ChildPlacementErrors`, and render with a warning in development otherwise.
  */
 const EXPECTED_PARENTS: Record<string, string[]> = {
     GtkListBoxRow: ["GtkListBox"],
+    GtkSourceGutterRenderer: ["GtkSourceGutter"],
 };
 
 /**

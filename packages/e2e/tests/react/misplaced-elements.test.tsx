@@ -3,6 +3,7 @@ import type {
     GtkEmojiChooserProps,
     GtkPopoverMenuProps,
     GtkShortcutsWindowProps,
+    GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import type { ReactElement, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
@@ -17,6 +18,7 @@ import {
     AdwApplicationWindow,
     AdwBreakpoint,
     AdwButtonContent,
+    AdwButtonRow,
     AdwDialog,
     AdwExpanderRow,
     AdwLayout,
@@ -42,7 +44,10 @@ import {
     GtkAdjustment,
     GtkAssistant,
     GtkBox,
+    GtkBoxLayout,
     GtkButton,
+    GtkCalendar,
+    GtkCenterBox,
     GtkComboBox,
     GtkDialog,
     GtkEmojiChooser,
@@ -72,7 +77,9 @@ import {
     GtkTextView,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { createPortal, GtkTextViewOverlayChild, rootElement } from "@gtkx/react";
+import { GtkSourceGutterRendererPixbuf, GtkSourceView } from "@gtkx/jsx/gtksource";
+import { createElementComponent, createPortal, GtkTextViewOverlayChild, rootElement } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { Activity, Component, createElement, createRef } from "react";
 import { future } from "virtual:gtkx-config";
@@ -392,6 +399,23 @@ const MISPLACED = [
     },
 ];
 
+const REFUSING_PARENTS = [
+    { name: "a paned", wrap: (children: ReactNode) => <GtkPaned>{children}</GtkPaned> },
+    { name: "a center box", wrap: (children: ReactNode) => <GtkCenterBox>{children}</GtkCenterBox> },
+    { name: "a calendar", wrap: (children: ReactNode) => <GtkCalendar>{children}</GtkCalendar> },
+    {
+        name: "a button row",
+        wrap: (children: ReactNode) => (
+            <GtkListBox>
+                <AdwButtonRow title="Row">{children}</AdwButtonRow>
+            </GtkListBox>
+        ),
+    },
+];
+
+const RegisteredPanel = registerClass(class extends Gtk.Widget {}, { typeName: "GtkxRefusingPanel" });
+const RegisteredPanelElement = createElementComponent<GtkWidgetProps<Gtk.Widget>>("GtkxRefusingPanel", RegisteredPanel);
+
 const SHORTCUTS_LEVELS = [
     {
         name: "a shortcuts dialog",
@@ -478,6 +502,27 @@ class Boundary extends Component<{ children: ReactNode; fallback?: string }, { h
     }
 }
 
+describe("an element that refuses its children", () => {
+    it.each(REFUSING_PARENTS)("refuses two children of $name without a warning", async ({ wrap }) => {
+        const stderr = observeStderr();
+
+        await render(
+            <Boundary>
+                {wrap(
+                    <>
+                        <GtkLabel label="First" />
+                        <GtkLabel label="Second" />
+                    </>,
+                )}
+            </Boundary>,
+            { onCaughtError: () => undefined },
+        );
+
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
 describe("a widget its library supports only in certain parents", () => {
     it("refuses a flow box child outside a flow box", async () => {
         await expect(
@@ -487,6 +532,20 @@ describe("a widget its library supports only in certain parents", () => {
                 </GtkBox>,
             ),
         ).rejects.toThrow();
+    });
+
+    it("reaches the error boundary in a registered widget that mounts with it", async () => {
+        await render(
+            <RegisteredPanelElement layoutManager={<GtkBoxLayout />}>
+                <Boundary>
+                    <GtkFlowBoxChild />
+                </Boundary>
+                <GtkLabel label="Kept" />
+            </RegisteredPanelElement>,
+        );
+
+        expect(screen.getByText("Recovered")).toBeVisible();
+        expect(screen.getByText("Kept")).toBeVisible();
     });
 
     it("accepts a flow box child and a plain child without a critical", async () => {
@@ -1127,6 +1186,12 @@ describe.skipIf(future.v3ChildPlacementErrors)(
             expect(stderr).toHaveBeenCalled();
         });
 
+        it("shows a gutter renderer over the text of a source view with a warning", async () => {
+            const stderr = observeStderr();
+            await render(<GtkSourceView overlay={<GtkSourceGutterRendererPixbuf iconName="list-add-symbolic" />} />);
+            expect(stderr).toHaveBeenCalled();
+        });
+
         it("renders the child of a stack page in a box and gives the page element no page", async () => {
             const page = createRef<Gtk.StackPage>();
 
@@ -1149,6 +1214,12 @@ describe.runIf(future.v3ChildPlacementErrors)(
     () => {
         it.each(MISPLACED)("refuses $name", async ({ tree }) => {
             await expect(render(tree())).rejects.toThrow();
+        });
+
+        it("refuses a gutter renderer over the text of a source view", async () => {
+            await expect(
+                render(<GtkSourceView overlay={<GtkSourceGutterRendererPixbuf iconName="list-add-symbolic" />} />),
+            ).rejects.toThrow();
         });
 
         it.each(MISPLACED)("reaches the nearest error boundary as $name added to a mounted tree", async ({ tree }) => {

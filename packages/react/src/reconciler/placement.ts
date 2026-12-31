@@ -1,9 +1,10 @@
+import { FLAGGED_PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA, typeName } from "@gtkx/runtime";
 import { getObjectProperty, peekTypeClass, propertyValueType, refusesNullWrite } from "@gtkx/runtime/internal";
-import { createLogger, drain, type Logger } from "@gtkx/utils";
+import { createLogger, drain, type Logger, upperFirst } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { DetachInfo, ElementBehavior, Props } from "./registry.js";
 import { getTypeName } from "../utils/dismissal.js";
@@ -30,6 +31,7 @@ import {
     claimingSlot,
     holdsOneChild,
     keepsChildren,
+    refusesChildren,
     replacedPropsFor,
     type SlotMoveInfo,
     slotAccepting,
@@ -37,7 +39,7 @@ import {
     slotChildTypeNames,
     valuePropFor,
 } from "./behaviors.js";
-import { getFiber, keepPlacementError, runCommitWork, runPropWrite, setFiber } from "./commit-errors.js";
+import { getFiber, keepPlacementError, placeMounting, runCommitWork, runPropWrite, setFiber } from "./commit-errors.js";
 import { keepingFocus } from "./focus.js";
 import { keepingMenuPlace } from "./menu-places.js";
 import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
@@ -99,6 +101,7 @@ const createEntry = (slot: string, node: PlaceableNode): PlacedChild | null => {
         adopted: null,
         slot,
         behavior: null,
+        isAttached: false,
         attachOrder: 0,
     };
 };
@@ -372,7 +375,7 @@ const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => 
     const groups: Map<ElementBehavior | null, PlacedChild[]> = new Map();
 
     for (const entry of entries) {
-        if (entry.behavior === null || holdsOneChild(entry.behavior)) {
+        if (entry.isAttached && (entry.behavior === null || holdsOneChild(entry.behavior))) {
             groups.getOrInsertComputed(entry.behavior, () => []).push(entry);
         }
     }
@@ -380,33 +383,41 @@ const singleChildGroups = (entries: readonly PlacedChild[]): PlacedChild[][] => 
     return [...groups.values()];
 };
 
-const droppedChildAdvice = (parent: ElementNode, slot: string, dropped: readonly PlacedChild[]): string => {
-    const behavior = dropped[0]?.behavior ?? null;
-    const canWrap = behavior === null || slotAcceptsType(behavior, getClassType(Gtk.Box));
+const droppedChildAdvice = (
+    parent: ElementNode,
+    slot: string,
+    dropped: readonly PlacedChild[],
+    shown: PlacedChild,
+): string => {
+    const canWrap = shown.behavior === null || slotAcceptsType(shown.behavior, getClassType(Gtk.Box));
 
     const props = [
         ...new Set(
             dropped.flatMap((entry) =>
-                slotsAccepting(parent, entry.object)
-                    .filter((name) => name !== slot && name !== DEFAULT_SLOT)
+                slotsAccepting(parent, entry)
+                    .filter(
+                        (name) =>
+                            name !== slot && name !== DEFAULT_SLOT && Reflect.get(parent.object, name) !== shown.object,
+                    )
                     .map((name) => `${name}={<${entry.typeName} />}`),
             ),
         ),
     ];
 
-    const passAdvice =
-        props.length === 0 ? "the props that show them." : `the props that show them: ${props.join(" or ")}.`;
+    if (props.length === 0) {
+        return canWrap ? `${WRAP_ADVICE}.` : "Remove the others.";
+    }
 
-    return canWrap
-        ? `${WRAP_ADVICE}, or pass the others through ${passAdvice}`
-        : `Pass the others through ${passAdvice}`;
+    const passAdvice = `pass the others through the props that show them: ${props.join(" or ")}.`;
+
+    return canWrap ? `${WRAP_ADVICE}, or ${passAdvice}` : upperFirst(passAdvice);
 };
 
 const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>(
     node: ElementNode | LazyNode,
     slot: string,
     children: readonly T[],
-    advise: (dropped: readonly T[]) => string,
+    advise: (dropped: readonly T[], shown: T) => string,
 ): void => {
     const last = children.at(-1);
     const earlier = children.slice(0, -1);
@@ -422,7 +433,7 @@ const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>
 
         log.warn(
             `<${node.typeName}> shows one widget ${place} but was given ${String(children.length)}; ` +
-                `only the last, <${last.typeName}>, ${outcome}. ${advise(dropped)}`,
+                `only the last, <${last.typeName}>, ${outcome}. ${advise(dropped, last)}`,
         );
     }
 };
@@ -430,7 +441,9 @@ const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>
 const checkSlots = (parent: ElementNode): void => {
     for (const [slot, entries] of parent.placements) {
         for (const group of singleChildGroups(entries)) {
-            warnDroppedChildren(parent, slot, group, (dropped) => droppedChildAdvice(parent, slot, dropped));
+            warnDroppedChildren(parent, slot, group, (dropped, shown) =>
+                droppedChildAdvice(parent, slot, dropped, shown),
+            );
         }
     }
 };
@@ -561,8 +574,8 @@ const setObjectSlot = (parent: ElementNode, entry: PlacedChild): void => {
     entry.behavior = null;
 };
 
-const isOfType = (widget: Gtk.Widget | null, names: Set<string>): boolean =>
-    widget !== null && names.values().some((name) => typeIsA(getInstanceType(widget), typeFromName(name)));
+const isOfType = (object: GObject.Object | null, names: Set<string>): boolean =>
+    object !== null && names.values().some((name) => typeIsA(getInstanceType(object), typeFromName(name)));
 
 const hasAncestorOfType = (object: GObject.Object, names: Set<string>): boolean =>
     object instanceof Gtk.Widget && names.values().some((name) => object.getAncestor(typeFromName(name)) !== null);
@@ -578,16 +591,20 @@ const placementError = (
             ? `cannot be a child of <${parent.typeName}>`
             : `cannot be passed as ${entry.slot} of <${parent.typeName}>`;
 
-    return new Error(`<${element}> ${placement}: ${reason}.`);
+    return new Error(`<${element}> ${placement}: ${reason}`);
 };
 
-const parentTypesError = (parent: ElementNode, entry: PlacedChild, types: Set<string>): Error =>
-    placementError(
+const parentTypesError = (parent: ElementNode, entry: PlacedChild, types: Set<string>): Error => {
+    const provided = [...types].flatMap((type) => FLAGGED_PROVIDED_OBJECTS[type] ?? []);
+    const place = provided.length === 0 ? "or of a widget that places it in one." : `and ${provided.join(" ")}`;
+
+    return placementError(
         parent,
         entry,
         entry.typeName,
-        `its library supports it only as the child of a ${[...types].join(" or ")}, or of a widget that places it in one`,
+        `its library supports it only as the child of a ${[...types].join(" or ")}, ${place}`,
     );
+};
 
 const takesAnyWidget = (parent: ElementNode, entry: Pick<PlacedChild, "slot" | "object">): boolean => {
     const widgetType = getClassType(Gtk.Widget);
@@ -609,7 +626,7 @@ const refusePresentedChild = (parent: ElementNode, entry: Pick<PlacedChild, "slo
     if (typeInfoFor(entry.typeName).isPresented && takesAnyWidget(parent, entry)) {
         const reason =
             "its library shows it only when it presents it, never inside another widget. Render its component from " +
-            "@gtkx/jsx, or the one createElementComponent creates for a registered class, which presents it";
+            "@gtkx/jsx, or the one createElementComponent creates for a registered class, which presents it.";
 
         throw placementError(parent, entry, entry.typeName, reason);
     }
@@ -638,7 +655,7 @@ const refuseMissingPage = (parent: ElementNode, entry: PlacedChild): void => {
     if (isPageNode(node) && (adopted === null || !typeIsA(getInstanceType(adopted), typeFromName(node.typeName)))) {
         const reason =
             `it configures the ${node.typeName} that its container creates for its child, and ` +
-            `<${parent.typeName}> creates no ${node.typeName}`;
+            `<${parent.typeName}> creates no ${node.typeName}.`;
 
         reportUnsupportedPlacement(placementError(parent, entry, node.typeName, reason));
     }
@@ -656,7 +673,7 @@ const flushAncestorChecks = (): void => {
             !hasAncestorOfType(entry.object, expectedAncestors)
         ) {
             runCommitWork(node, () => {
-                const reason = `its library supports it only inside a ${[...expectedAncestors].join(" or ")}`;
+                const reason = `its library supports it only inside a ${[...expectedAncestors].join(" or ")}.`;
                 reportUnsupportedPlacement(placementError(parent, entry, entry.typeName, reason));
             });
         }
@@ -699,12 +716,26 @@ const showingPropsAccepting = (parent: ElementNode, child: GObject.Object): stri
     });
 };
 
-const slotsAccepting = (parent: ElementNode, child: GObject.Object): string[] => {
-    const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
-    const slots = behaviors.flatMap((behavior) => slotAccepting(behavior, parent.object, child) ?? []);
+const missingParentTypes = (parent: ElementNode, entry: PlacedChild): Set<string> => {
+    const { requiredParents, expectedParents } = typeInfoFor(entry.typeName);
+    const types = requiredParents.union(expectedParents);
 
-    return [...new Set([...slots, ...showingPropsAccepting(parent, child)])].filter(
-        (name) => !unsupportedProps.has(name),
+    return isOfType(parent.object, types) ? new Set() : types;
+};
+
+const slotsAccepting = (parent: ElementNode, entry: PlacedChild): string[] => {
+    const { object } = entry;
+    const { behaviors, unsupportedProps } = typeInfoFor(parent.typeName);
+    const isMissingParent = missingParentTypes(parent, entry).size > 0;
+
+    const slots = behaviors.flatMap((behavior) =>
+        refusesChildren(behavior) ? [] : (slotAccepting(behavior, parent.object, object) ?? []),
+    );
+
+    return [...new Set([...slots, ...showingPropsAccepting(parent, object)])].filter(
+        (slot) =>
+            !unsupportedProps.has(slot) &&
+            (slot === DEFAULT_SLOT || !isMissingParent || !takesAnyWidget(parent, { slot, object })),
     );
 };
 
@@ -728,7 +759,7 @@ const refusedSlotReason = (parent: ElementNode, slot: string): string => {
 const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => {
     const parentTag = `<${parent.typeName}>`;
     const childTag = `<${entry.typeName}>`;
-    const slots = slotsAccepting(parent, entry.object).filter((name) => name !== entry.slot);
+    const slots = slotsAccepting(parent, entry).filter((name) => name !== entry.slot);
     const props = slots.filter((name) => name !== DEFAULT_SLOT).map((name) => `${name}={<${entry.typeName} />}`);
     const asChild = slots.includes(DEFAULT_SLOT) ? `as a child of ${parentTag}` : null;
 
@@ -745,6 +776,12 @@ const unclaimedChildError = (parent: ElementNode, entry: PlacedChild): Error => 
 
     if (asChild !== null) {
         return new Error(`${placement} Pass it ${asChild} instead.`);
+    }
+
+    const parentTypes = missingParentTypes(parent, entry);
+
+    if (parentTypes.size > 0) {
+        return parentTypesError(parent, entry, parentTypes);
     }
 
     const use = entry.object instanceof Gtk.Widget ? "shows" : "takes";
@@ -855,8 +892,9 @@ const flushArrangements = (): void => {
 const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): boolean => {
     attachCount += 1;
     entry.attachOrder = attachCount;
+    entry.isAttached = false;
 
-    const isAttached = applyPlacement(parent, () => {
+    applyPlacement(parent, () => {
         const didAttachElement = keepPlacementError(leafElement(entry.node) ?? entry.node, () => {
             runAttach(parent, entry, index);
         });
@@ -866,10 +904,10 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): bo
             applyLazyProps(entry);
         }
 
-        return didAttachElement;
+        entry.isAttached = didAttachElement;
     });
 
-    if (!isAttached) {
+    if (!entry.isAttached) {
         return false;
     }
 
@@ -890,8 +928,16 @@ const commitAttaches = (parent: ElementNode): void => {
     const pending = uncommittedAttaches.get(parent);
     uncommittedAttaches.delete(parent);
 
-    for (const attach of pending?.values() ?? []) {
-        applyPlacement(parent, attach);
+    for (const [entry, attach] of pending ?? []) {
+        applyPlacement(parent, () => {
+            entry.isAttached = placeMounting(leafElement(entry.node) ?? entry.node, attach);
+
+            if (entry.isAttached) {
+                placeMounting(entry.node, () => {
+                    applyLazyProps(entry);
+                });
+            }
+        });
     }
 };
 
@@ -966,8 +1012,13 @@ const detachEntry = (parent: ElementNode, entry: PlacedChild, info: DetachInfo):
     if (entry.node.kind === LAZY_KIND) {
         replaceAdopted(entry.node, null);
         notifyAdoption(entry.node);
-    } else if (entry.object instanceof Gtk.EventController && info.isParentRemoved) {
-        disconnectAllHandlers(entry.node, pendingEndSignals(entry.object));
+    } else {
+        entry.node.bufferView = null;
+        entry.node.bufferEditable = null;
+
+        if (entry.object instanceof Gtk.EventController && info.isParentRemoved) {
+            disconnectAllHandlers(entry.node, pendingEndSignals(entry.object));
+        }
     }
 
     queueArrangement(parent, entry);
@@ -1145,6 +1196,7 @@ const adoptParentOwned = (parent: ElementNode, entries: PlacedChild[], slot: str
         adopted: object,
         slot,
         behavior: null,
+        isAttached: true,
         attachOrder: 0,
     };
 

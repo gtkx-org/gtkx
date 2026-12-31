@@ -32,6 +32,7 @@ type PlacedChild = {
     adopted: GObject.Object | null;
     slot: string;
     behavior: ElementBehavior | null;
+    isAttached: boolean;
     attachOrder: number;
 };
 

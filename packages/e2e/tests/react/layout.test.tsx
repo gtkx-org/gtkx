@@ -33,6 +33,7 @@ import {
     GtkPopover,
     GtkSizeGroup,
     GtkSwitch,
+    type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
@@ -628,6 +629,8 @@ class InsetLayoutBase extends Gtk.LayoutManager {
     }
 }
 
+const Panel = registerClass(class extends Gtk.Widget {}, { typeName: "GtkxPanel" });
+const GtkxPanel = createElementComponent<GtkWidgetProps<Gtk.Widget>>("GtkxPanel", Panel);
 const InsetLayout = registerClass(InsetLayoutBase, { typeName: "GtkxInsetLayout" });
 const InsetLayoutElement = createElementComponent("GtkxInsetLayout", InsetLayout);
 
@@ -1025,6 +1028,27 @@ describe("render - layout children of any layout manager", () => {
         expect(cell).toHaveObjectProperty("column", 2);
         expect(cell).toHaveObjectProperty("row", 1);
         expect(childRef.current).toBe(cell);
+    });
+
+    it("applies and updates a layout child's props in a registered widget that mounts with it", async () => {
+        const buttonRef = createRef<Gtk.Button>();
+        const childRef = createRef<Gtk.GridLayoutChild>();
+
+        const panel = (column: number) => (
+            <GtkxPanel layoutManager={<GtkGridLayout />}>
+                <GtkGridLayoutChild ref={childRef} column={column}>
+                    <GtkButton ref={buttonRef} label="Cell" />
+                </GtkGridLayoutChild>
+            </GtkxPanel>
+        );
+
+        const { rerender } = await render(panel(2));
+        const button = buttonRef.current as Gtk.Button;
+        const cell = button.getParent()?.getLayoutManager()?.getLayoutChild(button);
+        expect(cell).toHaveObjectProperty("column", 2);
+        expect(childRef.current).toBe(cell);
+        await rerender(panel(3));
+        expect(cell).toHaveObjectProperty("column", 3);
     });
 
     const first = new Gtk.GridLayout();
