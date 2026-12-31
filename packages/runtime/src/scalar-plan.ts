@@ -687,8 +687,15 @@ const objectPlan = ({ typeName, ...layout }: Extract<Descriptor, { kind: "object
         ...(typeName === undefined ? {} : { typeResolver: typeResolver(typeName) }),
     });
 
+const checkRecordSize = ({ size = 0 }: Extract<Descriptor, { kind: "boxed" | "struct" }>): void => {
+    if (!Number.isInteger(size) || size < 0 || size > 0xffffffff) {
+        throw new RangeError("A record size must fit an unsigned 32-bit byte count");
+    }
+};
+
 const boxedPlan = (descriptor: Extract<Descriptor, { kind: "boxed" }>): PlanDefinition => {
     const { abiFields, sharedLibrary, getTypeFnName, freeFnName, ...layout } = descriptor;
+    checkRecordSize(descriptor);
 
     return identityPlan({
         ...layout,
@@ -706,6 +713,7 @@ const boxedPlan = (descriptor: Extract<Descriptor, { kind: "boxed" }>): PlanDefi
 
 const structPlan = (descriptor: Extract<Descriptor, { kind: "struct" }>): PlanDefinition => {
     const { abiFields, sharedLibrary, copyFnName, freeFnName, copyStrategy, ...layout } = descriptor;
+    checkRecordSize(descriptor);
 
     if (copyStrategy !== undefined && copyStrategy !== "cairo-path") {
         throw new TypeError(`Unsupported foreign record copy strategy '${copyStrategy}'`);

@@ -124,20 +124,16 @@ const fillCallerAllocatedBuffer = (descriptor: Descriptor, target: object, sourc
     }
 
     if ((descriptor.kind === "boxed" || descriptor.kind === "struct") && descriptor.size !== undefined) {
-        const record = inlineRecords.getOrInsertComputed(descriptor.size, (size) => {
-            if (!Number.isInteger(size) || size < 0 || size > 0xffffffff) {
-                throw new RangeError("A caller-allocated record size must fit an unsigned 32-bit byte count");
-            }
-
-            return compileDescriptor({
+        const record = inlineRecords.getOrInsertComputed(descriptor.size, (size) =>
+            compileDescriptor({
                 kind: "struct",
                 ownership: "borrowed",
                 size,
                 isCallerAllocated: false,
                 isInline: true,
                 isValueSafe: false,
-            });
-        });
+            }),
+        );
 
         writeField(record, getHandle(target), 0, getHandle(source));
 

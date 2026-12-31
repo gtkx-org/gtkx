@@ -365,7 +365,7 @@ test("calls are skipped with their fallback return while the main thread stays i
 
     const emission = startEmission(getHandle(emitter), 8);
     sleepNatively(1000);
-    expect(await finish(job)).toEqual({ result: FALLBACK, doubled: -1 });
+    expect(await finish(job)).toEqual({ result: FALLBACK, doubled: 0 });
     expect((await finish(emission)).result).toBe(FALLBACK);
     expect(caughtWarnings()).toBe(2);
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -438,7 +438,7 @@ test("a call is skipped instead of deadlocking when the main thread waits for th
         return [3, 4];
     });
 
-    expect(outcome).toEqual([FALLBACK, -1]);
+    expect(outcome).toEqual([FALLBACK, 0]);
     expect(caughtWarnings()).toBe(1);
     expect(performance.now() - started).toBeLessThan(5_000);
     await new Promise((resolve) => setTimeout(resolve, 100));

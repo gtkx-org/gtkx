@@ -125,7 +125,7 @@ unsafe extern "C" fn write(
             Ok(false) => write_default(),
             Err(error) => {
                 let output = write_default();
-                CallbackErrorScope::deliver(env, error);
+                CallbackErrorScope::deliver_thrown(env, error, "The log writer");
                 output
             }
         }

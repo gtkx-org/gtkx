@@ -299,7 +299,7 @@ fn written_error_index(signature: &FunctionSignature, stashes: &[ffi::Stash]) ->
 /// and a later call from C does nothing: the JavaScript function and what it captures are
 /// released, while the native record C was given stays alive and inert for the life of the
 /// process. Such a call returns the callback's fallback value, releases the arguments C gives it
-/// ownership of, and sets no output, as a call GTKX cannot run does.
+/// ownership of, and empties its outputs, as a call GTKX cannot run does.
 fn commit_pending_transfers(
     completion: Option<&AsyncCompletion>,
     signature: &FunctionSignature,

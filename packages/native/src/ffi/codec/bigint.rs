@@ -255,17 +255,12 @@ impl Decoder for BigIntCodec {
 impl PtrWriter for BigIntCodec {
     fn write_return_to_ptr(
         &self,
-        env: &Env,
+        _env: &Env,
         ret: ffi::Slot,
         value: &std::result::Result<Unknown<'_>, ()>,
     ) -> anyhow::Result<()> {
         let stash = match value {
-            Ok(unknown) => Self::integer_from_value(*unknown)
-                .and_then(|integer| self.checked_to_stash(integer))
-                .unwrap_or_else(|error| {
-                    reject_callback_return(*env, &error);
-                    self.zero_stash()
-                }),
+            Ok(unknown) => self.checked_to_stash(Self::integer_from_value(*unknown)?)?,
             Err(()) => self.zero_stash(),
         };
         let _ = unsafe { stash.write_scalar_to_ptr(ret.as_ptr()) };
