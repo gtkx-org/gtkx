@@ -81,6 +81,12 @@ describe("onExit for a process stopped by a signal", () => {
         },
     );
 
+    it("dies of the signal after a listener received what a callback threw", async () => {
+        const run = await runUntilSignalled("SIGTERM", "failing");
+        expect(run.output).toContain("REPORTED");
+        expect(run.signal).toBe("SIGTERM");
+    });
+
     it.each(["handled", "handled signal-exit"])(
         "leaves the exit to a handler the process installed itself: %s",
         async (mode) => {
