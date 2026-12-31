@@ -8,6 +8,7 @@ import { createProjectStaging, type ProjectStaging } from "../internal/project-s
 import { gtkxAssetImports } from "./asset-imports.js";
 import { gtkxBuiltUrl } from "./built-url.js";
 import { gtkxCss } from "./css.js";
+import { gtkxElements } from "./elements.js";
 import { gtkxFont } from "./font.js";
 import { type CatalogWriteListener, gtkxI18n } from "./i18n.js";
 import { gtkxIcons } from "./icons.js";
@@ -66,6 +67,7 @@ const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
         ...(entryPath === undefined
             ? []
             : [
+                  gtkxElements(loadConfig, entryPath),
                   gtkxI18n({
                       entryPath,
                       loadConfig,

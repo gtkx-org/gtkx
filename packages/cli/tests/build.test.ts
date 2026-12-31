@@ -349,6 +349,21 @@ describe("gtkx build", () => {
         ]);
     });
 
+    it("maps the stack traces of the locale module of @gtkx/i18n with sourceMaps", async () => {
+        using project = createProject({ sourceMaps: true });
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+        project.write("src/index.ts", 'import { t } from "@gtkx/i18n";\nprocess.stdout.write(t("Open"));');
+        await invoke(["build", "--cwd", project.root]);
+        project.write("dist/gtkx-i18n.json", JSON.stringify({ localeDir: 1 }));
+        const locale = realpathSync(join(project.root, "node_modules/@gtkx/i18n/dist/locale.js"));
+
+        await expect(runBundle(project.root)).rejects.toHaveProperty(
+            "stderr",
+            expect.stringMatching(new RegExp(`at bundledLocaleDir \\(${RegExp.escape(locale)}:\\d+:\\d+\\)`)),
+        );
+    });
+
     it("lists installed packages but not linked workspace packages as bundled third-party code", async () => {
         using project = createProject();
 
@@ -1516,6 +1531,48 @@ describe("gtkx build", () => {
         expect(JSON.parse(await run(join(stage, "lib", binary, "bundle.mjs")))).toEqual(translated);
     });
 
+    it("translates an app and a library that each have their own copy of @gtkx/i18n", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const i18n = join(project.root, "node_modules/example-charts/node_modules/@gtkx/i18n");
+        const installed = realpathSync(join(project.root, "node_modules/@gtkx/i18n"));
+
+        for (const entry of ["package.json", "dist"]) {
+            cpSync(join(installed, entry), join(i18n, entry), { recursive: true });
+        }
+
+        for (const name of ["@gtkx/config", "@gtkx/runtime", "i18next", "react-i18next"]) {
+            mkdirSync(dirname(join(i18n, "node_modules", name)), { recursive: true });
+            symlinkSync(realpathSync(join(installed, "node_modules", name)), join(i18n, "node_modules", name), "dir");
+        }
+
+        installPackage(
+            project,
+            "example-charts",
+            {
+                "index.js": `import { t } from "@gtkx/i18n";
+                export const greet = (name) => t("Hello, {{name}}!", { name });`,
+            },
+            "module",
+        );
+
+        project.write("po/LINGUAS", "fr\n");
+        project.write("po/fr.po", readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8"));
+
+        project.write(
+            "src/index.ts",
+            `import { t } from "@gtkx/i18n";
+            import { greet } from "example-charts";
+            process.stdout.write(JSON.stringify([t("Hello, {{name}}!", { name: "Ada" }), greet("Grace")]));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        vi.stubEnv("LANG", "fr_FR.UTF-8");
+        vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
+        vi.stubEnv("LANGUAGE", "fr");
+        expect(JSON.parse(await runBundle(project.root))).toEqual(["Bonjour, Ada !", "Bonjour, Grace !"]);
+    });
+
     it("warns once about a class a production bundle dropped, unless the app references it", async () => {
         const buildEnumRow = async (itemCheck: string) => {
             const project = createProject();
@@ -2034,6 +2091,73 @@ describe("gtkx build", () => {
             });
 
             expect(stdout).toBe("Mon,Tue");
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("registers element behaviors from the module that also creates the root", async () => {
+        using project = createProject({ elements: { behaviors: "./src/elements.ts" } });
+        writeBehaviorsApp(project, "(labels) => { process.stdout.write(labels); setTimeout(quit, 100); }");
+        const app = readFileSync(join(project.root, "src/index.tsx"), "utf8");
+
+        project.write(
+            "src/main.tsx",
+            `export { plotElements } from "./plot.tsx";
+            ${app.replace("createRoot().render(", "export const start = () => createRoot().render(")}`,
+        );
+
+        project.write("src/index.tsx", 'const { start } = await import("./main.tsx");\nstart();');
+
+        project.write(
+            "src/elements.ts",
+            `import { mergeElementConfigs } from "@gtkx/react/config";
+            import { plotElements } from "./main.tsx";
+            export default mergeElementConfigs(plotElements);`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            expect(await runBundle(project.root)).toBe("Mon,Tue");
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("loads the behaviors module with the app and not with a command that needs no display", async () => {
+        using project = createProject({ elements: { behaviors: "./src/elements.ts" } });
+        writeBehaviorsApp(project, "(labels) => { process.stdout.write(labels); setTimeout(quit, 100); }");
+        renameSync(join(project.root, "src/index.tsx"), join(project.root, "src/main.tsx"));
+
+        project.write(
+            "src/index.tsx",
+            `if (process.argv.includes("--list")) {
+                process.stdout.write("No tasks");
+            } else {
+                await import("./main.js");
+            }`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const bundle = join(project.root, "dist/bundle.mjs");
+
+        const command = await promisify(execFile)(process.execPath, [bundle, "--list"], {
+            env: {
+                ...process.env,
+                DISPLAY: undefined,
+                WAYLAND_DISPLAY: undefined,
+                XDG_RUNTIME_DIR: project.root,
+            },
+            timeout: 30_000,
+        });
+
+        expect(command.stdout).toBe("No tasks");
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            expect(await runBundle(project.root)).toBe("Mon,Tue");
         } finally {
             stopDisplay();
         }
