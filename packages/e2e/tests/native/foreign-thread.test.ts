@@ -274,8 +274,8 @@ const joinLog = t.bind(library, "gtkx_foreign_log_join", [t.buffer], t.void);
 const catchWarnings = t.bind(library, "gtkx_foreign_catch_warnings", [], t.void);
 const caughtWarnings = t.bind(library, "gtkx_foreign_caught_warnings", [], t.int32);
 const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
-
 const ClosableStream = registerClass(Stream, { typeName: createTypeNameFactory("Foreign")("GtkxForeignStream") });
+
 registerWrapperClass(Emitter, emitterType, getVfuncRegistry(GObject.Object));
 
 const requestCallback = t.callback([t.object(), t.int32, t.void], t.int32, {

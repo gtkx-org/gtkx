@@ -68,6 +68,7 @@ const glFn = (name: string, descriptors: string[], returnType: string): string =
         isReturnRequired: false,
         canThrow: false,
         returnsCallbackOwner: false,
+        runsWaitingCallbacks: false,
     });
 
 const buildEmittedReturn = (

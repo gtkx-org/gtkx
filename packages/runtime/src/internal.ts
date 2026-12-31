@@ -158,7 +158,6 @@ export {
     readCountedArray,
     releaseHandle,
     reportExternalMemory,
-    runWaitingCallbacks,
     setLogWriter,
     setWrapperBorrow,
 } from "./native.js";

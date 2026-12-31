@@ -7708,27 +7708,56 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ error: null });
     });
 
-    it("runs the callback a streaming thread waits for before Gst.Element.setState changes the state", async () => {
+    it("runs the callback a streaming thread waits for before a GStreamer call that waits for that thread", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Gst-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
 
         const consumer = `import * as Gst from "@gtkx/gi/gst";
+            type Streaming = { pipeline: Gst.Pipeline; pad: Gst.Pad; source: Gst.Pad };
             Gst.init([]);
-            const pipeline = Gst.parseLaunch("videotestsrc ! fakesink name=sink sync=false");
-            if (!(pipeline instanceof Gst.Pipeline)) throw new TypeError("not a pipeline");
-            const pad = pipeline.getByName("sink")?.getStaticPad("sink");
-            if (pad === undefined || pad === null) throw new TypeError("no sink pad");
-            let calls = 0;
-            const probe = pad.addProbe(Gst.PadProbeType.BUFFER, () => {
-                calls++;
-                return Gst.PadProbeReturn.OK;
-            });
-            const deadline = Date.now() + 10_000;
-            while (calls === 0 && Date.now() < deadline) pipeline.setState(Gst.State.PLAYING);
-            pad.removeProbe(probe);
-            pipeline.setState(Gst.State.NULL);
-            console.log(JSON.stringify({ hasRun: calls > 0 }));`;
+            const deadline = Date.now() + 15_000;
+            const flush = Gst.SeekFlags.FLUSH;
+            const calls: Record<string, (streaming: Streaming) => unknown> = {
+                setState: ({ pipeline }) => pipeline.setState(Gst.State.NULL),
+                seek: ({ pipeline }) =>
+                    pipeline.seek(1, Gst.Format.TIME, flush, Gst.SeekType.SET, 0, Gst.SeekType.NONE, 0),
+                seekSimple: ({ pipeline }) => pipeline.seekSimple(Gst.Format.TIME, flush, 0),
+                sendEvent: ({ pipeline }) => pipeline.sendEvent(Gst.Event.newFlushStart()),
+                setActive: ({ pad }) => pad.setActive(false),
+                padSendEvent: ({ pad }) => pad.sendEvent(Gst.Event.newEos()),
+                pushEvent: ({ source }) => source.pushEvent(Gst.Event.newEos()),
+                pauseTask: ({ source }) => source.pauseTask(),
+                stopTask: ({ source }) => source.stopTask(),
+            };
+            const start = (): Streaming => {
+                const pipeline = Gst.parseLaunch("videotestsrc ! fakesink name=sink sync=false");
+                if (!(pipeline instanceof Gst.Pipeline)) throw new TypeError("not a pipeline");
+                const pad = pipeline.getByName("sink")?.getStaticPad("sink");
+                const source = pad?.getPeer();
+                if (!pad || !source) throw new TypeError("no linked pads");
+                return { pipeline, pad, source };
+            };
+            const runsCallback = (call: (streaming: Streaming) => unknown): boolean => {
+                let hasRun = false;
+                while (!hasRun && Date.now() < deadline) {
+                    const streaming = start();
+                    let runs = 0;
+                    const probe = streaming.pad.addProbe(Gst.PadProbeType.BUFFER, () => {
+                        runs++;
+                        return Gst.PadProbeReturn.OK;
+                    });
+                    streaming.pipeline.setState(Gst.State.PLAYING);
+                    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+                    streaming.pad.removeProbe(probe);
+                    call(streaming);
+                    hasRun = runs > 0;
+                    streaming.pipeline.setState(Gst.State.NULL);
+                }
+                return hasRun;
+            };
+            const blocked = Object.keys(calls).filter((name) => !runsCallback(calls[name] ?? (() => undefined)));
+            console.log(JSON.stringify({ blocked }));`;
 
         expect(diagnostics(directory.path, consumer)).toEqual([]);
 
@@ -7736,10 +7765,10 @@ describe("generated bindings", () => {
             cwd: directory.path,
             encoding: "utf8",
             stdio: "pipe",
-            timeout: 20_000,
+            timeout: 30_000,
         });
 
-        expect(JSON.parse(output)).toEqual({ hasRun: true });
+        expect(JSON.parse(output)).toEqual({ blocked: [] });
     });
 
     it("lends a Gst.Buffer to a virtual method without a reference, so its element can still resize it", async () => {

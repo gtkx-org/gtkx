@@ -101,11 +101,13 @@ test("a message logged on a fiber goes to GLib's default writer instead of the J
     });
 
     logOnFiber("logged on a fiber");
+
     GLib.logVariant(
         "GtkxFibers",
         GLib.LogLevelFlags.LEVEL_MESSAGE,
         new GLib.Variant("a{sv}", { MESSAGE: new GLib.Variant("s", "logged on the main stack") }),
     );
+
     GLib.logSetWriterDefault();
     expect(messages).toEqual(["logged on the main stack"]);
 });

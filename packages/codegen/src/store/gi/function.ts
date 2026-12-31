@@ -70,6 +70,18 @@ const DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES: Set<string> = new Set([
 
 const CALLBACK_OWNER_FACTORIES: Set<string> = new Set(["gtk_custom_layout_new"]);
 
+const STREAM_LOCKING_CALLS: Set<string> = new Set([
+    "gst_element_seek",
+    "gst_element_seek_simple",
+    "gst_element_send_event",
+    "gst_element_set_state",
+    "gst_pad_pause_task",
+    "gst_pad_push_event",
+    "gst_pad_send_event",
+    "gst_pad_set_active",
+    "gst_pad_stop_task",
+]);
+
 const renderFnExpression = (
     context: ModuleContext,
     fn: GirFunction,
@@ -97,6 +109,7 @@ const renderFnExpression = (
         isReturnRequired: isConstructor && !fn.returnValue.nullable,
         canThrow: fn.throws,
         returnsCallbackOwner: CALLBACK_OWNER_FACTORIES.has(fn.cIdentifier),
+        runsWaitingCallbacks: STREAM_LOCKING_CALLS.has(fn.cIdentifier),
     });
 };
 
