@@ -98,8 +98,9 @@ export type {
 } from "./prop-types.js";
 export type { InspectionConfig } from "./reconciler/host-config.js";
 export { didApplyAnimatedProps } from "./reconciler/animated-props.js";
-export { flushAnimatedProps, isSameNativeValue } from "./reconciler/apply-props.js";
+export { flushAnimatedProps } from "./reconciler/apply-props.js";
 export { keepingFocus, regrabFocus } from "./reconciler/focus.js";
+export { isSameNativeValue } from "./reconciler/native-values.js";
 export { isRootElement } from "./reconciler/root-element.js";
 export { commitSync } from "./reconciler/root.js";
 export { applyWrite, isApplyingWrite } from "./reconciler/signals.js";

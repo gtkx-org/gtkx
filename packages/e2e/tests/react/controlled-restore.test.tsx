@@ -33,6 +33,7 @@ import {
     GtkToggleButton,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
+import { flushSync } from "@gtkx/react";
 import { act, render, screen, type TypeOptions, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, startTransition, useState } from "react";
 import { future } from "virtual:gtkx-config";
@@ -50,6 +51,12 @@ type ControlledCase<V> = {
     field: (props: FieldProps<V>) => ReactNode;
     change: () => Promise<void>;
     read: () => V;
+};
+
+type FlushingField = {
+    name: string;
+    field: (value: number, onUserChange: (proposed: number) => void) => ReactNode;
+    change: () => Promise<void>;
 };
 
 type TypedField = ControlledCase<boolean | number | string> & { widget: () => Gtk.Widget; cursor: () => number };
@@ -525,6 +532,43 @@ const CASES: ControlledCase<boolean | number | string>[] = [
     },
 ];
 
+const raiseSpinButton = () => userEvent.keyboard(screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON), "{ArrowUp}");
+
+const FLUSHING_FIELDS: FlushingField[] = [
+    {
+        name: "onNotifyValue of a GtkSpinButton",
+        field: (value, onUserChange) => (
+            <GtkSpinButton
+                adjustment={<GtkAdjustment upper={10} stepIncrement={1} />}
+                value={value}
+                onNotifyValue={onUserChange}
+            />
+        ),
+        change: raiseSpinButton,
+    },
+    {
+        name: "onValueChanged of a GtkSpinButton",
+        field: (value, onUserChange) => (
+            <GtkSpinButton
+                adjustment={<GtkAdjustment upper={10} stepIncrement={1} />}
+                value={value}
+                onValueChanged={(spin) => onUserChange(spin.getValue())}
+            />
+        ),
+        change: raiseSpinButton,
+    },
+    {
+        name: "onValueChanged of a GtkScale",
+        field: (value, onUserChange) => (
+            <GtkScale
+                adjustment={<GtkAdjustment upper={10} value={value} />}
+                onValueChanged={(scale) => onUserChange(scale.getValue())}
+            />
+        ),
+        change: () => userEvent.slide(screen.getByRole(Gtk.AccessibleRole.SLIDER), 6),
+    },
+];
+
 const hideTextFrom = async (offset: number): Promise<Gtk.TextBuffer> => {
     const buffer = mounted(textViewRef).getBuffer();
     const tag = new Gtk.TextTag({ invisible: true });
@@ -569,6 +613,35 @@ const changeField = async <V,>(testCase: ControlledCase<V>, initial: V | undefin
     await testCase.change();
 
     return testCase.read();
+};
+
+const renderFlushing = async <V,>(
+    field: (value: V, onUserChange: (proposed: V) => void) => ReactNode,
+    initial: V,
+    answer: (proposed: V, setValue: (value: V) => void, commitOther: () => void) => void,
+): Promise<V[]> => {
+    const proposals: V[] = [];
+
+    const Harness = (): ReactNode => {
+        const [value, setValue] = useState(initial);
+        const [, setCount] = useState(0);
+
+        return field(value, (proposed) => {
+            proposals.push(proposed);
+
+            if (proposals.length <= 5) {
+                answer(proposed, setValue, () => {
+                    flushSync(() => {
+                        setCount(proposals.length);
+                    });
+                });
+            }
+        });
+    };
+
+    await render(<Harness />);
+
+    return proposals;
 };
 
 const typeIntoEntry = async (text: string, options?: TypeOptions): Promise<Gtk.Entry> => {
@@ -738,12 +811,38 @@ describe("controlled props", () => {
             expect(await changeField(testCase, testCase.initial, accept)).toBe(testCase.changed);
         });
 
+        it("reports a change once to a handler that flushes other state first", async () => {
+            const proposals = await renderFlushing(
+                (value, onUserChange) => testCase.field({ value, onUserChange }),
+                testCase.initial,
+                (proposed, setValue, commitOther) => {
+                    commitOther();
+                    setValue(proposed);
+                },
+            );
+
+            await testCase.change();
+            expect(proposals).toEqual([testCase.changed]);
+            expect(testCase.read()).toBe(testCase.changed);
+        });
+
         it("leaves the value to the widget when the prop is undefined", async () => {
             await renderField(testCase, undefined, keep);
             const before = testCase.read();
             await testCase.change();
             expect(testCase.read()).not.toBe(before);
         });
+    });
+
+    it.each(FLUSHING_FIELDS)("reports a change once to $name that flushes another value", async (testCase) => {
+        const proposals = await renderFlushing(testCase.field, 5, (proposed, setValue) => {
+            flushSync(() => {
+                setValue(proposed + 1);
+            });
+        });
+
+        await testCase.change();
+        expect(proposals).toEqual([6]);
     });
 
     describe.each([ENTRY_TEXT, ENTRY_BUFFER_TEXT])("GtkEntry cursor across a write of $name", (testCase) => {

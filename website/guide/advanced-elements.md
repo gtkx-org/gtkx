@@ -13,12 +13,12 @@ GTKX writes a prop again only when its value has changed. It compares two native
 
 [Handlers don't report the props that a commit writes](/guide/jsx-elements#props-signals-and-notifications). Handlers for what follows from the write run at once, such as `onNotifySelectedItem` when the commit writes `selected`, or `onMap` when it shows a hidden widget.
 
-When a commit adds or removes elements, these handlers wait until the commit and its layout effects have finished, so refs are set by then:
+When a commit adds, removes or reveals elements, these handlers wait until the commit and its layout effects have finished, so refs are set by then:
 
 - `onNotifyX` runs when adding or removing children changed the property, such as the selected page after the selected tab is removed.
-- Signals that a widget emits when it is added to a shown window, such as `onRealize` and `onMap`, run then too.
+- Signals that an added element emits, such as `onRealize`, `onMap` or the `onEnter` of a `GtkEventControllerFocus`, run then too, and so does the `onMap` of content that an `Activity` or `Suspense` boundary reveals.
 
-A handler that returns a value to GTK, such as `onCreateContext`, runs at once.
+A handler that returns a value to GTK, such as `onCreateContext`, runs at once, and so do the handlers of a list item factory.
 
 ### When an element unmounts
 

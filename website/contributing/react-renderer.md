@@ -87,7 +87,9 @@ Handler props map to GObject signals using generated metadata or registered cust
 
 The connected native handler dispatches to the JavaScript handler with React's discrete event priority. `useSignal` handlers and shortcut callbacks go through the same dispatch. The renderer tracks its own property writes and tree mutations and suppresses the configured user-event signals they emit, matching property notifications to the property being written where possible, so prop updates don't trigger user-input handlers.
 
-Notifications that a child attach or detach causes are queued instead and delivered after the commit's layout effects. A queued notification is dropped when a later write in the same commit, such as a controlled prop, writes that property, or when the property ends the commit with the value it had before or the value its prop asks for.
+Notifications that a child attach or detach causes are queued instead and delivered after the commit's layout effects. A queued notification is dropped when a later write in the same commit, such as a controlled prop, writes that property, or when the property ends the commit with the value it had before or the value its prop asks for. The other signals of an element that the commit inserts or reveals wait in the same queue, whatever emits them, so refs are set when their handlers run. The handlers of a list item factory run at once, because GTK shows a row as soon as `bind` returns, and a factory reaches its view only once React commits the view.
+
+GTK emits `notify` and `value-changed` without recursion: a write inside a running handler is reported after the handler returns, when the write is no longer pending. `signals.ts` therefore records the value that such a write leaves, and drops the report of it. Hiding and revealing content for an `Activity` or `Suspense` boundary counts as a write of `visible`, so handlers hear of every other property that the widget changes as a result.
 
 Signal behavior changes should be checked through an actual interaction and through a prop-driven update, since those paths can emit the same native signal for different reasons.
 

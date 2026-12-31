@@ -2,7 +2,6 @@ import type { SignalHandler } from "@gtkx/runtime";
 import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
-import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
@@ -59,6 +58,7 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
+import { isSameNativeValue } from "./native-values.js";
 import {
     type AnyNode,
     childNodes,
@@ -93,15 +93,14 @@ import {
     applyMutation,
     applyPlacement,
     applyWrite,
+    commitSignals,
     connectHandler,
     connectInternalHandler,
     connectInternalHandlerAfter,
     disconnectHandler,
     isApplyingWrite,
-    releaseNotifies,
     scheduleQueuedNotifies,
     settleQueuedNotifies,
-    whileInserting,
 } from "./signals.js";
 import { commitStyle, updateStyle } from "./style.js";
 import { hasSameText, heldText, replaceBufferText, TEXT_PROP, watchHistory } from "./text-buffer.js";
@@ -118,7 +117,6 @@ type PropChange = { prev: Props; next: Props };
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
 type ShownPopover = { isPlaced: boolean };
-type EquatableValue = { equal: (other: EquatableValue) => boolean };
 
 const CHILDREN_PROP = "children";
 const REACT_RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key"]);
@@ -976,28 +974,6 @@ const refusePropChange = (typeName: string, name: string): void => {
 
 const hasAppliedValue = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : value !== undefined);
 
-const isEquatableValue = (value: unknown): value is EquatableValue =>
-    typeof value === "object" && value !== null && typeof Reflect.get(value, "equal") === "function";
-
-const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
-    prev.length === next.length && prev.every((item, index) => isSameNativeValue(item, next[index]));
-
-const isSameLocalTime = (prev: unknown, next: unknown): boolean =>
-    !(prev instanceof GLib.DateTime && next instanceof GLib.DateTime) || prev.getUtcOffset() === next.getUtcOffset();
-
-const isSameBytes = (prev: Uint8Array, next: Uint8Array): boolean =>
-    prev.length === next.length && prev.every((byte, index) => byte === next[index]);
-
-const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
-    Object.is(prev, next) ||
-    (Array.isArray(prev) && Array.isArray(next) && isSameArray(prev, next)) ||
-    (prev instanceof Uint8Array && next instanceof Uint8Array && isSameBytes(prev, next)) ||
-    (isEquatableValue(prev) &&
-        isEquatableValue(next) &&
-        Object.getPrototypeOf(prev) === Object.getPrototypeOf(next) &&
-        prev.equal(next) &&
-        isSameLocalTime(prev, next));
-
 const isConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange): boolean =>
     info.constructOnly.has(name) && !isSlotName(info, name) && !isSameNativeValue(change.prev[name], change.next[name]);
 
@@ -1285,6 +1261,14 @@ const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void =
 const isRefusedOpening = (node: ElementNode, value: unknown): boolean =>
     value === true && shownPopovers.get(node)?.isPlaced === false;
 
+const settleAfterCommit = (node: ElementNode, name: string, value: unknown): void => {
+    const isSettledAfterEvent = changedControlled.has(node) && isSameNativeValue(node.props[name], value);
+
+    if (!isSettledAfterEvent) {
+        queueSettle(node, committedControlled);
+    }
+};
+
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
     shownPopovers.delete(node);
 
@@ -1306,7 +1290,7 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
                     watchPlacement(node, info, prop);
                 });
 
-                queueSettle(node, committedControlled);
+                settleAfterCommit(node, prop, next[prop]);
             }
         }
     }
@@ -1582,7 +1566,7 @@ const restoreDependentProps = (node: ElementNode): void => {
 const commitElement = (node: ElementNode): void => {
     const info = typeInfoFor(node.typeName);
     markCommitted(node);
-    releaseNotifies(node);
+    commitSignals(node);
     insertedElements.add(node);
     markAccessible(node, null);
     queueCommittedHooks(node, info);
@@ -1711,7 +1695,7 @@ const hideForActivity = (node: ElementNode, names: string[]): void => {
     const { object } = node;
     const record: ActivityRecord = new Map([...recordShown(node, names), ...(takeActivityHidden(object) ?? [])]);
 
-    applyMutation(() => {
+    applyWrite(VISIBLE_PROP, () => {
         for (const name of record.keys()) {
             writeValue(object, name, false);
         }
@@ -1733,7 +1717,7 @@ const revealForActivity = (node: ElementNode): void => {
     if (record.has(VISIBLE_PROP)) {
         const isVisible = record.get(VISIBLE_PROP) === true;
 
-        applyMutation(() => {
+        applyWrite(VISIBLE_PROP, () => {
             const { visible } = node.props;
 
             const isApplied = whileRevealing(object, isVisible, () =>
@@ -1773,7 +1757,7 @@ const hideSubtreeForActivity = (node: ElementNode): void => {
     hideForActivity(node, content === null ? [VISIBLE_PROP, ...anchoredProps] : [...anchoredProps]);
 
     if (content !== null) {
-        applyMutation(() => {
+        applyWrite(VISIBLE_PROP, () => {
             hidePageContent(content);
         });
     }
@@ -1791,7 +1775,7 @@ const revealSubtreeForActivity = (node: ElementNode): void => {
     const content = getPageContent(node);
 
     if (content !== null) {
-        applyMutation(() => {
+        applyWrite(VISIBLE_PROP, () => {
             showPageContent(content);
         });
     }
@@ -1918,7 +1902,7 @@ const finishOpening = (node: ElementNode, widget: Gtk.Widget, name: string, open
 
     if (isOpeningWanted(node, name, opening)) {
         if (opening.isQuiet) {
-            applyMutation(() => {
+            applyWrite(VISIBLE_PROP, () => {
                 writeValue(widget, name, true);
             });
         } else {
@@ -1996,13 +1980,7 @@ const writeDefaultProps = (node: ElementNode): void => {
 };
 
 const showMountedWindow = (node: ElementNode): void => {
-    const widgets = [node, ...elementsBelow(node)].filter(({ object }) => object instanceof Gtk.Widget);
-
-    whileInserting(widgets, () => {
-        applyMutation(() => {
-            writeValue(node.object, VISIBLE_PROP, true);
-        });
-    });
+    writeValue(node.object, VISIBLE_PROP, true);
 };
 
 const flushWindows = (): void => {
@@ -2095,7 +2073,6 @@ export {
     applyAdoptedProps,
     adoptProps,
     isReplacedByChild,
-    isSameNativeValue,
     keepsSetupValue,
     didRefusePropChange,
     findConstructOnlyChange,

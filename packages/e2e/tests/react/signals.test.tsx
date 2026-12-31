@@ -12,6 +12,8 @@ import {
     GtkBox,
     GtkButton,
     GtkCheckButton,
+    GtkColumnView,
+    GtkColumnViewColumn,
     GtkEntry,
     GtkEntryBuffer,
     GtkEventControllerFocus,
@@ -19,6 +21,8 @@ import {
     GtkLabel,
     GtkListView,
     GtkNoSelection,
+    GtkNotebook,
+    GtkNotebookPage,
     GtkOverlay,
     GtkShortcut,
     GtkShortcutController,
@@ -31,9 +35,10 @@ import {
     GtkText,
     GtkTextBuffer,
     GtkTextView,
+    GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
-import { createElementComponent, createPortal } from "@gtkx/react";
+import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useLayoutEffect, useRef, useState } from "react";
@@ -286,6 +291,34 @@ const ToggleProbe = ({ activeName, onNotifyActive, onNotifyActiveName }: ToggleP
         <AdwToggle name="two" label="two" />
     </AdwToggleGroup>
 );
+
+const TabbedPages = ({ children }: { children: ReactNode }) => (
+    <AdwTabView>
+        <AdwTabPage title="First">
+            <GtkButton label="First" />
+        </AdwTabPage>
+        {children !== null && (
+            <AdwTabPage title="Second" selected>
+                {children}
+            </AdwTabPage>
+        )}
+    </AdwTabView>
+);
+
+const NotebookPages = ({ children }: { children: ReactNode }) => (
+    <GtkNotebook page={children === null ? 0 : 1}>
+        <GtkNotebookPage tabLabel="First">
+            <GtkLabel label="First" />
+        </GtkNotebookPage>
+        {children !== null && <GtkNotebookPage tabLabel="Second">{children}</GtkNotebookPage>}
+    </GtkNotebook>
+);
+
+const getRowText = (row: GObject.Object): string | null => {
+    const item = row instanceof Gtk.ColumnViewRow ? row.getItem() : null;
+
+    return item instanceof Gtk.StringObject ? item.getString() : null;
+};
 
 const PortalHost = ({ isActive, onToggled }: { isActive: boolean; onToggled: () => void }) => {
     const [target, setTarget] = useState<Gtk.Box | null>(null);
@@ -854,9 +887,14 @@ describe("user event signals", () => {
     });
 
     it.each([
-        ["in the window's first render", false],
-        ["added to a shown window", true],
-    ])("runs realize and map handlers of a panel %s after its refs and layout effects", async (_, isAddedLater) => {
+        ["in the window's first render", null, (panel: ReactNode) => panel],
+        ["added to a shown window", <GtkBox />, (panel: ReactNode) => panel],
+        [
+            "added as the page a notebook shows",
+            <NotebookPages>{null}</NotebookPages>,
+            (panel: ReactNode) => <NotebookPages>{panel}</NotebookPages>,
+        ],
+    ])("runs realize and map handlers of a panel %s after its refs and layout effects", async (_, before, tree) => {
         const log: string[] = [];
 
         const Panel = () => {
@@ -877,14 +915,112 @@ describe("user event signals", () => {
             );
         };
 
-        const { rerender } = await render(isAddedLater ? <GtkBox /> : <Panel />);
+        const { rerender } = await render(before ?? tree(<Panel />));
 
-        if (isAddedLater) {
-            await rerender(<Panel />);
+        if (before !== null) {
+            await rerender(tree(<Panel />));
         }
 
         await waitFor(() => {
             expect(log).toEqual(["layout effect", "realize, ref set", "map, ref set"]);
+        });
+    });
+
+    it.each([
+        [
+            "a tab page that opens",
+            async (page: ReactNode) => {
+                const { rerender } = await render(<TabbedPages>{null}</TabbedPages>);
+                await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "First" }));
+                await rerender(<TabbedPages>{page}</TabbedPages>);
+            },
+        ],
+        [
+            "a window that opens",
+            async (page: ReactNode) => {
+                await render(
+                    <GtkWindow visible onCloseRequest={() => true}>
+                        {page}
+                    </GtkWindow>,
+                    { container: rootElement },
+                );
+            },
+        ],
+    ])("runs the focus handlers of %s after its refs and layout effects", async (_, open) => {
+        const log: string[] = [];
+
+        const Page = () => {
+            const button = useRef<Gtk.Button>(null);
+
+            useLayoutEffect(() => {
+                log.push("layout effect");
+            }, []);
+
+            const record = (signal: string) => () => {
+                log.push(`${signal}, ref ${button.current === null ? "null" : "set"}`);
+            };
+
+            return (
+                <GtkButton
+                    ref={button}
+                    label="Page"
+                    controllers={
+                        <GtkEventControllerFocus onEnter={record("enter")} onNotifyContainsFocus={record("focus")} />
+                    }
+                />
+            );
+        };
+
+        await open(<Page />);
+
+        await waitFor(() => {
+            expect(log).toHaveLength(3);
+        });
+
+        expect(log[0]).toBe("layout effect");
+        expect(log.toSorted()).toEqual(["enter, ref set", "focus, ref set", "layout effect"]);
+    });
+
+    it("binds the rows of a view whose model changes in the commit that adds it", async () => {
+        const letters = Gtk.StringList.new(["a", "b"]);
+        const numbers = Gtk.StringList.new(["1", "2"]);
+        const log: string[] = [];
+
+        const Table = ({ isShown }: { isShown: boolean }) => {
+            const [selection, setSelection] = useState<Gtk.NoSelection | null>(null);
+
+            return (
+                <GtkBox>
+                    {createPortal(
+                        <GtkNoSelection ref={setSelection} model={isShown ? numbers : letters} />,
+                        rootElement,
+                    )}
+                    {isShown && (
+                        <GtkColumnView
+                            model={selection}
+                            rowFactory={
+                                <GtkSignalListItemFactory
+                                    onSetup={() => {
+                                        log.push("setup");
+                                    }}
+                                    onBind={(row) => {
+                                        log.push(`bind ${getRowText(row)}`);
+                                    }}
+                                />
+                            }
+                        >
+                            <GtkColumnViewColumn title="Text" />
+                        </GtkColumnView>
+                    )}
+                </GtkBox>
+            );
+        };
+
+        const { rerender } = await render(<Table isShown={false} />);
+        await rerender(<Table isShown />);
+
+        await waitFor(() => {
+            expect(log.toSorted()).toEqual(["bind 1", "bind 2", "setup", "setup"]);
         });
     });
 

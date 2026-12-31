@@ -11,6 +11,7 @@ type HandlerRecord = {
     handler: SignalHandler;
     wrapped: SignalHandler;
     isBlockable: boolean;
+    isInternal: boolean;
     object: GObject.Object;
     owner: SignalTarget;
 };

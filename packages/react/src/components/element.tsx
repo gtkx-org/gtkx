@@ -18,8 +18,9 @@ import type { LazyNode } from "../reconciler/node.js";
 import type { Props } from "../reconciler/registry.js";
 import { useAccessibleMap } from "../hooks/use-accessible-map.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
-import { findConstructOnlyChange, isSameNativeValue } from "../reconciler/apply-props.js";
+import { findConstructOnlyChange } from "../reconciler/apply-props.js";
 import { isReadOnlyProperty, typeInfoFor } from "../reconciler/metadata.js";
+import { isSameNativeValue } from "../reconciler/native-values.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent } from "./named-component.js";
 

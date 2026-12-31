@@ -43,6 +43,8 @@ import {
     GtkNoSelection,
     GtkNotebook,
     GtkNotebookPage,
+    GtkPopover,
+    GtkRevealer,
     GtkShortcut,
     GtkShortcutController,
     GtkSpinner,
@@ -58,7 +60,7 @@ import {
 } from "@gtkx/jsx/gtk";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { Activity, createRef, Suspense, use, useState } from "react";
+import { Activity, createRef, Suspense, use, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
@@ -576,6 +578,103 @@ describe.each(BOUNDARIES)("inside $boundary", ({ Boundary }) => {
 
         expect(read()).toEqual(shown);
         expect(criticals).toEqual([]);
+    });
+});
+
+describe.each(BOUNDARIES)("the handlers of content that $boundary hides", ({ Boundary }) => {
+    it("hear of a property the widget changes as it is hidden", async () => {
+        const Details = ({ isOpen }: { isOpen: boolean }) => {
+            const [isRevealed, setIsRevealed] = useState(true);
+
+            return (
+                <GtkRevealer name="details" revealChild={isOpen} onNotifyChildRevealed={setIsRevealed}>
+                    {isRevealed && <GtkLabel label="Details" />}
+                </GtkRevealer>
+            );
+        };
+
+        const view = (isOpen: boolean, isHidden: boolean) => (
+            <Boundary isHidden={isHidden}>
+                <Details isOpen={isOpen} />
+            </Boundary>
+        );
+
+        const { rerender } = await render(view(true, false), { areAnimationsEnabled: true });
+        await rerender(view(false, false));
+        await rerender(view(false, true));
+        await rerender(view(false, false));
+        const revealer = screen.getByName("details", { as: Gtk.Revealer });
+        expect(revealer.getChildRevealed()).toBe(false);
+        expect(revealer.getChild()).toBeNull();
+    });
+
+    it("run after its refs and layout effects when it is revealed", async () => {
+        const log: string[] = [];
+
+        const Panel = () => {
+            const label = useRef<Gtk.Label>(null);
+
+            useLayoutEffect(() => {
+                log.push("layout effect");
+            }, []);
+
+            return (
+                <GtkBox
+                    onMap={() => {
+                        log.push(`map, ref ${label.current === null ? "null" : "set"}`);
+                    }}
+                >
+                    <GtkLabel ref={label} label="Panel" />
+                </GtkBox>
+            );
+        };
+
+        const view = (isHidden: boolean) => (
+            <Boundary isHidden={isHidden}>
+                <Panel />
+            </Boundary>
+        );
+
+        const { rerender } = await render(view(false));
+        await rerender(view(true));
+        log.length = 0;
+        await rerender(view(false));
+        expect(log).toEqual(["layout effect", "map, ref set"]);
+    });
+
+    it("do not hear of the popover that hiding closes and revealing opens", async () => {
+        const button = createRef<Gtk.MenuButton>();
+        const onNotifyActive = vi.fn();
+        const onNotifyVisible = vi.fn();
+
+        const view = (isHidden: boolean) => (
+            <Boundary isHidden={isHidden}>
+                <GtkMenuButton
+                    ref={button}
+                    label="Menu"
+                    onNotifyActive={onNotifyActive}
+                    popover={
+                        <GtkPopover onNotifyVisible={onNotifyVisible}>
+                            <GtkLabel label="Content" />
+                        </GtkPopover>
+                    }
+                />
+            </Boundary>
+        );
+
+        const { rerender } = await render(view(false));
+        await userEvent.click(mounted(button));
+        expect(onNotifyActive).toHaveBeenCalledTimes(1);
+        expect(onNotifyVisible).toHaveBeenCalledTimes(1);
+        await rerender(view(true));
+        await rerender(view(false));
+
+        await waitFor(() => {
+            expect(mounted(button).getActive()).toBe(true);
+        });
+
+        expect(onNotifyActive).toHaveBeenCalledTimes(1);
+        expect(onNotifyVisible).toHaveBeenCalledTimes(1);
     });
 });
 

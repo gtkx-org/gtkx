@@ -106,11 +106,11 @@ import {
 } from "./render-root.js";
 import { isRootElement } from "./root-element.js";
 import {
+    deferSignals,
     disconnectAllHandlers,
     disconnectHandlersExcept,
     pendingEndSignals,
     scheduleQueuedNotifies,
-    whileInserting,
     whileRendering,
     whileSilenced,
 } from "./signals.js";
@@ -344,6 +344,10 @@ const hostConfig = {
         hideNode(instance);
     },
     unhideInstance: (instance: Instance): void => {
+        for (const node of subtree(instance).filter(isElement)) {
+            deferSignals(node);
+        }
+
         revealNode(instance);
 
         for (const revealed of subtree(instance)) {
@@ -621,12 +625,14 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
     }
 };
 
-const commitInserted = (node: AnyNode): ElementNode[] => {
+const commitInserted = (node: AnyNode): void => {
     if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
-        return [];
+        return;
     }
 
-    const inserted = childNodes(node).flatMap(commitInserted);
+    for (const child of childNodes(node)) {
+        commitInserted(child);
+    }
 
     if (node.kind === LAZY_KIND && node.isParentOwned) {
         commitParentOwned(node);
@@ -639,24 +645,18 @@ const commitInserted = (node: AnyNode): ElementNode[] => {
         commitElement(node);
         commitAttaches(node);
         queueSlotCheck(node);
-
-        return [node, ...inserted];
     }
-
-    return inserted;
 };
 
 const insertSubtree = (child: AnyNode, attach: () => void): void => {
-    const place = isMounting(child)
-        ? () => {
-              placeMounting(child, attach);
-          }
-        : attach;
+    const isMounted = isMounting(child);
+    commitInserted(child);
 
-    whileInserting(
-        commitInserted(child).filter((node) => node.object instanceof Gtk.Widget),
-        place,
-    );
+    if (isMounted) {
+        placeMounting(child, attach);
+    } else {
+        attach();
+    }
 };
 
 const updateElement = (node: ElementNode, prev: Props, next: Props): void => {
