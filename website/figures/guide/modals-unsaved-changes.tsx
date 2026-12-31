@@ -1,11 +1,18 @@
 import * as Adw from "@gtkx/gi/adw";
+import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwAlertDialog,
     AdwApplicationWindow,
     AdwHeaderBar,
     AdwToolbarView,
 } from "@gtkx/jsx/adw";
-import { type ReactNode, useState, useTransition } from "react";
+import {
+    type ReactNode,
+    useEffect,
+    useRef,
+    useState,
+    useTransition,
+} from "react";
 
 export const EditorWindow = ({
     isModified,
@@ -20,21 +27,34 @@ export const EditorWindow = ({
 }) => {
     const [isAsking, setIsAsking] = useState(false);
     const [isSaving, startSaving] = useTransition();
+    const window = useRef<Adw.ApplicationWindow>(null);
+    const focused = useRef<Gtk.Widget | null>(null);
+
+    useEffect(() => {
+        if (isSaving) return;
+        const widget = focused.current;
+        if (widget instanceof Gtk.Text) widget.grabFocusWithoutSelecting();
+        else widget?.grabFocus();
+    }, [isSaving]);
 
     const answer = async (response: string) => {
-        if (response === "cancel") return;
         if (response === "save" && !(await onSave())) return;
         onClose();
     };
 
     return (
         <AdwApplicationWindow
+            ref={window}
             title="Shopping"
             defaultWidth={480}
             defaultHeight={360}
             onCloseRequest={() => {
-                if (isModified) setIsAsking(true);
-                else onClose();
+                if (!isModified) {
+                    onClose();
+                } else if (!isAsking) {
+                    focused.current = window.current?.getFocus() ?? null;
+                    setIsAsking(true);
+                }
                 return true;
             }}
         >
@@ -62,7 +82,9 @@ export const EditorWindow = ({
                     ]}
                     onResponse={(response) => {
                         setIsAsking(false);
-                        startSaving(() => answer(response));
+                        if (response !== "cancel") {
+                            startSaving(() => answer(response));
+                        }
                     }}
                 />
             )}
