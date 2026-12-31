@@ -216,7 +216,8 @@ const attachToProp = (parent: PropNode, child: AnyNode, before: AnyNode | null):
         return;
     }
 
-    placeChild(owner, parent.slot, placeable, asPlaceable(before));
+    const { slot } = parent;
+    placeChild(owner, slot, placeable, placedSuccessor(owner, slot, followingSiblings(parent, placeable)));
 };
 
 const syncLazy = (node: LazyNode): void => {
@@ -259,7 +260,9 @@ const attachToLazy = (parent: LazyNode, child: AnyNode, before: AnyNode | null):
         syncLazy(parent);
         queueSlotCheck(parent);
     } else if (parent.propertyHost !== null) {
-        placeChild(parent.propertyHost, DEFAULT_SLOT, placeable, asPlaceable(before));
+        const { propertyHost } = parent;
+        const siblings = followingSiblings(parent, placeable);
+        placeChild(propertyHost, DEFAULT_SLOT, placeable, placedSuccessor(propertyHost, DEFAULT_SLOT, siblings));
     }
 };
 

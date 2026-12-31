@@ -693,7 +693,8 @@ type GtkTextTagTableProps = {
     /**
      * `Gtk.TextTag` elements, without text of their own, that a buffer applies by `name`. The style of a later tag wins
      * over the style of an earlier one. A `name` must differ from those of the other tags in the table and of the tags
-     * around the text of its buffers.
+     * around the text of its buffers. A tag that an `Activity` hides leaves the table, which takes it off the text it
+     * was applied to.
      */
     children?: ReactNode;
 };

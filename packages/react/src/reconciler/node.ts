@@ -198,15 +198,15 @@ const markHidden = (node: AnyNode): void => {
 
 const markRevealed = (node: AnyNode): boolean => hiddenNodes.delete(node);
 
+const isTextContent = ({ contentKind, parent }: ElementNode): boolean =>
+    (contentKind === "tag" || contentKind === "anchor") && parent?.kind === ELEMENT_KIND && parent.contentKind !== null;
+
 const hidesThroughChildren = (node: AnyNode): node is LazyNode | ElementNode => {
     if (node.kind === LAZY_KIND) {
         return !node.isParentOwned;
     }
 
-    return (
-        node.kind === ELEMENT_KIND &&
-        (node.contentKind === "tag" || node.contentKind === "anchor" || node.object instanceof Adw.SidebarSection)
-    );
+    return node.kind === ELEMENT_KIND && (isTextContent(node) || node.object instanceof Adw.SidebarSection);
 };
 
 const isBoundaryHidden = (node: AnyNode): boolean =>
