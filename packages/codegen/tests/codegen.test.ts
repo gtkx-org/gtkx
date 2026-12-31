@@ -4357,6 +4357,34 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("passes lists of strings that end with NULL and that GIR types as one string", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import * as GLib from "@gtkx/gi/glib";
+            const shown = (): string[] =>
+                ["first", "second", "third"].filter(
+                    (domain) => !GLib.logWriterDefaultWouldDrop(GLib.LogLevelFlags.LEVEL_DEBUG, domain),
+                );
+            const shownFor = (domains: readonly string[] | null): string[] => {
+                GLib.logWriterDefaultSetDebugDomains(domains);
+                return shown();
+            };
+            console.log(JSON.stringify([shownFor(["first", "third"]), shownFor([]), shownFor(null)]));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual([["first", "third"], [], []]);
+    });
+
     it("omits functions and vtable slots that take a pointer to one number of undeclared extent", async () => {
         using directory = createProject();
         const libraries = ["Gtk-4.0"];

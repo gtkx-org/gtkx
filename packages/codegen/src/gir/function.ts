@@ -118,10 +118,14 @@ const getArrayNode = (raw: RawNode, length: ArrayLength, parameters: GirParamete
     const pointerCType = attr(element, "c:type");
 
     const array = getChild(raw, "array") ?? {
-        "@_zero-terminated": "0",
+        "@_zero-terminated": length === null ? "1" : "0",
         "@_c:type": pointerCType,
         type: { ...element, "@_c:type": pointerCType?.replace(/^const\s+/u, "").replace(/\s*\*$/u, "") },
     };
+
+    if (length === null) {
+        return array;
+    }
 
     return typeof length === "number"
         ? { ...array, "@_fixed-size": String(length) }
