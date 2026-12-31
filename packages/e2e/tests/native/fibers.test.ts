@@ -17,8 +17,8 @@ const FALLBACK = -7;
 class Stream extends Gio.OutputStream {
     closes = 0;
 
-    protected override vfuncWriteFn(buffer: Uint8Array): number {
-        return buffer.length;
+    protected override vfuncWriteFn(): number {
+        return 0;
     }
 
     protected override vfuncCloseFn(): boolean {
