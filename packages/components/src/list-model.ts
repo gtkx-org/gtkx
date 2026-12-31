@@ -17,6 +17,8 @@ import {
     type KeyedSplice,
     keyedSplices,
     SEARCH_LIMIT,
+    type SpliceRun,
+    toRun,
 } from "./internal/keyed-splice.js";
 import { pairKeys } from "./internal/keys.js";
 import { joinSection } from "./internal/shown-rows.js";
@@ -138,11 +140,12 @@ function renewObjects<T>(model: KeyedListModel<T>, keys: readonly ItemKey[]): vo
 function spliceItems<T>(
     model: KeyedListModel<T>,
     next: ItemArray<T>,
-    splices: readonly KeyedSplice[],
+    runs: readonly SpliceRun[],
     { announce }: Change,
 ): void {
     if (!model.shouldSplitMoves) {
-        const rows = findRowsAddedFirst(splices, model.current, next);
+        const spans = runs.map(({ span }) => span);
+        const rows = findRowsAddedFirst(spans, model.current, next);
 
         renewObjects(
             model,
@@ -150,10 +153,12 @@ function spliceItems<T>(
         );
     }
 
-    for (const { start, previousStart, removed, added } of splices) {
-        announce({ start, removed, added }, () => {
-            model.splicing = { next, end: start + added, previousEnd: previousStart + removed };
-            model.itemsChanged(start, removed, added);
+    for (const { span, splices } of runs) {
+        announce(span, () => {
+            for (const { start, previousStart, removed, added } of splices) {
+                model.splicing = { next, end: start + added, previousEnd: previousStart + removed };
+                model.itemsChanged(start, removed, added);
+            }
         });
     }
 
@@ -207,11 +212,12 @@ function applyItems<T>(
     const shown = withLeavingRows(model, next, changes, change);
     const splices = shown === next ? changes : keyedSplices(model.current, shown, shouldSplitMoves);
     const bounded = boundedSplices(splices, ({ added }) => added, SEARCH_LIMIT);
-    spliceItems(model, shown, shouldSplitMoves ? bounded : joinSplices(bounded), change);
+    const runs = joinSplices(bounded);
+    spliceItems(model, shown, shouldSplitMoves ? runs : runs.map(({ span }) => toRun(span)), change);
 
     if (shown !== next) {
         change.later(() => {
-            spliceItems(model, next, keyedSplices(shown, next, shouldSplitMoves), IMMEDIATELY);
+            spliceItems(model, next, keyedSplices(shown, next, shouldSplitMoves).map(toRun), IMMEDIATELY);
         });
     }
 }

@@ -118,6 +118,7 @@ describe.each(hooks)("a model from %s", (_name, useModel) => {
 
     it("keeps a sort model around it in order when values change far apart while items join, leave and move", async () => {
         const ref = createRef<Gtk.SortListModel>();
+
         const before = Array.from({ length: 600 }, (_, index) => ({
             name: String(index),
             size: (index * 7919) % 10_007,

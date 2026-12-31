@@ -60,8 +60,10 @@ function announceValues(model: Gio.ListModel, rows: readonly RenewedRow[], annou
         added: 1,
     }));
 
-    for (const { start, removed, added } of joinSplices(splices)) {
-        announce({ start, removed, added }, () => {
+    for (const { span } of joinSplices(splices)) {
+        const { start, removed, added } = span;
+
+        announce(span, () => {
             assignUntil(start + added);
             model.itemsChanged(start, removed, added);
         });

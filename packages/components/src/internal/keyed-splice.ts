@@ -16,6 +16,11 @@ type KeyedRows = {
     positions: ReadonlyMap<ItemKey, number>;
 };
 
+type SpliceRun = {
+    span: KeyedSplice;
+    splices: KeyedSplice[];
+};
+
 type LeavingRow = {
     index: number;
     place: number;
@@ -150,20 +155,25 @@ function canJoin(last: Splice, splice: Splice, separate: number): boolean {
     return added <= SEARCH_LIMIT && (separate >= SEPARATE_LIMIT || kept <= splice.removed + splice.added);
 }
 
-function joinSplices(splices: readonly KeyedSplice[]): KeyedSplice[] {
-    const joined: KeyedSplice[] = [];
+function toRun(span: KeyedSplice): SpliceRun {
+    return { span, splices: [span] };
+}
+
+function joinSplices(splices: readonly KeyedSplice[]): SpliceRun[] {
+    const runs: SpliceRun[] = [];
 
     for (const splice of splices) {
-        const last = joined.at(-1);
+        const last = runs.at(-1);
 
-        if (last !== undefined && canJoin(last, splice, joined.length)) {
-            joined[joined.length - 1] = { previousStart: last.previousStart, ...spanSplices(last, splice) };
+        if (last !== undefined && canJoin(last.span, splice, runs.length)) {
+            last.span = { previousStart: last.span.previousStart, ...spanSplices(last.span, splice) };
+            last.splices.push(splice);
         } else {
-            joined.push(splice);
+            runs.push(toRun(splice));
         }
     }
 
-    return joined;
+    return runs;
 }
 
 function boundedSplices(
@@ -250,6 +260,8 @@ export {
     keyedSplices,
     SEARCH_LIMIT,
     spanSplices,
+    toRun,
     type KeyedSplice,
     type Splice,
+    type SpliceRun,
 };
