@@ -3,6 +3,7 @@ import type { Plugin, UserConfig } from "vite";
 import { configDependenciesFor, viteProjectRoot } from "@gtkx/config/internal";
 import { existsSync, readFileSync } from "node:fs";
 import { ensureGenerated } from "../codegen/run-codegen.js";
+import { startupResult } from "../internal/startup-results.js";
 import { storeGeneration, storeLinkDirs } from "../internal/store-generation.js";
 
 const TEST_MODE = "test";
@@ -25,12 +26,14 @@ const gtkxEnsureStore = (
         async config(config: UserConfig) {
             const root = viteProjectRoot(config);
 
-            await ensureGenerated(root, {
-                ...options,
-                shouldAnnounce: true,
-                shouldUpdateCatalogs: false,
-                mode: TEST_MODE,
-            });
+            await startupResult("codegen", JSON.stringify([root, options.configFile]), () =>
+                ensureGenerated(root, {
+                    ...options,
+                    shouldAnnounce: true,
+                    shouldUpdateCatalogs: false,
+                    mode: TEST_MODE,
+                }),
+            );
 
             state.configKey = configKeyFor(await loadConfig.load(root));
         },

@@ -1535,6 +1535,176 @@ describe("gtkx dev", () => {
         expect(result()).toEqual(expected);
     });
 
+    it("runs JSX in workers and forked children in development, tests and production", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "replies.json");
+        const expected = { worker: "Ada", child: "Ada" };
+
+        project.write(
+            "src/greeting.tsx",
+            `import type { ReactElement } from "react";
+            export const greeting = (name: string): ReactElement<{ name: string }> => <greeting name={name} />;`,
+        );
+
+        project.write(
+            "src/worker.ts",
+            `import { parentPort } from "node:worker_threads";
+            import { greeting } from "./greeting.js";
+            parentPort?.postMessage(greeting("Ada").props.name);`,
+        );
+
+        project.write(
+            "src/preview.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot } from "@gtkx/react";
+            import { greeting } from "./greeting.tsx";
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example.Preview">
+                    <AdwApplicationWindow
+                        title={greeting("Ada").props.name}
+                        onMap={(window) => process.send?.(window.getTitle())}
+                    />
+                </AdwApplication>,
+            );`,
+        );
+
+        project.write(
+            "src/replies.ts",
+            `import { type ChildProcess, fork } from "node:child_process";
+            import { Worker } from "node:worker_threads";
+            const reply = (source: ChildProcess | Worker) =>
+                new Promise<string>((resolve, reject) => {
+                    source.once("message", (value) => resolve(String(value)));
+                    source.once("error", reject);
+                    source.once("exit", (code) => reject(new Error("exited with " + String(code))));
+                });
+            export const replies = async () => {
+                const child = fork(new URL("./preview.tsx", import.meta.url));
+                try {
+                    const worker = new Worker(new URL("./worker.ts", import.meta.url));
+                    const [workerReply, childReply] = await Promise.all([worker, child].map(reply));
+                    return { worker: workerReply, child: childReply };
+                } finally {
+                    child.kill();
+                }
+            };`,
+        );
+
+        project.write(
+            "src/index.ts",
+            `import { writeFileSync } from "node:fs";
+            import { replies } from "./replies.ts";
+            const result = await replies().catch((error: unknown) => ({ error: String(error) }));
+            writeFileSync(${JSON.stringify(readyPath)}, JSON.stringify(result));`,
+        );
+
+        project.write(
+            "tests/replies.test.ts",
+            `import { expect, test } from "vitest";
+            import { replies } from "../src/replies.ts";
+            test("runs JSX in a worker and a forked child", async () => {
+                expect(await replies()).toEqual(${JSON.stringify(expected)});
+            });`,
+        );
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+
+        const result = () => JSON.parse(readFileSync(readyPath, "utf8")) as unknown;
+        await withSession("dev", project.root, readyPath, () => Promise.resolve());
+        expect(result()).toEqual(expected);
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+
+        rmSync(readyPath);
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 30_000 });
+            expect(result()).toEqual(expected);
+        } finally {
+            stopDisplay();
+        }
+    });
+
+    it("reports the source lines of errors in a worker's JSX files, and rejects the ones that do not parse", async () => {
+        using project = createProject();
+
+        project.write(
+            "src/fail.tsx",
+            `type Props = {
+                name: string;
+            };
+            export const fail = ({ name }: Props) => {
+                throw new Error(name, { cause: <b /> });
+            };`,
+        );
+
+        project.write("src/broken.tsx", "export const broken = <a></b>;");
+
+        project.write(
+            "src/failing.ts",
+            `import { parentPort } from "node:worker_threads";
+            import { fail } from "./fail.tsx";
+            try {
+                fail({ name: "expected" });
+            } catch (error) {
+                parentPort?.postMessage((error as Error).stack);
+            }`,
+        );
+
+        project.write(
+            "tests/fail.test.ts",
+            `import { once } from "node:events";
+            import { Worker } from "node:worker_threads";
+            import { expect, test } from "vitest";
+            test("names the line of the source", async () => {
+                const [stack] = await once(new Worker(new URL("../src/failing.ts", import.meta.url)), "message");
+                expect(stack).toContain("src/fail.tsx:5:");
+            });
+            test("rejects a file that does not parse", async () => {
+                await expect(once(new Worker(new URL("../src/broken.tsx", import.meta.url)), "exit")).rejects.toThrow();
+            });`,
+        );
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("gives workers and forked children the main thread's configuration, environment, translations and file imports in development, tests and production", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

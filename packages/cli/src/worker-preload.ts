@@ -8,6 +8,7 @@ import { isMainThread } from "node:worker_threads";
 import { ENV_MODULE, readWorkerEnv, renderEnvModule, withProcessEnv } from "./internal/worker-env.js";
 import { workerConfigPath, type WorkerSource, workerSourcesPath } from "./internal/worker-files.js";
 import { importProxyHooks, prepareModule } from "./internal/worker-imports.js";
+import { isJsxFile, loadJsxFile } from "./internal/worker-jsx.js";
 import { fileUrlModule, URL_QUERY_RE } from "./vite-plugins/built-url.js";
 import { stripQuery } from "./vite-plugins/strip-query.js";
 
@@ -163,9 +164,11 @@ if (!isMainThread || preloadUrl.searchParams.has(CHILD_PARAMETER)) {
                 return { format: "module", source, shortCircuit: true };
             }
 
-            const loaded = nextLoad(url, context);
+            if (!isProjectFile) {
+                return nextLoad(url, context);
+            }
 
-            return isProjectFile ? prepareModule(url, loaded) : loaded;
+            return prepareModule(url, isJsxFile(path) ? loadJsxFile(path) : nextLoad(url, context));
         },
     });
 
