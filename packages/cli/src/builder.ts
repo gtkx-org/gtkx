@@ -12,6 +12,7 @@ import { gtkxFinishWrites } from "./vite-plugins/finish-writes.js";
 import { gtkxVitePlugins } from "./vite-plugins/index.js";
 import { gtkxLazyChunks } from "./vite-plugins/lazy-chunks.js";
 import { gtkxNative } from "./vite-plugins/native.js";
+import { gtkxNodeResolution } from "./vite-plugins/node-resolution.js";
 import { gtkxReactDirectives } from "./vite-plugins/react-directives.js";
 import { gtkxSelfContained } from "./vite-plugins/self-contained.js";
 import { gtkxWorker } from "./vite-plugins/worker.js";
@@ -93,6 +94,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             gtkxBundleLoader(resolve(root, entry), shouldEmitSourceMaps),
             gtkxLazyChunks(),
             gtkxReactDirectives(),
+            gtkxNodeResolution(),
             gtkxSelfContained(root),
             gtkxFinishWrites(),
         ],
@@ -102,6 +104,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             ...(shouldEmitSourceMaps && { sourcemap: true }),
             rolldownOptions: {
                 cwd: root,
+                experimental: { attachDebugInfo: "none", resolveNewUrlToAsset: true },
                 output: outputOptions(assetsDir),
             },
         },

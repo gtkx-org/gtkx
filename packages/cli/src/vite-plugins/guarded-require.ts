@@ -106,4 +106,4 @@ const moduleImporters = (ctx: Rollup.PluginContext, id: string): string[] => {
     return info === null ? [] : [...info.importers, ...info.dynamicImporters];
 };
 
-export { isGuarded, isReachedUnguarded, literalString, moduleImporters, parseModule, requiredModules };
+export { isGuarded, isReachedUnguarded, literalString, moduleImporters, parseModule, requireCalls, requiredModules };
