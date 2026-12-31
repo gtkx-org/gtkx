@@ -6,6 +6,9 @@ const ApplicationContext: Context<Gtk.Application | null> = createContext<Gtk.Ap
 /**
  * Returns the `Gtk.Application` provided by the nearest application element, normally `AdwApplication`.
  *
+ * While the application quits, the cleanup of a `useLayoutEffect` below that element still finds the windows in
+ * `getWindows()`. The cleanup of a `useEffect` runs after React has removed them.
+ *
  * @throws When no application element is rendered above.
  */
 const useApplication = (): Gtk.Application => {

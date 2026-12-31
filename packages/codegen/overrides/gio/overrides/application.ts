@@ -56,8 +56,9 @@ declare module "../gio.js" {
          * application windows or has unmatched JavaScript `hold()` calls. With neither, it
          * shuts down after the current JavaScript turn, respecting `inactivityTimeout` after
          * the final release. Service instances initially wait up to ten seconds for activity.
-         * `quit()` forces shutdown regardless of windows or holds. Cleanup releases the
-         * process-wide default before this Promise resolves.
+         * `quit()` forces shutdown regardless of windows or holds. The `shutdown` handlers
+         * still find the application's windows, which are removed from it afterwards. Cleanup
+         * releases the process-wide default before this Promise resolves.
          *
          * Call `hold()` before asynchronous startup work and `release()` when it finishes;
          * closing a window does not cancel an explicit hold. Holds persist across runs, and
