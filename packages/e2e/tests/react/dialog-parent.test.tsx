@@ -4,7 +4,7 @@ import { AdwDialog, AdwPreferencesDialog, AdwTabView, AdwWindow } from "@gtkx/js
 import { GtkBox } from "@gtkx/jsx/gtk";
 import { createRoot, rootElement, useParentWindow } from "@gtkx/react";
 import { act, render } from "@gtkx/testing";
-import { createRef, type ReactNode, type RefObject, useState } from "react";
+import { createRef, type ReactNode, type RefObject, useEffect, useState } from "react";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
@@ -111,6 +111,37 @@ describe("the parent of a dialog", () => {
 
         await renderInOwnRoot(host, <Beside />);
         expect(windowTitle(dialog.current)).toBe("Main");
+    });
+
+    it("can mount with the dialog, whose content then mounts once", async () => {
+        const [view] = await renderTabViews(["Main"]);
+        const host = new Adw.Bin();
+        const mounts: string[] = [];
+        view?.append(host);
+
+        const Content = (): ReactNode => {
+            useEffect(() => {
+                mounts.push("content");
+            }, []);
+
+            return null;
+        };
+
+        const Beside = (): ReactNode => {
+            const [box, setBox] = useState<Gtk.Box | null>(null);
+
+            return (
+                <>
+                    <GtkBox ref={setBox} />
+                    <AdwDialog parent={box} onClosed={() => {}}>
+                        <Content />
+                    </AdwDialog>
+                </>
+            );
+        };
+
+        await renderInOwnRoot(host, <Beside />);
+        expect(mounts).toEqual(["content"]);
     });
 
     it("takes the open dialog along to another window", async () => {
