@@ -41,6 +41,16 @@ const gir = (functions: string[], namespace = "Probe") => `<?xml version="1.0"?>
       </namespace>
     </repository>`;
 
+const isRunning = (pid: number) => {
+    try {
+        process.kill(pid, 0);
+
+        return true;
+    } catch {
+        return false;
+    }
+};
+
 describe("gtkx dev restarts", () => {
     it("reloads imported configuration after atomic saves and missing directories are created", async () => {
         using project = createProject({ codegen: true, libraries: ["Gio-2.0"] });
@@ -383,16 +393,6 @@ describe("gtkx dev restarts", () => {
             writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
         );
 
-        const isRunning = (pid: number) => {
-            try {
-                process.kill(pid, 0);
-
-                return true;
-            } catch {
-                return false;
-            }
-        };
-
         const output = await withSession("dev", project.root, readyPath, async () => {
             const pid = Number(readFileSync(readyPath, "utf8"));
             unlinkSync(cli);
@@ -407,6 +407,122 @@ describe("gtkx dev restarts", () => {
         });
 
         expect(output).toContain("was replaced by 9.9.9 while it was running");
+    });
+
+    it.each([
+        { manager: "npm", lockfile: "package-lock.json", record: "node_modules/.package-lock.json" },
+        { manager: "Yarn", lockfile: "yarn.lock", record: "node_modules/.yarn-state.yml" },
+    ])(
+        "stops without another launch when $manager writes the lockfile before it replaces @gtkx/cli",
+        async ({ lockfile, record }) => {
+            using project = createProject({ codegen: true });
+            const readyPath = join(project.root, "ready.txt");
+            const launchesPath = join(project.root, "launches.txt");
+            const cli = join(project.root, "node_modules/@gtkx/cli");
+            const processes: number[] = [];
+            project.write(lockfile, "{}");
+            project.write(record, "{}");
+
+            project.write(
+                "src/index.ts",
+                `import { Application } from "@gtkx/gi/gio";
+                import { appendFileSync, writeFileSync } from "node:fs";
+                export const application = new Application({ applicationId: "org.gtkx.example" });
+                application.setDefault();
+                application.register(null);
+                application.hold();
+                appendFileSync(${JSON.stringify(launchesPath)}, "x");
+                writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));`,
+            );
+
+            await withSession("dev", project.root, readyPath, async () => {
+                processes.push(Number(readFileSync(readyPath, "utf8")));
+                project.write(lockfile, '{ "step": 1 }');
+                await setTimeout(1000);
+                unlinkSync(cli);
+
+                project.write(
+                    "node_modules/@gtkx/cli/package.json",
+                    JSON.stringify({ name: "@gtkx/cli", version: "9.9.9" }),
+                );
+
+                project.write(record, '{ "step": 1 }');
+                await expect.poll(() => processes.some(isRunning)).toBe(false);
+            });
+
+            expect(readFileSync(launchesPath, "utf8")).toBe("x");
+        },
+    );
+
+    it("restarts once after an install that replaces the GIR files of a package", async () => {
+        using project = createProject({ codegen: true, libraries: ["Probe-1.0"], girPath: ["node_modules/probe"] });
+        const readyPath = join(project.root, "ready.txt");
+        project.write("package-lock.json", "{}");
+        project.write("node_modules/.package-lock.json", "{}");
+        project.write("node_modules/probe/Probe-1.0.gir", gir(["user_name"]));
+
+        project.write(
+            "src/index.ts",
+            `import { Application } from "@gtkx/gi/gio";
+            import * as Probe from "@gtkx/gi/probe";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId: "org.gtkx.example" });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(readyPath)}, Object.keys(Probe).join(" "));`,
+        );
+
+        const output = await withSession("dev", project.root, readyPath, async () => {
+            project.write("node_modules/probe/Probe-1.0.gir", gir([]));
+            await setTimeout(1000);
+            project.write("node_modules/probe/Probe-1.0.gir", gir(["user_name", "host_name"]));
+            project.write("node_modules/.package-lock.json", '{ "step": 1 }');
+            await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("hostName userName");
+        });
+
+        expect(output.match(/Restarting dev runner/g)).toHaveLength(1);
+    });
+
+    it("loads the bindings once when an install removes their links while the application loads", async () => {
+        using project = createProject({ codegen: true });
+        const readyPath = join(project.root, "ready.txt");
+        const launchesPath = join(project.root, "launches.txt");
+
+        project.write(
+            "gtkx.config.ts",
+            `import { appendFileSync, rmSync } from "node:fs";
+            const removeLinks = {
+                name: "remove-links",
+                transform(code, id) {
+                    if (id.endsWith("/src/index.ts")) {
+                        appendFileSync(${JSON.stringify(launchesPath)}, "x");
+                        rmSync(${JSON.stringify(join(project.root, "node_modules/@gtkx/gi"))});
+                    }
+                },
+            };
+            export default {
+                applicationId: "org.gtkx.example",
+                agents: { reference: false, rules: false },
+                vite: { plugins: [removeLinks] },
+            };`,
+        );
+
+        project.write(
+            "src/index.ts",
+            `import { Application } from "@gtkx/gi/gio";
+            import { Button } from "@gtkx/gi/gtk";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId: "org.gtkx.example" });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(readyPath)}, Button.name);`,
+        );
+
+        await withSession("dev", project.root, readyPath, async () => {
+            expect(readFileSync(launchesPath, "utf8")).toBe("x");
+        });
     });
 
     it("restarts from the new copy when an install moves the project's @gtkx/cli without changing its version", async () => {

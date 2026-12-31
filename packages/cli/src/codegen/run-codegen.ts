@@ -16,7 +16,7 @@ import {
 } from "@gtkx/config/internal";
 import { errorMessage, info, warn } from "@gtkx/utils";
 import { existsSync, rmSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { packageManagers } from "nypm";
 import { resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
 import { emitSourceTypes, extractSourceCatalog, scanSourceMessages } from "../i18n/source-messages.js";
@@ -255,7 +255,10 @@ const resolveConfigWatch = async (
         ...new Set([...resolveSelectedPaths(), ...configCandidatePaths(cwd).filter(existsSync)]),
     ];
 
-    const resolveInputs = (): string[] => readGiStoreInputFiles(resolveStore(cwd).gi.storeDir);
+    const resolveInputs = (): string[] =>
+        readGiStoreInputFiles(resolveStore(cwd).gi.storeDir).filter(
+            (path) => !path.split(sep).includes("node_modules"),
+        );
 
     return {
         paths: resolvePaths(),
