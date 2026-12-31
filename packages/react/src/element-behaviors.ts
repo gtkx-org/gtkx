@@ -1107,10 +1107,17 @@ const orderColumns = (view: Gtk.ColumnView, children: readonly Gtk.ColumnViewCol
     }
 };
 
-const rankTagAfter = (tag: Gtk.TextTag, sibling: GObject.Object | null): void => {
+const rankTag = (tag: Gtk.TextTag, { sibling, children, index }: SlotPlaceInfo): void => {
     const current = tag.getPriority();
-    const below = sibling instanceof Gtk.TextTag ? sibling.getPriority() : -1;
-    const priority = current < below ? below : below + 1;
+    const above = children[index + 1];
+    let priority = current;
+
+    if (sibling instanceof Gtk.TextTag) {
+        const below = sibling.getPriority();
+        priority = current < below ? below : below + 1;
+    } else if (above instanceof Gtk.TextTag) {
+        priority = Math.min(current, above.getPriority());
+    }
 
     if (priority !== current) {
         tag.setPriority(priority);
@@ -1990,10 +1997,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             slot<Gtk.TextTagTable, Gtk.TextTag>("children", Gtk.TextTag, {
                 attach: (table, tag, info) => {
                     addTableTag(table, tag);
-                    rankTagAfter(tag, info.sibling);
+                    rankTag(tag, info);
                 },
                 reorder: (_table, tag, info) => {
-                    rankTagAfter(tag, info.sibling);
+                    rankTag(tag, info);
                 },
                 detach: (table, tag) => {
                     table.remove(tag);
