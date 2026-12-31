@@ -1,4 +1,4 @@
-import { LIBRARY_APPLICATION_ID } from "@gtkx/config/internal";
+import { LIBRARY_APPLICATION_ID, resolveReactCompilerOptions } from "@gtkx/config/internal";
 import { info } from "@gtkx/utils";
 import { defineCommand } from "citty";
 import { build as buildApp } from "../builder.js";
@@ -59,7 +59,7 @@ const build = defineCommand({
 
         if (entry === null) {
             info(`Building the component library in ${cwd}`);
-            await buildLibrary(cwd, preparedOutput.path);
+            await buildLibrary(cwd, preparedOutput.path, resolveReactCompilerOptions(context.config.reactCompiler));
             preparedOutput.commit();
             info(`Build complete: ${outDir}`);
 

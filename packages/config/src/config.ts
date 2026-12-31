@@ -122,10 +122,11 @@ type Config = {
      *
      * The compiler compiles the app's sources and those of the
      * [workspace packages](https://gtkx.dev/v2/guide/workspaces#workspace-sources) it uses, but not packages installed
-     * from a registry. The Vitest plugin leaves test files uncompiled. `gtkx dev`, `gtkx build` and the Vitest plugin
-     * warn about each function the compiler skips, with its name, the position of the code that stopped the compiler
-     * and the reason. `gtkx dev` warns again each time you save the file. The compiler skips a function that contains a
-     * bigint literal such as `0n`; write the literal as a module-level constant or call `BigInt()` instead.
+     * from a registry. A component library is compiled when its own `gtkx build` writes it, so set this in the
+     * library's configuration. The Vitest plugin leaves test files uncompiled. `gtkx dev`, `gtkx build` and the Vitest
+     * plugin warn about each function the compiler skips, with its name, the position of the code that stopped the
+     * compiler and the reason. `gtkx dev` warns again each time you save the file. The compiler skips a function that
+     * contains a bigint literal such as `0n`; write the literal as a module-level constant or call `BigInt()` instead.
      *
      * @defaultValue `true`
      * @example
@@ -1456,6 +1457,7 @@ export {
     resolveControlledProps,
     resolveMcpSettings,
     resolveOmittedProps,
+    resolveReactCompilerOptions,
     resolveConfig,
     type AgentsOptions,
     type DeprecationsOptions,

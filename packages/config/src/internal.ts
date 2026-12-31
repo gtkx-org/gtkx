@@ -18,6 +18,7 @@ export {
     resolveLazyElements,
     resolveMcpSettings,
     resolveOmittedProps,
+    resolveReactCompilerOptions,
 } from "./config.ts";
 export { GIR_DIRECTORY, resolveGirDirs, resolveTypelibPath } from "./gir-path.ts";
 export {

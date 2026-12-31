@@ -4,6 +4,7 @@ import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import type { LoggerEvent } from "babel-plugin-react-compiler";
 import type { Plugin, ResolvedConfig, Rollup, UserConfig } from "vite";
 import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
+import { SourceMap, type SourceMapPayload, type SourceOrigin } from "node:module";
 import { applicationSourcePackages } from "../internal/linked-packages.js";
 import {
     type CompilerOutput,
@@ -27,6 +28,7 @@ type BabelToolchain = Awaited<ReturnType<typeof loadBabelToolchain>>;
 const NODE_MODULES = /(?:^|\/)node_modules\//;
 const MEMOIZABLE_SOURCE = /use[A-Z0-9]|use memo|use forget/;
 const JSX_MARK = "<";
+const PARSER_PLUGINS = ["decorators", "decoratorAutoAccessors"] as const;
 const ALL_FUNCTIONS = "all";
 
 const FORM_HOOK = {
@@ -139,9 +141,47 @@ const getRejection = (event: LoggerEvent): Rejection | undefined => {
     return undefined;
 };
 
-const compileSource = async (code: string, id: string, options: ResolvedReactCompilerOptions) => {
+const sourcePosition = (
+    { column, line }: types.SourceLocation["start"],
+    inputMap: SourceMapPayload | undefined,
+): string => {
+    const origin: Partial<SourceOrigin> =
+        inputMap === undefined ? {} : new SourceMap(inputMap).findOrigin(line, column + 1);
+
+    return `${String(origin.lineNumber ?? line)}:${String(origin.columnNumber ?? column + 1)}`;
+};
+
+const createRejectionLogger = (
+    path: string,
+    names: ReadonlyMap<types.SourceLocation, string>,
+    inputMap: SourceMapPayload | undefined,
+) => {
+    const warnings = new Map<types.SourceLocation, string>();
+
+    const logEvent = (_filename: string | null, event: LoggerEvent) => {
+        const rejection = getRejection(event);
+
+        if (rejection === undefined || warnings.has(rejection.functionLocation)) {
+            return;
+        }
+
+        const { functionLocation, reason, start } = rejection;
+        const name = names.get(functionLocation) ?? "a function";
+        const location = `${path}:${sourcePosition(start, inputMap)}`;
+        warnings.set(functionLocation, `The React Compiler left ${name} uncompiled at ${location}: ${reason}`);
+    };
+
+    return { logger: { logEvent }, warnings };
+};
+
+const compileSource = async (
+    code: string,
+    id: string,
+    options: ResolvedReactCompilerOptions,
+    inputMap?: SourceMapPayload,
+): Promise<CompilerOutput | undefined> => {
     const path = stripQuery(id);
-    const language = sourceLanguage(path);
+    const language = inputMap === undefined ? sourceLanguage(path) : "jsx";
 
     if (language === undefined) {
         return;
@@ -151,29 +191,15 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
     const isTypescript = language === "ts" || language === "tsx";
     const hasJsx = language === "jsx" || language === "tsx";
     const names = new Map<types.SourceLocation, string>();
-    const warnings = new Map<types.SourceLocation, string>();
-
-    const logger = {
-        logEvent: (_filename: string | null, event: LoggerEvent) => {
-            const rejection = getRejection(event);
-
-            if (rejection === undefined || warnings.has(rejection.functionLocation)) {
-                return;
-            }
-
-            const { functionLocation, reason, start } = rejection;
-            const name = names.get(functionLocation) ?? "a function";
-            const location = `${path}:${String(start.line)}:${String(start.column + 1)}`;
-            warnings.set(functionLocation, `The React Compiler left ${name} uncompiled at ${location}: ${reason}`);
-        },
-    };
+    const { logger, warnings } = createRejectionLogger(path, names, inputMap);
 
     const result = await toolchain.transformAsync(code, {
         filename: path,
         babelrc: false,
         configFile: false,
+        inputSourceMap: inputMap,
         sourceMaps: true,
-        parserOpts: { plugins: hasJsx ? ["jsx"] : [] },
+        parserOpts: { plugins: [...PARSER_PLUGINS, ...(hasJsx ? (["jsx"] as const) : [])] },
         presets: isTypescript ? [[toolchain.presetTypescript, { allowDeclareFields: true }]] : [],
         plugins: [
             collectFunctionNames(toolchain.types, names),
@@ -301,4 +327,4 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
     };
 }
 
-export { gtkxReactCompiler };
+export { compileSource, gtkxReactCompiler, isMemoizable };

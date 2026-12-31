@@ -125,9 +125,9 @@ For building and testing, add the peer packages, `@gtkx/cairo`, `@gtkx/cli`, `@g
 }
 ```
 
-Start from a scaffolded app's `tsconfig.json`, which resolves `@gtkx/gi` and `@gtkx/jsx` to the generated bindings, and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`.
+Start from a scaffolded app's `tsconfig.json` and copy its `src/gtkx-env.d.ts`, which types `import.meta.env` and asset imports such as `?icon`.
 
-[`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`. The library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file. The build copies the stylesheets, images and other files that those modules import beside them, so keep the files under `src` and import each one. Import your own modules by relative paths, since the built files keep a [module alias](/guide/configuration-and-codegen#module-aliases) that resolves to `src`.
+[`gtkx build`](/guide/cli#gtkx-build) builds the library into `dist`. The library's own `tsc` compiles each module under `src`, except tests and stories, into a JavaScript file and a declaration file, and the React Compiler compiles the components, [as in an app](/reference/@gtkx/config/index/type-aliases/Config#reactcompiler). The build copies the stylesheets, images and other files that those modules import beside them, so keep the files under `src` and import each one. Import your own modules by relative paths, since the built files keep a [module alias](/guide/configuration-and-codegen#module-aliases) that resolves to `src`.
 
 Publish the package with your package manager after building it, for example with `npm publish`. The styles that the library adds rank below the app's, so an app can restyle the library's widgets whatever the order and specificity of the rules.
 
