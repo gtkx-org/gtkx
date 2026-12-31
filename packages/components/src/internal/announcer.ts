@@ -1,5 +1,6 @@
 import type * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
+import { isDeepEqual } from "@gtkx/utils";
 import type { ItemObject } from "../list-model.js";
 import { canJoin, joinSplices, type Splice, spanSplices } from "./keyed-splice.js";
 import { keepingListFocus } from "./list-focus.js";
@@ -11,6 +12,12 @@ type RenewedRow = {
     object: ItemObject;
     value: unknown;
     findPosition: () => number | undefined;
+};
+
+type PlacedRow = {
+    object: ItemObject;
+    value: unknown;
+    position: number;
 };
 
 type Change = {
@@ -38,10 +45,19 @@ const IMMEDIATELY: Change = {
 };
 
 function announceValues(model: Gio.ListModel, rows: readonly RenewedRow[], announce: Announce): void {
-    const placed = rows
-        .map(({ object, value, findPosition }) => ({ object, value, position: findPosition() ?? -1 }))
-        .sort((a, b) => a.position - b.position);
+    const placed: PlacedRow[] = [];
 
+    for (const { object, value, findPosition } of rows) {
+        const position = isDeepEqual(object.value, value) ? undefined : findPosition();
+
+        if (position === undefined) {
+            assignValue(object, value);
+        } else {
+            placed.push({ object, value, position });
+        }
+    }
+
+    placed.sort((a, b) => a.position - b.position);
     let next = 0;
 
     const assignUntil = (end: number): void => {
@@ -50,8 +66,6 @@ function announceValues(model: Gio.ListModel, rows: readonly RenewedRow[], annou
             next += 1;
         }
     };
-
-    assignUntil(0);
 
     const splices = placed.map(({ position }) => ({
         start: position,

@@ -143,6 +143,21 @@ describe.each(hooks)("a model from %s", (_name, useModel) => {
         expect(getSizes(ref.current)).toEqual(before.map(getSize).toSorted((a, b) => a - b));
     });
 
+    it("takes items rebuilt with the same data without announcing them", async () => {
+        const ref = createRef<Gtk.SortListModel>();
+        const { rerender } = await render(<Sorted ref={ref} items={tasks} sort={bySize} />);
+        const changes: number[][] = [];
+
+        ref.current?.getModel()?.connect("items-changed", (...change) => {
+            changes.push(change.slice(0, 3).map(Number));
+        });
+
+        const rebuilt = tasks.map((task) => ({ ...task }));
+        await rerender(<Sorted ref={ref} items={rebuilt} sort={bySize} />);
+        expect(changes).toEqual([]);
+        expect(getTask(ref.current?.getItem(0) ?? null)).toBe(rebuilt[0]);
+    });
+
     it("lets a filter model around it test an item whose value changed under the same key", async () => {
         const ref = createRef<Gtk.FilterListModel>();
         const { rerender } = await render(<Filtered ref={ref} items={tasks} />);
@@ -206,4 +221,40 @@ describe.each(hooks)("a model from %s", (_name, useModel) => {
         expect(getTask(selectionRef.current?.getSelectedItem() ?? null)).toEqual({ name: "task 500", size: 1500 });
         expect(mounts).toEqual([]);
     });
+});
+
+it("takes new values in a collapsed branch without announcing rows it does not show", async () => {
+    type Folder = { name: string; size: number; files?: Folder[] };
+    const ref: { model: Gtk.TreeListModel | null } = { model: null };
+
+    const Folders = ({ folders }: { folders: Folder[] }): ReactNode => {
+        const model = useTreeListModel(folders, { key: getName, getChildren: ({ files }) => files ?? null });
+
+        useEffect(() => {
+            ref.model = model;
+        }, [model]);
+
+        return null;
+    };
+
+    const foldersWith = (size: number): Folder[] => [
+        { name: "closed", size: 0, files: [{ name: "file", size }] },
+        { name: "last", size: 0 },
+    ];
+
+    const { rerender } = await render(<Folders folders={foldersWith(1)} />);
+    const branch = ref.model?.getRow(0) ?? null;
+    branch?.setExpanded(true);
+    expect(getNames(ref.model)).toEqual(["closed", "file", "last"]);
+    branch?.setExpanded(false);
+    const changes: number[][] = [];
+
+    ref.model?.connect("items-changed", (...change) => {
+        changes.push(change.slice(0, 3).map(Number));
+    });
+
+    await rerender(<Folders folders={foldersWith(2)} />);
+    expect(changes).toEqual([[0, 1, 1]]);
+    branch?.setExpanded(true);
+    expect(getTask(ref.model?.getItem(1) ?? null).size).toBe(2);
 });

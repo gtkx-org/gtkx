@@ -251,8 +251,10 @@ function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelSt
  *
  * Before the rows change, the model emits `items-changed` for the objects whose `value` changed, as rows replaced by
  * themselves. Each object takes its new `value` in the emission that announces it, so a sort or filter model around the
- * model places and tests it again, and a list keeps its cells, selection and focus. A handler of `items-changed` that
- * sets state must not lead to new item values on every render, or the component renders without end.
+ * model places and tests it again, and a list keeps its cells, selection and focus. Plain objects and arrays compare by
+ * their contents and everything else by identity, so an item that a render builds again with the same data is not
+ * announced. An item that holds a new function or class instance on every render is announced each time. Keep those
+ * stable, or a handler of `items-changed` that sets state renders the component without end.
  *
  * Rows that leave the array while a cell from {@link useItemFactory} shows them are removed last, in emissions that
  * only remove rows, so that the next remaining row takes the place of the first visible one. The model holds them until
