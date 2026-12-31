@@ -1,5 +1,7 @@
+import { isUint8Array } from "node:util/types";
 import type { Descriptor } from "./descriptor-types.js";
 import { bind, createBindCache } from "./bind.js";
+import { newBytes } from "./bytes.js";
 import { wrapCallbackValue } from "./callback.js";
 import { toClosure } from "./closure.js";
 import {
@@ -65,6 +67,7 @@ import {
 import { compileDescriptor } from "./scalar-plan.js";
 import {
     getByteArrayType,
+    getBytesType,
     getClosureType,
     getStrvType,
     isResolvableDescriptor,
@@ -330,7 +333,7 @@ const byteArrayValueType = (descriptor: ArrayDescriptor): ValueType => ({
 });
 
 const isByteArraySource = (jsValue: unknown): jsValue is Uint8Array | number[] =>
-    jsValue instanceof Uint8Array || Array.isArray(jsValue);
+    isUint8Array(jsValue) || Array.isArray(jsValue);
 
 const enumOrFlagsValueType = (type: bigint): ValueType =>
     typeFundamental(type) === TYPE_FLAGS ? flagsValueType : enumValueType;
@@ -749,7 +752,14 @@ const resolveValueSetter = (type: bigint): ValueType["set"] | undefined =>
 const holdsUnchanged: ValueNarrower = (jsValue) => jsValue;
 const holdsAsFloat: ValueNarrower = (jsValue) => Math.fround(jsValue as number);
 
+const holdsAsBytes: ValueNarrower = (jsValue) =>
+    isUint8Array(jsValue) ? wrapHandle(newBytes(jsValue), getWrapperClass(getBytesType())) : jsValue;
+
 function valueNarrowerFor(type: bigint): ValueNarrower {
+    if (type === getBytesType()) {
+        return holdsAsBytes;
+    }
+
     return typeFundamental(type) === TYPE_FLOAT ? holdsAsFloat : holdsUnchanged;
 }
 
@@ -853,21 +863,11 @@ const isClosureDescriptor = (
     descriptor.kind === "boxed" && descriptor.typeName === "GClosure";
 
 const resolveNativeValue = (descriptor: Descriptor, value: unknown): unknown => {
-    const isHandleKind = descriptor.kind === "object" || descriptor.kind === "boxed";
-
-    if (!isHandleKind) {
-        return toNative(descriptor, value);
-    }
-
-    if (value == null) {
-        return null;
-    }
-
-    if (isClosureDescriptor(descriptor)) {
+    if (value != null && isClosureDescriptor(descriptor)) {
         return toClosure(value);
     }
 
-    return isValueDescriptor(descriptor) ? toValueHandle(value) : getHandle(value);
+    return value != null && isValueDescriptor(descriptor) ? toValueHandle(value) : toNative(descriptor, value);
 };
 
 const resolveValueGType = (descriptor: Descriptor, nativeValue: unknown): bigint => {
@@ -1089,6 +1089,9 @@ const inferredValueGuard: ValueGuard = (jsValue) => inferValueGType(jsValue, wra
 const byteArrayValueGuard: ValueGuard = (jsValue) =>
     jsValue == null || isByteArraySource(jsValue) || typeIsA(resolveGtype(jsValue), getByteArrayType());
 
+const bytesValueGuard: ValueGuard = (jsValue) =>
+    jsValue == null || isUint8Array(jsValue) || typeIsA(resolveGtype(jsValue), getBytesType());
+
 const closureValueGuard: ValueGuard = (jsValue) =>
     jsValue == null || typeof jsValue === "function" || typeIsA(resolveGtype(jsValue), getClosureType());
 
@@ -1099,6 +1102,10 @@ const valueGuardOverrideFor = (valueType: bigint): ValueGuard | undefined => {
 
     if (valueType === getClosureType()) {
         return closureValueGuard;
+    }
+
+    if (valueType === getBytesType()) {
+        return bytesValueGuard;
     }
 
     return valueType === getByteArrayType() ? byteArrayValueGuard : undefined;
@@ -1151,6 +1158,7 @@ export {
     toValueHandle,
     transformValue,
     tryToValueHandle,
+    isByteArraySource,
     isValueInstance,
     ValueMarshalError,
     fromValue,

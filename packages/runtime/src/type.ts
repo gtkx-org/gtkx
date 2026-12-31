@@ -251,6 +251,7 @@ const resolveFundamentalType = (descriptor: FundamentalDescriptor): bigint => {
 };
 
 const getByteArrayType = (): bigint => resolveType(LIB, "g_byte_array_get_type");
+const getBytesType = (): bigint => resolveType(LIB, "g_bytes_get_type");
 const getClosureType = (): bigint => resolveType(LIB, "g_closure_get_type");
 
 const isScalarGArray = (descriptor: ArrayDescriptor): boolean =>
@@ -358,6 +359,7 @@ export {
     TYPE_VARIANT,
     TYPE_UNICHAR,
     getByteArrayType,
+    getBytesType,
     getClosureType,
     isScalarGArray,
     isStringHashTable,

@@ -29,7 +29,7 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { elementDocLinksFor } from "../gi/doc-links.js";
 import { annotationSpec, notifySpec, propNoteFor, selfHandlerSpec } from "../gi/doc-spec.js";
 import { isKeptWhenRemoved } from "../gi/element-metadata.js";
-import { isClosureTypeName } from "../gi/param-marshal.js";
+import { isBytesTypeName, isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
 import { isReadonlySignalArgument } from "../gi/signal.js";
 import { isDocumentedProp } from "./element-prop-imports.js";
@@ -683,6 +683,10 @@ const reactTarget = (
         ...target,
         renderNamed: (resolved, name) => {
             const qualified = target.renderNamed(resolved, name);
+
+            if (isWidened && isBytesTypeName(name)) {
+                return `${qualified} | Uint8Array`;
+            }
 
             if (isInput && isClosureTypeName(name)) {
                 return `${qualified} | import("@gtkx/runtime").ClosureCallback`;

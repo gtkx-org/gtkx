@@ -10419,6 +10419,8 @@ describe("generated bindings", () => {
             "export const nodes = (enumerate: DBusSubtreeEnumerateFunc): string[] | null => enumerate(bus, '', '');",
             "export const names = (value: VariantInput<'(sas)'>): string[] => value[1];",
             "export const added = (item: DBusImplementation<typeof XML, 'a.B'>) => item.Names.reverse();",
+            "export const iconBytes = (props: GBytesIconProps): Bytes | null | undefined => props.bytes;",
+            "export const iconData = (props: BytesIconConstructorProps): Bytes | null | undefined => props.bytes;",
         ];
 
         const widerInputs = [
@@ -10432,16 +10434,24 @@ describe("generated bindings", () => {
             "export const dialog = new AlertDialog({ message: '', buttons: frozen });",
             "export const input: VariantInput<'as'> = frozen;",
             "export const implementation: DBusImplementation<typeof XML, 'a.B'> = { Names: frozen };",
+            "export const icon = createElement(GBytesIcon, { bytes: new Uint8Array(4) });",
+            "export const bytesIcon = new BytesIcon({ bytes: new Uint8Array(4) });",
         ];
 
         const consumer = `import { createElement } from "react";
-            import { type DBusConnection, type DBusImplementation, type DBusSubtreeEnumerateFunc } from "@gtkx/gi/gio";
-            import { Variant, type VariantInput } from "@gtkx/gi/glib";
+            import {
+                BytesIcon, type BytesIconConstructorProps, type DBusConnection, type DBusImplementation,
+                type DBusSubtreeEnumerateFunc,
+            } from "@gtkx/gi/gio";
+            import { MemoryTextureBuilder } from "@gtkx/gi/gdk";
+            import { Bytes, Variant, type VariantInput } from "@gtkx/gi/glib";
             import {
                 AlertDialog, type AlertDialogConstructorProps, FileFilter, Label, License, PositionType,
             } from "@gtkx/gi/gtk";
             import { AdwEnumListModel } from "@gtkx/jsx/adw";
-            import { GListStore, type GListStoreProps, GMenu, type GMenuProps } from "@gtkx/jsx/gio";
+            import {
+                GBytesIcon, type GBytesIconProps, GListStore, type GListStoreProps, GMenu, type GMenuProps,
+            } from "@gtkx/jsx/gio";
             import {
                 type GtkConstraintLayoutProps, GtkDropTarget, type GtkDropTargetProps, GtkLabel, type GtkLabelProps,
                 GtkScale, type GtkScaleProps,
@@ -10456,6 +10466,8 @@ describe("generated bindings", () => {
             export const pack = <S extends string>(type: S, value: VariantInput<S>) => new Variant(type, value);
             export const packed = new Variant("as", frozen);
             new Label().setCssClasses(frozen);
+            Bytes.newTake(new Uint8Array(4));
+            new MemoryTextureBuilder().bytes = new Uint8Array(4);
             export const typed = createElement(GListStore, {
                 itemType: FileFilter.prototype.__type__,
                 onNotifyItemType: (type: bigint) => type.toString(),

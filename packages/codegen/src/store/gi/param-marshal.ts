@@ -261,15 +261,8 @@ const isValueTypeName = (name: TypeName): boolean => name.namespaceName === "GOb
 const isClosureTypeName = (name: TypeName): boolean => name.namespaceName === "GObject" && name.typeName === "Closure";
 const isBytesTypeName = (name: TypeName): boolean => name.namespaceName === "GLib" && name.typeName === "Bytes";
 
-const isBytesType = (context: ModuleContext, ref: TypeId): boolean => {
-    const name = context.library.nameFor(ref);
-
-    return name !== undefined && isBytesTypeName(name);
-};
-
 export {
     isAllocatableCallerOut,
-    isBytesType,
     isBytesTypeName,
     isClosureType,
     isClosureTypeName,

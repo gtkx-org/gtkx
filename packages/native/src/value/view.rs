@@ -3,6 +3,9 @@ use std::ffi::c_void;
 use napi::bindgen_prelude::*;
 use napi::{Env, sys};
 
+/// Node-API's `napi_float16_array`, which `napi-sys` does not declare.
+const FLOAT16_ARRAY: sys::napi_typedarray_type = 11;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewKind {
     Int8,
@@ -12,6 +15,7 @@ pub enum ViewKind {
     Uint16,
     Int32,
     Uint32,
+    Float16,
     Float32,
     Float64,
     BigInt64,
@@ -31,6 +35,7 @@ impl TryFrom<sys::napi_typedarray_type> for ViewKind {
             sys::TypedarrayType::uint16_array => Ok(Self::Uint16),
             sys::TypedarrayType::int32_array => Ok(Self::Int32),
             sys::TypedarrayType::uint32_array => Ok(Self::Uint32),
+            FLOAT16_ARRAY => Ok(Self::Float16),
             sys::TypedarrayType::float32_array => Ok(Self::Float32),
             sys::TypedarrayType::float64_array => Ok(Self::Float64),
             sys::TypedarrayType::bigint64_array => Ok(Self::BigInt64),
@@ -48,7 +53,7 @@ impl ViewKind {
     pub fn element_size(self) -> usize {
         match self {
             Self::Int8 | Self::Uint8 | Self::Uint8Clamped | Self::DataView => 1,
-            Self::Int16 | Self::Uint16 => 2,
+            Self::Int16 | Self::Uint16 | Self::Float16 => 2,
             Self::Int32 | Self::Uint32 | Self::Float32 => 4,
             Self::Float64 | Self::BigInt64 | Self::BigUint64 => 8,
         }
@@ -65,6 +70,7 @@ impl std::fmt::Display for ViewKind {
             Self::Uint16 => "Uint16Array",
             Self::Int32 => "Int32Array",
             Self::Uint32 => "Uint32Array",
+            Self::Float16 => "Float16Array",
             Self::Float32 => "Float32Array",
             Self::Float64 => "Float64Array",
             Self::BigInt64 => "BigInt64Array",

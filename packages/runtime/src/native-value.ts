@@ -1,5 +1,7 @@
 import type { AnyClass } from "@gtkx/utils";
+import { isUint8Array } from "node:util/types";
 import type { Descriptor } from "./descriptor-types.js";
+import { newBytes } from "./bytes.js";
 import { callLayout } from "./call-layout.js";
 import { callSignature, compileCallPlan, createCall } from "./call.js";
 import { toHashTableEntries } from "./collections.js";
@@ -24,6 +26,7 @@ import {
     getType,
     type Handle,
     type Ref,
+    reportExternalMemory,
 } from "./native.js";
 import {
     coerceGType,
@@ -53,6 +56,9 @@ function isInstanceDescriptor(descriptor: Descriptor): boolean {
             return false;
     }
 }
+
+const isBytesDescriptor = (descriptor: Descriptor): boolean =>
+    descriptor.kind === "boxed" && descriptor.typeName === "GBytes";
 
 function isMarshalledDescriptor(descriptor: Descriptor): descriptor is MarshalledDescriptor {
     return isInstanceDescriptor(descriptor) || descriptor.kind === "array" || descriptor.kind === "hashtable";
@@ -256,8 +262,18 @@ function collectionToNative(descriptor: ArrayDescriptor, value: unknown): unknow
     return value == null ? null : mapCollection(descriptor, value, itemToNative);
 }
 
+function bytesToNative(contents: Uint8Array): ExternalObject<Handle> {
+    const handle = newBytes(contents);
+    reportExternalMemory(handle, contents.byteLength);
+
+    return handle;
+}
+
+const instanceHandle = (descriptor: Descriptor, instance: unknown): ExternalObject<Handle> =>
+    isBytesDescriptor(descriptor) && isUint8Array(instance) ? bytesToNative(instance) : getHandle(instance as object);
+
 function itemToNative(descriptor: Descriptor, item: unknown): unknown {
-    return isInstanceDescriptor(descriptor) ? getHandle(item as object) : toNative(descriptor, item);
+    return isInstanceDescriptor(descriptor) ? instanceHandle(descriptor, item) : toNative(descriptor, item);
 }
 
 function hashTableToNative(descriptor: HashTableDescriptor, value: unknown): unknown {
@@ -291,7 +307,7 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
         case "boxed":
         case "matchInfo":
         case "fundamental": {
-            return instanceToNative(value);
+            return value == null ? null : instanceHandle(descriptor, value);
         }
         case "array": {
             return collectionToNative(descriptor, value);
@@ -302,4 +318,4 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
     }
 }
 
-export { fromNative, instanceToNative, isInstanceDescriptor, toNative };
+export { fromNative, instanceToNative, isBytesDescriptor, isInstanceDescriptor, toNative };

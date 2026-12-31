@@ -56,7 +56,6 @@ import { getCallbackType, keptReadyCallback } from "./async.js";
 import { gtypeParamTsType } from "./gtype-binding.js";
 import { itemComparatorArgDescriptors, itemComparatorTsType } from "./item-comparators.js";
 import {
-    isBytesType,
     isClosureType,
     isCollectibleCallerOut,
     isFixedArrayCallerOut,
@@ -294,7 +293,6 @@ const parameterAnnotation = (
                   isBytesWidened: isBytesRead(parameter),
                   isClosureWidened: handler === undefined,
                   isTextWidened: true,
-                  canAcceptTypedArrayViews: parameter.transferOwnership === "none",
               })
             : renderReceivedTsType(context, parameter.type, {
                   isNullable,
@@ -689,7 +687,7 @@ const promisifiedArgument = (promisify: PromisifyContext, parameter: GirParamete
         return sideCallbackArgument(parameter, index);
     }
 
-    return parameterCallExpression(context, parameter, index);
+    return parameterCallExpression(parameter, index);
 };
 
 const findCancellableIndex = (context: ModuleContext, parameters: GirParameter[]): number =>
@@ -1089,7 +1087,7 @@ const planInoutParam = (
             ...inputConversionOptions(context, parameter),
             ...(isCount ? {} : { name: parameterIdentifier(parameter, index) }),
         }),
-        inputExpr: isCount ? undefined : parameterCallExpression(context, parameter, index),
+        inputExpr: isCount ? undefined : parameterCallExpression(parameter, index),
     };
 };
 
@@ -1143,7 +1141,7 @@ const planInParam = (
             ...inputConversionOptions(context, parameter, lentArgDescriptors),
             name: parameterIdentifier(parameter, index),
         }),
-        inputExpr: parameterCallExpression(context, parameter, index),
+        inputExpr: parameterCallExpression(parameter, index),
     };
 };
 
@@ -1152,12 +1150,6 @@ const holdsValues = (context: ModuleContext, ref: TypeId): boolean => {
     const element = type?.kind === "hashtable" ? type.value : collectionElement(type);
 
     return isValueType(context, ref) || (element !== undefined && isValueType(context, element));
-};
-
-const isConvertedByCall = (context: ModuleContext, parameter: GirParameter): boolean => {
-    const ref = parameter.type;
-
-    return ref !== undefined && (isClosureType(context, ref) || (isValueRead(parameter) && holdsValues(context, ref)));
 };
 
 const inputConversionOptions = (
@@ -1183,26 +1175,11 @@ const inputConversionOptions = (
     return ref !== undefined && isValueRead(parameter) && holdsValues(context, ref) ? { isValueRead: true } : {};
 };
 
-const bytesArgument = (context: ModuleContext, name: string): string =>
-    `${name} instanceof Uint8Array ? ${context.qualify("GLib", "Bytes")}.new(${name}) : ${name}`;
-
 const collectionElement = (type: GirType | undefined): TypeId | undefined =>
     type?.kind === "carray" || type?.kind === "list" ? type.element : undefined;
 
-const parameterCallExpression = (context: ModuleContext, parameter: GirParameter, index: number): string => {
-    const name = parameterIdentifier(parameter, index);
-    const ref = parameter.type;
-
-    if (parameter.isIgnoredTrust) {
-        return "false";
-    }
-
-    if (ref === undefined || isConvertedByCall(context, parameter)) {
-        return name;
-    }
-
-    return isBytesRead(parameter) && isBytesType(context, ref) ? bytesArgument(context, name) : name;
-};
+const parameterCallExpression = (parameter: GirParameter, index: number): string =>
+    parameter.isIgnoredTrust ? "false" : parameterIdentifier(parameter, index);
 
 export {
     isAsyncReadyCallback,

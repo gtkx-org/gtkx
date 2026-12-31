@@ -270,7 +270,7 @@ pub(super) fn owned_view_storage(view: &value::TypedView) -> ffi::StashStorage {
             view.to_vec::<u8>().into()
         }
         value::ViewKind::Int16 => view.to_vec::<i16>().into(),
-        value::ViewKind::Uint16 => view.to_vec::<u16>().into(),
+        value::ViewKind::Uint16 | value::ViewKind::Float16 => view.to_vec::<u16>().into(),
         value::ViewKind::Int32 => view.to_vec::<i32>().into(),
         value::ViewKind::Uint32 => view.to_vec::<u32>().into(),
         value::ViewKind::Float32 => view.to_vec::<f32>().into(),
@@ -294,7 +294,9 @@ pub(super) fn terminated_view_storage(view: &value::TypedView) -> ffi::StashStor
             terminated(view.to_vec::<u8>()).into()
         }
         value::ViewKind::Int16 => terminated(view.to_vec::<i16>()).into(),
-        value::ViewKind::Uint16 => terminated(view.to_vec::<u16>()).into(),
+        value::ViewKind::Uint16 | value::ViewKind::Float16 => {
+            terminated(view.to_vec::<u16>()).into()
+        }
         value::ViewKind::Int32 => terminated(view.to_vec::<i32>()).into(),
         value::ViewKind::Uint32 => terminated(view.to_vec::<u32>()).into(),
         value::ViewKind::Float32 => terminated(view.to_vec::<f32>()).into(),

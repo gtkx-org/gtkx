@@ -26,7 +26,7 @@ Without [`future.v3WiderPropTypes`](/reference/@gtkx/config/index/type-aliases/F
 
 <span id="generated-return-values"></span>A parameter that takes bytes accepts a `Uint8Array`, a `Uint8ClampedArray`, a `number[]`, or a string, which GTKX encodes as UTF-8. A `GLib.Bytes` parameter also accepts a `Uint8Array` and copies it.
 
-A synchronous call reads and writes the memory of a typed array, so it can fill a buffer that you pass. An asynchronous call copies the array first, so you can reuse it as soon as the call returns.
+A synchronous call reads and writes the memory of a typed array, so it can fill a buffer that you pass. An asynchronous call, or one that takes over the bytes, copies the array first, so you can reuse it as soon as the call returns.
 
 ## Records
 

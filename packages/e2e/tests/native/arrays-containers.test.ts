@@ -140,6 +140,16 @@ test("a Uint8Array passed for a GBytes argument is copied into new bytes", async
     expect(slice.getData()).toEqual(new Uint8Array([49, 0xff]));
 });
 
+test("a function that takes over its bytes gets a copy of a typed array", async () => {
+    const view = new Uint8Array([0, 49, 0xff, 51]);
+    const bytes = GLib.Bytes.newTake(view);
+    const empty = GLib.Bytes.newTake(new Uint8Array());
+    view.fill(0);
+    await drainGC();
+    expect(bytes.getData()).toEqual(new Uint8Array([0, 49, 0xff, 51]));
+    expect(empty.getSize()).toBe(0);
+});
+
 test("a variant built from a Uint8Array keeps its own copy after the array changes and is collected", async () => {
     const variant = variantFromView([7, 0, 0, 0]);
     await drainGC();
