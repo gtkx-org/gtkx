@@ -1,8 +1,9 @@
-import * as Adw from "@gtkx/gi/adw";
 import type * as Gtk from "@gtkx/gi/gtk";
-import { type ReactNode, use, useCallback, useLayoutEffect, useState } from "react";
+import * as Adw from "@gtkx/gi/adw";
+import { type ReactNode, use, useCallback, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
+import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { type ParentWindow, ParentWindowContext, useParentWindow, useRootWindow } from "../hooks/use-parent-window.js";
 import { type Present, type PresentedProps, usePresentedInstance } from "../hooks/use-presented-instance.js";
 import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
@@ -41,21 +42,16 @@ const usePresentDialog = (base: DialogBase, { window, outer }: DialogTarget): Pr
     );
 };
 
-const useDialogTarget = (parent: Gtk.Widget | null | undefined): DialogTarget => {
+const useDialogTarget = (parent: Gtk.Widget | null | undefined, isMounted: boolean): DialogTarget => {
     const nearest = use(ParentWindowContext);
     const outer = use(DialogBaseContext);
     const window = useRootWindow(parent);
-    const [isAwaitingParent, setAwaitingParent] = useState(parent === null);
-
-    useLayoutEffect(() => {
-        setAwaitingParent(false);
-    }, []);
 
     if (parent != null) {
         return { window, outer: null };
     }
 
-    return isAwaitingParent ? { window: null, outer: awaitedParent } : { window: nearest, outer };
+    return parent === null && !isMounted ? { window: null, outer: awaitedParent } : { window: nearest, outer };
 };
 
 const usePresentation = (target: ParentWindow): Presentation => {
@@ -113,8 +109,10 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
         return Component({ ...hostProps, ...useNativeProps(instance, props) });
     };
 
-    const DialogOverWindow = ({ parent, ...props }: DialogComponentProps): ReactNode => {
-        const target = useDialogTarget(parent);
+    const DialogOverWindow = ({ ref, parent, ...props }: DialogComponentProps): ReactNode => {
+        const [dialog, setDialog] = useState<Adw.Dialog | null>(null);
+        const mergedRef = useMergedRef<Adw.Dialog>(ref, setDialog);
+        const target = useDialogTarget(parent, dialog !== null);
         const { window, moves } = usePresentation(target.window);
         const [base] = useState(createDialogBase);
         const present = usePresentDialog(base, target);
@@ -128,6 +126,7 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
                 <ParentWindowContext value={target.window}>
                     <PresentedDialog
                         key={moves}
+                        ref={mergedRef}
                         present={target.window === null && window !== null ? null : present}
                         {...props}
                     />

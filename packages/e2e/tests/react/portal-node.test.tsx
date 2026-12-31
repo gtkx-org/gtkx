@@ -9,6 +9,7 @@ import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { findShownDialog } from "../helpers/shown-dialog.js";
 
 type SessionProps = { name: string; onStart?: (name: string) => void; onEnd?: (name: string) => void };
+type NotesProps = { shownIn: string | null; children?: ReactNode };
 
 const Session = ({ name, onStart, onEnd }: SessionProps) => {
     const [presses, setPresses] = useState(0);
@@ -86,8 +87,6 @@ const Note = () => {
         </GtkBox>
     );
 };
-
-type NotesProps = { shownIn: string | null; children?: ReactNode };
 
 const NotesBesideWindows = ({ shownIn, children = <Note /> }: NotesProps) => {
     const node = usePortalNode();

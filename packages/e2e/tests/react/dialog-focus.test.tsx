@@ -11,16 +11,7 @@ import {
 import { GtkBox, GtkButton, GtkEntry, GtkWindow } from "@gtkx/jsx/gtk";
 import { InPortal, OutPortal, rootElement, usePortalNode } from "@gtkx/react";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import {
-    Activity,
-    createRef,
-    type ReactNode,
-    StrictMode,
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-} from "react";
+import { Activity, createRef, type ReactNode, StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { findShownDialog } from "../helpers/shown-dialog.js";
@@ -200,19 +191,16 @@ describe.each(hosts)("the focus that the component of a dialog $place sets", ({ 
         await expectFocusedName();
     });
 
-    it.skipIf(place === "over the window of an OutPortal")(
-        "stays when the dialog mounts with its window",
-        async () => {
-            await render(
-                <Host>
-                    <Naming />
-                </Host>,
-                { container: rootElement },
-            );
+    it.skipIf(place === "over the window of an OutPortal")("stays when the dialog mounts with its window", async () => {
+        await render(
+            <Host>
+                <Naming />
+            </Host>,
+            { container: rootElement },
+        );
 
-            await expectFocusedName();
-        },
-    );
+        await expectFocusedName();
+    });
 });
 
 describe.each(ways)("the focus that $way sets in a subpage", ({ Fields }) => {

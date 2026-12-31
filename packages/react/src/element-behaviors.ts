@@ -451,6 +451,13 @@ const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
     },
 };
 
+const commitCallback: ElementBehavior<Gtk.Widget, { runOnCommit?: (widget: Gtk.Widget) => void }> = {
+    update: () => ["runOnCommit"],
+    committed: (widget, { runOnCommit }) => {
+        runOnCommit?.(widget);
+    },
+};
+
 const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
 const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, info: PlaceInfo): void => {
@@ -710,13 +717,6 @@ const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.Navig
         reorderSubpages(host, info.children as readonly Adw.NavigationPage[]);
     },
 });
-
-const commitCallback: ElementBehavior<Gtk.Widget, { runOnCommit?: (widget: Gtk.Widget) => void }> = {
-    update: () => ["runOnCommit"],
-    committed: (widget, { runOnCommit }) => {
-        runOnCommit?.(widget);
-    },
-};
 
 const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
 

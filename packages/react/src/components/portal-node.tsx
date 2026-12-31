@@ -13,7 +13,6 @@ type PortalNode = {
 
 type PortalPlace = {
     host: Adw.Bin;
-    /** The widgets of the mounted `OutPortal`s, of which the last shows the host. */
     outlets: readonly Adw.Bin[];
     listeners: Set<() => void>;
 };
@@ -82,9 +81,9 @@ const useOutlet = (place: PortalPlace): Adw.Bin | null => {
  * them into it, and {@link OutPortal} shows it. The node stays the same for the lifetime of the component.
  */
 const usePortalNode = (): PortalNode => {
-    const [node] = useState(
-        (): PortalNode => ({ [portalPlace]: { host: new Adw.Bin(), outlets: [], listeners: new Set() } }),
-    );
+    const [node] = useState((): PortalNode => ({
+        [portalPlace]: { host: new Adw.Bin(), outlets: [], listeners: new Set() },
+    }));
 
     return node;
 };
@@ -95,6 +94,10 @@ const usePortalNode = (): PortalNode => {
  *
  * As with {@link createPortal}, contexts, error boundaries and Suspense boundaries reach the children from around the
  * `InPortal`, not from around the `OutPortal`.
+ *
+ * Dialogs among the children, and {@link useParentWindow}, use the window of the `OutPortal` that shows the children.
+ * While no `OutPortal` shows them, `useParentWindow` returns `null` and their dialogs stay closed, and open once one
+ * does.
  */
 const InPortal = ({ node, children }: InPortalProps): ReactNode => {
     const place = node[portalPlace];
@@ -113,8 +116,8 @@ const InPortal = ({ node, children }: InPortalProps): ReactNode => {
  * that showed them before.
  *
  * The widgets have one place at a time: of several `OutPortal`s with the same `node`, the one that mounted last, or that
- * an `Activity` revealed last, shows them. Moving a widget takes the keyboard focus out of it, as GTK does whenever a
- * widget changes parents.
+ * an `Activity` revealed last, shows them. Once that one unmounts or an `Activity` hides it, the last of the others
+ * shows them. Moving a widget takes the keyboard focus out of it, as GTK does whenever a widget changes parents.
  */
 const OutPortal = ({ node }: OutPortalProps): ReactNode => {
     const place = node[portalPlace];
@@ -124,7 +127,10 @@ const OutPortal = ({ node }: OutPortalProps): ReactNode => {
             setOutlets(place, [...place.outlets, outlet]);
 
             return () => {
-                setOutlets(place, place.outlets.filter((other) => other !== outlet));
+                setOutlets(
+                    place,
+                    place.outlets.filter((other) => other !== outlet),
+                );
             };
         },
         [place],

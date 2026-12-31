@@ -1,6 +1,6 @@
 import type { SignalHandler } from "@gtkx/runtime";
-import * as Adw from "@gtkx/gi/adw";
 import type { ReactNode } from "react";
+import * as Adw from "@gtkx/gi/adw";
 import type { Props } from "../reconciler/registry.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
 import { type PresentedProps, usePresentedInstance } from "../hooks/use-presented-instance.js";
