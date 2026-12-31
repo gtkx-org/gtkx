@@ -1,3 +1,28 @@
+## 2.14.0 (2026-12-31)
+
+### Features
+
+- Accept `GtkShortcut` children in `GtkShortcutController` and `AdwLayout` children in `AdwMultiLayoutView`, and deprecate their `shortcuts` and `layouts` props, which will be removed in 3.0. ([#3400](https://github.com/gtkx-org/gtkx/pull/3400))
+- Element behaviors can define `init`, which runs once for each object, for example to connect a signal or add an event controller. ([#3397](https://github.com/gtkx-org/gtkx/pull/3397))
+- `GtkTextTagTable` takes `GtkTextTag` elements as children, so an editor can declare its tags in JSX and apply them by name. ([#3399](https://github.com/gtkx-org/gtkx/pull/3399))
+- Under `future.v3WiderPropTypes`, the `icon` and `verbIcon` of a menu item also take a `Gio.Icon`, such as a picture in memory. ([#3397](https://github.com/gtkx-org/gtkx/pull/3397))
+
+### Fixes
+
+- The renderer's text handling is split into smaller modules with one text comparison. Behavior and types are unchanged. ([#3403](https://github.com/gtkx-org/gtkx/pull/3403))
+- Duplicated code in the React packages and the runtime is shared. Behavior and types are unchanged. ([#3410](https://github.com/gtkx-org/gtkx/pull/3410))
+- The code generator now shares code it had duplicated. Behavior and types are unchanged. ([#3408](https://github.com/gtkx-org/gtkx/pull/3408))
+- Share the API reference settings between the CLI and the MCP server. Behavior and types are unchanged. ([#3411](https://github.com/gtkx-org/gtkx/pull/3411))
+- Internal names follow one enforced naming convention. Behavior and types are unchanged. ([#3405](https://github.com/gtkx-org/gtkx/pull/3405))
+- Source modules follow one enforced layout. Behavior and types are unchanged. ([#3396](https://github.com/gtkx-org/gtkx/pull/3396))
+- An input method placed in a `GtkEventControllerKey` stays set until the signal handlers that are running have returned. It also stays with a widget that a handler moves to another window. ([#3749](https://github.com/gtkx-org/gtkx/pull/3749))
+- Long and complex functions are split into smaller ones. Behavior and types are unchanged. ([#3398](https://github.com/gtkx-org/gtkx/pull/3398))
+- Share duplicated code in the CLI. Behavior and types are unchanged. ([#3407](https://github.com/gtkx-org/gtkx/pull/3407))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.13.0 (2026-12-29)
 
 ### Features
