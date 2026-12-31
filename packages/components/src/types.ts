@@ -11,6 +11,7 @@ import type {
     GtkGridViewProps,
     GtkListViewProps,
     GtkPopoverMenuProps,
+    GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import type { ArrayProp, FutureTypes } from "@gtkx/runtime";
 import type { Primitive } from "@gtkx/utils";
@@ -95,6 +96,10 @@ type ListRowProps = {
     accessibleLabel?: string | undefined;
     /** Longer description a screen reader announces for the row, through `accessible-description`. */
     accessibleDescription?: string | undefined;
+    /** CSS classes of the row, beside those that GTK gives it. */
+    cssClasses?: readonly string[] | undefined;
+    /** `Gtk.EventController` elements of the row. */
+    controllers?: GtkWidgetProps["controllers"];
     /** Whether activating the row emits the view's `activate` signal; rows are activatable by default. */
     isActivatable?: boolean | undefined;
     /**
