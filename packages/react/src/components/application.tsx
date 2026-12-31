@@ -136,10 +136,7 @@ const completeRun = (lifecycle: ApplicationLifecycle): void => {
     }
 };
 
-const startApplication = (
-    lifecycle: ApplicationLifecycle,
-    setFailure: (failure: ApplicationFailure) => void,
-): void => {
+const startApplication = (lifecycle: ApplicationLifecycle, setFailure: (failure: ApplicationFailure) => void): void => {
     const { application } = lifecycle;
     const completion = application.runAsync(commandLine(application.applicationId));
     const generation = lifecycle.generation;
@@ -175,10 +172,7 @@ const startApplication = (
     );
 };
 
-const startAfterCommit = (
-    lifecycle: ApplicationLifecycle,
-    setFailure: (failure: ApplicationFailure) => void,
-): void => {
+const startAfterCommit = (lifecycle: ApplicationLifecycle, setFailure: (failure: ApplicationFailure) => void): void => {
     queueMicrotask(() => {
         reconciler.flushSyncFromReconciler(() => {
             if (lifecycle.isMounted) {

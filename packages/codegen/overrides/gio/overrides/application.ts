@@ -232,6 +232,10 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
             return isHandled;
         }
 
+        protected override vfuncShutdown(): void {
+            super.vfuncShutdown();
+        }
+
         override quit(): void {
             if (shuttingDownApplications.has(this)) {
                 quitApplications.add(this);
@@ -326,6 +330,14 @@ const Application: WrapperClass<
     }
 > = wrapApplicationConstructor(GeneratedApplication);
 
+const shutDownNatively = Application.prototype["vfuncShutdown"];
+
+const removeWindows = (application: Application & WindowOwner): void => {
+    for (const window of application.getWindows?.() ?? []) {
+        application.removeWindow?.(window);
+    }
+};
+
 const releaseDefaultApplication = (application: Application): void => {
     if (Application.getDefault() === application) {
         Application.prototype.setDefault.call(null);
@@ -389,13 +401,6 @@ const tearDownApplication = (application: Application): void => {
         return;
     }
 
-    const owner: Application & WindowOwner = application;
-    const windows = owner.getWindows?.() ?? [];
-
-    for (const window of windows) {
-        owner.removeWindow?.(window);
-    }
-
     shutDownThroughRun(application);
 
     if (application.getIsRegistered()) {
@@ -457,6 +462,11 @@ const finishApplication = (application: Application): void => {
 };
 
 onTerminationSignal(() => Promise.all([...activeApplications].map(quitActiveApplication)));
+
+Application.prototype["vfuncShutdown"] = function (this: Application): void {
+    removeWindows(this);
+    shutDownNatively.call(this);
+};
 
 Application.prototype.runAsync = function (argv: readonly string[] | null): Promise<number> {
     if (!isDerivedApplication(this)) {

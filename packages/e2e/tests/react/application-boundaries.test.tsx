@@ -150,7 +150,6 @@ describe.each(CASES)("$name below an Activity boundary in $mode", ({ App, Mode }
 describe("an application that a boundary hides", () => {
     it.each(ENDINGS)("ends when $name before its first window", async ({ end }) => {
         const onShutdown = vi.fn();
-
         const text = Promise.withResolvers<string>();
         const root = createRoot({ ...rootElement });
 
