@@ -21,6 +21,26 @@ const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", 
     .trim()
     .split(/\s+/);
 
+const POINTER_SIZE = 8;
+
+const fail = (): never => {
+    throw new CallbackError();
+};
+
+class CallbackError extends Error {}
+
+class Menu extends Gio.MenuModel {
+    protected override vfuncGetItemLinks(): Map<string, Gio.MenuModel> {
+        return new Map([["section", new Gio.Menu()]]);
+    }
+}
+
+class FailingMenu extends Gio.MenuModel {
+    protected override vfuncGetItemLinks(): Map<string, Gio.MenuModel> {
+        throw new CallbackError();
+    }
+}
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -36,7 +56,6 @@ execFileSync(resolveExecutable("gcc"), [
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-const POINTER_SIZE = 8;
 const menuModel = t.object("borrowed", undefined, "GMenuModel");
 
 const fillArguments = [
@@ -80,25 +99,6 @@ const load = t.fn(library, "gtkx_failing_load", { args: [{ type: loadCallback }]
 const count = t.bind(library, "gtkx_failing_count", [countCallback, countCallback], t.void);
 const runLoop = t.bind(library, "gtkx_failing_run_loop", [notifyCallback, countCallback], t.void);
 const countLinks = t.bind(library, "gtkx_failing_links", [menuModel, menuModel], t.void);
-
-class CallbackError extends Error {}
-
-const fail = (): never => {
-    throw new CallbackError();
-};
-
-class Menu extends Gio.MenuModel {
-    protected override vfuncGetItemLinks(): Map<string, Gio.MenuModel> {
-        return new Map([["section", new Gio.Menu()]]);
-    }
-}
-
-class FailingMenu extends Gio.MenuModel {
-    protected override vfuncGetItemLinks(): Map<string, Gio.MenuModel> {
-        return fail();
-    }
-}
-
 const WorkingModel = registerClass(Menu, { typeName: uniqueName("GtkxMenu") });
 const FailingModel = registerClass(FailingMenu, { typeName: uniqueName("GtkxFailingMenu") });
 
