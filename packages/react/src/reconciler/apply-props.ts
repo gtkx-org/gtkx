@@ -1257,8 +1257,13 @@ const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void =
 const isRefusedOpening = (node: ElementNode, value: unknown): boolean =>
     value === true && shownPopovers.get(node)?.isPlaced === false;
 
-const isRestoredAfterEvent = (node: ElementNode, name: string, value: unknown): boolean =>
-    changedControlled.has(node) && isSameNativeValue(node.props[name], value);
+const settleAfterCommit = (node: ElementNode, name: string, value: unknown): void => {
+    const isSettledAfterEvent = changedControlled.has(node) && isSameNativeValue(node.props[name], value);
+
+    if (!isSettledAfterEvent) {
+        queueSettle(node, committedControlled);
+    }
+};
 
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
     shownPopovers.delete(node);
@@ -1281,9 +1286,7 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
                     watchPlacement(node, info, prop);
                 });
 
-                if (!isRestoredAfterEvent(node, prop, next[prop])) {
-                    queueSettle(node, committedControlled);
-                }
+                settleAfterCommit(node, prop, next[prop]);
             }
         }
     }
