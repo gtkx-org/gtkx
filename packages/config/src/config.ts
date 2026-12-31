@@ -1023,9 +1023,9 @@ type FutureOptions = {
      * Enter and Space sort by the column, the Menu key and Shift+F10 open its `headerMenu`, and Down returns to the rows.
      * The arrow keys and Enter also work in a header menu that a right-click opened.
      *
-     * Tab then stops at the headers before the rows, so change the tests that count its steps. `grabFocus()` on the view
-     * still focuses a row. GTKX opens the menu of a header itself, so `getHeaderMenu()` of the `Gtk.ColumnViewColumn`
-     * returns `null`.
+     * Tab then stops at the headers before the rows, so change the tests that count its steps. `userEvent.tab` stops at
+     * them only under `future.v3RealKeyEvents`. `grabFocus()` on the view still focuses a row. GTKX opens the menu of a
+     * header itself, so `getHeaderMenu()` of the `Gtk.ColumnViewColumn` returns `null`.
      *
      * Since 2.15.
      *
