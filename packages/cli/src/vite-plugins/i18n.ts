@@ -1,11 +1,11 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin, ResolvedConfig, Rollup } from "vite";
-import { createConfigLoader, GTKX_ELEMENTS_VIRTUAL_ID } from "@gtkx/config/internal";
-import { logger, toPosixPath } from "@gtkx/utils";
+import { createConfigLoader } from "@gtkx/config/internal";
+import { logger } from "@gtkx/utils";
 import { MagicString } from "magic-string";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, posix, relative, resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import {
     type CatalogProject,
     compileCatalogs,
@@ -22,7 +22,7 @@ import {
     SourceExtractionError,
     type SourceMessageScan,
 } from "../i18n/source-messages.js";
-import { editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
+import { type EditedCode, editedCode, importStatement, prependStatement } from "../internal/entry-imports.js";
 import { packageForModule } from "./build-manifest.js";
 import { ESM_EXTENSION } from "./esm-extension.js";
 import { stripQuery } from "./strip-query.js";
@@ -40,11 +40,9 @@ type I18nPluginOptions = {
 type I18nState = {
     entryPath: string;
     entryBootstrap: string;
-    elementsImport: string;
     bootstrapFileName: string;
     isBuild: boolean;
     entryLoadsRuntime: boolean;
-    i18nRoot: string;
     outDir: string;
     project: CatalogProject | null;
     extraction: Promise<void>;
@@ -55,40 +53,39 @@ type I18nState = {
 const BOOTSTRAP_SPECIFIER = "@gtkx/i18n/bootstrap";
 const ENTRY_BOOTSTRAP_ID = "\0gtkx-entry-bootstrap";
 const ENTRY_BOOTSTRAP_STEM = "entry-bootstrap";
+const I18N_PACKAGE = "@gtkx/i18n";
 const RUNTIME_PACKAGE = "@gtkx/runtime";
 const PROGRAM_NAME_SPECIFIER = "@gtkx/react/program-name";
 const PROGRAM_NAME_PACKAGES = ["@gtkx/react", "@gtkx/gi"];
 const LOCALE_URL_PLACEHOLDER = "__GTKX_BUNDLE_LOCALE_CONFIG__";
-const LOCALE_MODULE_PATHS = new Set(["dist/locale.js", "src/locale.ts"]);
+const LOCALE_MODULE_PATTERN = /\/(?:dist\/locale\.js|src\/locale\.ts)$/;
 const LOCALE_URL_PATTERN = /new URL\((["'])gtkx-i18n\.json\1,\s*import\.meta\.url\)/;
 
 const createI18nState = (entryPath: string, onCatalogsWritten: CatalogWriteListener): I18nState => ({
     entryPath,
     entryBootstrap: "",
-    elementsImport: "",
     bootstrapFileName: "",
     isBuild: false,
     entryLoadsRuntime: false,
     extraction: Promise.resolve(),
-    i18nRoot: "",
     messages: null,
     outDir: "",
     project: null,
     onCatalogsWritten,
 });
 
-const isI18nLocaleModule = (state: I18nState, id: string): boolean => {
-    if (state.i18nRoot.length === 0) {
-        return false;
-    }
+const isI18nLocaleModule = (state: I18nState, id: string): boolean =>
+    state.project !== null &&
+    LOCALE_MODULE_PATTERN.test(stripQuery(id)) &&
+    packageForModule(id)?.manifest.name === I18N_PACKAGE;
 
-    const path = toPosixPath(relative(state.i18nRoot, stripQuery(id)));
-
-    return LOCALE_MODULE_PATHS.has(path);
-};
-
-const markLocaleUrl = (code: string): string =>
-    code.replace(LOCALE_URL_PATTERN, () => `new URL(${JSON.stringify(LOCALE_URL_PLACEHOLDER)}, import.meta.url)`);
+const markLocaleUrl = (code: string): EditedCode =>
+    editedCode(
+        new MagicString(code).replace(
+            LOCALE_URL_PATTERN,
+            () => `new URL(${JSON.stringify(LOCALE_URL_PLACEHOLDER)}, import.meta.url)`,
+        ),
+    );
 
 const localeUrlForChunk = (fileName: string): string => {
     const path = posix.relative(posix.dirname(fileName), I18N_RUNTIME_CONFIG_FILENAME);
@@ -102,13 +99,12 @@ const rebaseLocaleUrl = (state: I18nState, code: MagicString, chunk: Rollup.Rend
     }
 
     const placeholder = JSON.stringify(LOCALE_URL_PLACEHOLDER);
-    const start = code.original.indexOf(placeholder);
 
-    if (start === -1) {
+    if (!code.original.includes(placeholder)) {
         throw new Error(`Unable to locate the @gtkx/i18n locale fallback in ${chunk.fileName}`);
     }
 
-    code.overwrite(start, start + placeholder.length, JSON.stringify(localeUrlForChunk(chunk.fileName)));
+    code.replaceAll(placeholder, JSON.stringify(localeUrlForChunk(chunk.fileName)));
 };
 
 const isRuntimeModule = (id: string): boolean => packageForModule(id)?.manifest.name === RUNTIME_PACKAGE;
@@ -159,13 +155,10 @@ const importBootstrap = (state: I18nState, code: MagicString, chunk: Rollup.Rend
     }
 };
 
-const bootstrapEntry = (state: I18nState, code: string, id: string): Rollup.SourceDescription | undefined => {
-    const bootstrap = (state.isBuild ? "" : state.entryBootstrap) + state.elementsImport;
-
-    return bootstrap.length === 0 || !isEntryModule(state, id)
+const bootstrapEntry = (state: I18nState, code: string, id: string): EditedCode | undefined =>
+    state.isBuild || state.entryBootstrap.length === 0 || !isEntryModule(state, id)
         ? undefined
-        : editedCode(prependStatement(new MagicString(code), bootstrap));
-};
+        : editedCode(prependStatement(new MagicString(code), state.entryBootstrap));
 
 const renderI18nChunk = (
     state: I18nState,
@@ -207,21 +200,12 @@ const applyResolvedConfig = async (
     state.project = resolveCatalogProject(config.root, application.translationDomain);
     const projectRequire = createRequire(resolve(config.root, "package.json"));
 
-    if (state.project !== null) {
-        state.i18nRoot = dirname(projectRequire.resolve("@gtkx/i18n/package.json"));
-    }
-
     state.entryBootstrap = [
         ...(PROGRAM_NAME_PACKAGES.every((name) => hasPackage(projectRequire, name)) ? [PROGRAM_NAME_SPECIFIER] : []),
         ...(state.project === null ? [] : [BOOTSTRAP_SPECIFIER]),
     ]
         .map(importStatement)
         .join("");
-
-    state.elementsImport =
-        application.elements === null && Object.keys(application.elementComponents).length === 0
-            ? ""
-            : importStatement(GTKX_ELEMENTS_VIRTUAL_ID);
 };
 
 const emitCatalogs = (ctx: Pick<Rollup.PluginContext, "emitFile">, state: I18nState): void => {

@@ -10,6 +10,7 @@ import {
     mkdtempDisposableSync,
     readFileSync,
     readdirSync,
+    renameSync,
     rmSync,
     statSync,
     symlinkSync,
@@ -236,6 +237,16 @@ describe("gtkx dev sessions", () => {
         using project = createProject({ elements: { behaviors: "./src/elements.ts" } });
         const readyPath = join(project.root, "ready.txt");
         writeBehaviorsApp(project, `(labels) => writeFileSync(${JSON.stringify(readyPath)}, labels)`);
+        await withSession("dev", project.root, readyPath, () => Promise.resolve());
+        expect(readFileSync(readyPath, "utf8")).toBe("Mon,Tue");
+    });
+
+    it("registers element behaviors for an app that the entry imports dynamically", async () => {
+        using project = createProject({ elements: { behaviors: "./src/elements.ts" } });
+        const readyPath = join(project.root, "ready.txt");
+        writeBehaviorsApp(project, `(labels) => writeFileSync(${JSON.stringify(readyPath)}, labels)`);
+        renameSync(join(project.root, "src/index.tsx"), join(project.root, "src/main.tsx"));
+        project.write("src/index.tsx", 'await import("./main.js");');
         await withSession("dev", project.root, readyPath, () => Promise.resolve());
         expect(readFileSync(readyPath, "utf8")).toBe("Mon,Tue");
     });

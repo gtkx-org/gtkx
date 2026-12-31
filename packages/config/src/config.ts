@@ -312,7 +312,9 @@ type ElementsOptions = {
      * Path, relative to the project root, of the module whose default export is the element behavior map, written
      * with `defineElements` from `@gtkx/react/config`. It is where an app registers element behaviors; to
      * include the behaviors a component library exports, combine them with the app's own through
-     * `mergeElementConfigs`. GTKX loads the module before any of the app's own modules run.
+     * `mergeElementConfigs`. GTKX loads the module, and those that `elements.config` names, just before the first
+     * module that uses `createRoot`, so a command that the entry runs without importing that module needs no display.
+     * When one of them imports a module that uses `createRoot`, GTKX loads them with the entry instead.
      *
      * @defaultValue None: only the behaviors built into `@gtkx/react` apply
      */
