@@ -1,6 +1,7 @@
 import { resolveGlitterDirs } from "@gtkx/config/internal";
 import { downloadGlitterGir } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
+import { mo } from "gettext-parser";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -1443,6 +1444,51 @@ describe("gtkx build", () => {
         });
 
         expect(JSON.parse(result.stdout)).toEqual(["url: helper ran", "path: helper ran", "beach.png"]);
+    });
+
+    it("leaves a suggested plural translation out of a catalog without a plural rule, and rejects an accepted one", async () => {
+        using project = createProject();
+        project.write("po/LINGUAS", "ar\n");
+
+        project.write(
+            "po/ar.po",
+            `msgid ""
+msgstr ""
+"Project-Id-Version: example\\n"
+"PO-Revision-Date: 2026-08-26 00:00+0000\\n"
+"Last-Translator: GTKX Test Suite\\n"
+"Language-Team: Arabic\\n"
+"Language: ar\\n"
+"MIME-Version: 1.0\\n"
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Content-Transfer-Encoding: 8bit\\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\\n"
+
+msgid "Delete file"
+msgstr "حذف الملف"
+
+#, fuzzy
+msgid "Delete {{count}} file"
+msgid_plural "Delete {{count}} files"
+msgstr[0] "حذف الملف"
+msgstr[1] "حذف الملف"
+`,
+        );
+
+        project.write(
+            "src/index.ts",
+            `import { t } from "@gtkx/i18n";
+            t("Delete file");
+            t("Delete {{count}} file", { count: 2, defaultValue_one: "Delete {{count}} file", defaultValue_other: "Delete {{count}} files" });`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const catalogPath = join(project.root, "dist/locale/ar/LC_MESSAGES/org.gtkx.example.mo");
+        const { translations } = mo.parse(readFileSync(catalogPath));
+        expect(Object.keys(translations[""] ?? {})).toEqual(["", "Delete file"]);
+        const catalog = readFileSync(join(project.root, "po/ar.po"), "utf8");
+        project.write("po/ar.po", catalog.replace("#, fuzzy\n", ""));
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
     it("compiles and binds the catalogs of installed and linked packages that declare a translation domain", async () => {
