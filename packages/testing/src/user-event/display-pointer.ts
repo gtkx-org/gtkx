@@ -437,6 +437,7 @@ export {
     closeDisplayPointer,
     getAim,
     isHeadlessDisplay,
+    isPointerTarget,
     isReachable,
     locateAim,
     moveTo,

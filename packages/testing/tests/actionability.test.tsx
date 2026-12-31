@@ -7,6 +7,7 @@ import {
     GtkBox,
     GtkButton,
     GtkCheckButton,
+    GtkDragSource,
     GtkDropDown,
     GtkDropTarget,
     GtkEntry,
@@ -17,6 +18,7 @@ import {
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
+    GtkOverlay,
     GtkPopover,
     GtkScale,
     GtkScrolledWindow,
@@ -29,7 +31,7 @@ import {
 import { rootElement } from "@gtkx/react";
 import { act, configure, getConfig, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
     callCounter,
     renderDragAndDropPair,
@@ -671,6 +673,86 @@ describe("userEvent actionability - pointer input", () => {
 
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Pick" }));
         expect(clicks.count).toBe(1);
+    });
+});
+
+describe("userEvent actionability - moved widgets", () => {
+    it("presses, drags and hovers a widget where a change has just put it", async () => {
+        const onPressed = vi.fn();
+        const onDragEnd = vi.fn();
+        const onMotion = vi.fn();
+
+        await render(
+            <GtkBox
+                name="card"
+                halign={Gtk.Align.START}
+                widthRequest={100}
+                heightRequest={60}
+                controllers={
+                    <>
+                        <GtkGestureClick onPressed={onPressed} />
+                        <GtkGestureDrag onDragEnd={onDragEnd} />
+                        <GtkEventControllerMotion onMotion={onMotion} />
+                    </>
+                }
+            />,
+        );
+
+        const card = screen.getByName("card");
+
+        const resize = async (size: number): Promise<void> => {
+            await act(() => {
+                card.setMarginStart(size);
+                card.setSizeRequest(size, 60);
+            });
+        };
+
+        await resize(200);
+        await userEvent.click(card);
+        expect(onPressed).toHaveBeenLastCalledWith(1, 100, 30, expect.anything());
+        await resize(100);
+        await userEvent.drag(card, 30, 20);
+        expect(onDragEnd).toHaveBeenLastCalledWith(30, 20, expect.anything());
+        await resize(160);
+        await userEvent.hover(card);
+        expect(onMotion).toHaveBeenLastCalledWith(80, 30, expect.anything());
+    });
+
+    it.each([
+        { helper: "drop", run: (target: Gtk.Widget) => userEvent.drop(target, "note") },
+        { helper: "dragAndDrop", run: (target: Gtk.Widget) => userEvent.dragAndDrop(screen.getByText("Card"), target) },
+    ])("waits with $helper until nothing covers the widget", async ({ run }) => {
+        const drops = returningCallCounter(true);
+
+        await render(
+            <GtkOverlay overlay={<GtkBox name="cover" />}>
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkLabel
+                        label="Card"
+                        controllers={<GtkDragSource content={Gdk.ContentProvider.newForValue("card")} />}
+                    />
+                    <GtkLabel
+                        label="Target"
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={drops.callback}
+                            />
+                        }
+                    />
+                </GtkBox>
+            </GtkOverlay>,
+        );
+
+        const cover = screen.getByName("cover");
+
+        setTimeout(() => {
+            cover.setVisible(false);
+        }, 200);
+
+        await run(screen.getByText("Target"));
+        expect(drops.count).toBe(1);
     });
 });
 

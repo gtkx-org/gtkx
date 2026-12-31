@@ -26,6 +26,17 @@ const tabViewTabFor = (widget: Gtk.Widget): TabViewTab | null => {
 
 const isTabViewTab = (widget: Gtk.Widget): boolean => tabViewTabFor(widget) !== null;
 
+const hasVisibleTabFocus = (tab: Gtk.Widget): boolean => {
+    const focus = tab.getRoot()?.getFocus() ?? null;
+
+    return (
+        focus !== null &&
+        focus.hasVisibleFocus() &&
+        isTabViewTab(focus) &&
+        ancestorFor(focus, Adw.TabBar) === ancestorFor(tab, Adw.TabBar)
+    );
+};
+
 const applyTabViewClick = (widget: Gtk.Widget): void => {
     const tab = tabViewTabFor(widget);
 
@@ -33,11 +44,16 @@ const applyTabViewClick = (widget: Gtk.Widget): void => {
         return;
     }
 
-    tab.view.setSelectedPage(tab.page);
-
     if (tab.isThumbnail) {
+        tab.view.setSelectedPage(tab.page);
         ancestorFor(widget, Adw.TabOverview)?.setOpen(false);
+
+        return;
     }
+
+    const focused = tab.page.getSelected() || hasVisibleTabFocus(widget) ? widget : tab.page.getChild();
+    tab.view.setSelectedPage(tab.page);
+    focused.grabFocus();
 };
 
 export { applyTabViewClick, isTabViewTab, tabViewTabFor };

@@ -1776,6 +1776,57 @@ describe("userEvent.click", () => {
         expect(activations.count).toBe(1);
     });
 
+    it("presses and releases a click gesture of a popover bin", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkPopoverBin
+                controllers={
+                    <GtkGestureClick
+                        onPressed={() => events.push("pressed")}
+                        onReleased={() => events.push("released")}
+                    />
+                }
+            >
+                <GtkLabel label="Photo" />
+            </GtkPopoverBin>,
+        );
+
+        await userEvent.click(screen.getByText("Photo"));
+        expect(events).toEqual(["pressed", "released"]);
+    });
+
+    it("focuses the page of the tab it clicks, or the tab when it was selected or its bar shows the focus", async () => {
+        const Editor = () => {
+            const [view, setView] = useState<Adw.TabView | null>(null);
+
+            return (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <AdwTabBar view={view} autohide={false} />
+                    <AdwTabView ref={setView}>
+                        {["One", "Two"].map((title) => (
+                            <AdwTabPage key={title} title={title}>
+                                <GtkTextView accessibleLabel={`Text ${title}`} />
+                            </AdwTabPage>
+                        ))}
+                    </AdwTabView>
+                    <GtkButton label="Outside" />
+                </GtkBox>
+            );
+        };
+
+        await render(<Editor />);
+        const getTab = (name: string): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.TAB, { name });
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Outside" }));
+        await userEvent.click(getTab("Two"));
+        expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Text Two" })).toHaveFocus();
+        await userEvent.click(getTab("Two"));
+        expect(getTab("Two")).toHaveFocus();
+        screen.getByRole(Gtk.AccessibleRole.WINDOW, { as: Gtk.Window }).setFocusVisible(true);
+        await userEvent.click(getTab("One"));
+        expect(getTab("One")).toHaveFocus();
+    });
+
     it.each([
         ["entry", <GtkEntry key="field" name="field" />],
         ["search entry", <GtkSearchEntry key="field" name="field" />],

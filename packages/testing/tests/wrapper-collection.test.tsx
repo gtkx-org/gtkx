@@ -1,10 +1,11 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkCheckButton, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkCheckButton, GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
 import { collectWrappers } from "@gtkx/runtime/internal";
 import { render, screen, userEvent } from "@gtkx/testing";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
+import { collectCriticals } from "./criticals.js";
 
 const collect = async (): Promise<void> => {
     for (let round = 0; round < 6; round++) {
@@ -44,4 +45,19 @@ it("names a label's link after the label is removed", async () => {
     await rerender(<GtkBox />);
     await collect();
     expect(link).toHaveAccessibleName("the docs");
+});
+
+it("collects a closed tooltip without criticals", async () => {
+    await render(<GtkButton label="Save" tooltipText="Save the file" />);
+    const button = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
+
+    const criticals = await collectCriticals(async () => {
+        for (let round = 0; round < 3; round++) {
+            await userEvent.hover(button);
+            await userEvent.unhover(button);
+            await collect();
+        }
+    });
+
+    expect(criticals).toEqual([]);
 });

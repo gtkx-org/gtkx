@@ -40,7 +40,7 @@ import {
     setButton,
 } from "./display-pointer.js";
 import { canUseDisplayPointer, createPressReset } from "./display-press.js";
-import { waitForPointer, wrapPointerEvent } from "./event-wrapper.js";
+import { waitForPointer, wrapAimedEvent, wrapPointerEvent } from "./event-wrapper.js";
 import {
     approachPointer,
     approachPress,
@@ -111,6 +111,14 @@ type DropOptions = {
      * ```
      */
     whileOver?: ((drag: HeldDrag) => unknown) | undefined;
+};
+
+/** Options for dragging one widget onto another: those of a drop, and the point in the source the drag begins at. */
+type DragAndDropOptions = DropOptions & {
+    /** Horizontal coordinate in the source, in pixels; defaults to the middle of its width. */
+    startX?: number | undefined;
+    /** Vertical coordinate in the source, in pixels; defaults to the middle of its height. */
+    startY?: number | undefined;
 };
 
 /** A drag offset relative to the drag start point. */
@@ -686,8 +694,9 @@ const drop = async (
 
     await withDisplayDrag(widget, async (dragging) => {
         try {
-            await wrapPointerEvent(
+            await wrapAimedEvent(
                 widget,
+                at,
                 ...crossingSteps(() => {
                     leavePointer(state);
                 }),
@@ -705,9 +714,9 @@ const dragAndDrop = async (
     state: UserEventState,
     { dragged, destination }: DragEnds,
     content?: DropContent,
-    { whileOver, ...options }: DropOptions = {},
+    { startX, startY, whileOver, ...options }: DragAndDropOptions = {},
 ): Promise<boolean> => {
-    const { widget: source, at: from } = await locateTarget(dragged);
+    const { widget: source, at: from } = await locateTarget(dragged, { x: startX, y: startY });
     const { widget: target, at: to } = await locateTarget(destination, options);
     let restoreContent = (): void => undefined;
 
@@ -715,8 +724,9 @@ const dragAndDrop = async (
         const { pointer, display } = dragging;
 
         try {
-            await wrapPointerEvent(
+            await wrapAimedEvent(
                 source,
+                from,
                 ...crossingSteps(() => {
                     approachPointer(state, source, from);
                 }),
@@ -756,6 +766,7 @@ export {
     stylus,
     type DropContent,
     type DropOptions,
+    type DragAndDropOptions,
     type DragOffset,
     type DragOptions,
     type StylusOptions,

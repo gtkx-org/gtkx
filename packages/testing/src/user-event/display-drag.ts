@@ -18,13 +18,18 @@ import {
     reach,
     setButton,
 } from "./display-pointer.js";
-import { wrapPointerEvent } from "./event-wrapper.js";
+import { wrapAimedEvent } from "./event-wrapper.js";
 import { type Point, type PointerOptions, pointerPoint } from "./pointer-sequence.js";
 import { locateTarget } from "./pointer-target.js";
 import { isReorder, isReordering } from "./reorder.js";
 
 /** A drag that rests on a widget with the button still pressed, which `whileOver` receives. */
 type HeldDrag = {
+    /**
+     * The `Gtk.DragIcon` that follows the pointer. Queries on `screen` do not search it, so find what the app renders
+     * into it with `within(icon)`. Reading it throws while GTK reorders an item, which it does without a drag.
+     */
+    readonly icon: Gtk.Widget;
     /**
      * Moves the drag onto a point of another widget, or its center, where it rests until it moves again or `whileOver`
      * ends and the button is released. The widget may have appeared since the drag began. Rejects when the pointer
@@ -49,6 +54,7 @@ type DisplayDrag = {
 
 const POLL_MS = 1;
 const ROOT_WINDOW_DROP = "gtk-window-rootwindow-drop";
+const ROOT_WINDOW_CONTENT = "application/x-rootwindow-drop";
 const activeDrags: Set<() => Promise<void>> = new Set();
 const PULL_MOVES = 5;
 
@@ -56,21 +62,26 @@ const endActiveDrags = async (): Promise<void> => {
     await Promise.all([...activeDrags].map((end) => end()));
 };
 
-const hasDropTarget = (widget: Gtk.Widget): boolean =>
-    [widget, ...ancestors(widget)].some((owner) =>
+const hasDropTarget = (widget: Gtk.Widget, drag: Gdk.Drag): boolean => {
+    const isRootWindowContent = drag.getFormats().containMimeType(ROOT_WINDOW_CONTENT);
+
+    return [widget, ...ancestors(widget)].some((owner) =>
         [...queryAllControllers(owner, Gtk.DropTarget), ...queryAllControllers(owner, Gtk.DropTargetAsync)].some(
-            (controller) => controller.getName() !== ROOT_WINDOW_DROP && runsFor(controller, owner, widget),
+            (controller) =>
+                (isRootWindowContent || controller.getName() !== ROOT_WINDOW_DROP) &&
+                runsFor(controller, owner, widget),
         ),
     );
+};
 
-const requireDropTarget = (display: Gdk.Display): void => {
-    const widget = pickUnderPointer(display);
+const requireDropTarget = (drag: Gdk.Drag): void => {
+    const widget = pickUnderPointer(drag.getDisplay());
 
     if (widget?.getNative() instanceof Gtk.Popover) {
         throw usageError(new Error("Cannot drop on a widget in a popover: Sway closes the popover when the drag ends"));
     }
 
-    if (widget === null || !hasDropTarget(widget)) {
+    if (widget === null || !hasDropTarget(widget, drag)) {
         throw usageError(new Error("No drop target is attached to the widget the drag is over or its ancestors"));
     }
 };
@@ -145,7 +156,7 @@ const pullDrag = async (dragging: DisplayDrag, toward: Point): Promise<void> => 
 const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?: PointerOptions): Promise<void> => {
     const { widget, at } = await locateTarget(target, options);
 
-    await wrapPointerEvent(widget, async () => {
+    await wrapAimedEvent(widget, at, async () => {
         const aim = getAim(widget, pointerPoint(widget, at));
         watchDrag(dragging, widget);
 
@@ -158,6 +169,14 @@ const moveDrag = async (dragging: DisplayDrag, target: Gtk.Accessible, options?:
     });
 };
 
+const getIcon = ({ drag }: DisplayDrag): Gtk.Widget => {
+    if (drag === null) {
+        throw usageError(new Error("There is no icon: GTK reorders the item without a drag"));
+    }
+
+    return Gtk.DragIcon.getForDrag(drag);
+};
+
 const holdDrag = async (dragging: DisplayDrag, whileOver: WhileOver): Promise<void> => {
     const abandoned = Promise.withResolvers<never>();
 
@@ -166,7 +185,13 @@ const holdDrag = async (dragging: DisplayDrag, whileOver: WhileOver): Promise<vo
     };
 
     try {
-        const held: HeldDrag = { moveTo: (target, options) => moveDrag(dragging, target, options) };
+        const held: HeldDrag = {
+            get icon() {
+                return getIcon(dragging);
+            },
+            moveTo: (target, options) => moveDrag(dragging, target, options),
+        };
+
         await Promise.race([whileOver(held), abandoned.promise]);
     } finally {
         dragging.abandon = null;
@@ -188,8 +213,10 @@ const dropDrag = async (
         await holdDrag(dragging, whileOver);
     }
 
-    if (followBegunDrag(dragging)) {
-        requireDropTarget(display);
+    followBegunDrag(dragging);
+
+    if (dragging.drag !== null) {
+        requireDropTarget(dragging.drag);
     }
 
     const isReordered = dragging.drag === null && isReordering(dragging.source);

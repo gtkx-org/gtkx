@@ -17,12 +17,11 @@ const queryTooltip = (location: PressLocation, tooltip: Gtk.Tooltip): Gtk.Widget
     return null;
 };
 
-const takeContent = (tooltip: Gtk.Tooltip): Gtk.Widget | null => {
+const findContent = (tooltip: Gtk.Tooltip): Gtk.Widget | null => {
     const probe = new Gtk.Label();
     tooltip.setCustom(probe);
     const content = probe.getParent();
     tooltip.setCustom(null);
-    content?.unparent();
 
     return content;
 };
@@ -35,12 +34,15 @@ const showTooltip = (state: UserEventState, widget: Gtk.Widget, at: PointerOptio
     }
 
     const tooltip = new Gtk.Tooltip();
-    const content = takeContent(tooltip);
+    const content = findContent(tooltip);
+    const tooltipWindow = content?.getParent() ?? null;
     const owner = queryTooltip(location, tooltip);
 
-    if (owner === null) {
+    if (content === null || tooltipWindow === null || owner === null) {
         return;
     }
+
+    content.unparent();
 
     const popover = new Gtk.Popover({
         accessibleRole: Gtk.AccessibleRole.GENERIC,
@@ -64,6 +66,8 @@ const showTooltip = (state: UserEventState, widget: Gtk.Widget, at: PointerOptio
         owner.disconnect(handlerId);
         popover.popdown();
         tooltip.setCustom(null);
+        popover.setChild(null);
+        content.setParent(tooltipWindow);
         popover.unparent();
     };
 
