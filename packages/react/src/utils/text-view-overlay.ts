@@ -1,4 +1,4 @@
-import type * as Gdk from "@gtkx/gi/gdk";
+import * as Gdk from "@gtkx/gi/gdk";
 import * as Graphene from "@gtkx/gi/graphene";
 import * as Gsk from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
@@ -25,7 +25,7 @@ const overlayChildren = (layer: Gtk.Widget): { widget: Gtk.Widget; placement: Ov
 };
 
 const createLayer = (view: Gtk.TextView): Gtk.Box => {
-    const layer = new Gtk.Box({ layoutManager: new OverlayLayoutClass() });
+    const layer = new OverlayLayerClass({ layoutManager: new OverlayLayoutClass() });
     let clock: Gdk.FrameClock | null = null;
 
     const moveChildren = (): void => {
@@ -46,13 +46,18 @@ const createLayer = (view: Gtk.TextView): Gtk.Box => {
         }
     };
 
+    const moveAfterLayout = (): void => {
+        clock?.off("layout", moveChildren).once("layout", moveChildren, true).requestPhase(Gdk.FrameClockPhase.LAYOUT);
+    };
+
     layer.on("map", () => {
         clock = layer.getFrameClock();
-        clock?.on("before-paint", moveChildren).on("layout", moveChildren, true);
+        clock?.on("before-paint", moveAfterLayout);
+        moveAfterLayout();
     });
 
     layer.on("unmap", () => {
-        clock?.off("before-paint", moveChildren).off("layout", moveChildren);
+        clock?.off("before-paint", moveAfterLayout).off("layout", moveChildren);
         clock = null;
     });
 
@@ -75,6 +80,12 @@ class OverlayChild extends Gtk.LayoutChild {
         this.y = y;
 
         return hasMoved;
+    }
+}
+
+class OverlayLayer extends Gtk.Box {
+    protected override vfuncContains(): boolean {
+        return false;
     }
 }
 
@@ -101,6 +112,10 @@ class OverlayLayout extends Gtk.LayoutManager {
 
 const OverlayChildClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-child"), OverlayChild, () =>
     registerClass(OverlayChild, { typeName: OVERLAY_CHILD_TYPE }),
+);
+
+const OverlayLayerClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-layer"), OverlayLayer, () =>
+    registerClass(OverlayLayer, { typeName: "GtkxTextViewOverlayLayer" }),
 );
 
 const OverlayLayoutClass = getSharedClass(Symbol.for("gtkx.react.text-view-overlay-layout"), OverlayLayout, () =>

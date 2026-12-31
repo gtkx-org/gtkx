@@ -658,7 +658,8 @@ type GtkTextViewProps = {
     children?: ReactNode;
     /**
      * Widgets shown over the text, which scroll with it. Each is at the place that the `GtkTextViewOverlayChild` around
-     * it gives, or at the start of the text without one.
+     * it gives, or at the start of the text without one. Without Glitter, GTK stops sending clicks, scrolls and drops to
+     * the widgets that the text already has when the first of these appears.
      */
     overlay?: SlotNode | null | undefined;
 };
@@ -669,9 +670,8 @@ type TextViewOverlayPosition = { x: number; y: number };
 /** Props of {@link GtkTextViewOverlayChild}. */
 type GtkTextViewOverlayChildProps = {
     /**
-     * Returns the place for the top left corner of the widget. GTKX calls it before and after GTK lays the text out,
-     * for every frame it draws, so the widget follows its text as the user edits it. It must be quick and must not set
-     * state.
+     * Returns the place for the top left corner of the widget. GTKX calls it once for every frame, after GTK lays the
+     * text out, so the widget follows its text as the user edits it. It must be quick and must not set state.
      */
     position: (view: Gtk.TextView) => TextViewOverlayPosition;
     /** The widget shown over the text. */
