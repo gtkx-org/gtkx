@@ -6,12 +6,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const BACKEND_NAME = "gtkx-session";
+const VALUES_PATH = join(GLib.getUserRuntimeDir(), "settings.json");
 
-const readValues = (path: string): Map<string, string> =>
-    new Map(existsSync(path) ? Object.entries(JSON.parse(readFileSync(path, "utf8")) as Record<string, string>) : []);
+const readValues = (): Map<string, string> =>
+    new Map(
+        existsSync(VALUES_PATH)
+            ? Object.entries(JSON.parse(readFileSync(VALUES_PATH, "utf8")) as Record<string, string>)
+            : [],
+    );
 
-const valuesPath = join(GLib.getUserRuntimeDir(), "settings.json");
-const storedValues = readValues(valuesPath);
+const storedValues = readValues();
 
 const storeValue = (key: string, value: GLib.Variant | null): void => {
     if (value === null) {
@@ -22,7 +26,7 @@ const storeValue = (key: string, value: GLib.Variant | null): void => {
 };
 
 const saveValues = (): void => {
-    writeAtomically(valuesPath, JSON.stringify(Object.fromEntries(storedValues)));
+    writeAtomically(VALUES_PATH, JSON.stringify(Object.fromEntries(storedValues)));
 };
 
 const SessionSettingsBackend = registerClass(
