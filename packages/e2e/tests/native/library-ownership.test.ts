@@ -1,5 +1,6 @@
 import type * as Gio from "@gtkx/gi/gio";
 import type * as GLib from "@gtkx/gi/glib";
+import type * as GObject from "@gtkx/gi/gobject";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
@@ -248,15 +249,46 @@ repository(
     ].join(""),
 );
 
+const action = type("Gio.SimpleAction", "GSimpleAction*");
+
+repository(
+    "Gegl",
+    "0.4",
+    "gegl",
+    `${callable(
+        "function",
+        "gegl_node_get_consumers",
+        "get_consumers",
+        signature(
+            returns(type("gint", "gint"), "none"),
+            output("nodes", `<array c:type="GSimpleAction***">${action}</array>`),
+            output("pads", `<array c:type="const gchar***">${type("utf8", "gchar**")}</array>`),
+        ),
+    )}
+     ${callable("function", "gegl_processor_get_buffer", "get_buffer", signature(returns(action)))}
+     ${callable("function", "gegl_metadata_store_declare", "declare", signature(nothing, parameter("pspec", type("GObject.ParamSpec", "GParamSpec*"))))}
+     ${callable("function", "gegl_metadata_store_get_declared", "get_declared", signature(returns(type("utf8", "const gchar*"), "none")))}`,
+);
+
+repository(
+    "GESTimeline",
+    "1.0",
+    "ges_timeline",
+    `${callable("function", "ges_timeline_save_to_uri", "save_to_uri", signature(returns(type("gboolean", "gboolean"), "none"), parameter("formatter_asset", action, 'transfer-ownership="none" nullable="1" allow-none="1"')))}
+     ${callable("function", "ges_timeline_get_pad_for_track", "get_pad_for_track", signature(returns(action, "none")))}
+     ${callable("function", "ges_timeline_remove_pad", "remove_pad", signature(nothing))}`,
+);
+
 const linkDir = join(directory, "link");
 
 await runCodegen({
-    libraries: ["Camel-1.2", "GMime-3.0", "Gcr-4", "Uhm-1.0"],
+    libraries: ["Camel-1.2", "GMime-3.0", "Gcr-4", "Uhm-1.0", "Gegl-0.4", "GESTimeline-1.0"],
     girPath: resolveGirPath([directory], directory),
     gi: { storeDir: join(directory, "store"), linkDir, version: runtimeManifest.version },
 });
 
-const { Vfs } = (await import(join(linkDir, "gio", "index.js"))) as typeof Gio;
+const { SimpleAction, Vfs } = (await import(join(linkDir, "gio", "index.js"))) as typeof Gio;
+const { ParamFlags, paramSpecBoolean } = (await import(join(linkDir, "gobject", "index.js"))) as typeof GObject;
 
 const Camel = (await import(join(linkDir, "camel", "index.js"))) as {
     HeaderAddress: {
@@ -287,6 +319,19 @@ const Uhm = (await import(join(linkDir, "uhm", "index.js"))) as Record<
     "getRequestBody" | "getRequestHeaders" | "getResponseBody" | "getResponseHeaders",
     () => GLib.Bytes
 > & { getUri: () => GLib.Uri };
+
+const Gegl = (await import(join(linkDir, "gegl", "index.js"))) as {
+    declare: (spec: GObject.ParamSpec) => void;
+    getBuffer: () => Gio.SimpleAction;
+    getConsumers: () => [number, Gio.SimpleAction[], string[]];
+    getDeclared: () => string;
+};
+
+const GESTimeline = (await import(join(linkDir, "gestimeline", "index.js"))) as {
+    getPadForTrack: () => Gio.SimpleAction;
+    removePad: () => void;
+    saveToUri: (formatterAsset: Gio.SimpleAction | null) => boolean;
+};
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
@@ -382,4 +427,50 @@ test("reads the address, the headers and the bodies that a uhttpmock message kee
     }
 
     expect(await expectSameAfterCollection(Uhm.getUri, (uri) => uri.getPath())).toBe("/a");
+});
+
+test("reads the nodes and the buffer that a GEGL graph keeps", async () => {
+    const consumers = await expectSameAfterCollection(Gegl.getConsumers, ([count, nodes, pads]) => [
+        count,
+        nodes.map((node) => node.getName()),
+        pads,
+    ]);
+
+    expect(consumers).toEqual([2, ["crop", "over"], ["input", "aux"]]);
+    expect(Gegl.getBuffer().getName()).toBe("buffer");
+    await drainGC();
+    expect(Gegl.getBuffer().getName()).toBe("buffer");
+});
+
+test("gives a GEGL metadata store the values declared in it", async () => {
+    for (const name of ["rating", "label"]) {
+        await expectReleased(() => {
+            const spec = paramSpecBoolean(name, null, null, false, ParamFlags.READWRITE);
+            Gegl.declare(spec);
+
+            return [spec];
+        });
+
+        expect(Gegl.getDeclared()).toBe(name);
+    }
+});
+
+test("saves a GStreamer Editing Services timeline several times with one formatter", async () => {
+    const formatter = SimpleAction.new("formatter", null);
+
+    for (const asset of [formatter, formatter, null]) {
+        expect(GESTimeline.saveToUri(asset)).toBe(true);
+    }
+
+    await drainGC();
+    expect(formatter.getName()).toBe("formatter");
+});
+
+test("releases the pad that a GStreamer Editing Services timeline returned once the timeline drops it", async () => {
+    await expectReleased(() => {
+        const pad = GESTimeline.getPadForTrack();
+        GESTimeline.removePad();
+
+        return [pad];
+    });
 });
