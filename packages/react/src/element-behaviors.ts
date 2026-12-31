@@ -19,10 +19,11 @@ import {
     resolveFunction,
     t,
 } from "@gtkx/runtime/internal";
-import { createLogger, type Logger, remove } from "@gtkx/utils";
+import { createLogger, isPlainObject, type Logger, remove } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type {
     ActionAccel,
+    ActionGroupsByPrefix,
     AlertDialogResponse,
     AboutDialogLink,
     AboutDialogSection,
@@ -455,6 +456,23 @@ const commitCallback: ElementBehavior<Gtk.Widget, { runOnCommit?: (widget: Gtk.W
     update: () => ["runOnCommit"],
     committed: (widget, { runOnCommit }) => {
         runOnCommit?.(widget);
+    },
+};
+
+const existingActionGroups: ElementBehavior<Gtk.Widget> = {
+    update: (widget, prev, next) => {
+        const previous = actionGroupsByPrefix(prev);
+        const current = actionGroupsByPrefix(next);
+
+        for (const prefix of new Set([...Object.keys(previous), ...Object.keys(current)])) {
+            const group = current[prefix] ?? null;
+
+            if (group !== (previous[prefix] ?? null)) {
+                insertHeldActionGroup(widget, prefix, group);
+            }
+        }
+
+        return isPlainObject(next.actionGroups) ? ["actionGroups"] : undefined;
     },
 };
 
@@ -1752,10 +1770,13 @@ const actionGroupPrefix = (props: Props): string => (props[ACTION_GROUP_PREFIX_P
 const actionGroupsFor = (widget: Gtk.Widget): Map<Gio.ActionGroup, string> =>
     heldActionGroups.getOrInsertComputed(widget, () => new Map());
 
-const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
+const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string, group: Gio.ActionGroup | null = null): void => {
     const holding = [...actionGroupsFor(widget)].findLast(([, held]) => held === prefix);
-    widget.insertActionGroup(prefix, holding?.[0] ?? null);
+    widget.insertActionGroup(prefix, group ?? holding?.[0] ?? null);
 };
+
+const actionGroupsByPrefix = ({ actionGroups }: Props): ActionGroupsByPrefix =>
+    isPlainObject(actionGroups) ? (actionGroups as ActionGroupsByPrefix) : {};
 
 const findPosition = (model: Gio.ListModel, item: GObject.Object): number =>
     itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
@@ -1919,6 +1940,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     actionGroupWidgets.delete(group);
                 },
             }),
+            existingActionGroups,
         ],
     },
     GActionGroup: {

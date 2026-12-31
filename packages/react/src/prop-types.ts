@@ -342,6 +342,8 @@ type CustomProperties = Partial<Record<`--${string}`, string | number>>;
  * builds a style, so that TypeScript checks the declarations it returns.
  */
 type Style = StyleProperties & CustomProperties & Partial<Record<`&${string}`, StyleProperties & CustomProperties>>;
+/** Existing action groups by the prefix their actions are addressed by. */
+type ActionGroupsByPrefix = Readonly<Record<string, Gio.ActionGroup | null | undefined>>;
 
 /** Props of a `Gtk.Widget` element, including the objects it takes through a method call rather than a property. */
 type GtkWidgetProps = {
@@ -362,11 +364,24 @@ type GtkWidgetProps = {
      */
     controllers?: SlotNode | null | undefined;
     /**
-     * `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`. The widget and its descendants
-     * reach their actions. The application's `actionAccels` run them only when the widget is a window: on any other
-     * widget, bind their keys with a `GtkShortcutController` in its `controllers`.
+     * `Gio.ActionGroup` elements inserted into the widget, each under its own `prefix`, or an object that maps each
+     * prefix to a group that already exists. The widget and its descendants reach their actions. The application's
+     * `actionAccels` run them only when the widget is a window: on any other widget, bind their keys with a
+     * `GtkShortcutController` in its `controllers`.
+     *
+     * A `Gtk.ApplicationWindow` is an action group too, so another window can run the `win` actions of a document
+     * window.
+     *
+     * @example
+     * ```tsx
+     * const Inspector = ({ documentWindow }: { documentWindow: Gtk.ApplicationWindow }) => (
+     *     <GtkWindow title="Inspector" actionGroups={{ win: documentWindow }}>
+     *         <GtkButton label="Save" actionName="win.save" />
+     *     </GtkWindow>
+     * );
+     * ```
      */
-    actionGroups?: SlotNode | null | undefined;
+    actionGroups?: SlotNode | ActionGroupsByPrefix | null | undefined;
     /**
      * Style declarations applied to this widget alone, outranking any class in `cssClasses`. A number becomes a
      * length in pixels, so `minHeight: 48` becomes `min-height: 48px`, except in properties that take a plain number,
@@ -1276,6 +1291,7 @@ export {
     type DragSourceIcon,
     type ChildrenProps,
     type GtkWidgetProps,
+    type ActionGroupsByPrefix,
     type ActionGroupProps,
     type ActionMapProps,
     type MenuProps,
