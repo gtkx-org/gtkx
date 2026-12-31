@@ -938,7 +938,12 @@ describe("user event signals", () => {
         [
             "a window that opens",
             async (page: ReactNode) => {
-                await render(<GtkWindow>{page}</GtkWindow>, { container: rootElement });
+                await render(
+                    <GtkWindow visible onCloseRequest={() => true}>
+                        {page}
+                    </GtkWindow>,
+                    { container: rootElement },
+                );
             },
         ],
     ])("runs the focus handlers of %s after its refs and layout effects", async (_, open) => {
