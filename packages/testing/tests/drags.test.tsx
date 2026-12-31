@@ -18,6 +18,7 @@ import {
     GtkColumnView,
     GtkColumnViewColumn,
     GtkDragSource,
+    GtkDrawingArea,
     GtkDropControllerMotion,
     GtkDropTarget,
     GtkDropTargetAsync,
@@ -26,6 +27,7 @@ import {
     GtkNotebook,
     GtkNotebookPage,
 } from "@gtkx/jsx/gtk";
+import { createPortal } from "@gtkx/react";
 import {
     cleanup,
     configure,
@@ -36,11 +38,12 @@ import {
     screen,
     userEvent,
     waitFor,
+    within,
 } from "@gtkx/testing";
 import { createRef, type ReactElement, type ReactNode, type Ref, useEffect, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-type TabbedPagesProps = { names: string[]; viewRef: Ref<Adw.TabView> };
+type TabbedPagesProps = { names: string[]; viewRef: Ref<Adw.TabView>; onCreateWindow?: () => Adw.TabView };
 type FolderProps = { onDrop: (place: string, text: string | null) => void; isTarget?: boolean };
 
 const { COPY, MOVE } = Gdk.DragAction;
@@ -72,13 +75,14 @@ const stringDropTarget = (onDrop: (text: string | null) => void): ReactNode => (
     />
 );
 
-const TabbedPages = ({ names, viewRef }: TabbedPagesProps) => {
+const TabbedPages = ({ names, viewRef, onCreateWindow }: TabbedPagesProps) => {
     const [view, setView] = useState<Adw.TabView | null>(null);
 
     return (
         <GtkBox orientation={VERTICAL}>
             <AdwTabBar view={view} autohide={false} />
             <AdwTabView
+                onCreateWindow={onCreateWindow}
                 ref={(instance) => {
                     setView(instance);
 
@@ -297,6 +301,44 @@ describe("drags that a widget begins itself", () => {
         });
 
         expect(onDragBegin).not.toHaveBeenCalled();
+    });
+
+    it("detaches a tab dropped outside its tab view into another window", async () => {
+        const view = createRef<Adw.TabView>();
+        const detached = new Adw.TabView();
+
+        await render(
+            <GtkBox orientation={VERTICAL}>
+                <TabbedPages names={["A", "B"]} viewRef={view} onCreateWindow={() => detached} />
+                <GtkLabel label="Status" />
+            </GtkBox>,
+        );
+
+        await userEvent.dragAndDrop(getTab("A"), screen.getByText("Status"));
+        expect(getTitles(view.current)).toEqual(["B"]);
+        expect(getTitles(detached)).toEqual(["A"]);
+    });
+
+    it("detaches a notebook's tab dropped outside the notebook into another window", async () => {
+        const notebook = createRef<Gtk.Notebook>();
+        const detached = new Gtk.Notebook();
+
+        await render(
+            <GtkBox orientation={VERTICAL}>
+                <GtkNotebook ref={notebook} onCreateWindow={() => detached}>
+                    {["A", "B"].map((name) => (
+                        <GtkNotebookPage key={name} tabLabel={name} detachable>
+                            <GtkLabel label={name} heightRequest={120} />
+                        </GtkNotebookPage>
+                    ))}
+                </GtkNotebook>
+                <GtkLabel label="Status" />
+            </GtkBox>,
+        );
+
+        await userEvent.dragAndDrop(getTab("A"), screen.getByText("Status"));
+        expect(getPageLabels(notebook.current)).toEqual(["B"]);
+        expect(getPageLabels(detached)).toEqual(["A"]);
     });
 
     it("drags the selected text of an entry", async () => {
@@ -534,7 +576,96 @@ describe("drops by MIME type", () => {
     });
 });
 
+describe("drags from a point of the source", () => {
+    const Drawing = ({ onDrop }: { onDrop: (text: string | null) => void }) => (
+        <GtkBox>
+            <GtkDrawingArea
+                accessibleRole={Gtk.AccessibleRole.IMG}
+                accessibleLabel="Drawing"
+                contentWidth={300}
+                contentHeight={200}
+                controllers={
+                    <GtkDragSource
+                        onPrepare={(x, y) => (x < 50 && y < 50 ? Gdk.ContentProvider.newForValue("square") : null)}
+                    />
+                }
+            />
+            <GtkLabel label="Trash" controllers={stringDropTarget(onDrop)} />
+        </GtkBox>
+    );
+
+    it("drags what the widget draws at the point", async () => {
+        const onDrop = vi.fn();
+        await render(<Drawing onDrop={onDrop} />);
+
+        await userEvent.dragAndDrop(screen.getByLabelText("Drawing"), screen.getByText("Trash"), undefined, {
+            startX: 25,
+            startY: 25,
+        });
+
+        expect(onDrop.mock.calls).toEqual([["square"]]);
+    });
+
+    it("rejects a start point outside the source", async () => {
+        const onDrop = vi.fn();
+        await render(<Drawing onDrop={onDrop} />);
+
+        await expect(
+            userEvent.dragAndDrop(screen.getByLabelText("Drawing"), screen.getByText("Trash"), undefined, {
+                startX: -5,
+            }),
+        ).rejects.toThrow();
+
+        expect(onDrop).not.toHaveBeenCalled();
+    });
+});
+
 describe("drags held over a widget", () => {
+    it("gives whileOver the icon the app renders into", async () => {
+        const Cards = () => {
+            const [icon, setIcon] = useState<Gtk.Widget | null>(null);
+
+            return (
+                <GtkBox>
+                    <GtkLabel
+                        label="Card"
+                        controllers={
+                            <GtkDragSource
+                                content={Gdk.ContentProvider.newForValue("card")}
+                                onDragBegin={(drag) => {
+                                    setIcon(Gtk.DragIcon.getForDrag(drag));
+                                }}
+                                onDragEnd={() => {
+                                    setIcon(null);
+                                }}
+                            />
+                        }
+                    />
+                    <GtkLabel label="Done" controllers={stringDropTarget(() => undefined)} />
+                    {icon && createPortal(<GtkLabel label="2 cards" />, icon)}
+                </GtkBox>
+            );
+        };
+
+        await render(<Cards />);
+
+        await userEvent.dragAndDrop(screen.getByText("Card"), screen.getByText("Done"), undefined, {
+            whileOver: async ({ icon }) => {
+                expect(await within(icon).findByText("2 cards")).toBeVisible();
+            },
+        });
+    });
+
+    it("has no icon to give while GTK reorders without a drag", async () => {
+        await render(<TabbedPages names={["A", "B"]} viewRef={createRef()} />);
+
+        await userEvent.dragAndDrop(getTab("A"), getTab("B"), undefined, {
+            whileOver: (drag) => {
+                expect(() => drag.icon).toThrow();
+            },
+        });
+    });
+
     it("runs whileOver while the drag rests on the target, before the drop", async () => {
         const events: string[] = [];
 

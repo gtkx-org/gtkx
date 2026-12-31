@@ -7,6 +7,7 @@ import {
     GtkBox,
     GtkButton,
     GtkCheckButton,
+    GtkDragSource,
     GtkDropDown,
     GtkDropTarget,
     GtkEntry,
@@ -17,6 +18,7 @@ import {
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
+    GtkOverlay,
     GtkPopover,
     GtkScale,
     GtkScrolledWindow,
@@ -671,6 +673,112 @@ describe("userEvent actionability - pointer input", () => {
 
         await userEvent.click(await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Pick" }));
         expect(clicks.count).toBe(1);
+    });
+});
+
+describe("userEvent actionability - moved widgets", () => {
+    it("presses, drags and hovers a widget where a state change has just put it", async () => {
+        const received: string[] = [];
+        let resize = (_size: number): void => undefined;
+
+        const Card = () => {
+            const [size, setSize] = useState(100);
+            resize = setSize;
+
+            return (
+                <GtkBox
+                    name="card"
+                    halign={Gtk.Align.START}
+                    marginStart={size}
+                    widthRequest={size}
+                    heightRequest={60}
+                    controllers={
+                        <>
+                            <GtkGestureClick
+                                onPressed={(_nPress, x) => {
+                                    received.push(`press ${String(x)}`);
+                                }}
+                            />
+                            <GtkGestureDrag
+                                onDragEnd={(x, y) => {
+                                    received.push(`drag ${String(x)},${String(y)}`);
+                                }}
+                            />
+                            <GtkEventControllerMotion
+                                onMotion={(x) => {
+                                    received.push(`motion ${String(x)}`);
+                                }}
+                            />
+                        </>
+                    }
+                />
+            );
+        };
+
+        await render(<Card />);
+        const card = screen.getByName("card");
+
+        const receive = async (size: number, run: () => Promise<unknown>): Promise<string[]> => {
+            await act(() => {
+                resize(size);
+            });
+
+            received.length = 0;
+            await run();
+
+            return received.filter((event) => !event.startsWith("motion") || run === hover);
+        };
+
+        const hover = (): Promise<void> => userEvent.hover(card);
+        expect(await receive(200, () => userEvent.click(card))).toEqual(["press 100", "drag 0,0"]);
+        expect(await receive(100, () => userEvent.drag(card, 30, 20))).toEqual(["press 0", "drag 30,20"]);
+        expect(await receive(160, hover)).toEqual(["motion 80"]);
+    });
+
+    it.each([
+        { helper: "drop", run: (target: Gtk.Widget) => userEvent.drop(target, "note") },
+        { helper: "dragAndDrop", run: (target: Gtk.Widget) => userEvent.dragAndDrop(screen.getByText("Card"), target) },
+    ])("waits with $helper until nothing covers the widget", async ({ run }) => {
+        const drops = returningCallCounter(true);
+        let uncover = (): void => undefined;
+
+        const Board = () => {
+            const [isCovered, setIsCovered] = useState(true);
+
+            uncover = () => {
+                setIsCovered(false);
+            };
+
+            return (
+                <GtkOverlay overlay={isCovered && <GtkBox />}>
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        <GtkLabel
+                            label="Card"
+                            controllers={<GtkDragSource content={Gdk.ContentProvider.newForValue("card")} />}
+                        />
+                        <GtkLabel
+                            label="Target"
+                            controllers={
+                                <GtkDropTarget
+                                    types={[GObject.TYPE_STRING]}
+                                    actions={Gdk.DragAction.COPY}
+                                    onDrop={drops.callback}
+                                />
+                            }
+                        />
+                    </GtkBox>
+                </GtkOverlay>
+            );
+        };
+
+        await render(<Board />);
+
+        setTimeout(() => {
+            uncover();
+        }, 100);
+
+        await run(screen.getByText("Target"));
+        expect(drops.count).toBe(1);
     });
 });
 
