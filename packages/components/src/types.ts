@@ -151,8 +151,9 @@ type ListSectionRenderer<S> = (args: ListSectionRenderArgs<S>) => ReactNode;
  * Returns the {@link ListRowProps} to apply to the row displaying one item. It runs when GTK binds the row to an item,
  * and again when that item changes, compared by identity, when the view receives a new function, and when an `index`
  * or `isExpanded` that it read changes. It can run more than once for a row, so it must be pure. A cell that renders
- * again from its own state or from a store it reads does not run it. When a row's props depend on data a cell loads, put that data in the item, or read it in the component that
- * renders the view, so that the view receives a new function when the data changes.
+ * again from its own state or from a store it reads does not run it. When a row's props depend on data a cell loads,
+ * put that data in the item, or read it in the component that renders the view, so that the view receives a new
+ * function when the data changes.
  */
 type ListRowPropsResolver<T> = (args: ListItemRenderArgs<T>) => ListRowProps;
 
@@ -448,8 +449,9 @@ type SelectionProps<I extends string = string> = {
 
 /**
  * Wording a screen reader announces for the control that expands and collapses a row. That control is named after the
- * row's own content, or by the `accessibleLabel` that `rowProps` returns, and GTK reports whether it is expanded, but says nothing about what activating it
- * does, so these strings supply that and belong in the application's own language.
+ * row's own content, or by the `accessibleLabel` that `rowProps` returns, and GTK reports whether it is expanded, but
+ * says nothing about what activating it does, so these strings supply that and belong in the application's own
+ * language.
  */
 type ExpanderDescriptions = {
     /** Announced while the row is collapsed, such as "Expand". */
