@@ -7,7 +7,7 @@ import { AdwBin, AdwTabBar, AdwTabOverview, AdwToolbarView } from "@gtkx/jsx/adw
 import { createPortal, rootElement, useProperty, useSignal } from "@gtkx/react";
 import { takeTabPageOrigin, withAppHandlerName } from "@gtkx/react/internal";
 import { NavigationProvider } from "@react-navigation/core";
-import { cloneElement, createContext, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import type { AppliedOptions, PageRecord, PageStore } from "./page-registry.js";
 import type {
     TabViewDescriptor,
@@ -20,8 +20,8 @@ import type {
 } from "./types.js";
 import { HeaderBar } from "../shared/header-bar.js";
 import { getFocusedRoute, requireDescriptor } from "../shared/routes.js";
-import { useHasLoaded } from "../shared/use-has-loaded.js";
 import {
+    discardPage,
     findKey,
     findOwner,
     getHome,
@@ -31,6 +31,7 @@ import {
     registerPage,
     setDropLeftTabs,
 } from "./page-registry.js";
+import { createScreenHost } from "./screen-host.js";
 import { createRouteKey, focusedKey, hasRoute, TabViewActions } from "./tab-view-router.js";
 import { type NavigatorScene, TabScreens, useKeptScreens } from "./tab-view-screens.js";
 
@@ -48,11 +49,6 @@ type TabViewHostProps = TabViewNavigationConfig & {
 
 type TabOverviewProps = TabViewHostProps & {
     children: ReactNode;
-};
-
-type TabContentProps = {
-    descriptor: TabViewDescriptor;
-    isFocused: boolean;
 };
 
 /** The native view of the surrounding tab view navigator and access to its pages. */
@@ -136,7 +132,7 @@ const applyPageOptions = (record: PageRecord, options: TabViewNavigationOptions)
 };
 
 const createPage = (view: Adw.TabView, store: PageStore, route: Route, placement: PagePlacement): PageRecord => {
-    const host = new Adw.Bin();
+    const host = createScreenHost();
     const pinnedCount = view.getNPinnedPages();
 
     const page = placement.pinned
@@ -195,7 +191,7 @@ const adoptPages = (view: Adw.TabView, store: PageStore, state: State): void => 
             returnToOrigin(view, page);
         } else if (!hasRoute(state, record.route.key)) {
             if (record.holder.dropLeftTabs === undefined) {
-                view.closePage(page);
+                discardPage(view, page);
             }
         } else if (store.get(record.route.key) === undefined) {
             holdPage(store, record);
@@ -278,7 +274,17 @@ const selectFocusedPage = (view: Adw.TabView, store: PageStore, state: State): v
     }
 };
 
-const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptors: TabViewDescriptorMap): void => {
+const applyOptions = (store: PageStore, state: State, descriptors: TabViewDescriptorMap): void => {
+    for (const { key } of state.routes) {
+        const record = store.get(key);
+
+        if (record?.holder === store) {
+            applyPageOptions(record, descriptors[key]?.options ?? {});
+        }
+    }
+};
+
+const syncPages = (view: Adw.TabView, store: PageStore, state: State): void => {
     adoptPages(view, store, state);
     dropPages(view, store, state);
     takeBackPages(view, store, state);
@@ -294,16 +300,7 @@ const syncPages = (view: Adw.TabView, store: PageStore, state: State, descriptor
 
     for (const { route, record } of present) {
         record.route = route;
-        applyPageOptions(record, descriptors[route.key]?.options ?? {});
     }
-
-    selectFocusedPage(view, store, state);
-};
-
-const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
-    const hasLoaded = useHasLoaded(isFocused || descriptor.options.lazy === false);
-
-    return hasLoaded ? cloneElement(descriptor.render(), { key: "screen" }) : null;
 };
 
 const createHandle = (view: Adw.TabView, store: PageStore): TabViewHandle => ({
@@ -379,12 +376,6 @@ const getDropProps = (props: TabViewHostProps) => {
     };
 };
 
-const emitFocus = (navigation: TabViewHostProps["navigation"], key: string): void => {
-    if (navigation.isFocused() && focusedKey(navigation.getState()) === key) {
-        navigation.emit({ type: "focus", target: key });
-    }
-};
-
 const getScenes = (props: TabViewHostProps): ReadonlyMap<PageRecord, NavigatorScene> => {
     const { store, state, navigation, descriptors } = props;
     const focused = getFocusedRoute(state);
@@ -393,15 +384,19 @@ const getScenes = (props: TabViewHostProps): ReadonlyMap<PageRecord, NavigatorSc
         state.routes.flatMap(({ key }): [PageRecord, NavigatorScene][] => {
             const record = store.get(key);
 
-            if (record === undefined || hasLeft(store, key)) {
-                return [];
-            }
-
-            const content = (
-                <TabContent descriptor={requireDescriptor(descriptors, key)} isFocused={key === focused.key} />
-            );
-
-            return [[record, { holder: store, content, emitFocus: () => emitFocus(navigation, key) }]];
+            return record === undefined || hasLeft(store, key)
+                ? []
+                : [
+                      [
+                          record,
+                          {
+                              holder: store,
+                              navigation,
+                              descriptor: requireDescriptor(descriptors, key),
+                              isFocused: key === focused.key,
+                          },
+                      ],
+                  ];
         }),
     );
 };
@@ -467,14 +462,24 @@ const useLeftTabs = ({ store, navigation, replaceLastTab }: TabViewHostProps): v
 };
 
 const usePageSync = ({ view, store, state, descriptors, navigation }: TabViewHostProps, version: number): void => {
+    const applyNewOptions = useEffectEvent(() => {
+        applyOptions(store, state, descriptors);
+    });
+
     useLayoutEffect(() => {
-        syncPages(view, store, state, descriptors);
+        syncPages(view, store, state);
+        applyNewOptions();
+        selectFocusedPage(view, store, state);
         const leftCount = state.routes.filter(({ key }) => hasLeft(store, key)).length;
 
         if (leftCount > 0 && leftCount < state.routes.length) {
             navigation.dispatch({ type: "DROP_LEFT_TABS" });
         }
-    }, [view, store, state, descriptors, navigation, version]);
+    }, [view, store, state, navigation, version]);
+
+    useLayoutEffect(() => {
+        applyNewOptions();
+    }, [descriptors]);
 };
 
 const useSelectedPage = (

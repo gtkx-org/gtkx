@@ -181,7 +181,10 @@ type TabViewExtraDropTarget = NonNullable<AdwTabDropProps["extraDropTarget"]>;
 
 /** Props of the tab view navigator beyond the options every navigator shares. */
 type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = {
-    /** A view created before the navigator renders, such as one returned from a `create-window` handler. */
+    /**
+     * A view created before the navigator renders, such as one returned from a `create-window` handler. The navigator
+     * opens the tabs that moved to the view before it rendered, and takes its tabs out of the view when it unmounts.
+     */
     view?: Adw.TabView;
     /** Whether the tab bar renders; defaults to `true`. */
     tabBarVisible?: boolean;
