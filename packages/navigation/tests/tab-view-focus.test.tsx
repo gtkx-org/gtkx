@@ -8,7 +8,6 @@ import {
     createTabViewNavigator,
     NavigationContainer,
     TabViewActions,
-    type TabViewScreenProps,
     TabViewScreenOwner,
 } from "@gtkx/navigation";
 import { act, render, screen, userEvent } from "@gtkx/testing";
@@ -133,9 +132,7 @@ describe("the keyboard focus of a page that opens for the first time", () => {
         await render(
             <PagesApp
                 two={Loading}
-                screenLayout={({ children }) => (
-                    <Suspense fallback={<GtkLabel label="loading" />}>{children}</Suspense>
-                )}
+                screenLayout={({ children }) => <Suspense fallback={<GtkLabel label="loading" />}>{children}</Suspense>}
             />,
         );
 

@@ -54,11 +54,11 @@ const createTabViewScreen: StaticScreenFactory<TabViewTypeBag> = createScreenFac
 function TabViewNavigator({ view: providedView, ...props }: TabViewNavigatorProps): ReactNode {
     const [view] = useState(() => providedView ?? new Adw.TabView());
     const owner = useScreenOwner();
-    const [store] = useState(() => createPageStore(owner));
+    const [store] = useState(() => createPageStore(view, owner));
 
     const [router] = useState(() =>
         createTabViewRouter({
-            readExistingTabs: () => readExistingTabs(view),
+            readExistingTabs: () => readExistingTabs(store),
             hasLeft: (key) => hasLeft(store, key),
             forgetTab: store.delete,
         }),

@@ -1,9 +1,14 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import type { ParamListBase } from "@react-navigation/core";
-import type { Context, ReactNode } from "react";
+import type { NavigationHelpers, ParamListBase } from "@react-navigation/core";
+import type { Context } from "react";
 import * as Adw from "@gtkx/gi/adw";
-import type { TabViewNavigationOptions, TabViewNavigationState } from "./types.js";
-import { createRouteKey, type ExistingTab } from "./tab-view-router.js";
+import type {
+    TabViewDescriptor,
+    TabViewEmittedEventMap,
+    TabViewNavigationOptions,
+    TabViewNavigationState,
+} from "./types.js";
+import { createRouteKey, type ExistingTab, hasRoute } from "./tab-view-router.js";
 
 type Route = TabViewNavigationState<ParamListBase>["routes"][number];
 
@@ -24,9 +29,10 @@ type AppliedOptions = Pick<
 
 type TabScene = {
     holder: PageStore;
-    content: ReactNode;
+    navigation: NavigationHelpers<ParamListBase, TabViewEmittedEventMap>;
+    descriptor: TabViewDescriptor;
+    isFocused: boolean;
     contexts: ReadonlyMap<Context<unknown>, unknown>;
-    emitFocus: () => void;
 };
 
 type PageRecord = {
@@ -58,6 +64,7 @@ type PageStore = ScreenStore & {
     set: (record: PageRecord) => void;
     delete: (key: string) => void;
     keys: () => string[];
+    view: Adw.TabView;
     owner: ScreenStore | null;
     lastFocus: string | undefined;
     dropLeftTabs: (() => void) | undefined;
@@ -93,6 +100,17 @@ const holdPage = (store: PageStore, record: PageRecord): void => {
     }
 };
 
+const finishMove = (record: PageRecord): void => {
+    for (const store of record.leaving) {
+        record.leaving.delete(store);
+        store.refresh();
+        store.dropLeftTabs?.();
+    }
+};
+
+const isOpenElsewhere = ({ holder, home, scene }: PageRecord): boolean =>
+    holder !== home && (scene === undefined || hasRoute(scene.navigation.getState(), scene.descriptor.route.key));
+
 const setOutlet = (record: PageRecord, show: (scene: TabScene) => void): void => {
     record.show = show;
 
@@ -122,16 +140,18 @@ const releaseScreens = (store: ScreenStore): void => {
     }
 };
 
-const findKeptElsewhere = (store: PageStore): PageRecord[] =>
+const getHeldRecords = (store: PageStore): PageRecord[] =>
     store.keys().flatMap((key) => {
         const record = store.get(key);
 
-        return record !== undefined && record.holder === store && record.home !== store ? [record] : [];
+        return record?.holder === store ? [record] : [];
     });
 
 const refreshHomes = (store: PageStore): void => {
-    for (const record of findKeptElsewhere(store)) {
-        record.home.refresh();
+    for (const { home } of getHeldRecords(store)) {
+        if (home !== store) {
+            home.refresh();
+        }
     }
 };
 
@@ -143,12 +163,6 @@ const keepScreens = (store: PageStore): (() => void) => {
         refreshHomes(store);
         releaseScreens(store);
     };
-};
-
-const dropScreens = (store: PageStore): void => {
-    for (const record of findKeptElsewhere(store)) {
-        record.home.deleteScreen(record);
-    }
 };
 
 const hasLeft = (store: PageStore, key: string): boolean => {
@@ -174,6 +188,21 @@ const findOwner = (page: Adw.TabPage): Adw.TabView | null => {
     return null;
 };
 
+const discardPage = (view: Adw.TabView, page: Adw.TabPage): void => {
+    view.transferPage(page, new Adw.TabView(), 0);
+};
+
+const discardTabs = (store: PageStore): void => {
+    for (const record of getHeldRecords(store)) {
+        record.home.deleteScreen(record);
+        finishMove(record);
+
+        if (findOwner(record.page) === store.view) {
+            discardPage(store.view, record.page);
+        }
+    }
+};
+
 const separateKeys = (view: Adw.TabView): void => {
     const keys = new Set<string>();
 
@@ -190,7 +219,8 @@ const separateKeys = (view: Adw.TabView): void => {
     }
 };
 
-const readExistingTabs = (view: Adw.TabView): ExistingTab[] => {
+const readExistingTabs = (store: PageStore): ExistingTab[] => {
+    const { view } = store;
     separateKeys(view);
     const selected = view.getSelectedPage();
     const tabs: ExistingTab[] = [];
@@ -199,7 +229,7 @@ const readExistingTabs = (view: Adw.TabView): ExistingTab[] => {
         const page = view.getNthPage(position);
         const record = records.get(page);
 
-        if (record === undefined) {
+        if (record === undefined || (record.holder !== store && record.holder.view === view)) {
             continue;
         }
 
@@ -258,7 +288,7 @@ const createScreenStore = (): ScreenStore => {
     };
 };
 
-const createPageStore = (owner: ScreenStore | null): PageStore => {
+const createPageStore = (view: Adw.TabView, owner: ScreenStore | null): PageStore => {
     const byKey = new Map<string, PageRecord>();
     const screens = createScreenStore();
 
@@ -275,6 +305,7 @@ const createPageStore = (owner: ScreenStore | null): PageStore => {
             }
         },
         keys: () => [...byKey.keys()],
+        view,
         owner,
         lastFocus: undefined,
         dropLeftTabs: undefined,
@@ -285,12 +316,15 @@ export {
     type AppliedOptions,
     createPageStore,
     createScreenStore,
-    dropScreens,
+    discardPage,
+    discardTabs,
     findKey,
     findOwner,
+    finishMove,
     getHome,
     hasLeft,
     holdPage,
+    isOpenElsewhere,
     keepScreens,
     type PageRecord,
     type PageStore,

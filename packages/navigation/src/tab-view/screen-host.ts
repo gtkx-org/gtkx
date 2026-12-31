@@ -5,6 +5,18 @@ import { registerClass } from "@gtkx/runtime";
 import { getSharedClass } from "@gtkx/runtime/internal";
 import { useEffect } from "react";
 
+const createScreenHost = (): Adw.Bin => new ScreenHostClass({ focusable: true });
+
+const useWaitingFocus = (host: Adw.Bin): void => {
+    const screen = useProperty(host, "child");
+
+    useEffect(() => {
+        if (screen !== null && host.isFocus()) {
+            host.grabFocus();
+        }
+    }, [host, screen]);
+};
+
 class ScreenHost extends Adw.Bin {
     protected override vfuncGrabFocus(): boolean {
         const screen = this.getChild();
@@ -27,17 +39,5 @@ class ScreenHost extends Adw.Bin {
 const ScreenHostClass = getSharedClass(Symbol.for("gtkx.navigation.screen-host"), ScreenHost, () =>
     registerClass(ScreenHost, { typeName: "GtkxScreenHost" }),
 );
-
-const createScreenHost = (): Adw.Bin => new ScreenHostClass({ focusable: true });
-
-const useWaitingFocus = (host: Adw.Bin): void => {
-    const screen = useProperty(host, "child");
-
-    useEffect(() => {
-        if (screen !== null && host.isFocus()) {
-            host.grabFocus();
-        }
-    }, [host, screen]);
-};
 
 export { createScreenHost, useWaitingFocus };

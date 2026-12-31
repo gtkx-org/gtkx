@@ -3,7 +3,9 @@ import { createPortal, useSignal } from "@gtkx/react";
 import { FiberProvider, useContextMap } from "its-fine";
 import {
     Activity,
+    cloneElement,
     createContext,
+    memo,
     use,
     useEffect,
     useEffectEvent,
@@ -14,23 +16,38 @@ import {
     useSyncExternalStore,
 } from "react";
 import type { PageRecord, PageStore, ScreenStore, TabScene } from "./page-registry.js";
-import { createScreenStore, dropScreens, keepScreens, releaseScreens, setOutlet, showScene } from "./page-registry.js";
+import { useHasLoaded } from "../shared/use-has-loaded.js";
+import {
+    createScreenStore,
+    discardTabs,
+    finishMove,
+    isOpenElsewhere,
+    keepScreens,
+    releaseScreens,
+    setOutlet,
+    showScene,
+} from "./page-registry.js";
 import { useWaitingFocus } from "./screen-host.js";
+import { focusedKey } from "./tab-view-router.js";
 
 type NavigatorScene = Omit<TabScene, "contexts">;
+type TabContentProps = Pick<TabScene, "descriptor" | "isFocused">;
 
 type TabSceneProps = {
     scene: TabScene;
 };
 
-type HeldTabProps = {
+type HeldTabProps = TabScene & {
     record: PageRecord;
-    scene: TabScene;
+    home: ScreenStore;
+    isArriving: boolean;
 };
 
 type TabScreenProps = {
     record: PageRecord;
-    ownScene?: TabScene;
+    ownScene: TabScene | undefined;
+    isElsewhere: boolean;
+    isHolderMounted: boolean;
 };
 
 type TabScreensProps = {
@@ -48,14 +65,44 @@ const ScreenOwnerContext = createContext<ScreenStore | null>(null);
 
 const useScreenOwner = (): ScreenStore | null => use(ScreenOwnerContext);
 
+const emitFocus = ({ navigation, descriptor }: TabScene): void => {
+    const { key } = descriptor.route;
+
+    if (navigation.isFocused() && focusedKey(navigation.getState()) === key) {
+        navigation.emit({ type: "focus", target: key });
+    }
+};
+
+const isSameScene = (previous: TabScene | undefined, next: TabScene | undefined): boolean =>
+    previous === next ||
+    (previous !== undefined &&
+        next !== undefined &&
+        previous.holder === next.holder &&
+        previous.navigation === next.navigation &&
+        previous.descriptor === next.descriptor &&
+        previous.isFocused === next.isFocused &&
+        previous.contexts === next.contexts);
+
+const isSameScreen = (previous: TabScreenProps, next: TabScreenProps): boolean =>
+    previous.record === next.record &&
+    previous.isElsewhere === next.isElsewhere &&
+    previous.isHolderMounted === next.isHolderMounted &&
+    isSameScene(previous.ownScene, next.ownScene);
+
+const TabContent = ({ descriptor, isFocused }: TabContentProps): ReactNode => {
+    const hasLoaded = useHasLoaded(isFocused || descriptor.options.lazy === false);
+
+    return hasLoaded ? cloneElement(descriptor.render(), { key: "screen" }) : null;
+};
+
 const TabSceneContent = ({ scene }: TabSceneProps): ReactNode => {
-    const { holder } = scene;
+    const { holder, descriptor, isFocused, contexts } = scene;
     const lastHolder = useRef(holder);
 
     const handleHolderChange = useEffectEvent(() => {
         if (lastHolder.current !== holder) {
             lastHolder.current = holder;
-            scene.emitFocus();
+            emitFocus(scene);
         }
     });
 
@@ -63,15 +110,15 @@ const TabSceneContent = ({ scene }: TabSceneProps): ReactNode => {
         handleHolderChange();
     }, [holder]);
 
-    return [...scene.contexts].reduce<ReactNode>(
+    return [...contexts].reduce<ReactNode>(
         (children, [ScreenContext, value]) => <ScreenContext value={value}>{children}</ScreenContext>,
-        scene.content,
+        <TabContent descriptor={descriptor} isFocused={isFocused} />,
     );
 };
 
-const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
+const TabScreen = memo(({ record, ownScene, isElsewhere, isHolderMounted }: TabScreenProps): ReactNode => {
     const [movedScene, show] = useState<TabScene | undefined>(undefined);
-    const scene = ownScene ?? (record.holder === record.home ? undefined : movedScene);
+    const scene = ownScene ?? (isElsewhere ? movedScene : undefined);
 
     useLayoutEffect(() => {
         setOutlet(record, show);
@@ -80,14 +127,15 @@ const TabScreen = ({ record, ownScene }: TabScreenProps): ReactNode => {
     useWaitingFocus(record.host);
 
     return scene === undefined ? null : (
-        <Activity mode={scene === ownScene || record.holder.isMounted() ? "visible" : "hidden"}>
+        <Activity mode={scene === ownScene || isHolderMounted ? "visible" : "hidden"}>
             <TabSceneContent scene={scene} />
         </Activity>
     );
-};
+}, isSameScreen);
 
-const HeldTab = ({ record, scene }: HeldTabProps): ReactNode => {
-    const { holder } = scene;
+const HeldTab = memo(({ record, home, isArriving, ...scene }: HeldTabProps): ReactNode => {
+    const { holder, descriptor } = scene;
+    const { navigation } = descriptor;
     const contexts = new Map<Context<unknown>, unknown>();
 
     for (const context of record.contexts ?? scene.contexts.keys()) {
@@ -101,23 +149,29 @@ const HeldTab = ({ record, scene }: HeldTabProps): ReactNode => {
 
         showScene(record, { ...scene, contexts });
 
-        for (const store of record.leaving) {
-            record.leaving.delete(store);
-            store.refresh();
-            store.dropLeftTabs?.();
+        if (isArriving) {
+            finishMove(record);
         }
     });
+
+    useEffect(
+        () =>
+            navigation.addListener("beforeRemove", () => {
+                home.refresh();
+            }),
+        [home, navigation],
+    );
 
     useSignal(record.host, "notify::root", holder.refresh);
 
     return null;
-};
+});
 
 const useKeptScreens = (store: PageStore): void => {
     useInsertionEffect(
         () => () => {
             queueMicrotask(() => {
-                dropScreens(store);
+                discardTabs(store);
             });
         },
         [store],
@@ -126,27 +180,49 @@ const useKeptScreens = (store: PageStore): void => {
     useEffect(() => keepScreens(store), [store]);
 };
 
-const NavigatorScreens = ({ store, scenes }: TabScreensProps): ReactNode => {
-    const contexts = new Map(useContextMap());
+const useSurroundingContexts = (): TabScene["contexts"] => {
+    const current = useContextMap();
+    const [contexts, setContexts] = useState<TabScene["contexts"]>(() => new Map(current));
 
-    const heldScenes = new Map(
-        [...scenes].map(([record, scene]): [PageRecord, TabScene] => [record, { ...scene, contexts }]),
+    if ([...current].some(([context, value]) => !Object.is(contexts.get(context), value))) {
+        setContexts(new Map(current));
+    }
+
+    return contexts;
+};
+
+const renderScreen = (record: PageRecord, ownScene?: TabScene): ReactNode =>
+    createPortal(
+        <TabScreen
+            record={record}
+            ownScene={ownScene}
+            isElsewhere={isOpenElsewhere(record)}
+            isHolderMounted={record.holder.isMounted()}
+        />,
+        record.host,
+        record.screenKey,
     );
+
+const NavigatorScreens = ({ store, scenes }: TabScreensProps): ReactNode => {
+    const contexts = useSurroundingContexts();
 
     return (
         <>
-            {[...heldScenes].map(([record, scene]) => (
-                <HeldTab key={record.screenKey} record={record} scene={scene} />
+            {[...scenes].map(([record, scene]) => (
+                <HeldTab
+                    key={record.screenKey}
+                    record={record}
+                    home={record.home}
+                    isArriving={record.leaving.size > 0}
+                    contexts={contexts}
+                    {...scene}
+                />
             ))}
-            {store
-                .getScreens()
-                .map((record) =>
-                    createPortal(
-                        <TabScreen record={record} ownScene={heldScenes.get(record)} />,
-                        record.host,
-                        record.screenKey,
-                    ),
-                )}
+            {store.getScreens().map((record) => {
+                const scene = scenes.get(record);
+
+                return renderScreen(record, scene === undefined ? undefined : { ...scene, contexts });
+            })}
         </>
     );
 };
@@ -188,9 +264,7 @@ const TabViewScreenOwner = ({ children }: TabViewScreenOwnerProps): ReactNode =>
     return (
         <>
             <ScreenOwnerContext value={store}>{children}</ScreenOwnerContext>
-            {store
-                .getScreens()
-                .map((record) => createPortal(<TabScreen record={record} />, record.host, record.screenKey))}
+            {store.getScreens().map((record) => renderScreen(record))}
         </>
     );
 };
