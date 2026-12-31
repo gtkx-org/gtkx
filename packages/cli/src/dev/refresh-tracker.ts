@@ -1,20 +1,18 @@
-import { isFastRefreshing, setFastRefreshing } from "@gtkx/utils";
+import { endFastRefresh, isFastRefreshing, type RefusedChangeHandler, startFastRefresh } from "@gtkx/utils";
 
 type RefreshTracker = {
-    performRefresh: () => void;
+    performRefresh: (onRefusedChange: RefusedChangeHandler) => void;
     isRefreshing: () => boolean;
 };
 
 const createRefreshTracker = (performRefresh: () => void): RefreshTracker => ({
-    performRefresh: () => {
-        setFastRefreshing(true);
+    performRefresh: (onRefusedChange) => {
+        startFastRefresh(onRefusedChange);
 
         try {
             performRefresh();
         } finally {
-            setTimeout(() => {
-                setFastRefreshing(false);
-            }, 0);
+            setTimeout(endFastRefresh, 0);
         }
     },
     isRefreshing: isFastRefreshing,

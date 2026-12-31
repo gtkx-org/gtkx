@@ -1,12 +1,12 @@
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
-import { stageProjectFonts } from "../internal/font-staging.js";
+import { type StagedFonts, stageProjectFonts } from "../internal/font-staging.js";
 import { prependXdgDataDir } from "../internal/xdg-data-dirs.js";
 
-const prepareDevFontDir = (root: string, staging: RetainedStagingDir): string => {
-    const shareDir = stageProjectFonts(root, staging);
-    process.env.XDG_DATA_DIRS = prependXdgDataDir(shareDir, process.env.XDG_DATA_DIRS);
+const prepareDevFontDir = (root: string, staging: RetainedStagingDir): StagedFonts => {
+    const fonts = stageProjectFonts(root, staging);
+    process.env.XDG_DATA_DIRS = prependXdgDataDir(fonts.shareDir, process.env.XDG_DATA_DIRS);
 
-    return shareDir;
+    return fonts;
 };
 
 export { prepareDevFontDir };

@@ -8,12 +8,12 @@ import { watch } from "chokidar";
 import { openSync, readFileSync, statSync, watch as watchFile } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Plugin } from "vite";
+import type { StagedFonts } from "../internal/font-staging.js";
 import type { ProjectStaging } from "../internal/project-staging.js";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
 import type { WatchedChange } from "./change-queue.js";
 import type { LoadedCatalogs } from "./loaded-catalogs.js";
 import type { ApplicationState, DevRunnerDeps, LoadAppModule } from "./runner.js";
-import { hasUnstagedFontImport } from "../internal/font-staging.js";
 import { writeWorkerEnv } from "../internal/worker-env.js";
 import { type WorkerSource, workerSourcesPath } from "../internal/worker-files.js";
 import { reportMcpApplicationError, startMcpClient, stopMcpClient } from "../mcp/index.js";
@@ -25,7 +25,7 @@ import {
     type TestingPublicModule,
 } from "../mcp/testing-loader.js";
 import { incompatibleExportName, isRefreshBoundary, performRefresh, staleExportName } from "../refresh-runtime.js";
-import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/swc-refresh.js";
+import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/oxc-refresh.js";
 import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
@@ -47,6 +47,7 @@ type DevRunnerDepsOptions = {
     mcpSocketPath?: string | undefined;
     headless?: boolean | undefined;
     staging: ProjectStaging;
+    fonts: StagedFonts;
     localeDir?: string | null | undefined;
     workerDir: string;
     startupSignals: Disposable;
@@ -396,7 +397,7 @@ const defaultDevRunnerDeps = (
     staleExportName,
     readFileRevision,
     isLoadedCatalogCurrent: options.loadedCatalogs.isCurrent,
-    hasUnstagedFontImport: (root, path) => hasUnstagedFontImport(options.staging.fonts, root, path),
+    hasUnstagedFontImport: options.fonts.hasUnstagedImport,
     deployOutDir,
     projectViteOptions: options.projectViteOptions,
     plugins: devPlugins(configFile, options),

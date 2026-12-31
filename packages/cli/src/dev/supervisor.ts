@@ -27,6 +27,7 @@ import {
     isDevRunnerRelaunch,
     WAITING_FOR_CHANGE,
 } from "./bootstrap.js";
+import { ignoreOutputErrors } from "./output-errors.js";
 import { createWatchIgnore } from "./watch-ignore.js";
 
 type SupervisorState = {
@@ -617,6 +618,7 @@ const createSupervisorState = (
 });
 
 const runDevSupervisor = async (options: DevSupervisorOptions): Promise<number> => {
+    using _output = ignoreOutputErrors();
     const completion = Promise.withResolvers<number>();
     const workerStaging = createRetainedStagingDir("workers");
     const state = createSupervisorState(options, workerStaging.retain(), completion);

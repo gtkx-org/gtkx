@@ -3,6 +3,7 @@ import { stripQuery } from "../strip-query.js";
 
 const REFRESH_REG = "$RefreshReg$";
 const REFRESH_SIG = "$RefreshSig$";
+const REFRESH_RESET_SIG = "$RefreshResetSig$";
 const REFRESH_RUNTIME_SPECIFIER = "@gtkx/cli/refresh-runtime";
 const REFRESH_INCLUDE = SOURCE_ID_RE;
 const REFRESH_EXCLUDE = /node_modules|[/\\]dist[/\\]|[/\\]\.gtkx[/\\]/;
@@ -27,6 +28,7 @@ const refreshSourceLanguage = (
 export {
     REFRESH_ID_FILTER,
     REFRESH_REG,
+    REFRESH_RESET_SIG,
     REFRESH_RUNTIME_ID_RE,
     REFRESH_RUNTIME_SPECIFIER,
     REFRESH_SIG,

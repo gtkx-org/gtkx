@@ -1,6 +1,6 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
-import { APPLICATION_ID_IN_USE, error, getProgramName, pickBy } from "@gtkx/utils";
+import { APPLICATION_ID_IN_USE, error, getProgramName, pickBy, refuseChange } from "@gtkx/utils";
 import {
     type Context,
     createContext,
@@ -90,21 +90,18 @@ const isApplicationIdInUse = (application: Gtk.Application, applicationId: strin
     );
 };
 
-const applicationIdInUseError = (applicationId: string): Error =>
-    Object.assign(
-        new Error(
-            `Cannot start the application '${applicationId}' while another application in this process ` +
-                "holds its ID. An application keeps its ID until it is destroyed, so keep one application element " +
-                "mounted for the ID instead of mounting a new one.",
-        ),
-        { code: APPLICATION_ID_IN_USE },
-    );
-
-const createLifecycle = (application: Gtk.Application): ApplicationLifecycle => {
+const createLifecycle = (application: Gtk.Application): ApplicationLifecycle | null => {
     const { applicationId } = application;
 
     if (applicationId !== null && isApplicationIdInUse(application, applicationId)) {
-        throw applicationIdInUseError(applicationId);
+        refuseChange(
+            APPLICATION_ID_IN_USE,
+            `Cannot start the application '${applicationId}' while another application in this process ` +
+                "holds its ID. An application keeps its ID until it is destroyed, so keep one application element " +
+                "mounted for the ID instead of mounting a new one.",
+        );
+
+        return null;
     }
 
     return {
@@ -235,6 +232,11 @@ const useApplicationLifecycle = (
         }
 
         const lifecycle = createLifecycle(application);
+
+        if (!lifecycle) {
+            return;
+        }
+
         currentLifecycle.current = lifecycle;
         const stopFollowingStage = followStage(lifecycle, setStage);
 

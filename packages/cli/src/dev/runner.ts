@@ -1,5 +1,12 @@
 import type { EnvironmentModuleGraph, EnvironmentModuleNode, InlineConfig, Plugin, ViteDevServer } from "vite";
-import { APPLICATION_ID_IN_USE, CONSTRUCT_ONLY_PROP_CHANGE, error, errorCode, formatCauses, warn } from "@gtkx/utils";
+import {
+    APPLICATION_ID_IN_USE,
+    CONSTRUCT_ONLY_PROP_CHANGE,
+    error,
+    formatCauses,
+    type RefusedChange,
+    warn,
+} from "@gtkx/utils";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { ProjectViteOptions } from "../internal/project-vite-options.js";
@@ -78,7 +85,7 @@ type DevRunnerDeps = {
     staleExportName(previous: Record<string, unknown>, current: Record<string, unknown>): string | null;
     readFileRevision(path: string): Promise<string>;
     isLoadedCatalogCurrent(path: string): boolean;
-    hasUnstagedFontImport(root: string, path: string): boolean;
+    hasUnstagedFontImport(path: string): boolean;
     deployOutDir: string | undefined;
     projectViteOptions: ProjectViteOptions;
     plugins(entryPath: string): Plugin[];
@@ -156,10 +163,10 @@ const WATCH_EVENTS: DevServerWatchEvent[] = ["add", "change", "unlink"];
 const SKIP_REASON = `did not settle in ${String(LOAD_ATTEMPT_LIMIT)} attempts; save it again to patch the window.`;
 const DROPPED_REFRESH = "Fast Refresh dropped";
 
-const REFRESH_DROP_REASONS: ReadonlyMap<string, string> = new Map([
-    [CONSTRUCT_ONLY_PROP_CHANGE, "the edit changed a construct-only prop, which only a newly built element accepts"],
-    [APPLICATION_ID_IN_USE, "the edit remounted the application element, whose ID only a new process can register"],
-]);
+const REFUSAL_REASONS: Record<RefusedChange, string> = {
+    [CONSTRUCT_ONLY_PROP_CHANGE]: "the edit changed a construct-only prop, which only a newly built element accepts",
+    [APPLICATION_ID_IN_USE]: "the edit remounted the application element, whose ID only a new process can register",
+};
 
 const NONE_REJECTED: ReadonlySet<EnvironmentModuleNode> = new Set();
 const STOPPED_FAILURE = "Application error; stopped the application. Fix the error and save again to restart it.";
@@ -209,23 +216,17 @@ const restartForRegistration = (session: DevSession, module: EnvironmentModuleNo
     return requestRestart(session);
 };
 
-const droppedRefreshReason = (session: DevSession, cause: unknown): string | undefined => {
-    const code = errorCode(cause);
-
-    return session.refreshTracker.isRefreshing() && code !== undefined ? REFRESH_DROP_REASONS.get(code) : undefined;
-};
-
-const stopFailedApplication = (session: DevSession, cause: unknown): void => {
+const restartForRefusedChange = (session: DevSession, change: RefusedChange): void => {
     if (session.controller.isRestarting()) {
         return;
     }
 
-    const dropReason = droppedRefreshReason(session, cause);
+    warn(`${DROPPED_REFRESH}: ${REFUSAL_REASONS[change]}`);
+    void restartProcess(session);
+};
 
-    if (dropReason !== undefined) {
-        warn(`${DROPPED_REFRESH}: ${dropReason}`);
-        void restartProcess(session);
-
+const stopFailedApplication = (session: DevSession, cause: unknown): void => {
+    if (session.controller.isRestarting()) {
         return;
     }
 
@@ -468,8 +469,14 @@ const completeRefresh = async (session: DevSession, changedPath: string, unpatch
 
     session.pendingSaves.delete(changedPath);
     session.deps.log("Running Fast Refresh...");
-    session.deps.performRefresh();
-    session.deps.log("Fast Refresh complete");
+
+    session.refreshTracker.performRefresh((change) => {
+        restartForRefusedChange(session, change);
+    });
+
+    if (!session.controller.isRestarting()) {
+        session.deps.log("Fast Refresh complete");
+    }
 };
 
 const refreshChangedModules = async (
@@ -862,7 +869,7 @@ const didRestartForChange = async (session: DevSession, change: WatchedChange): 
         return true;
     }
 
-    if (change.event !== "unlink" && session.deps.hasUnstagedFontImport(root, change.path)) {
+    if (session.deps.hasUnstagedFontImport(change.path)) {
         await restartForFont(session, change.path);
 
         return true;
@@ -1249,7 +1256,7 @@ const createSession = (
         loader,
         moduleGraph: server.environments.ssr.moduleGraph,
         entryPath,
-        deps: { ...deps, performRefresh: refreshTracker.performRefresh },
+        deps,
         controller: createShutdownController(server, loader, deps, logger),
         refreshTracker,
         failure: createFailureTracker((cause) => {

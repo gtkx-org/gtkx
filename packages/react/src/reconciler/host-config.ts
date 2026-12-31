@@ -11,8 +11,8 @@ import { ParentOwnedProp, Prop, routedPropElements } from "../components/element
 import {
     applyAdoptedProps,
     applyElementProps,
-    assertPropsCanChange,
     commitElement,
+    didRefusePropChange,
     discardAccessible,
     flushAccessible,
     flushCommittedHooks,
@@ -660,7 +660,9 @@ const insertSubtree = (child: AnyNode, attach: () => void): void => {
 };
 
 const updateElement = (node: ElementNode, prev: Props, next: Props): void => {
-    assertPropsCanChange(node.typeName, prev, next);
+    if (didRefusePropChange(node.typeName, prev, next)) {
+        return;
+    }
 
     if (getMenus(node.object).length > 0) {
         flushMenus();
@@ -682,7 +684,10 @@ const updateLazy = (node: LazyNode, prev: Props, next: Props): void => {
         refuseUnknownLazyProps(node.typeName, givenPropNames(next));
     }
 
-    assertPropsCanChange(node.typeName, prev, next);
+    if (didRefusePropChange(node.typeName, prev, next)) {
+        return;
+    }
+
     node.props = next;
 
     if (node.adopted !== null) {
