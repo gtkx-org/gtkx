@@ -1,4 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
+import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { WaitForOptions } from "./types.js";
 import { runWithActEnvironment } from "./act.js";
@@ -16,6 +17,7 @@ type RemovalTarget = Gtk.Accessible | Gtk.Accessible[] | null;
 type ElementOrCallback = Gtk.Accessible | Gtk.Accessible[] | (() => RemovalTarget);
 
 const DEFAULT_INTERVAL = 50;
+const log: Logger = createLogger("testing");
 const DEADLINE: unique symbol = Symbol("gtkx.waitForDeadline");
 
 const copyStackTrace = (target: Error, source: Error): void => {
@@ -131,6 +133,23 @@ const isTargetRemoved = (target: RemovalTarget, isRemoved: (widget: Gtk.Widget) 
     return [target].flat().every((accessible) => isRemoved(requireWidget(accessible)));
 };
 
+const assertPresent = (target: RemovalTarget): void => {
+    if (!isTargetRemoved(target, isWidgetRemoved)) {
+        return;
+    }
+
+    if (future.v3ClosedWindowErrors || isTargetRemoved(target, hasNoRoot)) {
+        throw new Error(
+            "Element already removed: waitForElementToBeRemoved requires the element to be present initially",
+        );
+    }
+
+    log.warn(
+        "waitForElementToBeRemoved was called for a window or dialog that had already closed. Start the wait before " +
+            "it closes. GTKX 3 will throw here; set future.v3ClosedWindowErrors to throw now.",
+    );
+};
+
 const isGone = (elementOrCallback: ElementOrCallback): boolean => {
     try {
         return isTargetRemoved(getTarget(elementOrCallback), isWidgetRemoved);
@@ -161,11 +180,7 @@ const waitForElementToBeRemoved = async (
 ): Promise<void> => {
     const stackTraceError = new Error("STACK_TRACE_MESSAGE");
 
-    if (isTargetRemoved(getTarget(elementOrCallback), future.v3ClosedWindowErrors ? isWidgetRemoved : hasNoRoot)) {
-        throw new Error(
-            "Element already removed: waitForElementToBeRemoved requires the element to be present initially",
-        );
-    }
+    assertPresent(getTarget(elementOrCallback));
 
     await waitFor(
         () => {

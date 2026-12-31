@@ -161,23 +161,25 @@ const firstToplevelWidget = (baseElement: Container): Gtk.Widget => {
 const waitForFirstWindow = async (active: ActiveRender, baseElement: Container): Promise<void> => {
     const timeout = getConfig().windowActivationTimeout;
 
-    await waitFor(
+    const hasWindow = await waitFor(
         () => {
-            const isWaiting = active.errors.lastError === null && !active.hasQuit;
+            const isShown = roots(baseElement).some((root) => root.getMapped());
 
-            if (isWaiting && !roots(baseElement).some((root) => root.getMapped())) {
+            if (!isShown && active.errors.lastError === null && !active.hasQuit) {
                 throw new Error(
                     `render timed out after ${String(timeout)}ms waiting for the element to show a window. Ensure ` +
                         "that it renders one, and that the data it suspends on arrives.",
                 );
             }
+
+            return isShown;
         },
         { timeout },
     );
 
     await flushRender(active, () => undefined);
 
-    if (active.hasQuit) {
+    if (!hasWindow) {
         throw new Error(
             "The application ended before it showed a window. An application ends when its first render has no window, " +
                 "in a test as when it runs: render the window at once, and show in it that its content is loading.",
