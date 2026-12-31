@@ -375,6 +375,7 @@ describe("screenshot", () => {
         });
 
         await open(popoverRef);
+
         const presented = await waitFor(async () => {
             const captured = await capture(firstWindow());
             getCenter(captured, IN_POPOVER);

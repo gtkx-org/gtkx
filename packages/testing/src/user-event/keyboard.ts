@@ -19,7 +19,7 @@ import { type EmulatedObject, patchMethods, runWithEventState } from "./pointer-
 
 /** Options for `userEvent.tab`. */
 type TabOptions = {
-    /** Move focus backward instead of forward, as Tab does while Shift is held. */
+    /** Move focus backward instead of forward. With `future.v3RealKeyEvents`, holds Shift while it presses Tab. */
     isShiftHeld?: boolean;
 };
 
@@ -270,7 +270,7 @@ const reportHeldModifiers = (modifierState: Gdk.ModifierType): void => {
     restoreKeyboard?.();
 
     restoreKeyboard =
-        modifierState === 0
+        modifierState === Gdk.ModifierType.NO_MODIFIER_MASK
             ? null
             : patchMethods<EmulatedObject<Gdk.Device>>(keyboard, {
                   modifierState,

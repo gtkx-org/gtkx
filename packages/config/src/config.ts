@@ -538,19 +538,22 @@ type FutureOptions = {
      */
     v3PointerCrossings?: boolean | undefined;
     /**
-     * Whether `userEvent.keyboard` and the keys `userEvent.type` takes in braces reach GTK as real keys: GDK builds each
-     * key's `Gdk.KeyEvent` from the key of the keyboard layout that types it, and the window's surface emits it as GDK
-     * emits a key from the compositor, so GTK runs its own propagation, input methods, bindings, shortcuts, mnemonics,
-     * default activation and focus moves. GTK translates a key pressed with Shift held, so `{Shift>}a` arrives as `A`,
-     * and a key that the layout types only with Shift, such as `A`, gets a Shift press before it and a Shift release
-     * after it while Shift is up, as a typist presses them. A character that the layout lacks, or types only at an
-     * AltGr level, is committed to the focus widget's input method, as an input method commits it, so no key
-     * controller receives a key for it, and throws when that widget has none. Any other key that the layout lacks, such
-     * as `{F13}` on a US layout, throws before any key is sent. The keys never leave the process, so they need no
-     * compositor and reach no other client. The key tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     * Whether `userEvent.keyboard`, `userEvent.tab` and the keys `userEvent.type` takes in braces reach GTK as real
+     * keys: GDK builds each key's `Gdk.KeyEvent` from the key of the keyboard layout that types it, and the window's
+     * surface emits it as GDK emits a key from the compositor, so GTK runs its own propagation, input methods,
+     * bindings, shortcuts, mnemonics, default activation and focus moves. GTK translates a key pressed with Shift held,
+     * so `{Shift>}a` arrives as `A`, and a key that the layout types only with Shift, such as `A`, gets a Shift press
+     * before it and a Shift release after it while Shift is up, as a typist presses them. A character that the layout
+     * lacks, or types only at an AltGr level, is committed to the focus widget's input method, as an input method
+     * commits it, so no key controller receives a key for it, and throws when that widget has none. Any other key that
+     * the layout lacks, such as `{F13}` on a US layout, throws before any key is sent. The keys never leave the
+     * process, so they need no compositor and reach no other client. `modifierState` of the keyboard's `Gdk.Device`
+     * reports the modifiers that a test holds, and notifies when they change. The key tools of the MCP server that
+     * `gtkx dev` runs follow the app's flag.
      *
      * @defaultValue `false`: `keyboard` finds the controllers a key would reach and calls them, and reproduces what
-     * GTK would do with the key afterwards.
+     * GTK would do with the key afterwards. `tab` moves the focus without pressing a key, and `modifierState` does not
+     * report held modifiers.
      */
     v3RealKeyEvents?: boolean | undefined;
     /**
