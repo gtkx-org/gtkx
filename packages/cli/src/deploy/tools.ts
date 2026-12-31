@@ -124,16 +124,25 @@ const configuredNfpmTool = (root: string, override: string): DeployTool => ({
     isPresent: () => tryResolveExecutable(configuredNfpm(root, override)) !== undefined,
 });
 
-const findFlatpakRef = (ref: string): string | null => {
+const readFlatpak = (...args: string[]): string | null => {
     const flatpak = tryResolveExecutable(FLATPAK.command);
 
     if (flatpak === undefined) {
         return null;
     }
 
-    const { status, stdout } = spawnSync(flatpak, ["info", "--show-location", ref], { encoding: "utf8" });
+    const { status, stdout } = spawnSync(flatpak, args, { encoding: "utf8" });
 
     return status === 0 ? stdout.trim() : null;
+};
+
+const findFlatpakRef = (ref: string): string | null => readFlatpak("info", "--show-location", ref);
+
+const findFlatpakOrigin = (ref: string): string | undefined => {
+    const origin = readFlatpak("info", "--user", "--show-origin", ref);
+    const remotes = readFlatpak("remotes", "--user", "--columns=name,url")?.split("\n") ?? [];
+
+    return remotes.map((remote) => remote.split("\t")).find(([name]) => name === origin)?.[1];
 };
 
 const findSystemLibrary = (soname: string): string | undefined => {
@@ -201,6 +210,7 @@ export {
     configuredNfpmTool,
     DESKTOP_FILE_VALIDATE,
     FILE_TOOL,
+    findFlatpakOrigin,
     findFlatpakRef,
     findLibatomic,
     findSystemLibrary,

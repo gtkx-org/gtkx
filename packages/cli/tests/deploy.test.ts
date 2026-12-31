@@ -19,6 +19,7 @@ import {
     rmSync,
     statSync,
     symlinkSync,
+    watch,
     writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -78,7 +79,13 @@ const writeGir = (
     );
 };
 
+const startSystemBus = async (): Promise<void> => {
+    onTestFinished(await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" })));
+    vi.stubEnv("DBUS_SYSTEM_BUS_ADDRESS", process.env.DBUS_SESSION_BUS_ADDRESS);
+};
+
 const createFlatpakInstallationInMemory = () => mkdtempDisposableSync("/dev/shm/gtkx-flatpak-installation-");
+const flatpak = (...args: string[]) => promisify(execFile)("flatpak", args);
 
 const installRuntime = async (directory: string, name: string, sharedLibraries: string[]): Promise<void> => {
     const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
@@ -94,7 +101,6 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
         writeFileSync(join(libraries, sharedLibrary), "");
     }
 
-    const flatpak = (...args: string[]) => promisify(execFile)("flatpak", args);
     await flatpak("build-export", "--runtime", "--disable-sandbox", repository, build, "1");
     await flatpak("install", "--user", "--noninteractive", "--no-related", repository, `runtime/${ref}`);
 };
@@ -2194,6 +2200,87 @@ export const cards = (count: number) =>
         expect(output).not.toContain("libshipped-1.so.0");
         project.write("gtkx.config.ts", `export default ${JSON.stringify(configFor([{ name: "missing" }]))};`);
         expect(lackingIn(await deploy("--skip-build"))).toEqual([]);
+    });
+
+    it("replaces a Flatpak installed from elsewhere, and later updates it without removing it first", async () => {
+        using installation = createFlatpakInstallationInMemory();
+        const user = join(installation.path, "user");
+        const application = join(installation.path, "application");
+        const elsewhere = join(installation.path, "elsewhere");
+        const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+        const deployed = join(user, "app/org.gtkx.example", arch, "stable");
+        const active = join(deployed, "active");
+        vi.stubEnv("FLATPAK_USER_DIR", user);
+
+        onTestFinished(() => {
+            vi.unstubAllEnvs();
+        });
+
+        await startSystemBus();
+        await installRuntime(installation.path, "org.gtkx.Platform", []);
+        mkdirSync(join(application, "files"), { recursive: true });
+        mkdirSync(join(application, "export"));
+        const runtime = `org.gtkx.Platform/${arch}/1`;
+
+        writeFileSync(
+            join(application, "metadata"),
+            `[Application]\nname=org.gtkx.example\nruntime=${runtime}\nsdk=${runtime}\n`,
+        );
+
+        await flatpak("build-export", "--disable-sandbox", elsewhere, application, "stable");
+        await flatpak("install", "--user", "--noninteractive", elsewhere, "org.gtkx.example");
+
+        using project = createProject({
+            applicationId: "org.gtkx.example",
+            codegen: false,
+            applicationIcon: "icon.svg",
+            agents: { reference: false, rules: false },
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the installation of a Flatpak",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                flatpak: {
+                    runtime: "org.gtkx.Platform",
+                    runtimeVersion: "1",
+                    shouldInstall: true,
+                    shouldEmitBundle: false,
+                },
+            },
+        });
+
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+
+        project.write(
+            "tools/flatpak-builder",
+            `#!/bin/sh
+            for argument; do case $argument in --repo=*) repository=\${argument#--repo=} ;; esac; done
+            exec flatpak build-export --disable-fsync --disable-sandbox "$repository" ${application} stable`,
+        );
+
+        chmodSync(join(project.root, "tools/flatpak-builder"), 0o755);
+        vi.stubEnv("PATH", `${join(project.root, "tools")}:${process.env.PATH ?? ""}`);
+        linkWorkspaceBindings(project.root);
+        const installed = [readlinkSync(active)];
+        const deploy = (...args: string[]) => invoke(["deploy", "--cwd", project.root, "--target", "flatpak", ...args]);
+        await deploy();
+        installed.push(readlinkSync(active));
+        const presence: boolean[] = [];
+
+        const watcher = watch(deployed, () => {
+            presence.push(existsSync(active));
+        });
+
+        await deploy("--skip-build");
+        watcher.close();
+        installed.push(readlinkSync(active));
+        expect(new Set(installed).size).toBe(3);
+        expect(presence).toContain(true);
+        expect(presence).not.toContain(false);
     });
 
     it("stops a source Flatpak whose pinned commit lacks the lockfile it installs from", async () => {
