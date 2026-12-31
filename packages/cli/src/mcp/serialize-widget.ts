@@ -12,9 +12,10 @@ type IdResolver = (target: Gtk.Accessible) => string;
 type WidgetFormatting = {
     formatRole(role: Gtk.AccessibleRole): string;
     getTypeTag(widget: Gtk.Accessible): string;
+    getWidgetAccessibleDescription(widget: Gtk.Accessible): string | null;
     getWidgetAccessibleName(widget: Gtk.Accessible): string | null;
+    getWidgetMaskedText(widget: Gtk.Accessible): string | null;
     getWidgetStates(widget: Gtk.Accessible): WidgetStates;
-    getWidgetText(widget: Gtk.Accessible): string | null;
 };
 
 type PendingWidget = {
@@ -50,7 +51,7 @@ const readTextViewText = (view: Gtk.TextView): string => {
 };
 
 const readWidgetText = (widget: Gtk.Accessible, testing: WidgetFormatting): string | null =>
-    widget instanceof Gtk.TextView ? readTextViewText(widget) : testing.getWidgetText(widget);
+    widget instanceof Gtk.TextView ? readTextViewText(widget) : testing.getWidgetMaskedText(widget);
 
 const serializeObject = (
     object: Gtk.Accessible,
@@ -61,6 +62,7 @@ const serializeObject = (
     type: testing.getTypeTag(object),
     role: testing.formatRole(object.getAccessibleRole()),
     name: testing.getWidgetAccessibleName(object),
+    description: testing.getWidgetAccessibleDescription(object) ?? undefined,
     text: readWidgetText(object, testing),
     ...testing.getWidgetStates(object),
 });
