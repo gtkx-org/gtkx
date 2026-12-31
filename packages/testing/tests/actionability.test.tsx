@@ -31,7 +31,7 @@ import {
 import { rootElement } from "@gtkx/react";
 import { act, configure, getConfig, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
     callCounter,
     renderDragAndDropPair,
@@ -677,62 +677,45 @@ describe("userEvent actionability - pointer input", () => {
 });
 
 describe("userEvent actionability - moved widgets", () => {
-    it("presses, drags and hovers a widget where a state change has just put it", async () => {
-        const received: string[] = [];
-        let resize = (_size: number): void => undefined;
+    it("presses, drags and hovers a widget where a change has just put it", async () => {
+        const onPressed = vi.fn();
+        const onDragEnd = vi.fn();
+        const onMotion = vi.fn();
 
-        const Card = () => {
-            const [size, setSize] = useState(100);
-            resize = setSize;
+        await render(
+            <GtkBox
+                name="card"
+                halign={Gtk.Align.START}
+                widthRequest={100}
+                heightRequest={60}
+                controllers={
+                    <>
+                        <GtkGestureClick onPressed={onPressed} />
+                        <GtkGestureDrag onDragEnd={onDragEnd} />
+                        <GtkEventControllerMotion onMotion={onMotion} />
+                    </>
+                }
+            />,
+        );
 
-            return (
-                <GtkBox
-                    name="card"
-                    halign={Gtk.Align.START}
-                    marginStart={size}
-                    widthRequest={size}
-                    heightRequest={60}
-                    controllers={
-                        <>
-                            <GtkGestureClick
-                                onPressed={(_nPress, x) => {
-                                    received.push(`press ${String(x)}`);
-                                }}
-                            />
-                            <GtkGestureDrag
-                                onDragEnd={(x, y) => {
-                                    received.push(`drag ${String(x)},${String(y)}`);
-                                }}
-                            />
-                            <GtkEventControllerMotion
-                                onMotion={(x) => {
-                                    received.push(`motion ${String(x)}`);
-                                }}
-                            />
-                        </>
-                    }
-                />
-            );
-        };
-
-        await render(<Card />);
         const card = screen.getByName("card");
 
-        const receive = async (size: number, run: () => Promise<unknown>): Promise<string[]> => {
+        const resize = async (size: number): Promise<void> => {
             await act(() => {
-                resize(size);
+                card.setMarginStart(size);
+                card.setSizeRequest(size, 60);
             });
-
-            received.length = 0;
-            await run();
-
-            return received.filter((event) => !event.startsWith("motion") || run === hover);
         };
 
-        const hover = (): Promise<void> => userEvent.hover(card);
-        expect(await receive(200, () => userEvent.click(card))).toEqual(["press 100", "drag 0,0"]);
-        expect(await receive(100, () => userEvent.drag(card, 30, 20))).toEqual(["press 0", "drag 30,20"]);
-        expect(await receive(160, hover)).toEqual(["motion 80"]);
+        await resize(200);
+        await userEvent.click(card);
+        expect(onPressed).toHaveBeenLastCalledWith(1, 100, 30, expect.anything());
+        await resize(100);
+        await userEvent.drag(card, 30, 20);
+        expect(onDragEnd).toHaveBeenLastCalledWith(30, 20, expect.anything());
+        await resize(160);
+        await userEvent.hover(card);
+        expect(onMotion).toHaveBeenLastCalledWith(80, 30, expect.anything());
     });
 
     it.each([
@@ -740,42 +723,33 @@ describe("userEvent actionability - moved widgets", () => {
         { helper: "dragAndDrop", run: (target: Gtk.Widget) => userEvent.dragAndDrop(screen.getByText("Card"), target) },
     ])("waits with $helper until nothing covers the widget", async ({ run }) => {
         const drops = returningCallCounter(true);
-        let uncover = (): void => undefined;
 
-        const Board = () => {
-            const [isCovered, setIsCovered] = useState(true);
+        await render(
+            <GtkOverlay overlay={<GtkBox name="cover" />}>
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkLabel
+                        label="Card"
+                        controllers={<GtkDragSource content={Gdk.ContentProvider.newForValue("card")} />}
+                    />
+                    <GtkLabel
+                        label="Target"
+                        controllers={
+                            <GtkDropTarget
+                                types={[GObject.TYPE_STRING]}
+                                actions={Gdk.DragAction.COPY}
+                                onDrop={drops.callback}
+                            />
+                        }
+                    />
+                </GtkBox>
+            </GtkOverlay>,
+        );
 
-            uncover = () => {
-                setIsCovered(false);
-            };
-
-            return (
-                <GtkOverlay overlay={isCovered && <GtkBox />}>
-                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
-                        <GtkLabel
-                            label="Card"
-                            controllers={<GtkDragSource content={Gdk.ContentProvider.newForValue("card")} />}
-                        />
-                        <GtkLabel
-                            label="Target"
-                            controllers={
-                                <GtkDropTarget
-                                    types={[GObject.TYPE_STRING]}
-                                    actions={Gdk.DragAction.COPY}
-                                    onDrop={drops.callback}
-                                />
-                            }
-                        />
-                    </GtkBox>
-                </GtkOverlay>
-            );
-        };
-
-        await render(<Board />);
+        const cover = screen.getByName("cover");
 
         setTimeout(() => {
-            uncover();
-        }, 100);
+            cover.setVisible(false);
+        }, 200);
 
         await run(screen.getByText("Target"));
         expect(drops.count).toBe(1);

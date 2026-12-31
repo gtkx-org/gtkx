@@ -6,6 +6,7 @@ import { slide } from "./adjustment.js";
 import { click, dblClick, tripleClick } from "./click.js";
 import { waitForKeys } from "./event-wrapper.js";
 import {
+    type DragAndDropOptions,
     type DragOptions,
     type DropContent,
     type DropOptions,
@@ -251,28 +252,29 @@ type UserEvent = {
      */
     drop: (widget: Gtk.Accessible, content: DropContent, options?: DropOptions) => Promise<void>;
     /**
-     * Drags from the source widget's center to a point of the target, or its center, with the headless display's
-     * pointer and releases the button there. The pointer rests after the press until GTK's drag sources take a motion,
-     * so an item can be dragged out of a list that selects with a rubber band. The drag sources of the source widget
-     * or its nearest ancestor that has one begin the drag with their content, or with the given content when they
-     * provide none, and GTK runs the drag and the drop as it does for a user. A widget can also begin the drag itself,
-     * as a tab of an `AdwTabBar` or a `GtkNotebook` and the selected text of an entry do. A tab dragged onto another
-     * one of the same tab bar or notebook is reordered, as is a title dragged onto another one of the same reorderable
-     * `GtkColumnView`, which GTK does without a drag. The columns stay in place where GTK does not let a user reorder
-     * them either, because the title claims the press. Resolves once the drag ends, whether the target took the drop
-     * or refused it. With `whileOver`, the drag rests on the target before the button is released, and can go on to a
-     * widget that has appeared meanwhile. As with `drop`, the drop cannot have an action chosen with modifiers held
-     * with `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves onto the source as `hover` moves it,
-     * and leaves the widgets there once the drag has begun, so a handle that shows only on hover can be dragged. The
-     * window of either widget is raised as for {@link UserEvent.drop}. Rejects when no drag begins, content is given
-     * without a drag source or to drag sources that provide their own, no drop target is attached to the widget the
-     * drag ends on or an ancestor, or the pointer cannot reach the target as for {@link UserEvent.drop}.
+     * Drags from a point of the source widget, or its center, to a point of the target, or its center, with the
+     * headless display's pointer and releases the button there. The pointer rests after the press until GTK's drag
+     * sources take a motion, so an item can be dragged out of a list that selects with a rubber band. The drag sources
+     * of the source widget or its nearest ancestor that has one begin the drag with their content, or with the given
+     * content when they provide none, and GTK runs the drag and the drop as it does for a user. A widget can also begin
+     * the drag itself, as a tab of an `AdwTabBar` or a `GtkNotebook` and the selected text of an entry do. A tab
+     * dragged onto another one of the same tab bar or notebook is reordered, as is a title dragged onto another one of
+     * the same reorderable `GtkColumnView`, which GTK does without a drag. The columns stay in place where GTK does not
+     * let a user reorder them either, because the title claims the press. A tab dropped outside its tab view or
+     * notebook moves to the one its `create-window` handler returns. Resolves once the drag ends, whether the target
+     * took the drop or refused it. With `whileOver`, the drag rests on the target before the button is released, and
+     * can go on to a widget that has appeared meanwhile. As with `drop`, the drop cannot have an action chosen with
+     * modifiers held with `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves onto the source as
+     * `hover` moves it, and leaves the widgets there once the drag has begun, so a handle that shows only on hover can
+     * be dragged. The window of either widget is raised as for {@link UserEvent.drop}. Rejects when no drag begins,
+     * content is given without a drag source or to drag sources that provide their own, no drop target is attached to
+     * the widget the drag ends on or an ancestor, or the pointer cannot reach the target as for {@link UserEvent.drop}.
      */
     dragAndDrop: (
         source: Gtk.Accessible,
         target: Gtk.Accessible,
         content?: DropContent,
-        options?: DropOptions,
+        options?: DragAndDropOptions,
     ) => Promise<void>;
     /** Emits a jump `change-value` on a Gtk.Range so it moves to the given value. */
     slide: (widget: Gtk.Accessible, value: number) => Promise<void>;
@@ -408,7 +410,7 @@ const userEventReports = {
     dragAndDrop: async (
         source: Gtk.Accessible,
         target: Gtk.Accessible,
-        options?: DropOptions,
+        options?: DragAndDropOptions,
     ): Promise<DragAndDropReport> => ({
         isDropped: await dragAndDrop(defaultState, { dragged: source, destination: target }, undefined, options),
     }),
@@ -464,8 +466,9 @@ const createGestureHelpers = (state: UserEventState, after: HelperWrapper) => ({
         drop(state, target, content, options),
     ),
     dragAndDrop: after(
-        silently((source: Gtk.Accessible, target: Gtk.Accessible, content?: DropContent, options?: DropOptions) =>
-            dragAndDrop(state, { dragged: source, destination: target }, content, options),
+        silently(
+            (source: Gtk.Accessible, target: Gtk.Accessible, content?: DropContent, options?: DragAndDropOptions) =>
+                dragAndDrop(state, { dragged: source, destination: target }, content, options),
         ),
     ),
 });
@@ -573,7 +576,15 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
 
 export type { ScrollDelta } from "./scroll.js";
 export { endActiveDrags, type HeldDrag } from "./display-drag.js";
-export type { DragOffset, DragOptions, DropContent, DropOptions, StylusOptions, StylusSample } from "./gesture.js";
+export type {
+    DragAndDropOptions,
+    DragOffset,
+    DragOptions,
+    DropContent,
+    DropOptions,
+    StylusOptions,
+    StylusSample,
+} from "./gesture.js";
 export type { TabOptions } from "./keyboard.js";
 export type { PointerInput } from "./pointer.js";
 export type { PointerOptions } from "./pointer-sequence.js";

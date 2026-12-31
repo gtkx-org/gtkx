@@ -1,9 +1,8 @@
 import * as Adw from "@gtkx/gi/adw";
-import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { once } from "@gtkx/utils";
 import { runStepsInAct, runWithActEnvironment, type Step } from "../act.js";
 import { getConfig } from "../config.js";
+import { scheduleNextFrame } from "../frame-sync.js";
 import { formatRole } from "../role-helpers.js";
 import { delay, now } from "../timers.js";
 import { ancestors } from "../traversal.js";
@@ -11,7 +10,9 @@ import { usageError } from "../usage-error.js";
 import { getWidgetAccessibleName } from "../widget-accessible-properties.js";
 import { getTypeTag, isDefaultWidgetName } from "../widget-getters.js";
 import { isAllocated, isWindowBlockedByModal } from "../window-state.js";
+import { isPointerTarget } from "./display-pointer.js";
 import { waitForMenuItemRest } from "./menu-item.js";
+import { pointerPoint, type PointerOptions } from "./pointer-sequence.js";
 
 type Failure = { reason: string; pointerTarget: Gtk.Widget | null };
 type FailureFinder = (widget: Gtk.Widget) => Failure | null;
@@ -23,8 +24,11 @@ const WINDOW_NOT_ALLOCATED = "its window has not been allocated a size";
 const NOT_MAPPED = "it is not mapped (it is not shown on screen, e.g. it is hidden or on a non-visible page)";
 const POPUP_NOT_ALLOCATED = "the popover it is in has not been allocated a size";
 const BLOCKED_BY_MODAL = "its window is blocked by a modal window holding the grab";
-const NOT_LAID_OUT = "GTK has not laid it out";
 const NOT_TARGETABLE = "it cannot receive pointer input (its can-target property is off)";
+
+const NOT_UNDER_POINT =
+    "a pointer at that point lands on another widget, as when the widget is scrolled out of view or covered";
+
 const ACTIONABLE_HOP_MS = 1;
 const pointerTargets: WeakMap<Error, Gtk.Widget> = new WeakMap();
 
@@ -148,29 +152,14 @@ const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
 
 const findEventActionabilityFailure = (widget: Gtk.Widget): Failure | null => blocked(findActionabilityFailure(widget));
 
-const createPointerFailureFinder = (): FailureFinder => {
-    let isLaidOut = false;
+const findPointerActionabilityFailure: FailureFinder = (widget) =>
+    findEventActionabilityFailure(widget) ?? findPointerFailure(widget);
 
-    const awaitLayout = once((widget: Gtk.Widget): void => {
-        widget.addTickCallback(() => {
-            isLaidOut = true;
-
-            return GLib.SOURCE_REMOVE;
-        });
-    });
-
-    return (widget) => {
-        const failure = findEventActionabilityFailure(widget);
-
-        if (failure !== null || isLaidOut || isAllocated(widget)) {
-            return failure ?? findPointerFailure(widget);
-        }
-
-        awaitLayout(widget);
-
-        return blocked(NOT_LAID_OUT);
-    };
-};
+const createAimFailureFinder =
+    (at: PointerOptions): FailureFinder =>
+    (widget) =>
+        findPointerActionabilityFailure(widget) ??
+        blocked(isPointerTarget(widget, pointerPoint(widget, at)) ? null : NOT_UNDER_POINT);
 
 const actionabilityError = (widget: Gtk.Widget, timeout: number, failure: Failure): Error => {
     const error = usageError(
@@ -209,8 +198,16 @@ const waitForActionable = async (findWidget: () => Gtk.Widget, findFailure: Fail
     return widget;
 };
 
-const waitForPointer = (widget: Gtk.Widget): Promise<Gtk.Widget> =>
-    runWithActEnvironment(false, () => waitForActionable(() => widget, createPointerFailureFinder()));
+const waitForPointer = (
+    widget: Gtk.Widget,
+    findFailure: FailureFinder = findPointerActionabilityFailure,
+): Promise<Gtk.Widget> =>
+    runWithActEnvironment(false, async () => {
+        await waitForActionable(() => widget, findPointerActionabilityFailure);
+        await scheduleNextFrame(widget);
+
+        return waitForActionable(() => widget, findFailure);
+    });
 
 const waitForKeys = (findWidget: () => Gtk.Widget): Promise<Gtk.Widget> =>
     runWithActEnvironment(false, async () => {
@@ -230,6 +227,9 @@ const wrapEvent = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
 
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> => wrapPointerSteps(widget, steps);
 
+const wrapAimedEvent = (widget: Gtk.Widget, at: PointerOptions, ...steps: Step[]): Promise<void> =>
+    dispatchAfter(() => waitForPointer(widget, createAimFailureFinder(at)), steps);
+
 const wrapPointerSteps = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
     dispatchAfter(() => waitForPointer(widget), steps);
 
@@ -248,6 +248,7 @@ export {
     joinSteps,
     waitForKeys,
     waitForPointer,
+    wrapAimedEvent,
     wrapEvent,
     wrapPointerEvent,
     wrapPointerSteps,

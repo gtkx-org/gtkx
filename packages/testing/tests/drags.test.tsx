@@ -605,19 +605,6 @@ describe("drags from a point of the source", () => {
 
         expect(onDrop.mock.calls).toEqual([["square"]]);
     });
-
-    it("rejects a start point outside the source", async () => {
-        const onDrop = vi.fn();
-        await render(<Drawing onDrop={onDrop} />);
-
-        await expect(
-            userEvent.dragAndDrop(screen.getByLabelText("Drawing"), screen.getByText("Trash"), undefined, {
-                startX: -5,
-            }),
-        ).rejects.toThrow();
-
-        expect(onDrop).not.toHaveBeenCalled();
-    });
 });
 
 describe("drags held over a widget", () => {

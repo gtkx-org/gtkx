@@ -92,6 +92,7 @@ export type {
 export type { ControllerConstructor } from "./user-event/controller.js";
 export { getAllControllers, getController, queryAllControllers, queryController } from "./user-event/controller.js";
 export type {
+    DragAndDropOptions,
     DragOffset,
     DragOptions,
     DropContent,

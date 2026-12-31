@@ -429,11 +429,7 @@ const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | 
 };
 
 const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
-    if (isClickTransparent(widget)) {
-        return null;
-    }
-
-    if (!receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, scope.target)) {
+    if (isClickTransparent(widget) || !receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, scope.target)) {
         return authoredTargetFor(widget, scope.target);
     }
 
