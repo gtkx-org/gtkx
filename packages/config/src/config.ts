@@ -563,9 +563,13 @@ type FutureOptions = {
      * `toHaveAccessibleErrorMessage`, the roles that errors and `prettyRoles` print, and the widget tree of the MCP
      * server that `gtkx dev` runs all follow it. A button is then named by all of its content, so an expanded
      * `GtkExpander` is named by its title and its content. The button inside a menu, scale or dialog button has the
-     * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value. A font dialog
+     * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value, where a password counts as dots. A font dialog
      * button's font, an `AdwPreferencesPage` title, the outer row of an `AdwExpanderRow` and presentation labels name
      * nothing, and a widget that is unmapped or hidden from the accessibility tree has no name.
+     *
+     * Role queries skip a widget whose role is `NONE` or `PRESENTATION` together with everything inside it, because
+     * GTK leaves both out of the accessibility tree, and `isInaccessible` returns `true` for them. The button of an
+     * `AdwSpinRow` is inside such a widget, so `getByRole` finds it only with `hidden: true`.
      *
      * With `v3UseGlitter`, a drop-down is named by its `accessibleLabel`, a widget whose `labelled-by` targets have no
      * text is named by its own label, and an open popover adds nothing to the name of its button. The system's GTK
@@ -573,20 +577,22 @@ type FutureOptions = {
      * popover as content.
      *
      * @defaultValue `false`: `@gtkx/testing` computes names itself, and can name a widget that GTK leaves unnamed
-     * from its label property, `title` or the labels inside it.
+     * from its label property, `title` or the labels inside it. Role queries skip only widgets with `accessibleHidden`
+     * and what is inside them.
      */
     v3SpokenNames?: boolean | undefined;
     /**
-     * Whether the widget trees that `@gtkx/testing` prints show what assistive technology learns about each widget:
-     * `accessible-name`, `accessible-description`, `accessible-required`, `accessible-invalid`, and each of
-     * `accessible-checked`, `accessible-pressed`, `accessible-selected`, `accessible-expanded` and `accessible-busy`
-     * whose state is on. An icon button without a name then looks different from one named "Delete". A name that
-     * equals the text printed for the widget is left out. `screen.debug()`, `prettyWidget`, `logWidget`, the errors of
-     * failed queries and snapshots print these trees, so stored snapshots of widgets must be updated once. The names
-     * follow {@link FutureOptions.v3SpokenNames}. The widget tree of the MCP server that `gtkx dev` runs always has
-     * these attributes.
+     * Whether the widget trees that `@gtkx/testing` prints show the accessible name, description and states of each
+     * widget, as `accessible-name`, `accessible-description`, `accessible-checked`, `accessible-pressed`,
+     * `accessible-selected`, `accessible-expanded`, `accessible-busy`, `accessible-invalid` and `accessible-required`.
+     * An icon button without a name then looks different from one named "Delete". A name that equals the text printed
+     * for the widget is left out, and so is a state that is off. `screen.debug`, `prettyWidget`, `logWidget`, failed
+     * queries and snapshots print these trees, so stored snapshots of widgets must be updated once.
      *
-     * @defaultValue `false`: the trees show only that a widget is disabled, hidden or not mapped
+     * The names follow `v3SpokenNames`. The widget tree of the MCP server that `gtkx dev` runs has these attributes
+     * with or without the flag.
+     *
+     * @defaultValue `false`: of the states, the trees show only that a widget is disabled or hidden
      */
     v3AccessibleTreeAttributes?: boolean | undefined;
     /**
