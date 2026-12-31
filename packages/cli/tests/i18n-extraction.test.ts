@@ -24,10 +24,24 @@ import { installedTool } from "./invoke.js";
 import { createProject, linkWorkspaceBindings } from "./project.js";
 
 const CLI_PATH = fileURLToPath(new URL("../bin/gtkx.js", import.meta.url));
+const TSC_PATH = fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url));
 const GETTEXT_TOOLS = ["msgcat", "msginit", "msgmerge"];
 const TRACKED_PO_ENTRY = /^(LINGUAS|POTFILES\.in|[^.].*\.pot?)$/;
 const T_IMPORT = 'import { t } from "@gtkx/i18n";';
 const TRANS_IMPORT = 'import { Trans } from "@gtkx/i18n";';
+
+const TYPED_SOURCES = JSON.stringify({
+    compilerOptions: {
+        module: "NodeNext",
+        strict: true,
+        skipLibCheck: true,
+        allowArbitraryExtensions: true,
+        types: [],
+        noEmit: true,
+    },
+    files: ["node_modules/.gtkx/env.d.ts"],
+    include: ["src"],
+});
 
 const extract = async (root: string): Promise<void> => {
     await runCommand(createCommand(), { rawArgs: ["codegen", "--cwd", root] });
@@ -37,6 +51,58 @@ const readMessages = (root: string) =>
     Object.values(po.parse(readFileSync(join(root, "po/org.gtkx.example.pot"))).translations)
         .flatMap((context) => Object.values(context))
         .filter((message) => message.msgid.length > 0);
+
+const readChartMessages = (charts: string): string[] =>
+    Object.keys(po.parse(readFileSync(join(charts, "po/studio-charts.pot"))).translations[""] ?? {}).filter(
+        (msgid) => msgid.length > 0,
+    );
+
+const writeChartsWorkspace = (project: ReturnType<typeof createProject>) => {
+    const agents = { reference: false, rules: false };
+
+    project.write(
+        "workspace/apps/recipes/package.json",
+        JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/charts": "*" } }),
+    );
+
+    project.write(
+        "workspace/apps/recipes/gtkx.config.ts",
+        `export default ${JSON.stringify({ applicationId: "org.gtkx.example", codegen: false, agents })};`,
+    );
+
+    project.write("workspace/apps/recipes/po/LINGUAS", "");
+
+    project.write(
+        "workspace/apps/recipes/src/index.ts",
+        `${T_IMPORT}\nimport { chart } from "@studio/charts";\nexport const labels: string[] = [t("Recipes"), chart()];`,
+    );
+
+    project.write(
+        "workspace/packages/charts/package.json",
+        JSON.stringify({
+            name: "@studio/charts",
+            version: "0.1.0",
+            type: "module",
+            exports: "./src/index.ts",
+            gtkx: { translationDomain: "studio-charts" },
+            peerDependencies: { "@gtkx/i18n": "*" },
+        }),
+    );
+
+    project.write(
+        "workspace/packages/charts/gtkx.config.ts",
+        `export default ${JSON.stringify({ codegen: false, agents })};`,
+    );
+
+    project.write("workspace/packages/charts/po/LINGUAS", "fr\n");
+    mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
+    symlinkSync("../../packages/charts", join(project.root, "workspace/node_modules/@studio/charts"), "dir");
+
+    return {
+        app: join(project.root, "workspace/apps/recipes"),
+        charts: join(project.root, "workspace/packages/charts"),
+    };
+};
 
 const untrackedPoEntries = (entries: string[]): string[] => entries.filter((entry) => !TRACKED_PO_ENTRY.test(entry));
 
@@ -510,22 +576,7 @@ msgstr "Durée d’un tour"
             'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
         );
 
-        project.write(
-            "workspace/apps/recipes/tsconfig.json",
-            JSON.stringify({
-                compilerOptions: {
-                    module: "NodeNext",
-                    strict: true,
-                    skipLibCheck: true,
-                    allowArbitraryExtensions: true,
-                    types: [],
-                    noEmit: true,
-                },
-                files: ["node_modules/.gtkx/env.d.ts"],
-                include: ["src"],
-            }),
-        );
-
+        project.write("workspace/apps/recipes/tsconfig.json", TYPED_SOURCES);
         project.write("workspace/apps/recipes/po/LINGUAS", "");
 
         project.write(
@@ -595,7 +646,6 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
             symlinkSync(`../../packages/${name}`, join(project.root, "workspace/node_modules/@studio", name), "dir");
         }
 
-        const tsc = fileURLToPath(new URL("../../../node_modules/.bin/tsc", import.meta.url));
         await extract(app);
 
         expect(readMessages(app).map((message) => [message.msgid, message.comments?.reference])).toEqual([
@@ -616,50 +666,13 @@ export const confirmation = (name: string): string[] => [t("Delete {{name}}?", {
         );
 
         await expect(
-            promisify(execFile)(tsc, ["-p", ".", "--pretty", "false"], { cwd: app, timeout: 180_000 }),
+            promisify(execFile)(TSC_PATH, ["-p", ".", "--pretty", "false"], { cwd: app, timeout: 180_000 }),
         ).resolves.toMatchObject({ stdout: "" });
     });
 
     it("extracts the messages of a package's translation domain into its own catalogs, not the application's", async () => {
         using project = createProject();
-        const app = join(project.root, "workspace/apps/recipes");
-        const charts = join(project.root, "workspace/packages/charts");
-
-        project.write(
-            "workspace/apps/recipes/package.json",
-            JSON.stringify({ name: "recipes", type: "module", dependencies: { "@studio/charts": "*" } }),
-        );
-
-        project.write(
-            "workspace/apps/recipes/gtkx.config.ts",
-            'export default { applicationId: "org.gtkx.example", codegen: false, agents: { reference: false, rules: false } };',
-        );
-
-        project.write("workspace/apps/recipes/po/LINGUAS", "");
-
-        project.write(
-            "workspace/apps/recipes/src/index.ts",
-            `${T_IMPORT}\nimport { chart } from "@studio/charts";\nexport const labels: string[] = [t("Recipes"), chart()];`,
-        );
-
-        project.write(
-            "workspace/packages/charts/package.json",
-            JSON.stringify({
-                name: "@studio/charts",
-                version: "0.1.0",
-                type: "module",
-                exports: "./src/index.ts",
-                gtkx: { translationDomain: "studio-charts" },
-                peerDependencies: { "@gtkx/i18n": "*" },
-            }),
-        );
-
-        project.write(
-            "workspace/packages/charts/gtkx.config.ts",
-            "export default { codegen: false, agents: { reference: false, rules: false } };",
-        );
-
-        project.write("workspace/packages/charts/po/LINGUAS", "fr\n");
+        const { app, charts } = writeChartsWorkspace(project);
 
         project.write(
             "workspace/packages/charts/src/index.ts",
@@ -673,14 +686,65 @@ export const useLegend = (): string => {
 };`,
         );
 
-        mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
-        symlinkSync("../../packages/charts", join(project.root, "workspace/node_modules/@studio/charts"), "dir");
         await extract(app);
         await extract(charts);
         expect(readMessages(app).map((message) => message.msgid)).toEqual(["Close", "Recipes"]);
-        const chartMessages = po.parse(readFileSync(join(charts, "po/studio-charts.pot"))).translations[""] ?? {};
-        expect(Object.keys(chartMessages).filter((msgid) => msgid.length > 0)).toEqual(["No data", "Close", "Legend"]);
+        expect(readChartMessages(charts)).toEqual(["No data", "Close", "Legend"]);
         expect(po.parse(readFileSync(join(charts, "po/fr.po"))).headers.Language).toBe("fr");
+    });
+
+    it("extracts the schema texts of a package with its own translation domain into its own catalogs, not the application's", async () => {
+        using project = createProject();
+        const { app, charts } = writeChartsWorkspace(project);
+
+        project.write(
+            "workspace/packages/charts/data/org.studio.charts.gschema.xml",
+            `<schemalist gettext-domain="studio-charts">
+  <schema id="org.studio.charts" path="/org/studio/charts/">
+    <key name="compact" type="b"><default>false</default><summary>Show compact charts</summary></key>
+  </schema>
+</schemalist>
+`,
+        );
+
+        project.write(
+            "workspace/packages/charts/src/index.ts",
+            `${T_IMPORT}
+import settings from "../data/org.studio.charts.gschema.xml";
+export { settings };
+export const chart = (): string => t("No data", { ns: "studio-charts" });`,
+        );
+
+        await extract(app);
+        await extract(charts);
+        expect(readMessages(app).map((message) => message.msgid)).toEqual(["Recipes"]);
+        expect(readChartMessages(charts)).toEqual(["No data", "Show compact charts"]);
+    });
+
+    it("updates the translation types of a package with its own translation domain", async () => {
+        using project = createProject();
+        const { app, charts } = writeChartsWorkspace(project);
+
+        const writeLegend = (text: string) => {
+            project.write(
+                "workspace/packages/charts/src/index.ts",
+                `import { useTranslation } from "@gtkx/i18n";
+export const chart = (): string => {
+    const { t } = useTranslation("studio-charts");
+    return t(${JSON.stringify(text)});
+};`,
+            );
+        };
+
+        project.write("workspace/packages/charts/tsconfig.json", TYPED_SOURCES);
+        writeLegend("Legend");
+        await extract(charts);
+        writeLegend("Key");
+        await extract(app);
+
+        await expect(
+            promisify(execFile)(TSC_PATH, ["-p", ".", "--pretty", "false"], { cwd: charts, timeout: 180_000 }),
+        ).resolves.toMatchObject({ stdout: "" });
     });
 
     it("extracts imported hooks and components while ignoring shadowed bindings", async () => {

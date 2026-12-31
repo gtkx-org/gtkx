@@ -857,7 +857,7 @@ const didRestartForChange = async (session: DevSession, change: WatchedChange): 
         return true;
     }
 
-    if (isCatalogSource(root, change.path)) {
+    if (isCatalogSource(root, session.deps.translationDomain, change.path)) {
         await restartForCatalog(session, change.path);
 
         return true;

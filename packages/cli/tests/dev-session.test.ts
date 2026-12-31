@@ -319,6 +319,74 @@ describe("gtkx dev sessions", () => {
         });
     });
 
+    it("restarts for the saved catalog of a workspace library, and updates the library's translation types", async () => {
+        using project = createProject();
+        const launchPath = join(project.root, "launch.json");
+        writeFrenchApp(project, join(project.root, "launches.txt"));
+
+        project.write(
+            "package.json",
+            JSON.stringify({ name: "cli-example", type: "module", dependencies: { "example-charts": "*" } }),
+        );
+
+        project.write(
+            "packages/charts/package.json",
+            JSON.stringify({
+                name: "example-charts",
+                type: "module",
+                exports: "./src/index.ts",
+                gtkx: { translationDomain: "example-charts" },
+                peerDependencies: { "@gtkx/i18n": "*" },
+            }),
+        );
+
+        project.write("packages/charts/po/LINGUAS", "fr\n");
+        project.write("packages/charts/po/fr.po", frenchCatalog("Bonjour"));
+
+        project.write(
+            "packages/charts/src/index.ts",
+            `import { t } from "@gtkx/i18n";
+            export const greet = (name: string): string => t("Hello, {{name}}!", { ns: "example-charts", name });`,
+        );
+
+        symlinkSync("../packages/charts", join(project.root, "node_modules/example-charts"), "dir");
+
+        project.write(
+            "src/index.ts",
+            `import { Application } from "@gtkx/gi/gio";
+            import { greet } from "example-charts";
+            import { applicationId } from "virtual:gtkx-config";
+            import { writeFileSync } from "node:fs";
+            export const application = new Application({ applicationId });
+            application.setDefault();
+            application.register(null);
+            application.hold();
+            writeFileSync(${JSON.stringify(launchPath)}, JSON.stringify({ greeting: greet("Ada"), pid: process.pid }));`,
+        );
+
+        const readLaunch = () => JSON.parse(readFileSync(launchPath, "utf8")) as { greeting: string; pid: number };
+
+        await withSession("dev", project.root, launchPath, async () => {
+            expect(readLaunch().greeting).toBe("Bonjour, Ada !");
+            project.write("packages/charts/po/fr.po", frenchCatalog("Salut"));
+            await expect.poll(() => readLaunch().greeting).toBe("Salut, Ada !");
+            project.write("packages/charts/po/fr.po", frenchCatalog("Salut"));
+
+            project.write(
+                "packages/charts/src/legend.ts",
+                'import { t } from "@gtkx/i18n";\nexport const legend = (): string => t("Legend", { ns: "example-charts" });',
+            );
+
+            await expect
+                .poll(() =>
+                    readFileSync(join(project.root, "packages/charts/node_modules/.gtkx/i18n-resources.d.ts"), "utf8"),
+                )
+                .toContain('"Legend"');
+
+            expect(existsSync(`/proc/${String(readLaunch().pid)}`)).toBe(true);
+        });
+    });
+
     it("shows a library's translations only in the languages that the application lists, as the built app does", async () => {
         using project = createProject();
         const textPath = join(project.root, "text.txt");

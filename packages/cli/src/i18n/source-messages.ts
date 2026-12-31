@@ -1,4 +1,5 @@
 import type { ExtractedKey, ExtractedKeysMap, Logger, Plugin, TranslationResult } from "i18next-cli";
+import { declaredTranslationDomain } from "@gtkx/config/internal";
 import { installedDirectory, isGtkxPackage, isPathWithin, toPosixPath } from "@gtkx/utils";
 import { type GetTextTranslationRecord, po } from "gettext-parser";
 import { findKeys, getTranslations } from "i18next-cli";
@@ -6,7 +7,6 @@ import { existsSync, mkdirSync, mkdtempDisposableSync, readFileSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import type { CatalogProject } from "./catalogs.js";
 import { type NodePath, parseSync as parseBabelSync, traverse, types } from "../internal/babel.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
 import { isLinkedSource } from "../internal/linked-packages.js";
@@ -16,6 +16,7 @@ import { discoverSourceFilesIn, isSourceFileIn, sourceLanguage } from "../intern
 import { projectSchemaFiles } from "../settings/schema.js";
 import { prepareStorybookFiles } from "../storybook/config.js";
 import { replaceCatalogTemplate } from "./catalog-template.js";
+import { type CatalogProject, resolveLibraryProjects } from "./catalogs.js";
 import { restorePositions, runGettextTool, templatePositions } from "./gettext-tool.js";
 import { metadataTemplateFiles } from "./metadata-templates.js";
 import { emitI18nTypes, i18nToolkitConfig } from "./types.js";
@@ -88,11 +89,15 @@ type SourceFile = {
     source: string;
 };
 
-type SourceMessageScan = {
+type ProjectMessageScan = {
     files: Map<string, SourceFile>;
     imports: ImportScan;
     isCurrent: boolean;
     project: CatalogProject;
+};
+
+type SourceMessageScan = ProjectMessageScan & {
+    libraries: ProjectMessageScan[];
 };
 
 type LocationTest = (location: SourceLocation) => boolean;
@@ -1929,7 +1934,7 @@ const parseSourceFile = (root: string, path: string, source: string): SourceFile
     }
 };
 
-const scanSourceMessages = (project: CatalogProject): SourceMessageScan => {
+const scanProjectMessages = (project: CatalogProject): ProjectMessageScan => {
     const files: Map<string, SourceFile> = new Map();
 
     for (const path of discoverSourceFilesIn(project.sourceDirs)) {
@@ -1942,6 +1947,11 @@ const scanSourceMessages = (project: CatalogProject): SourceMessageScan => {
 
     return { files, imports: scanProjectImports(project.root), isCurrent: false, project };
 };
+
+const scanSourceMessages = (project: CatalogProject): SourceMessageScan => ({
+    ...scanProjectMessages(project),
+    libraries: resolveLibraryProjects(project).map(scanProjectMessages),
+});
 
 const modulePath = (path: string): string => path.replace(SOURCE_EXTENSION, "");
 
@@ -1960,7 +1970,7 @@ const isProjectModule = (root: string, source: string): boolean => {
     return directory === null || isLinkedSource(directory);
 };
 
-const importTest = ({ imports, project }: SourceMessageScan, path: string): ((importer: string) => boolean) => {
+const importTest = ({ imports, project }: ProjectMessageScan, path: string): ((importer: string) => boolean) => {
     const importsByModule = Map.groupBy(imports.getImports(), ({ importer }) => modulePath(importer));
     const projectModules = new Map<string, boolean>();
 
@@ -1988,7 +1998,7 @@ const importTest = ({ imports, project }: SourceMessageScan, path: string): ((im
 const hasNoMessages = (file: SourceFile | undefined): boolean =>
     file?.error === null && file.references.locations.size === 0;
 
-const didUpdateSourceMessages = (scan: SourceMessageScan, path: string): boolean => {
+const didUpdateProjectMessages = (scan: ProjectMessageScan, path: string): boolean => {
     const { files, imports, project } = scan;
 
     if (!project.sourceDirs.some((dir) => isSourceFileIn(dir, path))) {
@@ -2019,6 +2029,9 @@ const didUpdateSourceMessages = (scan: SourceMessageScan, path: string): boolean
 
     return true;
 };
+
+const didUpdateSourceMessages = (scan: SourceMessageScan, path: string): boolean =>
+    [scan, ...scan.libraries].filter((project) => didUpdateProjectMessages(project, path)).length > 0;
 
 const stageSource = (dir: string, path: string, source: string): string => {
     const staged = join(dir, path);
@@ -2075,7 +2088,7 @@ const extractKeys = async (
     return extracted;
 };
 
-const readKeys = async (scan: SourceMessageScan): Promise<void> => {
+const readKeys = async (scan: ProjectMessageScan): Promise<void> => {
     const { files, project } = scan;
     throwCollectedErrors([...files.values()].flatMap(({ error }) => error ?? []));
 
@@ -2110,7 +2123,7 @@ const writeResources = (results: TranslationResult[]): void => {
 };
 
 const mergeKeys = async (
-    { files, project: { root } }: SourceMessageScan,
+    { files, project: { root } }: ProjectMessageScan,
     resourceDir: string,
 ): Promise<SourceMessage[]> => {
     if (files.size === 0) {
@@ -2164,13 +2177,26 @@ const mergeKeys = async (
         .toSorted(compareMessages);
 };
 
-const mergeSourceMessages = async (scan: SourceMessageScan): Promise<SourceMessage[]> => {
-    const { root } = scan.project;
-    using resources = createStagingDirectory(root, "i18n-types-");
+const mergeSourceMessages = async (
+    scan: ProjectMessageScan,
+    stagingRoot: string = scan.project.root,
+): Promise<SourceMessage[]> => {
+    using resources = createStagingDirectory(stagingRoot, "i18n-types-");
     const messages = await mergeKeys(scan, resources.path);
-    await emitI18nTypes(root, resources.path);
+    await emitI18nTypes(scan.project.root, resources.path);
 
     return messages;
+};
+
+const emitLibraryTypes = async ({ libraries, project }: SourceMessageScan): Promise<void> => {
+    for (const library of libraries) {
+        await readKeys(library);
+
+        if (!library.isCurrent) {
+            await mergeSourceMessages(library, project.root);
+            library.isCurrent = true;
+        }
+    }
 };
 
 const projectPath = (project: CatalogProject, path: string): string | null => {
@@ -2406,8 +2432,21 @@ const withoutStoryLocations = (
         return locations.length === 0 && message.locations.length > 0 ? [] : [{ ...message, locations }];
     });
 
+const findOwner = ({ packages, root }: CatalogProject, path: string): string | undefined =>
+    [root, ...packages]
+        .filter((directory) => isPathWithin(directory, path))
+        .toSorted((left, right) => right.length - left.length)[0];
+
+const isTranslatedByLibrary = (project: CatalogProject, path: string): boolean => {
+    const owner = findOwner(project, path);
+    const domain = owner === undefined ? null : declaredTranslationDomain(owner);
+
+    return project.libraries.some((library) => library.namespace === domain);
+};
+
 const catalogSchemaFiles = ({ imports, project }: SourceMessageScan): string[] =>
     projectSchemaFiles(project.root, imports.getImports())
+        .filter((path) => !isTranslatedByLibrary(project, path))
         .map((path) => projectPath(project, path))
         .filter((path): path is string => path !== null);
 
@@ -2432,6 +2471,7 @@ const extractSourceCatalog = async (
 ): Promise<void> => {
     const { shouldPreserveMetadataMessages = true, output } = options;
     await readKeys(scan);
+    await emitLibraryTypes(scan);
 
     if (scan.isCurrent) {
         return;
@@ -2445,6 +2485,7 @@ const extractSourceCatalog = async (
 const emitSourceTypes = async (scan: SourceMessageScan): Promise<void> => {
     await readKeys(scan);
     await mergeSourceMessages(scan);
+    await emitLibraryTypes(scan);
 };
 
 class SourceExtractionError extends Error {}

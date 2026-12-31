@@ -1,9 +1,9 @@
 import { declaredTranslationDomain } from "@gtkx/config/internal";
-import { isPathInside, warn } from "@gtkx/utils";
-import { type GetTextTranslationRecord, type GetTextTranslations, po } from "gettext-parser";
+import { warn } from "@gtkx/utils";
+import { type GetTextTranslation, type GetTextTranslationRecord, type GetTextTranslations, po } from "gettext-parser";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { findPackageJSON } from "node:module";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readPackageManifest } from "../deploy/settings/package-manifest.js";
 import { libraryPackages } from "../internal/linked-packages.js";
@@ -17,10 +17,19 @@ type Catalog = {
     path: string;
 };
 
-type LibraryCatalogs = {
+type TranslatedLibrary = {
+    namespace: string;
+    root: string;
+};
+
+type LibraryCatalogs = TranslatedLibrary & {
     catalogs: Catalog[];
     domain: string;
-    namespace: string;
+};
+
+type CatalogSource = {
+    catalog: Catalog;
+    domain: string;
 };
 
 type CatalogProject = {
@@ -31,7 +40,6 @@ type CatalogProject = {
     locales: string[];
     packages: string[];
     poDir: string;
-    poFiles: string[];
     root: string;
     sourceDirs: string[];
     template: string;
@@ -143,7 +151,7 @@ const warnOnce = (message: string): void => {
     }
 };
 
-const libraryCatalogs = (root: string, domain: string): LibraryCatalogs[] => {
+const findTranslatedLibraries = (root: string, domain: string): TranslatedLibrary[] => {
     const owners: Map<string, string> = new Map([DEFAULT_NAMESPACE, domain].map((reserved) => [reserved, root]));
 
     return libraryPackages(root).flatMap((directory) => {
@@ -170,11 +178,16 @@ const libraryCatalogs = (root: string, domain: string): LibraryCatalogs[] => {
 
         owners.set(library, directory);
 
-        return [
-            { catalogs: catalogsIn(join(directory, PO_DIRNAME)), domain: `${domain}.${library}`, namespace: library },
-        ];
+        return [{ namespace: library, root: directory }];
     });
 };
+
+const libraryCatalogs = (root: string, domain: string): LibraryCatalogs[] =>
+    findTranslatedLibraries(root, domain).map((library) => ({
+        ...library,
+        catalogs: catalogsIn(join(library.root, PO_DIRNAME)),
+        domain: `${domain}.${library.namespace}`,
+    }));
 
 const resolveCatalogProject = (root: string, domain: string): CatalogProject | null => {
     const projectRoot = resolve(root);
@@ -203,20 +216,31 @@ const resolveCatalogProject = (root: string, domain: string): CatalogProject | n
         locales: catalogs.map((catalog) => catalog.locale),
         packages,
         poDir,
-        poFiles: catalogs.map((catalog) => catalog.path),
         root: projectRoot,
         sourceDirs: projectSourceDirs(projectRoot, packages),
         template: join(poDir, `${domain}.pot`),
     };
 };
 
+const resolveLibraryProjects = ({ packages }: CatalogProject): CatalogProject[] =>
+    packages.flatMap((directory) => {
+        const domain = declaredTranslationDomain(directory);
+
+        return domain === null ? [] : (resolveCatalogProject(directory, domain) ?? []);
+    });
+
 const namespaceDomains = (project: CatalogProject | null): Record<string, string> =>
     Object.fromEntries(project?.libraries.map(({ domain, namespace }): [string, string] => [namespace, domain]) ?? []);
+
+const isFuzzy = ({ comments }: GetTextTranslation): boolean => /\bfuzzy\b/u.test(comments?.flag ?? "");
 
 const hasTranslatedPlural = (translations: GetTextTranslationRecord): boolean =>
     Object.values(translations).some((context) =>
         Object.values(context).some(
-            (message) => message.msgid_plural !== undefined && message.msgstr.some((value) => value.length > 0),
+            (message) =>
+                message.msgid_plural !== undefined &&
+                !isFuzzy(message) &&
+                message.msgstr.some((value) => value.length > 0),
         ),
     );
 
@@ -242,9 +266,7 @@ const compileCatalog = (catalog: Catalog, domain: string, localeDir: string): st
     return output;
 };
 
-const compileCatalogs = (project: CatalogProject, outputDir: string): string[] => {
-    const localeDir = resolve(outputDir);
-
+const getCatalogSources = (project: CatalogProject): CatalogSource[] => {
     const sources = [project, ...project.libraries].flatMap(({ catalogs, domain }) =>
         catalogs.map((catalog) => ({ catalog, domain })),
     );
@@ -253,7 +275,13 @@ const compileCatalogs = (project: CatalogProject, outputDir: string): string[] =
         requireFile(catalog.path);
     }
 
-    return sources.map(({ catalog, domain }) => compileCatalog(catalog, domain, localeDir));
+    return sources;
+};
+
+const compileCatalogs = (project: CatalogProject, outputDir: string): string[] => {
+    const localeDir = resolve(outputDir);
+
+    return getCatalogSources(project).map(({ catalog, domain }) => compileCatalog(catalog, domain, localeDir));
 };
 
 const initializeCatalog = (catalog: Catalog, template: string, output: string): void => {
@@ -380,27 +408,30 @@ const synchronizeCatalogs = (project: CatalogProject): WrittenCatalog[] => {
         .toArray();
 };
 
-const isCatalogSource = (root: string, path: string): boolean => {
+const isCatalogSource = (root: string, domain: string, path: string): boolean => {
     const projectRoot = resolve(root);
-    const sourcePath = isAbsolute(path) ? resolve(path) : resolve(projectRoot, path);
-    const poPath = relative(join(projectRoot, PO_DIRNAME), sourcePath);
+    const sourcePath = resolve(projectRoot, path);
 
-    if (!isPathInside(join(projectRoot, PO_DIRNAME), sourcePath)) {
+    if (basename(sourcePath) !== LINGUAS_FILENAME && !sourcePath.endsWith(".po")) {
         return false;
     }
 
-    return !poPath.includes(sep) && (poPath === LINGUAS_FILENAME || poPath.endsWith(".po"));
+    return [projectRoot, ...findTranslatedLibraries(projectRoot, domain).map((library) => library.root)].some(
+        (directory) => join(directory, PO_DIRNAME) === dirname(sourcePath),
+    );
 };
 
 export {
     type CatalogProject,
     LOCALE_DIRNAME,
     compileCatalogs,
+    getCatalogSources,
     isCatalogSource,
     namespaceDomains,
     PO_DIRNAME,
     requiresCatalogInitialization,
     resolveCatalogProject,
+    resolveLibraryProjects,
     synchronizeCatalogs,
     type WrittenCatalog,
 };
