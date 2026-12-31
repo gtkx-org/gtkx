@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkLabel, GtkPicture, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { registerClass } from "@gtkx/runtime";
 import { isNativeHandleAlive } from "@gtkx/runtime/internal";
@@ -84,6 +86,26 @@ it("keeps the callbacks of a custom layout that a rendered widget owns", async (
 
     await collect();
     expect(box.current?.measure(Gtk.Orientation.HORIZONTAL, -1)).toEqual([17, 29, -1, -1]);
+});
+
+it("collects the first value of a prop that has changed", async () => {
+    const textures: WeakRef<Gdk.Texture>[] = [];
+
+    const nextPicture = () => {
+        const bytes = GLib.Bytes.new(new Uint8Array(4));
+        const texture = Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, bytes, 4);
+        textures.push(new WeakRef(texture));
+
+        return <GtkPicture paintable={texture} />;
+    };
+
+    const { rerender } = await render(nextPicture());
+    await rerender(nextPicture());
+    await rerender(nextPicture());
+    await rerender(nextPicture());
+    await gcUntil(() => textures[0]?.deref() === undefined);
+    expect(textures[0]?.deref()).toBeUndefined();
+    expect(textures.at(-1)?.deref()).toBeDefined();
 });
 
 it("runs a behavior's init hook once for an object that outlives its element", async () => {

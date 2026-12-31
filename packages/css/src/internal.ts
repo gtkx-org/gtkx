@@ -6,5 +6,5 @@ const injectLibraryGlobal: Css["injectGlobal"] = libraryInstance.injectGlobal;
 const injectLibraryGlobalFor: Css["injectGlobalFor"] = libraryInstance.injectGlobalFor;
 
 export { createRuleLoader } from "./provider.js";
-export { scopedRule } from "./scoped-rule.js";
+export { scopedRule, serializeDeclarations } from "./scoped-rule.js";
 export { injectGlobalFor, injectLibraryGlobal, injectLibraryGlobalFor };

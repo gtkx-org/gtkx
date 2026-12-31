@@ -2,14 +2,10 @@ import type { CSSObject } from "@emotion/serialize";
 import { serializeStyles } from "@emotion/serialize";
 import { serializeRule, terminateDeclarations } from "./serialize-rule.js";
 
-const scopedRule = (className: string, style: object): string => {
-    const declarations = terminateDeclarations(serializeStyles([style as CSSObject]).styles);
+const serializeDeclarations = (style: object): string =>
+    terminateDeclarations(serializeStyles([style as CSSObject]).styles);
 
-    if (declarations.length === 0) {
-        return "";
-    }
+const scopedRule = (className: string, declarations: string): string =>
+    declarations.length === 0 ? "" : serializeRule(`.${className}{${declarations}}`);
 
-    return serializeRule(`.${className}{${declarations}}`);
-};
-
-export { scopedRule };
+export { scopedRule, serializeDeclarations };

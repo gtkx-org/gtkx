@@ -523,7 +523,7 @@ type GtkEventControllerKeyProps = {
 
 type GtkCallbackActionElementProps = {
     callback: Gtk.ShortcutFunc;
-} & GeneratedElementProps<object, "callback">;
+};
 
 /** Callbacks defining a `Gtk.CustomLayout`; updates keep the native layout instance. */
 type GtkCustomLayoutElementProps = {

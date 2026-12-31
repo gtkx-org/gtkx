@@ -1,5 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { createRuleLoader, scopedRule } from "@gtkx/css/internal";
+import { createRuleLoader, scopedRule, serializeDeclarations } from "@gtkx/css/internal";
 import { STYLE_PROVIDER_PRIORITY_APPLICATION } from "@gtkx/gi/gtk";
 import { createLogger, drain, type Logger } from "@gtkx/utils";
 import type { Props } from "./registry.js";
@@ -8,7 +8,14 @@ import { applyWrite, connectInternalHandler, disconnectHandler } from "./signals
 
 type StyleState = SignalTarget & { ownedClasses: Set<string> };
 type StyleSheet = { load: ((rules: string[]) => void) | null; slots: StyleSlot[] };
-type StyleSlot = { className: string; css: string; renderedCss: string; sheet: StyleSheet };
+type StyleSlot = {
+    className: string;
+    declarations: string;
+    css: string;
+    renderedCss: string;
+    widgets: number;
+    sheet: StyleSheet;
+};
 
 const CLASS_PREFIX = "gtkx-s";
 const CSS_CLASSES_PROP = "cssClasses";
@@ -17,6 +24,7 @@ const SLOTS_PER_SHEET = 64;
 const STYLE_PRIORITY = STYLE_PROVIDER_PRIORITY_APPLICATION + 1;
 const log: Logger = createLogger("react");
 const styles: WeakMap<Gtk.Widget, StyleSlot> = new WeakMap();
+const filledSlots: Map<string, StyleSlot> = new Map();
 const sheets: StyleSheet[] = [];
 const dirtySheets: Set<StyleSheet> = new Set();
 const pool: StyleSlot[] = [];
@@ -53,10 +61,17 @@ const setSlotCss = (slot: StyleSlot, css: string): void => {
     scheduleStylesFlush();
 };
 
-const reclaimed: FinalizationRegistry<StyleSlot> = new FinalizationRegistry((slot) => {
-    setSlotCss(slot, "");
-    pool.push(slot);
-});
+const releaseSlot = (slot: StyleSlot): void => {
+    slot.widgets -= 1;
+
+    if (slot.widgets === 0) {
+        filledSlots.delete(slot.declarations);
+        setSlotCss(slot, "");
+        pool.push(slot);
+    }
+};
+
+const reclaimed: FinalizationRegistry<StyleSlot> = new FinalizationRegistry(releaseSlot);
 
 const openSheet = (): StyleSheet => {
     const last = sheets.at(-1);
@@ -74,8 +89,25 @@ const openSheet = (): StyleSheet => {
 const createSlot = (): StyleSlot => {
     counter.next += 1;
     const className = `${CLASS_PREFIX}${counter.next.toString()}`;
-    const slot: StyleSlot = { className, css: "", renderedCss: "", sheet: openSheet() };
+
+    const slot: StyleSlot = {
+        className,
+        declarations: "",
+        css: "",
+        renderedCss: "",
+        widgets: 0,
+        sheet: openSheet(),
+    };
+
     slot.sheet.slots.push(slot);
+
+    return slot;
+};
+
+const fillSlot = (slot: StyleSlot, declarations: string): StyleSlot => {
+    slot.declarations = declarations;
+    slot.renderedCss = scopedRule(slot.className, declarations);
+    filledSlots.set(declarations, slot);
 
     return slot;
 };
@@ -92,23 +124,17 @@ const releaseStyle = (widget: Gtk.Widget): void => {
 
     styles.delete(widget);
     reclaimed.unregister(widget);
-    setSlotCss(slot, "");
 
     applyWrite(CSS_CLASSES_PROP, () => {
         widget.removeCssClass(slot.className);
     });
 
-    pool.push(slot);
+    releaseSlot(slot);
 };
 
-const ensureSlot = (widget: Gtk.Widget): StyleSlot => {
-    const existing = styles.get(widget);
-
-    if (existing !== undefined) {
-        return existing;
-    }
-
-    const slot = pool.pop() ?? createSlot();
+const holdSlot = (widget: Gtk.Widget, slot: StyleSlot): StyleSlot => {
+    releaseStyle(widget);
+    slot.widgets += 1;
     styles.set(widget, slot);
     reclaimed.register(widget, slot, widget);
 
@@ -119,24 +145,36 @@ const ensureSlot = (widget: Gtk.Widget): StyleSlot => {
     return slot;
 };
 
+const renderStyle = (widget: Gtk.Widget, style: unknown): StyleSlot => {
+    const declarations = serializeDeclarations(style as object);
+    const held = styles.get(widget);
+
+    if (held?.declarations === declarations) {
+        return held;
+    }
+
+    const shared = filledSlots.get(declarations);
+
+    if (shared === undefined && held?.widgets === 1) {
+        filledSlots.delete(held.declarations);
+
+        return fillSlot(held, declarations);
+    }
+
+    return holdSlot(widget, shared ?? fillSlot(pool.pop() ?? createSlot(), declarations));
+};
+
 const isNullish = (value: unknown): boolean => value === undefined || value === null;
 
-const applyStyle = (widget: Gtk.Widget, style: unknown): string | null => {
+const applyStyle = (widget: Gtk.Widget, style: unknown): void => {
     if (isNullish(style)) {
         releaseStyle(widget);
 
-        return null;
+        return;
     }
 
-    const slot = ensureSlot(widget);
-    setSlotCss(slot, scopedRule(slot.className, style as object));
-
-    return slot.className;
-};
-
-const renderStyle = (widget: Gtk.Widget, style: unknown): void => {
-    const slot = ensureSlot(widget);
-    slot.renderedCss = scopedRule(slot.className, style as object);
+    const slot = renderStyle(widget, style);
+    setSlotCss(slot, slot.renderedCss);
 };
 
 const commitStyle = (widget: Gtk.Widget): void => {

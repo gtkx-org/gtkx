@@ -493,6 +493,9 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         acceptedChildTypes: ["GtkIMContext"],
         props: internal("GtkEventControllerKeyProps"),
     },
+    GtkMediaStream: {
+        component: internal("createMediaStreamComponent"),
+    },
     GtkMediaFile: {
         component: internal("createMediaFileComponent"),
         props: {
@@ -598,19 +601,11 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     GtkCallbackAction: {
         component: internal("createCallbackActionComponent"),
-        props: {
-            ...internal("GtkCallbackActionElementProps"),
-            composition: "factory",
-            constructOnly: ["callback"],
-        },
+        props: { ...internal("GtkCallbackActionElementProps"), composition: "factory" },
     },
     GtkCustomLayout: {
         component: internal("createCustomLayoutComponent"),
-        props: {
-            ...internal("GtkCustomLayoutElementProps"),
-            composition: "factory",
-            constructOnly: ["requestMode", "measure", "allocate"],
-        },
+        props: { ...internal("GtkCustomLayoutElementProps"), composition: "factory" },
     },
     GtkShortcutTrigger: {
         component: internal("createShortcutTriggerComponent"),
