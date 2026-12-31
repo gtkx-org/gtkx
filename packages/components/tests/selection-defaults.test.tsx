@@ -1,8 +1,15 @@
-import type { ReactNode } from "react";
-import { ColumnView, type ColumnViewColumn, DropDown, type ListItem, ListView } from "@gtkx/components";
+import {
+    ColumnView,
+    type ColumnViewColumn,
+    DropDown,
+    type ListItem,
+    ListView,
+    type ListViewProps,
+} from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
+import { type ReactNode, useEffect, useRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -26,6 +33,16 @@ const TreeTable = (props: { defaultExpandedIds?: string[]; onExpandedChange?: (i
         <ColumnView<string> columns={columns} items={tree} {...props} />
     </GtkScrolledWindow>
 );
+
+const ScrollingList = (props: Pick<ListViewProps, "selectedIds" | "defaultSelectedIds" | "onSelectionChanged">) => {
+    const ref = useRef<Gtk.ListView>(null);
+
+    useEffect(() => {
+        ref.current?.scrollTo(1, Gtk.ListScrollFlags.SELECT, null);
+    }, []);
+
+    return <ListView<string> ref={ref} items={items} renderItem={renderLabel} {...props} />;
+};
 
 const observeStderr = () => {
     const stderr = vi.spyOn(process.stderr, "write");
@@ -69,6 +86,13 @@ describe.runIf(future.v3ControlledRestore)("selection and expansion with future.
         await render(<ListView<string> items={items} renderItem={renderLabel} />);
         await userEvent.click(screen.getByText("beta"));
         expect(selectedRows()).toEqual([false, true]);
+    });
+
+    it("ListView: keeps the row an effect selects at mount when selectedIds is left out", async () => {
+        const onSelectionChanged = vi.fn();
+        await render(<ScrollingList onSelectionChanged={onSelectionChanged} />);
+        expect(selectedRows()).toEqual([false, true]);
+        expect(onSelectionChanged).toHaveBeenCalledExactlyOnceWith(["b"]);
     });
 
     it("ColumnView: lets the user expand a row when expandedIds is left out", async () => {
@@ -125,6 +149,27 @@ describe("defaultSelectedIds and defaultExpandedIds", () => {
         expect(selectedRows()).toEqual([false, true]);
         await rerender(list(["a"]));
         expect(selectedRows()).toEqual([false, true]);
+    });
+
+    it.each([
+        [
+            "selects the row an effect selects at mount instead of defaultSelectedIds",
+            "defaultSelectedIds",
+            [false, true],
+        ],
+        ["keeps selectedIds when an effect selects another row at mount", "selectedIds", [true, false]],
+    ])("%s, and reports that row", async (_name, prop, selected) => {
+        const onSelectionChanged = vi.fn();
+        await render(<ScrollingList {...{ [prop]: ["a"] }} onSelectionChanged={onSelectionChanged} />);
+        expect(selectedRows()).toEqual(selected);
+        expect(onSelectionChanged).toHaveBeenCalledExactlyOnceWith(["b"]);
+    });
+
+    it("selects the row an effect selects at mount when defaultSelectedIds names no row", async () => {
+        const onSelectionChanged = vi.fn();
+        await render(<ScrollingList defaultSelectedIds={["gone"]} onSelectionChanged={onSelectionChanged} />);
+        expect(selectedRows()).toEqual([false, true]);
+        expect(onSelectionChanged).toHaveBeenLastCalledWith(["b"]);
     });
 
     it("expands the rows defaultExpandedIds names on mount, then leaves the expansion to the user", async () => {

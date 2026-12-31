@@ -22,7 +22,11 @@ export default defineConfig({
             project("components-toast-show-errors", ["tests/toast.test.tsx"], "gtkx.toast-show-errors.config.ts"),
             project(
                 "components-controlled-restore",
-                ["tests/selection-defaults.test.tsx", "tests/list-arrow-keys.test.tsx"],
+                [
+                    "tests/selection-defaults.test.tsx",
+                    "tests/selection-handlers.test.tsx",
+                    "tests/list-arrow-keys.test.tsx",
+                ],
                 "gtkx.controlled-restore.config.ts",
             ),
             project(

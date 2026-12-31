@@ -6,7 +6,7 @@ import { future } from "virtual:gtkx-config";
 type ControlledSyncOptions<T> = {
     value: T;
     source?: object | null | undefined;
-    target?: object | null | undefined;
+    target?: unknown;
     apply: (value: T) => void;
 };
 

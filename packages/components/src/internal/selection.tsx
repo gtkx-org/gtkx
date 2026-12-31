@@ -1,7 +1,9 @@
 import type { ReactElement } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkMultiSelection, GtkNoSelection, GtkSingleSelection } from "@gtkx/jsx/gtk";
-import { useState } from "react";
+import { commitSync, dispatchEvent, isAlreadyRendering } from "@gtkx/react/internal";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import type { Collection, MatchedRows } from "./collection.js";
 import type { ItemView } from "./item-view.js";
 import { idsAt, isIdle, rowsAt, rowsFor } from "./collection.js";
@@ -25,15 +27,16 @@ type LastSelection = {
     requested: readonly string[];
 };
 
-type ApplyState = {
+type SelectionState = {
+    selection: Gtk.SelectionModel | null;
+    attach: (selection: Gtk.SelectionModel | null) => void;
     isApplying: boolean;
 };
 
 type SelectionContext = {
-    selection: Gtk.SelectionModel | null;
     collection: Collection;
     last: LastSelection;
-    state: ApplyState;
+    state: SelectionState;
     onSelectionChanged?: ((ids: string[]) => void) | null | undefined;
 };
 
@@ -43,9 +46,8 @@ type PositionRun = {
 };
 
 type SelectionElementProps = {
-    ref: (value: Gtk.SelectionModel | null) => void;
+    ref: SelectionState["attach"];
     model: Gtk.FlattenListModel;
-    onSelectionChanged: () => void;
 };
 
 function countContiguous(bitset: Gtk.Bitset, index: number, first: number, limit: number): number {
@@ -87,7 +89,8 @@ function selectedPositions(selection: Gtk.SelectionModel): number[] {
 }
 
 function plannedSelection(context: SelectionContext, ids: readonly string[]): MatchedRows | null {
-    const { selection, collection } = context;
+    const { collection, state } = context;
+    const { selection } = state;
 
     if (selection === null || selection instanceof Gtk.NoSelection) {
         return null;
@@ -153,9 +156,9 @@ function applySelection(selection: Gtk.SelectionModel, positions: number[]): Gtk
 }
 
 function rememberSelection(context: SelectionContext, ids: string[]): boolean {
-    const { last, selection } = context;
-    const isKnown = last.selection === selection && last.ids !== null && isSameList(last.ids, ids);
-    last.selection = selection;
+    const { last, state } = context;
+    const isKnown = last.selection === state.selection && last.ids !== null && isSameList(last.ids, ids);
+    last.selection = state.selection;
     last.ids = ids;
 
     return isKnown;
@@ -180,10 +183,6 @@ function settleSelection(context: SelectionContext, ids: string[], selectedIds: 
     } else {
         reportSelection(context, ids);
     }
-}
-
-function hasSelectionDrifted(actual: number[], planned: number[]): boolean {
-    return actual.length !== planned.length || planned.some((position, index) => actual[index] !== position);
 }
 
 function shownMode(
@@ -219,60 +218,72 @@ function didApplyPlanned(context: SelectionContext, selection: Gtk.SelectionMode
     }
 }
 
-function applyControlledSelection(context: SelectionContext, selectedIds: readonly string[] | null | undefined): void {
-    const { selection, collection } = context;
+function showSelection(context: SelectionContext, selectedIds: readonly string[]): string[] | null {
+    const { collection, state } = context;
+    const { selection } = state;
 
     if (selection === null || selection.getNItems() === 0) {
-        return;
+        return null;
     }
 
-    const requested = selectedIds ?? [];
-    const planned = plannedSelection(context, requested);
+    const planned = plannedSelection(context, selectedIds);
 
-    if (planned !== null && didApplyPlanned(context, selection, planned.positions)) {
-        settleSelection(context, planned.ids, requested);
-
-        return;
-    }
-
-    settleSelection(context, idsAt(collection.state, selectedPositions(selection)), requested);
+    return planned !== null && didApplyPlanned(context, selection, planned.positions)
+        ? planned.ids
+        : idsAt(collection.state, selectedPositions(selection));
 }
 
-function reportDrift(
-    context: SelectionContext,
-    selectedIds: readonly string[] | null | undefined,
-    positions: number[],
-    onDrift: () => void,
-): void {
-    const planned = plannedSelection(context, selectedIds ?? []);
+function applyControlledSelection(context: SelectionContext, selectedIds: readonly string[]): void {
+    const ids = showSelection(context, selectedIds);
 
-    if (planned !== null && hasSelectionDrifted(positions, planned.positions)) {
-        onDrift();
+    if (ids !== null) {
+        settleSelection(context, ids, selectedIds);
     }
 }
 
-function observeSelection(
-    context: SelectionContext,
-    selectedIds: readonly string[] | null | undefined,
-    onDrift: () => void,
-): void {
-    const { selection, collection, state } = context;
+function restoreSelection(context: SelectionContext, selectedIds: readonly string[]): void {
+    const ids = showSelection(context, selectedIds);
+
+    if (ids !== null) {
+        rememberSelection(context, ids);
+    }
+}
+
+function observeSelection(context: SelectionContext, restore: () => void, markDrift: () => void): void {
+    const { collection, state } = context;
+    const { selection } = state;
 
     if (selection === null || state.isApplying || !isIdle(collection.state)) {
         return;
     }
 
-    const { positions, ids } = rowsAt(collection.state, selectedPositions(selection));
-    reportSelection(context, ids);
-    reportDrift(context, selectedIds, positions, onDrift);
+    const report = (): void => {
+        reportSelection(context, rowsAt(collection.state, selectedPositions(selection)).ids);
+    };
+
+    if (future.v3ControlledRestore && !isAlreadyRendering()) {
+        commitSync(report);
+        restore();
+    } else {
+        report();
+        markDrift();
+    }
 }
 
 function newLastSelection(): LastSelection {
     return { selection: null, ids: null, requested: [] };
 }
 
-function newApplyState(): ApplyState {
-    return { isApplying: false };
+function newSelectionState(): SelectionState {
+    const state: SelectionState = {
+        selection: null,
+        attach: (selection) => {
+            state.selection = selection;
+        },
+        isApplying: false,
+    };
+
+    return state;
 }
 
 function useSelection(options: SelectionOptions): ReactElement {
@@ -285,27 +296,40 @@ function useSelection(options: SelectionOptions): ReactElement {
         names: ["selectedIds", "defaultSelectedIds", "onSelectionChanged"],
     });
 
-    const [selection, setSelection] = useState<Gtk.SelectionModel | null>(null);
     const [last] = useState<LastSelection>(newLastSelection);
-    const [state] = useState<ApplyState>(newApplyState);
-    const context: SelectionContext = { selection, collection, last, state, onSelectionChanged };
+    const [state] = useState<SelectionState>(newSelectionState);
+    const context: SelectionContext = { collection, last, state, onSelectionChanged };
+    const mode = shownMode(selectionMode, selectedIds, onSelectionChanged);
 
     const { markDrift } = useControlledSync({
         value: selectedIds,
         source: expansion,
-        target: selection,
+        target: mode,
         apply: (value) => {
-            applyControlledSelection(context, value);
+            applyControlledSelection(context, value ?? []);
         },
     });
 
-    const element = selectionElement(shownMode(selectionMode, selectedIds, onSelectionChanged), {
-        ref: setSelection,
-        model: collection.state.model,
-        onSelectionChanged: () => {
-            observeSelection(context, selectedIds, markDrift);
-        },
+    const restore = useEffectEvent(() => {
+        restoreSelection(context, selectedIds ?? []);
     });
+
+    const onChanged = useEffectEvent(() => {
+        dispatchEvent(() => {
+            observeSelection(context, restore, markDrift);
+        });
+    });
+
+    useLayoutEffect(() => {
+        const { selection } = state;
+        selection?.on("selection-changed", onChanged, true);
+
+        return () => {
+            selection?.off("selection-changed", onChanged);
+        };
+    }, [state, mode]);
+
+    const element = selectionElement(mode, { ref: state.attach, model: collection.state.model });
 
     return <PlaceKeeper view={view} selection={element} />;
 }

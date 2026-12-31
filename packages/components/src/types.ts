@@ -392,8 +392,11 @@ type ItemId<I extends string> = "v3ExactItemIds" extends keyof FutureTypes ? NoI
 type SelectionProps<I extends string = string> = {
     /**
      * Ids of the items to keep selected, and `onSelectionChanged` is how a user's selection is adopted into it.
-     * Omitting it keeps nothing selected, unless `defaultSelectedIds` is given or `future.v3ControlledRestore` is set:
-     * then the selection is left to the user.
+     * With `future.v3ControlledRestore`, render the new ids while that handler runs: the view goes back to the ids it is
+     * given as soon as the handler returns, so ids rendered later, such as inside `startTransition` or after an `await`,
+     * show once they commit, and the arrow keys move past a row whose selection the app refuses.
+     * Omitting `selectedIds` keeps nothing selected, unless `defaultSelectedIds` is given or
+     * `future.v3ControlledRestore` is set: then the selection is left to the user.
      */
     selectedIds?: readonly ItemId<I>[] | null | undefined;
     /**
@@ -406,7 +409,8 @@ type SelectionProps<I extends string = string> = {
      * Called with one id per selected row when the user or the widget changes the selection, or when an item
      * `selectedIds` names is not in the collection or is inside a collapsed row. When a row collapses, GTK deselects
      * the rows inside it, and this reports the selection that is left. Any other `selectedIds` change is not reported
-     * back, and an empty collection, still loading or filtered to nothing, reports nothing.
+     * back, and an empty collection, still loading or filtered to nothing, reports nothing. Before an arrow key leaves
+     * an unselected row, GTK tries to select that row, so a row the app refused is reported again.
      */
     onSelectionChanged?: ((ids: I[]) => void) | null | undefined;
     /**
