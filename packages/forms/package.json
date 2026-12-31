@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/forms",
-    "version": "2.14.3",
+    "version": "2.14.4",
     "description": "React Hook Form controls for GTK and Adwaita apps.",
     "keywords": [
         "gtkx",

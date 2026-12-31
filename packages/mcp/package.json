@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/mcp",
-    "version": "2.14.3",
+    "version": "2.14.4",
     "description": "MCP server that inspects running GTKX apps and their generated bindings.",
     "keywords": [
         "gtkx",
