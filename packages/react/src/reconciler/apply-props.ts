@@ -122,8 +122,8 @@ type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
 type ShownPopover = { isPlaced: boolean };
 
 const CHILDREN_PROP = "children";
-const REACT_RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key"]);
-const UNWRITTEN_PROPS = new Set(["ref", "key", "style"]);
+const RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key", "runOnMount"]);
+const UNWRITTEN_PROPS = new Set(["ref", "key", "style", "runOnMount"]);
 const NOTIFY_PREFIX = "onNotify";
 const NOTIFY_SIGNAL_PREFIX = "notify::";
 const HANDLER_NAME = /^on[A-Z]/;
@@ -347,7 +347,7 @@ const signalForHandler = (typeName: string, info: TypeInfo, name: string, object
 };
 
 const isReservedName = (name: string, info: TypeInfo): boolean =>
-    REACT_RESERVED_PROPS.has(name) ||
+    RESERVED_PROPS.has(name) ||
     (isHandlerName(name) && !hasProperty(info, name)) ||
     (isAccessibleProp(name) && !hasProperty(info, name)) ||
     info.createProps.has(name) ||

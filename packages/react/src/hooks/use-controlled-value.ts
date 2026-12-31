@@ -163,4 +163,4 @@ const useControlledValue = <P extends GObject.Object, V>(
     return schedule;
 };
 
-export { useControlledValue, type ControlledValue };
+export { applyControlledValue, useControlledValue, type ControlledValue };

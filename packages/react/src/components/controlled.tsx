@@ -4,7 +4,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { kebabCase } from "@gtkx/utils";
 import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
-import { type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
+import { applyControlledValue, type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { applyWrite } from "../reconciler/signals.js";
@@ -47,6 +47,13 @@ const createControlledComponent = <P extends GObject.Object, V>(
                 operations.adoptedChildType === undefined ? null : { typeName: operations.adoptedChildType, notify },
             [notify],
         );
+
+        const runOuter = nativeProps.runOnMount as ((object: P) => void) | undefined;
+
+        nativeProps.runOnMount = (object: P): void => {
+            runOuter?.(object);
+            applyControlledValue(object, value, prop, operations);
+        };
 
         nativeProps.ref = mergedRef;
         Reflect.deleteProperty(nativeProps, prop);

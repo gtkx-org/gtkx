@@ -756,6 +756,10 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
     }
 };
 
+const runMountCallback = ({ object, props }: ElementNode): void => {
+    (props.runOnMount as ((object: GObject.Object) => void) | undefined)?.(object);
+};
+
 const commitInserted = (node: AnyNode): void => {
     if (node.kind === ELEMENT_KIND && !isUncommitted(node)) {
         return;
@@ -775,6 +779,11 @@ const commitInserted = (node: AnyNode): void => {
         elementNodes.set(node.object, node);
         commitElement(node);
         commitAttaches(node);
+
+        placeMounting(node, () => {
+            runMountCallback(node);
+        });
+
         queueSlotCheck(node);
     }
 };
