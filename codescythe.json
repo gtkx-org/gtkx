@@ -138,6 +138,9 @@
     "testFilePatterns": [],
     "aliases": {
         "@gtkx/native": ["./packages/native/main.js"],
+        "../ges.js": ["./packages/codegen/overrides/ges/ges.d.ts"],
+        "../gst.js": ["./packages/codegen/overrides/gst/gst.d.ts"],
+        "../../gst/gst.js": ["./packages/codegen/overrides/gst/gst.d.ts"],
         "../dist/command.js": ["./packages/cli/src/command.ts"],
         "../dist/vitest-plugin.js": ["./packages/cli/src/vitest-plugin.ts"],
         "../dist/vite-plugins/index.js": ["./packages/cli/src/vite-plugins/index.ts"],
