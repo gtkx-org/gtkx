@@ -91,6 +91,16 @@ describe("onExit for a process stopped by a signal", () => {
     );
 });
 
+describe("a process that only imports the runtime", () => {
+    it.each<NodeJS.Signals>(["SIGHUP", "SIGINT", "SIGTERM"])(
+        "ends by %s while it runs synchronous code",
+        async (signal) => {
+            const run = await runUntilSignalled(signal, "blocked");
+            expect(run.signal).toBe(signal);
+        },
+    );
+});
+
 describe("a process ended by native code", () => {
     it("exits with the native status when a native call exits the process", async () => {
         const run = await runToCompletion("native-exit");
