@@ -5,32 +5,46 @@ import { json } from "node:stream/consumers";
 import { parentPort } from "node:worker_threads";
 
 type Packument = { "dist-tags": Record<string, string>; versions: Record<string, unknown> };
+type StoredPackage = { tags: Map<string, string>; versions: Map<string, unknown> };
 
-const packages = new Map<string, Packument>();
+const packages = new Map<string, StoredPackage>();
+
+const asPackument = ({ tags, versions }: StoredPackage): Packument => ({
+    "dist-tags": Object.fromEntries(tags),
+    versions: Object.fromEntries(versions),
+});
+
+const storePublished = (stored: StoredPackage, published: Packument): void => {
+    for (const [version, manifest] of Object.entries(published.versions)) {
+        stored.versions.set(version, manifest);
+    }
+
+    for (const [tag, version] of Object.entries(published["dist-tags"])) {
+        stored.tags.set(tag, version);
+    }
+};
 
 const respond = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const path = decodeURIComponent(request.url ?? "").slice(1);
     const [, tagged, tag] = /^-\/package\/(.+)\/dist-tags\/(.+)$/.exec(path) ?? [];
     const name = tagged ?? path;
-    const packument = packages.get(name) ?? { "dist-tags": {}, versions: {} };
+    const stored = packages.get(name) ?? { tags: new Map(), versions: new Map() };
 
     if (request.method === "PUT") {
         const body = await json(request);
 
         if (tag === undefined) {
-            const published = body as Packument;
-            Object.assign(packument.versions, published.versions);
-            Object.assign(packument["dist-tags"], published["dist-tags"]);
+            storePublished(stored, body as Packument);
         } else {
-            packument["dist-tags"][tag] = body as string;
+            stored.tags.set(tag, body as string);
         }
 
-        packages.set(name, packument);
+        packages.set(name, stored);
     }
 
     response
         .writeHead(packages.has(name) ? 200 : 404, { "Content-Type": "application/json" })
-        .end(JSON.stringify(packument));
+        .end(JSON.stringify(asPackument(stored)));
 };
 
 const server = createServer((request, response) => {
