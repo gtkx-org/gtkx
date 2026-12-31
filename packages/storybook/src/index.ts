@@ -16,6 +16,8 @@ export type {
     ComposedStory,
     Decorator,
     Meta,
+    PlayContext,
+    PlayFunction,
     Preview,
     StoryAnnotations,
     StoryContext,

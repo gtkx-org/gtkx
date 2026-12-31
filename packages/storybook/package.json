@@ -66,8 +66,14 @@
     "peerDependencies": {
         "@gtkx/react": "workspace:*",
         "@gtkx/runtime": "workspace:*",
+        "@gtkx/testing": "workspace:*",
         "@types/react": "^19.3",
         "react": "^19.3"
+    },
+    "peerDependenciesMeta": {
+        "@gtkx/testing": {
+            "optional": true
+        }
     },
     "devDependencies": {
         "@gtkx/config": "workspace:*",

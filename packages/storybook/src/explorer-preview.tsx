@@ -11,7 +11,9 @@ import type { Args, ArgTypes, ComposedStory, StoryContext } from "./types.js";
 import { ActionsPanel } from "./actions-panel.js";
 import { ActionStore, bindActions } from "./actions.js";
 import { useFailureAnnouncement } from "./announcement.js";
+import { deferCleanups } from "./before-each.js";
 import { Controls } from "./controls.js";
+import { previewMode } from "./preview-mode.js";
 import { isConditionalArgIncluded } from "./upstream.js";
 
 type PreviewProps = {
@@ -33,17 +35,6 @@ type InspectorProps = PreviewProps &
     Pick<PreviewState, "actions" | "args" | "generation"> & { onChange: (args: Args) => void };
 
 let previousCleanup: Promise<void> = Promise.resolve();
-
-const previewMode = (story: ComposedStory): "content" | "window" | "dialog" => {
-    const gtkx = story.parameters.gtkx;
-    const mode = typeof gtkx === "object" && gtkx !== null && "preview" in gtkx ? gtkx.preview : "content";
-
-    if (mode !== "content" && mode !== "window" && mode !== "dialog") {
-        throw new Error("Unsupported GTKX story preview mode");
-    }
-
-    return mode;
-};
 
 const mapValue = (value: unknown, mapping: Record<string, unknown>): unknown => {
     const key = String(value);
@@ -127,14 +118,8 @@ const runBeforeEach = async (entry: StoryEntry, args: Args, cleanups: AsyncDispo
         globals,
     };
 
-    for (const beforeEach of entry.beforeEach) {
-        const cleanup = await beforeEach(context);
-
-        if (cleanup) {
-            cleanups.defer(async () => {
-                await cleanup();
-            });
-        }
+    for (const beforeEach of deferCleanups(entry.beforeEach, cleanups)) {
+        await beforeEach(context);
     }
 };
 

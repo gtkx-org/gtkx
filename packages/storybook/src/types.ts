@@ -1,4 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
+import type { BoundQueries, UserEvent } from "@gtkx/testing";
 import type { ComponentType, ReactNode } from "react";
 import type {
     ArgsFromMeta,
@@ -74,6 +75,21 @@ type Decorator<TArgs extends object = Args> = (
  */
 type BeforeEach<TArgs extends object = Args> = (context: StoryContext<TArgs>) => ReturnType<StorybookBeforeEach>;
 
+/** Story context with what a play function needs to use the rendered story. */
+type PlayContext<TArgs extends object = Args> = StoryContext<TArgs> & {
+    /** Window the story is rendered in. */
+    canvasElement: Gtk.Widget;
+    /** Queries of `@gtkx/testing` that search `canvasElement`. */
+    canvas: BoundQueries;
+    /** The `userEvent` of `@gtkx/testing`. */
+    userEvent: UserEvent;
+    /** Calls the function given with a label for the interactions it groups. */
+    step: (label: string, play: PlayFunction<TArgs>) => Promise<void> | void;
+};
+
+/** Uses a rendered story as a person would, such as by clicking its buttons. */
+type PlayFunction<TArgs extends object = Args> = (context: PlayContext<TArgs>) => Promise<void> | void;
+
 /** Shared CSF annotations accepted at preview, component, and story scope. */
 type Annotations<TArgs extends object> = {
     /** Default args, with more specific annotation scopes taking precedence. */
@@ -89,13 +105,14 @@ type Annotations<TArgs extends object> = {
      */
     parameters?: Args;
     /** Wrappers composed around the story's render function. */
-    decorators?: Decorator<TArgs>[];
+    decorators?: Decorator<Simplify<TArgs>> | Decorator<Simplify<TArgs>>[];
     /** Custom renderer used in place of the component or a less specific render annotation. */
     render?: StoryRender<TArgs>;
     /**
      * Functions the explorer runs before it renders the story, those of the preview first and the story's own last.
      * It runs the functions they return, in reverse order, when another story is selected, when this one is reset or
-     * reloaded, and when the explorer closes. A story composed with `composeStories` or `composeStory` runs neither.
+     * reloaded, and when the explorer closes. In a test, `run` of a composed story runs both. Rendering the composed
+     * story as a component runs neither.
      */
     beforeEach?: BeforeEach<TArgs> | BeforeEach<TArgs>[];
     /**
@@ -111,6 +128,8 @@ type ComponentMeta<TArgs extends object> = Annotations<TArgs> &
     Pick<ComponentAnnotations<NativeRenderer<TArgs>, TArgs>, "title" | "id" | "includeStories" | "excludeStories"> & {
         /** Component rendered with story args when no custom render annotation applies. */
         component?: ComponentType<TArgs>;
+        /** Play function of the stories that have none of their own. */
+        play?: PlayFunction<TArgs>;
         /** Global overrides shared by this component's stories. */
         globals?: Args;
     };
@@ -137,6 +156,8 @@ type Meta<T = Args> = ComponentMeta<ComponentOrProps<T>>;
 type StoryAnnotations<TArgs extends object> = Annotations<TArgs> & {
     /** Display name overriding the name derived from the story's named export. */
     name?: string;
+    /** Function that `run` of the composed story calls once the story is rendered. The explorer does not call it. */
+    play?: PlayFunction<TArgs>;
     /** Global overrides applied specifically to this story. */
     globals?: Args;
 };
@@ -181,6 +202,16 @@ type ComposedStory<TArgs extends object = Args> = ((args: Partial<TArgs>) => Rea
     storyName: string;
     /** Tags resulting from composition across annotation scopes. */
     tags: string[];
+    /**
+     * Runs the story in a test: its `beforeEach` functions, a render with `@gtkx/testing`, which the project must
+     * have installed, and its `play` function. A story whose `gtkx.preview` parameter is `"window"` is rendered
+     * outside the test window. The `cleanup` of `@gtkx/testing`, which runs after each test, unmounts the story and
+     * then runs the functions that `beforeEach` returned.
+     *
+     * @param context Values that replace those of the story, such as `{ args: { ...Story.args, label: "Open" } }`.
+     * @throws If a `beforeEach` function, the render or the `play` function fails.
+     */
+    run: (context?: Partial<StoryContext<Partial<TArgs>>>) => Promise<void>;
 };
 
 /** Imported CSF module containing default metadata and named story exports. */
@@ -227,6 +258,9 @@ export type {
     ComposedStory,
     Decorator,
     Meta,
+    NativeRenderer,
+    PlayContext,
+    PlayFunction,
     Preview,
     StoryAnnotations,
     StoryContext,
