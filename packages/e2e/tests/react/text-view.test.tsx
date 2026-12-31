@@ -2298,6 +2298,33 @@ describe("render - TextTagTable", () => {
         expect(textTagged(buffer, "a")).toBe("one....");
     });
 
+    it("takes the name of a tag that a component after it removes", async () => {
+        const Match = ({ weight }: { weight: Pango.Weight | null }) =>
+            weight === null ? null : <GtkTextTag name="match" weight={weight} />;
+
+        const view = (isStrong: boolean) => (
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer
+                        tagTable={
+                            <GtkTextTagTable>
+                                <Match weight={isStrong ? Pango.Weight.BOLD : null} />
+                                <Match weight={isStrong ? null : Pango.Weight.LIGHT} />
+                                <GtkTextTag name="link" />
+                            </GtkTextTagTable>
+                        }
+                    />
+                }
+            />
+        );
+
+        const { rerender } = await render(view(false));
+        await rerender(view(true));
+        const buffer = getNoteView().getBuffer();
+        expect(tagNamesByPriority(buffer)).toEqual(["match", "link"]);
+        expect(lookupTag(buffer, "match").weight).toBe(Pango.Weight.BOLD);
+    });
+
     it("ranks a tag added before the others below them, and above the syntax highlighting", async () => {
         const ref = createRef<GtkSource.Buffer>();
         const language = GtkSource.LanguageManager.getDefault().getLanguage("js");

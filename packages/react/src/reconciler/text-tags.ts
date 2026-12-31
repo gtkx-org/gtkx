@@ -78,9 +78,10 @@ const rankTag = (tag: Gtk.TextTag, below: Gtk.TextTag | undefined, above: Gtk.Te
 
 const placeTableTags = (table: Gtk.TextTagTable, tags: readonly Gtk.TextTag[]): void => {
     const isPlaced = (tag: Gtk.TextTag): boolean => !queuedTags.has(tag);
+    const above = tags.find(isPlaced);
     let below: Gtk.TextTag | undefined;
 
-    for (const [index, tag] of tags.entries()) {
+    for (const tag of tags) {
         const node = elementNodes.get(tag);
 
         if (node !== undefined && !isPlaced(tag)) {
@@ -89,7 +90,7 @@ const placeTableTags = (table: Gtk.TextTagTable, tags: readonly Gtk.TextTag[]): 
                     addTableTag(table, tag);
                 }
 
-                rankTag(tag, below, tags.slice(index + 1).find(isPlaced));
+                rankTag(tag, below, above);
                 queuedTags.delete(tag);
             });
         }
