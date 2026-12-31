@@ -97,7 +97,7 @@ const MODULE_LOCATION_MARKER = "import.meta";
 const UNRESOLVED_IMPORT = "UNRESOLVED_IMPORT";
 const URL_KIND = "new-url";
 const SCRIPT = /\.[cm]?[jt]sx?$/;
-const BOUND_TO_ITS_PLACE = /\brequire\s*\(|\bexports\b|\b__(?:dir|file)name\b|\bimport\.meta\b/;
+const LOCATION_DEPENDENT = /\brequire\s*\(|\bexports\b|\b__(?:dir|file)name\b|\bimport\.meta\b/;
 
 const memberName = (path: NodePath): string | null => {
     if (!path.isMemberExpression()) {
@@ -634,7 +634,7 @@ const checkLocatedFiles = ({ ctx, root, chunk, emitted }: Check, id: string, fil
 const isPortableScript = (path: string): boolean => {
     const code = readFileSync(path, "utf8");
 
-    return !BOUND_TO_ITS_PLACE.test(code) && importSourcesIn(path, code)?.every(isBuiltin) === true;
+    return !LOCATION_DEPENDENT.test(code) && importSourcesIn(path, code)?.every(isBuiltin) === true;
 };
 
 const isShippable = (path: string): boolean =>
