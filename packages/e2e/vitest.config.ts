@@ -15,6 +15,7 @@ const CONTROLLED_RESTORE_TESTS = [
 ];
 
 const COLLECT_WRAPPERS_TESTS = [
+    "tests/react/layout-slots.test.tsx",
     "tests/react/sidebar-rows.test.tsx",
     "tests/react/tab-lifecycle.test.tsx",
     "tests/react/wrapper-collection.test.tsx",
