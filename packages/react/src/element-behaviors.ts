@@ -19,7 +19,7 @@ import {
     resolveFunction,
     t,
 } from "@gtkx/runtime/internal";
-import { createLogger, type Logger } from "@gtkx/utils";
+import { createLogger, type Logger, remove } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type {
     ActionAccel,
@@ -104,6 +104,7 @@ import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 import { removeFlowBoxChild, unsettleCursor, watchFlowBoxCursor } from "./utils/flow-box-cursor.js";
+import { applyStoreEdits, editedItems } from "./utils/store-items.js";
 import { watchTabPageOrigins } from "./utils/tab-page-origins.js";
 import { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer } from "./utils/text-view-overlay.js";
 
@@ -1713,6 +1714,26 @@ const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
 const findPosition = (model: Gio.ListModel, item: GObject.Object): number =>
     itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
 
+const insertStoreItem = (store: Gio.ListStore, item: GObject.Object, info: PlaceInfo): void => {
+    const items = typeIsA(getInstanceType(item), store.getItemType()) ? editedItems(store) : null;
+
+    if (items === null) {
+        store.insert(info.index, item);
+    } else {
+        items.splice(info.index, 0, item);
+    }
+};
+
+const removeStoreItem = (store: Gio.ListStore, item: GObject.Object): void => {
+    const items = editedItems(store);
+
+    if (items === null) {
+        store.remove(store.find(item)[1]);
+    } else {
+        remove(items, item);
+    }
+};
+
 const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     ...forTypes(
         SINGLE_CHILD_TYPES.filter((type) => type !== "GtkListBoxRow"),
@@ -2396,16 +2417,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GListStore: {
         behaviors: [
             slot<Gio.ListStore, GObject.Object>("children", GObject.Object, {
-                attach: (store, item, info) => {
-                    store.insert(info.index, item);
-                },
+                attach: insertStoreItem,
                 reorder: (store, item, info) => {
-                    store.remove(store.find(item)[1]);
-                    store.insert(info.index, item);
+                    removeStoreItem(store, item);
+                    insertStoreItem(store, item, info);
                 },
-                detach: (store, item) => {
-                    store.remove(store.find(item)[1]);
-                },
+                detach: removeStoreItem,
+                arrange: applyStoreEdits,
             }),
         ],
     },
