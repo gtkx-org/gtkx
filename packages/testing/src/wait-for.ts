@@ -167,7 +167,8 @@ const isGone = (elementOrCallback: ElementOrCallback): boolean => {
  * only hidden is still there. A callback's widgets have left once it returns `null` or an empty array, or once its
  * `getBy` or `getAllBy` query finds nothing.
  *
- * Under `future.v3ClosedWindowErrors`, a window that has closed before the call counts as already gone.
+ * A call for a window that has already closed resolves. Under `future.v3ClosedWindowErrors` it rejects, as a call for any
+ * other widget that is already gone does.
  *
  * @param elementOrCallback The widget, array of widgets, or a function
  * returning them to observe for removal.
