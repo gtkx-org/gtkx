@@ -4,16 +4,11 @@ import type { ReactNode, RefObject } from "react";
 import { AdwNavigationPage, AdwNavigationView } from "@gtkx/jsx/adw";
 import { useLatestRef } from "@gtkx/react/internal";
 import { StackActions, useIsFocused } from "@react-navigation/core";
-import { Activity, useCallback, useEffect, useReducer, useRef } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import type { Describe } from "./stack-pages.js";
 import type { OptionsByKey } from "./sync-navigation-stack.js";
-import type {
-    StackDescriptor,
-    StackDescriptorMap,
-    StackNavigationConfig,
-    StackNavigationEventMap,
-    StackNavigationHelpers,
-} from "./types.js";
+import type { TransitionEvent } from "./transition-events.js";
+import type { StackDescriptor, StackDescriptorMap, StackNavigationConfig, StackNavigationHelpers } from "./types.js";
 import { useHasLoaded } from "../shared/use-has-loaded.js";
 import { useDialogOrder } from "./dialog-order.js";
 import { getPageRoutes, usePresentations } from "./page-state.js";
@@ -21,6 +16,7 @@ import { StackDialog } from "./stack-dialog.js";
 import { StackPageContent } from "./stack-page-content.js";
 import { useStackPages } from "./stack-pages.js";
 import { countPoppedRoutes, syncNavigationStack } from "./sync-navigation-stack.js";
+import { useTransitionEvents } from "./transition-events.js";
 
 type ViewRef = RefObject<Adw.NavigationView | null>;
 
@@ -35,7 +31,7 @@ type StackViewProps = StackNavigationConfig & {
 type StackPageProps = {
     descriptor: StackDescriptor;
     previous?: StackDescriptor;
-    navigation: StackNavigationHelpers;
+    onTransition: (event: TransitionEvent) => void;
     onHidden: (key: string) => void;
 };
 
@@ -45,6 +41,7 @@ type StackSyncOptions = {
     options: RefObject<OptionsByKey>;
     offset: number;
     syncRequest: number;
+    onSync: () => void;
 };
 
 type PoppedHandlerOptions = {
@@ -54,8 +51,6 @@ type PoppedHandlerOptions = {
     offset: number;
     requestSync: () => void;
 };
-
-type TransitionEvent = keyof StackNavigationEventMap;
 
 const previousDescriptor = (
     state: StackNavigationState<ParamListBase>,
@@ -69,10 +64,11 @@ const previousDescriptor = (
     return previousKey === undefined ? undefined : descriptors[previousKey];
 };
 
-const useStackSync = ({ viewRef, state, options, offset, syncRequest }: StackSyncOptions): void => {
-    const isInitialRef = useRef(true);
-
-    useEffect(() => {
+const useStackSync = (
+    { viewRef, state, options, offset, syncRequest, onSync }: StackSyncOptions,
+    isInitial: boolean,
+): void => {
+    useLayoutEffect(() => {
         const view = viewRef.current;
 
         if (view === null) {
@@ -80,9 +76,15 @@ const useStackSync = ({ viewRef, state, options, offset, syncRequest }: StackSyn
         }
 
         const desired = state.routes.slice(offset).map((route) => route.key);
-        syncNavigationStack(view, desired, options.current, isInitialRef.current);
-        isInitialRef.current = false;
-    }, [viewRef, state, options, offset, syncRequest]);
+        onSync();
+        syncNavigationStack(view, desired, options.current, isInitial);
+    }, [viewRef, state, options, offset, syncRequest, onSync, isInitial]);
+};
+
+const SyncBeforeScreens = (props: StackSyncOptions): ReactNode => {
+    useStackSync(props, false);
+
+    return null;
 };
 
 const usePoppedHandler = ({
@@ -123,12 +125,12 @@ const usePoppedHandler = ({
     }, [viewRef, navigationRef, descriptorsRef, offset, requestSync]);
 };
 
-const StackPage = ({ descriptor, previous, navigation, onHidden }: StackPageProps): ReactNode => {
+const StackPage = ({ descriptor, previous, onTransition, onHidden }: StackPageProps): ReactNode => {
     const { route, options } = descriptor;
     const pageRef = useRef<Adw.NavigationPage | null>(null);
 
-    const emit = (type: TransitionEvent, isClosing: boolean): void => {
-        navigation.emit({ type, data: { closing: isClosing }, target: route.key });
+    const emit = (type: TransitionEvent["type"], isClosing: boolean): void => {
+        onTransition({ type, data: { closing: isClosing }, target: route.key });
     };
 
     useEffect(() => {
@@ -174,17 +176,20 @@ const StackView = (props: StackViewProps): ReactNode => {
     const options = useLatestRef<OptionsByKey>(Object.fromEntries(pages.map((page) => [page.route.key, page.options])));
     const [syncRequest, requestSync] = useReducer((count: number) => count + 1, 0);
     const onPopped = usePoppedHandler({ viewRef, navigation, descriptors, offset, requestSync });
-    useStackSync({ viewRef, state: pageState, options, offset, syncRequest });
+    const { emit, holdUntilEffects } = useTransitionEvents(navigation);
+    const sync = { viewRef, state: pageState, options, offset, syncRequest, onSync: holdUntilEffects };
+    useStackSync(sync, true);
 
     return (
         <>
+            <SyncBeforeScreens {...sync} />
             <AdwNavigationView ref={viewRef} popOnEscape={popOnEscape} onPopped={onPopped}>
                 {pages.map((descriptor) => (
                     <StackPage
                         key={descriptor.route.key}
                         descriptor={descriptor}
                         previous={previousDescriptor(state, descriptors, descriptor.route.key, offset)}
-                        navigation={navigation}
+                        onTransition={emit}
                         onHidden={release}
                     />
                 ))}

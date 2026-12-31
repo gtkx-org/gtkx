@@ -1,10 +1,15 @@
-import type { NavigationContainerRefWithCurrent, NavigatorScreenParams, StackScreenProps } from "@gtkx/navigation";
+import type {
+    NavigationContainerRefWithCurrent,
+    NavigatorScreenParams,
+    StackNavigationOptions,
+    StackScreenProps,
+} from "@gtkx/navigation";
 import type { RenderResult } from "@gtkx/testing";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwWindow } from "@gtkx/jsx/adw";
-import { GtkEntry, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import {
     createNavigationContainerRef,
     createStackNavigator,
@@ -90,6 +95,46 @@ const inWindow = (children: ReactNode): ReactNode => (
         {children}
     </AdwWindow>
 );
+
+const Growing = (): ReactNode => {
+    const [isGrown, setIsGrown] = useState(false);
+
+    return (
+        <GtkScrolledWindow propagateNaturalHeight>
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkButton
+                    label="Add row"
+                    onClicked={() => {
+                        setIsGrown(true);
+                    }}
+                />
+                {isGrown ? <GtkBox heightRequest={150} /> : null}
+            </GtkBox>
+        </GtkScrolledWindow>
+    );
+};
+
+const renderSizedDialog = async (options: StackNavigationOptions, width = 800): Promise<Gtk.Widget> => {
+    await render(
+        <AdwWindow defaultWidth={width} defaultHeight={600}>
+            <NavigationContainer initialState={{ routes: [{ name: "List" }, { name: "Note" }] }}>
+                <Notes.Navigator>
+                    <Notes.Screen name="List">{() => <GtkLabel label="List Content" />}</Notes.Screen>
+                    <Notes.Screen name="Note" component={Growing} options={{ ...MODAL, ...options }} />
+                </Notes.Navigator>
+            </NavigationContainer>
+        </AdwWindow>,
+    );
+
+    const button = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Add row" });
+    const content = getAncestor(button, Adw.ToolbarView);
+
+    await waitFor(() => {
+        expect(content.getHeight()).toBeGreaterThan(0);
+    });
+
+    return content;
+};
 
 const renderModalStack = (options: Parameters<typeof buildStack>[0]): Promise<RenderResult> =>
     render(inWindow(buildStack(options)));
@@ -440,6 +485,27 @@ describe("stack - modal screens", () => {
         await userEvent.keyboard("{Escape}");
         expect(ref.getCurrentRoute()?.name).toBe("Note");
         expect(getVisibleDialog()).not.toBeNull();
+    });
+
+    it("opens the dialog at contentWidth and contentHeight", async () => {
+        const content = await renderSizedDialog({ contentWidth: 560, contentHeight: 400 });
+        expect(content.getWidth()).toBe(560);
+        expect(content.getHeight()).toBe(400);
+    });
+
+    it("fits a dialog with a contentWidth into a narrower window", async () => {
+        const content = await renderSizedDialog({ contentWidth: 560, contentHeight: 400 }, 360);
+        expect(content.getWidth()).toBeLessThanOrEqual(360);
+    });
+
+    it("resizes the dialog with its content with followsContentSize", async () => {
+        const content = await renderSizedDialog({ followsContentSize: true });
+        const height = content.getHeight();
+        await clickButton("Add row");
+
+        await waitFor(() => {
+            expect(content.getHeight()).toBeGreaterThan(height);
+        });
     });
 
     it("emits the transition events when the dialog opens and closes", async () => {
