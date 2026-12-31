@@ -11,11 +11,14 @@ import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
 import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type ContentType = { simple: () => string };
+
 type Filter = Record<
     "filter" | "complete" | "vfuncFilter" | "vfuncComplete",
     (input: Uint8Array, prespace: number) => [Iterable<number>, number]
 >;
+
 type Address = { addMember: (member: Address) => void; format: () => string };
+
 type Stream = {
     length: () => number;
     setByteArray: (array: Uint8Array) => void;
@@ -32,7 +35,9 @@ const compileFlags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", 
     .split(/\s+/);
 
 const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+
 const nothing = `<return-value transfer-ownership="none">${type("none", "void")}</return-value>`;
+
 const returns = (content: string, transfer = "full") =>
     `<return-value transfer-ownership="${transfer}">${content}</return-value>`;
 
@@ -52,10 +57,13 @@ const optionalOutput = (name: string, content: string) =>
 const self = (name: string, cType: string) =>
     `<instance-parameter name="self" transfer-ownership="none">${type(name, cType)}</instance-parameter>`;
 
-const callable = (tag: string, identifier: string, name: string, result: string, ...parameters: string[]) =>
-    `<${tag} name="${name}" c:identifier="${identifier}">${result}<parameters>${parameters.join("")}</parameters></${tag}>`;
+const signature = (result: string, ...parameters: string[]) =>
+    `${result}<parameters>${parameters.join("")}</parameters>`;
 
-const repository = (namespace: string, version: string, prefix: string, symbolPrefix: string, content: string) =>
+const callable = (tag: string, identifier: string, name: string, contents: string) =>
+    `<${tag} name="${name}" c:identifier="${identifier}">${contents}</${tag}>`;
+
+const repository = (namespace: string, version: string, symbolPrefix: string, content: string) =>
     writeFileSync(
         join(directory, `${namespace}-${version}.gir`),
         `<?xml version="1.0"?>
@@ -63,7 +71,7 @@ const repository = (namespace: string, version: string, prefix: string, symbolPr
            xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
            <include name="Gio" version="2.0"/>
            <namespace name="${namespace}" version="${version}" shared-library="${library}"
-             c:identifier-prefixes="${prefix}" c:symbol-prefixes="${symbolPrefix}">${content}</namespace>
+             c:identifier-prefixes="${namespace}" c:symbol-prefixes="${symbolPrefix}">${content}</namespace>
          </repository>`,
     );
 
@@ -72,9 +80,8 @@ const bytes = (length: number, cType: string) =>
 
 const strings = (cType: string) => `<array name="GLib.PtrArray" c:type="${cType}"><type name="utf8"/></array>`;
 
-const filterSignature = [
+const filterSignature = signature(
     nothing,
-    "<parameters>",
     self("MimeFilter", "CamelMimeFilter*"),
     parameter("in", bytes(1, "const gchar*")),
     parameter("len", type("gsize", "gsize")),
@@ -82,11 +89,10 @@ const filterSignature = [
     output("out", bytes(4, "gchar**")),
     output("outlen", type("gsize", "gsize*")),
     output("outprespace", type("gsize", "gsize*")),
-    "</parameters>",
-].join("");
+);
 
 const filterSlot = (name: string) => `
-    <method name="${name}" c:identifier="camel_mime_filter_${name}">${filterSignature}</method>
+    ${callable("method", `camel_mime_filter_${name}`, name, filterSignature)}
     <virtual-method name="${name}" invoker="${name}">${filterSignature}</virtual-method>`;
 
 const filterField = (name: string) => `
@@ -101,6 +107,18 @@ const addresses = `<array c:type="CamelHeaderAddress**">${address}</array>`;
 const byteArray = `<array name="GLib.ByteArray" c:type="GByteArray*">${type("guint8", "guint8")}</array>`;
 const stream = type("Stream", "GMimeStream*");
 const file = type("Gio.File", "GFile*");
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (data: Iterable<number>) => new TextDecoder().decode(Uint8Array.from(data));
+const readBytes = (bytes: GLib.Bytes) => decode(bytes.getData() ?? []);
+
+const expectSameAfterCollection = async <T extends object>(read: () => T, describe: (value: T) => unknown) => {
+    const described = describe(read());
+    await expectReleased(() => [read()]);
+    expect(describe(read())).toEqual(described);
+
+    return described;
+};
 
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
@@ -118,20 +136,19 @@ execFileSync(resolveExecutable("gcc"), [
 repository(
     "Camel",
     "1.2",
-    "Camel",
     "camel",
     `<record name="ContentType" c:type="CamelContentType" glib:type-name="CamelContentType"
        glib:get-type="camel_content_type_get_type">
-       ${callable("method", "camel_content_type_simple", "simple", returns(type("utf8", "gchar*")), self("ContentType", "CamelContentType*"))}
+       ${callable("method", "camel_content_type_simple", "simple", signature(returns(type("utf8", "gchar*")), self("ContentType", "CamelContentType*")))}
      </record>
      <record name="HeaderAddress" c:type="CamelHeaderAddress" glib:type-name="CamelHeaderAddress"
        glib:get-type="camel_header_address_get_type">
-       ${callable("constructor", "camel_header_address_new_name", "new_name", returns(address), parameter("name", type("utf8", "const gchar*")))}
-       ${callable("method", "camel_header_address_add_member", "add_member", nothing, self("HeaderAddress", "CamelHeaderAddress*"), parameter("member", address))}
-       ${callable("method", "camel_header_address_format", "format", returns(type("utf8", "gchar*")), self("HeaderAddress", "CamelHeaderAddress*"))}
-       ${callable("function", "camel_header_address_list_append", "list_append", nothing, parameter("addrlistp", addresses), parameter("addr", address))}
-       ${callable("function", "camel_header_address_list_append_list", "list_append_list", nothing, parameter("addrlistp", addresses), parameter("addrs", addresses))}
-       ${callable("function", "camel_header_address_list_clear", "list_clear", nothing, parameter("addrlistp", addresses))}
+       ${callable("constructor", "camel_header_address_new_name", "new_name", signature(returns(address), parameter("name", type("utf8", "const gchar*"))))}
+       ${callable("method", "camel_header_address_add_member", "add_member", signature(nothing, self("HeaderAddress", "CamelHeaderAddress*"), parameter("member", address)))}
+       ${callable("method", "camel_header_address_format", "format", signature(returns(type("utf8", "gchar*")), self("HeaderAddress", "CamelHeaderAddress*")))}
+       ${callable("function", "camel_header_address_list_append", "list_append", signature(nothing, parameter("addrlistp", addresses), parameter("addr", address)))}
+       ${callable("function", "camel_header_address_list_append_list", "list_append_list", signature(nothing, parameter("addrlistp", addresses), parameter("addrs", addresses)))}
+       ${callable("function", "camel_header_address_list_clear", "list_clear", signature(nothing, parameter("addrlistp", addresses)))}
      </record>
      <class name="MimeFilter" c:type="CamelMimeFilter" parent="GObject.Object" glib:type-name="CamelMimeFilter"
        glib:get-type="camel_mime_filter_get_type" glib:type-struct="MimeFilterClass">
@@ -141,78 +158,93 @@ repository(
        <field name="parent_class">${type("GObject.ObjectClass", "GObjectClass")}</field>
        ${filterField("filter")}${filterField("complete")}
      </record>
-     ${callable("function", "camel_mime_parser_content_type", "parser_content_type", returns(type("ContentType", "CamelContentType*")))}
+     ${callable("function", "camel_mime_parser_content_type", "parser_content_type", signature(returns(type("ContentType", "CamelContentType*"))))}
      ${callable(
          "function",
          "camel_mime_parser_step",
          "parser_step",
-         returns(type("gint", "gint"), "none"),
-         optionalOutput("databuffer", bytes(1, "gchar**")),
-         optionalOutput("datalength", type("gsize", "gsize*")),
+         signature(
+             returns(type("gint", "gint"), "none"),
+             optionalOutput("databuffer", bytes(1, "gchar**")),
+             optionalOutput("datalength", type("gsize", "gsize*")),
+         ),
      )}
-     ${callable("function", "camel_html_parser_attr_list", "attr_list", returns(strings("const GPtrArray*"), "none"), optionalOutput("values", strings("const GPtrArray**")))}
+     ${callable("function", "camel_html_parser_attr_list", "attr_list", signature(returns(strings("const GPtrArray*"), "none"), optionalOutput("values", strings("const GPtrArray**"))))}
      ${callable(
          "function",
          "camel_strstrcase",
          "strstrcase",
-         returns(type("utf8", "gchar*")),
-         parameter("haystack", type("utf8", "const gchar*")),
-         parameter("needle", type("utf8", "const gchar*")),
+         signature(
+             returns(type("utf8", "gchar*")),
+             parameter("haystack", type("utf8", "const gchar*")),
+             parameter("needle", type("utf8", "const gchar*")),
+         ),
      )}
      ${callable(
          "function",
          "camel_pstring_add",
          "pstring_add",
-         returns(type("utf8", "const gchar*"), "none"),
-         parameter("string", type("utf8", "gchar*")),
-         parameter("own", type("gboolean", "gboolean")),
+         signature(
+             returns(type("utf8", "const gchar*"), "none"),
+             parameter("string", type("utf8", "gchar*")),
+             parameter("own", type("gboolean", "gboolean")),
+         ),
      )}
-     ${callable("function", "camel_db_sqlize_string", "sqlize_string", returns(type("utf8", "gchar*")), parameter("string", type("utf8", "const gchar*")))}`,
+     ${callable("function", "camel_db_sqlize_string", "sqlize_string", signature(returns(type("utf8", "gchar*")), parameter("string", type("utf8", "const gchar*"))))}`,
 );
 
 repository(
     "GMime",
     "3.0",
-    "GMime",
     "g_mime",
     `<class name="Stream" c:type="GMimeStream" parent="GObject.Object" glib:type-name="GMimeStream"
        glib:get-type="g_mime_stream_get_type">
-       ${callable("method", "g_mime_stream_length", "length", returns(type("guint", "guint"), "none"), self("Stream", "GMimeStream*"))}
-       ${callable("method", "g_mime_stream_mem_set_byte_array", "set_byte_array", nothing, self("Stream", "GMimeStream*"), parameter("array", byteArray))}
-       ${callable("method", "g_mime_stream_mem_set_owner", "set_owner", nothing, self("Stream", "GMimeStream*"), parameter("owner", type("gboolean", "gboolean")))}
+       ${callable("method", "g_mime_stream_length", "length", signature(returns(type("guint", "guint"), "none"), self("Stream", "GMimeStream*")))}
+       ${callable("method", "g_mime_stream_mem_set_byte_array", "set_byte_array", signature(nothing, self("Stream", "GMimeStream*"), parameter("array", byteArray)))}
+       ${callable("method", "g_mime_stream_mem_set_owner", "set_owner", signature(nothing, self("Stream", "GMimeStream*"), parameter("owner", type("gboolean", "gboolean"))))}
      </class>
-     ${callable("function", "g_mime_stream_gio_new", "stream_gio_new", returns(stream), parameter("file", file))}
+     ${callable("function", "g_mime_stream_gio_new", "stream_gio_new", signature(returns(stream), parameter("file", file)))}
      ${callable(
          "function",
          "g_mime_stream_gio_new_with_bounds",
          "stream_gio_new_with_bounds",
-         returns(stream),
-         parameter("file", file),
-         parameter("start", type("gint64", "gint64")),
-         parameter("end", type("gint64", "gint64")),
+         signature(
+             returns(stream),
+             parameter("file", file),
+             parameter("start", type("gint64", "gint64")),
+             parameter("end", type("gint64", "gint64")),
+         ),
      )}
-     ${callable("function", "g_mime_stream_mem_new_with_byte_array", "stream_mem_new_with_byte_array", returns(stream), parameter("array", byteArray))}
-     ${callable("function", "g_mime_certificate_list_get_certificate", "get_certificate", returns(type("Gio.SimpleAction", "GSimpleAction*")))}`,
+     ${callable("function", "g_mime_stream_mem_new_with_byte_array", "stream_mem_new_with_byte_array", signature(returns(stream), parameter("array", byteArray)))}
+     ${callable("function", "g_mime_certificate_list_get_certificate", "get_certificate", signature(returns(type("Gio.SimpleAction", "GSimpleAction*"))))}`,
 );
 
 repository(
     "Gcr",
     "4",
-    "Gcr",
     "gcr",
-    callable("function", "gcr_general_name_get_value_raw", "get_value_raw", returns(type("GLib.Bytes", "GBytes*"))),
+    callable(
+        "function",
+        "gcr_general_name_get_value_raw",
+        "get_value_raw",
+        signature(returns(type("GLib.Bytes", "GBytes*"))),
+    ),
 );
 
 repository(
     "Uhm",
     "1.0",
-    "Uhm",
     "uhm",
     [
         ...["request_body", "request_headers", "response_body", "response_headers"].map((part) =>
-            callable("function", `uhm_message_get_${part}`, `get_${part}`, returns(type("GLib.Bytes", "GBytes*"))),
+            callable(
+                "function",
+                `uhm_message_get_${part}`,
+                `get_${part}`,
+                signature(returns(type("GLib.Bytes", "GBytes*"))),
+            ),
         ),
-        callable("function", "uhm_message_get_uri", "get_uri", returns(type("GLib.Uri", "GUri*"))),
+        callable("function", "uhm_message_get_uri", "get_uri", signature(returns(type("GLib.Uri", "GUri*")))),
     ].join(""),
 );
 
@@ -256,23 +288,11 @@ const Uhm = (await import(join(linkDir, "uhm", "index.js"))) as Record<
     () => GLib.Bytes
 > & { getUri: () => GLib.Uri };
 
-const encode = (text: string) => new TextEncoder().encode(text);
-const decode = (data: Iterable<number>) => new TextDecoder().decode(Uint8Array.from(data));
-
-const readBytes = (bytes: GLib.Bytes) => decode(bytes.getData() ?? []);
-
-const expectSameAfterCollection = async <T extends object>(read: () => T, describe: (value: T) => unknown) => {
-    const described = describe(read());
-    await expectReleased(() => [read()]);
-    expect(describe(read())).toEqual(described);
-
-    return described;
-};
-
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
 test("reads the data and the content type that a Camel parser keeps", async () => {
     const steps = [Camel.parserStep(), Camel.parserStep()];
+
     expect(steps.map(([state, data]) => [state, decode(data)])).toEqual([
         [1, "hello"],
         [1, "hello"],
@@ -291,6 +311,7 @@ test("reads the output that a Camel filter keeps, from its methods and its virtu
 
     for (const name of ["filter", "complete", "vfuncFilter", "vfuncComplete"] as const) {
         const outputs = ["one", "two"].map((text) => filter[name](encode(text), 2));
+
         expect(outputs.map(([data, prespace]) => [decode(data), prespace])).toEqual([
             ["ONE", 2],
             ["TWO", 2],
@@ -336,11 +357,9 @@ test("gives a GMime stream the file or the bytes it reads", async () => {
     const file = Vfs.getLocal().getFileForPath("/gtkx/message");
     await expectReleased(() => [GMime.streamGioNew(file), GMime.streamGioNewWithBounds(file, 0n, 5n)]);
     expect(file.getPath()).toBe("/gtkx/message");
-
     const stream = GMime.streamMemNewWithByteArray(encode("hello"));
     await drainGC();
     expect(stream.length()).toBe(5);
-
     stream.setByteArray(encode("hello world"));
     stream.setOwner(true);
     await drainGC();
