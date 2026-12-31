@@ -6,10 +6,15 @@ import { registerClass } from "@gtkx/runtime";
 import { FiberProvider, useContextBridge } from "its-fine";
 import {
     type ReactNode,
+    Suspense,
+    use,
     useImperativeHandle,
+    useInsertionEffect,
     useLayoutEffect,
     useRef,
+    useState,
 } from "react";
+import { ErrorBoundary } from "react-error-boundary";
 import { createSceneRoot, type Scene, type SceneRoot } from "./renderer.js";
 
 class SceneCanvasBase extends Gtk.Widget {
@@ -41,7 +46,17 @@ type SceneCanvasProps = Omit<GtkWidgetProps<SceneCanvasWidget>, "children"> & {
     children: ReactNode;
 };
 
+const Shown = ({ onShow }: { onShow: () => void }) => {
+    useLayoutEffect(onShow);
+
+    return null;
+};
+
+type Loading = { children: ReactNode; promise: Promise<never> };
+
 const SceneView = ({ children, ref, ...props }: SceneCanvasProps) => {
+    const [failure, setFailure] = useState<{ error: unknown } | null>(null);
+    const [loading, setLoading] = useState<Loading | null>(null);
     const canvas = useRef<SceneCanvasWidget>(null);
     const root = useRef<SceneRoot | null>(null);
     const Bridge = useContextBridge();
@@ -52,19 +67,32 @@ const SceneView = ({ children, ref, ...props }: SceneCanvasProps) => {
         [],
     );
 
-    useLayoutEffect(() => {
-        if (canvas.current === null) return;
-        const created = createSceneRoot(canvas.current.scene);
-        root.current = created;
-        return () => {
-            created.unmount();
-            root.current = null;
-        };
-    }, []);
+    useInsertionEffect(() => () => root.current?.unmount(), []);
 
     useLayoutEffect(() => {
-        root.current?.render(<Bridge>{children}</Bridge>);
+        if (canvas.current === null) return;
+        root.current ??= createSceneRoot(canvas.current.scene);
+        const showLoading = () =>
+            setLoading({ children, promise: new Promise(() => {}) });
+        root.current.render(
+            <Bridge>
+                <ErrorBoundary
+                    fallback={null}
+                    onError={(error) => setFailure({ error })}
+                >
+                    <Suspense fallback={<Shown onShow={showLoading} />}>
+                        {children}
+                        <Shown onShow={() => setLoading(null)} />
+                    </Suspense>
+                </ErrorBoundary>
+            </Bridge>,
+        );
     });
+
+    if (failure !== null) throw failure.error;
+    if (loading !== null && loading.children === children) {
+        use(loading.promise);
+    }
 
     return <SceneCanvasElement {...props} ref={canvas} />;
 };

@@ -129,7 +129,7 @@ export const createSceneRoot = (scene: Scene): SceneRoot => {
         null,
         "",
         console.error,
-        console.error,
+        () => undefined,
         console.error,
         () => undefined,
         null,
