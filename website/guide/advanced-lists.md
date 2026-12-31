@@ -79,14 +79,17 @@ A `GtkMenuButton` builds its popover and every menu item as soon as it has its `
 
 A `GtkPicture` or `GtkImage` given a `file` decodes it on the main thread, so a list of images stutters while it scrolls. Load the images with [glycin](https://gnome.pages.gitlab.gnome.org/glycin/) instead, which decodes them in another process.
 
-Install glycin's development package, `glycin-gtk4-devel` on Fedora or `libglycin-gtk4-2-dev` on Ubuntu, and add `"Gly-2"` and `"GlyGtk4-2"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries):
+Install glycin's development package, `glycin-gtk4-devel` on Fedora or `libglycin-gtk4-2-dev` on Ubuntu, and add `"Gly-2"` and `"GlyGtk4-2"` to [`libraries`](/reference/@gtkx/config/index/type-aliases/Config#libraries). Install [`p-limit`](https://github.com/sindresorhus/p-limit) too: the hook loads at most 16 images at a time, because glycin 2.1 stops answering at about 500:
 
 ```ts [src/use-texture.ts]
 import type * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gly from "@gtkx/gi/gly";
 import * as GlyGtk4 from "@gtkx/gi/glygtk4";
+import pLimit from "p-limit";
 import { useEffect, useState } from "react";
+
+const limit = pLimit(16);
 
 const loadTexture = async (path: string, signal: AbortSignal) => {
     const loader = Gly.Loader.new(Gio.File.newForPath(path));
@@ -103,7 +106,7 @@ export const useTexture = (path: string) => {
 
     useEffect(() => {
         const controller = new AbortController();
-        loadTexture(path, controller.signal).then(
+        limit(() => loadTexture(path, controller.signal)).then(
             (texture) => setLoaded({ path, texture }),
             (error: unknown) => {
                 if (!controller.signal.aborted) console.error(error);
