@@ -1,7 +1,7 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkTreeExpander } from "@gtkx/jsx/gtk";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, use, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type {
     ExpanderDescriptions,
     ListItem,
@@ -27,12 +27,18 @@ import {
 } from "../item-factory.js";
 import { type ItemObject, ItemObjectClass } from "../list-model.js";
 import { type CollectionState, indexOf, toggleRow } from "./collection.js";
-import { type ResolvedRowProps, resolveRowProps, RowProps } from "./row-props.js";
+import {
+    createRowPropsResolver,
+    findRowWidget,
+    resolveRowProps,
+    RowProps,
+    type RowPropsResolver,
+    RowWidgets,
+} from "./row-props.js";
 import { useSizedCells } from "./sized-cells.js";
 
 type RowHost = Gtk.ListItem | Gtk.ColumnViewRow;
 type ToggleRow = (row: Gtk.TreeListRow) => void;
-type RowResolver<H extends RowHost> = (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps;
 
 type CellContext<H extends RowHost> = {
     store: CellStore<H>;
@@ -66,9 +72,17 @@ type CollectionRowsOptions = {
     hasExpander: boolean;
 };
 
+type RowExpanderProps = {
+    record: CellRecord<Gtk.ListItem>;
+    item: ListItem;
+    listRow: Gtk.TreeListRow;
+    description: string | undefined;
+};
+
 type Cells = [factory: Gtk.SignalListItemFactory, cells: ReactNode];
 
 const NO_ROW_PROPS = {};
+const RowPropsContext = createContext<RowPropsResolver<Gtk.ListItem>>(() => null);
 
 const isListHeader = (object: GObject.Object): object is Gtk.ListHeader => object instanceof Gtk.ListHeader;
 const isColumnViewRow = (object: GObject.Object): object is Gtk.ColumnViewRow => object instanceof Gtk.ColumnViewRow;
@@ -166,20 +180,55 @@ function useRowResolver<H extends RowHost>(
     { store, state, onToggle }: CellContext<H>,
     rowProps: ListRowPropsResolver<never> | null | undefined,
     hasExpander: boolean,
-): RowResolver<H> {
-    return useCallback(
-        (record: CellRecord<H>, bound: BoundItem) => {
-            const object = getItemObject(bound);
-            const resolve = rowProps as ListRowPropsResolver<unknown> | null | undefined;
+): RowPropsResolver<H> {
+    return useMemo(
+        () =>
+            createRowPropsResolver((record: CellRecord<H>, bound) => {
+                const object = getItemObject(bound);
+                const resolve = rowProps as ListRowPropsResolver<unknown> | null | undefined;
 
-            const props =
-                resolve == null || object === null
-                    ? NO_ROW_PROPS
-                    : resolve(renderArgs({ store, state, onToggle }, record, object, bound.row));
+                const props =
+                    resolve == null || object === null
+                        ? NO_ROW_PROPS
+                        : resolve(renderArgs({ store, state, onToggle }, record, object, bound.row));
 
-            return resolveRowProps(record.host, props, hasExpander && bound.row !== null);
-        },
+                return resolveRowProps(record.host, props, hasExpander && bound.row !== null);
+            }),
         [store, state, onToggle, rowProps, hasExpander],
+    );
+}
+
+/* TODO: Reset the relation until GTK stops naming a tree expander by each child it gets, whatever its label says.
+ * https://github.com/gtkx-org/gtkx/issues/3826
+ */
+function nameByLabel(expander: Gtk.TreeExpander): () => void {
+    const leaveContent = (): void => {
+        expander.resetRelation(Gtk.AccessibleRelation.LABELLED_BY);
+    };
+
+    const handler = expander.connect("notify::child", leaveContent);
+    leaveContent();
+
+    return () => {
+        expander.disconnect(handler);
+    };
+}
+
+function RowExpander({ record, item, listRow, description }: RowExpanderProps): ReactNode {
+    const props = use(RowPropsContext)(record);
+    const label = props?.accessibleLabel ?? null;
+    const descriptions = [props?.accessibleDescription, description].filter((text) => text != null);
+
+    return (
+        <GtkTreeExpander
+            ref={label === null ? null : nameByLabel}
+            listRow={listRow}
+            hideExpander={item.shouldHideExpander ?? false}
+            indentForDepth={item.shouldIndentForDepth ?? true}
+            indentForIcon={item.shouldIndentForIcon ?? true}
+            accessibleLabel={label}
+            accessibleDescription={descriptions.length === 0 ? null : descriptions.join(", ")}
+        />
     );
 }
 
@@ -196,16 +245,14 @@ function useExpanderRenderer(
             }
 
             trackExpanded(store, record, onToggle);
-            const item = object.value;
             const args = renderArgs({ store, state, onToggle }, record, object, bound.row);
 
             return (
-                <GtkTreeExpander
+                <RowExpander
+                    record={record}
+                    item={object.value}
                     listRow={bound.row}
-                    hideExpander={item.shouldHideExpander ?? false}
-                    indentForDepth={item.shouldIndentForDepth ?? true}
-                    indentForIcon={item.shouldIndentForIcon ?? true}
-                    accessibleDescription={expanderDescription(args, descriptions)}
+                    description={expanderDescription(args, descriptions)}
                 />
             );
         },
@@ -215,10 +262,11 @@ function useExpanderRenderer(
 
 function useCollectionCells(options: CollectionCellsOptions): Cells {
     const { state, render, hasExpander, expanderDescriptions, shouldRecycle = false, isFiltered = false } = options;
+    const { rowProps, isRow = false } = options;
     const { store, factory } = useSizedCells((setup) => createCellFactory(isListItem, setup), options);
     const onToggle = useToggleRow(state, hasExpander);
-    const resolveRow = useRowResolver({ store, state, onToggle }, options.rowProps, hasExpander);
-    const hasRowProps = options.isRow === true && (options.rowProps != null || hasExpander);
+    const resolveRow = useRowResolver({ store, state, onToggle }, rowProps, hasExpander);
+    const hasHostProps = isRow && (rowProps != null || hasExpander);
 
     const renderCell = useCallback(
         (record: CellRecord<Gtk.ListItem>, bound: BoundItem): ReactNode => {
@@ -249,17 +297,20 @@ function useCollectionCells(options: CollectionCellsOptions): Cells {
 
     const cells = useMemo(
         () => (
-            <>
+            <RowPropsContext value={resolveRow}>
                 <ItemCells
                     store={store}
                     render={renderCell}
                     renderExpander={hasExpander ? renderExpander : undefined}
                     shouldRecycle={shouldRecycle}
                 />
-                {hasRowProps && <RowProps store={store} resolve={resolveRow} />}
-            </>
+                {hasHostProps && <RowProps store={store} resolve={resolveRow} />}
+                {rowProps != null && (
+                    <RowWidgets store={store} resolve={resolveRow} findWidget={isRow ? undefined : findRowWidget} />
+                )}
+            </RowPropsContext>
         ),
-        [store, renderCell, hasExpander, renderExpander, shouldRecycle, hasRowProps, resolveRow],
+        [store, renderCell, hasExpander, renderExpander, shouldRecycle, hasHostProps, resolveRow, rowProps, isRow],
     );
 
     return [factory, cells];

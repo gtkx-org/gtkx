@@ -11,6 +11,7 @@ import type {
     GtkGridViewProps,
     GtkListViewProps,
     GtkPopoverMenuProps,
+    GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import type { ArrayProp, FutureTypes } from "@gtkx/runtime";
 import type { Primitive } from "@gtkx/utils";
@@ -90,11 +91,29 @@ type ListItemRenderArgs<T> = {
  * cell of that column instead, where `isActivatable` and `isSelectable` do nothing, since GTK activates and selects
  * the row.
  */
-type ListRowProps = {
-    /** Name a screen reader announces for the row, through `accessible-label`. */
+type ListRowProps = MisnamedRowProps & {
+    /**
+     * Name a screen reader announces for the row, through `accessible-label`. In a tree, the expander of the row has it
+     * too, because the expander takes the focus. In a {@link GridView}, Orca reads the text of a cell instead when
+     * `renderItem` returns a `GtkLabel`; return a `GtkBox` around the label to have this name read.
+     */
     accessibleLabel?: string | undefined;
-    /** Longer description a screen reader announces for the row, through `accessible-description`. */
+    /**
+     * Longer description a screen reader announces for the row, through `accessible-description`. In a tree, the
+     * expander of the row has it too, followed by the wording from `expanderDescriptions`.
+     */
     accessibleDescription?: string | undefined;
+    /**
+     * CSS classes added to the row, or to the cell that a {@link ListItemFactory} renders in a column view. They stay
+     * with the item when GTK shows it in another row.
+     */
+    cssClasses?: readonly string[] | undefined;
+    /**
+     * `Gtk.EventController` elements added to the row, or to the cell that a {@link ListItemFactory} renders in a column
+     * view, such as a `GtkDropTarget` that takes a drop anywhere on the row. They belong to the item: when GTK shows
+     * another item in the row, they unmount, and those of that item mount.
+     */
+    controllers?: GtkWidgetProps["controllers"];
     /** Whether activating the row emits the view's `activate` signal; rows are activatable by default. */
     isActivatable?: boolean | undefined;
     /**
@@ -106,6 +125,11 @@ type ListRowProps = {
     /** Whether clicking or keying the row tries to select it; rows are selectable by default. */
     isSelectable?: boolean | undefined;
 };
+
+/** The GTK names of three row props, which `rowProps` ignores. Under `future.v3ExactPropTypes` they do not compile. */
+type MisnamedRowProps = "v3ExactPropTypes" extends keyof FutureTypes
+    ? { focusable?: never; activatable?: never; selectable?: never }
+    : object;
 
 /** Arguments passed to a {@link ListSectionRenderer} when rendering one section header. */
 type ListSectionRenderArgs<S> = {
@@ -126,9 +150,10 @@ type ListSectionRenderer<S> = (args: ListSectionRenderArgs<S>) => ReactNode;
 /**
  * Returns the {@link ListRowProps} to apply to the row displaying one item. It runs when GTK binds the row to an item,
  * and again when that item changes, compared by identity, when the view receives a new function, and when an `index`
- * or `isExpanded` that it read changes. A cell that renders again from its own state or from a store it reads does not
- * run it. When a row's props depend on data a cell loads, put that data in the item, or read it in the component that
- * renders the view, so that the view receives a new function when the data changes.
+ * or `isExpanded` that it read changes. It can run more than once for a row, so it must be pure. A cell that renders
+ * again from its own state or from a store it reads does not run it. When a row's props depend on data a cell loads,
+ * put that data in the item, or read it in the component that renders the view, so that the view receives a new
+ * function when the data changes.
  */
 type ListRowPropsResolver<T> = (args: ListItemRenderArgs<T>) => ListRowProps;
 
@@ -434,9 +459,10 @@ type SelectionProps<I extends string = string> = {
 };
 
 /**
- * Wording a screen reader announces for the control that expands and collapses a row. GTK names that control
- * after the row's own content and reports whether it is expanded, but says nothing about what activating it
- * does, so these strings supply that and belong in the application's own language.
+ * Wording a screen reader announces for the control that expands and collapses a row. That control is named after the
+ * row's own content, or by the `accessibleLabel` that `rowProps` returns, and GTK reports whether it is expanded, but
+ * says nothing about what activating it does, so these strings supply that and belong in the application's own
+ * language.
  */
 type ExpanderDescriptions = {
     /** Announced while the row is collapsed, such as "Expand". */
@@ -475,8 +501,8 @@ type ExpansionProps<I extends string = string> = {
     onExpandedChange?: ((ids: I[]) => void) | null | undefined;
     /**
      * Wording announced for the expander of every row that can expand, describing what activating it does.
-     * Omitting it leaves those expanders described only by the row they contain, and rows that cannot expand or
-     * that hide their expander are never described.
+     * Omitting it leaves those expanders described only by the row they contain, and it never describes rows that
+     * cannot expand or that hide their expander.
      */
     expanderDescriptions?: ExpanderDescriptions | null | undefined;
 };

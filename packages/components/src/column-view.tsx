@@ -6,7 +6,13 @@ import { applyWrite, isApplyingWrite } from "@gtkx/react/internal";
 import { omit } from "@gtkx/utils";
 import { useMemo } from "react";
 import type { CollectionState } from "./internal/collection.js";
-import type { ColumnViewColumn, ColumnViewProps, ExpanderDescriptions, SortProps } from "./types.js";
+import type {
+    ColumnViewColumn,
+    ColumnViewProps,
+    ExpanderDescriptions,
+    ListRowPropsResolver,
+    SortProps,
+} from "./types.js";
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
 import { useControlledSync } from "./internal/controlled-sync.js";
 import { useFirstHeader } from "./internal/first-header.js";
@@ -25,6 +31,7 @@ type ColumnCellsProps = {
     hasExpander: boolean;
     state: CollectionState;
     expanderDescriptions: ExpanderDescriptions | null | undefined;
+    rowProps: ListRowPropsResolver<never> | null | undefined;
     height: number;
     shouldRecycle: boolean | undefined;
 };
@@ -122,6 +129,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
                     expanderIndex={expanderIndex}
                     state={collection.state}
                     expanderDescriptions={expanderDescriptions}
+                    rowProps={rowProps}
                     height={height}
                     shouldRecycle={shouldRecycle}
                 />
@@ -236,6 +244,7 @@ const ColumnCells = ({
     hasExpander,
     state,
     expanderDescriptions,
+    rowProps,
     height,
     shouldRecycle,
 }: ColumnCellsProps): ReactNode => {
@@ -244,6 +253,7 @@ const ColumnCells = ({
         render: column.renderCell,
         hasExpander,
         expanderDescriptions,
+        rowProps: hasExpander ? rowProps : undefined,
         width: -1,
         height,
         shouldRecycle,

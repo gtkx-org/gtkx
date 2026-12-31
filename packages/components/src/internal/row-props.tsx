@@ -1,8 +1,10 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { useSignal } from "@gtkx/react";
+import { createSlotPortal } from "@gtkx/react/internal";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import type { ListRowProps } from "../types.js";
 import { type BoundItem, type CellRecord, type CellStore, useCellRecords } from "../item-factory.js";
-import { nameCell } from "./cell-names.js";
+import { findCellWidget, nameCell } from "./cell-names.js";
 import { leaveUnfocusableRows } from "./list-focus.js";
 
 type RowHost = Gtk.ListItem | Gtk.ColumnViewRow;
@@ -10,28 +12,38 @@ type RowHost = Gtk.ListItem | Gtk.ColumnViewRow;
 type ResolvedRowProps = {
     accessibleLabel: string | null;
     accessibleDescription: string | null;
+    classNames: string;
+    controllers: ListRowProps["controllers"];
     isActivatable: boolean;
     isFocusable: boolean;
     isSelectable: boolean;
 };
 
-type RowPropsResolver<H extends RowHost> = (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps;
-
-type Resolution<H extends RowHost> = {
-    version: number;
-    resolve: RowPropsResolver<H>;
-    props: ResolvedRowProps;
-};
+type RowPropsResolver<H extends RowHost> = (record: CellRecord<H>) => ResolvedRowProps | null;
+type Resolution = { version: number; props: ResolvedRowProps };
 
 type RowPropsProps<H extends RowHost> = {
     store: CellStore<H>;
     resolve: RowPropsResolver<H>;
 };
 
+type FindWidget = (host: Gtk.ListItem) => Gtk.Widget | null;
+type RowWidgetsProps = RowPropsProps<Gtk.ListItem> & { findWidget?: FindWidget | undefined };
+
+type RowWidgetProps = Pick<ResolvedRowProps, "classNames" | "controllers"> & {
+    host: Gtk.ListItem;
+    itemKey: string;
+    findWidget: FindWidget;
+};
+
+const findRowWidget: FindWidget = (cell) => findCellWidget(cell)?.getParent() ?? null;
+
 function resolveRowProps(host: RowHost, props: ListRowProps, hasExpander: boolean): ResolvedRowProps {
     return {
         accessibleLabel: props.accessibleLabel ?? null,
         accessibleDescription: props.accessibleDescription ?? null,
+        classNames: props.cssClasses?.join(" ") ?? "",
+        controllers: props.controllers,
         isActivatable: props.isActivatable ?? true,
         isFocusable: props.isFocusable ?? !(hasExpander || host instanceof Gtk.ColumnViewCell),
         isSelectable: props.isSelectable ?? true,
@@ -66,32 +78,33 @@ function applyRowProps(host: RowHost, props: ResolvedRowProps, previous: Resolve
     }
 }
 
-function rowPropsFor<H extends RowHost>(
-    resolutions: WeakMap<CellRecord<H>, Resolution<H>>,
-    record: CellRecord<H>,
-    resolve: RowPropsResolver<H>,
-): ResolvedRowProps | null {
-    if (record.bound === null) {
-        return null;
-    }
+function createRowPropsResolver<H extends RowHost>(
+    resolve: (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps,
+): RowPropsResolver<H> {
+    const resolutions: WeakMap<CellRecord<H>, Resolution> = new WeakMap();
 
-    const cached = resolutions.get(record);
+    return (record) => {
+        if (record.bound === null) {
+            return null;
+        }
 
-    if (cached?.version === record.version && cached.resolve === resolve) {
-        return cached.props;
-    }
+        const cached = resolutions.get(record);
 
-    const props = resolve(record, record.bound);
-    resolutions.set(record, { version: record.version, resolve, props });
+        if (cached?.version === record.version) {
+            return cached.props;
+        }
 
-    return props;
+        const props = resolve(record, record.bound);
+        resolutions.set(record, { version: record.version, props });
+
+        return props;
+    };
 }
 
 function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): ReactNode {
     const records = useCellRecords(store);
-    const [resolutions] = useState(() => new WeakMap<CellRecord<H>, Resolution<H>>());
     const [applied] = useState(() => new WeakMap<H, ResolvedRowProps>());
-    const rows = records.map((record) => ({ host: record.host, props: rowPropsFor(resolutions, record, resolve) }));
+    const rows = records.map((record) => ({ host: record.host, props: resolve(record) }));
 
     useLayoutEffect(() => {
         let isAnyUnfocused = false;
@@ -127,4 +140,43 @@ function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): Reac
     return null;
 }
 
-export { resolveRowProps, RowProps, type ResolvedRowProps };
+function RowWidget({ host, itemKey, classNames, controllers, findWidget }: RowWidgetProps): ReactNode {
+    const [widget, setWidget] = useState<Gtk.Widget | null>(null);
+    useSignal(host, "notify::item", () => setWidget(findWidget(host)), { isImmediate: true });
+    useSignal(widget, "notify::parent", () => setWidget(null));
+
+    useLayoutEffect(() => {
+        const names = classNames.split(" ").filter((name) => name !== "" && widget?.hasCssClass(name) === false);
+
+        for (const name of names) {
+            widget?.addCssClass(name);
+        }
+
+        return () => {
+            for (const name of names) {
+                widget?.removeCssClass(name);
+            }
+        };
+    }, [widget, classNames]);
+
+    return widget === null ? null : createSlotPortal("controllers", controllers, widget, itemKey);
+}
+
+function RowWidgets({ store, resolve, findWidget = findCellWidget }: RowWidgetsProps): ReactNode {
+    return useCellRecords(store).map((record) => {
+        const props = resolve(record);
+
+        return props === null || (props.classNames === "" && props.controllers == null) ? null : (
+            <RowWidget
+                key={record.key}
+                host={record.host}
+                itemKey={record.itemKey}
+                classNames={props.classNames}
+                controllers={props.controllers}
+                findWidget={findWidget}
+            />
+        );
+    });
+}
+
+export { createRowPropsResolver, findRowWidget, resolveRowProps, RowProps, RowWidgets, type RowPropsResolver };

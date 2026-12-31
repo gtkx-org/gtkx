@@ -2,7 +2,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 
 const namedCells: WeakSet<Gtk.ColumnViewCell> = new WeakSet();
 
-function findCellWidget(cell: Gtk.ColumnViewCell): Gtk.Widget | null {
+function findCellWidget(cell: Gtk.ListItem): Gtk.Widget | null {
     const child = cell.getChild();
 
     if (child !== null) {
@@ -51,4 +51,4 @@ function clearCellNames(cell: Gtk.ColumnViewCell): void {
     }
 }
 
-export { clearCellNames, nameCell, restoreCellNames };
+export { clearCellNames, findCellWidget, nameCell, restoreCellNames };

@@ -2,9 +2,9 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import type { ReactNode } from "react";
 import { GtkBox, GtkSignalListItemFactory } from "@gtkx/jsx/gtk";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { ListItemFactoryProps, ListItemRenderArgs } from "./types.js";
-import { resolveRowProps, RowProps } from "./internal/row-props.js";
+import { createRowPropsResolver, resolveRowProps, RowProps, RowWidgets } from "./internal/row-props.js";
 import { useSizedCells } from "./internal/sized-cells.js";
 import {
     type BoundItem,
@@ -65,9 +65,11 @@ function ListItemFactory<T extends GObject.Object>({
         [store, itemClass, renderItem, estimatedItemWidth, estimatedItemHeight],
     );
 
-    const resolveRow = useCallback(
-        (record: CellRecord<Gtk.ListItem>, bound: BoundItem) =>
-            resolveRowProps(record.host, rowProps?.(listItemArgs(store, record, bound, itemClass)) ?? {}, false),
+    const resolveRow = useMemo(
+        () =>
+            createRowPropsResolver((record: CellRecord<Gtk.ListItem>, bound) =>
+                resolveRowProps(record.host, rowProps?.(listItemArgs(store, record, bound, itemClass)) ?? {}, false),
+            ),
         [store, itemClass, rowProps],
     );
 
@@ -75,7 +77,12 @@ function ListItemFactory<T extends GObject.Object>({
         <>
             <GtkSignalListItemFactory {...store.handlers} />
             <ItemCells store={store} render={render} shouldRecycle={shouldRecycle} />
-            {rowProps != null && <RowProps store={store} resolve={resolveRow} />}
+            {rowProps != null && (
+                <>
+                    <RowProps store={store} resolve={resolveRow} />
+                    <RowWidgets store={store} resolve={resolveRow} />
+                </>
+            )}
         </>
     );
 }
