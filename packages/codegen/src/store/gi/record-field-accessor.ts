@@ -458,7 +458,7 @@ const tagValuesFor = (tagEnum: GirEnum, names: readonly string[]): string[] =>
     names.map((name) => {
         const member = tagEnum.members.find((candidate) => candidate.name === name);
 
-        if (member === undefined) {
+        if (member?.value === undefined) {
             throw new Error(`The union tag ${tagEnum.name} has no member '${name}'`);
         }
 

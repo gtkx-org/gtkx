@@ -55,6 +55,7 @@ import {
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../../gir/ancestry.js";
 import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
 import { HIDDEN_VTABLE_SLOTS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
+import { globalTypeRef } from "../../gir/namespace.js";
 import { type GirParameter, isCallerAllocatedOut } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBraced } from "../../writer/emit.js";
@@ -107,6 +108,7 @@ type VfuncSignature = {
 type VfuncCallable = {
     callable: GirFunction;
     returnType: string;
+    renderSignature: (context: ModuleContext) => string;
 };
 
 type VfuncEntry = {
@@ -660,6 +662,7 @@ const vfuncCallables = (context: ModuleContext, namespaceName: string, klass: Gi
         members.set(slot.key, {
             callable: { ...callbackAsFunction(slot.callback), parameters },
             returnType: vfuncSlotSignature(context, slot).returnType,
+            renderSignature: (target) => `${vfuncSlotSignature(target, slot).header};`,
         });
     }
 
@@ -843,7 +846,9 @@ const vfuncSlotSignature = (context: ModuleContext, slot: VtableSlot, isOptional
         .join(", ");
 
     const returnType =
-        pair === undefined ? slotResultType(context, slot) : `Promise<${asyncResultType(context, pair)}>`;
+        pair === undefined
+            ? slotResultType(context, slot)
+            : `${globalTypeRef(context.namespace, "Promise")}<${asyncResultType(context, pair)}>`;
 
     return { header: `${slot.key}${isOptional ? "?" : ""}(${signature}): ${returnType}`, returnType };
 };
@@ -1034,5 +1039,6 @@ export {
     vfuncMemberKey,
     vfuncMemberNames,
     vfuncSlotCallbacks,
+    type VfuncCallable,
     type VfuncMemberMode,
 };

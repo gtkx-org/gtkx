@@ -217,8 +217,12 @@ const resolveAccessor = (args: PropertyAccessorArgs): ResolvedAccessor | undefin
     return accessor;
 };
 
-const resolveAccessorTypes = (context: ModuleContext, property: GirProperty): InheritedAccessorTypes | undefined => {
-    const accessor = resolvePropertyMetadata(context, property);
+const resolveAccessorTypes = (
+    context: ModuleContext,
+    property: GirProperty,
+    inheritedTypes?: InheritedAccessorTypes,
+): InheritedAccessorTypes | undefined => {
+    const accessor = resolvePropertyMetadata(context, property, inheritedTypes);
 
     if (accessor === undefined) {
         return undefined;
@@ -413,6 +417,7 @@ export {
     isNullableProperty,
     isNullablePropertyRead,
     isNullablePropertyWrite,
+    renderAccessorPairSignature,
     renderPropertyDescriptor,
     resolveAccessor,
     resolvePropertyMetadata,

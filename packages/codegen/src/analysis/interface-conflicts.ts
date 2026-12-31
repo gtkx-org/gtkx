@@ -3,7 +3,7 @@ import type { GirFunction } from "../gir/function.js";
 import type { Library } from "../gir/library.js";
 import type { GirParameter } from "../gir/parameter.js";
 import type { ModuleContext } from "../writer/context.js";
-import { resolveClassOrInterface, type ResolvedAncestor, resolveInterfaces } from "../gir/ancestry.js";
+import { ancestorChain, isSubtype, type ResolvedAncestor, supertypes } from "../gir/ancestry.js";
 import {
     type InstanceScope,
     instanceScope,
@@ -11,7 +11,7 @@ import {
     renderInstanceMethodReturnType,
 } from "../store/gi/callables.js";
 import { memberName } from "../store/gi/method.js";
-import { protectedChainSlotKeys, vfuncCallables, vfuncMemberNames } from "../store/gi/vtable.js";
+import { protectedChainSlotKeys, type VfuncCallable, vfuncCallables, vfuncMemberNames } from "../store/gi/vtable.js";
 import { comparisonContextFor } from "../writer/comparison-context.js";
 import { canTakeInheritedName, collectInheritedMethods } from "./inheritance.js";
 import { inputParameters } from "./param-structure.js";
@@ -72,6 +72,20 @@ const areCallablesIdentical = (context: ModuleContext, own: Member, other: Membe
     return areKeysEqual(keys.own.inputs, keys.other.inputs) && keys.own.output === keys.other.output;
 };
 
+const hasOnlyInputs = ({ callable }: Member): boolean =>
+    callable.parameters.every((parameter) => parameter.direction === "in");
+
+const narrowsReturn = (context: ModuleContext, own: Member, other: Member): boolean => {
+    const { returnValue } = own.callable;
+    const base = other.callable.returnValue;
+
+    return (
+        (base.nullable || !returnValue.nullable) &&
+        isSubtype(context.library, returnValue.type, base.type) &&
+        [own, other].every(hasOnlyInputs)
+    );
+};
+
 const areCallablesAssignable = (context: ModuleContext, own: Member, other: Member): boolean => {
     const keys = callableKeyPair(context, own, other);
 
@@ -83,7 +97,7 @@ const areCallablesAssignable = (context: ModuleContext, own: Member, other: Memb
         return false;
     }
 
-    return keys.other.output === "void" || keys.own.output === keys.other.output;
+    return keys.other.output === "void" || keys.own.output === keys.other.output || narrowsReturn(context, own, other);
 };
 
 const collectMethods = (context: ModuleContext, klass: GirClass, members: MemberTable): void => {
@@ -98,6 +112,16 @@ const collectMethods = (context: ModuleContext, klass: GirClass, members: Member
     }
 };
 
+const claimInheritedVfuncs = (context: ModuleContext, iface: ResolvedAncestor, inherited: MemberTable): void => {
+    for (const [name, member] of vfuncCallables(comparisonContextFor(context), iface.namespaceName, iface.klass)) {
+        const owned = inherited.get(name);
+
+        if (owned === undefined || areCallablesAssignable(context, member, owned)) {
+            inherited.set(name, member);
+        }
+    }
+};
+
 const inheritedMembers = (context: ModuleContext, klass: GirClass): ClaimedMembers => {
     const inherited: MemberTable = new Map();
     collectMethods(context, klass, inherited);
@@ -108,31 +132,43 @@ const inheritedMembers = (context: ModuleContext, klass: GirClass): ClaimedMembe
         }
     }
 
+    const [, parent] = ancestorChain(context.library, klass, context.namespace.name);
+
+    for (const base of parent === undefined ? [] : supertypes(context.library, parent)) {
+        if (base.klass.isInterface) {
+            claimInheritedVfuncs(context, base, inherited);
+        }
+    }
+
     return { inherited, interfaces: new Map() };
 };
 
+const interfaceVfuncs = ({ context, iface, ifaceNamespace }: InterfaceConflictOptions): Map<string, VfuncCallable> => {
+    const source = { klass: iface, namespaceName: ifaceNamespace };
+    const scratch = comparisonContextFor(context);
+    const vfuncs: Map<string, VfuncCallable> = new Map();
+
+    for (const { klass, namespaceName } of [source, ...supertypes(context.library, source)]) {
+        for (const [name, vfunc] of klass.isInterface ? vfuncCallables(scratch, namespaceName, klass) : []) {
+            if (!vfuncs.has(name)) {
+                vfuncs.set(name, vfunc);
+            }
+        }
+    }
+
+    return vfuncs;
+};
+
 const interfaceMembers = (options: InterfaceConflictOptions): MemberTable => {
+    const { context, iface, ifaceNamespace } = options;
     const members: MemberTable = new Map();
-    collectMethods(options.context, options.iface, members);
+    collectMethods(context, iface, members);
 
-    const prerequisites = interfaceSupertypes(options.context.library, {
-        klass: options.iface,
-        namespaceName: options.ifaceNamespace,
-    });
-
-    const visited: Set<string> = new Set();
-
-    for (const prerequisite of prerequisites) {
-        collectSupertypeMembers(options.context, prerequisite, visited, members);
+    for (const { klass } of supertypes(context.library, { klass: iface, namespaceName: ifaceNamespace })) {
+        collectMethods(context, klass, members);
     }
 
-    const scratch = comparisonContextFor(options.context);
-
-    for (const [key, member] of vfuncCallables(scratch, options.ifaceNamespace, options.iface)) {
-        members.set(key, member);
-    }
-
-    return members;
+    return new Map([...members, ...interfaceVfuncs(options)]);
 };
 
 const claimInterfaceMembers = (options: InterfaceConflictOptions, claimed: ClaimedMembers): void => {
@@ -160,6 +196,21 @@ const conflictingMemberNames = (options: InterfaceConflictOptions, claimed: Clai
     [...interfaceMembers(options)]
         .filter((entry) => isConflictingMember(options.context, claimed, entry))
         .map(([name]) => name);
+
+const claimNarrowedVfuncs = (options: InterfaceConflictOptions, claimed: ClaimedMembers): Map<string, string> => {
+    const narrowed: Map<string, string> = new Map();
+
+    for (const [name, vfunc] of interfaceVfuncs(options)) {
+        const owned = claimed.inherited.get(name) ?? claimed.interfaces.get(name);
+
+        if (owned !== undefined && narrowsReturn(options.context, vfunc, owned)) {
+            narrowed.set(name, vfunc.renderSignature(options.context));
+            claimed.inherited.set(name, vfunc);
+        }
+    }
+
+    return narrowed;
+};
 
 const protectedVfuncNames = (options: InterfaceConflictOptions): string[] => {
     const { context, klass, iface, ifaceNamespace } = options;
@@ -198,61 +249,13 @@ const interfaceConflicts = (options: InterfaceConflictOptions, claimed: ClaimedM
     return names.length === 0 ? names : [...new Set([...names, ...CHAINABLE_SIGNAL_MEMBERS])];
 };
 
-const rootPrerequisite = (library: Library): ResolvedAncestor[] => {
-    const root = resolveClassOrInterface(library, "GObject", "Object");
-
-    return root === undefined ? [] : [root];
-};
-
-const interfaceSupertypes = (
-    library: Library,
-    entry: Pick<ResolvedAncestor, "klass" | "namespaceName">,
-): ResolvedAncestor[] => {
-    const prerequisites = entry.klass.prerequisites
-        .map((name) => resolveClassOrInterface(library, entry.namespaceName, name))
-        .filter((prerequisite) => prerequisite !== undefined);
-
-    return prerequisites.length === 0 ? rootPrerequisite(library) : prerequisites;
-};
-
-const classSupertypes = (library: Library, entry: ResolvedAncestor): ResolvedAncestor[] => {
-    const interfaces = resolveInterfaces(library, entry.namespaceName, entry.klass.implements);
-
-    if (entry.klass.parent === undefined) {
-        return interfaces;
-    }
-
-    const parent = resolveClassOrInterface(library, entry.namespaceName, entry.klass.parent);
-
-    return parent === undefined ? interfaces : [parent, ...interfaces];
-};
-
-const directSupertypes = (library: Library, entry: ResolvedAncestor): ResolvedAncestor[] =>
-    entry.klass.isInterface ? interfaceSupertypes(library, entry) : classSupertypes(library, entry);
-
-const collectSupertypeMembers = (
-    context: ModuleContext,
-    entry: ResolvedAncestor,
-    visited: Set<string>,
-    members: MemberTable,
-): void => {
-    const key = `${entry.namespaceName}.${entry.klass.name}`;
-
-    if (visited.has(key)) {
-        return;
-    }
-
-    visited.add(key);
-    collectMethods(context, entry.klass, members);
-
-    for (const supertype of directSupertypes(context.library, entry)) {
-        collectSupertypeMembers(context, supertype, visited, members);
-    }
-};
-
 const supertypeMembers = (context: ModuleContext, base: ResolvedAncestor): MemberTable => {
     const members: MemberTable = new Map();
-    collectSupertypeMembers(context, base, new Set(), members);
+    collectMethods(context, base.klass, members);
+
+    for (const { klass } of supertypes(context.library, base)) {
+        collectMethods(context, klass, members);
+    }
 
     return members;
 };
@@ -283,6 +286,7 @@ const omittedTypeRef = (typeRef: string, omissions: string[]): string =>
 export {
     type ClaimedMembers,
     claimInterfaceMembers,
+    claimNarrowedVfuncs,
     inheritedMembers,
     interfaceConflicts,
     omittedKeys,

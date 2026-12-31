@@ -1,6 +1,7 @@
 import type { GirClass } from "./class.js";
 import type { Library } from "./library.js";
 import type { GirNamespace } from "./namespace.js";
+import type { TypeId } from "./type-id.js";
 import type { GirType } from "./type.js";
 import { splitOptionalNamespace } from "./type-ref.js";
 
@@ -9,6 +10,8 @@ type ResolvedAncestor = {
     namespace: GirNamespace;
     namespaceName: string;
 };
+
+type SupertypeSource = Pick<ResolvedAncestor, "klass" | "namespaceName">;
 
 type ParentRef = {
     namespaceName: string | undefined;
@@ -84,4 +87,68 @@ function* ancestorChain(library: Library, klass: GirClass, namespaceName: string
     }
 }
 
-export { resolveClassOrInterface, resolveInterfaces, ancestorChain, getParentRef, type ResolvedAncestor };
+const rootPrerequisite = (library: Library): ResolvedAncestor[] => {
+    const root = resolveClassOrInterface(library, "GObject", "Object");
+
+    return root === undefined ? [] : [root];
+};
+
+const interfaceSupertypes = (library: Library, { klass, namespaceName }: SupertypeSource): ResolvedAncestor[] => {
+    const prerequisites = klass.prerequisites
+        .map((name) => resolveClassOrInterface(library, namespaceName, name))
+        .filter((prerequisite) => prerequisite !== undefined);
+
+    return prerequisites.length === 0 ? rootPrerequisite(library) : prerequisites;
+};
+
+const classSupertypes = (library: Library, { klass, namespaceName }: SupertypeSource): ResolvedAncestor[] => {
+    const interfaces = resolveInterfaces(library, namespaceName, klass.implements);
+
+    if (klass.parent === undefined) {
+        return interfaces;
+    }
+
+    const parent = resolveClassOrInterface(library, namespaceName, klass.parent);
+
+    return parent === undefined ? interfaces : [parent, ...interfaces];
+};
+
+function* supertypes(
+    library: Library,
+    source: SupertypeSource,
+    visited: Set<GirClass> = new Set(),
+): Generator<ResolvedAncestor> {
+    const direct = source.klass.isInterface ? interfaceSupertypes(library, source) : classSupertypes(library, source);
+
+    for (const supertype of direct) {
+        if (!visited.has(supertype.klass)) {
+            visited.add(supertype.klass);
+            yield supertype;
+            yield* supertypes(library, supertype, visited);
+        }
+    }
+}
+
+const isSameType = (left: TypeId | undefined, right: TypeId | undefined): boolean =>
+    left?.nsId === right?.nsId && left?.id === right?.id;
+
+const isSubtype = (library: Library, ref: TypeId | undefined, baseRef: TypeId | undefined): boolean => {
+    const type = ref === undefined ? undefined : getAncestor(library.typeFor(ref));
+    const base = baseRef === undefined ? undefined : getAncestor(library.typeFor(baseRef));
+
+    return (
+        type !== undefined && base !== undefined && supertypes(library, type).some(({ klass }) => klass === base.klass)
+    );
+};
+
+export {
+    resolveClassOrInterface,
+    resolveInterfaces,
+    ancestorChain,
+    getParentRef,
+    isSameType,
+    isSubtype,
+    supertypes,
+    type ResolvedAncestor,
+    type SupertypeSource,
+};

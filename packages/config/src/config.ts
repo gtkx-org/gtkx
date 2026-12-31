@@ -74,7 +74,9 @@ type Config = {
      *
      * When a listed library is the path of a file in a system library directory, such as
      * `/usr/lib/libastal-bluetooth.so.0.1.0`, codegen records the file's soname instead, so the app also finds the
-     * library where another distribution or a Flatpak installs it. The dynamic linker loads any other path as written.
+     * library where another distribution or a Flatpak installs it. It does the same for a file name
+     * that is not a soname, such as `libskk` or `libgranite-7.so.7.8.1`, when the file is in a system library directory.
+     * The dynamic linker loads any other path as written.
      *
      * @defaultValue None: GTKX searches the directories in `GI_GIR_PATH`, the `gir-1.0` directories under
      * `XDG_DATA_HOME`, `XDG_DATA_DIRS` and `/usr/share`, as `g-ir-scanner` does, then the GIR directories pkg-config

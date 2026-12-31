@@ -128,7 +128,7 @@ export {
     type SignalMap,
 } from "./signal.js";
 export { retainWrapperClasses };
-export { defineEnumType, defineStatics } from "./statics.js";
+export { defineEnumType, defineStatics, resolveEnum, resolveEnumMembers } from "./statics.js";
 export { t } from "./t.js";
 export { resolveType } from "./type.js";
 export { refuseInvalidText } from "./text.js";

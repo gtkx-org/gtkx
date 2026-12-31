@@ -9,6 +9,7 @@ import {
     collectInheritedMethods,
     collectInheritedPropertyTypes,
     collectInterfaceMergeOmissions,
+    collectNarrowedProperties,
     hasNaturalClassChainMember,
     hasNaturalMember,
     naturalSignalMemberNames,
@@ -17,12 +18,14 @@ import {
 import {
     type ClaimedMembers,
     claimInterfaceMembers,
+    claimNarrowedVfuncs,
     inheritedMembers,
     interfaceConflicts,
     omittedKeys,
     omittedTypeRef,
     precedentInterfaceMethods,
 } from "../../analysis/interface-conflicts.js";
+import { redeclaredInterfaceMethods } from "../../analysis/redeclared-methods.js";
 import { ancestorChain, getParentRef, type ResolvedAncestor } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredFunctionName } from "../../gir/function.js";
@@ -36,6 +39,7 @@ import {
     instanceScope,
     isEmittableCallable,
     renderClassInstanceMember,
+    renderInstanceMethodSignature,
     renderShadowingClassInstanceMember,
     renderShadowingInstanceMethodSignature,
     renderStaticHead,
@@ -55,7 +59,7 @@ import { gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype } from "./gty
 import { memberName, methodExportName } from "./method.js";
 import { nativeIdentityMember } from "./native-instance.js";
 import { appendReadablePropertyRegistration, renderPropertyDeclarations } from "./properties.js";
-import { renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
+import { renderAccessorPairSignature, renderResolvedPropertyAccessor, resolveAccessor } from "./property-accessor.js";
 import { type FieldOwner, renderRecordFieldAccessor } from "./record-field-accessor.js";
 import { computeRecordFieldSlots, type RecordFieldSlot } from "./record-layout.js";
 import { appendWrapperClassRegistration } from "./registration.js";
@@ -71,6 +75,7 @@ type ImplementedRef = {
     conflicts: string[];
     signalMembers: string[];
     precedentMethods: GirFunction[];
+    narrowedVfuncs: Map<string, string>;
 };
 
 type MemberDeclarationsOptions = {
@@ -228,7 +233,14 @@ const appendInterfaceMerge = (
     }
 
     const merges = implemented.map((ref) => interfaceMerge(context, klass, ref));
-    const members = merges.flatMap((merge) => merge.members);
+    const narrowedVfuncs = new Map(implemented.flatMap((ref) => [...ref.narrowedVfuncs]));
+
+    const members = [
+        ...collectNarrowedProperties(context, klass).map(renderAccessorPairSignature),
+        ...narrowedVfuncs.values(),
+        ...merges.flatMap((merge) => merge.members),
+    ];
+
     const body = members.length === 0 ? "{}" : `{\n${indentMembers(members)}\n}`;
 
     context.declare({
@@ -504,6 +516,25 @@ const inheritedInterfaceKeys = (context: ModuleContext, klass: GirClass): Set<st
     return keys;
 };
 
+const redeclaredMethodMembers = (
+    context: ModuleContext,
+    klass: GirClass,
+    ref: ImplementedRef,
+    mergeOmissions: string[],
+): string[] => {
+    if (mergeOmissions.length === 0) {
+        return [];
+    }
+
+    return redeclaredInterfaceMethods(context, klass, {
+        klass: ref.interfaceKlass,
+        namespaceName: ref.interfaceNamespace,
+    })
+        .filter(({ method }) => !mergeOmissions.includes(methodExportName(method)))
+        .map(({ owner, method }) => renderInstanceMethodSignature(context, method, instanceScope(owner.name, owner)))
+        .filter((member): member is string => member !== undefined);
+};
+
 const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: ImplementedRef): InterfaceMerge => {
     const omissions = collectInterfaceMergeOmissions(context, klass, {
         klass: ref.interfaceKlass,
@@ -518,12 +549,15 @@ const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: Implemente
 
     const scope = instanceScope(ref.interfaceKlass.name, ref.interfaceKlass);
 
-    const members = ref.precedentMethods
+    const precedentMembers = ref.precedentMethods
         .filter((method) => mergeOmissions.includes(methodExportName(method)))
         .map((method) => renderShadowingInstanceMethodSignature(context, method, scope))
         .filter((member): member is string => member !== undefined);
 
-    return { typeRef: omittedTypeRef(ref.typeRef, mergeOmissions), members };
+    return {
+        typeRef: omittedTypeRef(ref.typeRef, mergeOmissions),
+        members: [...precedentMembers, ...redeclaredMethodMembers(context, klass, ref, mergeOmissions)],
+    };
 };
 
 const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | undefined => {
@@ -551,6 +585,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
         hasNaturalClassChainMember(context, klass, member),
     );
 
+    const narrowedVfuncs = claimNarrowedVfuncs(conflictOptions, options.claimed);
     const conflicts = [...new Set([...interfaceConflicts(conflictOptions, options.claimed), ...classSignalMembers])];
     const precedentMethods = precedentInterfaceMethods(conflictOptions, options.claimed);
     claimInterfaceMembers(conflictOptions, options.claimed);
@@ -566,6 +601,7 @@ const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | und
             (member) => !hasNaturalClassChainMember(context, klass, member),
         ),
         precedentMethods,
+        narrowedVfuncs,
     };
 };
 

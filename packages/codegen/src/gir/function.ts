@@ -1,3 +1,4 @@
+import { isRecord } from "@gtkx/utils";
 import type { GirAnnotations } from "./annotations.js";
 import type { ParseContext } from "./type-id.js";
 import {
@@ -50,6 +51,7 @@ type GirFunction = {
     returnValue: GirReturnValue;
 };
 
+const PARAMETER_INDEX_ATTRIBUTES: Set<string> = new Set(["@_length", "@_closure", "@_destroy"]);
 const DECLARED_FUNCTION_NAMES: WeakMap<GirFunction, string> = new WeakMap();
 
 const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]> = {
@@ -265,6 +267,35 @@ const normalizeCallerArrayLengths = (fn: GirFunction, node: RawNode): void => {
     }
 };
 
+const shiftParameterIndices = (value: unknown, key = ""): unknown => {
+    if (Array.isArray(value)) {
+        return value.map((entry) => shiftParameterIndices(entry));
+    }
+
+    if (isRecord(value)) {
+        return Object.fromEntries(
+            Object.entries(value).map(([name, entry]) => [name, shiftParameterIndices(entry, name)]),
+        );
+    }
+
+    return PARAMETER_INDEX_ATTRIBUTES.has(key) ? String(Number(value) + 1) : value;
+};
+
+const withPlainInstance = (node: RawNode): RawNode => {
+    const instance = getChild(getChild(node, "parameters"), "instance-parameter");
+
+    if (instance === undefined) {
+        return node;
+    }
+
+    const shifted = shiftParameterIndices(node) as RawNode;
+
+    return {
+        ...shifted,
+        parameters: { parameter: [instance, ...getChildren(getChild(shifted, "parameters"), "parameter")] },
+    };
+};
+
 const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => {
     const instanceNode = getChild(getChild(node, "parameters"), "instance-parameter");
     const callable = parseCallable(node, context);
@@ -317,6 +348,7 @@ export {
     applyCallableOverrides,
     declaredFunctionName,
     functionFromNode,
+    withPlainInstance,
     methodAsConstructor,
     methodFromNode,
     type GirFunction,

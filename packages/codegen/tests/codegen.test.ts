@@ -12269,6 +12269,59 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(runUnbound(directory.path)).toEqual([0, true]);
     });
 
+    it("types the notify handler of a narrowed property as the ancestor that declares it does", async () => {
+        using directory = createProject();
+
+        writeFileSync(
+            join(directory.path, "Narrowed-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0"
+               xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="Gtk" version="4.0"/>
+               <namespace name="Narrowed" version="1.0" shared-library="libgtk-4.so.1"
+                 c:identifier-prefixes="Narrowed" c:symbol-prefixes="narrowed">
+                 <class name="BackButton" parent="Gtk.Button" glib:type-name="NarrowedBackButton"
+                   glib:get-type="narrowed_back_button_get_type">
+                   <property name="label" writable="1"><type name="utf8" c:type="gchar*"/></property>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi, jsx } = resolveStore(directory.path);
+        const girPath = resolveGirPath([directory.path]);
+        await runCodegen({ libraries: ["Narrowed-1.0"], girPath, gi, jsx: jsx ?? undefined });
+
+        const consumer = `import type * as Gtk from "@gtkx/gi/gtk";
+            import type { GtkButtonProps } from "@gtkx/jsx/gtk";
+            import type { NarrowedBackButtonProps } from "@gtkx/jsx/narrowed";
+            export const asButton = (props: NarrowedBackButtonProps<Gtk.Button>): GtkButtonProps<Gtk.Button> => props;`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("binds a library its typelib gives by a file name through its soname", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        const versioned = basename(installedLibrary("libgobject-2.0.so.0"));
+
+        compileTypelib(
+            gir,
+            join(directory.path, "lib/girepository-1.0"),
+            ["libgio-2.0", versioned, "libgtkx-absent"].join(","),
+        );
+
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi });
+
+        expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
+            "Unbound-1.0": ["libgio-2.0.so.0", "libgobject-2.0.so.0", "libgtkx-absent"],
+        });
+
+        expect(runUnbound(directory.path)).toEqual([0, true]);
+    });
+
     it("regenerates bindings when the typelib that gives their shared library changes", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);

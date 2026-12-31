@@ -23,7 +23,7 @@ import {
     renderReadonlyView,
     type TsTypeTarget,
 } from "../../analysis/ts-type.js";
-import { ancestorChain } from "../../gir/ancestry.js";
+import { ancestorChain, isSameType, isSubtype, supertypes } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { elementDocLinksFor } from "../gi/doc-links.js";
@@ -280,16 +280,32 @@ const renderObjectPropType = (
 const optionalValueTypes = (library: Library, property: GirProperty): string =>
     isNullablePropertyWrite({ library }, property) ? " | null | undefined" : " | undefined";
 
+const notifiedType = (state: PropCollectorState, property: GirProperty, declaring: DeclaringType): string => {
+    const { library } = state.owner;
+    let type = property.type;
+    let isNullable = isNullablePropertyRead(state.types, property);
+
+    for (const { klass } of supertypes(library, {
+        klass: declaring.klass,
+        namespaceName: declaring.namespace.name,
+    })) {
+        const inherited = klass.properties.find(({ name }) => name === property.name);
+
+        if (inherited !== undefined && (isSameType(type, inherited.type) || isSubtype(library, type, inherited.type))) {
+            type = inherited.type;
+            isNullable ||= isNullablePropertyRead(state.types, inherited);
+        }
+    }
+
+    return renderReactPropType(state.types, type, { isNullable });
+};
+
 const appendPropertyLines = (
     state: PropCollectorState,
     property: GirProperty,
     jsName: string,
     declaring: DeclaringType,
 ): void => {
-    const readType = renderReactPropType(state.types, property.type, {
-        isNullable: isNullablePropertyRead(state.types, property),
-    });
-
     const writeType = renderReactPropType(state.types, property.type, {
         isInput: true,
         canAcceptTypedArrayViews: property.transferOwnership === "none",
@@ -327,7 +343,8 @@ const appendPropertyLines = (
         appendDefaultPropLine(state, property, jsName);
     }
 
-    const handlerType = `((value: ${readType}, self: Self) => void) | null | undefined`;
+    const valueType = notifiedType(state, property, declaring);
+    const handlerType = `((value: ${valueType}, self: Self) => void) | null | undefined`;
     state.propLines.push(`${notifyDoc(property, jsName, spec.links)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
 };
 
