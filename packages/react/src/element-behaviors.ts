@@ -10,8 +10,15 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIsA } from "@gtkx/runtime";
-import { findNativeSignalHandler, getHandle, isDerivedType } from "@gtkx/runtime/internal";
+import { getClassType, getInstanceType, onceSignal, type SignalHandlerId, typeFromName, typeIsA } from "@gtkx/runtime";
+import {
+    findNativeSignalHandler,
+    getHandle,
+    isDerivedType,
+    keepWrapper,
+    resolveFunction,
+    t,
+} from "@gtkx/runtime/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type {
@@ -132,10 +139,12 @@ type CustomChildren = {
     isSyncing: boolean;
 };
 
+type ShownLayout = { layout: Adw.Layout | null; slots: Gio.ListStore };
 type OverlayChildPositioner = (area: OverlaySize, natural: OverlaySize) => OverlayChildPosition;
 type MenuAttribute = string | boolean | Gio.Icon | null;
 
 const SLOT_SUFFIX = "Slot";
+const GOBJECT_LIBRARY = "libgobject-2.0.so.0";
 const log: Logger = createLogger("react");
 const bufferChildDeprecation = { hasWarned: false };
 const childSetter = childSetterSlot<AdwChildSetter>();
@@ -248,6 +257,34 @@ const scrollableChildProp: ElementBehavior = {
     },
 };
 
+const shownLayouts: WeakMap<Adw.MultiLayoutView, ShownLayout> = new WeakMap();
+
+const setObjectData = t.bind(
+    GOBJECT_LIBRARY,
+    "g_object_set_data_full",
+    [t.object(), t.string(), t.object("full"), t.buffer],
+    t.void,
+);
+
+const unref = resolveFunction(GOBJECT_LIBRARY, "g_object_unref");
+
+const layoutSlotContent: ElementBehavior<Adw.LayoutSlot> = {
+    init: (layoutSlot) => {
+        layoutSlot.on("notify::root", () => {
+            const view = findLayoutView(layoutSlot);
+
+            if (view !== null) {
+                recordLayoutSlot(view, layoutSlot);
+
+                queueMicrotask(() => {
+                    fillLayoutSlot(layoutSlot);
+                });
+            }
+        });
+    },
+    committed: fillLayoutSlot,
+};
+
 const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     attach: (view, child, info) => {
         const id = getSlotId(info.slot);
@@ -269,6 +306,13 @@ const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
 
         if (view.getChild(id) === child) {
             view.setChild(id, new Adw.Bin());
+        }
+    },
+    committed: (view) => {
+        for (const layoutSlot of shownLayouts.get(view)?.slots ?? []) {
+            if (layoutSlot instanceof Adw.LayoutSlot) {
+                fillLayoutSlot(layoutSlot);
+            }
         }
     },
 };
@@ -2352,6 +2396,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     AdwSidebarSection: {
         behaviors: [sidebarItems],
     },
+    AdwLayoutSlot: {
+        behaviors: [layoutSlotContent],
+    },
     AdwMultiLayoutView: {
         behaviors: [multiLayoutLayouts("children"), multiLayoutLayouts("layouts"), multiLayoutSlots],
     },
@@ -2605,6 +2652,66 @@ const addMainOption = (application: Gtk.Application, option: MainOption): void =
         option.argDescription ?? null,
     );
 };
+
+function findLayoutView(layoutSlot: Adw.LayoutSlot): Adw.MultiLayoutView | null {
+    const view = layoutSlot.getRoot() === null ? null : layoutSlot.getAncestor(getClassType(Adw.MultiLayoutView));
+
+    return view instanceof Adw.MultiLayoutView ? view : null;
+}
+
+function holdLayoutSlots(view: Adw.MultiLayoutView, layout: Adw.Layout | null): Gio.ListStore {
+    const slots = new Gio.ListStore({ itemType: Adw.LayoutSlot });
+    keepWrapper(view);
+    setObjectData(getHandle(view), "gtkx-layout-slots", getHandle(slots), unref);
+    shownLayouts.set(view, { layout, slots });
+
+    return slots;
+}
+
+function recordLayoutSlot(view: Adw.MultiLayoutView, layoutSlot: Adw.LayoutSlot): void {
+    const layout = view.getLayout();
+    const shown = shownLayouts.get(view);
+    const slots = shown?.layout === layout ? shown.slots : holdLayoutSlots(view, layout);
+
+    if (!slots.find(layoutSlot)[0]) {
+        slots.append(layoutSlot);
+    }
+}
+
+function keepingDefaultWidget(root: Gtk.Root | null, rebuild: () => void): void {
+    const window = root instanceof Gtk.Window ? root : null;
+    const defaultWidget = window?.getDefaultWidget() ?? null;
+    window?.setDefaultWidget(null);
+    rebuild();
+    window?.setDefaultWidget(defaultWidget);
+}
+
+/**
+ * TODO: libadwaita 1.9 looks for the slots of a layout only when it shows the layout, and uses the ones it found until
+ * it shows a layout again. A slot added in between has no child, so GTKX shows its layout again, and keeps the slots
+ * that the view uses. Remove this and `shownLayouts` once a libadwaita release follows the slots of the shown layout
+ * and GTKX requires it.
+ * https://gitlab.gnome.org/GNOME/libadwaita/-/blob/1.9.4/src/adw-multi-layout-view.c#L684
+ */
+function fillLayoutSlot(layoutSlot: Adw.LayoutSlot): void {
+    const view = findLayoutView(layoutSlot);
+    const layout = view?.getLayout() ?? null;
+    const child = view?.getChild(layoutSlot.getSlotId()) ?? null;
+
+    if (view === null || layout === null || child === null || child.getRoot() !== null) {
+        return;
+    }
+
+    applyMutation(() => {
+        keepingDefaultWidget(view.getRoot(), () => {
+            keepingFocus([view], () => {
+                view.setLayout(new Adw.Layout({ content: new Adw.Bin() }));
+                shownLayouts.delete(view);
+                view.setLayout(layout);
+            });
+        });
+    });
+}
 
 function getSlotId(name: string): string | null {
     if (name.length <= SLOT_SUFFIX.length || !name.endsWith(SLOT_SUFFIX)) {
