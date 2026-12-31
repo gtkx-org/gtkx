@@ -62,7 +62,6 @@ type FlushingField = {
 };
 
 type ScrolledLinesProps = { value: number; count?: number; height?: number };
-
 type TypedField = ControlledCase<boolean | number | string> & { widget: () => Gtk.Widget; cursor: () => number };
 
 const LATE_UPDATES: { when: string; defer: (update: () => void) => void }[] = [

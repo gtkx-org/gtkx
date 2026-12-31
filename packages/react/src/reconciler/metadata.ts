@@ -56,7 +56,7 @@ type TypeInfo = {
     childNamingProps: Set<string>;
     childPositionProps: Map<string, string>;
     anchoredProps: Set<string>;
-    rangedProps: Map<string, string[]>;
+    rangeProps: Map<string, string[]>;
     behaviors: ElementBehavior[];
     omittedProps: Set<string>;
     unsupportedProps: Set<string>;
@@ -194,12 +194,7 @@ const accumulateControlledProps = (info: TypeInfo, ancestor: string): void => {
             info.anchoredProps.add(prop);
         }
 
-        if (range !== undefined && !info.rangedProps.has(prop)) {
-            info.rangedProps.set(
-                prop,
-                range.filter((bound) => bound !== undefined),
-            );
-        }
+        info.rangeProps.getOrInsertComputed(prop, () => range?.filter((bound) => bound !== undefined) ?? []);
     }
 };
 
@@ -333,7 +328,7 @@ const createTypeInfo = (name: string, chain: readonly string[]): TypeInfo => ({
     childNamingProps: new Set(),
     childPositionProps: new Map(),
     anchoredProps: new Set(),
-    rangedProps: new Map(),
+    rangeProps: new Map(),
     behaviors: [],
     omittedProps: new Set(),
     unsupportedProps: new Set(),

@@ -605,6 +605,7 @@ const refersToMissingChild = (node: ElementNode, info: TypeInfo, name: string, v
         : typeof value === "number" && value >= childModel(node, property).getNItems();
 };
 
+const rangePropsFor = (info: TypeInfo, prop: string): string[] => info.rangeProps.get(prop) ?? [];
 const waitingHandlerKey = (prop: string): string => `waiting:${prop}`;
 
 const isWaitingDefault = (node: ElementNode, name: string): boolean =>
@@ -617,7 +618,7 @@ const stopWaiting = (node: ElementNode, name: string): void => {
     waitingDefaults.get(node)?.delete(name);
     disconnectHandler(node, waitingHandlerKey(name));
 
-    for (const bound of typeInfoFor(node.typeName).rangedProps.get(name) ?? []) {
+    for (const bound of rangePropsFor(typeInfoFor(node.typeName), name)) {
         disconnectHandler(node, waitingHandlerKey(`${name}:${bound}`));
     }
 };
@@ -633,7 +634,7 @@ const keepWaiting = (node: ElementNode, name: string): void => {
 };
 
 const writeInitialValue = (node: ElementNode, name: string, value: unknown): void => {
-    const range = typeInfoFor(node.typeName).rangedProps.get(name) ?? [];
+    const range = rangePropsFor(typeInfoFor(node.typeName), name);
     writeValue(node.object, name, value);
     settleQueuedNotifies(node.object, name);
 
@@ -1322,11 +1323,9 @@ const controlledHandlerKey = (prop: string): string => `controlled:${prop}`;
 const refusedHandlerKey = (prop: string): string => `refused:${prop}`;
 const refuse = (): boolean => true;
 
-const watchedSignals = (prop: string, { signal, range }: ControlledProp): [string, string][] => [
+const watchedSignals = (info: TypeInfo, prop: string, { signal }: ControlledProp): [string, string][] => [
     [prop, signal],
-    ...(range ?? [])
-        .filter((bound) => bound !== undefined)
-        .map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
+    ...rangePropsFor(info, prop).map((bound): [string, string] => [`${prop}:${bound}`, `notify::${kebabCase(bound)}`]),
 ];
 
 const queueSettle = (node: ElementNode, queue: Set<ElementNode>): void => {
@@ -1381,7 +1380,7 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
             connectInternalHandlerAfter(node, refusedHandlerKey(prop), controlled.refusedSignal, refuse);
         }
 
-        for (const [name, signal] of watchedSignals(prop, controlled)) {
+        for (const [name, signal] of watchedSignals(info, prop, controlled)) {
             if (next[prop] === undefined) {
                 disconnectHandler(node, controlledHandlerKey(name));
             } else {

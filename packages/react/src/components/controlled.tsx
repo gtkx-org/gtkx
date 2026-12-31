@@ -309,7 +309,7 @@ const useSearchFocus = (props: Props): Props => {
         mountedRef.current = null;
 
         if (bar?.getSearchMode() === true) {
-            focusSearch(props.entry ?? bar.getChild());
+            focusSearch(props.entry === undefined ? bar.getChild() : props.entry);
         }
     });
 

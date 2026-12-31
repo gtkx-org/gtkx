@@ -10,9 +10,10 @@ import {
     AdwViewStackPage,
     AdwWindow,
 } from "@gtkx/jsx/adw";
-import { GtkBox, GtkLabel, GtkSearchBar, GtkSearchEntry, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel, GtkSearchBar, GtkSearchEntry, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 type MountCase = {
@@ -33,7 +34,7 @@ type TypedCase<W extends Gtk.Widget> = {
 
 const SAMPLED_FRAMES = 6;
 const ANIMATED = { areAnimationsEnabled: true };
-const mountCase = <W extends Gtk.Widget>(entry: TypedCase<W>): MountCase => entry as MountCase;
+const searchRef = createRef<Gtk.SearchEntry>();
 
 const MOUNT_CASES = [
     mountCase<Adw.BottomSheet>({
@@ -161,6 +162,13 @@ const OPENINGS: { place: string; open: (view: ReactNode) => Promise<void> }[] = 
     },
 ];
 
+function mountCase<W extends Gtk.Widget>(entry: TypedCase<W>): MountCase {
+    return entry as MountCase;
+}
+
+const hasFocus = (widget: Gtk.Widget | null): boolean =>
+    widget !== null && widget.getRoot()?.getFocus()?.isAncestor(widget) === true;
+
 const sampleFrames = <V,>(widget: Gtk.Widget, sample: () => V): Promise<V[]> =>
     new Promise((resolve) => {
         const samples: V[] = [];
@@ -192,7 +200,7 @@ describe.each(OPENINGS)("a view mounted $place", ({ open }) => {
         expect(await sampled.promise).toEqual(Array.from({ length: SAMPLED_FRAMES }, () => true));
     });
 
-    it.each(MOUNT_CASES)("holds the rendered $name when its ref is set", async ({ view, read, rendered }) => {
+    it.each(MOUNT_CASES)("has the rendered $name when its ref is set", async ({ view, read, rendered }) => {
         const values = vi.fn();
 
         await open(
@@ -204,5 +212,36 @@ describe.each(OPENINGS)("a view mounted $place", ({ open }) => {
         );
 
         expect(values.mock.calls).toEqual([[rendered]]);
+    });
+
+    it("focuses the entry of a search bar that is open", async () => {
+        await open(
+            <GtkSearchBar searchModeEnabled>
+                <GtkSearchEntry ref={searchRef} />
+            </GtkSearchBar>,
+        );
+
+        expect(hasFocus(searchRef.current)).toBe(true);
+    });
+});
+
+describe("an open search bar mounted beside the entry it is given", () => {
+    const view = (entry: Gtk.SearchEntry | null) => (
+        <GtkBox>
+            <GtkButton label="Other" />
+            <GtkSearchEntry ref={searchRef} />
+            {entry && (
+                <GtkSearchBar searchModeEnabled entry={entry}>
+                    <GtkLabel label="Filters" />
+                </GtkSearchBar>
+            )}
+        </GtkBox>
+    );
+
+    it("focuses that entry", async () => {
+        const { rerender } = await render(view(null));
+        expect(hasFocus(searchRef.current)).toBe(false);
+        await rerender(view(searchRef.current));
+        expect(hasFocus(searchRef.current)).toBe(true);
     });
 });
