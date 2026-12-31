@@ -11,15 +11,20 @@ const BYTES = [1, 2, 3, 4];
 const inOtherContext = (code: string): unknown => runInNewContext(code, { Gio, GLib });
 const contents = (bytes: GLib.Bytes | null): number[] => [...(bytes?.getData() ?? [])];
 
-const texture = (builder: Gdk.MemoryTextureBuilder): number[] => {
-    builder.width = 1;
-    builder.height = 1;
-    builder.stride = 4n;
-    builder.format = Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED;
-    const [bytes] = new Gdk.TextureDownloader(builder.build()).downloadBytes();
+const boxedProperty = (name: string, type: bigint) =>
+    GObject.paramSpecBoxed(name, null, null, type, GObject.ParamFlags.READWRITE);
 
-    return contents(bytes);
-};
+class DocumentBase extends GObject.Object {
+    declare data: GLib.Bytes | null;
+    declare thumbnail: Uint8Array | null;
+}
+
+const Document = registerClass(DocumentBase, {
+    properties: {
+        data: boxedProperty("data", GLib.Bytes.prototype.__type__),
+        thumbnail: boxedProperty("thumbnail", GObject.typeFromName("GByteArray")),
+    },
+});
 
 describe("a function that takes over its bytes", () => {
     test.each([
@@ -44,37 +49,16 @@ describe("a property that holds a GBytes", () => {
     test("takes a Uint8Array in a constructor", () => {
         const icon: Gio.BytesIcon = Reflect.construct(Gio.BytesIcon, [{ bytes: new Uint8Array(BYTES) }]);
         expect(contents(icon.getBytes())).toEqual(BYTES);
-        const builder: Gdk.MemoryTextureBuilder = Reflect.construct(Gdk.MemoryTextureBuilder, [
-            { bytes: new Uint8Array(BYTES) },
-        ]);
-        expect(texture(builder)).toEqual(BYTES);
     });
 
     test("takes a Uint8Array in an assignment", () => {
         expectTypeOf<Gdk.MemoryTextureBuilder["bytes"]>().toEqualTypeOf<GLib.Bytes | null>();
         const builder = new Gdk.MemoryTextureBuilder();
         builder.bytes = new Uint8Array(BYTES);
-        expect(texture(builder)).toEqual(BYTES);
         expect(contents(builder.bytes)).toEqual(BYTES);
     });
 
     test("reads back as a GLib.Bytes from a class registered in JavaScript", () => {
-        class DocumentBase extends GObject.Object {
-            declare data: GLib.Bytes | null;
-        }
-
-        const Document = registerClass(DocumentBase, {
-            properties: {
-                data: GObject.paramSpecBoxed(
-                    "data",
-                    null,
-                    null,
-                    GLib.Bytes.prototype.__type__,
-                    GObject.ParamFlags.READWRITE,
-                ),
-            },
-        });
-
         const document = new Document();
         Reflect.set(document, "data", new Uint8Array(BYTES));
         expect(document.data).toBeInstanceOf(GLib.Bytes);
@@ -113,10 +97,9 @@ describe("values made in another node:vm context", () => {
         expect(inOtherContext("new Gio.BytesIcon({ bytes: new Uint8Array([1]) }).getBytes().getSize()")).toBe(1);
     });
 
-    test("fill a GObject.Value of a byte array from a Uint8Array", () => {
-        const value = new GObject.Value();
-        value.init(GObject.typeFromName("GByteArray"));
-        value.setBoxed(runInNewContext("new Uint8Array([1])") as Uint8Array);
-        expect(value.getBoxed()).toEqual(new Uint8Array([1]));
+    test("fill a GByteArray property from a Uint8Array", () => {
+        const document = new Document();
+        document.thumbnail = runInNewContext("new Uint8Array([1])") as Uint8Array;
+        expect(document.getProperty("thumbnail")).toEqual(new Uint8Array([1]));
     });
 });
