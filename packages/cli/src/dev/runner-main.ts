@@ -87,6 +87,11 @@ const startRunner = async (
         connectDevTools();
     }
 
+    if (headless) {
+        const { keepSettingsForSession } = await import("./session-settings.js");
+        keepSettingsForSession();
+    }
+
     const { defaultDevRunnerDeps } = await import("./runner-deps.js");
 
     const runner = createDevRunner(
