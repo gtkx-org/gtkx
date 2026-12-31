@@ -12182,18 +12182,14 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                 `<constant name="${name}" value="${name}" c:type="G_${name}"><type name="utf8" c:type="gchar*"/></constant>`,
         },
         {
-            kind: "functions",
+            kind: "functions and types",
             declared: "function",
             render: (name: string) =>
-                `<function name="${name}" c:identifier="g_get_monotonic_time">
-                   <return-value transfer-ownership="none"><type name="gint64" c:type="gint64"/></return-value>
-                 </function>`,
-        },
-        {
-            kind: "types",
-            declared: "undefined",
-            render: (name: string) =>
-                `<alias name="${name}" c:type="G${name}"><type name="gint" c:type="gint"/></alias>`,
+                /^[a-z]/.test(name)
+                    ? `<function name="${name}" c:identifier="g_get_monotonic_time">
+                         <return-value transfer-ownership="none"><type name="gint64" c:type="gint64"/></return-value>
+                       </function>`
+                    : `<alias name="${name}" c:type="G${name}"><type name="gint" c:type="gint"/></alias>`,
         },
     ])("binds a library whose $kind have the names of what its bindings import", async ({ declared, render }) => {
         using directory = createProject();

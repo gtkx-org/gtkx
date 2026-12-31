@@ -8,7 +8,7 @@ import {
     collectInterfaceProperties,
     resolvePrerequisiteReference,
 } from "../../analysis/inheritance.js";
-import { declaredTypeNames, type GirNamespace } from "../../gir/namespace.js";
+import { declaredNames, type GirNamespace } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
@@ -169,7 +169,7 @@ const interfacePropertyBase = (context: ModuleContext, iface: GirClass, member: 
 };
 
 const interfacePropertyMapName = (namespace: GirNamespace, className: string, suffix: string): string => {
-    const taken = declaredTypeNames(namespace);
+    const taken = declaredNames(namespace);
     let name = `${className}${suffix}`;
 
     while (taken.has(name)) {

@@ -8,7 +8,7 @@ import { omittedTypeRef, prerequisiteConflicts } from "../../analysis/interface-
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { resolveClassOrInterface, resolveInterfaces } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
-import { declaredTypeNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
+import { declaredNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { privateName, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import {
@@ -359,7 +359,7 @@ const renderInterfaceType = (
 };
 
 const implTypeName = (namespace: GirNamespace, className: string): string => {
-    const taken = declaredTypeNames(namespace);
+    const taken = declaredNames(namespace);
     let name = `${className}Impl`;
 
     while (taken.has(name)) {
