@@ -46,8 +46,8 @@ const getRenderedPages = (view: Adw.NavigationView): Adw.NavigationPage[] =>
         .map(({ object }) => object)
         .filter((object) => object instanceof Adw.NavigationPage);
 
-const releasePageFocus = (page: Adw.NavigationPage | null): void => {
-    const node = page === null ? undefined : elementNodes.get(page);
+const releasePageFocus = (page: Adw.NavigationPage): void => {
+    const node = elementNodes.get(page);
 
     if (node !== undefined) {
         releaseFocus(node);
@@ -56,21 +56,16 @@ const releasePageFocus = (page: Adw.NavigationPage | null): void => {
 
 const leaveRemovedPages = (view: Adw.NavigationView): void => {
     const stack = getPageStack(view);
-    const visible = view.getVisiblePage();
-    const kept = stack.filter((page) => !removedPages.has(page));
+    const visible = stack.at(-1);
+    const kept = stack.filter((page) => page === visible || !removedPages.has(page));
 
-    if (kept.length === stack.length) {
-        return;
+    if (kept.length < stack.length) {
+        view.replace(kept);
     }
 
-    if (kept.length === 0) {
+    if (visible !== undefined && removedPages.has(visible) && !view.pop()) {
         releasePageFocus(visible);
         view.replace(getRenderedPages(view).slice(0, 1));
-    } else if (visible === null || !removedPages.has(visible)) {
-        view.replace(kept);
-    } else {
-        view.replace([...kept, visible]);
-        view.pop();
     }
 };
 
