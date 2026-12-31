@@ -1,6 +1,6 @@
 import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import type { SourceMapPayload } from "node:module";
-import { isPathInside, warn } from "@gtkx/utils";
+import { errorMessage, isPathInside, warn } from "@gtkx/utils";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, matchesGlob, relative, resolve } from "node:path";
@@ -136,6 +136,26 @@ const writeComponent = async (source: string, output: string, { code, map }: Com
     writeFileSync(`${output}.map`, JSON.stringify({ ...lowered.map, file, sources }));
 };
 
+const compileComponent = async (
+    compiled: string,
+    source: string,
+    options: ResolvedReactCompilerOptions,
+): Promise<CompilerOutput | undefined> => {
+    const code = readFileIfExists(compiled);
+
+    if (code === null || !isMemoizable(code, source, options)) {
+        return undefined;
+    }
+
+    const inputMap = JSON.parse(readFileSync(`${compiled}.map`, "utf8")) as SourceMapPayload;
+
+    try {
+        return await compileSource(code.replace(SOURCE_MAP_COMMENT_RE, ""), source, options, inputMap);
+    } catch (error) {
+        throw new Error(`The React Compiler failed on ${source}: ${errorMessage(error)}`, { cause: error });
+    }
+};
+
 const compileComponents = async (
     root: string,
     modules: string[],
@@ -146,22 +166,12 @@ const compileComponents = async (
     await compileModules(root, modules, staging.path, COMPONENT_OPTIONS);
 
     for (const source of modules) {
-        const module = relative(join(root, SOURCE_DIR), source).replace(/\.(m?)t(sx?)$/, ".$1j$2");
-        const code = readFileIfExists(join(staging.path, module));
+        const compiled = relative(join(root, SOURCE_DIR), source).replace(/\.(m?)t(sx?)$/, ".$1j$2");
+        const output = await compileComponent(join(staging.path, compiled), source, options);
 
-        if (code === null || !isMemoizable(code, source, options)) {
-            continue;
-        }
-
-        const inputMap = JSON.parse(readFileSync(join(staging.path, `${module}.map`), "utf8")) as SourceMapPayload;
-        const compiled = await compileSource(code.replace(SOURCE_MAP_COMMENT_RE, ""), source, options, inputMap);
-
-        if (compiled !== undefined) {
-            for (const warning of compiled.warnings) {
-                warn(warning);
-            }
-
-            await writeComponent(source, join(outDir, module.replace(PRESERVED_JSX_RE, ".js")), compiled);
+        if (output !== undefined) {
+            output.warnings.forEach((warning) => warn(warning));
+            await writeComponent(source, join(outDir, compiled.replace(PRESERVED_JSX_RE, ".js")), output);
         }
     }
 };
