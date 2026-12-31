@@ -88,9 +88,9 @@ const assertRegistered = (name: string, cls: unknown): void => {
 /**
  * Creates a JSX component for a GType, including custom types created with `registerClass`.
  * The component behaves as the generated element of the type's nearest ancestor that has one: it runs an application,
- * presents a window or a dialog, takes the props that element adds to its properties, such as `items` of a `GMenu`,
- * renders the `component` that `elements.config` names, and routes element-valued props into named child slots, which
- * bare intrinsic elements cannot do.
+ * presents a window or a dialog, pauses a media stream when it unmounts, takes the props that element adds to its
+ * properties, such as `items` of a `GMenu`, renders the `component` that `elements.config` names, and routes
+ * element-valued props into named child slots, which bare intrinsic elements cannot do.
  *
  * When no type it inherits from places widget children, as for a direct `Gtk.Widget` subclass, each child widget becomes
  * a child of the instance, in JSX order after the children the class creates itself. The class lays them out in

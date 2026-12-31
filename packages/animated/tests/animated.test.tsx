@@ -19,6 +19,7 @@ import {
     GtkBox,
     GtkButton,
     type GtkButtonProps,
+    type GtkCallbackActionProps,
     GtkCustomLayout,
     GtkDropDown,
     GtkFixed,
@@ -756,12 +757,14 @@ describe("animated - generated prop contracts", () => {
         type InheritedCssName = AnimatedProps<GtkButtonProps>["cssName"];
         type Keyval = AnimatedProps<GtkKeyvalTriggerProps>["keyval"];
         type Opacity = ComponentProps<typeof AnimatedLabel>["opacity"];
+        type ShortcutCallback = AnimatedProps<GtkCallbackActionProps>["callback"];
         const listRef = createRef<Gtk.StringList>();
         expectTypeOf<FluidValue<string[]>>().not.toExtend<Strings>();
         expectTypeOf<FluidValue<string[]>>().not.toExtend<NamedStrings>();
         expectTypeOf<FluidValue<string>>().not.toExtend<InheritedCssName>();
         expectTypeOf<FluidValue<number>>().not.toExtend<Keyval>();
         expectTypeOf<FluidValue<number>>().toExtend<Opacity>();
+        expectTypeOf<FluidValue<Gtk.ShortcutFunc>>().toExtend<ShortcutCallback>();
 
         await render(
             <GtkDropDown model={<AnimatedStringList ref={listRef} strings={["First", "Second"]} />} />,

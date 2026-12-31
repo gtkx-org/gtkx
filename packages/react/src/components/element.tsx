@@ -199,7 +199,7 @@ const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props 
     return <Fragment key={key}>{buildElement(typeName, record)}</Fragment>;
 };
 
-const constructOnlyProps = (typeName: string, record: Props): Props => {
+const getConstructOnlyProps = (typeName: string, record: Props): Props => {
     const { constructOnly, declaredConstructOnly } = typeInfoFor(typeName);
     const props: Props = {};
 
@@ -211,7 +211,7 @@ const constructOnlyProps = (typeName: string, record: Props): Props => {
 };
 
 const useRefreshKey = (typeName: string, record: Props): number => {
-    const props = constructOnlyProps(typeName, record);
+    const props = getConstructOnlyProps(typeName, record);
     const [build, setBuild] = useState<RefreshBuild>(() => ({ props, key: 0 }));
 
     if (Object.keys(props).some((name) => !Object.is(build.props[name], props[name]))) {

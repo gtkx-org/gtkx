@@ -660,6 +660,50 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
+    it("pauses the media stream that an edit of a construct-only prop replaces", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Player } from "./player.tsx";`, "<Player />");
+
+        project.write(
+            "src/clock.ts",
+            `import { ParamFlags, paramSpecInt } from "@gtkx/gi/gobject";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { createElementComponent } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            const flags = ParamFlags.READWRITE | ParamFlags.CONSTRUCT_ONLY;
+            const Clock = registerClass(class extends Gtk.MediaStream {
+                vfuncPlay() { return true; }
+                vfuncPause() {}
+            }, { typeName: "ExampleClock", properties: { rate: paramSpecInt("rate", null, null, 0, 9, 0, flags) } });
+            export const ClockElement = createElementComponent("ExampleClock", Clock);`,
+        );
+
+        const player = (rate: number) => `
+            import { GtkMediaControls } from "@gtkx/jsx/gtk";
+            import { useEffect, useRef, useState } from "react";
+            import { ClockElement } from "./clock.ts";
+            import { useProbe } from "./probe.ts";
+            export const Player = () => {
+                const streamRef = useRef(null);
+                const streams = useRef(new Set());
+                const [playing, setPlaying] = useState("");
+                useProbe("Player", playing);
+                useEffect(() => {
+                    streams.current.add(streamRef.current);
+                    setPlaying([...streams.current].map((stream) => stream.getPlaying()).join(" "));
+                });
+                return <GtkMediaControls mediaStream={<ClockElement ref={streamRef} rate={${String(rate)}} playing />} />;
+            };`;
+
+        project.write("src/player.tsx", player(1));
+
+        await app.run(async () => {
+            await expect.poll(app.value("Player")).toBe("true");
+            project.write("src/player.tsx", player(2));
+            await expect.poll(app.value("Player")).toBe("false true");
+        });
+    });
+
     it("keeps the elements whose construct-only props an edit leaves alone", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Choices } from "./choices.tsx";`, "<Choices />");
