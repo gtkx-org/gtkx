@@ -13,6 +13,7 @@ import {
     closeSync,
     constants,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     openSync,
     renameSync,
@@ -110,6 +111,12 @@ const STATIC_HEADLESS_ENV = {
     ALSOFT_LOGLEVEL: "0",
 };
 
+const DEFAULT_CONFIG_DIRS = "/etc/xdg";
+/* TODO: Give GTK a font resolution until WebKitGTK falls back to 96 dpi for a monitor that reports no size, as Sway's
+ * headless output does. Without either one, every web view after the first of a process stays blank.
+ * https://github.com/gtkx-org/gtkx/issues/1490
+ */
+const GTK_SETTINGS = "[Settings]\ngtk-xft-dpi=98304\n";
 const SOCKET_TIMEOUT_MS = 15_000;
 const CONNECT_RETRY_MS = 10;
 
@@ -193,6 +200,15 @@ const startCompositor = (executable: string, runtimeDir: string, options: Headle
         stdio: ["ignore", "ignore", "pipe"],
         env: { ...process.env, [HEADLESS_HELPER_ENV]: runtimeDir },
     });
+};
+
+const runtimeEnv = (runtimeDir: string): Record<string, string | undefined> => {
+    const configDir = join(runtimeDir, "config");
+    mkdirSync(join(configDir, "gtk-4.0"), { recursive: true });
+    writeFileSync(join(configDir, "gtk-4.0/settings.ini"), GTK_SETTINGS);
+    const configDirs = process.env.XDG_CONFIG_DIRS || DEFAULT_CONFIG_DIRS;
+
+    return { XDG_RUNTIME_DIR: runtimeDir, XDG_CONFIG_DIRS: `${configDir}:${configDirs}`, DISPLAY: undefined };
 };
 
 const noop = (): void => undefined;
@@ -593,7 +609,7 @@ const startHeadlessDisplay = async (
 
     try {
         applyEnv(env, STATIC_HEADLESS_ENV);
-        applyEnv(env, { XDG_RUNTIME_DIR: runtimeDir, DISPLAY: undefined });
+        applyEnv(env, runtimeEnv(runtimeDir));
         const busMonitor = startSessionBus(executables.bus, runtimeDir, recordChild);
         monitorStops.push(busMonitor.stop);
         const busAddress = `unix:path=${busMonitor.path}`;

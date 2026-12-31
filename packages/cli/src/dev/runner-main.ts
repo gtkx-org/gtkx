@@ -56,6 +56,15 @@ const stageProjectFiles = async (
     return localeDir;
 };
 
+const importRunnerDeps = async (isHeadless: boolean | undefined): Promise<typeof import("./runner-deps.js")> => {
+    if (isHeadless) {
+        const { keepSettingsForSession } = await import("./session-settings.js");
+        keepSettingsForSession();
+    }
+
+    return import("./runner-deps.js");
+};
+
 const startRunner = async (
     {
         entryPath: entryArg,
@@ -87,7 +96,7 @@ const startRunner = async (
         connectDevTools();
     }
 
-    const { defaultDevRunnerDeps } = await import("./runner-deps.js");
+    const { defaultDevRunnerDeps } = await importRunnerDeps(headless);
 
     const runner = createDevRunner(
         defaultDevRunnerDeps(configFile, config.deploy?.outDir, {

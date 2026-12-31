@@ -53,7 +53,7 @@ During development, `gtkx dev` passes the arguments after `--` to the applicatio
 
 ### Headless sessions
 
-`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and in-memory settings, so settings changed in the session are gone when it stops. GTK's rendering and debug variables still apply, as in `GSK_RENDERER=gl gtkx dev --headless`. Pass `--size` for another display size:
+`gtkx dev --headless` runs the app in the same environment as a [test worker](/guide/testing#test-environment), with its own display, session bus and settings. The app keeps the settings it changes when it starts again, and they are gone when the session stops. GTK's rendering and debug variables still apply, as in `GSK_RENDERER=gl gtkx dev --headless`. Pass `--size` for another display size:
 
 ```bash
 npx gtkx dev --headless --size 1280x720

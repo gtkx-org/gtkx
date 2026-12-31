@@ -96,6 +96,8 @@ const saveAfterCompile = (directory: string, path: string, content: string, call
 const schemaWithDefault = (value: string) =>
     `<schemalist><schema id="org.gtkx.example" path="/org/gtkx/example/">
         <key name="value" type="s"><default>'${value}'</default></key>
+    </schema><schema id="org.gtkx.example.recent">
+        <key name="count" type="i"><default>0</default></key>
     </schema></schemalist>`;
 
 afterEach(() => {
@@ -447,6 +449,55 @@ describe("gtkx dev sessions", () => {
             await expect.poll(() => readFileSync(readyPath, "utf8")).toBe("third");
             expect(launches()).toBe(launched + 1);
         });
+    });
+
+    it("keeps the settings a headless session wrote when the application starts again, and drops them with the session", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const launchesPath = join(project.root, "launches.txt");
+        const launches = () => readIfWritten(launchesPath).trimEnd().split("\n");
+        project.write(SCHEMA_PATH, schemaWithDefault("default"));
+
+        project.write(
+            "src/index.tsx",
+            `import * as Gio from "@gtkx/gi/gio";
+            import { GtkApplication, GtkApplicationWindow } from "@gtkx/jsx/gtk";
+            import { createRoot, relaunch } from "@gtkx/react";
+            import { readSetting, writeSetting } from "@gtkx/react/settings";
+            import { appendFileSync } from "node:fs";
+            import { useEffect } from "react";
+            import schema from "../${SCHEMA_PATH}";
+            const recent = Gio.Settings.newWithPath("org.gtkx.example.recent", "/org/gtkx/example/recent/1/");
+            const Write = () => {
+                useEffect(() => {
+                    const value = readSetting(schema, "value");
+                    appendFileSync(${JSON.stringify(launchesPath)}, value + " " + recent.getInt("count") + "\\n");
+                    if (process.env.RELAUNCHED === undefined) {
+                        process.env.RELAUNCHED = "1";
+                        writeSetting(schema, "value", "written");
+                        recent.delay();
+                        recent.setInt("count", 7);
+                        recent.apply();
+                        relaunch();
+                    }
+                }, []);
+                return null;
+            };
+            createRoot().render(
+                <GtkApplication applicationId="org.gtkx.example">
+                    <GtkApplicationWindow><Write /></GtkApplicationWindow>
+                </GtkApplication>,
+            );`,
+        );
+
+        const session = startDevSession(project.root);
+        await expect.poll(launches).toEqual(["default 0", "written 7"]);
+        project.write(SCHEMA_PATH, schemaWithDefault("changed"));
+        await expect.poll(launches).toEqual(["default 0", "written 7", "written 7"]);
+        await session.stop();
+        rmSync(launchesPath);
+        startDevSession(project.root);
+        await expect.poll(launches).toEqual(["changed 0"]);
     });
 
     it("prints the schema that restarts the application when it is saved, imported or no longer imported", async () => {
