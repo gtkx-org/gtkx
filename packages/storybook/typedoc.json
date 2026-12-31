@@ -5,6 +5,7 @@
         "ComponentOrProps",
         "NativeRenderer",
         "RequiredStoryArgs",
+        "Simplify",
         "StoryArgs",
         "StorybookProps",
         "StoryKeys",
