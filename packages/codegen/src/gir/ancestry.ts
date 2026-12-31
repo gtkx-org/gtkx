@@ -129,6 +129,9 @@ function* supertypes(
     }
 }
 
+const isSameType = (left: TypeId | undefined, right: TypeId | undefined): boolean =>
+    left?.nsId === right?.nsId && left?.id === right?.id;
+
 const isSubtype = (library: Library, ref: TypeId | undefined, baseRef: TypeId | undefined): boolean => {
     const type = ref === undefined ? undefined : getAncestor(library.typeFor(ref));
     const base = baseRef === undefined ? undefined : getAncestor(library.typeFor(baseRef));
@@ -143,6 +146,7 @@ export {
     resolveInterfaces,
     ancestorChain,
     getParentRef,
+    isSameType,
     isSubtype,
     supertypes,
     type ResolvedAncestor,

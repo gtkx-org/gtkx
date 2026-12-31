@@ -23,7 +23,7 @@ import {
     renderReadonlyView,
     type TsTypeTarget,
 } from "../../analysis/ts-type.js";
-import { ancestorChain, isSubtype, supertypes } from "../../gir/ancestry.js";
+import { ancestorChain, isSameType, isSubtype, supertypes } from "../../gir/ancestry.js";
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { elementDocLinksFor } from "../gi/doc-links.js";
@@ -295,7 +295,7 @@ const notifiedType = (state: PropCollectorState, property: GirProperty, declarin
     })) {
         const inherited = klass.properties.find(({ name }) => name === property.name);
 
-        if (inherited !== undefined && (type === inherited.type || isSubtype(library, type, inherited.type))) {
+        if (inherited !== undefined && (isSameType(type, inherited.type) || isSubtype(library, type, inherited.type))) {
             type = inherited.type;
             isNullable ||= isNullablePropertyRead(state.types, inherited);
         }
