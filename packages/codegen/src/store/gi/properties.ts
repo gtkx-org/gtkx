@@ -197,14 +197,19 @@ const renderInterfacePropertyDeclarations = (
 
     for (const spec of PROPERTY_MAP_SPECS) {
         const accepted = accessors.filter((accessor) => spec.accepts(accessor));
+        const inherited = interfacePropertyBase(context, iface, spec.member);
 
         if (accepted.length === 0) {
+            if (iface.prerequisites.length > 1) {
+                members.push(`${spec.member}: ${inherited};`);
+            }
+
             continue;
         }
 
         const map = interfacePropertyMapName(context.namespace, className, spec.suffix);
         const keys = accepted.map((accessor) => sourceStringLiteral(accessor.jsName)).join(" | ");
-        const base = `Omit<${interfacePropertyBase(context, iface, spec.member)}, ${keys}>`;
+        const base = `Omit<${inherited}, ${keys}>`;
         const entries = accepted.map((accessor) => propertyEntry(context, accessor, spec));
         const doc = propertyMapDoc(context, className, spec);
 

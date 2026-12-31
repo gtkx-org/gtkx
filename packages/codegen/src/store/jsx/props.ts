@@ -280,10 +280,10 @@ const renderObjectPropType = (
 const optionalValueTypes = (library: Library, property: GirProperty): string =>
     isNullablePropertyWrite({ library }, property) ? " | null | undefined" : " | undefined";
 
-const notifiedType = (state: PropCollectorState, property: GirProperty, declaring: DeclaringType): string => {
-    const { library } = state.owner;
+const notifiedType = (types: PropTypeRenderContext, property: GirProperty, declaring: DeclaringType): string => {
+    const { library } = types;
     let type = property.type;
-    let isNullable = isNullablePropertyRead(state.types, property);
+    let isNullable = isNullablePropertyRead(types, property);
 
     for (const { klass } of supertypes(library, {
         klass: declaring.klass,
@@ -293,11 +293,11 @@ const notifiedType = (state: PropCollectorState, property: GirProperty, declarin
 
         if (inherited !== undefined && (isSameType(type, inherited.type) || isSubtype(library, type, inherited.type))) {
             type = inherited.type;
-            isNullable ||= isNullablePropertyRead(state.types, inherited);
+            isNullable ||= isNullablePropertyRead(types, inherited);
         }
     }
 
-    return renderReactPropType(state.types, type, { isNullable });
+    return renderReactPropType(types, type, { isNullable });
 };
 
 const appendPropertyLines = (
@@ -343,7 +343,7 @@ const appendPropertyLines = (
         appendDefaultPropLine(state, property, jsName);
     }
 
-    const valueType = notifiedType(state, property, declaring);
+    const valueType = notifiedType(state.types, property, declaring);
     const handlerType = `((value: ${valueType}, self: Self) => void) | null | undefined`;
     state.propLines.push(`${notifyDoc(property, jsName, spec.links)}onNotify${upperFirst(jsName)}?: ${handlerType};`);
 };
@@ -606,6 +606,25 @@ const shadowedParentOwnedProps = (library: Library, klass: GirClass, namespace: 
         .map(({ jsName }) => jsName);
 };
 
+const hasRetypedNotify = (types: PropTypeRenderContext, property: GirProperty, declaring: DeclaringType): boolean =>
+    supertypes(types.library, { klass: declaring.klass, namespaceName: declaring.namespace.name }).some((ancestor) =>
+        ancestor.klass.properties.some(
+            (inherited) =>
+                inherited.name === property.name &&
+                notifiedType(types, inherited, ancestor) !== notifiedType(types, property, declaring),
+        ),
+    );
+
+const retypedPropKeys = (library: Library, klass: GirClass, namespace: GirNamespace): string[] =>
+    klass.properties
+        .filter(
+            (property) =>
+                isEmittableProperty(library, property) &&
+                hasRetypedNotify({ library, imports: new Map() }, property, { klass, namespace }),
+        )
+        .map((property) => toCamelIdentifier(property.name))
+        .flatMap((jsName) => [jsName, `onNotify${upperFirst(jsName)}`]);
+
 const renderSignalHandler = (options: SignalRenderOptions): string => {
     const { types, signal, selfType } = options;
 
@@ -701,6 +720,7 @@ export {
     isParentOwnedClass,
     isParentOwnedProp,
     isReactElementProp,
+    retypedPropKeys,
     setControlledProps,
     shadowedParentOwnedProps,
     validateControlledProps,
