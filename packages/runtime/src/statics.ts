@@ -28,10 +28,6 @@ function defineEnumType<T extends object>(target: T, resolveGType: () => bigint)
     return target as T & TypedEnum;
 }
 
-/**
- * Reads the values of the members of a registered enumeration or flags type, which their C names identify. It leaves
- * out the members that the installed library does not have.
- */
 function resolveEnumMembers<K extends string>(gtype: bigint, names: Record<K, string>): Record<K, number> {
     const values: Record<string, number> = {};
 
@@ -55,7 +51,6 @@ function resolveEnumMembers<K extends string>(gtype: bigint, names: Record<K, st
     return values;
 }
 
-/** Builds the object of a TypeScript enum, with its reverse mapping, from the values of a registered type. */
 function resolveEnum<T extends object>(gtype: bigint, names: Record<string, string>): T {
     const members = Object.entries(resolveEnumMembers(gtype, names));
 

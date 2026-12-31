@@ -281,10 +281,6 @@ const shiftParameterIndices = (value: unknown, key = ""): unknown => {
     return PARAMETER_INDEX_ATTRIBUTES.has(key) ? String(Number(value) + 1) : value;
 };
 
-/**
- * Moves the instance of a namespace function, which `valac` writes for the method of an enum, to its first parameter,
- * since a namespace function has no receiver to take it from.
- */
 const withPlainInstance = (node: RawNode): RawNode => {
     const instance = getChild(getChild(node, "parameters"), "instance-parameter");
 

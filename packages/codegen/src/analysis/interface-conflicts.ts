@@ -197,7 +197,6 @@ const conflictingMemberNames = (options: InterfaceConflictOptions, claimed: Clai
         .filter((entry) => isConflictingMember(options.context, claimed, entry))
         .map(([name]) => name);
 
-/** Signatures of the virtual functions whose result the interface narrows from the one the class already inherits. */
 const claimNarrowedVfuncs = (options: InterfaceConflictOptions, claimed: ClaimedMembers): Map<string, string> => {
     const narrowed: Map<string, string> = new Map();
 

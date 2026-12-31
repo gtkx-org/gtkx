@@ -64,9 +64,7 @@ type NamespaceHeader = {
     namespaceNode: RawNode;
 };
 
-/** What `valac` writes for the value of a constant that is an expression. */
 const UNKNOWN_VALA_VALUE = "(null)";
-
 const declaredNamesByNamespace: WeakMap<GirNamespace, ReadonlySet<string>> = new WeakMap();
 
 const namespaceDirectory = (namespace: Pick<GirNamespace, "name">): string => namespace.name.toLowerCase();
@@ -226,7 +224,6 @@ const collectDeclaredNames = (namespace: GirNamespace): ReadonlySet<string> =>
 const declaredNames = (namespace: GirNamespace): ReadonlySet<string> =>
     declaredNamesByNamespace.getOrInsertComputed(namespace, collectDeclaredNames);
 
-/** Reference to a global type from the module of a namespace, which can declare a type of the same name. */
 const globalTypeRef = (namespace: GirNamespace, name: "Map" | "Promise" | "Record"): string =>
     declaredNames(namespace).has(name) ? `globalThis.${name}` : name;
 

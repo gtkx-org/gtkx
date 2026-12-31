@@ -12273,11 +12273,13 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);
         const versioned = basename(installedLibrary("libgobject-2.0.so.0"));
+
         compileTypelib(
             gir,
             join(directory.path, "lib/girepository-1.0"),
             ["libgio-2.0", versioned, "libgtkx-absent"].join(","),
         );
+
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi });
 

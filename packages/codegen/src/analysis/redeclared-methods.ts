@@ -28,10 +28,8 @@ const collectSubclassMethodNames = (library: Library): Map<GirClass, Set<string>
     return names;
 };
 
-/** Methods that a class takes from an interface and that one of its subclasses declares again. */
 const redeclaredInterfaceMethods = (context: ModuleContext, klass: GirClass, iface: SupertypeSource): OwnedMethod[] => {
     const { library } = context;
-
     const redeclared = subclassMethodNames.getOrInsertComputed(library, collectSubclassMethodNames).get(klass);
 
     if (redeclared === undefined) {

@@ -7,7 +7,6 @@ type EnumMember = {
     name: string;
     doc: string | undefined;
     annotations: GirAnnotations;
-    /** The value as the GIR writes it, or `undefined` when the GIR cannot be trusted with it. */
     value: string | undefined;
     cIdentifier: string | undefined;
 };
@@ -28,10 +27,6 @@ type GirEnum = {
     hiddenMembers: EnumMember[];
 };
 
-/**
- * Whether `valac` can have written another value than the member has. It writes `(null)` for an expression, and numbers
- * the members without an explicit value by counting only such members, so that each one after an explicit value is wrong.
- */
 const isMiscounted = (value: string, index: number, kind: EnumKind): boolean => {
     if (!isNumericLiteral(value)) {
         return true;
@@ -73,7 +68,6 @@ const enumFromNode = (node: RawNode, kind: EnumKind, isVala: boolean): GirEnum =
 
 const enumMemberKey = (name: string): string => escapeIdentifierStart(name.toUpperCase().replaceAll("-", "_"));
 
-/** Whether an enumeration has negative values, or can have some because the GIR does not give all of them. */
 const hasSignedValues = ({ kind, members }: GirEnum): boolean =>
     members.some(({ value }) => (value === undefined ? kind === "enumeration" : value.startsWith("-")));
 

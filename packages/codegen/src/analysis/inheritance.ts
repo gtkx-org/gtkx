@@ -417,7 +417,6 @@ const redeclaredReadType = (
     jsName: string,
     inherited: DeclaredReadType | undefined,
     own: DeclaredReadType | undefined,
-    hasOwnGetter: boolean,
 ): DeclaredReadType | undefined => {
     if (inherited === undefined || own === undefined) {
         return inherited;
@@ -427,7 +426,7 @@ const redeclaredReadType = (
         return own;
     }
 
-    if (inherited.holdsNull || !own.holdsNull || !hasOwnGetter) {
+    if (inherited.holdsNull || !own.holdsNull || own.property.isGetterNullable === undefined) {
         return inherited;
     }
 
@@ -453,7 +452,7 @@ const recordRedeclaredPropertyType = (
     }
 
     types.set(jsName, {
-        read: redeclaredReadType(context, jsName, inherited.read, own.read, property.isGetterNullable !== undefined),
+        read: redeclaredReadType(context, jsName, inherited.read, own.read),
         write: own.write ?? inherited.write,
     });
 };
@@ -536,7 +535,6 @@ const collectInheritedPropertyTypes = (
     return types;
 };
 
-/** Properties that the parent of a class has, that an interface of the class narrows, and that the class leaves out. */
 const collectNarrowedProperties = (context: ModuleContext, klass: GirClass): ResolvedAccessor[] => {
     const inherited = collectAncestorPropertyTypes(context, klass, new Set());
     const own = new Set(klass.properties.map((property) => toCamelIdentifier(property.name)));

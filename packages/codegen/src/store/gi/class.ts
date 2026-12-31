@@ -233,13 +233,14 @@ const appendInterfaceMerge = (
     }
 
     const merges = implemented.map((ref) => interfaceMerge(context, klass, ref));
-
     const narrowedVfuncs = new Map(implemented.flatMap((ref) => [...ref.narrowedVfuncs]));
+
     const members = [
         ...collectNarrowedProperties(context, klass).map(renderAccessorPairSignature),
         ...narrowedVfuncs.values(),
         ...merges.flatMap((merge) => merge.members),
     ];
+
     const body = members.length === 0 ? "{}" : `{\n${indentMembers(members)}\n}`;
 
     context.declare({
@@ -515,6 +516,25 @@ const inheritedInterfaceKeys = (context: ModuleContext, klass: GirClass): Set<st
     return keys;
 };
 
+const redeclaredMethodMembers = (
+    context: ModuleContext,
+    klass: GirClass,
+    ref: ImplementedRef,
+    mergeOmissions: string[],
+): string[] => {
+    if (mergeOmissions.length === 0) {
+        return [];
+    }
+
+    return redeclaredInterfaceMethods(context, klass, {
+        klass: ref.interfaceKlass,
+        namespaceName: ref.interfaceNamespace,
+    })
+        .filter(({ method }) => !mergeOmissions.includes(methodExportName(method)))
+        .map(({ owner, method }) => renderInstanceMethodSignature(context, method, instanceScope(owner.name, owner)))
+        .filter((member): member is string => member !== undefined);
+};
+
 const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: ImplementedRef): InterfaceMerge => {
     const omissions = collectInterfaceMergeOmissions(context, klass, {
         klass: ref.interfaceKlass,
@@ -529,26 +549,15 @@ const interfaceMerge = (context: ModuleContext, klass: GirClass, ref: Implemente
 
     const scope = instanceScope(ref.interfaceKlass.name, ref.interfaceKlass);
 
-    const members = ref.precedentMethods
+    const precedentMembers = ref.precedentMethods
         .filter((method) => mergeOmissions.includes(methodExportName(method)))
         .map((method) => renderShadowingInstanceMethodSignature(context, method, scope))
         .filter((member): member is string => member !== undefined);
 
-    if (mergeOmissions.length > 0) {
-        const source = { klass: ref.interfaceKlass, namespaceName: ref.interfaceNamespace };
-
-        for (const { owner, method } of redeclaredInterfaceMethods(context, klass, source)) {
-            const signature = mergeOmissions.includes(methodExportName(method))
-                ? undefined
-                : renderInstanceMethodSignature(context, method, instanceScope(owner.name, owner));
-
-            if (signature !== undefined) {
-                members.push(signature);
-            }
-        }
-    }
-
-    return { typeRef: omittedTypeRef(ref.typeRef, mergeOmissions), members };
+    return {
+        typeRef: omittedTypeRef(ref.typeRef, mergeOmissions),
+        members: [...precedentMembers, ...redeclaredMethodMembers(context, klass, ref, mergeOmissions)],
+    };
 };
 
 const implementedRefFor = (options: ImplementedRefOptions): ImplementedRef | undefined => {

@@ -131,7 +131,6 @@ const renderClassPropertyMap = (options: ClassPropertyMapOptions): Declaration =
     }
 
     const extendsClause = bases.length === 0 ? "" : ` extends ${bases.join(", ")}`;
-
     const narrowed = collectNarrowedProperties(context, klass).filter((accessor) => spec.accepts(accessor));
 
     const entries = [

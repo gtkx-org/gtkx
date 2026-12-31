@@ -21,7 +21,6 @@ const isFlagsWithoutZero = (enumeration: GirEnum, members: KeyedMember[]): boole
     enumeration.kind === "bitfield" && !members.some((member) => Number(member.value) === 0);
 
 const isErrorDomain = (enumeration: GirEnum): enumeration is ErrorDomainEnum => enumeration.errorDomain !== undefined;
-
 const hasUnknownValue = (members: KeyedMember[]): boolean => members.some(({ value }) => value === undefined);
 
 const memberDeclarations = (context: ModuleContext, members: KeyedMember[]): string[] =>
@@ -31,7 +30,6 @@ const memberDeclarations = (context: ModuleContext, members: KeyedMember[]): str
         return `${getDoc(context.docLinks, member)}${member.key}${value},`;
     });
 
-/** The arguments that name a registered type and the C names of its members, which carry their values at run time. */
 const registeredMembers = (gtype: string, members: KeyedMember[]): string =>
     `${gtype}, { ${members.map(({ key, cIdentifier = "" }) => `${key}: ${sourceStringLiteral(cIdentifier)}`).join(", ")} }`;
 

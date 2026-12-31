@@ -280,10 +280,6 @@ const renderObjectPropType = (
 const optionalValueTypes = (library: Library, property: GirProperty): string =>
     isNullablePropertyWrite({ library }, property) ? " | null | undefined" : " | undefined";
 
-/**
- * The type of the value a notify handler takes: the widest one that the property has in the ancestors which declare it
- * too, so that the handlers of an element fit the props it extends.
- */
 const notifiedType = (state: PropCollectorState, property: GirProperty, declaring: DeclaringType): string => {
     const { library } = state.owner;
     let type = property.type;
