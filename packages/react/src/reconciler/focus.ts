@@ -1,9 +1,12 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal } from "@gtkx/runtime";
-import { type AnyNode, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
+import { isShown, moveCursorTo } from "../utils/list-box-cursor.js";
+import { type AnyNode, elementNodes, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { isWithinHiddenActivity } from "./on-screen.js";
 
 const startedOffScreen: Set<Gtk.EditableLabel> = new Set();
+const emptiedLists: Set<Gtk.ListBox> = new Set();
 
 const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
     if (node.kind === TEXT_KIND) {
@@ -27,11 +30,37 @@ const focusWithin = (widget: Gtk.Widget): Gtk.Widget | null => {
     return focus !== null && holdsFocus(widget, focus) ? focus : null;
 };
 
+const restoreFocusChildren = (focus: Gtk.Widget): void => {
+    let child = focus;
+    let isRestored = false;
+
+    for (let parent = child.getParent(); parent !== null; parent = child.getParent()) {
+        if (!(parent instanceof Gtk.ListBase) && parent.getFocusChild() !== child) {
+            parent.setFocusChild(child);
+            isRestored = true;
+
+            if (parent instanceof Gtk.ListBox && child instanceof Gtk.ListBoxRow && child !== focus) {
+                moveCursorTo(parent, child);
+            }
+        }
+
+        child = parent;
+    }
+
+    if (isRestored) {
+        focus.updatePlatformState(Gtk.AccessiblePlatformState.FOCUSED);
+    }
+};
+
 const regrabFocus = (focus: Gtk.Widget): void => {
     if (focus instanceof Gtk.Text) {
         focus.grabFocusWithoutSelecting();
     } else {
         focus.grabFocus();
+    }
+
+    if (focus.isFocus()) {
+        restoreFocusChildren(focus);
     }
 };
 
@@ -60,8 +89,48 @@ const grabNearestAncestor = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): b
     return false;
 };
 
+const didFocusRow = (list: Gtk.ListBox, row: Gtk.ListBoxRow): boolean => {
+    if (!isShown(row) || !(row.grabFocus() || row.childFocus(Gtk.DirectionType.TAB_FORWARD))) {
+        return false;
+    }
+
+    if (!row.isFocus()) {
+        moveCursorTo(list, row);
+    }
+
+    return true;
+};
+
+const focusRowFrom = (list: Gtk.ListBox, start: number, step: -1 | 1): boolean => {
+    let index = start;
+
+    for (let row = list.getRowAtIndex(index); row !== null; row = list.getRowAtIndex(index)) {
+        if (didFocusRow(list, row)) {
+            return true;
+        }
+
+        index += step;
+    }
+
+    return false;
+};
+
+const focusNeighborRow = (row: Gtk.Widget): boolean => {
+    const list = row.getParent();
+
+    if (!(row instanceof Gtk.ListBoxRow) || !(list instanceof Gtk.ListBox)) {
+        return false;
+    }
+
+    const index = row.getIndex();
+
+    return focusRowFrom(list, index + 1, 1) || focusRowFrom(list, index - 1, -1);
+};
+
 const focusFirstOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): boolean =>
-    grabNearestAncestor(widget, root) || (root.childFocus(Gtk.DirectionType.TAB_FORWARD) && hasShownFocus(root));
+    (focusNeighborRow(widget) && hasShownFocus(root)) ||
+    grabNearestAncestor(widget, root) ||
+    (root.childFocus(Gtk.DirectionType.TAB_FORWARD) && hasShownFocus(root));
 
 const moveFocusOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void => {
     if (widget === root) {
@@ -82,13 +151,60 @@ const moveFocusOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void
     }
 };
 
-const releaseFocus = (node: AnyNode): void => {
-    for (const widget of removedWidgets(node)) {
+const withImplicitRow = (widget: Gtk.Widget): Gtk.Widget => {
+    const parent = widget.getParent();
+    const isRow = parent instanceof Gtk.ListBoxRow || parent instanceof Gtk.FlowBoxChild;
+
+    return isRow && !elementNodes.has(parent) ? parent : widget;
+};
+
+const findViewPassingFocus = (widget: Gtk.Widget): Adw.TabView | null => {
+    const view = widget.getParent()?.getAncestor(Adw.TabView);
+    const isPage = view instanceof Adw.TabView && view.getSelectedPage()?.getChild() === widget;
+
+    return isPage && view.getNPages() > 1 ? view : null;
+};
+
+const noteEmptiedList = (parent: Gtk.Widget | null): void => {
+    if (parent instanceof Gtk.ListBox && parent.isFocus()) {
+        emptiedLists.add(parent);
+    }
+};
+
+const releaseFocus = (node: AnyNode): Adw.TabView | null => {
+    let closingView: Adw.TabView | null = null;
+
+    for (const widget of removedWidgets(node).map(withImplicitRow)) {
         const root = widget.getRoot();
         const focus = root?.getFocus() ?? null;
 
         if (root instanceof Gtk.Widget && focus !== null && holdsFocus(widget, focus)) {
-            moveFocusOutside(widget, root);
+            const view = findViewPassingFocus(widget);
+
+            if (view === null) {
+                moveFocusOutside(widget, root);
+                noteEmptiedList(widget.getParent());
+            } else {
+                closingView = view;
+            }
+        }
+    }
+
+    return closingView;
+};
+
+const recoverFocus = (view: Adw.TabView): void => {
+    const root = view.getRoot();
+
+    if (root instanceof Gtk.Widget && (root.getFocus()?.getRoot() ?? null) === null) {
+        moveFocusOutside(view, root);
+    }
+};
+
+const flushEmptiedLists = (): void => {
+    for (const list of emptiedLists) {
+        if (!list.isFocus() || focusRowFrom(list, 0, 1)) {
+            emptiedLists.delete(list);
         }
     }
 };
@@ -151,9 +267,11 @@ const flushEditing = (): void => {
 
 export {
     flushEditing,
+    flushEmptiedLists,
     focusEditing,
     focusWithin,
     keepingFocus,
+    recoverFocus,
     regrabFocus,
     releaseFocus,
     removedWidgets,

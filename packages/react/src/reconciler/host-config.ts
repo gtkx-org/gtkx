@@ -49,7 +49,7 @@ import {
     throwKeptError,
     throwPlacementError,
 } from "./commit-errors.js";
-import { flushEditing, focusEditing, releaseFocus } from "./focus.js";
+import { flushEditing, flushEmptiedLists, focusEditing, recoverFocus, releaseFocus } from "./focus.js";
 import { resolveElementNode } from "./instance.js";
 import { flushMenus, forgetPlaces, getMenus, releaseMenus } from "./menu-places.js";
 import { typeInfoFor } from "./metadata.js";
@@ -293,6 +293,7 @@ const hostConfig = {
             flushDefaultProps();
             flushControlledProps();
             flushWindows();
+            flushEmptiedLists();
             flushEditing();
             flushCommittedHooks();
             scheduleQueuedNotifies();
@@ -600,10 +601,17 @@ const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void):
 const removeSubtree = (child: AnyNode, detach: () => void): void => {
     const nodes = removedNodes(child);
     const removed = nodes.flatMap(signalTargets);
+    const closingView = whileSilenced(removed, () => releaseFocus(child));
 
-    whileSilenced(removed, () => {
-        releaseFocus(child);
-    });
+    const disconnectRemoved = (): void => {
+        for (const target of removed) {
+            disconnectHandlersExcept(target, REMOVAL_SIGNALS);
+        }
+    };
+
+    if (closingView !== null) {
+        disconnectRemoved();
+    }
 
     for (const node of nodes.filter(isElement)) {
         leaveHeldValues(node);
@@ -611,12 +619,14 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
 
     const remove = (): void => {
         takeOut(child, nodes, detach);
+
+        if (closingView !== null) {
+            recoverFocus(closingView);
+        }
     };
 
     if (removeOnceClosed(child, remove)) {
-        for (const target of removed) {
-            disconnectHandlersExcept(target, REMOVAL_SIGNALS);
-        }
+        disconnectRemoved();
     } else {
         remove();
     }
