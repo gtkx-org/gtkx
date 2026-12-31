@@ -79,6 +79,11 @@ const writeGir = (
     );
 };
 
+const startSystemBus = async (): Promise<void> => {
+    onTestFinished(await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" })));
+    vi.stubEnv("DBUS_SYSTEM_BUS_ADDRESS", process.env.DBUS_SESSION_BUS_ADDRESS);
+};
+
 const createFlatpakInstallationInMemory = () => mkdtempDisposableSync("/dev/shm/gtkx-flatpak-installation-");
 const flatpak = (...args: string[]) => promisify(execFile)("flatpak", args);
 
@@ -2211,6 +2216,7 @@ export const cards = (count: number) =>
             vi.unstubAllEnvs();
         });
 
+        await startSystemBus();
         await installRuntime(installation.path, "org.gtkx.Platform", []);
         mkdirSync(join(application, "files"), { recursive: true });
         mkdirSync(join(application, "export"));
