@@ -69,10 +69,13 @@ type StackNavigationOptions = HeaderOptions & {
     animation?: "default" | "none";
     /**
      * How the screen is presented over the one beneath it; defaults to `"card"`, a page of the navigation view.
-     * `"modal"` presents it in an `AdwDialog` over the window, which takes the natural size of the screen's content and
-     * pops the screen when the user closes it. The first screen of a stack is always a page, and every screen above a
-     * modal one is a dialog too, since a page cannot cover a dialog. Such a screen starts again in its initial state
-     * when it turns into a page because the modal one beneath it was removed.
+     * `"modal"` presents it in an `AdwDialog` over the window, which pops the screen when the user closes it. The first
+     * screen of a stack is always a page, and every screen above a modal one is a dialog too, since a page cannot cover
+     * a dialog. Such a screen starts again in its initial state when it turns into a page because the modal one beneath
+     * it was removed.
+     *
+     * The dialog opens at the natural size of the screen's content, which is small for a form or a list. Set its size
+     * with `contentWidth` and `contentHeight`, or let it follow the content with `followsContentSize`.
      *
      * An open dialog stays over the window when the app focuses another tab or drawer screen, so pop it first.
      *
@@ -80,6 +83,22 @@ type StackNavigationOptions = HeaderOptions & {
      * closed, so preventing the action there opens the screen again in its initial state.
      */
     presentation?: "card" | "modal";
+    /**
+     * Width of the dialog that presents the screen, in application pixels; defaults to the natural width of the screen's
+     * content. The dialog still shrinks to fit a smaller window. Has no effect on a page. Since 2.15.
+     */
+    contentWidth?: number;
+    /**
+     * Height of the dialog that presents the screen, in application pixels; defaults to the natural height of the
+     * screen's content. The dialog still shrinks to fit a smaller window. Has no effect on a page. Since 2.15.
+     */
+    contentHeight?: number;
+    /**
+     * Whether the dialog that presents the screen resizes with its content, for example when a form gains a row;
+     * defaults to `false`, which keeps the size the dialog opened with. `true` makes the dialog ignore `contentWidth`
+     * and `contentHeight`. Has no effect on a page. Since 2.15.
+     */
+    followsContentSize?: boolean;
 };
 
 /** Props of the stack navigator beyond the options every navigator shares. */

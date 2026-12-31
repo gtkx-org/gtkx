@@ -59,6 +59,9 @@ const StackDialog = (props: StackDialogProps): ReactNode => {
             ref={setDialog}
             controllers={popOnEscape ? null : <OuterEscapeGuard />}
             title={options.title ?? route.name}
+            contentWidth={options.contentWidth}
+            contentHeight={options.contentHeight}
+            followsContentSize={options.followsContentSize}
             canClose={canPop && preventedRoutes[route.key]?.preventRemove !== true}
             onCloseAttempt={() => {
                 if (canPop) {
