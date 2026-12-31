@@ -50,6 +50,11 @@ const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
 const countEmptied = (id: number): number => probeEmptied(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
 
+const getCompanion = (object: GObject.Object): GObject.Object | null => probeCompanion(object);
+const contentsSize = (object: GObject.Object): number => probeContentsSize(getHandle(object)) as number;
+const disposedContentsSize = (id: number): number => probeDisposedContentsSize(id) as number;
+const disposedCompanion = (id: number): GObject.Object | null => probeDisposedCompanion(id);
+
 const emitHeldDisposing = (index: number): void => {
     emitHeld(index);
 };
@@ -94,6 +99,27 @@ registerWrapperClass(LifetimeProbe, t.bind(library, "gtkx_lifetime_probe_get_typ
         byteOffset: Number(t.bind(library, "gtkx_lifetime_probe_probe_offset", [], t.uint64)()),
         argDescriptors: [t.object("borrowed")],
         returnDescriptor: t.int32,
+    },
+    vfuncCompanion: {
+        className: "LifetimeProbeClass",
+        vfuncName: "companion",
+        byteOffset: Number(t.bind(library, "gtkx_lifetime_probe_companion_offset", [], t.uint64)()),
+        argDescriptors: [t.object("borrowed")],
+        returnDescriptor: t.object("full"),
+        isReturnRequired: true,
+    },
+    vfuncContents: {
+        className: "LifetimeProbeClass",
+        vfuncName: "contents",
+        byteOffset: Number(t.bind(library, "gtkx_lifetime_probe_contents_offset", [], t.uint64)()),
+        argDescriptors: [t.object("borrowed"), t.uint32],
+        returnDescriptor: t.boxed("GBytes", {
+            ownership: "full",
+            sharedLibrary: "libgobject-2.0.so.0",
+            getTypeFnName: "g_bytes_get_type",
+            isRefCounted: true,
+        }),
+        isReturnRequired: true,
     },
 });
 
@@ -144,6 +170,20 @@ const newKeptProbe = t.fn(library, "gtkx_kept_probe_new", {
 const createAndDrop = t.bind(library, "gtkx_lifetime_probe_create_and_drop", [t.gtype], t.uint32);
 const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
 const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
+
+const probeCompanion = t.fn(library, "gtkx_lifetime_probe_companion", {
+    args: [{ type: t.object() }],
+    returns: t.object("full"),
+}) as (object: GObject.Object) => GObject.Object | null;
+
+const probeDisposedCompanion = t.fn(library, "gtkx_lifetime_probe_disposed_companion", {
+    args: [{ type: t.uint32 }],
+    returns: t.object("full"),
+}) as (id: number) => GObject.Object | null;
+
+const probeContentsSize = t.bind(library, "gtkx_lifetime_probe_contents_size", [t.object()], t.int32);
+const probeDisposedContentsSize = t.bind(library, "gtkx_lifetime_probe_disposed_contents_size", [t.uint32], t.int32);
+
 const probeEmit = t.bind(library, "gtkx_lifetime_probe_emit", [t.object()], t.void);
 const probeSetEmitsOnThread = t.bind(library, "gtkx_lifetime_probe_set_emits_on_thread", [t.object()], t.void);
 const probeMeasure = t.bind(library, "gtkx_lifetime_probe_measure", [t.object()], t.int32);
@@ -168,14 +208,18 @@ export {
     bump,
     callProbe,
     countEmptied,
+    contentsSize,
     createAndDropNatively,
     getCount,
     defaults,
     disposals,
+    disposedCompanion,
+    disposedContentsSize,
     disposedMeasure,
     disposedProbe,
     emitDisposing,
     emitHeldDisposing,
+    getCompanion,
     getId,
     heldAt,
     holdNatively,

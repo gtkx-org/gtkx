@@ -1,3 +1,4 @@
+import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { callParent, getClassType, onSignal, registerClass } from "@gtkx/runtime";
 import { keepInstances, resolveFunction } from "@gtkx/runtime/internal";
@@ -6,12 +7,16 @@ import { runFixture } from "./helpers/fixture-process.js";
 import {
     callProbe,
     countEmptied,
+    contentsSize,
     createAndDropNatively,
     defaults,
     disposals,
+    disposedCompanion,
+    disposedContentsSize,
     disposedMeasure,
     disposedProbe,
     emitDisposing,
+    getCompanion,
     getId,
     isFinalized,
     KEPT_PROBE,
@@ -96,6 +101,35 @@ class FinalizingProbe extends LifetimeProbe {
     }
 }
 
+class CompanionProbe extends LifetimeProbe {
+    companion: GObject.Object | null = null;
+
+    vfuncCompanion(): GObject.Object | null {
+        return this.companion;
+    }
+}
+
+class DerivedCompanionProbe extends CompanionProbe {
+    override vfuncCompanion(): GObject.Object | null {
+        return this.companion;
+    }
+}
+
+class ContentsProbe extends LifetimeProbe {
+    contents: string | undefined = "contents";
+
+    vfuncContents(start: number): GLib.Bytes {
+        if (this.contents === undefined) {
+            throw new Error("no contents");
+        }
+
+        return new GLib.Bytes(new TextEncoder().encode(this.contents.slice(start)));
+    }
+}
+
+registerClass(ContentsProbe, { typeName: `GtkxContentsProbe${String(process.pid)}` });
+registerClass(CompanionProbe, { typeName: `GtkxCompanionProbe${String(process.pid)}` });
+registerClass(DerivedCompanionProbe, { typeName: `GtkxDerivedCompanionProbe${String(process.pid)}` });
 registerClass(FinalizingProbe, { typeName: `GtkxFinalizingProbe${String(process.pid)}` });
 
 test("a handler connected through a wrapper is disconnected once the wrapper is collected", async () => {
@@ -130,6 +164,55 @@ test("an override does not run for an instance whose wrapper was collected", asy
     expect(await isFinalized(id)).toBe(true);
     expect(disposedProbe(id)).toBe(PARENT_PROBE);
     expect(disposals(id)).toBe(1);
+});
+
+test.each([
+    ["a registered class", CompanionProbe],
+    ["a subclass of a registered class", DerivedCompanionProbe],
+])("a getter of %s returns the object it returned last once the wrapper is collected", async (_name, Probe) => {
+    const companion = new GObject.Object();
+
+    const [kept, cleared] = (() => {
+        const keeping = new Probe();
+        const clearing = new Probe();
+        keeping.companion = companion;
+        clearing.companion = companion;
+        expect(getCompanion(keeping)).toBe(companion);
+        expect(getCompanion(clearing)).toBe(companion);
+        clearing.companion = null;
+        expect(getCompanion(clearing)).toBeNull();
+
+        return [getId(keeping), getId(clearing)] as const;
+    })();
+
+    expect(await isFinalized(kept)).toBe(true);
+    expect(await isFinalized(cleared)).toBe(true);
+    expect(disposedCompanion(kept)).toBe(companion);
+    expect(disposedCompanion(cleared)).toBeNull();
+});
+
+test("a virtual function that has to return bytes returns empty ones once the wrapper is collected", async () => {
+    const id = (() => {
+        const probe = new ContentsProbe();
+        expect(contentsSize(probe)).toBe(7);
+
+        return getId(probe);
+    })();
+
+    expect(await isFinalized(id)).toBe(true);
+    expect(disposedContentsSize(id)).toBe(0);
+});
+
+test("a virtual function that throws gives a caller that needs its result empty bytes", () => {
+    const probe = new ContentsProbe();
+    const id = getId(probe);
+    probe.contents = undefined;
+
+    expect(() => {
+        probe.runDispose();
+    }).toThrow();
+
+    expect(disposedContentsSize(id)).toBe(0);
 });
 
 test.each([

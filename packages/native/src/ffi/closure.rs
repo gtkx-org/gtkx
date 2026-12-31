@@ -10,7 +10,7 @@ use std::time::Duration;
 use ::libffi::{low as libffi_low, middle as libffi};
 use glib::gobject_ffi;
 use glib::prelude::StaticType as _;
-use glib::translate::{IntoGlib as _, ToGlibPtr as _};
+use glib::translate::{IntoGlib as _, IntoGlibPtr as _, ToGlibPtr as _, from_glib_none};
 use napi::bindgen_prelude::{
     Either, Function, JsObjectValue, JsRangeError, JsTypeError, JsValue, JsValuesTupleIntoVec,
     Null, Object, ToNapiValue as _, Unknown,
@@ -945,6 +945,13 @@ impl ClosureData {
             if let Ok(Some(extent)) = returned {
                 written.push((CountedArray::Return, extent));
             }
+            if self.is_return_required
+                && returned.is_ok()
+                && matches!(self.return_codec, Codec::Object(_))
+            {
+                // SAFETY: as above, and the result was just written for the C caller.
+                unsafe { self.keep_returned_object(args, result) };
+            }
             // SAFETY: as above.
             unsafe { self.write_counts(args, &written) }.map_err(CallbackError::Infrastructure)?;
             returned.map(drop)
@@ -1033,6 +1040,9 @@ impl ClosureData {
         unsafe {
             let _ = self.write_return(env, args, result, &Err(()));
             self.report_failure(args, result.cast());
+            if let Some(word) = self.required_return(args) {
+                result.cast::<u64>().write(word);
+            }
         }
     }
 
@@ -1295,6 +1305,57 @@ impl ClosureData {
         if !matches!(self.role.get(), CallbackRole::Vfunc) {
             return keep_changed_container(&self.returned_container, stash);
         }
+        // SAFETY: the caller passes the argument array of a vfunc that is running.
+        let kept = unsafe { self.instance_return(args) };
+        keep_changed_container(&kept.container, stash)
+    }
+
+    /// Remembers the object a vfunc returned on its instance, without keeping it alive.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the vfunc invocation this closure is handling,
+    /// and `result` its return word, which holds null or a live object.
+    unsafe fn keep_returned_object(&self, args: *const *const c_void, result: *const c_void) {
+        // SAFETY: as for this function.
+        unsafe {
+            let returned = result.cast::<*mut gobject_ffi::GObject>().read_unaligned();
+            let object: Option<glib::Object> = from_glib_none(returned);
+            self.instance_return(args).object.set(object.as_ref());
+        }
+    }
+
+    /// What a call that gives no result returns to a C caller that reads it without checking for
+    /// null, as the return word that transfers it: the object this vfunc last returned on the
+    /// instance, if it still exists, or an empty `GBytes`.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    unsafe fn required_return(&self, args: *const *const c_void) -> Option<u64> {
+        if !self.is_return_required {
+            return None;
+        }
+        if matches!(self.return_codec, Codec::Boxed(_)) {
+            let bytes: *mut glib::ffi::GBytes = glib::Bytes::from_static(&[]).into_glib_ptr();
+            return Some(bytes as u64);
+        }
+        if !self.owner.is_current_thread() {
+            return None;
+        }
+        // SAFETY: `prepare` accepts a required object only from a callback whose first argument is
+        // an object, and only a vfunc is given one.
+        let object = unsafe { self.instance_return(args) }.object.upgrade()?;
+        let object: *mut gobject_ffi::GObject = object.into_glib_ptr();
+        Some(object as u64)
+    }
+
+    /// What this vfunc last returned on the instance it is called on.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of a call of this vfunc on the owning thread.
+    unsafe fn instance_return(&self, args: *const *const c_void) -> &InstanceReturn {
         // SAFETY: the first argument of a vfunc is its instance, an object of the class it was
         // installed in, which derives from GObject.
         let instance = unsafe { (*args).cast::<*mut gobject_ffi::GObject>().read_unaligned() };
@@ -1304,12 +1365,13 @@ impl ClosureData {
             .into_glib();
         // SAFETY: `instance` is a live object for the length of the call, and the data under this
         // closure's quark is only ever an `InstanceReturn` this function stored.
-        let kept = unsafe {
+        unsafe {
             let mut kept =
                 gobject_ffi::g_object_get_qdata(instance, quark).cast::<InstanceReturn>();
             if kept.is_null() {
                 kept = Box::into_raw(Box::new(InstanceReturn {
                     container: RefCell::new(None),
+                    object: glib::WeakRef::new(),
                     owner: Arc::clone(&self.owner),
                 }));
                 gobject_ffi::g_object_set_qdata_full(
@@ -1320,8 +1382,7 @@ impl ClosureData {
                 );
             }
             &*kept
-        };
-        keep_changed_container(&kept.container, stash)
+        }
     }
 
     fn intern_bytes_return(&self, value: &Result<Unknown<'_>, ()>) -> *mut c_char {
@@ -1369,9 +1430,11 @@ fn keep_changed_container(
     Ok(ptr)
 }
 
-/// The container a vfunc last returned on one instance, which the instance holds in its qdata.
+/// What a vfunc last returned on one instance, which the instance holds in its qdata: a container
+/// it keeps for the C caller, or an object to return again from a skipped call.
 struct InstanceReturn {
     container: RefCell<Option<Stash>>,
+    object: glib::WeakRef<glib::Object>,
     owner: Arc<Owner>,
 }
 
@@ -1387,11 +1450,10 @@ impl InstanceReturn {
     ///
     /// # Safety
     ///
-    /// `data` must be a pointer `keep_returned_container` obtained from `Box::into_raw`, passed
-    /// once.
+    /// `data` must be a pointer `instance_return` obtained from `Box::into_raw`, passed once.
     unsafe extern "C" fn release(data: *mut c_void) {
         guard_ffi_boundary("returned container release", || {
-            // SAFETY: the caller passes the box `keep_returned_container` stored, once.
+            // SAFETY: the caller passes the box `instance_return` stored, once.
             let kept = unsafe { Box::from_raw(data.cast::<Self>()) };
             if kept.owner.is_current_thread() {
                 return;
@@ -1727,7 +1789,8 @@ impl ClosureData {
 /// the one it overrides, and a callback with a fallback function runs that function; either takes
 /// over the arguments and returns the result. Any other callback returns its fallback, a constant
 /// or one of the arguments, and releases what the C caller transferred with the other arguments, as
-/// reading them would have.
+/// reading them would have. A null result that the C caller would read is replaced as
+/// [`ClosureData::required_return`] describes.
 unsafe fn skip_call(
     cif: &libffi_low::ffi_cif,
     result: &mut u64,
@@ -1750,15 +1813,22 @@ unsafe fn skip_call(
             let value = unsafe { logical_args[slot].cast::<*mut c_void>().read_unaligned() };
             *result = value as u64;
         }
-        return;
+    } else {
+        // SAFETY: the C function that stands in for the call has its signature.
+        unsafe {
+            libffi_low::call_return_into(
+                std::ptr::from_ref(cif).cast_mut(),
+                libffi_low::CodePtr(stand_in),
+                args.cast_mut().cast(),
+                std::ptr::from_mut(result).cast(),
+            );
+        }
     }
-    unsafe {
-        libffi_low::call_return_into(
-            std::ptr::from_ref(cif).cast_mut(),
-            libffi_low::CodePtr(stand_in),
-            args.cast_mut().cast(),
-            std::ptr::from_mut(result).cast(),
-        );
+    if *result == 0
+        // SAFETY: `logical_args` are the arguments of the call being skipped, in logical order.
+        && let Some(word) = unsafe { data.required_return(logical_args.as_ptr()) }
+    {
+        *result = word;
     }
 }
 

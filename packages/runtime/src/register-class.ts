@@ -1252,6 +1252,7 @@ const toNativeVfunc = (klass: AnyClass, descriptor: DiscoveredVfunc): NativeRegi
             {
                 canThrow: descriptor.canThrow ?? false,
                 ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
+                isReturnRequired: descriptor.isReturnRequired ?? false,
             },
         ),
         fn: callbackAdapter({ ...descriptor, name }, plans)(descriptor.fn as (...args: unknown[]) => unknown),

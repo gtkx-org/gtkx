@@ -5,6 +5,8 @@ typedef struct _GtkxLifetimeProbe GtkxLifetimeProbe;
 typedef struct {
     GObjectClass parent_class;
     gint (*probe)(GtkxLifetimeProbe *self);
+    GObject *(*companion)(GtkxLifetimeProbe *self);
+    GBytes *(*contents)(GtkxLifetimeProbe *self, guint start);
 } GtkxLifetimeProbeClass;
 
 struct _GtkxLifetimeProbe {
@@ -27,6 +29,8 @@ static GHashTable *defaults;
 static GHashTable *finalized;
 static GHashTable *probes;
 static GHashTable *measures;
+static GHashTable *companions;
+static GHashTable *contents_sizes;
 static GPtrArray *held;
 static GPtrArray *emptied;
 
@@ -41,6 +45,22 @@ static gint gtkx_lifetime_probe_real_probe(GtkxLifetimeProbe *self)
 gint gtkx_lifetime_probe_call(GtkxLifetimeProbe *self)
 {
     return G_TYPE_INSTANCE_GET_CLASS(self, gtkx_lifetime_probe_get_type(), GtkxLifetimeProbeClass)->probe(self);
+}
+
+GObject *gtkx_lifetime_probe_companion(GtkxLifetimeProbe *self)
+{
+    return G_TYPE_INSTANCE_GET_CLASS(self, gtkx_lifetime_probe_get_type(), GtkxLifetimeProbeClass)->companion(self);
+}
+
+/* The size of the contents, or -1 for none. */
+gint gtkx_lifetime_probe_contents_size(GtkxLifetimeProbe *self)
+{
+    GBytes *contents =
+        G_TYPE_INSTANCE_GET_CLASS(self, gtkx_lifetime_probe_get_type(), GtkxLifetimeProbeClass)->contents(self, 1);
+    gint size = contents == NULL ? -1 : (gint)g_bytes_get_size(contents);
+
+    g_clear_pointer(&contents, g_bytes_unref);
+    return size;
 }
 
 static void count_for(GHashTable *counts, GtkxLifetimeProbe *self)
@@ -104,6 +124,12 @@ static void gtkx_lifetime_probe_dispose(GObject *object)
     }
     g_hash_table_insert(measures, key, GINT_TO_POINTER(gtkx_lifetime_probe_measure(self)));
     g_hash_table_insert(probes, key, GINT_TO_POINTER(gtkx_lifetime_probe_call(self)));
+    if (G_TYPE_INSTANCE_GET_CLASS(self, gtkx_lifetime_probe_get_type(), GtkxLifetimeProbeClass)->companion != NULL) {
+        g_hash_table_insert(companions, key, gtkx_lifetime_probe_companion(self));
+    }
+    if (G_TYPE_INSTANCE_GET_CLASS(self, gtkx_lifetime_probe_get_type(), GtkxLifetimeProbeClass)->contents != NULL) {
+        g_hash_table_insert(contents_sizes, key, GINT_TO_POINTER(gtkx_lifetime_probe_contents_size(self)));
+    }
     G_OBJECT_CLASS(gtkx_lifetime_probe_parent_class)->dispose(object);
 }
 
@@ -136,6 +162,8 @@ static void gtkx_lifetime_probe_class_init(GtkxLifetimeProbeClass *klass)
     disposals = g_hash_table_new(g_direct_hash, g_direct_equal);
     defaults = g_hash_table_new(g_direct_hash, g_direct_equal);
     measures = g_hash_table_new(g_direct_hash, g_direct_equal);
+    companions = g_hash_table_new(g_direct_hash, g_direct_equal);
+    contents_sizes = g_hash_table_new(g_direct_hash, g_direct_equal);
     finalized = g_hash_table_new(g_direct_hash, g_direct_equal);
     probes = g_hash_table_new(g_direct_hash, g_direct_equal);
     G_OBJECT_CLASS(klass)->dispose = gtkx_lifetime_probe_dispose;
@@ -184,6 +212,16 @@ gsize gtkx_lifetime_probe_probe_offset(void)
     return G_STRUCT_OFFSET(GtkxLifetimeProbeClass, probe);
 }
 
+gsize gtkx_lifetime_probe_companion_offset(void)
+{
+    return G_STRUCT_OFFSET(GtkxLifetimeProbeClass, companion);
+}
+
+gsize gtkx_lifetime_probe_contents_offset(void)
+{
+    return G_STRUCT_OFFSET(GtkxLifetimeProbeClass, contents);
+}
+
 void gtkx_lifetime_probe_emit(GtkxLifetimeProbe *self)
 {
     g_signal_emit(self, disposing_signal, 0);
@@ -212,6 +250,20 @@ gint gtkx_lifetime_probe_disposed_measure(guint id)
 gint gtkx_lifetime_probe_disposed_probe(guint id)
 {
     return GPOINTER_TO_INT(g_hash_table_lookup(probes, GUINT_TO_POINTER(id)));
+}
+
+/* Gives up the reference the companion was returned with. */
+GObject *gtkx_lifetime_probe_disposed_companion(guint id)
+{
+    gpointer companion = NULL;
+
+    g_hash_table_steal_extended(companions, GUINT_TO_POINTER(id), NULL, &companion);
+    return companion;
+}
+
+gint gtkx_lifetime_probe_disposed_contents_size(guint id)
+{
+    return GPOINTER_TO_INT(g_hash_table_lookup(contents_sizes, GUINT_TO_POINTER(id)));
 }
 
 gboolean gtkx_lifetime_probe_was_finalized(guint id)
