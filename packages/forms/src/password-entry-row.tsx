@@ -10,8 +10,13 @@ import { useEntryRowWidget, widgetProps } from "./internal/field.js";
  * stay attached beside the form's focus tracking. While validation reports a message, the password field inside the row
  * has it as its accessible description.
  *
+ * The form focuses the row without selecting its text, and only while the row is shown: in a closed `AdwExpanderRow` or
+ * on another page, it leaves the focus where it is. To focus such a row after a failed submit, show it in the second
+ * function that you pass to `handleSubmit`.
+ *
  * While validation fails, the row has the `error` style class and an accessible invalid state, and shows the message as
- * its tooltip. A correction brings back the classes and the tooltip that the props give.
+ * its tooltip. A correction brings back the classes and the tooltip that the props give, and makes the accessible state
+ * valid. A row that has not failed yet reports neither.
  *
  * When `maxLength` cuts the text, the form keeps the longer value and submits it, and the row is marked invalid until an
  * edit replaces the value.

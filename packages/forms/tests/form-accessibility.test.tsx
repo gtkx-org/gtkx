@@ -66,6 +66,12 @@ const SignUpForm = (): ReactNode => {
                     void form.handleSubmit(() => {})();
                 }}
             />
+            <GtkButton
+                label="Clear"
+                onClicked={() => {
+                    form.reset();
+                }}
+            />
         </GtkBox>
     );
 };
@@ -111,6 +117,37 @@ describe("forms - accessibility", () => {
             expect(name).not.toHaveAccessibleDescription();
             expect(password).not.toHaveAccessibleDescription();
             expect(guests).toHaveAccessibleDescription("2");
+        });
+    });
+
+    it("says nothing about the validity of a row until it fails, and again after a reset", async () => {
+        await render(<SignUpForm />);
+        const row = screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: /Name/, as: Adw.EntryRow });
+        const name = screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Name" });
+
+        const hasValidity = (): boolean[] =>
+            [row, name].map((widget) => Gtk.testAccessibleHasState(widget, Gtk.AccessibleState.INVALID));
+
+        expect(hasValidity()).toEqual([false, false]);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" }));
+
+        await waitFor(() => {
+            expect(row).toBeInvalid();
+            expect(name).toBeInvalid();
+        });
+
+        await userEvent.type(name, "Ada");
+
+        await waitFor(() => {
+            expect(row).toBeValid();
+            expect(name).toBeValid();
+        });
+
+        expect(hasValidity()).toEqual([true, true]);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Clear" }));
+
+        await waitFor(() => {
+            expect(hasValidity()).toEqual([false, false]);
         });
     });
 

@@ -1,5 +1,5 @@
-import type * as Adw from "@gtkx/gi/adw";
 import type { ControllerFieldState, ControllerRenderProps, UseControllerProps } from "react-hook-form";
+import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkEventControllerFocus } from "@gtkx/jsx/gtk";
 import { useMergedRef } from "@gtkx/react/internal";
@@ -17,14 +17,14 @@ import {
 } from "react";
 
 type FormFieldPropName = keyof UseControllerProps;
+type EditableWidget = Gtk.Widget & Pick<Gtk.Editable, "getDelegate" | "selectRegion">;
 
-type FieldWidget = {
-    grabFocus: () => boolean;
+type FieldHandle<Widget> = {
+    focus: (widget: Widget) => void;
+    select?: (widget: Widget) => void;
 };
 
-type EditableFieldWidget = FieldWidget & Pick<Gtk.Editable, "getDelegate" | "selectRegion">;
-
-type FieldWidgetOptions<Widget extends FieldWidget> = {
+type FieldWidgetOptions<Widget extends Gtk.Widget> = {
     ref?: Ref<Widget> | undefined;
     controllers?: ReactNode | null | undefined;
     cssClasses?: string[] | null | undefined;
@@ -40,18 +40,18 @@ type ShownValue<Widget, Value> = {
     read: (widget: Widget) => Value;
 };
 
-type FieldState = Pick<ControllerFieldState, "invalid" | "error">;
+type FieldState = Pick<ControllerFieldState, "invalid" | "error" | "isDirty" | "isTouched">;
 
-type FieldWidgetBinding<Widget extends FieldWidget> = {
+type FieldWidgetBinding<Widget extends Gtk.Widget> = {
     ref: Ref<Widget>;
     controllers: ReactElement;
     cssClasses: string[] | null | undefined;
     sensitive: boolean | undefined;
     tooltipText: string | null | undefined;
-    accessibleInvalid: Gtk.AccessibleInvalidState;
+    accessibleInvalid: Gtk.AccessibleInvalidState | undefined;
 };
 
-type EditableFieldWidgetBinding<Widget extends FieldWidget, Value> = {
+type EditableFieldWidgetBinding<Widget extends Gtk.Widget, Value> = {
     binding: FieldWidgetBinding<Widget>;
     report: (value: Value) => void;
 };
@@ -63,11 +63,11 @@ type EntryRowController = {
 
 type TextHandler<Row> = (text: string, row: Row) => void;
 
-type EntryRowOptions<Row extends FieldWidget> = FieldWidgetOptions<Row> & {
+type EntryRowOptions<Row extends Gtk.Widget> = FieldWidgetOptions<Row> & {
     onNotifyText?: TextHandler<Row> | null | undefined;
 };
 
-type EntryRowBinding<Row extends FieldWidget> = FieldWidgetBinding<Row> & {
+type EntryRowBinding<Row extends Gtk.Widget> = FieldWidgetBinding<Row> & {
     text: string;
     onNotifyText: TextHandler<Row>;
 };
@@ -94,13 +94,62 @@ const withErrorClass = (cssClasses: string[] | null | undefined, isInvalid: bool
     return [...(cssClasses ?? []), "error"];
 };
 
-const useControllerRef = <Widget extends FieldWidget>({
-    field: { ref: controllerRef },
-    select,
-}: {
-    field: FieldBinding;
-    select: ((widget: Widget) => void) | undefined;
-}): RefCallback<Widget> =>
+const getPathToRoot = (widget: Gtk.Widget): Gtk.Widget[] => {
+    const parent = widget.getParent();
+
+    return parent === null ? [widget] : [widget, ...getPathToRoot(parent)];
+};
+
+const isShownByParent = (widget: Gtk.Widget): boolean => {
+    const parent = widget.getParent();
+    const isOpening = parent instanceof Gtk.Revealer && parent.getRevealChild();
+
+    return widget.getVisible() && (widget.getChildVisible() || isOpening);
+};
+
+const canTakeFocus = (widget: Gtk.Widget): boolean => {
+    const path = getPathToRoot(widget);
+    const root = widget.getRoot();
+    const dialogContent = path.find((part) => part instanceof Adw.Dialog)?.getChild();
+    const outermostIndex = path.findIndex((part) => part === (dialogContent ?? root));
+
+    return (
+        root !== null &&
+        path.every((part) => part.getCanFocus()) &&
+        path.slice(0, outermostIndex).every(isShownByParent)
+    );
+};
+
+const findText = (editable: Pick<Gtk.Editable, "getDelegate">): Gtk.Text | null => {
+    const delegate = editable.getDelegate();
+
+    return delegate === null || delegate instanceof Gtk.Text ? delegate : findText(delegate);
+};
+
+const whenMapped = (widget: Gtk.Widget, callback: () => void): void => {
+    if (widget.getMapped()) {
+        callback();
+    } else {
+        widget.once("map", callback);
+    }
+};
+
+const focusRow = (row: Gtk.Widget): void => {
+    row.grabFocus();
+};
+
+const focusText = (row: EditableWidget): void => {
+    findText(row)?.grabFocusWithoutSelecting();
+};
+
+const selectText = (row: EditableWidget): void => {
+    row.selectRegion(0, -1);
+};
+
+const useControllerRef = <Widget extends Gtk.Widget>(
+    { ref: controllerRef }: FieldBinding,
+    { focus, select }: FieldHandle<Widget>,
+): RefCallback<Widget> =>
     useCallback(
         (widget) => {
             if (widget === null) {
@@ -111,7 +160,11 @@ const useControllerRef = <Widget extends FieldWidget>({
 
             controllerRef({
                 focus: () => {
-                    widget.grabFocus();
+                    if (canTakeFocus(widget)) {
+                        whenMapped(widget, () => {
+                            focus(widget);
+                        });
+                    }
                 },
                 ...(select !== undefined && {
                     select: () => {
@@ -120,16 +173,31 @@ const useControllerRef = <Widget extends FieldWidget>({
                 }),
             });
         },
-        [controllerRef, select],
+        [controllerRef, focus, select],
     );
 
-const useFieldWidget = <Widget extends FieldWidget>(
+const useAccessibleInvalid = ({ invalid, isDirty, isTouched }: FieldState): Gtk.AccessibleInvalidState | undefined => {
+    const [hasFailed, setHasFailed] = useState(false);
+    const isChecked = invalid || (hasFailed && (isDirty || isTouched));
+
+    if (isChecked !== hasFailed) {
+        setHasFailed(isChecked);
+    }
+
+    if (!isChecked) {
+        return undefined;
+    }
+
+    return invalid ? Gtk.AccessibleInvalidState.TRUE : Gtk.AccessibleInvalidState.FALSE;
+};
+
+const useFieldWidget = <Widget extends Gtk.Widget>(
     field: FieldBinding,
     state: FieldState,
     props: FieldWidgetOptions<Widget>,
-    select?: (widget: Widget) => void,
+    handle: FieldHandle<Widget> = { focus: focusRow },
 ): FieldWidgetBinding<Widget> => ({
-    ref: useMergedRef(props.ref, useControllerRef({ field, select })),
+    ref: useMergedRef(props.ref, useControllerRef(field, handle)),
     controllers: (
         <>
             {props.controllers}
@@ -139,12 +207,8 @@ const useFieldWidget = <Widget extends FieldWidget>(
     cssClasses: withErrorClass(props.cssClasses, state.invalid),
     sensitive: field.disabled !== true && props.sensitive,
     tooltipText: getErrorMessage(state) ?? props.tooltipText,
-    accessibleInvalid: (state.invalid && Gtk.AccessibleInvalidState.TRUE) || Gtk.AccessibleInvalidState.FALSE,
+    accessibleInvalid: useAccessibleInvalid(state),
 });
-
-const selectText = (row: EditableFieldWidget): void => {
-    row.selectRegion(0, -1);
-};
 
 const useCoercedValue = <Widget, Value>(
     widgetRef: RefObject<Widget | null>,
@@ -176,7 +240,7 @@ const useCoercedValue = <Widget, Value>(
     return [isCoerced, setIsCoerced];
 };
 
-const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
+const useEditableFieldWidget = <Widget extends EditableWidget, Value>(
     field: EditableFieldBinding,
     state: FieldState,
     props: FieldWidgetOptions<Widget>,
@@ -189,14 +253,19 @@ const useEditableFieldWidget = <Widget extends EditableFieldWidget, Value>(
         field,
         { ...state, invalid: state.invalid || isCoerced },
         { ...props, ref: useMergedRef(props.ref, widgetRef) },
-        selectText,
+        { focus: focusText, select: selectText },
     );
 
     const message = getErrorMessage(state);
 
     useLayoutEffect(() => {
         const delegate = widgetRef.current?.getDelegate();
-        delegate?.updateState([Gtk.AccessibleState.INVALID], [binding.accessibleInvalid]);
+
+        if (binding.accessibleInvalid === undefined) {
+            delegate?.resetState(Gtk.AccessibleState.INVALID);
+        } else {
+            delegate?.updateState([Gtk.AccessibleState.INVALID], [binding.accessibleInvalid]);
+        }
 
         if (message === undefined) {
             delegate?.resetProperty(Gtk.AccessibleProperty.DESCRIPTION);
