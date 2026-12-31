@@ -469,27 +469,40 @@ const signatureHelp = (root: string, source: string): { documentation: string; p
     });
 };
 
-const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean => {
-    const { parent } = descriptor;
-    const call = parent.parent;
+const receiverOptions = (descriptors: ts.ArrayLiteralExpression): ts.Expression | undefined => {
+    const { parent } = descriptors;
 
-    if (!ts.isArrayLiteralExpression(parent) || !ts.isCallExpression(call) || call.arguments[0] !== parent) {
+    if (ts.isCallExpression(parent)) {
+        const isCallback = parent.expression.getText() === "$t.callback" && parent.arguments[0] === descriptors;
+
+        return isCallback ? parent.arguments[2] : undefined;
+    }
+
+    return ts.isPropertyAssignment(parent) && parent.name.getText() === "argDescriptors" ? parent.parent : undefined;
+};
+
+const isKeptFromReceiver = (descriptor: ts.PropertyAccessExpression): boolean => {
+    const { parent } = descriptor;
+
+    if (!ts.isArrayLiteralExpression(parent)) {
         return false;
     }
 
-    const options = call.arguments[2];
+    const options = receiverOptions(parent);
 
-    const userDataIndex =
-        options !== undefined && ts.isObjectLiteralExpression(options)
-            ? options.properties.find((property) => property.name?.getText() === "userDataIndex")
-            : undefined;
+    if (options === undefined || !ts.isObjectLiteralExpression(options)) {
+        return false;
+    }
 
-    return (
-        call.expression.getText() === "$t.callback" &&
-        userDataIndex !== undefined &&
-        ts.isPropertyAssignment(userDataIndex) &&
-        userDataIndex.initializer.getText() === String(parent.elements.indexOf(descriptor))
-    );
+    const index = String(parent.elements.indexOf(descriptor));
+
+    return options.properties.filter(ts.isPropertyAssignment).some(({ name, initializer }) => {
+        if (name.getText() === "hiddenArgs" && ts.isArrayLiteralExpression(initializer)) {
+            return initializer.elements.some((element) => element.getText() === index);
+        }
+
+        return name.getText() === "userDataIndex" && initializer.getText() === index;
+    });
 };
 
 const addressDescriptors = (giStoreDir: string): string[] =>
@@ -498,7 +511,7 @@ const addressDescriptors = (giStoreDir: string): string[] =>
         const found: string[] = [];
 
         const visit = (node: ts.Node): void => {
-            if (ts.isPropertyAccessExpression(node) && node.getText() === "$t.buffer" && !isCallbackUserData(node)) {
+            if (ts.isPropertyAccessExpression(node) && node.getText() === "$t.buffer" && !isKeptFromReceiver(node)) {
                 const { line } = source.getLineAndCharacterOfPosition(node.getStart());
                 found.push(`${file}:${String(line + 1)}`);
             }
