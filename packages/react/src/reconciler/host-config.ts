@@ -106,6 +106,7 @@ import {
 } from "./render-root.js";
 import { isRootElement } from "./root-element.js";
 import {
+    deferSignals,
     disconnectAllHandlers,
     disconnectHandlersExcept,
     pendingEndSignals,
@@ -343,6 +344,10 @@ const hostConfig = {
         hideNode(instance);
     },
     unhideInstance: (instance: Instance): void => {
+        for (const node of subtree(instance).filter(isElement)) {
+            deferSignals(node);
+        }
+
         revealNode(instance);
 
         for (const revealed of subtree(instance)) {

@@ -40,7 +40,7 @@ const valuesBeforePlacement: Map<HandlerRecord, unknown> = new Map();
 const canonicalNames: Map<string, string> = new Map();
 const retainedHandlers: Set<HandlerRecord> = new Set();
 const silencedHandlers: Set<HandlerRecord> = new Set();
-const insertedOwners: Set<SignalTarget> = new Set();
+const deferringOwners: Set<SignalTarget> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
@@ -247,7 +247,7 @@ const settleQueuedNotifies = (object: GObject.Object, property: string): void =>
 };
 
 const scheduleQueuedNotifies = (): void => {
-    insertedOwners.clear();
+    deferringOwners.clear();
 
     if (isFlushScheduled) {
         return;
@@ -291,6 +291,12 @@ const holdNotify = (
     return undefined;
 };
 
+const deferSignals = (owner: SignalTarget): void => {
+    if (!(owner.object instanceof Gtk.ListItemFactory)) {
+        deferringOwners.add(owner);
+    }
+};
+
 const commitSignals = (owner: SignalTarget): void => {
     for (const [record, byProperty] of heldNotifies.get(owner) ?? []) {
         for (const [property, deliver] of byProperty) {
@@ -299,10 +305,7 @@ const commitSignals = (owner: SignalTarget): void => {
     }
 
     heldNotifies.delete(owner);
-
-    if (!(owner.object instanceof Gtk.ListItemFactory)) {
-        insertedOwners.add(owner);
-    }
+    deferSignals(owner);
 };
 
 const queueAfterCommit = (
@@ -329,8 +332,8 @@ const queueAfterCommit = (
 const isAwaitingCommit = (owner: SignalTarget): boolean =>
     isUncommitted(owner) && (!isRendering() || !isFromCurrentRender(owner));
 
-const awaitsLayoutEffects = ({ isInternal, object, owner, signal }: HandlerRecord): boolean =>
-    !isInternal && insertedOwners.has(owner) && !signalReturnsValue(object, signal);
+const isDeferred = ({ isInternal, object, owner, signal }: HandlerRecord): boolean =>
+    !isInternal && deferringOwners.has(owner) && !signalReturnsValue(object, signal);
 
 const receiveSignal = (
     record: HandlerRecord,
@@ -350,7 +353,7 @@ const receiveSignal = (
         return undefined;
     }
 
-    if ((record.isBlockable && pendingWrites.includes(CHILD_PLACEMENT)) || awaitsLayoutEffects(record)) {
+    if ((record.isBlockable && pendingWrites.includes(CHILD_PLACEMENT)) || isDeferred(record)) {
         return queueAfterCommit(record, notify, args, deliver);
     }
 
@@ -515,6 +518,7 @@ export {
     connectHandler,
     connectInternalHandler,
     connectInternalHandlerAfter,
+    deferSignals,
     disconnectHandler,
     disconnectHandlersExcept,
     moveSignalTarget,

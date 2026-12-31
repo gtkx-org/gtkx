@@ -1257,6 +1257,9 @@ const watchPlacement = (node: ElementNode, info: TypeInfo, name: string): void =
 const isRefusedOpening = (node: ElementNode, value: unknown): boolean =>
     value === true && shownPopovers.get(node)?.isPlaced === false;
 
+const isRestoredAfterEvent = (node: ElementNode, name: string, value: unknown): boolean =>
+    changedControlled.has(node) && isSameNativeValue(node.props[name], value);
+
 const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, consumed: Set<string>): void => {
     shownPopovers.delete(node);
 
@@ -1278,7 +1281,9 @@ const watchControlledProps = (node: ElementNode, info: TypeInfo, next: Props, co
                     watchPlacement(node, info, prop);
                 });
 
-                queueSettle(node, committedControlled);
+                if (!isRestoredAfterEvent(node, prop, next[prop])) {
+                    queueSettle(node, committedControlled);
+                }
             }
         }
     }
@@ -1683,7 +1688,7 @@ const hideForActivity = (node: ElementNode, names: string[]): void => {
     const { object } = node;
     const record: ActivityRecord = new Map([...recordShown(node, names), ...(takeActivityHidden(object) ?? [])]);
 
-    applyMutation(() => {
+    applyWrite(VISIBLE_PROP, () => {
         for (const name of record.keys()) {
             writeValue(object, name, false);
         }
@@ -1705,7 +1710,7 @@ const revealForActivity = (node: ElementNode): void => {
     if (record.has(VISIBLE_PROP)) {
         const isVisible = record.get(VISIBLE_PROP) === true;
 
-        applyMutation(() => {
+        applyWrite(VISIBLE_PROP, () => {
             const { visible } = node.props;
 
             const isApplied = whileRevealing(object, isVisible, () =>
@@ -1745,7 +1750,7 @@ const hideSubtreeForActivity = (node: ElementNode): void => {
     hideForActivity(node, content === null ? [VISIBLE_PROP, ...anchoredProps] : [...anchoredProps]);
 
     if (content !== null) {
-        applyMutation(() => {
+        applyWrite(VISIBLE_PROP, () => {
             hidePageContent(content);
         });
     }
@@ -1763,7 +1768,7 @@ const revealSubtreeForActivity = (node: ElementNode): void => {
     const content = getPageContent(node);
 
     if (content !== null) {
-        applyMutation(() => {
+        applyWrite(VISIBLE_PROP, () => {
             showPageContent(content);
         });
     }
@@ -1890,7 +1895,7 @@ const finishOpening = (node: ElementNode, widget: Gtk.Widget, name: string, open
 
     if (isOpeningWanted(node, name, opening)) {
         if (opening.isQuiet) {
-            applyMutation(() => {
+            applyWrite(VISIBLE_PROP, () => {
                 writeValue(widget, name, true);
             });
         } else {
