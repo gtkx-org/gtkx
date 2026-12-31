@@ -1,5 +1,5 @@
 import type * as native from "@gtkx/native";
-import { alloc, isNativeHandleAlive, resolveType, t } from "@gtkx/runtime/internal";
+import { alloc, isNativeHandleAlive, t } from "@gtkx/runtime/internal";
 import { execFile } from "node:child_process";
 import { copyFileSync, mkdtempDisposableSync, symlinkSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,16 +30,13 @@ test.each(["libgtkx-missing.so,libglib-2.0.so.0", "libc.so.6,libgtkx-missing.so,
     (sharedLibrary) => {
         const clock = t.bind(sharedLibrary, "g_get_monotonic_time", [], t.bigint64);
         expect(clock()).toBeGreaterThan(0n);
-        expect(resolveType(sharedLibrary, "g_get_monotonic_time")).toBeGreaterThan(0n);
     },
 );
 
-test("a symbol that no listed library has is refused on each use, and a type without its function is unknown", () => {
-    const sharedLibrary = "libc.so.6,libglib-2.0.so.0,libgtkx-missing.so";
-    const absent = t.bind(sharedLibrary, "gtkx_missing_symbol", [], t.void);
+test("a symbol that no listed library has is refused on each use", () => {
+    const absent = t.bind("libc.so.6,libglib-2.0.so.0,libgtkx-missing.so", "gtkx_missing_symbol", [], t.void);
     expect(() => absent()).toThrow();
     expect(() => absent()).toThrow();
-    expect(resolveType(sharedLibrary, "gtkx_missing_get_type")).toBe(0n);
 });
 
 test("the error of a call to a missing symbol shows the caller", () => {

@@ -42,9 +42,10 @@ test("type lookup caches are separated by library", () => {
     expect(typeName(resolveType(library, "g_error_get_type"))).toBe("GError");
 });
 
-test("type lookup retains the first loadable library fallback", () => {
+test("type lookup finds a function in whichever listed library has it", () => {
     expect(typeName(resolveType(`libgtkx-missing.so,${library}`, "g_array_get_type"))).toBe("GArray");
-    expect(resolveType(`libc.so.6,${library}`, "g_array_get_type")).toBe(TYPE_INVALID);
+    expect(typeName(resolveType(`libc.so.6,${library}`, "g_array_get_type"))).toBe("GArray");
+    expect(resolveType(`libc.so.6,${library}`, "gtkx_missing_get_type")).toBe(TYPE_INVALID);
 });
 
 test.each(["\0suffix", "\0"])("malformed symbol suffix %j fails instead of resolving as absent", (suffix) => {
