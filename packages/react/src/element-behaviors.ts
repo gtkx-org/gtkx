@@ -102,6 +102,7 @@ import { addTableTag } from "./reconciler/text-tags.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
+import { removeFlowBoxChild, unsettleCursor, watchFlowBoxCursor } from "./utils/flow-box-cursor.js";
 import { watchTabPageOrigins } from "./utils/tab-page-origins.js";
 import { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer } from "./utils/text-view-overlay.js";
 
@@ -775,6 +776,7 @@ const keepingSelectedChild = (flow: Gtk.FlowBox, child: Gtk.FlowBoxChild, move: 
     }
 
     move();
+    unsettleCursor(flow);
 
     if (isSelected) {
         flow.selectChild(child);
@@ -1830,7 +1832,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         ],
     },
     GtkFlowBox: {
-        behaviors: [rowSlot<Gtk.FlowBox, Gtk.FlowBoxChild>(Gtk.FlowBoxChild, keepingSelectedChild)],
+        behaviors: [
+            { init: watchFlowBoxCursor },
+            rowSlot<Gtk.FlowBox, Gtk.FlowBoxChild>(Gtk.FlowBoxChild, keepingSelectedChild, removeFlowBoxChild),
+        ],
     },
     GtkOverlay: {
         behaviors: [childSetterSlot<Gtk.Overlay>(), overlaySlot("overlay"), overlayChildPosition],

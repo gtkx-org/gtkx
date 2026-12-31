@@ -510,6 +510,9 @@ const indexedSlot = <P extends IndexedChildHost<C>, C extends GObject.Object>(
 const rowHooks = <P extends RowHost>(
     rowClass: RowClass,
     add: (parent: P, row: Gtk.Widget, index: number) => unknown,
+    remove: (parent: P, row: Gtk.Widget) => void = (parent, row) => {
+        parent.remove(row);
+    },
 ): SlotHooks<P, Gtk.Widget> => ({
     attach: (parent, child, info) => {
         add(parent, (info.adopted as Gtk.Widget | null) ?? child, info.index);
@@ -517,16 +520,17 @@ const rowHooks = <P extends RowHost>(
         return child.getAncestor(rowClass);
     },
     detach: (parent, _child, info) => {
-        parent.remove(info.adopted as Gtk.Widget);
+        remove(parent, info.adopted as Gtk.Widget);
     },
 });
 
 const rowSlot = <P extends RowHost & IndexedChildHost<Gtk.Widget>, R extends Gtk.Widget>(
     rowClass: RowClass,
     keepingState: KeepingState<P, R>,
+    remove?: (parent: P, row: Gtk.Widget) => void,
 ): ElementBehavior<P> =>
     slot<P, Gtk.Widget>("children", Gtk.Widget, {
-        ...rowHooks<P>(rowClass, (parent, row, index) => parent.insert(row, index)),
+        ...rowHooks<P>(rowClass, (parent, row, index) => parent.insert(row, index), remove),
         reorder: (parent, _child, info) => {
             const row = info.adopted as R;
 
