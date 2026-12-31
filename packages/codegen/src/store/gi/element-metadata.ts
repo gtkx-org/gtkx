@@ -29,10 +29,10 @@ const appendElementMetadata = (context: ModuleContext, klass: GirClass): void =>
 
     const signals = renderSignalsObject(collectSignals(context.library, sources));
     const properties = renderPropertiesObject(collectProperties(context.library, sources));
-    context.addRuntimeInternalImport("registerElementMetadata");
+    const registerElementMetadata = context.addRuntimeInternalImport("registerElementMetadata");
 
     context.collectRegistration(
-        `registerElementMetadata(${sourceStringLiteral(glibName)}, ${signals}, ${properties});`,
+        `${registerElementMetadata}(${sourceStringLiteral(glibName)}, ${signals}, ${properties});`,
     );
 };
 

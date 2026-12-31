@@ -18,11 +18,7 @@ const runsOn = (settings: DeploySettings, info: ElfInfo): boolean =>
     info.machine === elfMachineFor(settings.arch.node) && !info.needed.some((soname) => MUSL_LIBC.test(soname));
 
 const listedLibraries = ({ libraries, sharedLibraries }: DeploySettings): LibraryUser[] =>
-    libraries.flatMap((library) => {
-        const sharedLibrary = sharedLibraries[library];
-
-        return sharedLibrary === undefined ? [] : [{ name: library, sharedLibraries: [sharedLibrary] }];
-    });
+    libraries.map((library) => ({ name: library, sharedLibraries: sharedLibraries[library] ?? [] }));
 
 const runnableBinaries = (settings: DeploySettings, staged: StagedFile[]): RunnableBinary[] =>
     staged.flatMap((file) => {

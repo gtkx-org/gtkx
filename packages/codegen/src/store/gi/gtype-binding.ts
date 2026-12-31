@@ -20,26 +20,17 @@ const gtypeParamTsType = (
     context: ModuleContext,
     instanceType = context.addRuntimeTypeImport("TypedClass"),
 ): string => {
-    context.addRuntimeTypeImport("AnyClass");
+    const anyClass = context.addRuntimeTypeImport("AnyClass");
     const typedEnum = context.addRuntimeTypeImport("TypedEnum");
 
-    return `${gtypeTsType(context)} | AnyClass<${instanceType}> | ${typedEnum}`;
+    return `${gtypeTsType(context)} | ${anyClass}<${instanceType}> | ${typedEnum}`;
 };
 
 const gtypeMemberDeclaration = (context: ModuleContext): string =>
     `${renderJsDoc(undefined, GTYPE_MEMBER_NOTE, { links: context.docLinks })}declare __type__: ${gtypeTsType(context)};`;
 
-const renderInternGtype = (context: ModuleContext, typeName: string): string => {
-    if (context.namespace.name !== "GObject") {
-        context.addRuntimeImport("typeFromName");
-
-        return `typeFromName(${sourceStringLiteral(typeName)})`;
-    }
-
-    context.module.imports.addNamed("@gtkx/runtime", "typeFromName", false, "runtimeTypeFromName");
-
-    return `runtimeTypeFromName(${sourceStringLiteral(typeName)})`;
-};
+const renderInternGtype = (context: ModuleContext, typeName: string): string =>
+    `${context.addRuntimeImport("typeFromName")}(${sourceStringLiteral(typeName)})`;
 
 const gtypeSource = (namespace: GirNamespace, source: TypeSource): GtypeSource | undefined => {
     const { glibGetType, glibTypeName } = source;
@@ -75,9 +66,9 @@ const renderSourceGtype = (context: ModuleContext, source: TypeSource): string |
         return renderInternGtype(context, gtype.typeName);
     }
 
-    context.addRuntimeInternalImport("resolveType");
+    const resolveType = context.addRuntimeInternalImport("resolveType");
 
-    return `resolveType(${sourceStringLiteral(gtype.library)}, ${sourceStringLiteral(gtype.typeFnName)})`;
+    return `${resolveType}(${sourceStringLiteral(gtype.library)}, ${sourceStringLiteral(gtype.typeFnName)})`;
 };
 
 export { gtypeTsType, gtypeParamTsType, gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype };

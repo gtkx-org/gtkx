@@ -237,28 +237,27 @@ const isPublicField = (context: ModuleContext, field: GirField): field is GirFie
 const isEmittableField = (context: ModuleContext, field: GirField): field is GirField & { type: TypeId } =>
     isPublicField(context, field) && isMarshalableField(context, field);
 
-const fieldReader = (context: ModuleContext): string => {
-    context.addRuntimeInternalImport("readPointerField");
+const fieldReader = (context: ModuleContext): string => context.addRuntimeInternalImport("readPointerField");
+const fieldWriter = (context: ModuleContext): string => context.addRuntimeInternalImport("writePointerField");
+const ownHandle = (context: ModuleContext): string => `${context.addRuntimeInternalImport("getHandle")}(this)`;
 
-    return "readPointerField";
-};
+const nativeValue = (context: ModuleContext, descriptor: string, valueExpression: string): string =>
+    `${context.addRuntimeInternalImport("toNative")}(${descriptor}, ${valueExpression})`;
 
-const fieldWriter = (context: ModuleContext): string => {
-    context.addRuntimeInternalImport("writePointerField");
-
-    return "writePointerField";
-};
+const arrayEntriesLoop = (context: ModuleContext, count: string, statements: string): string =>
+    renderBlock(
+        `for (const [__index, __element] of ${context.addRuntimeInternalImport("fixedArrayEntries")}(__value, ${count}))`,
+        statements,
+    );
 
 const emitFieldWrite = (context: ModuleContext, spec: FieldWriteSpec): string => {
     const { descriptor, slot, targetExpr, valueExpr } = spec;
     const write = fieldWriter(context);
 
     if (slot.bitWidth === undefined) {
-        context.addRuntimeInternalImport("toNative");
-
         return (
             `${write}(${targetExpr}, ${descriptor}, ${String(slot.byteOffset)}, ` +
-            `toNative(${descriptor}, ${valueExpr}));`
+            `${nativeValue(context, descriptor, valueExpr)});`
         );
     }
 
@@ -965,10 +964,10 @@ const appendElementWriteStatements = (context: ModuleContext, options: ElementWr
 };
 
 const countedArrayStatement = (context: ModuleContext, shape: CountedArrayShape): string => {
-    context.addRuntimeInternalImport("readCountedArray");
+    const readCountedArray = context.addRuntimeInternalImport("readCountedArray");
     const args = [shape.offset, shape.lengthOffset, shape.elementSize].map(String).join(", ");
 
-    return `const { length: __length, data: __array } = readCountedArray(getHandle(this), ${args});`;
+    return `const { length: __length, data: __array } = ${readCountedArray}(${ownHandle(context)}, ${args});`;
 };
 
 const structArrayGetterBlock = (options: StructArrayAccessorOptions): string => {
@@ -1001,12 +1000,7 @@ const structArraySetterStatements = (context: ModuleContext, options: StructArra
 
     const loop = [`const __base = __index * ${String(elementSize)};`, ...writes].join("\n");
 
-    return [
-        countedArrayStatement(context, options),
-        "for (const [__index, __element] of fixedArrayEntries(__value, __length)) {",
-        indent(loop, 1),
-        "}",
-    ].join("\n");
+    return [countedArrayStatement(context, options), arrayEntriesLoop(context, "__length", loop)].join("\n");
 };
 
 const structArraySetterBlock = (options: StructArrayAccessorOptions): string =>
@@ -1139,7 +1133,7 @@ const inlineArrayGetterBlock = (options: InlineArrayAccessorOptions): string => 
     const element = wrapReturnValue(context, {
         ref: resolution.element,
         isNullable: false,
-        valueExpression: `${fieldReader(context)}(getHandle(this), ${descriptor}, ${inlineArrayElementOffset(options)})`,
+        valueExpression: `${fieldReader(context)}(${ownHandle(context)}, ${descriptor}, ${inlineArrayElementOffset(options)})`,
     });
 
     const body = [
@@ -1158,16 +1152,10 @@ const inlineArraySetterBlock = (options: InlineArrayAccessorOptions): string => 
     const count = String(resolution.count);
 
     const write =
-        `${fieldWriter(context)}(getHandle(this), ${descriptor}, ${inlineArrayElementOffset(options)}, ` +
-        `toNative(${descriptor}, __element));`;
+        `${fieldWriter(context)}(${ownHandle(context)}, ${descriptor}, ${inlineArrayElementOffset(options)}, ` +
+        `${nativeValue(context, descriptor, "__element")});`;
 
-    const body = [
-        `for (const [__index, __element] of fixedArrayEntries(__value, ${count})) {`,
-        indent(write, 1),
-        "}",
-    ].join("\n");
-
-    return renderBlock(`set ${jsName}(__value: ${writeType})`, body);
+    return renderBlock(`set ${jsName}(__value: ${writeType})`, arrayEntriesLoop(context, count, write));
 };
 
 const canWriteTypedArrayView = (context: ModuleContext, element: TypeId): boolean =>
@@ -1185,7 +1173,6 @@ const renderInlineArrayAccessor = (
     }
 
     const { field, jsName, slot } = target;
-    context.addRuntimeInternalImport("getHandle");
     context.addRuntimeInternalImport("t");
 
     const options: InlineArrayAccessorOptions = {
@@ -1210,8 +1197,6 @@ const renderInlineArrayAccessor = (
     }
 
     if (isSettable) {
-        context.addRuntimeInternalImport("fixedArrayEntries");
-        context.addRuntimeInternalImport("toNative");
         blocks.push(inlineArraySetterBlock(options));
     }
 
@@ -1231,7 +1216,6 @@ const renderStructArrayAccessor = (
 
     const { field, jsName, slot } = target;
     const { fieldType, elementFields, lengthOffset, elementSize } = resolution;
-    context.addRuntimeInternalImport("getHandle");
 
     const options: StructArrayAccessorOptions = {
         context,
@@ -1251,7 +1235,6 @@ const renderStructArrayAccessor = (
     }
 
     if (isSettable) {
-        context.addRuntimeInternalImport("fixedArrayEntries");
         blocks.push(structArraySetterBlock(options));
     }
 
@@ -1279,8 +1262,6 @@ const renderCountedArrayAccessor = (context: ModuleContext, target: StructArrayT
         valueExpression: `${fieldReader(context)}(__array, ${descriptor}, __index * ${String(stride)})`,
     });
 
-    context.addRuntimeInternalImport("getHandle");
-
     const body = [
         countedArrayStatement(context, { offset: slot.byteOffset, lengthOffset, elementSize: stride }),
         `const __result: ${readType} = ${isTypedByteArray ? "new Uint8Array(__length)" : "[]"};`,
@@ -1300,7 +1281,7 @@ const tagCheckStatement = (context: ModuleContext, jsName: string, selection: Ta
         renderDescriptor(context, selection.tagType, "none", { isReceived: true }),
     );
 
-    const tag = `${fieldReader(context)}(getHandle(this), ${descriptor}, 0) as number`;
+    const tag = `${fieldReader(context)}(${ownHandle(context)}, ${descriptor}, 0) as number`;
     const message = sourceStringLiteral(`Cannot read ${jsName} while ${tagName} selects another member`);
 
     return renderBlock(
@@ -1314,10 +1295,10 @@ const getterBlock = (options: AccessorOptions): string => {
         options;
 
     const read = fieldReader(context);
-    context.addRuntimeInternalImport("getHandle");
+    const handle = ownHandle(context);
 
     if (slot.bitWidth === undefined) {
-        const valueExpression = `${read}(getHandle(this), ${descriptor}, ${String(slot.byteOffset)})`;
+        const valueExpression = `${read}(${handle}, ${descriptor}, ${String(slot.byteOffset)})`;
 
         const wrapped = wrapReturnValue(context, {
             ref: fieldType,
@@ -1335,7 +1316,7 @@ const getterBlock = (options: AccessorOptions): string => {
 
     const mask = bitMask(slot.bitWidth);
     const shift = slot.bitOffset ?? 0;
-    const readUnit = `const __unit = ${read}(getHandle(this), ${descriptor}, ${String(slot.byteOffset)}) as number;`;
+    const readUnit = `const __unit = ${read}(${handle}, ${descriptor}, ${String(slot.byteOffset)}) as number;`;
     const body = `${readUnit}\nreturn (((__unit >>> ${String(shift)}) & ${String(mask)}) >>> 0) as ${readType};`;
 
     return renderBlock(`get ${jsName}(): ${readType}`, body);
@@ -1343,11 +1324,10 @@ const getterBlock = (options: AccessorOptions): string => {
 
 const setterBlock = (options: AccessorOptions): string => {
     const { context, descriptor, slot } = options;
-    context.addRuntimeInternalImport("getHandle");
 
     return renderBlock(
         `set ${options.jsName}(value: ${options.writeType})`,
-        emitFieldWrite(context, { descriptor, slot, targetExpr: "getHandle(this)", valueExpr: "value" }),
+        emitFieldWrite(context, { descriptor, slot, targetExpr: ownHandle(context), valueExpr: "value" }),
     );
 };
 

@@ -1,7 +1,7 @@
 import type { Ownership } from "@gtkx/native";
 import type { Descriptor, t } from "@gtkx/runtime/internal";
 import { sourceStringLiteral } from "@gtkx/utils";
-import { joinArgs, pure } from "../writer/emit.js";
+import { joinArgs, privateName, pure } from "../writer/emit.js";
 
 type RuntimeDescriptors = typeof t;
 type DescriptorName = keyof RuntimeDescriptors;
@@ -71,7 +71,7 @@ const SKIPPED_RETURN_ENTRY = "isReturnSkipped: true";
 const UNPACKED_RETURN_ENTRY = "isReturnUnpacked: true";
 const ARRAY_LAYOUT_FLAGS = ["isBytes", "isCallerAllocated", "isZeroTerminated"] as const;
 
-const descriptorName = <TName extends DescriptorName>(name: TName): `t.${TName}` => `t.${name}`;
+const descriptorName = (name: DescriptorName): string => `${privateName("t")}.${name}`;
 
 const tVoid: string = descriptorName("void");
 const tBoolean: string = descriptorName("boolean");
@@ -83,7 +83,7 @@ const tBuffer: string = descriptorName("buffer");
 const tTransferredBuffer: string = descriptorName("transferredBuffer");
 
 const tOpaquePointer = (name: string, ownership: Ownership): string =>
-    `opaquePointerT(${joinArgs([sourceStringLiteral(name), ownership === "full" ? sourceStringLiteral(ownership) : undefined])})`;
+    `${privateName("opaquePointerT")}(${joinArgs([sourceStringLiteral(name), ownership === "full" ? sourceStringLiteral(ownership) : undefined])})`;
 
 const call = (name: DescriptorName, args: (string | undefined)[]): string =>
     `${descriptorName(name)}(${joinArgs(args)})`;

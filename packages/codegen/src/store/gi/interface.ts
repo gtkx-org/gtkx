@@ -521,12 +521,12 @@ const renderInterfaceMaker = (
     className: string,
     callables: Callables,
 ): string => {
-    context.addRuntimeTypeImport("Mixin");
+    const mixin = context.addRuntimeTypeImport("Mixin");
     const members = renderInterfaceInstanceMembers(context, iface, callables);
     const classExpression = renderBracedOrEmpty("class extends Base", members.join("\n\n"));
     const layer = renderInterfaceExtension(context, className, classExpression);
 
-    return `${getDoc(context.docLinks, iface)}export const ${makerName(className)}: Mixin = (Base) =>\n${layer};`;
+    return `${getDoc(context.docLinks, iface)}export const ${makerName(className)}: ${mixin} = (Base) =>\n${layer};`;
 };
 
 const renderInterfaceExtension = (context: ModuleContext, className: string, classExpression: string): string => {

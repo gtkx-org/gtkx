@@ -550,9 +550,7 @@ const promisifiedFinishExpression = (
         return finishExpression;
     }
 
-    context.addRuntimeInternalImport("trimFinish");
-
-    return `trimFinish(${finishExpression})`;
+    return `${context.addRuntimeInternalImport("trimFinish")}(${finishExpression})`;
 };
 
 const promisifiedCall = (
@@ -567,7 +565,7 @@ const promisifiedCall = (
         return adaptedPromisifiedCall(context, asyncFn, finishTarget, bindingExpression);
     }
 
-    context.addRuntimeImport("promisify");
+    const promisify = context.addRuntimeImport("promisify");
     const finish = promisifiedFinishExpression(context, finishTarget.fn, finishTarget.expression);
 
     const promisifyContext: PromisifyContext = {
@@ -587,7 +585,7 @@ const promisifiedCall = (
     const cancellableExpression = renderCancellableExpression(asyncFn.parameters, cancellableIndex);
     const leadingArguments = leadingExpressions.length > 0 ? `, ${leadingExpressions.join(", ")}` : "";
 
-    return `promisify(${bindingExpression}, ${finish}, ${cancellableExpression}${leadingArguments})`;
+    return `${promisify}(${bindingExpression}, ${finish}, ${cancellableExpression}${leadingArguments})`;
 };
 
 const hasAdaptedCallback = (context: ModuleContext, fn: GirFunction): boolean =>
@@ -651,14 +649,14 @@ const adaptedPromisifiedCall = (
     finishTarget: FinishTarget,
     bindingExpression: string,
 ): string => {
-    context.addRuntimeImport("promisify");
+    const promisify = context.addRuntimeImport("promisify");
     const finish = promisifiedFinishExpression(context, finishTarget.fn, finishTarget.expression);
     const cancellableIndex = findCancellableIndex(context, asyncFn.parameters);
     const cancellableExpression = renderCancellableExpression(asyncFn.parameters, cancellableIndex);
     const callArguments = adaptedArguments(context, asyncFn, cancellableIndex).join(", ");
     const adapter = `(__cancellable, __callback) => ${bindingExpression}(${callArguments})`;
 
-    return `promisify(${adapter}, ${finish}, ${cancellableExpression})`;
+    return `${promisify}(${adapter}, ${finish}, ${cancellableExpression})`;
 };
 
 const finishCallExpression = (asyncFn: GirFunction, finishFn: GirFunction, ownerName: string): string => {
@@ -1012,8 +1010,6 @@ const planOutParam = (
 
 const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex: ArgIndexOptions): CallArgPlan => {
     if (isCollectibleCallerOut(context, parameter)) {
-        context.addRuntimeInternalImport("getHandle");
-
         return {
             paramLiteral: paramDescriptorLiteral(renderDescriptor(context, parameter.type, "none", argIndex), {
                 direction: "out",

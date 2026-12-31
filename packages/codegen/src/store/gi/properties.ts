@@ -232,7 +232,7 @@ const appendReadablePropertyRegistration = (context: ModuleContext, klass: GirCl
         return;
     }
 
-    context.addRuntimeInternalImport("registerReadableProperties");
+    const registerReadableProperties = context.addRuntimeInternalImport("registerReadableProperties");
     context.addRuntimeInternalImport("t");
 
     const entries = properties.map((property) => {
@@ -241,7 +241,7 @@ const appendReadablePropertyRegistration = (context: ModuleContext, klass: GirCl
         return `${key}: [${sourceStringLiteral(property.name)}, ${renderPropertyDescriptor(context, property)}],`;
     });
 
-    context.collectRegistration(`registerReadableProperties(${targetName}, ${renderBraced(entries.join("\n"))});`);
+    context.collectRegistration(`${registerReadableProperties}(${targetName}, ${renderBraced(entries.join("\n"))});`);
 };
 
 export { appendReadablePropertyRegistration, renderInterfacePropertyDeclarations, renderPropertyDeclarations };

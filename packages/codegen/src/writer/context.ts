@@ -52,12 +52,12 @@ class ModuleContext {
         return docLinksFor(this.library, this.namespace);
     }
 
-    addRuntimeImport(name: string): void {
-        this.module.imports.addNamed("@gtkx/runtime", name);
+    addRuntimeImport(name: string): string {
+        return this.module.imports.addPrivate("@gtkx/runtime", name);
     }
 
-    addRuntimeInternalImport(name: string): void {
-        this.module.imports.addNamed("@gtkx/runtime/internal", name);
+    addRuntimeInternalImport(name: string): string {
+        return this.module.imports.addPrivate("@gtkx/runtime/internal", name);
     }
 
     addRuntimeInternalTypeImport(name: string): string {

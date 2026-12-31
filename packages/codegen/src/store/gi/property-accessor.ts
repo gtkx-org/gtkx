@@ -301,25 +301,23 @@ const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty)
         return descriptor;
     }
 
-    context.addRuntimeInternalImport("preserveArrayNull");
-
-    return `preserveArrayNull(${descriptor})`;
+    return `${context.addRuntimeInternalImport("preserveArrayNull")}(${descriptor})`;
 };
 
 const renderGenericGetBody = (context: ModuleContext, property: GirProperty, tsType: string): string => {
-    context.addRuntimeInternalImport("getProperty");
+    const getProperty = context.addRuntimeInternalImport("getProperty");
     context.addRuntimeInternalImport("t");
     const descriptor = renderPropertyDescriptor(context, property);
 
-    return `return getProperty(this, ${sourceStringLiteral(property.name)}, ${descriptor}) as ${tsType};`;
+    return `return ${getProperty}(this, ${sourceStringLiteral(property.name)}, ${descriptor}) as ${tsType};`;
 };
 
 const renderGenericSetBody = (context: ModuleContext, property: GirProperty): string => {
-    context.addRuntimeInternalImport("setProperty");
+    const setProperty = context.addRuntimeInternalImport("setProperty");
     context.addRuntimeInternalImport("t");
     const descriptor = renderPropertyDescriptor(context, property);
 
-    return `setProperty(this, ${sourceStringLiteral(property.name)}, ${descriptor}, value);`;
+    return `${setProperty}(this, ${sourceStringLiteral(property.name)}, ${descriptor}, value);`;
 };
 
 const isOwnMember = (owner: AccessorOwner, method: GirFunction): boolean => {

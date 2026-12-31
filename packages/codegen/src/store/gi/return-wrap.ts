@@ -64,11 +64,11 @@ const wrapCallback = (context: ModuleContext, ref: TypeId, valueExpression: stri
 
 const wrapValue = (context: ModuleContext, options: WrapReturnOptions & { ref: TypeId }): string => {
     const { ref, isReadonly = false, isConst = false, valueExpression } = options;
-    context.addRuntimeInternalImport("fromNative");
+    const fromNative = context.addRuntimeInternalImport("fromNative");
     const descriptor = context.hoistDescriptor(renderDescriptor(context, ref, "none", { isReceived: true, isConst }));
     const type = renderReceivedTsType(context, ref, { isNullable: false, isReadonly });
 
-    return `(fromNative(${descriptor}, ${valueExpression}) as ${type})`;
+    return `(${fromNative}(${descriptor}, ${valueExpression}) as ${type})`;
 };
 
 const wrapStringPrimitive = (isNullable: boolean, valueExpression: string): string =>

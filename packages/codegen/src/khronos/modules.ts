@@ -215,10 +215,10 @@ const renderCommandsModule = (
     docs: GlDocContext,
 ): string => {
     const builder = new ModuleBuilder();
-    builder.imports.addNamed("@gtkx/runtime/internal", "t");
+    builder.imports.addPrivate("@gtkx/runtime/internal", "t");
 
     if (usedTypes.has("GLsync")) {
-        builder.imports.addNamed("@gtkx/runtime/internal", "opaquePointerT");
+        builder.imports.addPrivate("@gtkx/runtime/internal", "opaquePointerT");
     }
 
     builder.imports.addNamed("./lib.js", "LIB");

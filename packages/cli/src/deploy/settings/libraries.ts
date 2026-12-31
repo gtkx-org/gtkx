@@ -1,13 +1,15 @@
 import type { Config } from "@gtkx/config";
 import { type GeneratedLibraries, resolveLibraries as expandLibraries } from "@gtkx/codegen";
 import { readImportedLibraries, resolveBoundLibraries } from "@gtkx/codegen/internal";
+import { readElfInfo } from "@gtkx/utils";
 import { basename, join } from "node:path";
 import type { GlitterRelease } from "../glitter.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
+import { findSystemLibrary } from "../tools.js";
 
 type ResolvedLibraries = {
     libraries: string[];
-    sharedLibraries: Record<string, string>;
+    sharedLibraries: Record<string, string[]>;
     minimumLibraryVersions: Record<string, string>;
 };
 
@@ -20,11 +22,28 @@ const assertRecordedLibraries = (root: string): void => {
     }
 };
 
-const openedSharedLibraries = (generated: GeneratedLibraries | null): Record<string, string> =>
+const linkedLibraries = (sharedLibrary: string): string[] => {
+    const path = findSystemLibrary(sharedLibrary);
+
+    return path === undefined ? [] : readElfInfo(path).needed;
+};
+
+const withoutLinkedLibraries = (listed: string[]): string[] => {
+    if (listed.length < 2) {
+        return listed;
+    }
+
+    const linked = new Set(listed.flatMap(linkedLibraries));
+
+    return listed.filter((sharedLibrary) => !linked.has(sharedLibrary));
+};
+
+const requiredSharedLibraries = (generated: GeneratedLibraries | null): Record<string, string[]> =>
     Object.fromEntries(
-        Object.entries(generated?.sharedLibraries ?? {}).flatMap(([library, [name]]) =>
-            name === undefined ? [] : [[library, name]],
-        ),
+        Object.entries(generated?.sharedLibraries ?? {}).map(([library, listed]) => [
+            library,
+            withoutLinkedLibraries(listed),
+        ]),
     );
 
 const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
@@ -32,7 +51,7 @@ const carriedFilenames = (glitter: GlitterRelease[]): Set<string> =>
 
 const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[]): ResolvedLibraries => {
     const generated = readImportedLibraries(root);
-    const sharedLibraries = openedSharedLibraries(generated);
+    const sharedLibraries = requiredSharedLibraries(generated);
 
     const libraries = resolveBoundLibraries(
         (config.codegen === false ? generated?.libraries : undefined) ?? expandLibraries(config.libraries),
@@ -42,9 +61,9 @@ const resolveLibraries = (root: string, config: Config, glitter: GlitterRelease[
     const carried = carriedFilenames(glitter);
 
     const isCarried = (library: string): boolean => {
-        const name = sharedLibraries[library];
+        const names = sharedLibraries[library] ?? [];
 
-        return name !== undefined && carried.has(name);
+        return names.length > 0 && names.every((name) => carried.has(name));
     };
 
     return {

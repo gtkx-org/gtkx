@@ -393,9 +393,7 @@ const preserveNullableArray = (
         return descriptor;
     }
 
-    context.addRuntimeInternalImport("preserveArrayNull");
-
-    return `preserveArrayNull(${descriptor})`;
+    return `${context.addRuntimeInternalImport("preserveArrayNull")}(${descriptor})`;
 };
 
 const withStringLengths = (

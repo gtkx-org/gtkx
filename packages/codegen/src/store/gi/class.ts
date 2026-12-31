@@ -345,9 +345,9 @@ const appendMixinRegistration = (options: MixinRegistrationOptions): void => {
         return;
     }
 
-    context.addRuntimeInternalImport(runtimeName);
+    const register = context.addRuntimeInternalImport(runtimeName);
     const overrideArg = overrides.length === 0 ? "" : `, [${overrides.map((name) => JSON.stringify(name)).join(", ")}]`;
-    context.collectRegistration(`${runtimeName}(${targetName}, [${refs.join(", ")}]${overrideArg});`);
+    context.collectRegistration(`${register}(${targetName}, [${refs.join(", ")}]${overrideArg});`);
 };
 
 const appendInstallMixins = (context: ModuleContext, targetName: string, implemented: ImplementedRef[]): void => {
@@ -387,8 +387,8 @@ const appendClassRegistrations = (context: ModuleContext, klass: GirClass, targe
     const unfillableSlots = renderUnfillableSlots(context, klass);
 
     if (unfillableSlots !== undefined) {
-        context.addRuntimeInternalImport("registerUnfillableSlots");
-        context.collectRegistration(`registerUnfillableSlots(${targetName}, ${unfillableSlots});`);
+        const registerUnfillableSlots = context.addRuntimeInternalImport("registerUnfillableSlots");
+        context.collectRegistration(`${registerUnfillableSlots}(${targetName}, ${unfillableSlots});`);
     }
 
     appendReadablePropertyRegistration(context, klass, targetName);
@@ -414,8 +414,8 @@ const appendClassStructRegistration = (context: ModuleContext, klass: GirClass, 
         return;
     }
 
-    context.addRuntimeInternalImport("registerClassStruct");
-    context.collectRegistration(`registerClassStruct(${targetName}, ${sanitizeTypeIdentifier(record.name)});`);
+    const registerClassStruct = context.addRuntimeInternalImport("registerClassStruct");
+    context.collectRegistration(`${registerClassStruct}(${targetName}, ${sanitizeTypeIdentifier(record.name)});`);
 };
 
 const appendClassStructDeclaration = (
@@ -460,11 +460,11 @@ const appendUnfillableSlotDeclaration = (context: ModuleContext, klass: GirClass
         return;
     }
 
-    context.addRuntimeInternalImport("unfillableSlots");
+    const unfillableSlots = context.addRuntimeInternalImport("unfillableSlots");
 
     context.declare({
         name: className,
-        code: `export interface ${className} {\n    [unfillableSlots]?: ${own.map(sourceStringLiteral).join(" | ") || "never"};\n}`,
+        code: `export interface ${className} {\n    [${unfillableSlots}]?: ${own.map(sourceStringLiteral).join(" | ") || "never"};\n}`,
     });
 };
 
