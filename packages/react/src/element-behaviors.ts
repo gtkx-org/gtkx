@@ -1115,7 +1115,7 @@ const rankTagAfter = (tag: Gtk.TextTag, sibling: GObject.Object | null): void =>
 const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPlaceInfo): Adw.ViewStackPage => {
     const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
 
-    return typeof title === "string" ? stack.addTitled(child, null, title) : stack.add(child);
+    return typeof title === "string" ? stack.addTitled(child, null, "") : stack.add(child);
 };
 
 const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
