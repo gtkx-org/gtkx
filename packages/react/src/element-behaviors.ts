@@ -1973,10 +1973,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             {
                 create: (props) => {
-                    const trigger = Gtk.ShortcutTrigger.parseString(props.accelerator as string);
+                    const accelerator = props.accelerator as string;
+                    const trigger = Gtk.ShortcutTrigger.parseString(accelerator);
 
                     if (trigger === null) {
-                        throw new Error("Invalid shortcut accelerator");
+                        throw new Error(`Invalid shortcut accelerator "${accelerator}"`);
                     }
 
                     return trigger;
