@@ -498,7 +498,8 @@ type GtkEventControllerKeyProps = {
     /**
      * Input method the controller passes key events to before reporting them, a `Gtk.IMContext` element such as
      * `GtkIMMulticontext`, as `setImContext` sets it. The controller's widget is the input method's client widget
-     * while the widget is realized. Removing the element unsets both.
+     * while the widget is realized. Unrealizing the widget or removing the element unsets both, once the signal
+     * handlers that are running have returned.
      *
      * @example
      * ```tsx

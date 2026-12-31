@@ -204,8 +204,9 @@ const switchState: ElementBehavior<Gtk.Switch> = {
     },
 };
 
-const inputMethodClients: WeakMap<Gtk.IMContext, () => void> = new WeakMap();
-const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext> = new WeakMap();
+const followedWidgets: WeakMap<Gtk.EventControllerKey, () => void> = new WeakMap();
+const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext | undefined> = new WeakMap();
+const servingInputMethods: WeakSet<Gtk.IMContext> = new WeakSet();
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
 const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
 const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
@@ -757,55 +758,101 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
     false,
 );
 
-const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext): void => {
+const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext, widget: Gtk.Widget | null): void => {
+    if (widget?.getNative() === null) {
+        im.focusOut();
+    }
+
     controller.setImContext(null);
     im.setClientWidget(null);
+    servingInputMethods.delete(im);
+};
+
+const setInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext, client: Gtk.Widget | null): void => {
+    if (client !== null && !servingInputMethods.has(im)) {
+        im.setClientWidget(client);
+        servingInputMethods.add(im);
+    }
+
+    if (controller.getImContext() === null) {
+        controller.setImContext(im);
+    }
+};
+
+const settleInputMethod = (controller: Gtk.EventControllerKey, widget: Gtk.Widget | null): void => {
+    const im = placedInputMethods.get(controller);
+    const current = controller.getImContext();
+    const client = widget?.getRealized() === true ? widget : null;
+    const isReplaced = current !== null && current !== im;
+
+    if (current !== null && (isReplaced || client === null)) {
+        unsetInputMethod(controller, current, widget);
+    }
+
+    if (im !== undefined && (isReplaced || client !== null)) {
+        setInputMethod(controller, im, client);
+    }
+};
+
+const settleInputMethodAfterHandlers = (controller: Gtk.EventControllerKey, widget: Gtk.Widget | null): void => {
+    queueMicrotask(() => {
+        settleInputMethod(controller, widget);
+    });
+};
+
+const serveClientWidget = (controller: Gtk.EventControllerKey, widget: Gtk.Widget): void => {
+    const im = placedInputMethods.get(controller);
+
+    if (im !== undefined && !servingInputMethods.has(im) && (controller.getImContext() ?? im) === im) {
+        settleInputMethod(controller, widget);
+    } else {
+        settleInputMethodAfterHandlers(controller, widget);
+    }
 };
 
 const followClientWidget = (controller: Gtk.EventControllerKey): void => {
-    const im = placedInputMethods.get(controller);
     const widget = controller.getWidget();
 
-    if (im === undefined || widget === null || inputMethodClients.has(im)) {
+    if (widget === null || placedInputMethods.get(controller) === undefined || followedWidgets.has(controller)) {
         return;
     }
 
-    const setInputMethod = (): void => {
-        im.setClientWidget(widget);
-        controller.setImContext(im);
-    };
-
     const handlers = [
-        widget.connect("realize", setInputMethod),
+        widget.connect("realize", () => {
+            serveClientWidget(controller, widget);
+        }),
         widget.connect("unrealize", () => {
-            unsetInputMethod(controller, im);
+            settleInputMethodAfterHandlers(controller, widget);
         }),
     ];
 
     if (widget.getRealized()) {
-        setInputMethod();
+        serveClientWidget(controller, widget);
     }
 
-    inputMethodClients.set(im, () => {
+    followedWidgets.set(controller, () => {
         for (const handler of handlers) {
             widget.disconnect(handler);
         }
-
-        unsetInputMethod(controller, im);
     });
 };
 
 const keyControllerInputMethod = holdingOneChild(
     slot<Gtk.EventControllerKey, Gtk.IMContext>("children", Gtk.IMContext, {
         attach: (controller, im) => {
-            controller.setImContext(im);
             placedInputMethods.set(controller, im);
+
+            if (controller.getImContext() === null) {
+                controller.setImContext(im);
+            } else {
+                settleInputMethodAfterHandlers(controller, controller.getWidget());
+            }
         },
-        detach: (controller, im, info) => {
-            inputMethodClients.get(im)?.();
-            inputMethodClients.delete(im);
-            placedInputMethods.delete(controller);
-            controller.setImContext(info.remaining.at(-1) ?? null);
+        detach: (controller, _im, info) => {
+            placedInputMethods.set(controller, info.remaining.at(-1));
+            followedWidgets.get(controller)?.();
+            followedWidgets.delete(controller);
+            settleInputMethodAfterHandlers(controller, controller.getWidget());
         },
     }),
 );
