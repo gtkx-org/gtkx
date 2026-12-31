@@ -28,11 +28,13 @@ const APPDIR_NAME = "AppDir";
 const USR_DIR = "usr";
 const EXTRACT_AND_RUN = "APPIMAGE_EXTRACT_AND_RUN";
 const ZSYNC_EXTENSION = ".zsync";
+const RELEASE_ASSET_NAME = /^[\w. -]+$/;
 
 const appimageTarget: DeployTarget = {
     name: "appimage",
     prefix: PREFIX,
     isHostOnly: true,
+    areCategoriesRequired: true,
     tools: [FILE_TOOL, LIBATOMIC],
     render: (payload) => Promise.try(() => renderManifests(payload)),
     pack: packAppImage,
@@ -52,7 +54,9 @@ const renderAppRun = (settings: DeploySettings): string =>
         'LD_LIBRARY_PATH="\\$ORIGIN${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"',
         "export LD_LIBRARY_PATH",
         DISABLE_COMPILE_CACHE_LINE,
-        `exec "$here/usr/bin/${settings.binaryName}" "$@"`,
+        "program=${ARGV0##*/}",
+        `[ -f "$here/usr/bin/$program" ] || program=${settings.binaryName}`,
+        'exec "$here/usr/bin/$program" "$@"',
         "",
     ].join("\n");
 
@@ -132,9 +136,12 @@ const buildAppDir = (payload: DeployPayload): string => {
     return appDir;
 };
 
+const getAssetName = ({ name, binaryName }: DeploySettings): string =>
+    RELEASE_ASSET_NAME.test(name) ? name.replaceAll(" ", "_") : binaryName;
+
 const artifactNameFor = (settings: DeploySettings): string =>
     settings.deploy.appimage?.fileName ??
-    `${settings.name.replaceAll(" ", "_")}-${settings.versions.packageVersion}-${settings.arch.appimage}.AppImage`;
+    `${getAssetName(settings)}-${settings.versions.version}-${settings.arch.appimage}.AppImage`;
 
 const toolArgsFor = (settings: DeploySettings, runtime: string, appDir: string, target: string): string[] => {
     const appimage = settings.deploy.appimage ?? {};

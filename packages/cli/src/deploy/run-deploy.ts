@@ -41,12 +41,13 @@ import { type StagedMetadata, stageOverlays, stagePayload } from "./payload/stag
 import { DEFAULT_TARGETS, targetsFor } from "./registry.js";
 import { archesFor, hostArchName, isHostArch } from "./settings/arch.js";
 import { readBuildManifest } from "./settings/build-manifest.js";
+import { assertCategories } from "./settings/categories.js";
 import { resolveDeploySettings } from "./settings/index.js";
 import { assertRecordedLibraries } from "./settings/libraries.js";
 import { readPackageManifest } from "./settings/package-manifest.js";
 import { prepareDeployOutDir } from "./settings/paths.js";
 import { missingDeployError } from "./settings/starter.js";
-import { finishArgsFor, hasDisplaySocket, runtimeLabelFor } from "./targets/flatpak-manifest.js";
+import { assertGlitterRuntime, finishArgsFor, hasDisplaySocket, runtimeLabelFor } from "./targets/flatpak-manifest.js";
 import { assertStandaloneProject, detectPackageManager } from "./targets/flatpak-sources.js";
 import {
     APPSTREAMCLI,
@@ -333,8 +334,10 @@ const catalogTools = (project: CatalogProject | null, shouldSkipBuild: boolean):
 
 const preflight = ({ plan, settings, shouldPrintManifests, shouldSkipBuild }: PreflightRequest): void => {
     const { targets, arches, project } = plan;
+    assertCategories(targets, settings);
 
     if (isFlathubSubmission(settings, targets)) {
+        assertGlitterRuntime(settings);
         assertStandaloneProject(settings);
     }
 

@@ -84,6 +84,7 @@ type DeployDesktopAction = {
 };
 
 type DeployVersions = {
+    version: string;
     upstream: string;
     packageVersion: string;
     debRevision: string;
@@ -153,6 +154,7 @@ type DeploySettings = {
     libraries: string[];
     sharedLibraries: Record<string, string[]>;
     minimumLibraryVersions: Record<string, string>;
+    areModulePathsFromRoot: boolean;
     deploy: DeployConfig;
 };
 
@@ -178,6 +180,7 @@ type DeployTarget = {
     name: DeployTargetName;
     prefix: string;
     isHostOnly: boolean;
+    areCategoriesRequired: boolean;
     tools: DeployTool[];
     render: (payload: DeployPayload) => Promise<DeployManifest[]>;
     pack: (payload: DeployPayload, manifests: DeployManifest[]) => Promise<DeployArtifact[]>;

@@ -63,6 +63,7 @@ const nfpmTarget = (packager: NfpmPackager): DeployTarget => ({
     name: packager,
     prefix: PREFIX,
     isHostOnly: false,
+    areCategoriesRequired: false,
     tools: [TAR],
     render: (payload) => Promise.try(() => renderManifests(payload, packager)),
     pack: (payload) => packPackage(payload, packager),

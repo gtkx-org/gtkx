@@ -1,3 +1,5 @@
+import type { DeploySettings, DeployTarget } from "../types.js";
+
 type CategoryMapping = {
     section: string;
     group: string;
@@ -36,4 +38,17 @@ const mappingForCategories = (categories: string[]): CategoryMapping => {
 const sectionForCategories = (categories: string[]): string => mappingForCategories(categories).section;
 const groupForCategories = (categories: string[]): string => mappingForCategories(categories).group;
 
-export { groupForCategories, sectionForCategories };
+const assertCategories = (targets: DeployTarget[], { categories, desktopEntry }: DeploySettings): void => {
+    const requiring = targets.filter((target) => target.areCategoriesRequired).map((target) => target.name);
+
+    if (requiring.length === 0 || categories.length > 0 || desktopEntry.Categories !== undefined) {
+        return;
+    }
+
+    throw new Error(
+        `Cannot deploy to ${requiring.join(" and ")} without a category: set \`deploy.categories\` in ` +
+            'gtkx.config.ts, such as `["Utility"]`.',
+    );
+};
+
+export { assertCategories, groupForCategories, sectionForCategories };

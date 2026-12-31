@@ -354,10 +354,12 @@ type DeployRpmOptions = {
 /** The `deploy.appimage` options: AppImage file name, compression, update information and runtime. */
 type DeployAppImageOptions = {
     /**
-     * Output file name.
+     * Output file name. With `updateInformation` for GitHub Releases, use only ASCII letters, digits, `.`, `-` and
+     * `_`: GitHub can rename a file with any other character, and the AppImage can then not be updated.
      *
      * @defaultValue `<name>-<version>-<arch>.AppImage`, with spaces in the display name replaced by underscores,
-     * such as `My_App-1.2.0-x86_64.AppImage`
+     * such as `My_App-1.2.0-beta.1-x86_64.AppImage`. The binary name replaces a display name that has a character
+     * other than spaces and those above
      */
     fileName?: string | undefined;
     /**
@@ -422,7 +424,8 @@ type DeployFlatpakOptions = {
     /**
      * Flatpak runtime branch.
      *
-     * @defaultValue `"51"`, or in source mode with Glitter, the GNOME version of its release, such as `"50"`
+     * @defaultValue `"51"`, or in source mode with Glitter, the GNOME version of its release, such as `"50"`, which
+     * is then the only version of `org.gnome.Platform` that `gtkx deploy` accepts
      */
     runtimeVersion?: string | undefined;
     /**
@@ -489,6 +492,11 @@ type DeployFlatpakOptions = {
     /**
      * Additional Flatpak manifest modules built before the application module, such as those of the libraries that the
      * runtime lacks. In source mode, codegen finds the GIR files that they install in `/app/share/gir-1.0`.
+     *
+     * With `future.v3ProjectModulePaths`, the paths in a module start at the project root.
+     *
+     * `gtkx deploy` keeps the modules that it built in `.gtkx/flatpak-builder`, and builds one again only when it, a
+     * module before it or the SDK changed. A module with a source of the type `dir` always counts as changed.
      *
      * Without modules and `base`, `gtkx deploy` warns about each shared library that a library in `libraries` or a
      * packaged binary, such as a native addon, loads and that the runtime lacks. With `--print-manifests`, it does so
@@ -772,7 +780,9 @@ type DeployOptions = {
      */
     keywords?: string[] | undefined;
     /**
-     * Freedesktop application categories used by launchers, software centers, and package metadata.
+     * Freedesktop application categories used by launchers, software centers, and package metadata. An AppImage and a
+     * Flatpak need at least one, and a Flatpak needs one that names a purpose, such as `Utility`, and not only a
+     * toolkit or desktop, such as `GTK`.
      *
      * @defaultValue `[]`
      * @example
@@ -969,9 +979,10 @@ type DeployOptions = {
      * app's Glitter in place of the helper's, unless the helper's has a file that the app's lacks, such as a library
      * that only the helper uses. A copy that stays is installed without its GIR files and typelibs.
      * Scripts installed this way, such as a helper command's launcher, can run the bundled Node.js runtime at
-     * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. To install a file outside the prefix,
-     * use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}. Flatpak and AppImage packages
-     * contain only their prefix.
+     * `lib/<binaryName>/node` in every prebuilt target and in source Flatpaks. An AppImage started through a link that
+     * has the name of a program in `bin`, such as `tally-report`, starts that program instead of the app. To install a
+     * file outside the prefix, use {@link DeployDebOptions.extraFiles} and {@link DeployRpmOptions.extraFiles}. Flatpak
+     * and AppImage packages contain only their prefix.
      *
      * @defaultValue `{}`
      * @example
