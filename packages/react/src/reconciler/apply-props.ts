@@ -2,7 +2,6 @@ import type { SignalHandler } from "@gtkx/runtime";
 import { type ControlledProp, defaultPropName } from "@gtkx/config/elements";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
-import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
@@ -58,6 +57,7 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
+import { isSameNativeValue } from "./native-values.js";
 import {
     type AnyNode,
     childNodes,
@@ -117,7 +117,6 @@ type PropChange = { prev: Props; next: Props };
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
 type OwnLayout = { manager: Gtk.LayoutManager | null; removed: Set<string> };
 type ShownPopover = { isPlaced: boolean };
-type EquatableValue = { equal: (other: EquatableValue) => boolean };
 
 const CHILDREN_PROP = "children";
 const REACT_RESERVED_PROPS = new Set([CHILDREN_PROP, "ref", "key"]);
@@ -975,28 +974,6 @@ const propChangeError = (typeName: string, name: string): Error =>
     );
 
 const hasAppliedValue = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : value !== undefined);
-
-const isEquatableValue = (value: unknown): value is EquatableValue =>
-    typeof value === "object" && value !== null && typeof Reflect.get(value, "equal") === "function";
-
-const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
-    prev.length === next.length && prev.every((item, index) => isSameNativeValue(item, next[index]));
-
-const isSameLocalTime = (prev: unknown, next: unknown): boolean =>
-    !(prev instanceof GLib.DateTime && next instanceof GLib.DateTime) || prev.getUtcOffset() === next.getUtcOffset();
-
-const isSameBytes = (prev: Uint8Array, next: Uint8Array): boolean =>
-    prev.length === next.length && prev.every((byte, index) => byte === next[index]);
-
-const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
-    Object.is(prev, next) ||
-    (Array.isArray(prev) && Array.isArray(next) && isSameArray(prev, next)) ||
-    (prev instanceof Uint8Array && next instanceof Uint8Array && isSameBytes(prev, next)) ||
-    (isEquatableValue(prev) &&
-        isEquatableValue(next) &&
-        Object.getPrototypeOf(prev) === Object.getPrototypeOf(next) &&
-        prev.equal(next) &&
-        isSameLocalTime(prev, next));
 
 const isConstructOnlyChange = (info: TypeInfo, name: string, change: PropChange): boolean =>
     info.constructOnly.has(name) && !isSlotName(info, name) && !isSameNativeValue(change.prev[name], change.next[name]);
@@ -2092,7 +2069,6 @@ export {
     adoptProps,
     assertPropsCanChange,
     isReplacedByChild,
-    isSameNativeValue,
     keepsSetupValue,
     findConstructOnlyChange,
     propChangeError,

@@ -5,16 +5,22 @@ import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtk
 import { getObjectProperty, signalReturnsValue } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
+import { isSameNativeValue } from "./native-values.js";
 import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, type SignalTarget } from "./node.js";
 
 type NotifyBinding = { property: string | null };
 type PendingWrite = string | null | typeof CHILD_PLACEMENT;
 type EndSignals = { names: ReadonlySet<string>; last: string };
 type NewHandler = Pick<HandlerRecord, "signal" | "handler" | "isBlockable"> & { isAfter?: boolean };
+type Report = { record: HandlerRecord; notify: NotifyBinding | null; args: unknown[] };
+type ReportedProperty = { object: GObject.Object; name: string };
+type RewrittenProperty = ReportedProperty & { value: unknown };
 type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
 
 const NOTIFY_SIGNAL = "notify";
 const NOTIFY_DETAIL_PREFIX = "notify::";
+const VALUE_CHANGED_SIGNAL = "value-changed";
+const VALUE_PROPERTY = "value";
 const CHILD_PLACEMENT = Symbol("child placement");
 const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
 const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
@@ -25,6 +31,8 @@ const PREEDIT_END_SIGNALS: EndSignals = {
 };
 
 const pendingWrites: PendingWrite[] = [];
+const runningReports: Report[] = [];
+const rewrittenProperties: WeakMap<HandlerRecord, RewrittenProperty> = new WeakMap();
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
 const queuedSignals: QueuedSignal[] = [];
 const heldNotifies: WeakMap<SignalTarget, Map<HandlerRecord, Map<string, () => unknown>>> = new WeakMap();
@@ -39,20 +47,6 @@ let renderingDepth = 0;
 const isRendering = (): boolean => renderingDepth > 0;
 const isApplyingWrite = (): boolean => pendingWrites.length > 0;
 const canonicalName = (property: string): string => canonicalNames.getOrInsertComputed(property, toCamelIdentifier);
-
-const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
-    pendingWrites.push(typeof pending === "string" ? canonicalName(pending) : pending);
-
-    try {
-        return write();
-    } finally {
-        pendingWrites.pop();
-    }
-};
-
-const applyWrite: <T>(property: string, write: () => T) => T = runWrite;
-
-const applyMutation = <T>(write: () => T): T => runWrite(null, write);
 
 const whileRendering = <T>(render: () => T): T => {
     renderingDepth += 1;
@@ -110,15 +104,87 @@ const notifiedProperty = (notify: NotifyBinding, args: unknown[]): string | null
     return pspec instanceof GObject.ParamSpec ? canonicalName(pspec.getName()) : null;
 };
 
+const reportedProperty = ({ record, notify, args }: Report): ReportedProperty | null => {
+    const { object, owner, signal } = record;
+
+    if (signal === VALUE_CHANGED_SIGNAL && object instanceof Gtk.Range) {
+        return { object: object.getAdjustment(), name: VALUE_PROPERTY };
+    }
+
+    const changed = signal === VALUE_CHANGED_SIGNAL ? VALUE_PROPERTY : null;
+    const name = notify === null ? changed : notifiedProperty(notify, args);
+
+    return name !== null && isReadableProperty(typeInfoFor(owner.typeName), name) ? { object, name } : null;
+};
+
+const isWriting = (property: string): boolean => pendingWrites.includes(property) || pendingWrites.includes(null);
+
+const findWrittenReports = (): [HandlerRecord, RewrittenProperty][] =>
+    runningReports.flatMap((report): [HandlerRecord, RewrittenProperty][] => {
+        const property = reportedProperty(report);
+
+        return property === null || !isWriting(property.name)
+            ? []
+            : [[report.record, { ...property, value: getObjectProperty(property.object, property.name) }]];
+    });
+
+const runWrite = <T>(pending: PendingWrite, write: () => T): T => {
+    pendingWrites.push(typeof pending === "string" ? canonicalName(pending) : pending);
+    const written = findWrittenReports();
+
+    try {
+        return write();
+    } finally {
+        pendingWrites.pop();
+
+        for (const [record, { object, name, value: before }] of written) {
+            const value = getObjectProperty(object, name);
+
+            if (!isSameNativeValue(before, value)) {
+                rewrittenProperties.set(record, { object, name, value });
+            }
+        }
+    }
+};
+
+const applyWrite: <T>(property: string, write: () => T) => T = runWrite;
+
+const applyMutation = <T>(write: () => T): T => runWrite(null, write);
+
+const whileReporting = <T>(report: Report, invoke: () => T): T => {
+    runningReports.push(report);
+
+    try {
+        return invoke();
+    } finally {
+        runningReports.pop();
+    }
+};
+
+const reportsRewrite = (report: Report): boolean => {
+    const rewritten = rewrittenProperties.get(report.record);
+
+    if (rewritten === undefined || reportedProperty(report)?.name !== rewritten.name) {
+        return false;
+    }
+
+    rewrittenProperties.delete(report.record);
+
+    return isSameNativeValue(rewritten.value, getObjectProperty(rewritten.object, rewritten.name));
+};
+
 const isBlockableSignal = (info: TypeInfo, signal: string): boolean =>
     info.userEventSignals.has(getSignalBaseName(signal));
 
-const invokeHandler = (record: HandlerRecord, notify: NotifyBinding | null, args: unknown[]): unknown => {
+const invokeHandler = (report: Report): unknown => {
+    const { record, notify, args } = report;
     const property = notify?.property ?? null;
 
-    return property === null
-        ? record.handler(...args, record.object)
-        : record.handler(getObjectProperty(record.object, property), record.object);
+    return whileReporting(report, () =>
+        property === null
+            ? record.handler(...args, record.object)
+            : record.handler(getObjectProperty(record.object, property), record.object),
+    );
 };
 
 const queuePlacementNotify = (record: HandlerRecord, property: string, deliver: () => unknown): void => {
@@ -320,7 +386,13 @@ const wrapHandler =
             return undefined;
         }
 
-        return receiveSignal(record, notify, args, () => dispatch(() => invokeHandler(record, notify, args)));
+        const report: Report = { record, notify, args };
+
+        if (record.isBlockable && reportsRewrite(report)) {
+            return undefined;
+        }
+
+        return receiveSignal(record, notify, args, () => dispatch(() => invokeHandler(report)));
     };
 
 const didReplaceHandler = (target: SignalTarget, prop: string, signal: string, handler: SignalHandler): boolean => {
