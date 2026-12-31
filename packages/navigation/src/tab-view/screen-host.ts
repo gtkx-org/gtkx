@@ -26,9 +26,9 @@ class ScreenHost extends Adw.Bin {
         }
 
         const focus = this.getRoot()?.getFocus() ?? null;
-        const target = focus?.isAncestor(screen) === true ? focus : screen;
+        const isWithin = focus !== null && (focus === screen || focus.isAncestor(screen));
 
-        return target.grabFocus() || screen.childFocus(Gtk.DirectionType.TAB_FORWARD);
+        return (isWithin && focus.grabFocus()) || screen.childFocus(Gtk.DirectionType.TAB_FORWARD);
     }
 
     protected override vfuncFocus(direction: Gtk.DirectionType): boolean {

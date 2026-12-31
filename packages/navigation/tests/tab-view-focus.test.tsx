@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkButton, GtkLabel, GtkTextView } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel, GtkScrolledWindow, GtkTextView } from "@gtkx/jsx/gtk";
 import {
     createNavigationContainerRef,
     createStackNavigator,
@@ -29,8 +29,17 @@ const routes = [
     { key: "Two", name: "Two" },
 ];
 
-const One = (): ReactNode => <GtkTextView accessibleLabel="Text one" />;
-const Two = (): ReactNode => <GtkTextView accessibleLabel="Text two" />;
+const One = (): ReactNode => (
+    <GtkScrolledWindow>
+        <GtkTextView accessibleLabel="Text one" />
+    </GtkScrolledWindow>
+);
+
+const Two = (): ReactNode => (
+    <GtkScrolledWindow>
+        <GtkTextView accessibleLabel="Text two" />
+    </GtkScrolledWindow>
+);
 
 const PagesApp = ({ two = Two, ...props }: PagesProps): ReactNode => (
     <GtkBox orientation={Gtk.Orientation.VERTICAL}>
