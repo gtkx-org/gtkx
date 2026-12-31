@@ -13,10 +13,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { inc, minVersion, satisfies, subset, validRange } from "semver";
 import { stdout, stderr } from "test-console";
-import { parseJsonConfigFileContent, sys } from "typescript";
+import {
+    createLanguageService,
+    getDefaultFormatCodeSettings,
+    getDefaultLibFilePath,
+    parseJsonConfigFileContent,
+    ScriptSnapshot,
+    sys,
+} from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { scaffoldCommand } from "../src/index.js";
@@ -457,6 +465,58 @@ describe("scaffold command", () => {
             );
         },
     );
+
+    it("lets the editor import an element that a module of a new project uses", async () => {
+        using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-create-imports-"));
+        const target = join(directory.path, "example");
+        expect((await create(target, ["--typescript"])).status).toBe(0);
+        const installed = fileURLToPath(new URL("../../../node_modules", import.meta.url));
+
+        for (const name of ["@types", "react", "csstype", ".gtkx/gi", ".gtkx/jsx", "@gtkx/gi", "@gtkx/jsx"]) {
+            mkdirSync(dirname(join(target, "node_modules", name)), { recursive: true });
+            symlinkSync(join(installed, name), join(target, "node_modules", name), "dir");
+        }
+
+        const file = join(target, "src/rows.tsx");
+        const source = 'import { GtkBox } from "@gtkx/jsx/gtk";\nexport const rows = [GtkBox, AdwActionRow];\n';
+        writeFileSync(file, source);
+
+        const { fileNames, options } = parseJsonConfigFileContent(
+            JSON.parse(read(target, "tsconfig.json")),
+            sys,
+            target,
+        );
+
+        const service = createLanguageService({
+            ...sys,
+            getCompilationSettings: () => options,
+            getCurrentDirectory: () => target,
+            getDefaultLibFileName: getDefaultLibFilePath,
+            getScriptFileNames: () => fileNames,
+            getScriptSnapshot: (path) => {
+                const text = sys.readFile(path);
+
+                return text === undefined ? undefined : ScriptSnapshot.fromString(text);
+            },
+            getScriptVersion: () => "1",
+            useCaseSensitiveFileNames: () => sys.useCaseSensitiveFileNames,
+        });
+
+        const start = source.indexOf("AdwActionRow");
+
+        const fixes = service.getCodeFixesAtPosition(
+            file,
+            start,
+            start + "AdwActionRow".length,
+            [2304],
+            getDefaultFormatCodeSettings(),
+            {},
+        );
+
+        expect(fixes.flatMap(({ changes }) => changes.flatMap(({ textChanges }) => textChanges))).toContainEqual(
+            expect.objectContaining({ newText: expect.stringContaining('from "@gtkx/jsx/adw"') }),
+        );
+    });
 
     it.each([
         { language: "--typescript", entry: "src/index.tsx" },

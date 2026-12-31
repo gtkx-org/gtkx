@@ -21,6 +21,7 @@ import {
     unlinkSync,
     writeFileSync,
 } from "node:fs";
+import { SourceMap, type SourceMapPayload } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { text } from "node:stream/consumers";
@@ -2563,6 +2564,34 @@ msgstr[1] "حذف الملف"
         expect(JSON.parse(stdout)).toEqual({ notified: 1, ownFields: ["note"] });
     });
 
+    it("compiles a component in a module that uses decorators", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+
+        project.write(
+            "src/index.tsx",
+            `const upperCase = (method: () => string, _context: ClassMethodDecoratorContext) =>
+                function (this: Greeter) {
+                    return method.call(this).toUpperCase();
+                };
+            const trimmed = (_target: unknown, _context: ClassAccessorDecoratorContext) => ({
+                init: (value: string) => value.trim(),
+            });
+            class Greeter {
+                @trimmed accessor name = " builder ";
+                @upperCase greet() {
+                    return "hello " + this.name;
+                }
+            }
+            const greeter = new Greeter();
+            export const Greeting = () => <>{greeter.greet()}</>;
+            process.stdout.write(greeter.greet());`,
+        );
+
+        await invoke(["build", "--cwd", project.root, "src/index.tsx"]);
+        expect(await runBundle(project.root)).toBe("HELLO BUILDER");
+    });
+
     it("fails a build that imports bindings the store lacks", async () => {
         using project = createProject({ codegen: true, libraries: ["GLib-2.0"] });
 
@@ -3665,9 +3694,7 @@ msgstr[1] "حذف الملف"
 describe("gtkx build in a component library", () => {
     const typescript = fileURLToPath(new URL("../../../node_modules/@typescript/native", import.meta.url));
 
-    const createLibrary = () => {
-        const project = createProject({ applicationId: undefined });
-        linkWorkspaceBindings(project.root);
+    const installTypeScript = (project: ReturnType<typeof createProject>, compilerOptions: Record<string, unknown>) => {
         symlinkSync(typescript, join(project.root, "node_modules/typescript"), "dir");
 
         project.write(
@@ -3684,11 +3711,17 @@ describe("gtkx build in a component library", () => {
                     lib: ["esnext"],
                     types: ["node", "react"],
                     noEmit: true,
+                    ...compilerOptions,
                 },
                 include: ["src/**/*", "gtkx.config.ts"],
             }),
         );
+    };
 
+    const createLibrary = (compilerOptions: Record<string, unknown> = {}, config: Record<string, unknown> = {}) => {
+        const project = createProject({ applicationId: undefined, ...config });
+        linkWorkspaceBindings(project.root);
+        installTypeScript(project, compilerOptions);
         project.write("src/gtkx-env.d.ts", '/// <reference types="@gtkx/cli/env" />');
 
         project.write(
@@ -3793,14 +3826,202 @@ describe("gtkx build in a component library", () => {
 
         const legend = readFileSync(join(project.root, "dist/legend.js"), "utf8");
 
-        expect([...legend.matchAll(/^import (?:.* from )?"([^"]+)";$/gm)].map(([, source]) => source)).toEqual([
-            "react/jsx-runtime",
+        const sources = [...legend.matchAll(/^import (?:.* from )?"([^"]+)";$/gm)].map(([, source]) => source);
+
+        expect(sources.filter((source) => source?.startsWith("react/") !== true)).toEqual([
             "@gtkx/jsx/gtk",
             "./legend.css",
             "./images/chart.png?resource",
             "./icons/scalable/actions/example-swatch-symbolic.svg?icon",
             "./parts/swatch.js",
         ]);
+    });
+
+    it.each([
+        { setting: undefined, repeated: "nothing", calls: 2 },
+        { setting: false, repeated: "every row", calls: 4 },
+    ])(
+        "renders $repeated again in an app that changes another prop of a component when reactCompiler is $setting",
+        async ({ setting, calls }) => {
+            using library = createLibrary({}, { reactCompiler: setting });
+
+            library.write(
+                "src/rows.tsx",
+                `import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+                type RowsProps = { title: string; rows: string[]; formatRow: (row: string) => string };
+                export const Rows = ({ title, rows, formatRow }: RowsProps) => (
+                    <GtkBox name={title}>
+                        {rows.map((row) => (
+                            <GtkLabel key={row}>{formatRow(row)}</GtkLabel>
+                        ))}
+                    </GtkBox>
+                );`,
+            );
+
+            await invoke(["build", "--cwd", library.root]);
+            using app = createProject();
+            linkWorkspaceBindings(app.root);
+            const installed = join(app.root, "node_modules/@example/ui");
+            cpSync(join(library.root, "dist"), join(installed, "dist"), { recursive: true });
+
+            app.write(
+                "node_modules/@example/ui/package.json",
+                JSON.stringify({ name: "@example/ui", version: "1.0.0", type: "module", exports: "./dist/rows.js" }),
+            );
+
+            app.write(
+                "src/index.tsx",
+                `import { Rows } from "@example/ui";
+                import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+                import { createRoot, quit } from "@gtkx/react";
+                import { useEffect, useState } from "react";
+                const rows = ["first", "second"];
+                let calls = 0;
+                const formatRow = (row: string) => {
+                    calls++;
+                    return row;
+                };
+                const App = () => {
+                    const [title, setTitle] = useState("before");
+                    useEffect(() => {
+                        if (title === "after") {
+                            process.stdout.write(String(calls));
+                            quit();
+                        }
+                    }, [title]);
+                    return (
+                        <AdwApplication>
+                            <AdwApplicationWindow onMap={() => setTitle("after")}>
+                                <Rows title={title} rows={rows} formatRow={formatRow} />
+                            </AdwApplicationWindow>
+                        </AdwApplication>
+                    );
+                };
+                createRoot().render(<App />);`,
+            );
+
+            await invoke(["build", "--cwd", app.root, "src/index.tsx"]);
+            const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+            try {
+                expect(await runBundle(app.root)).toBe(String(calls));
+            } finally {
+                stopDisplay();
+            }
+        },
+    );
+
+    it("compiles a module that inlines a const enum and exports a type of another module again", async () => {
+        using project = createLibrary({ rewriteRelativeImportExtensions: true });
+        project.write(
+            "src/level.ts",
+            "export const enum Level { High = 3 }\nexport interface Reading { value: number }",
+        );
+
+        project.write(
+            "src/use-readings.ts",
+            `import { useState } from "react";
+            import { Level, Reading } from "./level.ts";
+            export { Reading };
+            export const useReadings = (readings: Reading[]) => {
+                const [level] = useState<number>(Level.High);
+                return readings.filter(({ value }) => value > level);
+            };`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const load = 'import("./dist/use-readings.js").then((module) => console.log(Object.keys(module).join()))';
+        const { stdout } = await promisify(execFile)(process.execPath, ["--eval", load], { cwd: project.root });
+        expect(stdout.trim()).toBe("useReadings");
+    });
+
+    it("reports a function the React Compiler skips, and maps a compiled module, by the positions in its source", async () => {
+        using project = createLibrary({ sourceMap: true });
+
+        const source = `import { GtkLabel } from "@gtkx/jsx/gtk";
+type CounterProps = { count: bigint; caption: string };
+export const Caption = ({ caption }: CounterProps) => <GtkLabel label={caption} tooltipText="marked" />;
+export const Counter = ({ count }: CounterProps) => <GtkLabel label={String(count + 1n)} />;`;
+
+        const positionFor = (code: string, text: string) => {
+            const lines = code.split("\n");
+            const line = lines.findIndex((candidate) => candidate.includes(text));
+
+            return { line: line + 1, column: String(lines[line]).indexOf(text) + 1 };
+        };
+
+        project.write("src/counter.tsx", source);
+        const output = await invoke(["build", "--cwd", project.root]);
+        const skipped = positionFor(source, "1n");
+
+        expect(output.split("\n").filter((line) => line.includes("src/counter.tsx:"))).toEqual([
+            expect.stringContaining(
+                `Counter uncompiled at ${project.root}/src/counter.tsx:${skipped.line}:${skipped.column}:`,
+            ),
+        ]);
+
+        const compiled = readFileSync(join(project.root, "dist/counter.js"), "utf8");
+        const map = JSON.parse(readFileSync(join(project.root, "dist/counter.js.map"), "utf8")) as SourceMapPayload;
+        const generated = positionFor(compiled, '"marked"');
+        const marked = positionFor(source, '"marked"');
+        expect(compiled.trimEnd().split("\n").at(-1)).toBe("//# sourceMappingURL=counter.js.map");
+
+        expect(new SourceMap(map).findOrigin(generated.line, generated.column)).toMatchObject({
+            fileName: "../src/counter.tsx",
+            lineNumber: marked.line,
+            columnNumber: marked.column,
+        });
+    });
+
+    it.each([
+        { emitDeclarationOnly: true },
+        { declarationDir: "types" },
+        { incremental: true, tsBuildInfoFile: "node_modules/.cache/library.tsbuildinfo" },
+        { composite: true, tsBuildInfoFile: "node_modules/.cache/library.tsbuildinfo" },
+    ])("writes each module and its declaration in every build when tsconfig.json sets %o", async (compilerOptions) => {
+        using project = createLibrary(compilerOptions);
+
+        for (const attempt of ["first", "second"]) {
+            await invoke(["build", "--cwd", project.root]);
+
+            expect(outputFiles(project.root), attempt).toEqual(
+                expect.arrayContaining(["index.d.ts", "index.js", "legend.d.ts", "legend.js", "pick.d.ts", "pick.js"]),
+            );
+        }
+    });
+
+    it("fails when tsconfig.json leaves JSX in the modules", async () => {
+        using project = createLibrary({ jsx: "preserve" });
+        rmSync(join(project.root, "src"), { recursive: true });
+
+        project.write(
+            "src/index.tsx",
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            export const Caption = () => <GtkLabel label="caption" />;`,
+        );
+
+        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
+        expect(existsSync(join(project.root, "dist"))).toBe(false);
+    });
+
+    it("writes declarations that import the binding packages when tsconfig.json maps them to their files", async () => {
+        using project = createProject({ applicationId: undefined, codegen: true, libraries: ["Gio-2.0"] });
+
+        installTypeScript(project, {
+            paths: { "@gtkx/gi/*": ["./node_modules/.gtkx/gi/*/index.d.ts", "./node_modules/.gtkx/gi/*.d.ts"] },
+        });
+
+        project.write(
+            "src/index.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            export const readSetting = (settings: Gio.Settings, key: string) => settings.getValue(key);`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        expect(readFileSync(join(project.root, "dist/index.d.ts"), "utf8")).toContain(
+            'import("@gtkx/gi/glib").Variant',
+        );
     });
 
     it("replaces its earlier output, restored without the project's .gtkx directory, and keeps it when a module fails to type-check", async () => {

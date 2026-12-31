@@ -35,7 +35,7 @@
             "dependsOn": ["^build", "_build:ranges", "_build:templates"]
         },
         "test": {
-            "dependsOn": ["...", "_build:ranges"]
+            "dependsOn": ["...", "_build:ranges", "gtkx:bindings"]
         },
         "typecheck": {
             "dependsOn": ["build", "^typecheck"]
