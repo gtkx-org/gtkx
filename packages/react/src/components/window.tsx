@@ -18,10 +18,10 @@ type WindowComponentProps = PresentedProps<Gtk.Window> & {
 
 const mountedWindows: WeakSet<Gtk.Window> = new WeakSet();
 
-const usePresentWindow = (props: Props): ((window: Gtk.Window) => void) => {
+const usePresentWindow = (props: Props, mounted: Gtk.Window | null): ((window: Gtk.Window) => void) | null => {
     const propsRef = useLatestRef(props);
 
-    return useCallback(
+    const present = useCallback(
         (window: Gtk.Window) => {
             const { visible, defaultVisible } = propsRef.current;
             const isMounting = !mountedWindows.has(window);
@@ -33,6 +33,8 @@ const usePresentWindow = (props: Props): ((window: Gtk.Window) => void) => {
         },
         [propsRef],
     );
+
+    return mounted === null ? null : present;
 };
 
 const toplevelWindows = (): Gtk.Window[] => {
@@ -91,7 +93,7 @@ const withWindowDefaults = (Component: NamedComponent<WindowComponentProps>): Na
         const application = use(ApplicationContext);
         const parent = use(ParentWindowContext);
         const hasDefaultApplication = props.application === undefined && application !== null;
-        const hasDefaultParent = props.transientFor === undefined && parent !== null;
+        const hasDefaultParent = props.transientFor === undefined && parent != null;
 
         return Component({
             ...props,

@@ -1,10 +1,9 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, use, useCallback, useLayoutEffect, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
-import { useMergedRef } from "../hooks/use-merged-refs.js";
-import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
+import { type ParentWindow, ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
 import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import { useProperty } from "../hooks/use-property.js";
 import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
@@ -14,39 +13,45 @@ import { createPortaledComponent } from "./portaled.js";
 import { withToastTarget } from "./toast-host.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog> & { parent?: Gtk.Widget | null | undefined };
-type Presentation = { window: Gtk.Window | null; moves: number };
+type Presentation = { window: ParentWindow; moves: number };
 
 const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
-const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
-    const parent = useParentWindow();
+const usePresentDialog = (): ((dialog: Adw.Dialog) => void) | null => {
+    const parent = use(ParentWindowContext);
 
-    return useCallback(
+    const present = useCallback(
         (dialog: Adw.Dialog) => {
-            presentDialog(dialog, parent);
+            presentDialog(dialog, parent ?? null);
         },
         [parent],
     );
+
+    return parent === null ? null : present;
 };
 
-const useTargetWindow = (parent: Gtk.Widget | null | undefined): Gtk.Window | null => {
-    const nearest = useParentWindow();
+const useTargetWindow = (parent: Gtk.Widget | null | undefined): ParentWindow => {
+    const nearest = use(ParentWindowContext);
     const root = useProperty(parent, "root");
+    const [isAwaitingParent, setAwaitingParent] = useState(parent === null);
+
+    useLayoutEffect(() => {
+        setAwaitingParent(false);
+    }, []);
 
     if (parent == null) {
-        return nearest;
+        return isAwaitingParent ? null : nearest;
     }
 
     return root instanceof Gtk.Window ? root : null;
 };
 
-const usePresentation = (target: Gtk.Window | null, dialog: Adw.Dialog | null): Presentation => {
+const usePresentation = (target: ParentWindow): Presentation => {
     const [presentation, setPresentation] = useState<Presentation>({ window: target, moves: 0 });
     const { window, moves } = presentation;
 
     if (target !== null && target !== window) {
-        const isShown = window !== null || (dialog !== null && dialog.getRoot() !== null);
-        setPresentation({ window: target, moves: isShown ? moves + 1 : moves });
+        setPresentation({ window: target, moves: window === null ? moves : moves + 1 });
     }
 
     return presentation;
@@ -97,19 +102,17 @@ const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent
         "PresentedDialog",
     );
 
-    const DialogOverWindow = ({ parent, ref, ...props }: DialogComponentProps): ReactNode => {
+    const DialogOverWindow = ({ parent, ...props }: DialogComponentProps): ReactNode => {
         const target = useTargetWindow(parent);
-        const [dialog, setDialog] = useState<Adw.Dialog | null>(null);
-        const mergedRef = useMergedRef<Adw.Dialog>(ref, setDialog);
-        const { window, moves } = usePresentation(target, dialog);
+        const { window, moves } = usePresentation(target);
 
-        if (parent != null && window === null) {
+        if (window === null) {
             return null;
         }
 
         return (
-            <ParentWindowContext value={window}>
-                <PresentedDialog key={moves} ref={mergedRef} {...props} />
+            <ParentWindowContext value={target}>
+                <PresentedDialog key={moves} {...props} />
             </ParentWindowContext>
         );
     };
