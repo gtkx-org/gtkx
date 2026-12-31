@@ -25,8 +25,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, c_void};
-use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
-use std::os::raw::c_int;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -34,7 +32,8 @@ use std::time::{Duration, Instant};
 use glib::ffi::GMainContext;
 use napi::{Env, JsValue as _, check_status, sys};
 
-use super::{DispatchState, Round, Wakeup, query_sources, wakeup_for};
+use super::signal::{Signal, wait};
+use super::{DispatchState, Round, Wakeup, query_sources, wakeup_for, wayland};
 use crate::host::error_reporter;
 
 thread_local! {
@@ -55,24 +54,16 @@ enum Watch {
     Stop,
 }
 
-/// The latest instruction for the helper, and the eventfd that interrupts its wait for it.
+/// The latest instruction for the helper, and the signal that interrupts its wait for it.
 struct Mailbox {
     next: Mutex<Option<Watch>>,
-    signal: OwnedFd,
+    signal: Signal,
 }
 
 impl Mailbox {
     fn post(&self, watch: Watch) {
         *self.next.lock().unwrap_or_else(PoisonError::into_inner) = Some(watch);
-        let increment: u64 = 1;
-        // SAFETY: an eventfd write takes exactly the eight bytes of a live `u64`.
-        unsafe {
-            libc::write(
-                self.signal.as_raw_fd(),
-                (&raw const increment).cast(),
-                size_of::<u64>(),
-            )
-        };
+        self.signal.raise();
     }
 
     fn wake_now(&self) {
@@ -83,15 +74,7 @@ impl Mailbox {
     }
 
     fn take(&self) -> Option<Watch> {
-        let mut counter: u64 = 0;
-        // SAFETY: an eventfd read fills exactly the eight bytes of a live `u64`.
-        unsafe {
-            libc::read(
-                self.signal.as_raw_fd(),
-                (&raw mut counter).cast(),
-                size_of::<u64>(),
-            )
-        };
+        self.signal.clear();
         self.next
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -128,6 +111,7 @@ struct Runloop {
 
 impl Runloop {
     fn arm(&mut self) {
+        wayland::watch_displays();
         let sources = query_sources(self.dispatch.ctx, &mut self.dispatch.fds, false);
         let wakeup = wakeup_for(sources.timeout, sources.ready, false);
         WAITING.set(wakeup != Wakeup::Now);
@@ -148,33 +132,10 @@ impl Runloop {
     }
 }
 
-/// Waits until a descriptor is ready or the deadline passes.
-fn wait(fds: &mut [libc::pollfd], deadline: Option<Instant>) -> std::io::Result<()> {
-    loop {
-        let timeout = deadline.map_or(-1, |deadline| {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            c_int::try_from(remaining.as_micros().div_ceil(1_000)).unwrap_or(c_int::MAX)
-        });
-        // SAFETY: `fds` is an exclusively borrowed array of `fds.len()` entries.
-        let ready = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout) };
-        if ready >= 0 {
-            return Ok(());
-        }
-        let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::Interrupted {
-            return Err(error);
-        }
-    }
-}
-
 /// The helper thread: waits for whatever the owning thread last posted, wakes it once that is
 /// ready, and then waits only for the next post.
 fn wait_for_glib(mailbox: &Mailbox, wake: &Wake) {
-    let mut fds = vec![libc::pollfd {
-        fd: mailbox.signal.as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    }];
+    let mut fds = vec![mailbox.signal.pollfd()];
     let mut deadline = None;
     loop {
         if let Err(error) = wait(&mut fds, deadline) {
@@ -344,22 +305,6 @@ fn end_round() {
     });
 }
 
-fn create_signal() -> napi::Result<OwnedFd> {
-    // SAFETY: `eventfd` only allocates a descriptor.
-    let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
-    if fd < 0 {
-        return Err(napi::Error::new(
-            napi::Status::GenericFailure,
-            format!(
-                "Failed to create the GLib runloop's eventfd: {}",
-                std::io::Error::last_os_error()
-            ),
-        ));
-    }
-    // SAFETY: `fd` is a descriptor that was just created and that nothing else owns.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
 /// A threadsafe function that dispatches on this thread and that does not keep the process alive.
 fn create_wake(env: &Env) -> napi::Result<sys::napi_threadsafe_function> {
     let name = env.create_string("gtkx:runloop")?;
@@ -408,9 +353,15 @@ pub(super) fn install(
     ctx: *mut GMainContext,
     dispatch_budget: Duration,
 ) -> napi::Result<()> {
+    let signal = Signal::new().map_err(|error| {
+        napi::Error::new(
+            napi::Status::GenericFailure,
+            format!("Failed to create the GLib runloop's eventfd: {error}"),
+        )
+    })?;
     let mailbox = Arc::new(Mailbox {
         next: Mutex::new(None),
-        signal: create_signal()?,
+        signal,
     });
     let wake = create_wake(env)?;
     let helper = {

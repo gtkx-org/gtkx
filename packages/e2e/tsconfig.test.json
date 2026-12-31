@@ -26,6 +26,9 @@
             "path": "../runtime/tsconfig.lib.json"
         },
         {
+            "path": "../runtime/tsconfig.test.json"
+        },
+        {
             "path": "../testing/tsconfig.lib.json"
         },
         {

@@ -20,6 +20,8 @@ use napi::bindgen_prelude::JsObjectValue as _;
 use crate::host::{error_reporter, panic_handler};
 
 mod node_api;
+mod signal;
+mod wayland;
 
 const UV_POLL: c_int = 8;
 const UV_PREPARE: c_int = 9;
@@ -394,6 +396,7 @@ struct RunloopState {
 
 impl RunloopState {
     fn arm_wakeups(&mut self) {
+        wayland::watch_displays();
         let sources = query_sources(self.dispatch.ctx, &mut self.dispatch.fds, false);
         self.n_fds = sources.descriptors;
         let has_unwatchable_fds = self.reconcile_watched();
@@ -679,6 +682,7 @@ fn fail_install(
 }
 
 pub fn teardown() {
+    wayland::teardown();
     let ctx = RUNLOOP.with_borrow_mut(|slot| {
         let state = slot.take()?;
         close_uv_handle(state.poller);

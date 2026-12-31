@@ -8,7 +8,7 @@ use crate::ffi::library_cache::LibraryHandle;
 type IsDestroyedFn = unsafe extern "C" fn(*mut c_void) -> glib::ffi::gboolean;
 type DestroyFn = unsafe extern "C" fn(*mut c_void);
 
-const GTK_LIBRARY: &str = "libgtk-4.so.1";
+pub(crate) const GTK_LIBRARY: &str = "libgtk-4.so.1";
 
 thread_local! {
     static SURFACE_TYPE: Cell<Option<glib::Type>> = const { Cell::new(None) };
