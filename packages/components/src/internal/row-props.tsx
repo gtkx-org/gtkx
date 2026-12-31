@@ -142,14 +142,8 @@ function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): Reac
 
 function RowWidget({ host, itemKey, classNames, controllers, findWidget }: RowWidgetProps): ReactNode {
     const [widget, setWidget] = useState<Gtk.Widget | null>(null);
-
-    useLayoutEffect(() => {
-        setWidget(findWidget(host));
-    }, [host, findWidget]);
-
-    useSignal(widget, "notify::parent", () => {
-        setWidget(null);
-    });
+    useSignal(host, "notify::item", () => setWidget(findWidget(host)), { isImmediate: true });
+    useSignal(widget, "notify::parent", () => setWidget(null));
 
     useLayoutEffect(() => {
         const names = classNames.split(" ").filter((name) => name !== "" && widget?.hasCssClass(name) === false);

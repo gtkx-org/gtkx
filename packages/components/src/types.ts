@@ -129,7 +129,7 @@ type ListRowProps = MisnamedRowProps & {
 /** The GTK names of three row props, which `rowProps` ignores. Under `future.v3ExactPropTypes` they do not compile. */
 type MisnamedRowProps = "v3ExactPropTypes" extends keyof FutureTypes
     ? { focusable?: never; activatable?: never; selectable?: never }
-    : unknown;
+    : object;
 
 /** Arguments passed to a {@link ListSectionRenderer} when rendering one section header. */
 type ListSectionRenderArgs<S> = {

@@ -13,6 +13,7 @@ declare module "@gtkx/runtime" {
 
 const items = [{ id: "ada", value: "Ada" }];
 const columns = [{ id: "name", title: "Name", renderCell: ({ item }: { item: string }) => <GtkLabel label={item} /> }];
+
 const renderItem = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} />;
 
 describe("rowProps under future.v3ExactPropTypes", () => {

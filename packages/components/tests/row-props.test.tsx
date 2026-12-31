@@ -46,6 +46,7 @@ const TREES: ViewKind[] = ["ListView", "ColumnView"];
 const letters = toItems(["Alpha", "Beta", "Gamma"]);
 const many = toItems(Array.from({ length: 2000 }, (_, index) => `Item ${String(index)}`));
 const office: ListItem<string>[] = [{ id: "office", value: "Office", children: [{ id: "writer", value: "Writer" }] }];
+
 const renderText = ({ item }: ListItemRenderArgs<string>): ReactNode => <GtkLabel label={item} />;
 const renderButton = ({ item }: ListItemRenderArgs<string>): ReactNode => <GtkButton label={item} />;
 const renderCopy = ({ item }: ListItemRenderArgs<string>): ReactNode => <GtkLabel label={`${item} copy`} />;
@@ -188,9 +189,11 @@ describe.each(VIEWS)("controllers of the rowProps of a %s", (kind) => {
 
     it("unmount with their item", async () => {
         const log: string[] = [];
+
         const rowProps = ({ item }: ListItemRenderArgs<string>) => ({
             controllers: <Lifetime name={item} log={log} />,
         });
+
         const { rerender } = await render(<View kind={kind} items={letters} rowProps={rowProps} />);
         expect(log.toSorted()).toEqual(["mount Alpha", "mount Beta", "mount Gamma"]);
         log.length = 0;
@@ -286,6 +289,7 @@ describe.each(TREES)("accessible texts of the rowProps of a tree in a %s", (kind
         const { rerender } = await render(
             <View kind={kind} items={office} rowProps={nameRow} renderItem={renderText} />,
         );
+
         await rerender(<View kind={kind} items={office} rowProps={nameRow} renderItem={renderButton} />);
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Office" })).toBeVisible();
         expect(expanderNamed("Office, partly checked")).toBeVisible();
