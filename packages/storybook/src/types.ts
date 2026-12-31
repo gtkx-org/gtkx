@@ -83,7 +83,7 @@ type PlayContext<TArgs extends object = Args> = StoryContext<TArgs> & {
     canvas: BoundQueries;
     /** The `userEvent` of `@gtkx/testing`. */
     userEvent: UserEvent;
-    /** Calls the function given with a label for the interactions it groups. */
+    /** Calls the given function. The label describes the interactions in it. */
     step: (label: string, play: PlayFunction<TArgs>) => Promise<void> | void;
 };
 
