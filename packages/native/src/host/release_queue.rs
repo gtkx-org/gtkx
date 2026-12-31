@@ -1,5 +1,8 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::io;
+use std::mem::MaybeUninit;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, ThreadId};
@@ -43,6 +46,8 @@ struct RemoteQueue {
 
 pub(crate) struct Owner {
     thread: ThreadId,
+    /// The addresses of the owning thread's stack.
+    stack: Range<usize>,
     queue: Mutex<RemoteQueue>,
     /// Changes whenever the owning thread enters or leaves native code that JavaScript or the
     /// main loop called, with [`IN_NATIVE`] set while it is inside. Only the owning thread writes
@@ -98,6 +103,13 @@ thread_local! {
 impl Owner {
     pub(crate) fn is_current_thread(&self) -> bool {
         self.thread == thread::current().id()
+    }
+
+    /// Whether the owning thread, which must be the current one, runs on its own stack and not on
+    /// one a library switched to, as for a fiber. JavaScript runs only on the thread's own stack:
+    /// V8 ends the process when it is entered on another one.
+    pub(crate) fn is_on_own_stack(&self) -> bool {
+        self.stack.contains(&psm::stack_pointer().addr())
     }
 
     /// Whether the owning thread has stayed inside one native call for at least `limit`, counted
@@ -158,7 +170,8 @@ impl Owner {
         true
     }
 
-    fn dispatch(&self) {
+    /// Runs the work queued so far, on the owning thread.
+    pub(crate) fn dispatch(&self) {
         let pending = {
             let mut queue = self
                 .queue
@@ -190,7 +203,33 @@ impl Owner {
     }
 }
 
-pub(crate) fn install() {
+/// The addresses of the current thread's stack, which the kernel may still have to map.
+fn current_thread_stack() -> io::Result<Range<usize>> {
+    let check = |status| match status {
+        0 => Ok(()),
+        errno => Err(io::Error::from_raw_os_error(errno)),
+    };
+    let mut attributes = MaybeUninit::<libc::pthread_attr_t>::uninit();
+    let mut start = std::ptr::null_mut();
+    let mut size = 0;
+    // SAFETY: `pthread_getattr_np` initializes the attributes when it succeeds, and they are read
+    // and destroyed only then.
+    unsafe {
+        check(libc::pthread_getattr_np(
+            libc::pthread_self(),
+            attributes.as_mut_ptr(),
+        ))?;
+        let status =
+            libc::pthread_attr_getstack(attributes.as_ptr(), &raw mut start, &raw mut size);
+        libc::pthread_attr_destroy(attributes.as_mut_ptr());
+        check(status)?;
+    }
+
+    Ok(start.addr()..start.addr() + size)
+}
+
+pub(crate) fn install() -> io::Result<()> {
+    let stack = current_thread_stack()?;
     let owner = LOCAL.with_borrow_mut(|queue| {
         if queue.retiring {
             *queue = LocalQueue::default();
@@ -198,6 +237,7 @@ pub(crate) fn install() {
         Arc::clone(queue.owner.get_or_insert_with(|| {
             Arc::new(Owner {
                 thread: thread::current().id(),
+                stack,
                 queue: Mutex::new(RemoteQueue::default()),
                 activity: AtomicU64::new(0),
                 observed: Mutex::new(None),
@@ -207,6 +247,8 @@ pub(crate) fn install() {
     *CURRENT_OWNER
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(owner);
+
+    Ok(())
 }
 
 pub(crate) fn owner() -> Arc<Owner> {
@@ -217,6 +259,17 @@ pub(crate) fn owner() -> Arc<Owner> {
                 .as_ref()
                 .expect("native cleanup owner is installed"),
         )
+    })
+}
+
+/// Whether the current thread owns the JavaScript environment and runs on its own stack, as
+/// [`Owner::is_on_own_stack`] describes.
+pub(crate) fn is_on_own_stack() -> bool {
+    LOCAL.with_borrow(|queue| {
+        queue
+            .owner
+            .as_ref()
+            .is_some_and(|owner| owner.is_on_own_stack())
     })
 }
 

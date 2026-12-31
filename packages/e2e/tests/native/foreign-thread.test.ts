@@ -1,6 +1,7 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
-import { disconnectSignal } from "@gtkx/runtime";
+import { disconnectSignal, registerClass } from "@gtkx/runtime";
 import {
     connectSignal,
     type Descriptor,
@@ -15,6 +16,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
+import { createTypeNameFactory } from "../helpers/unique-name.js";
 import { runFixture } from "./helpers/fixture-process.js";
 import { didSettle, drainGC } from "./helpers/memory.js";
 
@@ -79,6 +81,20 @@ const recordingHandler = (calls: { value: number; onMainThread: boolean }[]): Ha
 };
 
 class Emitter extends GObject.Object {}
+
+class Stream extends Gio.OutputStream {
+    closes = 0;
+
+    protected override vfuncWriteFn(): number {
+        return 0;
+    }
+
+    protected override vfuncCloseFn(): boolean {
+        this.closes++;
+
+        return true;
+    }
+}
 
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
@@ -258,6 +274,7 @@ const joinLog = t.bind(library, "gtkx_foreign_log_join", [t.buffer], t.void);
 const catchWarnings = t.bind(library, "gtkx_foreign_catch_warnings", [], t.void);
 const caughtWarnings = t.bind(library, "gtkx_foreign_caught_warnings", [], t.int32);
 const emitterType = t.bind(library, "gtkx_foreign_emitter_get_type", [], t.biguint64)() as bigint;
+const ClosableStream = registerClass(Stream, { typeName: createTypeNameFactory("Foreign")("GtkxForeignStream") });
 
 registerWrapperClass(Emitter, emitterType, getVfuncRegistry(GObject.Object));
 
@@ -371,6 +388,19 @@ test("calls are skipped with their fallback return while the main thread stays i
     await new Promise((resolve) => setTimeout(resolve, 100));
     disconnectSignal(emitter, handler);
     expect(calls).toBe(0);
+});
+
+test("a virtual function skipped on another thread fails with an error, and runs once the main thread is free", async () => {
+    catchWarnings();
+    const skipped = new ClosableStream();
+    const closing = skipped.closeAsync(GLib.PRIORITY_DEFAULT);
+    sleepNatively(1000);
+    await expect(closing).rejects.toThrow();
+    expect(caughtWarnings()).toBe(1);
+    expect(skipped.closes).toBe(0);
+    const closed = new ClosableStream();
+    await closed.closeAsync(GLib.PRIORITY_DEFAULT);
+    expect(closed.closes).toBe(1);
 });
 
 test("a call skipped on another thread releases what it was passed and leaves what it was lent", async () => {

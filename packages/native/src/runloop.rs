@@ -563,7 +563,13 @@ fn acquire_context() -> napi::Result<*mut GMainContext> {
     }
 
     *context_owner() = Some(thread::current().id());
-    crate::host::release_queue::install();
+    crate::host::release_queue::install().map_err(|error| {
+        release_context(ctx);
+        napi::Error::new(
+            napi::Status::GenericFailure,
+            format!("Failed to read the bounds of the Node thread's stack: {error}"),
+        )
+    })?;
     Ok(ctx)
 }
 

@@ -55,7 +55,7 @@ import {
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../../gir/ancestry.js";
 import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
 import { HIDDEN_VTABLE_SLOTS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
-import { globalTypeRef } from "../../gir/namespace.js";
+import { globalTypeRef, namespaceDirectory } from "../../gir/namespace.js";
 import { type GirParameter, isCallerAllocatedOut } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { renderBlock, renderBraced } from "../../writer/emit.js";
@@ -63,6 +63,7 @@ import { promiseDoc } from "../../writer/promise-doc.js";
 import { matchAsyncFinish } from "./async.js";
 import { handlerReturnsDoc, handlerSpec, THROWS_TEXT } from "./doc-spec.js";
 import { isAsyncReadyCallback, isCancellable, isRequiredParameter } from "./method.js";
+import { isVfuncReturnRequired } from "./overrides.js";
 import { computeRecordFieldSlots } from "./record-layout.js";
 
 type VtableKind = "class" | "interface";
@@ -1018,6 +1019,10 @@ const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: Vtabl
 
     if (callback.throws) {
         lines.push("canThrow: true,", ...errorReturnOption(context, callback).map((option) => `${option},`));
+    }
+
+    if (isVfuncReturnRequired(namespaceDirectory(context.namespace), vtable.structName, field.name)) {
+        lines.push("isReturnRequired: true,");
     }
 
     if (pair !== undefined) {

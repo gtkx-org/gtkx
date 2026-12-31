@@ -23,6 +23,7 @@
         "errors.test.ts",
         "failed-calls.test.ts",
         "failing-callbacks.test.ts",
+        "fibers.test.ts",
         "field-bounds.test.ts",
         "flat-values.test.ts",
         "floating-objects.test.ts",

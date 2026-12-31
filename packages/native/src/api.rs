@@ -28,6 +28,7 @@ pub mod reference;
 pub mod register_class;
 pub mod release;
 pub mod retain_wrapper;
+pub mod run_waiting_callbacks;
 pub mod set_wrapper;
 pub mod set_wrapper_borrow;
 pub mod signal;

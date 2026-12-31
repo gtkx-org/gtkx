@@ -63,7 +63,7 @@ fn javascript_writer() -> Option<(Env, Rc<ClosureHandle>)> {
         .flatten()?;
     let env = node_env::try_env()?;
 
-    (!lends_javascript_memory()).then_some((env, writer))
+    (release_queue::is_on_own_stack() && !lends_javascript_memory()).then_some((env, writer))
 }
 
 /// Calls `writer` with a message and returns whether it handled the message.

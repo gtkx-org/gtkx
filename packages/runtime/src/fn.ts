@@ -20,7 +20,13 @@ import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
 import { fromNative, instanceToNative, isInstanceDescriptor, toNative } from "./native-value.js";
-import { bind as nativeBind, createFunction, isHandleReleasable, releaseHandle } from "./native.js";
+import {
+    bind as nativeBind,
+    createFunction,
+    isHandleReleasable,
+    releaseHandle,
+    runWaitingCallbacks,
+} from "./native.js";
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
@@ -35,6 +41,7 @@ type FnSpec = {
     isReturnUnpacked?: boolean;
     isReturnRequired?: boolean;
     returnsCallbackOwner?: boolean;
+    runsWaitingCallbacks?: boolean;
 };
 
 type ArgSpec = {
@@ -520,11 +527,21 @@ const bindNativeCallable = (
     const descriptor = nativeBind(sharedLibrary, symbol, callSignature(plans, layout), entry);
     const rejections = callRejections(symbol, spec.args, entry);
 
-    return releasingCallable(
+    const callable = releasingCallable(
         fromNativeCallable({ descriptor, plans }, spec, rejections),
         buildArgSpecs(spec.args, plans.countIndices),
         rejections.argument,
     );
+
+    if (spec.runsWaitingCallbacks !== true) {
+        return callable;
+    }
+
+    return (...inputs) => {
+        runWaitingCallbacks();
+
+        return callable(...inputs);
+    };
 };
 
 const bindCallbackOwner = (

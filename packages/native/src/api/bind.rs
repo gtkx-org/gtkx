@@ -48,6 +48,8 @@ pub struct FunctionPlan {
     pub(crate) emission_values_index: Option<usize>,
     /// The return word a callback that can throw reports failure with, when not zero.
     pub(crate) error_return: Option<u64>,
+    /// Whether the C caller of a callback reads the result without checking for null.
+    pub(crate) is_return_required: bool,
     pub(crate) match_info: Option<MatchInfoPlan>,
     pub(crate) view_access: Option<ViewAccess>,
     /// Whether a record the call fills or returns can point into an instance the call receives,
@@ -135,6 +137,11 @@ pub struct CallbackOptions {
     pub emission_values_index: Option<u32>,
     /// The integer a call that can throw returns when its JavaScript throws, zero when absent.
     pub error_return: Option<i32>,
+    /// Whether the C caller reads the result without checking for null. A virtual function that
+    /// transfers an object and is called without running JavaScript, as on an instance whose wrapper
+    /// was collected, or that throws then returns the object it last returned on that instance, for
+    /// as long as that object exists. One that transfers a `GBytes` returns an empty one.
+    pub is_return_required: Option<bool>,
 }
 
 /// The native argument positions of the values encoded by the descriptors, including callback
@@ -301,6 +308,31 @@ fn emission_values_index(
     Ok(index)
 }
 
+/// Refuses a required return of a callback that transfers neither an object, on an instance that
+/// can keep it, nor a `GBytes`.
+fn is_return_required(
+    callback: Option<&CallbackOptions>,
+    arg_codecs: &[Codec],
+    return_codec: &Codec,
+) -> Result<bool> {
+    let is_required = callback
+        .and_then(|options| options.is_return_required)
+        .unwrap_or(false);
+    let can_replace = match return_codec {
+        Codec::Object(object) => {
+            object.ownership.is_full() && matches!(arg_codecs.first(), Some(Codec::Object(_)))
+        }
+        Codec::Boxed(boxed) => boxed.ownership.is_full() && boxed.type_name == "GBytes",
+        _ => false,
+    };
+    if is_required && !can_replace {
+        return Err(Error::from_reason(
+            "A required return must transfer an object from a virtual function, or a GBytes",
+        ));
+    }
+    Ok(is_required)
+}
+
 pub(crate) fn prepare(
     label: String,
     arg_codecs: Vec<Codec>,
@@ -320,6 +352,7 @@ pub(crate) fn prepare(
     let fallback_arg_index = fallback_arg_index(callback.as_ref(), &arg_codecs, &return_codec)?;
     let emission_values_index = emission_values_index(callback.as_ref(), &arg_codecs)?;
     let error_return = error_return_word(callback.as_ref(), &return_codec)?;
+    let is_return_required = is_return_required(callback.as_ref(), &arg_codecs, &return_codec)?;
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
             "Callback user data index exceeds its argument descriptors",
@@ -389,6 +422,7 @@ pub(crate) fn prepare(
         fallback_arg_index,
         emission_values_index,
         error_return,
+        is_return_required,
         match_info,
         view_access,
         keeps_received_alive,

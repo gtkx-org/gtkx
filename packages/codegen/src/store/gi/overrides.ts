@@ -131,6 +131,16 @@ const WRITABLE_SHARED_FIELDS: Record<string, Record<string, string[]>> = {
     },
 };
 
+/* TODO: Return null from these when their call is skipped once every supported GTK checks the result.
+ * https://github.com/gtkx-org/gtkx/issues/3539
+ */
+const REQUIRED_VFUNC_RETURNS: Record<string, Record<string, string[]>> = {
+    gtk: {
+        AccessibleInterface: ["get_at_context"],
+        AccessibleTextInterface: ["get_contents"],
+    },
+};
+
 const UNION_MEMBER_TAGS: Record<string, Record<string, Record<string, string[]>>> = {
     gdk: {
         Event: {
@@ -187,6 +197,9 @@ const overrideIndexPath = (directory: string): string => join(OVERRIDES_ROOT, di
 const writableSharedFields = (directory: string, recordName: string): readonly string[] =>
     WRITABLE_SHARED_FIELDS[directory]?.[recordName] ?? [];
 
+const isVfuncReturnRequired = (directory: string, structName: string, vfuncName: string): boolean =>
+    REQUIRED_VFUNC_RETURNS[directory]?.[structName]?.includes(vfuncName) ?? false;
+
 const unionMemberTags = (directory: string, unionName: string): Readonly<Record<string, readonly string[]>> =>
     UNION_MEMBER_TAGS[directory]?.[unionName] ?? {};
 
@@ -220,6 +233,7 @@ const interfaceExtension = (directory: string, className: string): InterfaceExte
 
 export {
     interfaceExtension,
+    isVfuncReturnRequired,
     namespaceOverrides,
     overrideIndexPath,
     overrideModulePath,
