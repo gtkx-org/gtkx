@@ -167,7 +167,7 @@ const verifyPackages = async (packages: RegistryPackage[], check: ReleaseCheck, 
     }
 };
 
-const verifyVersions = async (packages: RegistryPackage[], timeoutMs?: number): Promise<void> =>
+const verifyVersions = async (packages: RegistryPackage[], timeoutMs: number): Promise<void> =>
     verifyPackages(packages, hasVersion, timeoutMs);
 
 const verifyRelease = async (packages: RegistryPackage[], timeoutMs?: number): Promise<void> =>
