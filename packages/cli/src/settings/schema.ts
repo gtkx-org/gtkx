@@ -5,6 +5,7 @@ import {
     existsSync,
     globSync,
     mkdirSync,
+    readdirSync,
     readFileSync,
     realpathSync,
     renameSync,
@@ -14,10 +15,14 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { SourceImport } from "../internal/source-imports.js";
 import { I18N_TYPES_FILENAME, i18nTypesPath } from "../i18n/types.js";
+import { isRelativeImport, resolvePackageImport } from "../internal/import-path.js";
 import { type ImportScan, scanProjectImports } from "../internal/import-scan.js";
+import { isLinkedSource } from "../internal/linked-packages.js";
 import { reachedModules } from "../internal/reached-modules.js";
 import { readFileOrNull } from "../internal/read-file.js";
 import {
+    importsMentioning,
+    installedLibraryFiles,
     PROJECT_FILE_EXCLUDES,
     projectImportDirs,
     projectSourceDirs,
@@ -26,7 +31,7 @@ import {
 import { type RetainedStagingDir, withStagingDir } from "../internal/staging-dir.js";
 import { isBareRelativeAsset, parseIconSpecifier, parseResourceSpecifier } from "../vite-plugins/asset-specifier.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
-import { COMPILED_SCHEMAS_FILENAME, compileSchemas } from "./compile.js";
+import { compileSchemas } from "./compile.js";
 import { installedSchemaSpecifier, readInstalledSchema } from "./installed.js";
 import { createSchemaResolver, type ParsedSchemaFile, parseSchemaFile, type RawSchemaFile } from "./parser.js";
 import { GTKX_SCHEMA_TYPES_HEADER, renderEnvModule, renderSchemaTypes } from "./render.js";
@@ -40,6 +45,7 @@ type SchemaTypes = {
 
 type SchemaEnv = {
     scan: ImportScan;
+    getImports: () => SourceImport[];
     emit: () => SchemaTypes;
 };
 
@@ -76,15 +82,20 @@ const projectRelativeSchemaPath = (root: string, filePath: string): string | nul
     }
 
     const isProjectSchema =
-        isPathInside(projectRoot, path) || sourcePackageRoots(projectRoot).some((dir) => isPathWithin(dir, path));
+        isPathInside(projectRoot, path) &&
+        isLinkedSource(relative(projectRoot, path)) &&
+        !sourcePackageRoots(projectRoot).some((dir) => isPathWithin(dir, path));
 
     return isProjectSchema ? toPosixPath(relative(projectRoot, path)) : null;
 };
 
-const isRelativeImport = (source: string): boolean => source.startsWith("./") || source.startsWith("../");
+const schemaFileFor = ({ importer, source }: SourceImport): string | null => {
+    if (!source.endsWith(SCHEMA_SUFFIX)) {
+        return null;
+    }
 
-const schemaFileFor = ({ importer, source }: SourceImport): string | null =>
-    isRelativeImport(source) && source.endsWith(SCHEMA_SUFFIX) ? resolve(dirname(importer), source) : null;
+    return isRelativeImport(source) ? resolve(dirname(importer), source) : resolvePackageImport(importer, source);
+};
 
 const importedSchemas = (imports: SourceImport[]): Map<string, string> =>
     new Map(
@@ -112,8 +123,11 @@ const projectSchemaFiles = (root: string, imports: SourceImport[]): string[] => 
         sortStrings(schemas.keys()),
     );
 
-    return [...new Set(files)].filter(existsSync);
+    return [...new Set(files)].filter((path) => isLinkedSource(path) && existsSync(path));
 };
+
+const installedSchemaImports = (root: string): SourceImport[] =>
+    installedLibraryFiles(root).flatMap((path) => importsMentioning(path, SCHEMA_SUFFIX));
 
 const hasSeveralSchemas = (imports: SourceImport[]): boolean => {
     const schemas = imports.filter(({ source }) => source.endsWith(SCHEMA_SUFFIX));
@@ -137,8 +151,11 @@ const entrySchemaFiles = async (
     );
 };
 
-const stagedSchemaFiles = (root: string, imports: SourceImport[], entrySchemas: string[] = []): string[] =>
-    uniqBy([...entrySchemas, ...projectSchemaFiles(root, imports)], (path) => basename(path));
+const stagedSchemaFiles = (root: string, imports: SourceImport[], entrySchemas: string[] = []): string[] => {
+    const imported = sortStrings(importedSchemas(imports).keys()).filter(existsSync);
+
+    return uniqBy([...entrySchemas, ...projectSchemaFiles(root, imports), ...imported], (path) => basename(path));
+};
 
 const blockedAssetSpecifier = (source: string): string | null => {
     if (!isBareRelativeAsset(source)) {
@@ -284,10 +301,16 @@ const withCompiledSchemas = <T>(schemaFiles: string[], loaded: ImportedSchemas, 
 
 const compileSchemaFiles = (target: string, schemaFiles: string[], loaded: ImportedSchemas): void => {
     withCompiledSchemas(schemaFiles, loaded, (dir) => {
-        const compiled = join(dir, COMPILED_SCHEMAS_FILENAME);
+        const names = new Set(readdirSync(dir));
 
-        if (existsSync(compiled)) {
-            renameSync(compiled, join(target, COMPILED_SCHEMAS_FILENAME));
+        for (const name of readdirSync(target)) {
+            if (!names.has(name)) {
+                rmSync(join(target, name));
+            }
+        }
+
+        for (const name of names) {
+            renameSync(join(dir, name), join(target, name));
         }
     });
 };
@@ -297,7 +320,8 @@ const stageAndCompileProjectSchemas = (
     staging: RetainedStagingDir,
     dirs?: readonly string[],
 ): string | null => {
-    const schemaFiles = stagedSchemaFiles(root, scanProjectImports(root, dirs).getImports());
+    const imports = [...scanProjectImports(root, dirs).getImports(), ...installedSchemaImports(root)];
+    const schemaFiles = stagedSchemaFiles(root, imports);
 
     if (schemaFiles.length === 0) {
         return null;
@@ -414,9 +438,11 @@ const emitEnvModule = (root: string, imports: SourceImport[], settingsSchemas: r
 const createSchemaEnv = (rootDir: string, settingsSchemas: readonly string[]): SchemaEnv => {
     const scan = scanProjectImports(rootDir, projectImportDirs(rootDir));
     let typedSchemas = findTypedSchemaFiles(rootDir);
+    let installedImports: SourceImport[] | null = null;
 
     return {
         scan,
+        getImports: () => [...scan.getImports(), ...(installedImports ??= installedSchemaImports(rootDir))],
         emit: () => {
             const imports = scan.getImports();
             const types = emitSchemaTypes(rootDir, imports);
@@ -445,6 +471,7 @@ export {
     importedSchemas,
     sourceSchemas,
     projectSchemaFiles,
+    installedSchemaImports,
     entrySchemaFiles,
     stagedSchemaFiles,
     requireStagedSchema,

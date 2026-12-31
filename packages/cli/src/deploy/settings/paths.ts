@@ -130,6 +130,7 @@ const resolvePaths = (request: PathsRequest): DeployPaths => {
         applicationIcon: resolveApplicationIcon(root, request.applicationId, request.applicationIcon),
         licenseFile: resolveLicenseFile(root, deploy.licenseFile),
         schemaFiles: [],
+        librarySchemaFiles: [],
     };
 };
 

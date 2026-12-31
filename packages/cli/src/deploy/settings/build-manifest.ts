@@ -15,6 +15,7 @@ import { projectRelativeSchemaPath, SCHEMA_SUFFIX, uniqueSchemaFiles } from "../
 type ResolvedBuildManifest = {
     packages: RecordedPackage[];
     schemaFiles: string[];
+    librarySchemaFiles: string[];
 };
 
 type ExpectedBuildConfig = {
@@ -98,9 +99,14 @@ const readBuildManifest = (settings: DeploySettings, expected: ExpectedBuildConf
     const manifest = parseBuildManifest(parsed, manifestPath);
     assertBuildConfig(settings, manifestPath, manifest, expected);
     assertBuildEntry(settings, manifestPath, manifest, expected);
-    const files = manifest.schemas.map((entry) => resolveRecordedSchema(settings.paths.root, manifestPath, entry));
+    const { root, dist } = settings.paths;
+    const files = manifest.schemas.map((entry) => resolveRecordedSchema(root, manifestPath, entry));
 
-    return { packages: manifest.packages, schemaFiles: uniqueSchemaFiles(files) };
+    return {
+        packages: manifest.packages,
+        schemaFiles: uniqueSchemaFiles(files),
+        librarySchemaFiles: manifest.librarySchemas.map((entry) => resolveRecordedSchema(dist, manifestPath, entry)),
+    };
 };
 
 export { readBuildManifest };

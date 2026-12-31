@@ -95,6 +95,7 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
                 formatVersion: BUILD_MANIFEST_FORMAT_VERSION,
                 ...identity,
                 schemas: collector.schemas,
+                librarySchemas: collector.librarySchemas,
                 packages,
             };
 

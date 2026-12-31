@@ -1,5 +1,5 @@
 import { isPathWithin, readOptionalElfInfo, sortStringsBy, warn } from "@gtkx/utils";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, join, posix, resolve } from "node:path";
 import type {
     DeployExtraFile,
@@ -14,7 +14,7 @@ import { I18N_RUNTIME_CONFIG_FILENAME, renderI18nRuntimeConfig } from "../../i18
 import { BUILD_METADATA_FILENAMES } from "../../internal/build-manifest.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
 import { COMPILED_SCHEMAS_FILENAME } from "../../settings/compile.js";
-import { SCHEMA_SUFFIX } from "../../settings/schema.js";
+import { SCHEMA_SUFFIX, withCompiledSchemas } from "../../settings/schema.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { renderCopyright } from "../freedesktop/copyright.js";
@@ -99,6 +99,18 @@ const stageBuiltSchemas = (settings: DeploySettings, root: string): StagedFile[]
     listFilesRecursive(settings.paths.dist)
         .filter((file) => isSchemaAsset(file.rel))
         .map((file) => copyInto(root, join(libDirFor(settings), file.rel), file.absPath));
+
+const stageLibrarySchemas = (settings: DeploySettings, root: string): StagedFile[] => {
+    const schemaFiles = settings.paths.librarySchemaFiles;
+
+    if (schemaFiles.length === 0) {
+        return [];
+    }
+
+    return withCompiledSchemas(schemaFiles, new Map(schemaFiles.map((file) => [file, undefined])), (dir) =>
+        readdirSync(dir).map((name) => copyInto(root, join(libDirFor(settings), name), join(dir, name))),
+    );
+};
 
 const stageAddon = (settings: DeploySettings, root: string, addon: string | null): StagedFile[] =>
     addon === null ? [] : [copyInto(root, join(libDirFor(settings), BINDING_FILENAME), addon)];
@@ -256,6 +268,7 @@ const stagePayload = ({ settings, node, addon, metadata }: StageRequest): Staged
         ...stageMetadata(settings, root, metadata),
         ...stageIcons(settings, root),
         ...stageSchemas(settings, root),
+        ...stageLibrarySchemas(settings, root),
     ]);
 
     assertStagedArchitecture(settings, staged);
