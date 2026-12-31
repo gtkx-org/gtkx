@@ -2944,7 +2944,7 @@ msgstr[1] "حذف الملف"
         expect(await runBundle(project.root)).toBe("true engine false blur");
     });
 
-    it("warns about a script that a dependency loads by a constant URL when the script loads other modules", async () => {
+    it("warns about a script that a dependency loads by a constant URL when a copy of the script would fail", async () => {
         using project = createProject();
 
         installPackage(
@@ -2954,11 +2954,17 @@ msgstr[1] "حذف الملف"
                 "index.js": `export const urls = [
                         new URL("./resize.js", import.meta.url),
                         new URL("./rotate.cjs", import.meta.url),
+                        new URL("./blur.js", import.meta.url),
+                        new URL("./template.js", import.meta.url),
                     ];`,
                 "resize.js": 'export { size } from "./size.js";',
-                "rotate.cjs": 'module.exports = require("./angle.cjs");',
                 "size.js": "export const size = 1;",
+                "rotate.cjs": 'module.exports = require("./angle.cjs");',
                 "angle.cjs": "module.exports = 90;",
+                "blur.js": `import { readFileSync } from "node:fs";
+                    export const kernel = readFileSync(new URL("./kernel.bin", import.meta.url));`,
+                "kernel.bin": "kernel",
+                "template.js": "export const name = {{ name }};",
             },
             "module",
         );
@@ -2970,11 +2976,11 @@ msgstr[1] "حذف الملف"
 
         const output = await invoke(["build", "--cwd", project.root]);
 
-        for (const file of ["resize.js", "rotate.cjs"]) {
+        for (const file of ["resize.js", "rotate.cjs", "blur.js", "template.js"]) {
             expect(output).toContain(`node_modules/@studio/tasks/${file}`);
         }
 
-        expect(await runBundle(project.root)).toBe("2");
+        expect(await runBundle(project.root)).toBe("4");
     });
 
     it("leaves a module that a try block looks for out of the build with a warning", async () => {

@@ -3,7 +3,7 @@ import { type NodePath, traverse, type types } from "@babel/core";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { builtinModules, isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, posix, relative } from "node:path";
-import { importsIn } from "../internal/source-imports.js";
+import { importSourcesIn } from "../internal/source-imports.js";
 import { isInstalled, packageForModule } from "./build-manifest.js";
 import { URL_QUERY_RE } from "./built-url.js";
 import {
@@ -12,7 +12,6 @@ import {
     literalString,
     moduleImporters,
     parseModule,
-    requireCalls,
     requiredModules,
 } from "./guarded-require.js";
 import { isAddon } from "./is-addon.js";
@@ -97,7 +96,8 @@ const URL_CONSTRUCTOR = "URL";
 const MODULE_LOCATION_MARKER = "import.meta";
 const UNRESOLVED_IMPORT = "UNRESOLVED_IMPORT";
 const URL_KIND = "new-url";
-const COMMONJS_FILE = /\.c?js$/;
+const SCRIPT = /\.[cm]?[jt]sx?$/;
+const BOUND_TO_ITS_PLACE = /\brequire\s*\(|\bexports\b|\b__(?:dir|file)name\b|\bimport\.meta\b/;
 
 const memberName = (path: NodePath): string | null => {
     if (!path.isMemberExpression()) {
@@ -220,7 +220,7 @@ const constructedUrl = (path: NodePath): NodePath => {
 const isEmittedUrl = (path: NodePath, { chunk, emitted }: Check, { moduleAt }: ChunkText): boolean => {
     const url = constructedUrl(path);
     const located = url.isNewExpression() ? urlPath(url, chunk.fileName) : null;
-    const file = located === null ? null : locatedFile(located);
+    const file = located === null ? null : literalPath(located);
 
     if (file !== null) {
         return emitted.has(file);
@@ -443,7 +443,7 @@ const templatePath = (path: NodePath<types.TemplateLiteral>, file: string): Loca
     return directory === null ? null : { directory, segments: [path] };
 };
 
-const locatedFile = ({ directory, segments }: LocatedPath): string | null => {
+const literalPath = ({ directory, segments }: LocatedPath): string | null => {
     const names = segments.map(literalString);
 
     return names.every((name) => name !== null) ? posix.join(directory, ...names) : null;
@@ -457,7 +457,7 @@ const scanLocations = (id: string, code: string): LocationScan => {
             return;
         }
 
-        const file = locatedFile(located);
+        const file = literalPath(located);
 
         if (file === null) {
             scan.computed.push({ importer: id, expression: sourceText(code, path) });
@@ -631,15 +631,14 @@ const checkLocatedFiles = ({ ctx, root, chunk, emitted }: Check, id: string, fil
     throw new Error(locatedMessage(root, id, missing));
 };
 
-const loadedModules = (file: string): string[] => [
-    ...importsIn(file).map(({ source }) => source),
-    ...(COMMONJS_FILE.test(file)
-        ? requireCalls(file, readFileSync(file, "utf8")).map(({ specifier }) => specifier)
-        : []),
-];
+const isPortableScript = (path: string): boolean => {
+    const code = readFileSync(path, "utf8");
+
+    return !BOUND_TO_ITS_PLACE.test(code) && importSourcesIn(path, code)?.every(isBuiltin) === true;
+};
 
 const isShippable = (path: string): boolean =>
-    statSync(path, { throwIfNoEntry: false })?.isFile() === true && loadedModules(path).every(isBuiltin);
+    statSync(path, { throwIfNoEntry: false })?.isFile() === true && (!SCRIPT.test(path) || isPortableScript(path));
 
 const resolveUrl = (importer: string, url: string): Rollup.PartialResolvedId => {
     const file = join(dirname(importer), stripQuery(url));
