@@ -1,4 +1,5 @@
 import type * as Adw from "@gtkx/gi/adw";
+import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwComboRow } from "@gtkx/jsx/adw";
 import {
@@ -10,10 +11,11 @@ import {
     GtkEventControllerKey,
     GtkGestureClick,
     GtkListBox,
+    GtkStringList,
 } from "@gtkx/jsx/gtk";
 import { flushSync } from "@gtkx/react";
 import { act, render, userEvent } from "@gtkx/testing";
-import { createRef, type ReactNode, type RefObject, useState } from "react";
+import { createRef, type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
@@ -34,23 +36,27 @@ type ControllerCase = {
 
 type Choice = Gtk.DropDown | Adw.ComboRow;
 
-type ChoiceCase = {
-    name: string;
-    element: (ref: (choice: Choice | null) => void, model: Gtk.StringList, onNotifySelected: () => void) => ReactNode;
+type ChoiceProps = {
+    ref: (choice: Choice | null) => void;
+    model: Gtk.StringList | ReactElement;
+    selected?: number;
+    accessibleValueText?: string;
+    onNotifySelected?: () => void;
+    onNotifySelectedItem?: (item: GObject.Object | null) => void;
 };
+
+type ChoiceCase = { name: string; element: (props: ChoiceProps) => ReactNode };
 
 const CHOICE_CASES: ChoiceCase[] = [
     {
         name: "GtkDropDown",
-        element: (ref, model, onNotifySelected) => (
-            <GtkDropDown ref={ref} model={model} onNotifySelected={onNotifySelected} />
-        ),
+        element: (props) => <GtkDropDown {...props} />,
     },
     {
         name: "AdwComboRow",
-        element: (ref, model, onNotifySelected) => (
+        element: (props) => (
             <GtkListBox>
-                <AdwComboRow ref={ref} model={model} onNotifySelected={onNotifySelected} />
+                <AdwComboRow {...props} />
             </GtkListBox>
         ),
     },
@@ -271,7 +277,7 @@ describe("a signal handler that removes elements", () => {
                 models.push(widget?.getModel());
             };
 
-            return isShown && element(setChoice, model, remove);
+            return isShown && element({ ref: setChoice, model, onNotifySelected: remove });
         };
 
         await render(<App />);
@@ -344,19 +350,18 @@ describe.runIf(future.v3UseGlitter)("a signal handler that changes its own widge
         const next = Gtk.StringList.new(["Three", "Four"]);
         const onNotifySelectedItem = vi.fn();
 
-        const setChoice = (widget: Choice | null): void => {
-            choice.current = widget;
-        };
+        await render(
+            element({
+                ref: (widget) => {
+                    choice.current = widget;
+                },
+                model: Gtk.StringList.new(["One", "Two"]),
+                onNotifySelected: () => {
+                    choice.current?.setModel(next);
+                },
+            }),
+        );
 
-        const App = () => {
-            const [model, setModel] = useState(() => Gtk.StringList.new(["One", "Two"]));
-
-            return element(setChoice, model, () => {
-                flushSync(() => setModel(next));
-            });
-        };
-
-        await render(<App />);
         choice.current?.connect("notify::selected-item", onNotifySelectedItem);
 
         const criticals = await collectCriticals(async () => {
@@ -367,5 +372,109 @@ describe.runIf(future.v3UseGlitter)("a signal handler that changes its own widge
         expect(choice.current?.getSelected()).toBe(0);
         expect(onNotifySelectedItem).toHaveBeenCalledOnce();
         expect(criticals).toEqual([]);
+    });
+});
+
+describe("a selection handler that renders another model", () => {
+    it.each(CHOICE_CASES)("returns before $name takes the model and its selection", async ({ element }) => {
+        const choice = createRef<Choice>();
+        const first = Gtk.StringList.new(["One", "Two", "Three"]);
+        const second = Gtk.StringList.new(["Four", "Five", "Six"]);
+        const models: unknown[] = [];
+        const items: Set<unknown> = new Set();
+
+        const App = () => {
+            const [isReplaced, setReplaced] = useState(false);
+
+            return element({
+                ref: (widget) => {
+                    choice.current = widget;
+                },
+                model: isReplaced ? second : first,
+                selected: isReplaced ? 2 : 1,
+                accessibleValueText: "A number",
+                onNotifySelected: () => {
+                    flushSync(() => setReplaced(true));
+                    models.push(choice.current?.getModel());
+                },
+                onNotifySelectedItem: (item) => {
+                    items.add(item instanceof Gtk.StringObject && item.getString());
+                },
+            });
+        };
+
+        await render(<App />);
+        items.clear();
+
+        const criticals = await collectCriticals(async () => {
+            await act(() => choice.current?.setSelected(0));
+        });
+
+        expect(models).toEqual([first]);
+        expect(choice.current?.getModel()).toBe(second);
+        expect(choice.current?.getSelected()).toBe(2);
+        expect(choice.current).toHaveAccessibleProperty(Gtk.AccessibleProperty.VALUE_TEXT, "A number");
+        expect([...items]).toEqual(["One", "Six"]);
+        expect(criticals).toEqual([]);
+    });
+
+    it.each(CHOICE_CASES)("returns before $name takes a model that is an element", async ({ element }) => {
+        const choice = createRef<Choice>();
+        const counts: unknown[] = [];
+
+        const App = () => {
+            const [strings, setStrings] = useState(["One", "Two"]);
+
+            return element({
+                ref: (widget) => {
+                    choice.current = widget;
+                },
+                model: <GtkStringList key={strings.length} strings={strings} />,
+                onNotifySelected: () => {
+                    if (choice.current?.getSelected() === 1) {
+                        flushSync(() => setStrings(["Three", "Four", "Five"]));
+                        counts.push(choice.current.getModel()?.getNItems());
+                    }
+                },
+            });
+        };
+
+        await render(<App />);
+        await act(() => choice.current?.setSelected(1));
+        expect(counts).toEqual([2]);
+        expect(choice.current?.getModel()?.getNItems()).toBe(3);
+        expect(choice.current?.getSelected()).toBe(0);
+    });
+
+    it.each(CHOICE_CASES)("leaves $name with the model that is rendered last", async ({ element }) => {
+        const choice = createRef<Choice>();
+        const models = ["One", "Two", "Three"].map((name) => Gtk.StringList.new([name, `${name} more`]));
+        const showModel = createRef<(index: number) => void>();
+
+        const App = () => {
+            const [index, setIndex] = useState(0);
+            showModel.current = setIndex;
+
+            return element({
+                ref: (widget) => {
+                    choice.current = widget;
+                },
+                model: models[index] ?? Gtk.StringList.new([]),
+                onNotifySelected: () => {
+                    if (choice.current?.getSelected() === 1) {
+                        flushSync(() => setIndex(1));
+                    }
+                },
+            });
+        };
+
+        await render(<App />);
+
+        await act(() => {
+            choice.current?.setSelected(1);
+            flushSync(() => showModel.current?.(2));
+        });
+
+        expect(choice.current?.getModel()).toBe(models[2]);
     });
 });

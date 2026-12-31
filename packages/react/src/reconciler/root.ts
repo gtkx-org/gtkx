@@ -200,7 +200,8 @@ const createPortal = (children: ReactNode, container: Container, key?: string): 
 /**
  * Runs `fn`, then commits the updates it scheduled, and any other pending synchronous updates, before returning, as
  * React DOM's `flushSync` does. The handlers that the commit holds until its layout effects have run, such as the
- * `onRealize` of an element it adds to a shown window, also run before it returns.
+ * `onRealize` of an element it adds to a shown window, also run before it returns. A drop-down or combo row that gets
+ * another `model` from one of its own handlers takes it, with the selection, once the running handlers have returned.
  *
  * React commits the state updates a handler makes no earlier than the end of the GLib main-loop iteration that called
  * the handler, and GTK can call other handlers in that iteration first: a `GtkGLArea` calls `onRender` right after

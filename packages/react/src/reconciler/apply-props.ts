@@ -112,6 +112,7 @@ type PropDelta = { name: string; value: unknown; prevValue: unknown };
 type Handover = { replaced?: unknown; take: () => void };
 type LeftHolder = { holder: WeakRef<GObject.Object>; name: string };
 type StackPage = Gtk.StackPage | Adw.ViewStackPage;
+type Choice = Gtk.DropDown | Adw.ComboRow;
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
 type PropChange = { prev: Props; next: Props };
 type Opening = { isQuiet: boolean; isUncontrolled: boolean };
@@ -130,6 +131,8 @@ const GROUP_PROP = "group";
 const ACTIVE_PROP = "active";
 const TITLEBAR_PROP = "titlebar";
 const LAYOUT_MANAGER_PROP = "layoutManager";
+const MODEL_PROP = "model";
+const SELECTED_PROP = "selected";
 const PAGE_NAME_PROP = "name";
 const accessibleDirty: Map<ElementNode, Props | null> = new Map();
 const insertedElements: Set<ElementNode> = new Set();
@@ -152,6 +155,7 @@ const heldProps: WeakMap<ElementNode, Set<string>> = new WeakMap();
 const leftHolders: WeakMap<Gtk.Widget | Gtk.LayoutManager, LeftHolder[]> = new WeakMap();
 const pendingHandovers: Map<ElementNode, Map<string, Handover>> = new Map();
 const ownLayouts: WeakMap<GObject.Object, OwnLayout> = new WeakMap();
+const waitingModels: Map<GObject.Object, unknown> = new Map();
 const takenPageNames: Map<StackPage, { name: string; interim: string }> = new Map();
 const log: Logger = createLogger("react");
 
@@ -350,6 +354,59 @@ const isReservedName = (name: string, info: TypeInfo): boolean =>
 const isSkippedValueName = (name: string, info: TypeInfo, consumed: Set<string>): boolean =>
     isReservedName(name, info) || consumed.has(name);
 
+const isChoice = (object: GObject.Object): object is Choice =>
+    object instanceof Gtk.DropDown || object instanceof Adw.ComboRow;
+
+const placeWaitingModel = (choice: Choice): void => {
+    const model = waitingModels.get(choice);
+    const node = elementNodes.get(choice);
+    waitingModels.delete(choice);
+
+    const write = (): void => {
+        applyWrite(MODEL_PROP, () => {
+            Reflect.set(choice, MODEL_PROP, model);
+        });
+    };
+
+    if (node === undefined || model === null) {
+        write();
+
+        return;
+    }
+
+    placeDependingProps(node, () => {
+        applyPlacement(node, write);
+    }, [SELECTED_PROP]);
+
+    markAccessible(node, null);
+    flushDependentProps();
+    flushControlledProps();
+    flushAccessible();
+    scheduleQueuedNotifies();
+};
+
+/**
+ * TODO: GTK 4.22 and libadwaita 1.9 expect a drop-down or a combo row to keep its model while they run the handlers of
+ * its selection. One that is removed, or that gets another model in one of its handlers, therefore changes its model
+ * after the running handlers have returned. Write the model at once when every release that GTKX supports allows it, or
+ * GTKX requires Glitter.
+ */
+const writeModelAfterHandlers = (choice: Choice, model: unknown): void => {
+    if (!waitingModels.has(choice)) {
+        queueMicrotask(() => {
+            placeWaitingModel(choice);
+        });
+    }
+
+    waitingModels.set(choice, model);
+};
+
+const isWaitingSelection = (object: GObject.Object, name: string): boolean =>
+    name === SELECTED_PROP && waitingModels.has(object);
+
+const keepsModel = (object: GObject.Object): object is Choice =>
+    isChoice(object) && (waitingModels.has(object) || GObject.signalGetInvocationHint(object) !== null);
+
 /**
  * TODO: GTK 4.22 logs criticals when one of these props is set to `null`, so clear it another way. Set the `null` once a
  * GTK release takes it and GTKX requires it.
@@ -362,6 +419,8 @@ const writeProperty = (object: GObject.Object, name: string, value: unknown): vo
     } else if (value === null && name === "widget" && object instanceof Gtk.TreeViewColumn) {
         object.setWidget(new Gtk.Label());
         object.setWidget(null);
+    } else if (name === MODEL_PROP && keepsModel(object)) {
+        writeModelAfterHandlers(object, value);
     } else {
         Reflect.set(object, name, value);
     }
@@ -385,7 +444,11 @@ const setLayoutManager = (widget: Gtk.Widget, manager: Gtk.LayoutManager | null)
 };
 
 const writeValue = (object: GObject.Object, name: string, value: unknown): void => {
-    if (hasSameText(object, name, value) || recordWhileHidden(object, name, value)) {
+    if (
+        hasSameText(object, name, value) ||
+        recordWhileHidden(object, name, value) ||
+        isWaitingSelection(object, name)
+    ) {
         return;
     }
 
@@ -2057,6 +2120,7 @@ export {
     queueCommittedHooks,
     hasControlledChanges,
     hidesThroughVisible,
+    isChoice,
     restoreControlledProps,
     placeDependingProps,
     placeLayoutManager,
@@ -2065,6 +2129,7 @@ export {
     returningProps,
     leaveHeldValues,
     releaseFunctions,
+    writeModelAfterHandlers,
     writeNamedChild,
     writeProperty,
     yieldNames,

@@ -111,6 +111,7 @@ const stopDragSelection = (flow: Gtk.FlowBox): void => {
  * therefore starts from the child that has the focus, or else from the selected one, and the drag starts over at the
  * next motion of the pointer. Keep only the cursor of a moved child once every GTK release that GTKX supports clears
  * both, or GTKX requires Glitter.
+ * https://github.com/gtkx-org/gtkx/issues/3981
  */
 const unsettleCursor = (flow: Gtk.FlowBox): void => {
     unsettledCursors.add(flow);

@@ -56,7 +56,11 @@ export default defineConfig({
                 CONFIGURED_CONTROLLED_PROPS_TEST,
                 VIM_INPUT_METHOD_TEST,
             ]),
-            project("react-e2e-controlled-restore", CONTROLLED_RESTORE_TESTS, "gtkx.controlled-restore.config.ts"),
+            project(
+                "react-e2e-controlled-restore",
+                [...CONTROLLED_RESTORE_TESTS, HANDLER_REMOVALS_TEST],
+                "gtkx.controlled-restore.config.ts",
+            ),
             project(
                 "react-e2e-controlled-props",
                 [CONFIGURED_CONTROLLED_PROPS_TEST],
