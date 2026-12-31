@@ -3825,7 +3825,6 @@ describe("gtkx build in a component library", () => {
         );
 
         const legend = readFileSync(join(project.root, "dist/legend.js"), "utf8");
-
         const sources = [...legend.matchAll(/^import (?:.* from )?"([^"]+)";$/gm)].map(([, source]) => source);
 
         expect(sources.filter((source) => source?.startsWith("react/") !== true)).toEqual([
@@ -3913,6 +3912,7 @@ describe("gtkx build in a component library", () => {
 
     it("compiles a module that inlines a const enum and exports a type of another module again", async () => {
         using project = createLibrary({ rewriteRelativeImportExtensions: true });
+
         project.write(
             "src/level.ts",
             "export const enum Level { High = 3 }\nexport interface Reading { value: number }",
@@ -3980,14 +3980,15 @@ export const Counter = ({ count }: CounterProps) => <GtkLabel label={String(coun
         { composite: true, tsBuildInfoFile: "node_modules/.cache/library.tsbuildinfo" },
     ])("writes each module and its declaration in every build when tsconfig.json sets %o", async (compilerOptions) => {
         using project = createLibrary(compilerOptions);
+        await invoke(["build", "--cwd", project.root]);
+        const files = outputFiles(project.root);
 
-        for (const attempt of ["first", "second"]) {
-            await invoke(["build", "--cwd", project.root]);
+        expect(files).toEqual(
+            expect.arrayContaining(["index.d.ts", "index.js", "legend.d.ts", "legend.js", "pick.d.ts", "pick.js"]),
+        );
 
-            expect(outputFiles(project.root), attempt).toEqual(
-                expect.arrayContaining(["index.d.ts", "index.js", "legend.d.ts", "legend.js", "pick.d.ts", "pick.js"]),
-            );
-        }
+        await invoke(["build", "--cwd", project.root]);
+        expect(outputFiles(project.root)).toEqual(files);
     });
 
     it("fails when tsconfig.json leaves JSX in the modules", async () => {

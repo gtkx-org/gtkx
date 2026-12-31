@@ -513,9 +513,8 @@ describe("scaffold command", () => {
             {},
         );
 
-        expect(fixes.flatMap(({ changes }) => changes.flatMap(({ textChanges }) => textChanges))).toContainEqual(
-            expect.objectContaining({ newText: expect.stringContaining('from "@gtkx/jsx/adw"') }),
-        );
+        const edits = fixes.flatMap(({ changes }) => changes.flatMap(({ textChanges }) => textChanges));
+        expect(edits.map(({ newText }) => newText).join("\n")).toContain('from "@gtkx/jsx/adw"');
     });
 
     it.each([

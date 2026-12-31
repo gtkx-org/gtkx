@@ -151,6 +151,29 @@ const sourcePosition = (
     return `${String(origin.lineNumber ?? line)}:${String(origin.columnNumber ?? column + 1)}`;
 };
 
+const createRejectionLogger = (
+    path: string,
+    names: ReadonlyMap<types.SourceLocation, string>,
+    inputMap: SourceMapPayload | undefined,
+) => {
+    const warnings = new Map<types.SourceLocation, string>();
+
+    const logEvent = (_filename: string | null, event: LoggerEvent) => {
+        const rejection = getRejection(event);
+
+        if (rejection === undefined || warnings.has(rejection.functionLocation)) {
+            return;
+        }
+
+        const { functionLocation, reason, start } = rejection;
+        const name = names.get(functionLocation) ?? "a function";
+        const location = `${path}:${sourcePosition(start, inputMap)}`;
+        warnings.set(functionLocation, `The React Compiler left ${name} uncompiled at ${location}: ${reason}`);
+    };
+
+    return { logger: { logEvent }, warnings };
+};
+
 const compileSource = async (
     code: string,
     id: string,
@@ -168,22 +191,7 @@ const compileSource = async (
     const isTypescript = language === "ts" || language === "tsx";
     const hasJsx = language === "jsx" || language === "tsx";
     const names = new Map<types.SourceLocation, string>();
-    const warnings = new Map<types.SourceLocation, string>();
-
-    const logger = {
-        logEvent: (_filename: string | null, event: LoggerEvent) => {
-            const rejection = getRejection(event);
-
-            if (rejection === undefined || warnings.has(rejection.functionLocation)) {
-                return;
-            }
-
-            const { functionLocation, reason, start } = rejection;
-            const name = names.get(functionLocation) ?? "a function";
-            const location = `${path}:${sourcePosition(start, inputMap)}`;
-            warnings.set(functionLocation, `The React Compiler left ${name} uncompiled at ${location}: ${reason}`);
-        },
-    };
+    const { logger, warnings } = createRejectionLogger(path, names, inputMap);
 
     const result = await toolchain.transformAsync(code, {
         filename: path,
