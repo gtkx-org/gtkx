@@ -1,5 +1,5 @@
 import * as Gdk from "@gtkx/gi/gdk";
-import * as Gtk from "@gtkx/gi/gtk";
+import type * as Gtk from "@gtkx/gi/gtk";
 import {
     GtkEntry,
     GtkEventControllerFocus,
@@ -26,7 +26,6 @@ function Completions({ entry, words }: CompletionsProps) {
         <>
             <GtkEventControllerFocus onNotifyContainsFocus={setIsFocused} />
             <GtkEventControllerKey
-                propagationPhase={Gtk.PropagationPhase.CAPTURE}
                 onKeyPressed={(keyval) => {
                     if (match === undefined) return false;
                     if (keyval === Gdk.KEY_Down) {

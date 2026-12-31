@@ -26,7 +26,7 @@ npm install micromark-extension-frontmatter mdast-util-frontmatter yaml zod
 
 `src/screens/notes-screen.tsx` adds a drop-down of tags under the search entry:
 
-<<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,24-54,117,139-140,142,151-153,158-174} [src/screens/notes-screen.tsx]
+<<< @/figures/tutorial/tags-and-front-matter/src/screens/notes-screen.tsx{1,24-54,114,136-137,139,148-150,155-171} [src/screens/notes-screen.tsx]
 
 - `TagFilter` renders a [`DropDown`](/guide/components#dropdown) with "All Notes" followed by each tag.
 - `selectedTag` is what the user chose, and `tag` is what the list uses. When the chosen tag no longer exists, for example after you edit it out of the last note that had it, `tag` falls back to all notes.

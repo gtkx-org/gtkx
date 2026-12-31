@@ -244,7 +244,7 @@ GTK draws only what an open window shows, so a hidden widget has no picture.
 
 ## Draw many items from JSX
 
-A widget that draws thousands of items, such as a diagram or a map, can take them as JSX children through a second React renderer. Each item is then a plain JavaScript object that the widget draws in `vfuncSnapshot`, rather than a GObject. Install [`react-reconciler`](https://www.npmjs.com/package/react-reconciler) at the version `@gtkx/react` depends on, which `npm ls react-reconciler` shows, `@types/react-reconciler` and [`its-fine`](https://github.com/pmndrs/its-fine). Then write the renderer, the declaration of its element, and the component that hosts it:
+A widget that draws thousands of items, such as a diagram or a map, can take them as JSX children through a second React renderer. Each item is then a plain JavaScript object that the widget draws in `vfuncSnapshot`, rather than a GObject. Install [`react-reconciler`](https://www.npmjs.com/package/react-reconciler) at the version `@gtkx/react` depends on, which `npm ls react-reconciler` shows, `@types/react-reconciler`, [`its-fine`](https://github.com/pmndrs/its-fine) and [`react-error-boundary`](https://github.com/bvaughn/react-error-boundary). Then write the renderer, the declaration of its element, and the component that hosts it:
 
 ::: code-group
 

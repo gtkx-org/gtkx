@@ -35,7 +35,7 @@ The first effect starts the worker and terminates it on unmount. The second send
 
 `src/screens/notes-screen.tsx` puts a `GtkSearchEntry` above the list:
 
-<<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-16,18,22,47-65,85-87,107-109,112-126,128-161} [src/screens/notes-screen.tsx]
+<<< @/figures/tutorial/search-in-a-worker/src/screens/notes-screen.tsx{6-16,18,22,47-62,82-84,104-106,109-123,125-158} [src/screens/notes-screen.tsx]
 
 - `onChanged` stores the entry's text in `query` on every edit, so the list narrows as you type. Update the text from `onChanged`, not `onSearchChanged`; see [Updating from a handler](/guide/controlled-props#updating-from-a-handler).
 - `onStopSearch` empties the query when you press Escape.

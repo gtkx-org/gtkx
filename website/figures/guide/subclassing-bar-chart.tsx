@@ -7,7 +7,7 @@ import { callParent, registerClass } from "@gtkx/runtime";
 import { useEffect, useRef } from "react";
 
 class ChartAreaBase extends Gtk.DrawingArea {
-    bars: Gtk.Accessible[] = [];
+    bars: Bar[] = [];
 
     override vfuncGetFirstAccessibleChild(): Gtk.Accessible | null {
         return this.bars[0] ?? null;
@@ -29,10 +29,11 @@ class BarBase extends GObject.Object implements Gtk.AccessibleImpl {
     declare accessibleRole: Gtk.AccessibleRole;
     context: Gtk.ATContext | null;
     area: ChartArea;
-    index: number;
-    height: number;
+    day: string;
+    index = 0;
+    height = 0;
 
-    constructor(area: ChartArea, index: number, height: number) {
+    constructor(area: ChartArea, day: string) {
         super();
         this.accessibleRole = Gtk.AccessibleRole.LIST_ITEM;
         this.context = Gtk.ATContext.create(
@@ -41,8 +42,7 @@ class BarBase extends GObject.Object implements Gtk.AccessibleImpl {
             area.getDisplay(),
         );
         this.area = area;
-        this.index = index;
-        this.height = height;
+        this.day = day;
     }
 
     vfuncGetAtContext(): Gtk.ATContext | null {
@@ -91,21 +91,29 @@ export const VisitsChart = ({ visits }: { visits: Visit[] }) => {
         const chart = area.current;
         if (chart === null) return;
 
-        const bars = visits.map(({ day, count }, index) => {
-            const bar = new Bar(chart, index, count);
+        const dropped = new Set(chart.bars);
+        chart.bars = visits.map(({ day, count }, index) => {
+            const kept = [...dropped].find((bar) => bar.day === day);
+            const bar = kept ?? new Bar(chart, day);
+            dropped.delete(bar);
+            bar.index = index;
+            bar.height = count;
             bar.updateProperty(
                 [Gtk.AccessibleProperty.LABEL],
                 [`${day}: ${count}`],
             );
             return bar;
         });
-        chart.bars = bars;
+        for (const bar of dropped) bar.runDispose();
+    }, [visits]);
+
+    useEffect(() => {
+        const chart = area.current;
 
         return () => {
-            chart.bars = [];
-            for (const bar of bars) bar.runDispose();
+            for (const bar of chart?.bars.splice(0) ?? []) bar.runDispose();
         };
-    }, [visits]);
+    }, []);
 
     return (
         <ChartAreaElement

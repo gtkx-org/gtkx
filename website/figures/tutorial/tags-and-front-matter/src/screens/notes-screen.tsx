@@ -80,19 +80,16 @@ const FocusShortcut = ({
 }: {
     target: RefObject<Gtk.Widget | null>;
 }) => (
-    <GtkShortcutController
-        scope={Gtk.ShortcutScope.GLOBAL}
-        shortcuts={
-            <GtkShortcut
-                trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
-                action={
-                    <GtkCallbackAction
-                        callback={() => target.current?.grabFocus() ?? false}
-                    />
-                }
-            />
-        }
-    />
+    <GtkShortcutController scope={Gtk.ShortcutScope.GLOBAL}>
+        <GtkShortcut
+            trigger={<GtkShortcutTrigger accelerator="<Control>f" />}
+            action={
+                <GtkCallbackAction
+                    callback={() => target.current?.grabFocus() ?? false}
+                />
+            }
+        />
+    </GtkShortcutController>
 );
 
 export const NotesTitle = () => {

@@ -172,7 +172,7 @@ If an item stays grayed out while its action is enabled, see [Troubleshooting](/
 
 ### Context menus
 
-A context menu opens at the pointer on a right-click, and at the widget on the Menu key or Shift+F10. Render a `GtkPopoverMenu` as a child of the widget, and open it from the widget's `controllers`:
+A context menu opens at the pointer on a right-click, at the finger on a long press, and at the widget on the Menu key or Shift+F10. Wrap the widget in a `GtkPopoverBin` with `handleInput`, which needs GTK 4.22, and pass the menu as its `popover`:
 
 <<< @/figures/guide/actions-context-menu.tsx [src/components/note-button.tsx]
 

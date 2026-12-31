@@ -31,7 +31,7 @@ pnpm prepare-release --dry-run
 
 For the first stable release, complete [documentation promotion](#promote-documentation-for-a-major-release) on the prepared release branch before advancing `main`. Include website copy and root and package README updates so the tag contains stable commands, status, and documentation links. Version preparation does not update that prose or move pages; the website's version number and label follow the new `packages/create-gtkx` version on their own.
 
-For a later stable release, merge the release copy to `main` before running the workflow, so the tag contains it. Move the current version's `examplesRef` in `website/versions.json`, and the `tree/` and `blob/` links that its guide and tutorial pages pin to the previous tag, to the new tag, and update the release named in the root `README.md`, the tutorial introduction and the npm command on [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version). The pinned links resolve once the tag exists.
+For a later stable release, merge the release copy to `main` before running the workflow, so the tag contains it. Move the current version's `examplesRef` in `website/versions.json`, and the `tree/` and `blob/` links that its guide pages pin to the previous tag, to the new tag, and update the release named in the root `README.md`, the tutorial introduction and the npm command on [Troubleshooting](/guide/troubleshooting#the-create-command-finds-no-version). The pinned links resolve once the tag exists.
 
 ## Review and advance main
 
@@ -57,7 +57,7 @@ Every Publish run shares a single queue, including different versions and retrie
 
 The final job runs `node scripts/release/publish-release.ts --verify-only` to freshly check every exact package version and channel before publishing the GitHub draft, preserving its notes, and dispatching Website for that tag. A retry of that job fails if a newer release has advanced any package channel.
 
-The tutorial installs published packages, so it moves to a release only after Publish, in a pull request that updates `tutorial/package.json` and `tutorial/package-lock.json` together. Lint fails when `npm ci` would reject the tutorial's lockfile.
+The tutorial installs published packages, so it moves to a release only after Publish, in a pull request that updates `tutorial/package.json` and `tutorial/package-lock.json` together. The tutorial's pages link the finished app at `main`, so these links do not move. Lint fails when `npm ci` would reject the tutorial's lockfile.
 
 ## Retry a failed publish
 
@@ -94,7 +94,7 @@ Complete promotion on the prepared release branch before advancing `main`. That 
 
 7. Include these changes in the reviewed, signed release-branch history, then follow [Review and advance main](/contributing/releases#review-and-advance-main). A subsequent Release workflow run rebuilds that branch from `main`; it must not discard the reviewed promotion changes.
 
-The script moves each version's `guide`, `tutorial`, and `reference` directories, updates `versions.json`, and synchronizes the Nx reference output paths. It rewrites absolute documentation links in website Markdown by the version they target, preserving intentional links between versions. Prerelease guides and tutorial chapters link to examples and tutorial sources on `main`; the script pins those `tree/main` and `blob/main` links in the promoted version's pages to `--examples-ref`, which also becomes its `examplesRef`, so the stable pages keep linking to the release they document. It does not rewrite beta prose or package commands, such as Getting Started's note that the tutorial follows `main`, and it does not edit files outside `website/`. Generated reference links are corrected by regeneration.
+The script moves each version's `guide`, `tutorial`, and `reference` directories, updates `versions.json`, and synchronizes the Nx reference output paths. It rewrites absolute documentation links in website Markdown by the version they target, preserving intentional links between versions. Prerelease guides and tutorial chapters link to examples and tutorial sources on `main`; the script pins those `tree/main` and `blob/main` links in the promoted version's guide to `--examples-ref`, which also becomes its `examplesRef`, so the stable guide keeps linking to the release it documents. The promoted tutorial keeps its links to `main`, and the script pins the links of the archived one to its own `examplesRef`. It does not rewrite beta prose or package commands, such as Getting Started's note that the tutorial follows `main`, and it does not edit files outside `website/`. Generated reference links are corrected by regeneration.
 
 Promotion keeps the new current reference on `worktree`. Pinning it now would leave no working-tree version; wait until adding the next prerelease, as [Documentation versions](#documentation-versions) describes.
 

@@ -31,7 +31,7 @@ npm run codegen
 GTKX writes the template `po/dev.gtkx.Notes.pot`, with the `t()` messages and the [texts of the settings schema](/guide/advanced-internationalization#translate-settings-schemas), and [creates `po/fr.po`](/guide/internationalization#create-a-catalog) from it. Each entry gives the source text as `msgid` and an empty `msgstr` for the translation:
 
 ```po [po/dev.gtkx.Notes.pot]
-#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:130
+#: src/components/main-menu.tsx:19 src/screens/notes-screen.tsx:127
 msgid "New Note"
 msgstr ""
 ```
@@ -46,7 +46,7 @@ msgid "“{{name}}” moved to Trash"
 msgstr "« {{name}} » a été mise à la corbeille"
 ```
 
-The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/v2.15.0/tutorial/po/fr.po) has every French message. Run codegen again after you change a message.
+The [finished app's catalog](https://github.com/gtkx-org/gtkx/blob/main/tutorial/po/fr.po) has every French message. Run codegen again after you change a message.
 
 ## Plurals
 
@@ -55,7 +55,7 @@ The note count under the sidebar title is a plural message, so its entry takes o
 ```po [po/fr.po]
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
-#: src/screens/notes-screen.tsx:101
+#: src/screens/notes-screen.tsx:98
 msgid "{{count}} note"
 msgid_plural "{{count}} notes"
 msgstr[0] "{{count}} note"
