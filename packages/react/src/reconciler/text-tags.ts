@@ -4,7 +4,7 @@ import { drain } from "@gtkx/utils";
 import type { Props } from "./registry.js";
 import type { CharRange, TextChange } from "./text-diff.js";
 import { runCommitWork } from "./commit-errors.js";
-import { ELEMENT_KIND, type ElementNode } from "./node.js";
+import { ELEMENT_KIND, type ElementNode, elementNodes } from "./node.js";
 import { applyMutation, moveSignalTarget } from "./signals.js";
 
 type LaidOutTag = CharRange & { node: ElementNode; tag: Gtk.TextTag };
@@ -16,18 +16,88 @@ type TagRanges = Map<Gtk.TextTag, CharRange[] | null>;
 
 const heldTags: WeakMap<GObject.Object, HeldTag> = new WeakMap();
 const tableTags: WeakSet<Gtk.TextTag> = new WeakSet();
+const queuedTags: WeakSet<Gtk.TextTag> = new WeakSet();
 const changedTags: Set<HeldTag> = new Set();
 const writtenRanges: WeakMap<Gtk.TextBuffer, TagRanges> = new WeakMap();
 
 const tagNameError = (name: string | null): Error =>
     new Error(`<GtkTextTag> cannot be named ${JSON.stringify(name)}: the tag table already has a tag with that name`);
 
+const dropTag = (held: HeldTag): void => {
+    const { tag, table } = held;
+
+    applyMutation(() => {
+        table.remove(tag);
+    });
+
+    heldTags.delete(tag);
+    changedTags.delete(held);
+};
+
 const addTableTag = (table: Gtk.TextTagTable, tag: Gtk.TextTag): void => {
+    const existing = tag.name === null ? null : table.lookup(tag.name);
+    const held = existing === null ? undefined : heldTags.get(existing);
+
+    if (held?.holders.size === 0) {
+        dropTag(held);
+    }
+
     if (!table.add(tag)) {
         throw tagNameError(tag.name);
     }
 
     tableTags.add(tag);
+};
+
+const queueTableTag = (_table: Gtk.TextTagTable, tag: Gtk.TextTag): void => {
+    queuedTags.add(tag);
+};
+
+const removeTableTag = (table: Gtk.TextTagTable, tag: Gtk.TextTag): void => {
+    if (tableTags.delete(tag)) {
+        table.remove(tag);
+    }
+};
+
+const rankTag = (tag: Gtk.TextTag, below: Gtk.TextTag | undefined, above: Gtk.TextTag | undefined): void => {
+    const current = tag.getPriority();
+    let priority = current;
+
+    if (below !== undefined) {
+        const lower = below.getPriority();
+        priority = current < lower ? lower : lower + 1;
+    } else if (above !== undefined) {
+        priority = Math.min(current, above.getPriority());
+    }
+
+    if (priority !== current) {
+        tag.setPriority(priority);
+        tag.changed(true);
+    }
+};
+
+const placeTableTags = (table: Gtk.TextTagTable, tags: readonly Gtk.TextTag[]): void => {
+    const isPlaced = (tag: Gtk.TextTag): boolean => !queuedTags.has(tag);
+    let below: Gtk.TextTag | undefined;
+
+    for (const [index, tag] of tags.entries()) {
+        const node = elementNodes.get(tag);
+
+        if (node !== undefined && !isPlaced(tag)) {
+            runCommitWork(node, () => {
+                if (!tableTags.has(tag)) {
+                    addTableTag(table, tag);
+                }
+
+                rankTag(tag, below, tags.slice(index + 1).find(isPlaced));
+                queuedTags.delete(tag);
+            });
+        }
+
+        if (isPlaced(tag)) {
+            below = tag;
+        }
+    }
 };
 
 const holdTag = (table: Gtk.TextTagTable, node: ElementNode, tag: Gtk.TextTag): HeldTag => {
@@ -290,15 +360,11 @@ const syncTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], changes: 
 };
 
 const settleTag = (held: HeldTag, writeProps: PropsWriter): void => {
-    const { tag, table, holders, props } = held;
+    const { holders, props } = held;
     const last = [...holders].at(-1);
 
     if (last === undefined) {
-        applyMutation(() => {
-            table.remove(tag);
-        });
-
-        heldTags.delete(tag);
+        dropTag(held);
     } else if (last.props !== props) {
         held.props = last.props;
 
@@ -314,4 +380,15 @@ const settleTags = (writeProps: PropsWriter): void => {
     });
 };
 
-export { addTableTag, movedRange, releaseTag, deferTagProps, syncTags, settleTags, type LaidOutTag, type PropsWriter };
+export {
+    queueTableTag,
+    removeTableTag,
+    placeTableTags,
+    movedRange,
+    releaseTag,
+    deferTagProps,
+    syncTags,
+    settleTags,
+    type LaidOutTag,
+    type PropsWriter,
+};

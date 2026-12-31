@@ -103,7 +103,7 @@ import { rowHeader } from "./reconciler/row-headers.js";
 import { applyMutation, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 import { type PreferencesHost, recordSubpages, reorderSubpages } from "./reconciler/subpages.js";
 import { charLength } from "./reconciler/text-diff.js";
-import { addTableTag } from "./reconciler/text-tags.js";
+import { placeTableTags, queueTableTag, removeTableTag } from "./reconciler/text-tags.js";
 import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
@@ -1162,24 +1162,6 @@ const orderColumns = (view: Gtk.ColumnView, children: readonly Gtk.ColumnViewCol
     }
 };
 
-const rankTag = (tag: Gtk.TextTag, { sibling, children, index }: SlotPlaceInfo): void => {
-    const current = tag.getPriority();
-    const above = children[index + 1];
-    let priority = current;
-
-    if (sibling instanceof Gtk.TextTag) {
-        const below = sibling.getPriority();
-        priority = current < below ? below : below + 1;
-    } else if (above instanceof Gtk.TextTag) {
-        priority = Math.min(current, above.getPriority());
-    }
-
-    if (priority !== current) {
-        tag.setPriority(priority);
-        tag.changed(true);
-    }
-};
-
 const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPlaceInfo): Adw.ViewStackPage => {
     const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
 
@@ -2058,18 +2040,14 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkTextTagTable: {
         behaviors: [
-            slot<Gtk.TextTagTable, Gtk.TextTag>("children", Gtk.TextTag, {
-                attach: (table, tag, info) => {
-                    addTableTag(table, tag);
-                    rankTag(tag, info);
-                },
-                reorder: (_table, tag, info) => {
-                    rankTag(tag, info);
-                },
-                detach: (table, tag) => {
-                    table.remove(tag);
-                },
-            }),
+            attachingOnCommit(
+                slot<Gtk.TextTagTable, Gtk.TextTag>("children", Gtk.TextTag, {
+                    attach: queueTableTag,
+                    reorder: queueTableTag,
+                    detach: removeTableTag,
+                    arrange: placeTableTags,
+                }),
+            ),
         ],
     },
     GtkTextChildAnchor: {
