@@ -402,6 +402,81 @@ describe("gtkx build", () => {
         );
     });
 
+    it("bundles the file of a package that Node.js loads, be the package imported or required", async () => {
+        using project = createProject();
+
+        const manifests = {
+            grammar: { main: "main.js", module: "module.mjs" },
+            parser: { exports: { module: "./module.mjs", default: "./main.js" } },
+            lexer: { module: "module.mjs" },
+        };
+
+        for (const [name, fields] of Object.entries(manifests)) {
+            project.write(`node_modules/${name}/package.json`, JSON.stringify({ name, version: "1.0.0", ...fields }));
+            project.write(`node_modules/${name}/main.js`, 'exports.file = "main";');
+            project.write(`node_modules/${name}/index.js`, 'exports.file = "index";');
+            project.write(`node_modules/${name}/module.mjs`, 'export default { file: "module" };');
+        }
+
+        project.write(
+            "src/required.cjs",
+            'exports.files = [require("grammar").file, require("parser").file, require("lexer").file];',
+        );
+
+        project.write(
+            "src/index.ts",
+            `import * as grammar from "grammar";
+            import * as parser from "parser";
+            import * as lexer from "lexer";
+            import { files } from "./required.cjs";
+            process.stdout.write([grammar.file, parser.file, lexer.file, ...files].join(" "));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        expect(await runBundle(project.root)).toBe("main main index main main index");
+    });
+
+    it("bundles the modules that a UMD module compiled by TypeScript requires", async () => {
+        using project = createProject();
+
+        const umdModule = (dependencies: string[], body: string): string =>
+            `(function (factory) {
+                if (typeof module === "object" && typeof module.exports === "object") {
+                    var v = factory(require, exports);
+                    if (v !== undefined) module.exports = v;
+                }
+                else if (typeof define === "function" && define.amd) {
+                    define(${JSON.stringify(["require", "exports", ...dependencies])}, factory);
+                }
+            })(function (require, exports) {
+                "use strict";
+                Object.defineProperty(exports, "__esModule", { value: true });
+                ${body}
+            });`;
+
+        installPackage(project, "comments", {
+            "index.js": umdModule(
+                ["./impl/scanner"],
+                `exports.strip = void 0;
+                const scanner_1 = require("./impl/scanner");
+                exports.strip = (text) => (0, scanner_1.scan)(text).join("");`,
+            ),
+            "impl/scanner.js": umdModule(
+                [],
+                String.raw`exports.scan = void 0;
+                exports.scan = (text) => text.split(/\/\*.*?\*\//);`,
+            ),
+        });
+
+        project.write(
+            "src/index.ts",
+            'import { strip } from "comments";\nprocess.stdout.write(strip("[1/* one */, 2]"));',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        expect(await runBundle(project.root)).toBe("[1, 2]");
+    });
+
     it("lists installed packages but not linked workspace packages as bundled third-party code", async () => {
         using project = createProject();
 
@@ -493,6 +568,41 @@ describe("gtkx build", () => {
         };
 
         expect(await build()).toEqual(await build());
+    });
+
+    it("keeps the project's path out of the built modules, whatever kinds of files they import", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        project.write("data/theme.css", "label { color: red; }");
+        project.write("data/probe.ttf", readFileSync(new URL("fixtures/probe.ttf", import.meta.url)));
+
+        project.write(
+            "data/logo.svg",
+            '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
+        );
+
+        project.write(
+            "data/org.gtkx.example.gschema.xml",
+            `<schemalist>
+                <schema id="org.gtkx.example" path="/org/gtkx/example/">
+                    <key name="zoom" type="i"><default>1</default></key>
+                </schema>
+            </schemalist>`,
+        );
+
+        project.write(
+            "src/index.ts",
+            `import "../data/theme.css";
+            import icon from "../data/logo.svg?icon";
+            import logo from "../data/logo.svg?resource";
+            import family from "../data/probe.ttf?font";
+            import schema from "../data/org.gtkx.example.gschema.xml";
+            process.stdout.write([icon, logo, family, schema.id].join(" "));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const lines = builtModules(project.root).flatMap((code) => code.split("\n"));
+        expect(lines.filter((line) => line.includes(project.root))).toEqual([]);
     });
 
     it("leaves an existing gettext catalog alone in a project without @gtkx/i18n", async () => {
@@ -2801,6 +2911,76 @@ msgstr[1] "حذف الملف"
         }
 
         expect(await runBundle(project.root)).toBe("function function December");
+    });
+
+    it("ships the files a dependency loads by a constant URL, without a warning", async () => {
+        using project = createProject();
+
+        installPackage(
+            project,
+            "@studio/engine",
+            {
+                "index.js": `import { existsSync, readFileSync } from "node:fs";
+                    export const directory = new URL(".", import.meta.url).href;
+                    export const hasCache = existsSync(new URL("./cache.json", import.meta.url));
+                    export const engine = readFileSync(new URL("engine.wasm", import.meta.url), "utf8");
+                    export const loadPlugin = () => import(new URL("./plugin.js", import.meta.url).href);`,
+                "engine.wasm": "engine",
+                "plugin.js": 'import { basename } from "node:path";\nexport const name = basename("/plugins/blur");',
+            },
+            "module",
+        );
+
+        project.write(
+            "src/index.ts",
+            `import { directory, engine, hasCache, loadPlugin } from "@studio/engine";
+            const { name } = await loadPlugin();
+            process.stdout.write([directory.startsWith("file:"), engine, hasCache, name].join(" "));`,
+        );
+
+        const output = await invoke(["build", "--cwd", project.root]);
+        expect(output).not.toContain("node_modules/@studio/engine");
+        rmSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        expect(await runBundle(project.root)).toBe("true engine false blur");
+    });
+
+    it("warns about a script that a dependency loads by a constant URL when a copy of the script would fail", async () => {
+        using project = createProject();
+
+        installPackage(
+            project,
+            "@studio/tasks",
+            {
+                "index.js": `export const urls = [
+                        new URL("./resize.js", import.meta.url),
+                        new URL("./rotate.cjs", import.meta.url),
+                        new URL("./blur.js", import.meta.url),
+                        new URL("./template.js", import.meta.url),
+                    ];`,
+                "resize.js": 'export { size } from "./size.js";',
+                "size.js": "export const size = 1;",
+                "rotate.cjs": 'module.exports = require("./angle.cjs");',
+                "angle.cjs": "module.exports = 90;",
+                "blur.js": `import { readFileSync } from "node:fs";
+                    export const kernel = readFileSync(new URL("./kernel.bin", import.meta.url));`,
+                "kernel.bin": "kernel",
+                "template.js": "export const name = {{ name }};",
+            },
+            "module",
+        );
+
+        project.write(
+            "src/index.ts",
+            'import { urls } from "@studio/tasks";\nprocess.stdout.write(String(urls.length));',
+        );
+
+        const output = await invoke(["build", "--cwd", project.root]);
+
+        for (const file of ["resize.js", "rotate.cjs", "blur.js", "template.js"]) {
+            expect(output).toContain(`node_modules/@studio/tasks/${file}`);
+        }
+
+        expect(await runBundle(project.root)).toBe("4");
     });
 
     it("leaves a module that a try block looks for out of the build with a warning", async () => {
