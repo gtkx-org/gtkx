@@ -1,6 +1,6 @@
 {
     "name": "create-gtkx",
-    "version": "2.14.1",
+    "version": "2.14.2",
     "description": "Create native GTK and Adwaita apps with React and GTKX.",
     "keywords": [
         "gtkx",
