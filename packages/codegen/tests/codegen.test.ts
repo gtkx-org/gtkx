@@ -58,6 +58,10 @@ const nothing = `<return-value transfer-ownership="none"><type name="none" c:typ
 const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
 const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
 
+const gstreamerVersion = execFileSync(resolveExecutable("pkg-config"), ["--modversion", "gstreamer-1.0"], {
+    encoding: "utf8",
+}).trim();
+
 const installRenderer = (modules: string) => {
     const source = join(workspace, "packages/react");
     const sourceModules = join(source, "node_modules");
@@ -8412,6 +8416,115 @@ describe("generated bindings", () => {
 
         expect(JSON.parse(output)).toEqual(printed);
     });
+
+    it.skipIf(/^1\.28\.[0-2]$/.test(gstreamerVersion))(
+        "stops a Gst.DeviceMonitor while its providers start, and starts it again",
+        async () => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+            const girPath = resolveGirPath(undefined, directory.path);
+            await runCodegen({ libraries: ["Gst-1.0"], girPath, gi });
+
+            const consumer = `import { DeviceMonitor, DeviceProvider, init, Rank } from "@gtkx/gi/gst";
+                import { registerClass } from "@gtkx/runtime";
+                import { setTimeout as sleep } from "node:timers/promises";
+                init();
+                const calls: string[] = [];
+                class Shelf extends DeviceProvider {
+                    protected override vfuncStart(): boolean {
+                        calls.push("start");
+                        return true;
+                    }
+                    protected override vfuncStop(): void {
+                        calls.push("stop");
+                    }
+                }
+                const ShelfProvider = registerClass(Shelf, {
+                    typeName: "GtkxShelfProvider",
+                    classInit: (klass) => klass.setMetadata("Shelf", "Test/Shelf", "Finds nothing", "GTKX"),
+                });
+                DeviceProvider.register(null, "gtkxshelf", Rank.PRIMARY, ShelfProvider);
+                const monitor = DeviceMonitor.new();
+                monitor.addFilter("Test/Shelf", null);
+                monitor.start();
+                monitor.stop();
+                monitor.start();
+                while (calls.at(-1) !== "start") await sleep(10);
+                monitor.stop();
+                console.log(JSON.stringify(calls.slice(-2)));`;
+
+            expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
+
+            const output = execFileSync(process.execPath, ["consumer.ts"], {
+                cwd: directory.path,
+                encoding: "utf8",
+                stdio: "pipe",
+                timeout: 20_000,
+            });
+
+            expect(JSON.parse(output)).toEqual(["start", "stop"]);
+        },
+    );
+
+    it.skipIf(!resolveGirPath(undefined).some((path) => existsSync(join(path, "GES-1.0.gir"))))(
+        "pauses a GES.Pipeline again after it stops or changes its mode",
+        async () => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+            const girPath = resolveGirPath(undefined, directory.path);
+            await runCodegen({ libraries: ["GES-1.0"], girPath, gi });
+
+            const consumer = `import { Asset, Pipeline, PipelineFlags, TestClip, Timeline, TrackType } from "@gtkx/gi/ges";
+                import { ElementFactory, SECOND, State, StateChangeReturn } from "@gtkx/gi/gst";
+                import { setTimeout as sleep } from "node:timers/promises";
+                const stops: ((pipeline: Pipeline) => void)[] = [
+                    (pipeline) => pipeline.setState(State.NULL),
+                    (pipeline) => {
+                        pipeline.setState(State.READY);
+                        pipeline.setState(State.NULL);
+                    },
+                    (pipeline) => {
+                        pipeline.setMode(PipelineFlags.VIDEO_PREVIEW);
+                        pipeline.setMode(PipelineFlags.FULL_PREVIEW);
+                    },
+                    (pipeline) => {
+                        pipeline.mode = PipelineFlags.VIDEO_PREVIEW;
+                        pipeline.mode = PipelineFlags.FULL_PREVIEW;
+                    },
+                ];
+                const clip = Asset.request(TestClip, null);
+                if (clip === null) throw new Error("GES has no test clips");
+                const results: boolean[] = [];
+                for (const stop of stops) {
+                    const timeline = Timeline.newAudioVideo();
+                    timeline.appendLayer().addAsset(clip, 0n, 0n, SECOND, TrackType.UNKNOWN);
+                    timeline.commit();
+                    const pipeline = Pipeline.new();
+                    pipeline.setTimeline(timeline);
+                    pipeline.previewSetVideoSink(ElementFactory.make("fakesink", null));
+                    pipeline.previewSetAudioSink(ElementFactory.make("fakesink", null));
+                    pipeline.setState(State.PAUSED);
+                    await sleep(5);
+                    stop(pipeline);
+                    pipeline.setState(State.PAUSED);
+                    const [result] = pipeline.getState(3n * SECOND);
+                    results.push(result === StateChangeReturn.SUCCESS && pipeline.mode === PipelineFlags.FULL_PREVIEW);
+                    pipeline.setState(State.NULL);
+                }
+                console.log(JSON.stringify(results));`;
+
+            expect(diagnostics(directory.path, consumer, { types: ["node"] })).toEqual([]);
+
+            const output = execFileSync(process.execPath, ["consumer.ts"], {
+                cwd: directory.path,
+                encoding: "utf8",
+                stdio: "pipe",
+                timeout: 20_000,
+            });
+
+            expect(JSON.parse(output)).toEqual([true, true, true, true]);
+        },
+    );
 
     it("checks the names and values Gst.ChildProxy reads and writes, under future.v3InterfaceMethodPrecedence", async () => {
         using directory = createProject();

@@ -29,6 +29,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "texture", exports: [], needsBootstrap: true },
     ],
     gdkpixbuf: [{ module: "pixbuf", exports: [], needsBootstrap: true }],
+    ges: [{ module: "pipeline", exports: [], needsBootstrap: true }],
     gio: [
         { module: "action-map", exports: ["type ActionEntryObj"], interfaces: { ActionMap: "extendActionMap" } },
         {
@@ -88,7 +89,10 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "value", exports: "*", needsBootstrap: true },
     ],
     gsk: [{ module: "transform", exports: [], needsBootstrap: true }],
-    gst: [{ module: "child-proxy", exports: [], interfaces: { ChildProxy: "extendChildProxy" } }],
+    gst: [
+        { module: "child-proxy", exports: [], interfaces: { ChildProxy: "extendChildProxy" } },
+        { module: "device-monitor", exports: [], needsBootstrap: true },
+    ],
     gtk: [
         { module: "accessible", exports: [], needsBootstrap: true, interfaces: { Accessible: "extendAccessible" } },
         { module: "application", exports: ["Application"], needsBootstrap: true },
