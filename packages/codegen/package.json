@@ -66,8 +66,8 @@
         "@types/node": "catalog:",
         "fast-xml-parser": "^5.12.2",
         "fast-xml-validator": "^1.4.4",
-        "oxc-parser": "0.164.0",
-        "oxc-transform": "0.164.0",
+        "oxc-parser": "0.165.1",
+        "oxc-transform": "0.165.1",
         "typescript": "catalog:",
         "zod": "catalog:"
     },
