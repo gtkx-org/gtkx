@@ -111,11 +111,7 @@ const publishPackage = async (directory: string): Promise<void> => {
 const advanceReleaseChannel = async (packages: RegistryPackage[], timeoutMs = VISIBILITY_TIMEOUT_MS): Promise<void> => {
     await verifyVersions(packages, timeoutMs);
 
-    const scaffoldFirst = packages.toSorted(
-        (a, b) => Number(b.name === "create-gtkx") - Number(a.name === "create-gtkx"),
-    );
-
-    for (const { directory, name, registry, tag, version } of scaffoldFirst) {
+    for (const { directory, name, registry, tag, version } of packages) {
         execFileSync("pnpm", ["dist-tag", "add", `${name}@${version}`, tag, "--registry", registry.href], {
             cwd: directory,
             stdio: "inherit",
