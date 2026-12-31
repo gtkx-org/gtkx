@@ -96,7 +96,8 @@ const TabPage = ({ descriptor, isFocused, isLoaded }: TabPageProps): ReactNode =
     );
 };
 
-const TabView = ({ state, navigation, descriptors, tabBarPosition = "top", tabBar }: TabViewProps): ReactNode => {
+const TabView = (props: TabViewProps): ReactNode => {
+    const { state, navigation, descriptors, tabBarPosition = "top", tabBar } = props;
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
     const focused = getFocusedRoute(state);
     const descriptor = requireDescriptor(descriptors, focused.key);
@@ -108,6 +109,10 @@ const TabView = ({ state, navigation, descriptors, tabBarPosition = "top", tabBa
 
     return (
         <AdwToolbarView
+            extendContentToTopEdge={props.extendContentToTopEdge}
+            extendContentToBottomEdge={props.extendContentToBottomEdge}
+            revealTopBars={props.revealTopBars}
+            revealBottomBars={props.revealBottomBars}
             top={<TabHeader descriptor={descriptor} viewSwitcher={isTop ? viewSwitcher : undefined} />}
             bottom={isTop ? undefined : viewSwitcher}
         >
