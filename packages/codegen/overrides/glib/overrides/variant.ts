@@ -1,5 +1,6 @@
 import type { FutureTypes } from "@gtkx/runtime";
 import { type Descriptor, t } from "@gtkx/runtime/internal";
+import { isUint8Array } from "node:util/types";
 import { Bytes, Variant as GeneratedVariant, VariantBuilder, VariantType } from "../glib.js";
 
 /** JavaScript type every GVariant basic type code unpacks to, with a nested variant held as `Nested`. */
@@ -642,7 +643,7 @@ const dictEntries = (value: unknown): [string, unknown][] => {
 
     const prototype: unknown = Object.getPrototypeOf(value);
 
-    if (prototype !== null && prototype !== Object.prototype) {
+    if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
         throw new TypeError("Variant dictionaries require a plain object");
     }
 
@@ -684,7 +685,7 @@ const packByteArray = (node: ArrayNode, value: unknown): Variant => {
         value = new TextEncoder().encode(`${value}\0`);
     }
 
-    if (!(value instanceof Uint8Array) && !Array.isArray(value)) {
+    if (!isUint8Array(value) && !Array.isArray(value)) {
         throw new TypeError("Expected a string, Uint8Array, or array of byte values for a byte array (ay)");
     }
 

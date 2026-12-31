@@ -226,7 +226,7 @@ impl ArrayCodec {
             self.ownership,
             "array pointer write",
             |value| {
-                let (stash, extent) = self.encode_counted(env, value)?;
+                let (stash, extent) = self.encode_with_count(env, value, ViewEncoding::Lent)?;
                 written = extent;
                 Ok(stash)
             },
@@ -236,7 +236,8 @@ impl ArrayCodec {
     }
 
     /// Writes a callback's returned array into `ret`, which takes ownership of it, and returns the
-    /// number of elements written, or the error that kept the array from being encoded.
+    /// number of elements written, or the error that kept the array from being encoded. The types
+    /// of such a result exclude a typed array, which is refused.
     pub(crate) fn write_counted_return(
         &self,
         env: Env,
@@ -245,7 +246,7 @@ impl ArrayCodec {
     ) -> anyhow::Result<Option<usize>> {
         let mut written = None;
         let container = encode_and_leak_container(value, "array vfunc return", |value| {
-            let (stash, extent) = self.encode_counted(env, value)?;
+            let (stash, extent) = self.encode_with_count(env, value, ViewEncoding::Lent)?;
             written = Some(extent);
             Ok(stash)
         })?;
@@ -409,13 +410,19 @@ impl ArrayCodec {
     /// Encodes `value` for a call that may lend it a view's own memory, and returns with it the
     /// number of elements the encoding holds: the elements read from a JavaScript array, the
     /// strings a string array packs into one `Uint8Array`, the elements of another typed array as
-    /// its own memory holds them, or none for `null`.
+    /// its own memory holds them, or none for `null`. A callee that frees the array gets a copy of
+    /// the view's memory.
     pub(crate) fn encode_counted(
         &self,
         env: Env,
         value: Unknown<'_>,
     ) -> anyhow::Result<(ffi::Stash, usize)> {
-        self.encode_with_count(env, value, ViewEncoding::Lent)
+        let encoding = if self.ownership.is_borrowed() {
+            ViewEncoding::Lent
+        } else {
+            ViewEncoding::Copy
+        };
+        self.encode_with_count(env, value, encoding)
     }
 
     /// Encodes `value` as [`Self::encode_counted`] does, copying a view's memory instead of
@@ -1022,9 +1029,9 @@ impl ArrayCodec {
         encoding: ViewEncoding,
     ) -> anyhow::Result<ffi::Stash> {
         anyhow::ensure!(
-            self.ownership.is_borrowed(),
+            encoding == ViewEncoding::Copy || self.ownership.is_borrowed(),
             ArgumentTypeError(
-                "A transfer-full array argument cannot be encoded from an ArrayBufferView: the callee would free the JavaScript buffer".to_owned()
+                "An array that native code frees cannot be lent from an ArrayBufferView".to_owned()
             )
         );
         if let Some(length) = expected_length {
@@ -1048,11 +1055,11 @@ impl ArrayCodec {
         if self.zero_terminated || view.length() == 0 {
             // The terminator cannot be written into the JavaScript buffer, so a zero-terminated
             // array always gives the callee a copy with one zero element past the view.
-            return Ok(ffi::Stash::Storage(terminated_view_storage(view)));
+            return self.finish_scalar_storage(terminated_view_storage(view));
         }
         match encoding {
             ViewEncoding::Lent => super::view_lending::lend(view),
-            ViewEncoding::Copy => Ok(ffi::Stash::Storage(owned_view_storage(view))),
+            ViewEncoding::Copy => self.finish_scalar_storage(owned_view_storage(view)),
         }
     }
 

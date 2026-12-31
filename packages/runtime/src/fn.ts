@@ -19,7 +19,7 @@ import { toHashTableEntries } from "./collections.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
-import { fromNative, instanceToNative, isInstanceDescriptor, toNative } from "./native-value.js";
+import { fromNative, instanceToNative, isBytesDescriptor, isInstanceDescriptor, toNative } from "./native-value.js";
 import {
     bind as nativeBind,
     createFunction,
@@ -78,7 +78,7 @@ const isConvertedInput = (descriptor: Descriptor): boolean =>
         (isConvertedInput(descriptor.keyDescriptor) || isConvertedInput(descriptor.valueDescriptor)));
 
 const inputConverterFor = (type: Descriptor): ((input: unknown) => unknown) | undefined => {
-    if (isInstanceDescriptor(type)) {
+    if (isInstanceDescriptor(type) && !isBytesDescriptor(type)) {
         return instanceToNative;
     }
 
@@ -97,17 +97,10 @@ const valueWrapperFor = (arg: Arg): ((input: unknown) => unknown) => {
     return arg.isRequired === true ? toValueHandle : tryToValueHandle;
 };
 
-const isByteArrayDescriptor = (descriptor: Descriptor): descriptor is Extract<Descriptor, { kind: "array" }> =>
+const isByteArrayDescriptor = (descriptor: Descriptor): boolean =>
     descriptor.kind === "array" && descriptor.itemDescriptor.kind === "uint8";
 
-const textEncoderFor = (type: Extract<Descriptor, { kind: "array" }>): ((input: unknown) => unknown) => {
-    const encode =
-        type.ownership === "full"
-            ? (text: string) => Array.from(encoder.encode(text))
-            : (text: string) => encoder.encode(text);
-
-    return (input) => (typeof input === "string" ? encode(input) : input);
-};
+const encodeBytes = (input: unknown): unknown => (typeof input === "string" ? encoder.encode(input) : input);
 
 const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined => {
     if (arg.isClosureInvoked === true) {
@@ -122,7 +115,7 @@ const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined =>
         return valueWrapperFor(arg);
     }
 
-    return requiresInputArg(arg) && isByteArrayDescriptor(arg.type) ? textEncoderFor(arg.type) : undefined;
+    return requiresInputArg(arg) && isByteArrayDescriptor(arg.type) ? encodeBytes : undefined;
 };
 
 const callerAllocatedType = (type: Descriptor): Descriptor =>

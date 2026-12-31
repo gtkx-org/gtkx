@@ -1,4 +1,5 @@
 import * as GLib from "@gtkx/gi/glib";
+import { isUint8Array } from "node:util/types";
 
 type EquatableValue = { equal: (other: EquatableValue) => boolean };
 
@@ -17,7 +18,7 @@ const isSameBytes = (prev: Uint8Array, next: Uint8Array): boolean =>
 const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
     Object.is(prev, next) ||
     (Array.isArray(prev) && Array.isArray(next) && isSameArray(prev, next)) ||
-    (prev instanceof Uint8Array && next instanceof Uint8Array && isSameBytes(prev, next)) ||
+    (isUint8Array(prev) && isUint8Array(next) && isSameBytes(prev, next)) ||
     (isEquatableValue(prev) &&
         isEquatableValue(next) &&
         Object.getPrototypeOf(prev) === Object.getPrototypeOf(next) &&
