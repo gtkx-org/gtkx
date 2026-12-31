@@ -875,7 +875,7 @@ type FutureOptions = {
      * the call that returns it, a property or field that holds it, or before a callback or signal handler that takes
      * it runs. The usual source is the path of a file whose name is in another encoding, such as
      * `Gio.File.getPath()` for a file named in Latin-1. `Gio.File.getUri()` identifies such a file, and
-     * `Gio.File.getParseName()` names it for display. The flag applies once the app imports `@gtkx/react`.
+     * `Gio.File.getParseName()` names it for display.
      *
      * @defaultValue `false`: the string reads with U+FFFD in place of its invalid bytes, and GTKX logs a warning in
      * development

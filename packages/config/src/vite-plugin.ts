@@ -5,10 +5,12 @@
  * @packageDocumentation
  */
 import type { Plugin, UserConfig } from "vite";
+import { BINDINGS_FUTURE_RE } from "@gtkx/utils";
 import { resolve } from "node:path";
 import type { ResolvedConfig } from "./config.ts";
 import { type ConfigLoader, createConfigLoader } from "./loader.ts";
 import {
+    BINDINGS_FUTURE_MODULE,
     GTKX_CONFIG_VIRTUAL_ID,
     GTKX_ELEMENTS_VIRTUAL_ID,
     renderConfigModule,
@@ -105,6 +107,10 @@ const createConfigPlugin = (options: {
         load: {
             filter: { id: RESOLVED_VIRTUAL_ID_RE },
             handler: (id: string) => loadVirtualModule(id, loadConfig, state, options),
+        },
+        transform: {
+            filter: { id: BINDINGS_FUTURE_RE },
+            handler: () => ({ code: BINDINGS_FUTURE_MODULE, map: null }),
         },
     };
 };

@@ -717,6 +717,28 @@ const opensPixbuf = (cwd: string): boolean => {
     return maps.includes("libgdk_pixbuf-2.0");
 };
 
+const refusesInvalidText = (cwd: string): boolean => {
+    const result = execFileSync(
+        process.execPath,
+        [
+            "--input-type=module",
+            "-e",
+            `import { uriUnescapeString } from "@gtkx/gi/glib";
+            const read = () => {
+                try {
+                    return uriUnescapeString("caf%E9", null);
+                } catch (error) {
+                    return error;
+                }
+            };
+            process.stdout.write(String(read() instanceof TypeError));`,
+        ],
+        { cwd, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
+    );
+
+    return result === "true";
+};
+
 const runUnbound = (cwd: string): unknown =>
     JSON.parse(
         execFileSync(
@@ -1702,6 +1724,31 @@ describe("generated bindings", () => {
         });
 
         expect(opensPixbuf(deployed)).toBe(true);
+    });
+
+    it("applies the future flags of the project a process runs in when projects share a store", async () => {
+        using directory = createProject();
+        const girPath = resolveGirPath(undefined, directory.path);
+
+        const generate = async (root: string, v3InvalidTextErrors: boolean) => {
+            const { gi, jsx } = resolveStore(root);
+
+            await runCodegen({
+                libraries: ["Gio-2.0"],
+                girPath,
+                gi,
+                jsx: jsx ?? undefined,
+                future: { v3InvalidTextErrors },
+            });
+        };
+
+        const app = createNestedProject(join(directory.path, "apps", "app"));
+        await generate(directory.path, false);
+        await generate(app, true);
+        expect(refusesInvalidText(directory.path)).toBe(false);
+        expect(refusesInvalidText(app)).toBe(true);
+        await generate(app, false);
+        expect(refusesInvalidText(app)).toBe(false);
     });
 
     it("leaves a project out of a shared store once its configuration file or package is gone", async () => {

@@ -14,6 +14,8 @@ test("importing a second copy of the generated bindings throws and keeps the fir
     for (const entry of [
         "package.json",
         "bootstrap.js",
+        "future.js",
+        "project-future.json",
         "shared-libraries.js",
         "project-libraries.json",
         "glib",
