@@ -256,7 +256,11 @@ describe("gtkx mcp", () => {
                     expect((await inspect(widget?.id)).text).not.toContain("secret-");
                 }
 
-                const [reveal] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Show Password" } });
+                const [reveal] = await queryWidgets(client, {
+                    by: "role",
+                    value: "button",
+                    options: { name: "Show Password" },
+                });
                 await callTool(client, "gtkx_click", { widgetId: reveal?.id });
                 expect((await inspect(row?.id)).text).not.toContain("secret-");
                 const { text: tree } = await callTool(client, "gtkx_get_widget_tree", {});

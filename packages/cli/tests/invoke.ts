@@ -187,7 +187,8 @@ const writeWidgetApp = (project: ReturnType<typeof createProject>, readyPath: st
 const queryWidgets = async (client: Client, query: Record<string, unknown>) => {
     const { text } = await callTool(client, "gtkx_query_widgets", query);
 
-    return (JSON.parse(text) as { widgets: { id: string; type: string; name: string | null; text: string | null }[] }).widgets;
+    return (JSON.parse(text) as { widgets: { id: string; type: string; name: string | null; text: string | null }[] })
+        .widgets;
 };
 
 export {

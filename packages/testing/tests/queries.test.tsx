@@ -471,9 +471,8 @@ describe("ByRole", () => {
             </VBox>,
         );
 
-        expect(await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON, { name: "Amount" })).toHaveAccessibleName(
-            "Amount",
-        );
+        const button = await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON, { name: "Amount", hidden: true });
+        expect(button).toHaveAccessibleName("Amount");
     });
 
     it("names widgets labelled from outside their subtree with one walk of the window", async () => {
@@ -493,7 +492,7 @@ describe("ByRole", () => {
             const visits = vi.spyOn(Gtk.Widget.prototype, "getFirstChild");
 
             expect(
-                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}` }),
+                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}`, hidden: true }),
             ).toBeDefined();
 
             const total = visits.mock.calls.length;

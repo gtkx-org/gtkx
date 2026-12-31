@@ -34,4 +34,37 @@ const readEditableText = (widget: EditableTarget): string => {
     return widget.getText();
 };
 
-export { EDITABLE_ROLES, isEditable, getEditableDelegate, readEditableText, type EditableTarget };
+const findTextField = (widget: Gtk.Accessible): Gtk.Text | null => {
+    if (widget instanceof Gtk.Text) {
+        return widget;
+    }
+
+    const delegate = widget instanceof Gtk.Editable ? widget.getDelegate() : null;
+
+    return delegate === null ? null : findTextField(delegate);
+};
+
+const findPasswordField = (widget: Gtk.Accessible): Gtk.Text | null => {
+    const field = findTextField(widget);
+
+    return field?.getVisibility() === false || field?.getBuffer() instanceof Gtk.PasswordEntryBuffer ? field : null;
+};
+
+const isPasswordWidget = (widget: Gtk.Accessible): widget is Gtk.Editable & Gtk.Widget =>
+    findPasswordField(widget) !== null;
+
+const readMaskedText = (widget: EditableTarget): string => {
+    const field = findPasswordField(widget);
+
+    return field === null ? readEditableText(widget) : field.getInvisibleChar().repeat(field.getTextLength());
+};
+
+export {
+    EDITABLE_ROLES,
+    isEditable,
+    isPasswordWidget,
+    getEditableDelegate,
+    readEditableText,
+    readMaskedText,
+    type EditableTarget,
+};
