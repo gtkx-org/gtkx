@@ -1,7 +1,8 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Adw from "@gtkx/gi/adw";
+import { onceSignal } from "@gtkx/runtime";
 import { drain } from "@gtkx/utils";
-import { closeWidget, finishClosing } from "./closing-dialogs.js";
+import { closeWidget, finishClosing, isClosing } from "./closing-dialogs.js";
 import { releaseFocus } from "./focus.js";
 import { DEFAULT_SLOT, elementNodes } from "./node.js";
 import { applyMutation } from "./signals.js";
@@ -15,14 +16,27 @@ const addNavigationPage = (view: Adw.NavigationView, page: Adw.NavigationPage): 
     removedPages.delete(page);
 };
 
-const removeNavigationPage = (view: Adw.NavigationView, page: Adw.NavigationPage): void => {
-    view.remove(page);
-    removedPages.add(page);
-    changedViews.add(view);
-};
-
 const getPageStack = (view: Adw.NavigationView): Adw.NavigationPage[] =>
     [...view.getNavigationStack()] as Adw.NavigationPage[];
+
+const removeOnceHidden = (view: Adw.NavigationView, page: Adw.NavigationPage): void => {
+    onceSignal(page, "hidden", () => {
+        if (removedPages.has(page) && page.getParent() === view) {
+            view.remove(page);
+        }
+    });
+};
+
+const removeNavigationPage = (view: Adw.NavigationView, page: Adw.NavigationPage): void => {
+    removedPages.add(page);
+    changedViews.add(view);
+
+    if (isClosing(page) && !getPageStack(view).includes(page)) {
+        removeOnceHidden(view, page);
+    } else {
+        view.remove(page);
+    }
+};
 
 const replaceRemovedPage = (page: Adw.NavigationPage, tag: string): void => {
     const view = page.getParent();

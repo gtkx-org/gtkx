@@ -5,7 +5,7 @@ import * as Adw from "@gtkx/gi/adw";
 import { AdwNavigationPage, AdwNavigationView } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, type RenderOptions, screen, waitFor } from "@gtkx/testing";
-import { Activity, createRef } from "react";
+import { Activity, createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
@@ -95,6 +95,36 @@ describe("an AdwNavigationPage that is no longer rendered", () => {
         expect(page?.getParent()).toBe(view);
         expect(label.isAncestor(view)).toBe(true);
         await waitFor(() => expect(page?.getParent()).toBeNull());
+        await waitFor(() => expect(label.getRoot()).toBeNull());
+    });
+
+    it("finishes its animation when the app stops rendering it from onPopped", async () => {
+        const ref = createRef<Adw.NavigationView>();
+
+        const App = (): ReactNode => {
+            const [isOpen, setIsOpen] = useState(true);
+
+            return (
+                <AdwNavigationView ref={ref}>
+                    {renderPage("Notes")}
+                    {isOpen && (
+                        <AdwNavigationPage tag="Note" title="Note" onPopped={() => setIsOpen(false)}>
+                            <GtkLabel label="Note content" />
+                        </AdwNavigationPage>
+                    )}
+                </AdwNavigationView>
+            );
+        };
+
+        await render(<App />, ANIMATED);
+        const view = requireView(ref);
+        await act(() => void view.replaceWithTags(["Notes", "Note"]));
+        const page = view.getVisiblePage();
+        const label = screen.getByText("Note content");
+        await act(() => void view.pop());
+        expect(page?.getParent()).toBe(view);
+        expect(label.isAncestor(view)).toBe(true);
+        await waitFor(() => expect(getTitles(view)).toEqual(["Notes"]));
         await waitFor(() => expect(label.getRoot()).toBeNull());
     });
 
