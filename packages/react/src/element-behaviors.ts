@@ -217,6 +217,7 @@ const switchState: ElementBehavior<Gtk.Switch> = {
 const followedWidgets: WeakMap<Gtk.EventControllerKey, () => void> = new WeakMap();
 const placedInputMethods: WeakMap<Gtk.EventControllerKey, Gtk.IMContext | undefined> = new WeakMap();
 const servingInputMethods: WeakSet<Gtk.IMContext> = new WeakSet();
+const movedControllers: WeakMap<Gtk.Widget, Gtk.EventController> = new WeakMap();
 const selectedReplacedPages: WeakSet<Props> = new WeakSet();
 const renderedTabPages: WeakSet<Adw.TabPage> = new WeakSet();
 const watchedTabViews: WeakSet<Adw.TabView> = new WeakSet();
@@ -899,6 +900,41 @@ const keyControllerInputMethod = holdingOneChild(
             followedWidgets.get(controller)?.();
             followedWidgets.delete(controller);
             settleInputMethodAfterHandlers(controller, controller.getWidget());
+        },
+    }),
+);
+
+/**
+ * TODO: GTK 4.22 expects a widget's controllers to stay in place while it runs their handlers. A removed controller is
+ * therefore reset at once and leaves its widget after the running handlers have returned, and one that moves is added
+ * again after that. Use `methodSlot` once every GTK release that GTKX supports allows a handler to remove controllers,
+ * or GTKX requires Glitter.
+ */
+const controllerSlot = appending(
+    slot<Gtk.Widget, Gtk.EventController>("controllers", Gtk.EventController, {
+        attach: (widget, controller) => {
+            if (controller.getWidget() === null && !movedControllers.has(widget)) {
+                widget.addController(controller);
+
+                return;
+            }
+
+            movedControllers.set(widget, controller);
+
+            queueMicrotask(() => {
+                widget.addController(controller);
+
+                if (movedControllers.get(widget) === controller) {
+                    movedControllers.delete(widget);
+                }
+            });
+        },
+        detach: (widget, controller) => {
+            controller.reset();
+
+            queueMicrotask(() => {
+                widget.removeController(controller);
+            });
         },
     }),
 );
@@ -1798,12 +1834,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     },
                 }),
             ),
-            methodSlot<Gtk.Widget, Gtk.EventController>(
-                "controllers",
-                Gtk.EventController,
-                "addController",
-                "removeController",
-            ),
+            controllerSlot,
             layoutManagerSlot,
             slot<Gtk.Widget, Gio.ActionGroup>("actionGroups", Gio.ActionGroup, {
                 attach: (widget, group, info) => {

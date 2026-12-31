@@ -25,6 +25,7 @@ const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
 const CONFIGURED_CONTROLLED_PROPS_TEST = "tests/react/configured-controlled-props.test.tsx";
 const DBUS_TEST = "tests/react/dbus.test.tsx";
 const DISPLAY_OBJECTS_TEST = "tests/react/display-objects.test.tsx";
+const HANDLER_REMOVALS_TEST = "tests/react/handler-removals.test.tsx";
 const INVALID_TEXT_TEST = "tests/react/invalid-text.test.tsx";
 const MISPLACED_ELEMENTS_TEST = "tests/react/misplaced-elements.test.tsx";
 const KEY_CONTROLLER_INPUT_METHOD_TEST = "tests/react/key-controller-input-method.test.tsx";
@@ -87,7 +88,7 @@ export default defineConfig({
             project("react-e2e-exact-prop-types", [POPOVER_LAYOUT_MANAGER_TEST], "gtkx.exact-prop-types.config.ts"),
             project(
                 "react-e2e-real-key-events",
-                [KEY_CONTROLLER_INPUT_METHOD_TEST, VIM_INPUT_METHOD_TEST],
+                [HANDLER_REMOVALS_TEST, KEY_CONTROLLER_INPUT_METHOD_TEST, VIM_INPUT_METHOD_TEST],
                 "gtkx.real-key-events.config.ts",
             ),
             project("react-e2e-behaviors-module", [BEHAVIORS_MODULE_TEST], "gtkx.behaviors-module.config.ts"),
