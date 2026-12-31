@@ -31,7 +31,7 @@ export default defineConfig({
             ),
             project(
                 "components-real-key-events",
-                ["tests/cell-keys.test.tsx", "tests/row-menu.test.tsx"],
+                ["tests/cell-keys.test.tsx", "tests/header-menu.test.tsx", "tests/row-menu.test.tsx"],
                 "gtkx.real-key-events.config.ts",
             ),
             project(

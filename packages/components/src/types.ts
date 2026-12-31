@@ -398,11 +398,21 @@ type ViewableItemsProps<I extends string = string> = {
 /** The context menu of the rows, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
 type RowMenuProps<I extends string = string> = {
     /**
-     * The menu that a right-click or a long press anywhere on a row opens at the pointer, and that the Menu key and
+     * The menu that a right-click or a long press on a row opens at the pointer, and that the Menu key and
      * Shift+F10 open under the row that holds the keyboard focus. The rows share one menu, which `onSetupRowMenu` can
      * fit to the row.
+     *
+     * A widget in a row that has a context menu of its own, such as a selectable label, an entry or a text view, keeps
+     * it, and `rowMenu` does not open on that widget. Add the row's actions to its `extraMenu`, with the id of the item
+     * as their target.
      */
     rowMenu?: GtkPopoverMenuProps["menuModel"];
+    /**
+     * Widgets shown in `rowMenu`, keyed by the `custom` attribute of the item each one replaces, as in
+     * `customChildren` of a `GtkPopoverMenu`. The rows share them, so render them for the row that `onSetupRowMenu`
+     * reported.
+     */
+    rowMenuCustomChildren?: GtkPopoverMenuProps["customChildren"];
     /**
      * Called with the id of the row's item each time `rowMenu` is about to open, such as to select the item that the
      * menu's actions work on: opening the menu does not select it. The menu opens once React has rendered the state set
@@ -536,7 +546,10 @@ type SectionsSourceProps<T, S, I extends string = string> = {
 type SourceProps<T, S, I extends string = string> = ItemsSourceProps<T, I> | SectionsSourceProps<T, S, I>;
 
 /** One column of a {@link ColumnView}, pairing Gtk.ColumnViewColumn props with a cell renderer. */
-type ColumnViewColumn<T = unknown> = Omit<GtkColumnViewColumnProps, "factory" | "sorter" | "id" | "title"> & {
+type ColumnViewColumn<T = unknown> = Omit<
+    GtkColumnViewColumnProps,
+    "factory" | "sorter" | "id" | "title" | "headerMenu"
+> & {
     /** Stable identifier, also used to address the column through sorting props. */
     id: string;
     /** Text shown in the column header. */
@@ -558,8 +571,18 @@ type ColumnViewColumn<T = unknown> = Omit<GtkColumnViewColumnProps, "factory" | 
      * The other columns are not indented, so their content lines up at every depth.
      */
     hasExpander?: boolean | undefined;
-    /** Menu element popped up as the column header's context menu, on a right-click. */
-    headerMenu?: ReactNode;
+    /**
+     * The menu that a right-click on the column's header opens: a `GMenu` element, or a menu model that the app has. A
+     * node that renders nothing leaves the header without a menu.
+     */
+    headerMenu?: ReactNode | GtkColumnViewColumnProps["headerMenu"];
+    /**
+     * Widgets shown in `headerMenu`, keyed by the `custom` attribute of the item each one replaces, as in
+     * `customChildren` of a `GtkPopoverMenu`, such as a filter for the values of the column. Widgets in the menu that
+     * GTK opens for a header cannot take the keyboard focus, so with this prop GTKX opens the menu instead, and the
+     * `headerMenu` property of the `Gtk.ColumnViewColumn` stays `null`.
+     */
+    headerMenuCustomChildren?: GtkPopoverMenuProps["customChildren"];
 };
 
 /** The declarative collection props {@link ColumnView} adds on top of Gtk.ColumnView's own. */

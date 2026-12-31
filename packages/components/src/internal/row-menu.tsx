@@ -5,12 +5,10 @@ import {
     GtkCallbackAction,
     GtkGestureClick,
     GtkGestureLongPress,
-    GtkPopoverMenu,
     GtkShortcut,
     GtkShortcutController,
     GtkShortcutTrigger,
 } from "@gtkx/jsx/gtk";
-import { createPortal } from "@gtkx/react";
 import { useState } from "react";
 import type { RowMenuProps } from "../types.js";
 import type { ItemView } from "./item-view.js";
@@ -20,6 +18,7 @@ import { findList } from "./first-header.js";
 import { afterLayout } from "./layout.js";
 import { findFocusedRow } from "./list-focus.js";
 import { scrollToPosition } from "./scrolling.js";
+import { findChildAt, getPointArea, ViewMenu } from "./view-menu.js";
 
 type ViewRowMenuProps = RowMenuProps & {
     view: ItemView | null;
@@ -32,17 +31,6 @@ type OpenMenu = (row: Gtk.Widget, area: Gdk.Rectangle) => boolean;
 const MENU_KEYS = "Menu|<Shift>F10";
 
 const getList = (view: ItemView): Gtk.ListBase | null => (view instanceof Gtk.ColumnView ? findList(view) : view);
-
-function findRowAt(view: ItemView, x: number, y: number): Gtk.Widget | null {
-    const list = getList(view);
-    let widget = view.pick(x, y, Gtk.PickFlags.DEFAULT);
-
-    while (widget !== null && widget.getParent() !== list) {
-        widget = widget.getParent();
-    }
-
-    return widget;
-}
 
 function getShownArea(view: ItemView, row: Gtk.Widget): Gdk.Rectangle {
     const [, bounds] = row.computeBounds(view);
@@ -76,7 +64,7 @@ function openAtFocus(view: ItemView, open: OpenMenu): boolean {
     return true;
 }
 
-function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): ReactNode {
+function MenuOpener({ view, state, rowMenu, rowMenuCustomChildren, onSetupRowMenu }: MenuOpenerProps): ReactNode {
     const [place, setPlace] = useState<Gdk.Rectangle | null>(null);
 
     const open: OpenMenu = (row, area) => {
@@ -94,10 +82,9 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
     };
 
     const openAtPointer = (x: number, y: number, gesture: Gtk.Gesture): void => {
-        const row = findRowAt(view, x, y);
-        const point = new Gdk.Rectangle({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 });
+        const row = findChildAt(view, getList(view), x, y);
 
-        if (row !== null && open(row, point)) {
+        if (row !== null && open(row, getPointArea(x, y))) {
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
         }
     };
@@ -115,17 +102,13 @@ function MenuOpener({ view, state, rowMenu, onSetupRowMenu }: MenuOpenerProps): 
                     action={<GtkCallbackAction callback={() => openAtFocus(view, open)} />}
                 />
             </GtkShortcutController>
-            {createPortal(
-                <GtkPopoverMenu
-                    menuModel={rowMenu}
-                    visible={place !== null}
-                    onClosed={() => setPlace(null)}
-                    pointingTo={place}
-                    hasArrow={false}
-                    halign={view.getDirection() === Gtk.TextDirection.RTL ? Gtk.Align.END : Gtk.Align.START}
-                />,
-                view,
-            )}
+            <ViewMenu
+                view={view}
+                menuModel={rowMenu}
+                customChildren={rowMenuCustomChildren}
+                place={place}
+                onClosed={() => setPlace(null)}
+            />
         </>
     );
 }

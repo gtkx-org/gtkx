@@ -16,6 +16,7 @@ import type {
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
 import { useControlledSync } from "./internal/controlled-sync.js";
 import { useFirstHeader } from "./internal/first-header.js";
+import { getMenuModel, HeaderMenus } from "./internal/header-menu.js";
 import { RowMenu } from "./internal/row-menu.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
@@ -71,6 +72,7 @@ const COLUMN_VIEW_PROPS = [
     "onStartReachedThreshold",
     "onViewableItemsChanged",
     "rowMenu",
+    "rowMenuCustomChildren",
     "onSetupRowMenu",
     "sortColumn",
     "sortOrder",
@@ -88,8 +90,7 @@ const COLUMN_VIEW_PROPS = [
  * about 200 items bound around the rows on screen, and each of them has a mounted cell in every visible column.
  */
 const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewProps): ReactNode {
-    const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle } = props;
-    const { sortColumn, sortOrder, onSortChanged, ref } = props;
+    const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle, ref } = props;
     const rest = omit(props, COLUMN_VIEW_PROPS);
     const height = props.estimatedItemHeight ?? -1;
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
@@ -106,7 +107,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
         hasExpander: expanderIndex !== -1,
     });
 
-    useColumnSorting(view, { sortColumn, sortOrder, onSortChanged }, columnList);
+    useColumnSorting(view, props, columnList);
     useWatchedRoot(view);
 
     return (
@@ -121,6 +122,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
                     <>
                         {props.controllers}
                         <RowMenu {...props} view={view} state={collection.state} />
+                        <HeaderMenus view={view} columns={columnList} />
                     </>
                 }
             >
@@ -260,7 +262,14 @@ const ColumnCells = ({
         isFocusable: column.isFocusable === true,
     });
 
-    const rest = omit(column, ["id", "renderCell", "isSortable", "isFocusable", "hasExpander"]);
+    const rest = omit(column, [
+        "id",
+        "renderCell",
+        "isSortable",
+        "isFocusable",
+        "hasExpander",
+        "headerMenuCustomChildren",
+    ]);
 
     return (
         <>
@@ -269,6 +278,7 @@ const ColumnCells = ({
                 factory={factory}
                 sorter={column.isSortable === true ? <GtkCustomSorter /> : null}
                 {...rest}
+                headerMenu={column.headerMenuCustomChildren == null ? getMenuModel(column) : null}
             />
             {cells}
         </>

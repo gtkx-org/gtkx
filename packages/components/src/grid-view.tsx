@@ -31,6 +31,7 @@ const GRID_VIEW_PROPS = [
     "onStartReachedThreshold",
     "onViewableItemsChanged",
     "rowMenu",
+    "rowMenuCustomChildren",
     "onSetupRowMenu",
     "estimatedItemHeight",
     "estimatedItemWidth",
