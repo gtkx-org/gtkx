@@ -7267,10 +7267,19 @@ describe("generated bindings", () => {
             ...flags.trim().split(/\s+/),
         ]);
 
-        const property = (name: string, type: string) =>
-            `<property name="${name}" writable="0" transfer-ownership="none">${type}</property>`;
+        const property = (name: string, type: string, getter?: string) =>
+            `<property name="${name}" writable="0" transfer-ownership="none" ${getter === undefined ? "" : `getter="${getter}"`}>
+               ${type}
+             </property>`;
 
+        const pointer = '<type name="gpointer" c:type="gpointer"/>';
         const shelf = '<instance-parameter name="self"><type name="Shelf" c:type="GtkxShelf*"/></instance-parameter>';
+
+        const getter = (property: string, type: string) =>
+            `<method name="get_${property}" c:identifier="gtkx_shelf_get_${property}">
+               <return-value transfer-ownership="none">${type}</return-value>
+               <parameters>${shelf}</parameters>
+             </method>`;
 
         writeFileSync(
             join(directory.path, "Shelf-1.0.gir"),
@@ -7300,6 +7309,9 @@ describe("generated bindings", () => {
                        </parameter>
                      </parameters>
                    </method>
+                   ${getter("boxes", '<array name="GLib.PtrArray"><type name="GLib.Bytes"/></array>')}
+                   ${getter("contents", '<type name="GLib.HashTable"><type name="utf8"/><type name="utf8"/></type>')}
+                   ${getter("loans", '<type name="GLib.List" c:type="GList*"><type name="GObject.Object"/></type>')}
                    <property name="volumes" introspectable="0" transfer-ownership="none">
                      <attribute name="org.gtk.Property.get" value="gtkx_shelf_get_volumes"/>
                      <type/>
@@ -7307,6 +7319,9 @@ describe("generated bindings", () => {
                    ${property("items", '<array name="GLib.PtrArray"><type name="GObject.Object"/></array>')}
                    ${property("names", '<type name="GLib.List"><type name="utf8"/></type>')}
                    ${property("labels", '<type name="GLib.HashTable"><type name="utf8"/><type name="utf8"/></type>')}
+                   ${property("boxes", `<array name="GLib.PtrArray">${pointer}</array>`, "get_boxes")}
+                   ${property("contents", `<type name="GLib.HashTable">${pointer}${pointer}</type>`, "get_contents")}
+                   ${property("loans", `<array name="GLib.PtrArray">${pointer}</array>`, "get_loans")}
                  </class>
                </namespace>
              </repository>`,
@@ -7315,7 +7330,8 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Shelf-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
 
-        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+        const consumer = `import type * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
             import { Shelf } from "@gtkx/gi/shelf";
             const shelf = Shelf.new();
             const items: GObject.Object[] | null = GObject.getProperty(shelf, "items");
@@ -7326,7 +7342,13 @@ describe("generated bindings", () => {
             const volume = new GObject.Object({});
             shelf.addVolume(volume);
             const volumes: GObject.Object[] = shelf.volumes;
+            const boxes: GLib.Bytes[] = GObject.getProperty(shelf, "boxes");
+            const contents: Map<string, string> = GObject.getProperty(shelf, "contents");
+            // @ts-expect-error the GIR declares another kind of list for the getter
+            shelf.loans;
             console.log(JSON.stringify({
+                boxes: [boxes, shelf.boxes].map((read) => read.map((box) => box.getSize())),
+                contents: [contents, shelf.contents].map((read) => Object.fromEntries(read)),
                 noVolumes,
                 volumes: [readVolumes(), volumes].map((read) => read.map((item) => item === volume)),
                 items: items?.map((item) => item instanceof GObject.Object),
@@ -7346,6 +7368,8 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({
             noVolumes: [],
             volumes: [[true], [true]],
+            boxes: [[3], [3]],
+            contents: [{ mode: "shuffle" }, { mode: "shuffle" }],
             items: [true, true],
             names: ["first", "second"],
             labels: { mode: "shuffle" },
