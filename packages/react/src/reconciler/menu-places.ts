@@ -419,8 +419,8 @@ const didGoBackToPage = (menu: Gtk.PopoverMenu, { path, page, hasFocus }: MenuPl
     const opened = getOpenedPages(menu, pages, path);
 
     if (hasFocus && opened.length > 0) {
-        for (const page of opened) {
-            openPage(pages, page);
+        for (const target of opened) {
+            openPage(pages, target);
         }
     } else {
         const last = opened.at(-1)?.page ?? pages.getChildByName(FIRST_PAGE);
