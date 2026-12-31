@@ -2,14 +2,14 @@ import type * as Adw from "@gtkx/gi/adw";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { kebabCase } from "@gtkx/utils";
-import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { applyControlledValue, type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { applyWrite } from "../reconciler/signals.js";
 import { afterLayout } from "../utils/after-layout.js";
-import { formerIndices, getCarouselPages, shownPages } from "../utils/carousel.js";
+import { formerIndices, getCarouselPages, pendingPages, shownPages } from "../utils/carousel.js";
 import { appHandlerNameFor } from "../utils/dismissal.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
@@ -153,8 +153,16 @@ const createViewStackComponent = (Component: NamedComponent<Props>): NamedCompon
     });
 
 const scrollAfterLayout = (carousel: Adw.Carousel, page: Gtk.Widget, isAnimated: boolean): void => {
+    pendingPages.set(carousel, page);
+
     afterLayout(carousel, () => {
-        if (shownPages.get(carousel) === page && page.getParent() === carousel) {
+        if (pendingPages.get(carousel) !== page) {
+            return;
+        }
+
+        pendingPages.delete(carousel);
+
+        if (page.getParent() === carousel) {
             applyWrite("page", () => {
                 carousel.scrollTo(page, isAnimated);
             });
@@ -173,6 +181,10 @@ const scrollToPage = (carousel: Adw.Carousel, index: number): void => {
 const followShownPage = (props: Props): Props => ({
     ...props,
     onPageChanged: (index: number, carousel: Adw.Carousel): void => {
+        if (pendingPages.has(carousel)) {
+            return;
+        }
+
         const page = getCarouselPages(carousel)[index];
         const report = props.onPageChanged as ((index: number, carousel: Adw.Carousel) => void) | null | undefined;
 
@@ -281,13 +293,46 @@ const createTabOverviewComponent = (Component: NamedComponent<Props>): NamedComp
         observe: (overview) => overview.getView()?.getPages() ?? null,
     });
 
-const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
-    createOpenStateComponent<Gtk.SearchBar>(Component, "searchModeEnabled", {
+const focusSearch = (entry: unknown): void => {
+    if (entry instanceof Gtk.Entry) {
+        entry.grabFocusWithoutSelecting();
+    } else if (entry instanceof Gtk.SearchEntry) {
+        entry.grabFocus();
+    }
+};
+
+const useSearchFocus = (props: Props): Props => {
+    const mountedRef = useRef<Gtk.SearchBar | null>(null);
+
+    useLayoutEffect(() => {
+        const bar = mountedRef.current;
+        mountedRef.current = null;
+
+        if (bar?.getSearchMode() === true) {
+            focusSearch(props.entry ?? bar.getChild());
+        }
+    });
+
+    return {
+        ...props,
+        runOnMount: (bar: Gtk.SearchBar): void => {
+            mountedRef.current = bar;
+        },
+    };
+};
+
+const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
+    const ControlledSearchBar = createOpenStateComponent<Gtk.SearchBar>(Component, "searchModeEnabled", {
         read: (bar) => bar.getSearchMode(),
         write: (bar, isEnabled) => {
             bar.setSearchMode(isEnabled);
         },
     });
+
+    const SearchBar = (props: object): ReactNode => ControlledSearchBar(useSearchFocus({ ...props }));
+
+    return nameComponent(SearchBar, Component.displayName);
+};
 
 const isSheetClosing = (props: Props): boolean => props.open === undefined || typeof props.onNotifyOpen === "function";
 
