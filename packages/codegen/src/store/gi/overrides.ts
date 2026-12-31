@@ -44,6 +44,7 @@ const OVERRIDES: Record<string, Override[]> = {
             exports: [
                 "createDBusProxy",
                 "type DBusCallOptions",
+                "type DBusControlledProperties",
                 "type DBusExportedObject",
                 "type DBusImplementation",
                 "type DBusInterfaceName",

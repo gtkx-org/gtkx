@@ -1,8 +1,9 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalName, TypedSignalHandler } from "@gtkx/runtime/internal";
 import { offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
-import { useEffectEvent, useLayoutEffect } from "react";
+import { useCallback } from "react";
 import { dispatchEvent, isMutatingTree } from "../reconciler/host-config.js";
+import { useConnection } from "./use-connection.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
 /** Options for {@link useSignal}. */
@@ -25,9 +26,13 @@ type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: P
  *
  * Each emission runs the handler from the latest committed render, so it does not have to be stable and a changing
  * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
- * object is not a subscription target. A registered class's declared signals are accepted by name; the handler's
- * parameters are typed under `future.v3ExactHandlerTypes`, so annotate them without it. A signal no generated type declares, such as `source-setup` on GStreamer's `playbin`, is named
- * with `GObject.undeclared`, and its handler receives `unknown` arguments, converted as their GTypes say.
+ * object is not a subscription target. The signal stays connected while a `Suspense` boundary around the component shows
+ * its fallback, and a hidden `Activity` disconnects it until it is shown again.
+ *
+ * A registered class's declared signals are accepted by name; the handler's parameters are typed under
+ * `future.v3ExactHandlerTypes`, so annotate them without it. A signal no generated type declares, such as `source-setup`
+ * on GStreamer's `playbin`, is named with `GObject.undeclared`, and its handler receives `unknown` arguments, converted
+ * as their GTypes say.
  *
  * @param signal The signal name, optionally with a `::detail` suffix.
  * @param options `isAfter` runs the handler after the default handler.
@@ -45,7 +50,8 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
  *
  * Each emission runs the handler from the latest committed render, so it does not have to be stable and a changing
  * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
- * object is not a subscription target.
+ * object is not a subscription target. The signal stays connected while a `Suspense` boundary around the component shows
+ * its fallback, and a hidden `Activity` disconnects it until it is shown again.
  *
  * @param signal The signal name, optionally with a `::detail` suffix.
  * @param options `isAfter` runs the handler after the default handler; `isImmediate` also invokes it on connect.
@@ -63,31 +69,35 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
     { isAfter = false, isImmediate = false }: UseSignalOptions = {},
 ): void {
     const handlerRef = useLatestRef(handler as SignalHandler);
-    const emit = useEffectEvent(handler as SignalHandler);
 
-    useLayoutEffect(() => {
-        if (object == null) {
-            return;
-        }
-
-        const listener: SignalHandler = (...args) =>
-            dispatchEvent(() => (isMutatingTree() ? emit(...args) : handlerRef.current(...args)));
-
-        onSignal(object, signal, listener, isAfter);
-
-        try {
-            if (isImmediate) {
-                listener();
+    const connect = useCallback(
+        (emit: SignalHandler) => {
+            if (object == null) {
+                return;
             }
-        } catch (error) {
-            offSignal(object, signal, listener);
-            throw error;
-        }
 
-        return () => {
-            offSignal(object, signal, listener);
-        };
-    }, [object, signal, isAfter, isImmediate, handlerRef]);
+            const listener: SignalHandler = (...args) =>
+                dispatchEvent(() => (isMutatingTree() ? emit(...args) : handlerRef.current(...args)));
+
+            onSignal(object, signal, listener, isAfter);
+
+            try {
+                if (isImmediate) {
+                    listener();
+                }
+            } catch (error) {
+                offSignal(object, signal, listener);
+                throw error;
+            }
+
+            return () => {
+                offSignal(object, signal, listener);
+            };
+        },
+        [object, signal, isAfter, isImmediate, handlerRef],
+    );
+
+    useConnection(connect, handler as SignalHandler);
 }
 
 export { useSignal };

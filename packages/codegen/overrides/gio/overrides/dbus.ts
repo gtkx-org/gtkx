@@ -219,6 +219,27 @@ type DBusImplementation<
     Flags = keyof FutureTypes,
 > = string extends Xml ? object : Implementation<Described<Xml, Name>, Flags>;
 
+type ControlledProperties<Description extends InterfaceDescription> = {
+    [Name in Writable<Description>]: {
+        /** Runs with the value that a client writes. */
+        onChange: (value: VariantValue<Description["properties"][Name]["type"]>) => void;
+    } & (Name extends Readable<Description>
+        ? {
+              /** The value that clients read. */
+              value: VariantInput<Description["properties"][Name]["type"], "v3WiderPropTypes">;
+          }
+        : unknown);
+};
+
+/**
+ * The properties of interface `Name` of D-Bus introspection XML `Xml` that clients can write, each as the value they read
+ * and a handler of the values they write. `useDBusObject` from `@gtkx/react` takes a property in this form, like a
+ * controlled prop. A property that clients can only write has no `value`. Since GTKX 2.15.
+ */
+type DBusControlledProperties<Xml extends string = string, Name extends string = string> = string extends Xml
+    ? object
+    : ControlledProperties<Described<Xml, Name>>;
+
 /** An implementation whose arrays may be `readonly` whatever the project's flags. */
 type AcceptedImplementation<Xml extends string, Name extends string> =
     | DBusImplementation<Xml, Name>
@@ -445,15 +466,28 @@ const findDescriptor = (object: object | null, name: string): PropertyDescriptor
 
 const hasFlag = (flags: DBusPropertyInfoFlags, flag: DBusPropertyInfoFlags): boolean => (flags & flag) !== 0;
 
-const providesProperty = (implementation: object, { name, flags }: Introspected["properties"][number]): boolean => {
+const checkProperty = (
+    iface: Introspected,
+    implementation: object,
+    { name, flags }: Introspected["properties"][number],
+): void => {
     const descriptor = findDescriptor(implementation, name);
-    const isReadable = descriptor !== undefined && (descriptor.get !== undefined || "value" in descriptor);
-    const isWritable = descriptor?.set !== undefined || descriptor?.writable === true;
 
-    return (
-        (isReadable || !hasFlag(flags, DBusPropertyInfoFlags.READABLE)) &&
-        (isWritable || !hasFlag(flags, DBusPropertyInfoFlags.WRITABLE))
-    );
+    if (descriptor === undefined) {
+        throw new TypeError(`The implementation of ${iface.name} has no property ${name}`);
+    }
+
+    if (hasFlag(flags, DBusPropertyInfoFlags.READABLE) && descriptor.get === undefined && !("value" in descriptor)) {
+        throw new TypeError(
+            `Clients can read property ${name} of ${iface.name}, but the implementation has no getter for it`,
+        );
+    }
+
+    if (hasFlag(flags, DBusPropertyInfoFlags.WRITABLE) && descriptor.set === undefined && !descriptor.writable) {
+        throw new TypeError(
+            `Clients can write property ${name} of ${iface.name}, but the implementation has no setter for it`,
+        );
+    }
 };
 
 const checkImplementation = (iface: Introspected, implementation: object): void => {
@@ -464,9 +498,7 @@ const checkImplementation = (iface: Introspected, implementation: object): void 
     }
 
     for (const property of iface.properties) {
-        if (!providesProperty(implementation, property)) {
-            throw new TypeError(`The implementation of ${iface.name} does not provide property ${property.name}`);
-        }
+        checkProperty(iface, implementation, property);
     }
 };
 
@@ -652,6 +684,15 @@ const registerInterface = (
         ): boolean => writeProperty(getImplementation(), propertyName, value),
     );
 
+const findPropertyChanges = (
+    iface: Introspected,
+    previous: Map<string, Variant>,
+    values: Map<string, Variant>,
+): PropertyChange[] =>
+    [...values]
+        .filter(([name, value]) => previous.get(name)?.equal(value) !== true)
+        .map(([name, value]) => [name, isOnlyInvalidated(iface, name) ? null : value]);
+
 const packPropertyChanges = (iface: Introspected, changes: PropertyChange[]): Variant =>
     new Variant("(sa{sv}as)", [
         iface.name,
@@ -685,7 +726,8 @@ const packPropertyChanges = (iface: Introspected, changes: PropertyChange[]): Va
  * @returns the exported interface, which emits its signals and property changes and unexports when disposed
  * @throws A `GLib.Error` when the XML is malformed or the connection already exports the interface at the path, an
  * `Error` when the XML declares an invalid GVariant type or does not declare the interface, and a `TypeError` when the
- * path or the interface name is invalid or the implementation lacks a method or property of the interface.
+ * path or the interface name is invalid or the implementation lacks a method or property of the interface, or the
+ * getter or setter that clients need for a property.
  * @example
  * const COUNTER_XML = `<node>
  *   <interface name="com.example.Counter">
@@ -749,15 +791,14 @@ function exportDBusObject<Xml extends string, Name extends DBusInterfaceName<Xml
         },
         setImplementation(next): void {
             checkImplementation(iface, next);
-            const previous = reported ?? packReportedProperties(iface, current);
-            reported = packReportedProperties(iface, next);
+            const values = packReportedProperties(iface, next);
+            const previous = reported ?? (next === current ? values : packReportedProperties(iface, current));
+            reported = values;
             current = next;
-            const changed = [...reported].filter(([name, value]) => previous.get(name)?.equal(value) !== true);
+            const changes = findPropertyChanges(iface, previous, values);
 
-            if (changed.length > 0) {
-                emitPropertiesChanged(
-                    changed.map(([name, value]) => [name, isOnlyInvalidated(iface, name) ? null : value]),
-                );
+            if (changes.length > 0) {
+                emitPropertiesChanged(changes);
             }
         },
         [Symbol.dispose](): void {
@@ -931,6 +972,7 @@ async function createDBusProxy<Xml extends string, Name extends DBusInterfaceNam
 export {
     createDBusProxy,
     type DBusCallOptions,
+    type DBusControlledProperties,
     type DBusExportedObject,
     type DBusImplementation,
     type DBusInterfaceName,

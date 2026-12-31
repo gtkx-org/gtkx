@@ -4,11 +4,12 @@ import * as GObject from "@gtkx/gi/gobject";
 import { type FutureTypes, getInstanceType } from "@gtkx/runtime";
 import { propertyValueType, type UndeclaredName, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
-import { useLayoutEffect } from "react";
+import { useCallback } from "react";
 import type { SettingKindValue, SettingsSchema, SettingsSchemaKeys, TypedSettingsValues } from "../utils/settings.js";
 import type { WritablePropertyName } from "./use-property.js";
 import { useSettingsScope } from "../components/settings-context.js";
 import { getPropertyName } from "../reconciler/metadata.js";
+import { useConnection } from "./use-connection.js";
 
 type NumberKind = (typeof NUMBER_KEY_TYPES)[number];
 /** Key kinds that GSettings refuses for an enum property, which the types accept without `future.v3ExactPropTypes`. */
@@ -109,7 +110,8 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
 /**
  * Binds a GSettings key to a property of a GObject, keeping the two in sync until the component unmounts.
  * `property` is given in camelCase, and `flags` defaults to `Gio.SettingsBindFlags.DEFAULT`, a two-way bind.
- * Pass the object itself; a mutable ref object is not a subscription target.
+ * Pass the object itself; a mutable ref object is not a subscription target. The bind stays while a `Suspense` boundary
+ * around the component shows its fallback, and a hidden `Activity` removes it until it is shown again.
  *
  * GSettings binds a key only to a property of a matching type: `b` to a boolean; `n`, `q`, `i`, `u`, `x`, `t`, `h`
  * or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to
@@ -128,7 +130,7 @@ function useBindSetting<
 >({ schema, key, object, property, flags = Gio.SettingsBindFlags.DEFAULT }: UseBindSettingOptions<K, P, T, V>): void {
     const { settings } = useSettingsScope(schema);
 
-    useLayoutEffect(() => {
+    const connect = useCallback(() => {
         if (object == null) {
             return;
         }
@@ -152,6 +154,8 @@ function useBindSetting<
             Gio.Settings.unbind(target, propertyName);
         };
     }, [settings, key, object, property, flags]);
+
+    useConnection(connect);
 }
 
 export { useBindSetting };
