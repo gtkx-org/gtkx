@@ -81,6 +81,7 @@ import {
 } from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
 import {
+    isWithinHiddenActivity,
     recordWhileHidden,
     revealedVisibility,
     screenWait,
@@ -710,6 +711,15 @@ const subpages = slot<PreferencesHost, Adw.NavigationPage>("children", Adw.Navig
         reorderSubpages(host, info.children as readonly Adw.NavigationPage[]);
     },
 });
+
+const presentedOnCommit: ElementBehavior<Gtk.Widget, { presentOnCommit?: (widget: Gtk.Widget) => void }> = {
+    update: () => ["presentOnCommit"],
+    committed: (widget, { presentOnCommit }) => {
+        if (!isWithinHiddenActivity(widget)) {
+            presentOnCommit?.(widget);
+        }
+    },
+};
 
 const extraChild = setterSlot<Adw.AlertDialog | Adw.MessageDialog, Gtk.Widget>("children", Gtk.Widget, "setExtraChild");
 
@@ -2503,7 +2513,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             }),
             childSetter,
             breakpoints,
+            presentedOnCommit,
         ],
+    },
+    AdwNavigationPage: {
+        behaviors: [childSetter, presentedOnCommit],
     },
     AdwApplicationWindow: {
         behaviors: [contentSetter, breakpoints],

@@ -22,15 +22,26 @@ const usePresentedInstance = <T,>(
     ref: Ref<T | null> | undefined,
     { usePresent, dismiss }: PresentedOptions<T>,
     props: Props,
-): [T | null, Ref<T>] => {
+): [T | null, Props] => {
     const [instance, setInstance] = useState<T | null>(null);
     const instanceRef = useRef<T | null>(null);
+    const presentedByRef = useRef<Present<T> | null>(null);
     const present = usePresent(props, instance);
 
     const attach = useCallback((attached: T | null) => {
         instanceRef.current = attached;
         setInstance(attached);
     }, []);
+
+    const presentOnce = useCallback(
+        (opening: T) => {
+            if (present !== null && presentedByRef.current !== present) {
+                presentedByRef.current = present;
+                present(opening);
+            }
+        },
+        [present],
+    );
 
     useLayoutEffect(() => {
         const { current } = instanceRef;
@@ -39,14 +50,18 @@ const usePresentedInstance = <T,>(
             return;
         }
 
-        present(current);
+        presentOnce(current);
 
         return () => {
+            presentedByRef.current = null;
             dismiss?.(current);
         };
-    }, [present, dismiss]);
+    }, [present, presentOnce, dismiss]);
 
-    return [instance, useMergedRef<T>(ref, attach)];
+    return [
+        instance,
+        { ref: useMergedRef<T>(ref, attach), ...(dismiss === undefined ? {} : { presentOnCommit: presentOnce }) },
+    ];
 };
 
 const createPresentedComponent = <T,>(
@@ -56,9 +71,9 @@ const createPresentedComponent = <T,>(
     const useNativeProps = options.useNativeProps ?? useRenderedProps;
 
     const PresentedComponent = ({ ref, ...rest }: PresentedProps<T>): ReactNode => {
-        const [instance, mergedRef] = usePresentedInstance(ref, options, rest);
+        const [instance, presentedProps] = usePresentedInstance(ref, options, rest);
         const nativeProps = useNativeProps(instance, rest);
-        const element = Component({ ref: mergedRef, ...nativeProps });
+        const element = Component({ ...presentedProps, ...nativeProps });
 
         return options.wrap ? options.wrap(element, instance) : element;
     };
