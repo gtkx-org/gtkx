@@ -608,11 +608,12 @@ const trackPress = (
     point: Point,
 ): TrackedGesture => {
     const [finger] = fingersOn(sequence, gesture);
+    const previous = sequence.tracked.get(gesture)?.progress;
 
     const progress = finger?.progress ?? {
-        nPress: (sequence.tracked.get(gesture)?.progress.nPress ?? 0) + 1,
+        nPress: (previous?.nPress ?? 0) + 1,
         isRecognized: false,
-        isCounting: false,
+        isCounting: previous?.isCounting ?? false,
         isTimerPending: false,
         restore: () => undefined,
     };

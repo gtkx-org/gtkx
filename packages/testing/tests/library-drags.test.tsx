@@ -1,16 +1,22 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Graphene from "@gtkx/gi/graphene";
+import { Transform } from "@gtkx/gi/gsk";
 import * as Gtk from "@gtkx/gi/gtk";
+import { AdwCarousel } from "@gtkx/jsx/adw";
 import {
+    GtkAdjustment,
     GtkBox,
     GtkButton,
     GtkEntry,
+    GtkFixed,
+    GtkFixedLayoutChild,
     GtkFlowBox,
     GtkGestureDrag,
     GtkLabel,
     GtkListView,
     GtkMultiSelection,
     GtkPaned,
+    GtkScale,
     GtkScrolledWindow,
     GtkSignalListItemFactory,
     GtkStringList,
@@ -18,9 +24,10 @@ import {
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent } from "@gtkx/testing";
-import { createRef, type ReactElement, type ReactNode } from "react";
+import { createRef, type ReactElement, type ReactNode, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+type VolumeProps = { onSave: (value: number) => void };
 type GestureLog = { signals: string[]; offsets: number[] };
 
 const TEXT = "Some text to select";
@@ -114,6 +121,25 @@ const renderFlowBox = async (selectionMode: Gtk.SelectionMode, controllers?: Rea
     );
 
     return { getSelected: () => flowBox.current?.getSelectedChildren().map((child) => child.getIndex()) };
+};
+
+const Volume = ({ onSave }: VolumeProps) => {
+    const [isDragging, setIsDragging] = useState(false);
+
+    return (
+        <GtkScale
+            accessibleLabel="Volume"
+            widthRequest={400}
+            adjustment={<GtkAdjustment upper={100} />}
+            onNotifyCssClasses={(classes, scale) => {
+                setIsDragging(classes.includes("dragging"));
+
+                if (isDragging && !classes.includes("dragging")) {
+                    onSave(scale.getValue());
+                }
+            }}
+        />
+    );
 };
 
 const distanceBetween = (from: Gtk.Widget, to: Gtk.Widget): number =>
@@ -244,6 +270,50 @@ describe("drags that the widgets of GTK handle", () => {
         await userEvent.drag(screen.getByText("A"), 20, 0, { startX: 5, startY: 5, steps: 10 });
         expect(log.offsets).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20]);
         expect(log.signals).toEqual(["drag-begin", "drag-end"]);
+    });
+
+    it("moves a scaled widget by its own pixels inside a carousel", async () => {
+        const offsets: number[][] = [];
+
+        await render(
+            <AdwCarousel>
+                <GtkFixed widthRequest={400} heightRequest={300}>
+                    <GtkFixedLayoutChild transform={Transform.new().scale(2, 2)}>
+                        <GtkLabel
+                            label="Card"
+                            controllers={<GtkGestureDrag onDragUpdate={(x, y) => offsets.push([x, y])} />}
+                        />
+                    </GtkFixedLayoutChild>
+                </GtkFixed>
+            </AdwCarousel>,
+        );
+
+        await userEvent.drag(screen.getByText("Card"), 30, 40);
+
+        expect(offsets).toEqual([
+            [15, 20],
+            [30, 40],
+        ]);
+    });
+
+    it("moves a slider from its press to its release", async () => {
+        const onSave = vi.fn();
+        await render(<Volume onSave={onSave} />);
+        const slider = screen.getByLabelText("Volume", { as: Gtk.Scale });
+        await userEvent.drag(slider, 200, 0, { startX: 10, startY: 10 });
+        expect(slider.getValue()).toBeGreaterThan(25);
+        expect(onSave).toHaveBeenCalledExactlyOnceWith(slider.getValue());
+    });
+
+    it("rejects a slider that the display's pointer cannot drag as given", async () => {
+        await render(<GtkScale accessibleLabel="Volume" adjustment={<GtkAdjustment upper={100} />} />);
+        const slider = screen.getByLabelText("Volume", { as: Gtk.Scale });
+        await userEvent.keyboard(slider, "{Control>}");
+        await expect(userEvent.drag(slider, 200, 0, { startX: 10, startY: 10 })).rejects.toThrow();
+        await userEvent.keyboard(slider, "{/Control}");
+        await userEvent.pointer(slider, "[MouseRight>]");
+        await expect(userEvent.drag(slider, 200, 0, { startX: 10, startY: 10 })).rejects.toThrow();
+        expect(slider.getValue()).toBe(0);
     });
 
     it("drags with the back button of a mouse", async () => {

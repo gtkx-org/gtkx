@@ -2486,9 +2486,12 @@ describe("userEvent gestures", () => {
         await userEvent.rotate(timeline, 1, undefined, { x: 20 });
 
         expect(centers).toEqual([
+            ["rotate", 110, 50],
             ["zoom", 110, 50],
+            ["rotate", 170, 40],
             ["zoom", 170, 40],
             ["rotate", 30, 50],
+            ["zoom", 30, 50],
         ]);
     });
 
@@ -2646,7 +2649,7 @@ describe("userEvent gestures", () => {
         expect(log).toEqual([`long press begin ${held}`, "pressed 0", `swipe update ${moving}`, `swipe ${moving}`]);
     });
 
-    it("emit a long press at the given coordinates, defaulting to the origin", async () => {
+    it("emit a long press at the given coordinates, or at the widget's center", async () => {
         const presses: [number, number][] = [];
 
         const label = await renderGesturedLabel(
@@ -2662,7 +2665,7 @@ describe("userEvent gestures", () => {
         await userEvent.longPress(label, 50, 75);
         expect(presses[0]).toEqual(approximately(50, 75));
         await userEvent.longPress(label);
-        expect(presses[1]).toEqual(approximately(0, 0));
+        expect(presses[1]).toEqual(approximately(label.getWidth() / 2, label.getHeight() / 2));
     });
 
     it("dispatch to the nearest ancestor with the gesture, in that ancestor's coordinates", async () => {
@@ -3424,9 +3427,98 @@ describe("userEvent.stylus", () => {
         ]);
     });
 
-    it("rejects a stroke with no sample, or on a widget with no stylus gesture", async () => {
+    it("reports the earlier samples of a frame as the backlog of its motion", async () => {
+        const log: string[] = [];
+        const drawn: number[] = [];
+        const { PRESSURE, X, Y, XTILT } = Gdk.AxisUse;
+
+        const record = (kind: string, self: Gtk.GestureStylus): void => {
+            const [hasBacklog, backlog] = self.getBacklog();
+
+            const earlier = backlog.map(({ axes, flags }) =>
+                [axes[X], axes[Y], axes[PRESSURE], axes[XTILT], flags].join(" "),
+            );
+
+            log.push(`${kind} ${String(hasBacklog)} ${earlier.join(", ")}`.trim());
+            drawn.push(...backlog.map(({ axes }) => axes[X] ?? 0));
+        };
+
+        const canvas = await renderCanvas(
+            "Canvas",
+            <GtkGestureStylus
+                onDown={(x, _y, self) => {
+                    record("down", self);
+                    drawn.push(x);
+                }}
+                onMotion={(x, _y, self) => {
+                    record(`motion ${axisText(self, PRESSURE)}`, self);
+                    drawn.push(x);
+                }}
+                onUp={(_x, _y, self) => {
+                    record("up", self);
+                }}
+            />,
+        );
+
+        await userEvent.stylus(canvas, [
+            { x: 10, y: 50, pressure: 0.25 },
+            {
+                x: 110,
+                y: 50,
+                pressure: 1,
+                backlog: [
+                    { x: 60, y: 52, xtilt: 0.5 },
+                    { x: 80, y: 51, pressure: 0.75 },
+                ],
+            },
+            { x: 120, y: 50 },
+        ]);
+
+        const flags = String(Gdk.AxisFlags.X | Gdk.AxisFlags.Y | Gdk.AxisFlags.PRESSURE | Gdk.AxisFlags.XTILT);
+
+        expect(log).toEqual([
+            "down false",
+            `motion 1 true 60 52 0.25 0.5 ${flags}, 80 51 0.75 0.5 ${flags}`,
+            "motion 1 false",
+            "up false",
+        ]);
+
+        expect(drawn).toEqual([10, 60, 80, 110, 120]);
+    });
+
+    it.each([false, true])("lets a mouse drag draw on a canvas (in a scrolled window: %s)", async (isScrolled) => {
+        const events: string[] = [];
+
+        const canvas = (
+            <GtkDrawingArea
+                accessibleLabel="Canvas"
+                contentWidth={150}
+                contentHeight={150}
+                controllers={
+                    <GtkGestureStylus
+                        stylusOnly={false}
+                        onDown={(x) => events.push(`down ${String(x)}`)}
+                        onMotion={(x) => events.push(`motion ${String(x)}`)}
+                        onUp={(x) => events.push(`up ${String(x)}`)}
+                    />
+                }
+            />
+        );
+
+        await render(isScrolled ? <GtkScrolledWindow>{canvas}</GtkScrolledWindow> : canvas);
+        await userEvent.drag(screen.getByLabelText("Canvas"), 50, 0, { startX: 10, startY: 10 });
+        expect(events).toEqual(["down 10", "motion 35", "motion 60", "up 60"]);
+    });
+
+    it("rejects a mouse drag on a canvas for styluses only", async () => {
+        const canvas = await renderCanvas("Canvas", <GtkGestureStylus onDown={() => undefined} />);
+        await expect(userEvent.drag(canvas, 50, 0)).rejects.toThrow();
+    });
+
+    it("rejects a stroke with no sample, one that presses with a backlog, or a widget with no stylus gesture", async () => {
         const canvas = await renderCanvas("Canvas", <GtkGestureStylus onDown={() => undefined} />);
         await expect(userEvent.stylus(canvas, [])).rejects.toThrow();
+        await expect(userEvent.stylus(canvas, [{ x: 5, y: 5, backlog: [{ x: 1, y: 1 }] }])).rejects.toThrow();
         const plain = await renderCanvas("Plain", null);
         await expect(userEvent.stylus(plain, [{ x: 10, y: 10 }])).rejects.toThrow();
     });

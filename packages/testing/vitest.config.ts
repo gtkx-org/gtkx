@@ -26,6 +26,7 @@ export default defineConfig({
                     "tests/motion-event-readers.test.tsx",
                     "tests/stale-pointer.test.tsx",
                     "tests/tooltip.test.tsx",
+                    "tests/touch.test.tsx",
                 ],
                 "gtkx.pointer-crossings.config.ts",
             ),
