@@ -7,6 +7,7 @@ import { once } from "node:events";
 import {
     cpSync,
     existsSync,
+    globSync,
     mkdirSync,
     mkdtempDisposableSync,
     readFileSync,
@@ -259,38 +260,74 @@ describe("gtkx build", () => {
         expect(await cachedEntries("second build")).toEqual(entries);
     });
 
-    it("fails to load a chunk of a newer build into a running app that the chunk does not match", async () => {
-        using project = createProject();
-
-        const build = async (name: string): Promise<void> => {
-            project.write(
-                "src/names.ts",
-                `export const ${name} = () => ${JSON.stringify(name)};
-                export const announce = () => process.stdout.write(${name}() + " started\\n");`,
-            );
-
-            project.write("src/page.ts", `import { ${name} } from "./names.ts";\nexport const page = ${name}();`);
-            await invoke(["build", "--cwd", project.root]);
-        };
-
-        project.write(
-            "src/index.ts",
-            `import { once } from "node:events";
-            import { announce } from "./names.ts";
+    it.each([
+        {
+            name: "an app",
+            entry: `import { announce } from "./names.ts";
             announce();
             await once(process.stdin, "data");
             process.stdin.destroy();
-            process.stdout.write(await import("./page.ts").then(({ page }) => page, () => "not loaded"));`,
-        );
+            process.stdout.write((await import("./page.ts")).page);`,
+        },
+        {
+            name: "a worker",
+            entry: `import { Worker } from "node:worker_threads";
+            const worker = new Worker(new URL("./worker.ts", import.meta.url));
+            await once(process.stdin, "data");
+            process.stdin.destroy();
+            worker.postMessage("load");`,
+        },
+    ])(
+        "loads the lazy modules of its own build into $name that an update replaces while it runs",
+        async ({ entry }) => {
+            using project = createProject();
+            using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-build-update-"));
 
-        await build("first");
-        const app = spawn(process.execPath, [join(project.root, "dist/bundle.mjs")], { timeout: 120_000 });
-        const output = text(app.stdout);
-        await once(app.stdout, "readable");
-        await build("second");
-        app.stdin.write("load\n");
-        expect(await output).toBe("first started\nnot loaded");
-    });
+            const install = async (name: string, page: string): Promise<void> => {
+                project.write(
+                    "src/names.ts",
+                    `export const ${name} = () => ${JSON.stringify(name)};
+                export const announce = () => process.stdout.write(${name}() + " started\\n");`,
+                );
+
+                project.write(
+                    `src/${name}.ts`,
+                    `import { ${name} } from "./names.ts";\nexport const text = ${name}();`,
+                );
+
+                project.write("src/page.ts", page);
+                await invoke(["build", "--cwd", project.root]);
+
+                for (const file of globSync("**/*", { cwd: installed.path, withFileTypes: true })) {
+                    if (file.isFile()) {
+                        unlinkSync(join(file.parentPath, file.name));
+                    }
+                }
+
+                cpSync(join(project.root, "dist"), installed.path, { recursive: true });
+            };
+
+            project.write("src/index.ts", `import { once } from "node:events";\n${entry}`);
+
+            project.write(
+                "src/worker.ts",
+                `import { once } from "node:events";
+            import { parentPort } from "node:worker_threads";
+            import { announce } from "./names.ts";
+            announce();
+            await once(parentPort, "message");
+            process.stdout.write((await import("./page.ts")).page);`,
+            );
+
+            await install("first", 'export const page = (await import("./first.ts")).text;');
+            const app = spawn(process.execPath, [join(installed.path, "bundle.mjs")], { timeout: 120_000 });
+            const output = text(app.stdout);
+            await once(app.stdout, "readable");
+            await install("second", 'import { text } from "./second.ts";\nexport const page = text;');
+            app.stdin.write("load\n");
+            expect(await output).toBe("first started\nfirst");
+        },
+    );
 
     it("maps the stack traces of a built app to its sources and its libraries' files only with sourceMaps", async () => {
         using project = createProject();

@@ -171,11 +171,18 @@ const quit = (): typeof Gdk.EVENT_PROPAGATE | typeof Gdk.EVENT_STOP => {
  * running, such as a timer, delays the new start. Under `gtkx dev`, the development server starts the app again.
  *
  * The app starts with the arguments and the environment of this process, so a variable set in `process.env` before the
- * call reaches it. Once a root has rendered, `--gapplication-service` is left out, so an app that D-Bus or autostart
- * launched opens its window. Before the first render it is kept, so such an app still starts without its windows.
+ * call reaches it, and so does a change to `process.argv`. An argument that does something once, such as one that
+ * starts a timer, would do it again. To start without arguments, call `process.argv.splice(2)` first. Once a root has
+ * rendered, `--gapplication-service` is left out, so an app that D-Bus or autostart launched opens its window. Before
+ * the first render it is kept, so such an app still starts without its windows.
  *
- * An app packaged as an AppImage starts from its image. A signal that ends the process, such as `SIGTERM`, cancels the
- * new start. In a test that imports `@gtkx/testing`, it only quits.
+ * An app that `gtkx deploy` packaged starts through its launcher, or from its image as an AppImage. After an update, the
+ * new version therefore starts with its own `launcherEnv` and `nodeFlags`. A variable that this process changed in
+ * `process.env` keeps its value, also when `launcherEnv` sets it. A Flatpak that was updated while it ran starts again in
+ * the sandbox of the new version.
+ *
+ * A signal that ends the process, such as `SIGTERM`, cancels the new start. In a test that imports `@gtkx/testing`, it
+ * only quits.
  */
 const relaunch = (): void => {
     requestRelaunch(hasRendered);
