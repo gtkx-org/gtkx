@@ -411,7 +411,7 @@ const userEventReports = {
     dragAndDrop: async (
         source: Gtk.Accessible,
         target: Gtk.Accessible,
-        options?: DragAndDropOptions,
+        options?: DropOptions,
     ): Promise<DragAndDropReport> => ({
         isDropped: await dragAndDrop(defaultState, { dragged: source, destination: target }, undefined, options),
     }),
