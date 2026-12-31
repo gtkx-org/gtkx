@@ -29,7 +29,7 @@ export { createSvgComponent } from "./components/svg.js";
 export { createTreeListModelComponent } from "./components/tree-list-model.js";
 export { createPreferencesWindowComponent, createWindowComponent } from "./components/window.js";
 export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
-export { ParentWindowContext } from "./hooks/use-parent-window.js";
+export { ParentWindowContext, useRootWindow } from "./hooks/use-parent-window.js";
 export { useLatestRef } from "./hooks/use-latest-ref.js";
 export { useMergedRef } from "./hooks/use-merged-refs.js";
 export { ToastContext, type ToastTarget, useToastHost } from "./hooks/use-toast-host.js";
@@ -105,6 +105,7 @@ export type {
     AdwMultiLayoutViewProps,
 } from "./prop-types.js";
 export type { InspectionConfig } from "./reconciler/host-config.js";
+export { orderColumns } from "./element-behaviors.js";
 export { didApplyAnimatedProps } from "./reconciler/animated-props.js";
 export { flushAnimatedProps } from "./reconciler/apply-props.js";
 export { findReleasedFocus, keepingFocus, regrabFocus } from "./reconciler/focus.js";

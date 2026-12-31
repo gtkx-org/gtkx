@@ -18,7 +18,7 @@ import { findList } from "./first-header.js";
 import { afterLayout } from "./layout.js";
 import { findFocusedRow } from "./list-focus.js";
 import { scrollToPosition } from "./scrolling.js";
-import { findChildAt, getPointArea, ViewMenu } from "./view-menu.js";
+import { findChildAt, getPointArea, getShownArea, MENU_KEYS, ViewMenu } from "./view-menu.js";
 
 type ViewRowMenuProps = RowMenuProps & {
     view: ItemView | null;
@@ -28,24 +28,7 @@ type ViewRowMenuProps = RowMenuProps & {
 type MenuOpenerProps = Omit<ViewRowMenuProps, "view"> & { view: ItemView };
 type OpenMenu = (row: Gtk.Widget, area: Gdk.Rectangle) => boolean;
 
-const MENU_KEYS = "Menu|<Shift>F10";
-
 const getList = (view: ItemView): Gtk.ListBase | null => (view instanceof Gtk.ColumnView ? findList(view) : view);
-
-function getShownArea(view: ItemView, row: Gtk.Widget): Gdk.Rectangle {
-    const [, bounds] = row.computeBounds(view);
-
-    const area = new Gdk.Rectangle({
-        x: Math.round(bounds.getX()),
-        y: Math.round(bounds.getY()),
-        width: Math.round(bounds.getWidth()),
-        height: Math.round(bounds.getHeight()),
-    });
-
-    const [, shown] = area.intersect(new Gdk.Rectangle({ width: view.getWidth(), height: view.getHeight() }));
-
-    return shown;
-}
 
 function openAtFocus(view: ItemView, open: OpenMenu): boolean {
     const row = findFocusedRow(view);

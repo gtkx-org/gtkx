@@ -35,6 +35,11 @@ export default defineConfig({
                 "gtkx.real-key-events.config.ts",
             ),
             project(
+                "components-focusable-column-headers",
+                ["tests/header-keys.test.tsx", "tests/header-menu.test.tsx"],
+                "gtkx.focusable-column-headers.config.ts",
+            ),
+            project(
                 "components-kept-expanded-ids",
                 ["tests/tree-rows.test.tsx", "tests/list-view-tree.test.tsx"],
                 "gtkx.kept-expanded-ids.config.ts",

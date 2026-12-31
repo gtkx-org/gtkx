@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkGestureClick, type GtkPopoverMenuProps } from "@gtkx/jsx/gtk";
-import { useRef, useState } from "react";
+import { createLogger, type Logger } from "@gtkx/utils";
+import { type ReactNode, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import type { ColumnViewColumn } from "../types.js";
+import { focusTitle, getHeader, getTitles, HeaderKeys } from "./header-keys.js";
 import { findChildAt, getPointArea, ViewMenu } from "./view-menu.js";
 
 type HeaderMenusProps = {
@@ -12,32 +14,56 @@ type HeaderMenusProps = {
     columns: readonly ColumnViewColumn<never>[];
 };
 
-type MenuOpenerProps = {
-    view: Gtk.ColumnView;
-    column: ColumnViewColumn<never>;
-};
+type HeaderControlsProps = HeaderMenusProps & { view: Gtk.ColumnView };
+type OpenMenu = { id: string; place: Gdk.Rectangle; title: Gtk.Widget | null };
 
-function getMenuModel({ headerMenu }: ColumnViewColumn<never>): GtkPopoverMenuProps["menuModel"] {
-    return headerMenu instanceof Gio.MenuModel ? headerMenu : <>{headerMenu}</>;
+const log: Logger = createLogger("components");
+let hasWarned = false;
+
+function warnUnfocusableHeaders(columns: readonly ColumnViewColumn<never>[]): void {
+    if (hasWarned || !columns.some(({ isSortable, headerMenu }) => isSortable === true || headerMenu != null)) {
+        return;
+    }
+
+    hasWarned = true;
+
+    log.warn(
+        "The headers of a ColumnView sort and open their menu only with a pointer. In GTKX 3, Tab and the arrow keys " +
+            "will reach them; set future.v3FocusableColumnHeaders to let them now.",
+    );
 }
+
+const getMenuModel = ({ headerMenu }: ColumnViewColumn<never>): GtkPopoverMenuProps["menuModel"] =>
+    headerMenu instanceof Gio.MenuModel ? headerMenu : <>{headerMenu}</>;
+
+const opensOwnMenu = ({ headerMenu, headerMenuCustomChildren }: ColumnViewColumn<never>): boolean =>
+    headerMenuCustomChildren != null || (future.v3FocusableColumnHeaders && headerMenu != null);
 
 function findColumnId(view: Gtk.ColumnView, x: number, y: number): string | null {
-    const header = view.getFirstChild();
-    const title = findChildAt(view, header, x, y);
-    const index = [...(header?.observeChildren() ?? [])].findIndex((child) => child === title);
-    const column = [...view.getColumns()][index];
+    const title = findChildAt(view, getHeader(view), x, y);
 
-    return column instanceof Gtk.ColumnViewColumn ? column.getId() : null;
+    return getTitles(view).find((candidate) => candidate.title === title)?.column.getId() ?? null;
 }
 
-function MenuOpener({ view, column }: MenuOpenerProps): ReactNode {
-    const [place, setPlace] = useState<Gdk.Rectangle | null>(null);
-    const popover = useRef<Gtk.PopoverMenu>(null);
+function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
+    const [menu, setMenu] = useState<OpenMenu | null>(null);
+    const [popovers] = useState(() => new Map<string, Gtk.PopoverMenu>());
+    const hasMenu = (id: string | null): id is string => id !== null && popovers.get(id)?.getMenuModel() != null;
 
     const openAtPointer = (x: number, y: number, gesture: Gtk.Gesture): void => {
-        if (popover.current?.getMenuModel() != null && findColumnId(view, x, y) === column.id) {
-            setPlace(getPointArea(x, y));
+        const id = findColumnId(view, x, y);
+
+        if (hasMenu(id)) {
+            setMenu({ id, place: getPointArea(x, y), title: null });
             gesture.setState(Gtk.EventSequenceState.CLAIMED);
+        }
+    };
+
+    const close = ({ id, title }: OpenMenu): void => {
+        setMenu((current) => (current?.id === id ? null : current));
+
+        if (title !== null) {
+            focusTitle(view, title);
         }
     };
 
@@ -48,24 +74,44 @@ function MenuOpener({ view, column }: MenuOpenerProps): ReactNode {
                 propagationPhase={Gtk.PropagationPhase.CAPTURE}
                 onPressed={(_count, x, y, gesture) => openAtPointer(x, y, gesture)}
             />
-            <ViewMenu
-                ref={popover}
-                view={view}
-                menuModel={getMenuModel(column)}
-                customChildren={column.headerMenuCustomChildren}
-                place={place}
-                onClosed={() => setPlace(null)}
-            />
+            {future.v3FocusableColumnHeaders && (
+                <HeaderKeys
+                    view={view}
+                    hasMenu={hasMenu}
+                    onOpenMenu={(id, title, place) => setMenu({ id, title, place })}
+                />
+            )}
+            {columns.filter(opensOwnMenu).map((column) => (
+                <ViewMenu
+                    key={column.id}
+                    ref={(popover) => {
+                        if (popover !== null) {
+                            popovers.set(column.id, popover);
+                        }
+
+                        return () => {
+                            popovers.delete(column.id);
+                        };
+                    }}
+                    view={view}
+                    menuModel={getMenuModel(column)}
+                    customChildren={column.headerMenuCustomChildren}
+                    place={menu?.id === column.id ? menu.place : null}
+                    onClosed={() => menu !== null && close(menu)}
+                />
+            ))}
         </>
     );
 }
 
 function HeaderMenus({ view, columns }: HeaderMenusProps): ReactNode {
-    return view === null
-        ? null
-        : columns
-              .filter((column) => column.headerMenuCustomChildren != null)
-              .map((column) => <MenuOpener key={column.id} view={view} column={column} />);
+    if (process.env.NODE_ENV !== "production" && !future.v3FocusableColumnHeaders) {
+        warnUnfocusableHeaders(columns);
+    }
+
+    return view !== null && (future.v3FocusableColumnHeaders || columns.some(opensOwnMenu)) ? (
+        <HeaderControls view={view} columns={columns} />
+    ) : null;
 }
 
-export { getMenuModel, HeaderMenus };
+export { getMenuModel, HeaderMenus, opensOwnMenu };

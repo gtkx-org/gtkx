@@ -14,9 +14,11 @@ import type {
     SortProps,
 } from "./types.js";
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
+import { findColumn, useColumnOrder } from "./internal/columns.js";
 import { useControlledSync } from "./internal/controlled-sync.js";
 import { useFirstHeader } from "./internal/first-header.js";
-import { getMenuModel, HeaderMenus } from "./internal/header-menu.js";
+import { FocusedCellReporter } from "./internal/focused-cell.js";
+import { getMenuModel, HeaderMenus, opensOwnMenu } from "./internal/header-menu.js";
 import { RowMenu } from "./internal/row-menu.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
@@ -77,6 +79,8 @@ const COLUMN_VIEW_PROPS = [
     "sortColumn",
     "sortOrder",
     "onSortChanged",
+    "onColumnOrderChanged",
+    "onFocusedCellChanged",
     "estimatedItemHeight",
     "ref",
 ] as const satisfies (keyof ColumnViewProps)[];
@@ -90,7 +94,7 @@ const COLUMN_VIEW_PROPS = [
  * about 200 items bound around the rows on screen, and each of them has a mounted cell in every visible column.
  */
 const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewProps): ReactNode {
-    const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle, ref } = props;
+    const { renderHeader, rowProps, columns, expanderDescriptions, shouldRecycle, onFocusedCellChanged, ref } = props;
     const rest = omit(props, COLUMN_VIEW_PROPS);
     const height = props.estimatedItemHeight ?? -1;
     const [view, refCallback, viewRef] = useWidgetRef<Gtk.ColumnView>(ref);
@@ -108,6 +112,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
     });
 
     useColumnSorting(view, props, columnList);
+    useColumnOrder(view, columnList, props.onColumnOrderChanged);
     useWatchedRoot(view);
 
     return (
@@ -139,6 +144,9 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
             {headers}
             {rows}
             <ViewabilityReporters {...props} view={view} state={collection.state} />
+            {view !== null && onFocusedCellChanged != null && (
+                <FocusedCellReporter view={view} state={collection.state} onChanged={onFocusedCellChanged} />
+            )}
         </>
     );
 } as ColumnViewComponent;
@@ -147,20 +155,6 @@ const expanderIndexFor = (columns: readonly ColumnViewColumn<never>[]): number =
     const marked = columns.findIndex((column) => column.hasExpander === true && column.visible !== false);
 
     return marked === -1 ? columns.findIndex((column) => column.visible !== false) : marked;
-};
-
-const columnById = (view: Gtk.ColumnView, id: string): Gtk.ColumnViewColumn | null => {
-    const columns = view.getColumns();
-
-    for (let index = 0; index < columns.getNItems(); index++) {
-        const column = columns.getItem(index);
-
-        if (column instanceof Gtk.ColumnViewColumn && column.getId() === id) {
-            return column;
-        }
-    }
-
-    return null;
 };
 
 const getSortTarget = (view: Gtk.ColumnView | null, sortColumn: string | null | undefined): SortTarget | null => {
@@ -172,7 +166,7 @@ const getSortTarget = (view: Gtk.ColumnView | null, sortColumn: string | null | 
         return { view, column: null };
     }
 
-    const column = columnById(view, sortColumn);
+    const column = findColumn(view, sortColumn);
 
     return column === null ? null : { view, column };
 };
@@ -278,7 +272,7 @@ const ColumnCells = ({
                 factory={factory}
                 sorter={column.isSortable === true ? <GtkCustomSorter /> : null}
                 {...rest}
-                headerMenu={column.headerMenuCustomChildren == null ? getMenuModel(column) : null}
+                headerMenu={opensOwnMenu(column) ? null : getMenuModel(column)}
             />
             {cells}
         </>

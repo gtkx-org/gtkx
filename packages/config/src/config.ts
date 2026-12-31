@@ -1017,6 +1017,22 @@ type FutureOptions = {
      * @defaultValue `false`: the button is a `GtkButton` without a state, and GTKX logs a warning in development
      */
     v3DrawerToggleButton?: boolean | undefined;
+    /**
+     * Whether the keyboard reaches the headers of a `ColumnView` from `@gtkx/components`. Tab and Shift+Tab, or Up from
+     * the first row, move the focus to the headers that can sort or have a menu, and Left and Right move it between them.
+     * Enter and Space sort by the column, the Menu key and Shift+F10 open its `headerMenu`, and Down returns to the rows.
+     * The arrow keys and Enter also work in a header menu that a right-click opened.
+     *
+     * Tab then stops at the headers before the rows, so change the tests that count its steps. `grabFocus()` on the view
+     * still focuses a row. GTKX opens the menu of a header itself, so `getHeaderMenu()` of the `Gtk.ColumnViewColumn`
+     * returns `null`.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the headers never take the keyboard focus, and only a pointer sorts by a column or opens its
+     * menu
+     */
+    v3FocusableColumnHeaders?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1074,6 +1090,7 @@ type ResolvedConfig = {
         v3LocalSymbols: boolean;
         v3ProjectModulePaths: boolean;
         v3DrawerToggleButton: boolean;
+        v3FocusableColumnHeaders: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1259,6 +1276,7 @@ const futureSchema = z.strictObject({
     v3LocalSymbols: z.boolean({ error: "must be a boolean" }).optional(),
     v3ProjectModulePaths: z.boolean({ error: "must be a boolean" }).optional(),
     v3DrawerToggleButton: z.boolean({ error: "must be a boolean" }).optional(),
+    v3FocusableColumnHeaders: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1475,6 +1493,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3LocalSymbols: config.future?.v3LocalSymbols === true,
         v3ProjectModulePaths: config.future?.v3ProjectModulePaths === true,
         v3DrawerToggleButton: config.future?.v3DrawerToggleButton === true,
+        v3FocusableColumnHeaders: config.future?.v3FocusableColumnHeaders === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

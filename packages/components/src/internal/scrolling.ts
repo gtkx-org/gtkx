@@ -66,13 +66,15 @@ function scrollToPosition(
     view: ItemView,
     position: number,
     orientation: Gtk.Orientation = Gtk.Orientation.VERTICAL,
+    focusColumn: Gtk.ColumnViewColumn | null = null,
 ): void {
     const scroll = new Gtk.ScrollInfo();
-    scroll.setEnableHorizontal(orientation === Gtk.Orientation.HORIZONTAL);
+    scroll.setEnableHorizontal(orientation === Gtk.Orientation.HORIZONTAL || focusColumn !== null);
     scroll.setEnableVertical(orientation === Gtk.Orientation.VERTICAL);
 
     if (view instanceof Gtk.ColumnView) {
-        view.scrollTo(position, null, Gtk.ListScrollFlags.NONE, scroll);
+        const flags = focusColumn === null ? Gtk.ListScrollFlags.NONE : Gtk.ListScrollFlags.FOCUS;
+        view.scrollTo(position, focusColumn, flags, scroll);
     } else {
         view.scrollTo(position, Gtk.ListScrollFlags.NONE, scroll);
     }
