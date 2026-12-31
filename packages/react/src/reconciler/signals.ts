@@ -281,7 +281,7 @@ const holdNotify = (
 ): undefined => {
     const notified = notifiedProperty(notify, args);
 
-    if (notified !== null && !pendingWrites.includes(notified) && !pendingWrites.includes(null)) {
+    if (notified !== null && !isWriting(notified)) {
         heldNotifies
             .getOrInsertComputed(record.owner, () => new Map())
             .getOrInsertComputed(record, () => new Map())
