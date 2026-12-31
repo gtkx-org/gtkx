@@ -2,7 +2,7 @@ import type { DrawerNavigationState, ParamListBase } from "@react-navigation/cor
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwHeaderBar, AdwOverlaySplitView, AdwToolbarView, AdwViewStack, AdwWindowTitle } from "@gtkx/jsx/adw";
-import { GtkButton, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import { GtkScrolledWindow } from "@gtkx/jsx/gtk";
 import { DrawerActions, NavigationProvider } from "@react-navigation/core";
 import { useCallback, useEffect, useRef } from "react";
 import type {
@@ -19,6 +19,7 @@ import { usePopToTopOnBlur } from "../shared/use-pop-to-top-on-blur.js";
 import { DrawerCollapsedContext } from "./drawer-collapsed-context.js";
 import { DrawerItemList } from "./drawer-item-list.js";
 import { DrawerStatusContext, getDrawerStatus } from "./drawer-status.js";
+import { DrawerToggle } from "./drawer-toggle.js";
 
 type DrawerViewProps = DrawerNavigationConfig & {
     state: DrawerNavigationState<ParamListBase>;
@@ -78,17 +79,6 @@ const DrawerContent = (props: DrawerContentProps): ReactNode => (
     </AdwToolbarView>
 );
 
-const DrawerToggle = ({ navigation }: { navigation: DrawerNavigationHelpers }): ReactNode => (
-    <GtkButton
-        iconName="sidebar-show-symbolic"
-        tooltipText="Toggle Sidebar"
-        accessibleLabel="Toggle Sidebar"
-        onClicked={() => {
-            navigation.dispatch(DrawerActions.toggleDrawer());
-        }}
-    />
-);
-
 const DrawerHeader = ({ descriptor, navigation }: DrawerHeaderProps): ReactNode => {
     const { route, options } = descriptor;
 
@@ -101,7 +91,7 @@ const DrawerHeader = ({ descriptor, navigation }: DrawerHeaderProps): ReactNode 
             {options.header === undefined ? (
                 <HeaderBar
                     options={options}
-                    start={<DrawerToggle navigation={navigation} />}
+                    start={<DrawerToggle label={options.drawerToggleLabel} navigation={navigation} />}
                     titleWidget={<AdwWindowTitle title={options.title ?? route.name} />}
                 />
             ) : (
@@ -117,7 +107,6 @@ const DrawerPage = ({ descriptor, isFocused, isLoaded }: DrawerPageProps): React
     return (
         <ScenePage
             name={route.key}
-            title={options.title ?? route.name}
             isFocused={isFocused}
             isLoaded={isLoaded || options.lazy === false}
             render={() => descriptor.render()}
@@ -150,7 +139,10 @@ const DrawerView = ({ state, navigation, descriptors, drawerContent, ...config }
                     onNotifyShowSidebar={onShowSidebarChanged}
                     sidebar={<>{sidebar}</>}
                 >
-                    <AdwToolbarView top={<DrawerHeader descriptor={descriptor} navigation={navigation} />}>
+                    <AdwToolbarView
+                        accessibleLabel={descriptor.options.title ?? descriptor.route.name}
+                        top={<DrawerHeader descriptor={descriptor} navigation={navigation} />}
+                    >
                         <AdwViewStack visibleChildName={focused.key}>
                             {state.routes.map((route) => (
                                 <DrawerPage

@@ -12,6 +12,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { createDrawerNavigator, createStackNavigator, DrawerActions, useNavigation } from "@gtkx/navigation";
 import { screen, within } from "@gtkx/testing";
+import { future } from "virtual:gtkx-config";
 import { getAncestor } from "./widget-ancestors.js";
 
 type StateHistory = (NavigationState | undefined)[];
@@ -19,7 +20,6 @@ type ScreenConfig = { name: string; text: string; options?: DrawerNavigationOpti
 
 const Drawer = createDrawerNavigator();
 const NestedStack = createStackNavigator();
-const TOGGLE_NAME = "Toggle Sidebar";
 const INBOX: ScreenConfig = { name: "Inbox", text: "Inbox Content" };
 const SETTINGS: ScreenConfig = { name: "Settings", text: "Settings Content" };
 const ARCHIVE: ScreenConfig = { name: "Archive", text: "Archive Content" };
@@ -115,7 +115,12 @@ const querySidebarLabel = (label: string): Gtk.Widget | null => {
     return list === null ? null : within(list).queryByText(label);
 };
 
-const toggleButton = (): Gtk.Widget => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: TOGGLE_NAME });
+const toggleButton = (name = "Toggle Sidebar"): Gtk.Widget => {
+    const { TOGGLE_BUTTON, BUTTON } = Gtk.AccessibleRole;
+
+    return screen.getByRole(future.v3DrawerToggleButton ? TOGGLE_BUTTON : BUTTON, { name });
+};
+
 const splitView = (): Adw.OverlaySplitView => getAncestor(toggleButton(), Adw.OverlaySplitView);
 
 const lastState = (states: readonly (NavigationState | undefined)[]): NavigationState => {

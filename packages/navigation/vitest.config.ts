@@ -25,6 +25,11 @@ export default defineConfig({
                 ["tests/split-view-*.test.tsx"],
                 "gtkx.kept-split-view-content.config.ts",
             ),
+            project(
+                "navigation-drawer-toggle-button",
+                ["tests/drawer-*.test.tsx"],
+                "gtkx.drawer-toggle-button.config.ts",
+            ),
         ],
     },
 });
