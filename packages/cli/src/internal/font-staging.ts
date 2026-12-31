@@ -37,7 +37,7 @@ const resolveAbsoluteImport = (root: string, assetSource: string): string | null
 
 const resolvePackageImport = (importer: string, assetSource: string): string | null => {
     try {
-        return createRequire(importer).resolve(assetSource);
+        return existingPath(createRequire(importer).resolve(assetSource));
     } catch {
         return null;
     }
