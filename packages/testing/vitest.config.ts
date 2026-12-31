@@ -63,6 +63,7 @@ export default defineConfig({
                 project("testing-gl-renderer", ["tests/screenshot.test.tsx"]),
                 defineConfig({ test: { env: { GSK_RENDERER: "gl" } } }),
             ),
+            project("testing-tree-attributes", ["tests/pretty-widget.test.tsx"], "gtkx.tree-attributes.config.ts"),
         ],
     },
 });

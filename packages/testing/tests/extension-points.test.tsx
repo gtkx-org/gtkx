@@ -3,11 +3,14 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import {
     buildQueries,
+    computeAccessibleDescription,
+    computeAccessibleName,
     computeHeadingLevel,
     createEvent,
     fireEvent,
     getElementError,
     getQueriesForElement,
+    getRoles,
     isInaccessible,
     prettyWidget,
     queryAllByObjectProperty,
@@ -173,6 +176,19 @@ describe("library-facing helpers", () => {
         expect(shown && computeHeadingLevel(shown)).toBeUndefined();
         expect(shown && isInaccessible(shown)).toBe(false);
         expect(excluded && isInaccessible(excluded)).toBe(true);
+    });
+
+    it("compute the accessible name and description that the matchers compare, or an empty text", async () => {
+        const { container } = await render(
+            <VBox>
+                <GtkButton iconName="edit-delete-symbolic" accessibleLabel="Delete" tooltipText="Delete the note" />
+                <GtkButton iconName="edit-copy-symbolic" />
+            </VBox>,
+        );
+
+        const buttons = getRoles(container).get("button") ?? [];
+        expect(buttons.map((button) => computeAccessibleName(button))).toEqual(["Delete", ""]);
+        expect(buttons.map((button) => computeAccessibleDescription(button))).toEqual(["Delete the note", ""]);
     });
 });
 

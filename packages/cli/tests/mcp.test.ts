@@ -206,6 +206,107 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("answers MCP with dots for the text of password fields", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { AdwPasswordEntryRow } from "@gtkx/jsx/adw";
+            import { GtkBox, GtkButton, GtkEntry, GtkListBox, GtkPasswordEntry } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkPasswordEntry accessibleLabel="Password" text="secret-1" />
+                    <GtkEntry accessibleLabel="Token" visibility={false} text="secret-2" />
+                    <GtkEntry accessibleLabel="User" text="ada" />
+                    <GtkListBox>
+                        <AdwPasswordEntryRow
+                            title="Passphrase"
+                            text="secret-3"
+                            suffix={<GtkButton label="Generate" />}
+                        />
+                    </GtkListBox>
+                </GtkBox>
+            );`,
+        );
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const hidden = expect.stringMatching(/^(.)\1{7}$/u) as string;
+                const inspect = (widgetId: unknown) =>
+                    callTool(client, "gtkx_get_widget_props", { widgetId, properties: ["text"] });
+
+                const fields = await queryWidgets(client, { by: "role", value: "text_box" });
+
+                expect(fields.map(({ name, text }) => [name, text])).toEqual([
+                    ["Password", hidden],
+                    ["Token", hidden],
+                    ["User", "ada"],
+                    ["Passphrase", hidden],
+                ]);
+
+                const [row] = await queryWidgets(client, { by: "role", value: "list_item" });
+                expect(row?.text).toEqual(hidden);
+                const password = await inspect(fields[0]?.id);
+                expect(JSON.parse(password.text)).toMatchObject({ properties: { text: { value: hidden } } });
+
+                for (const widget of [...fields, row]) {
+                    expect((await inspect(widget?.id)).text).not.toContain("secret-");
+                }
+
+                const [reveal] = await queryWidgets(client, { by: "role", value: "button", options: { name: "Show Password" } });
+                await callTool(client, "gtkx_click", { widgetId: reveal?.id });
+                expect((await inspect(row?.id)).text).not.toContain("secret-");
+                const { text: tree } = await callTool(client, "gtkx_get_widget_tree", {});
+                expect(tree).toContain("Generate");
+                expect(tree).not.toContain("secret-");
+            });
+        });
+    });
+
+    it("reports accessible names, descriptions, invalid and required fields to MCP", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkButton, GtkEntry } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                    <GtkButton iconName="edit-delete-symbolic" />
+                    <GtkButton iconName="edit-delete-symbolic" accessibleLabel="Delete" />
+                    <GtkEntry
+                        accessibleLabel="User"
+                        accessibleDescription="Enter a user name"
+                        accessibleInvalid={Gtk.AccessibleInvalidState.TRUE}
+                        accessibleRequired
+                    />
+                </GtkBox>
+            );`,
+        );
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const user = { name: "User", description: "Enter a user name", invalid: true, required: true };
+                const [field] = await queryWidgets(client, { by: "role", value: "text_box" });
+                expect(field).toMatchObject(user);
+                const props = await callTool(client, "gtkx_get_widget_props", { widgetId: field?.id, maxDepth: 0 });
+                expect(JSON.parse(props.text)).toMatchObject(user);
+                const { text: tree } = await callTool(client, "gtkx_get_widget_tree", {});
+                expect(tree).toMatch(/<Button id="\d+" name="GtkButton" role="button">/);
+                expect(tree).toMatch(/<Button id="\d+" accessible-name="Delete" name="GtkButton" role="button">/);
+
+                expect(tree).toMatch(
+                    /<Entry id="\d+" accessible-description="Enter a user name" accessible-invalid="true" accessible-name="User" accessible-required="true" name="GtkEntry" role="text_box">/,
+                );
+            });
+        });
+    });
+
     it("keeps retrying an MCP query for as long as its timeout option asks", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

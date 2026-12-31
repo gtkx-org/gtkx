@@ -577,6 +577,19 @@ type FutureOptions = {
      */
     v3SpokenNames?: boolean | undefined;
     /**
+     * Whether the widget trees that `@gtkx/testing` prints show what assistive technology learns about each widget:
+     * `accessible-name`, `accessible-description`, `accessible-required`, `accessible-invalid`, and each of
+     * `accessible-checked`, `accessible-pressed`, `accessible-selected`, `accessible-expanded` and `accessible-busy`
+     * whose state is on. An icon button without a name then looks different from one named "Delete". A name that
+     * equals the text printed for the widget is left out. `screen.debug()`, `prettyWidget`, `logWidget`, the errors of
+     * failed queries and snapshots print these trees, so stored snapshots of widgets must be updated once. The names
+     * follow {@link FutureOptions.v3SpokenNames}. The widget tree of the MCP server that `gtkx dev` runs always has
+     * these attributes.
+     *
+     * @defaultValue `false`: the trees show only that a widget is disabled, hidden or not mapped
+     */
+    v3AccessibleTreeAttributes?: boolean | undefined;
+    /**
      * Whether a signal handler receives an array without the separate argument that holds its length, as methods and
      * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
      * `open` handler on `Gio.Application` then receives `(files, hint)`, and the `onDrop` handler of a
@@ -992,6 +1005,7 @@ type ResolvedConfig = {
         v3PointerCrossings: boolean;
         v3RealKeyEvents: boolean;
         v3SpokenNames: boolean;
+        v3AccessibleTreeAttributes: boolean;
         v3SignalHandlerArguments: boolean;
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
@@ -1174,6 +1188,7 @@ const futureSchema = z.strictObject({
     v3PointerCrossings: z.boolean({ error: "must be a boolean" }).optional(),
     v3RealKeyEvents: z.boolean({ error: "must be a boolean" }).optional(),
     v3SpokenNames: z.boolean({ error: "must be a boolean" }).optional(),
+    v3AccessibleTreeAttributes: z.boolean({ error: "must be a boolean" }).optional(),
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
@@ -1387,6 +1402,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3PointerCrossings: config.future?.v3PointerCrossings === true,
         v3RealKeyEvents: config.future?.v3RealKeyEvents === true,
         v3SpokenNames: config.future?.v3SpokenNames === true,
+        v3AccessibleTreeAttributes: config.future?.v3AccessibleTreeAttributes === true,
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
