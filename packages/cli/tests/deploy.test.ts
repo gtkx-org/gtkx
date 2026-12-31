@@ -337,12 +337,11 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
     return project;
 };
 
-const createSettingsProject = (deploy: Record<string, unknown> = {}, settingsSchemas: string[] = []) => {
-    const project = createHelperProject(
-        { settingsSchemas },
-        { node: { source: "host", shouldStrip: false }, ...deploy },
-    );
-
+const createSettingsProject = (
+    deploy: Record<string, unknown> = {},
+    config: { settingsSchemas: string[]; glitter?: boolean } = { settingsSchemas: [] },
+) => {
+    const project = createHelperProject(config, { node: { source: "host", shouldStrip: false }, ...deploy });
     linkWorkspaceBindings(project.root);
     project.write("data/org.gtkx.example.gschema.xml", renderSchema("org.gtkx.example"));
 
@@ -356,7 +355,7 @@ const createSettingsProject = (deploy: Record<string, unknown> = {}, settingsSch
     }
 
     const systemSchemas = join(project.root, "system-schemas");
-    writeSchemas(systemSchemas, Object.fromEntries(settingsSchemas.map((id) => [id, renderSchema(id)])));
+    writeSchemas(systemSchemas, Object.fromEntries(config.settingsSchemas.map((id) => [id, renderSchema(id)])));
     vi.stubEnv("GSETTINGS_SCHEMA_DIR", systemSchemas);
 
     onTestFinished(() => {
@@ -733,25 +732,24 @@ describe("gtkx deploy", () => {
     });
 
     it("warns about the settings schemas that no listed or known package provides", async () => {
-        const project = createSettingsProject({}, ["org.gnome.desktop.example", "org.gtkx.daemon", "org.gtkx.shipped"]);
+        const schemas = ["org.gnome.desktop.example", "org.gtk.gtk4.example", "org.gtkx.daemon", "org.gtkx.shipped"];
+        const project = createSettingsProject({}, { settingsSchemas: schemas, glitter: true });
         const extraFiles = { "share/glib-2.0/schemas": "shipped" };
         writeSchemas(join(project.root, "shipped"), { "org.gtkx.shipped": renderSchema("org.gtkx.shipped") });
 
-        const warnedPackages = async (deploy: Record<string, unknown>): Promise<Record<string, string[]>> => {
-            const config = { applicationId: "org.gtkx.example", deploy };
-
+        const warnedPackages = async (config: Record<string, unknown>): Promise<Record<string, string[]>> => {
             project.write(
                 "gtkx.warned.config.ts",
                 `import { mergeConfig } from "@gtkx/config";
                 import base from "./gtkx.config.js";
-                export default mergeConfig(base, ${JSON.stringify(config)});`,
+                export default mergeConfig(base, ${JSON.stringify({ applicationId: "org.gtkx.example", ...config })});`,
             );
 
             const args = ["--config", "gtkx.warned.config.ts", "--print-manifests", "--target", "deb,rpm"];
             const lines = (await invoke(["deploy", "--cwd", project.root, ...args])).split("\n");
 
             return Object.fromEntries(
-                ["org.gnome.desktop.example", "org.gtkx.daemon", "org.gtkx.shipped"].map((id) => [
+                schemas.map((id) => [
                     id,
                     ["deb", "rpm"].filter((packager) =>
                         lines.some((line) => line.includes(id) && line.includes(`deploy.depends.${packager}`)),
@@ -760,14 +758,16 @@ describe("gtkx deploy", () => {
             );
         };
 
-        expect(await warnedPackages({})).toEqual({
+        expect(await warnedPackages({ glitter: false })).toEqual({
             "org.gnome.desktop.example": [],
+            "org.gtk.gtk4.example": [],
             "org.gtkx.daemon": ["deb", "rpm"],
             "org.gtkx.shipped": ["deb", "rpm"],
         });
 
-        expect(await warnedPackages({ depends: { deb: ["gtkx-daemon"] }, extraFiles })).toEqual({
+        expect(await warnedPackages({ deploy: { depends: { deb: ["gtkx-daemon"] }, extraFiles } })).toEqual({
             "org.gnome.desktop.example": [],
+            "org.gtk.gtk4.example": ["rpm"],
             "org.gtkx.daemon": ["rpm"],
             "org.gtkx.shipped": [],
         });
@@ -783,7 +783,7 @@ describe("gtkx deploy", () => {
                 extraFiles: { "share/glib-2.0/schemas": "shipped" },
                 flatpak: { runtime: "org.gtkx.Platform", runtimeVersion: "1" },
             },
-            schemas,
+            { settingsSchemas: schemas },
         );
 
         writeSchemas(join(project.root, "shipped"), { "org.gtkx.shipped": renderSchema("org.gtkx.shipped") });

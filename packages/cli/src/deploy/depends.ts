@@ -21,6 +21,7 @@ type PackageNames = {
 type LibraryPackages = PackageNames & {
     extra: Relations;
     sharedLibraries: string[];
+    schemaPrefixes: string[];
 };
 
 const SONAME_SUFFIX = "()(64bit)";
@@ -32,7 +33,7 @@ const BASE_DEPENDS: Relations = {
     rpm: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
 };
 
-const DEPENDED_SCHEMA_PREFIXES = ["org.gnome.desktop.", "org.gnome.system.", "org.gtk.gtk4."];
+const BASE_SCHEMA_PREFIXES = ["org.gnome.desktop.", "org.gnome.system."];
 
 const GTK_SHARED_LIBRARIES = [
     "libX11.so.6",
@@ -75,12 +76,14 @@ const DEPENDS_BY_LIBRARY: Record<string, LibraryPackages> = {
         rpm: "libadwaita",
         extra: NO_EXTRA,
         sharedLibraries: ["libadwaita-1.so.0"],
+        schemaPrefixes: [],
     },
     "Gtk-4.0": {
         deb: "libgtk-4-1",
         rpm: "gtk4",
         extra: { deb: [], rpm: [GLES_SONAME] },
         sharedLibraries: GTK_SHARED_LIBRARIES,
+        schemaPrefixes: ["org.gtk.gtk4."],
     },
 };
 
@@ -172,10 +175,13 @@ const uncoveredSchemas = (settings: DeploySettings, staged: StagedFile[], packag
         return [];
     }
 
+    const covered = [
+        ...BASE_SCHEMA_PREFIXES,
+        ...settings.libraries.flatMap((library) => DEPENDS_BY_LIBRARY[library]?.schemaPrefixes ?? []),
+    ];
+
     return settings.settingsSchemas.filter(
-        (id) =>
-            !DEPENDED_SCHEMA_PREFIXES.some((prefix) => id.startsWith(prefix)) &&
-            !isSchemaDeclared(sharedSchemaFiles(staged), id),
+        (id) => !covered.some((prefix) => id.startsWith(prefix)) && !isSchemaDeclared(sharedSchemaFiles(staged), id),
     );
 };
 
