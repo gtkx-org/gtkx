@@ -179,12 +179,4 @@ function RowWidgets({ store, resolve, findWidget = findCellWidget }: RowWidgetsP
     });
 }
 
-export {
-    createRowPropsResolver,
-    findRowWidget,
-    resolveRowProps,
-    RowProps,
-    RowWidgets,
-    type ResolvedRowProps,
-    type RowPropsResolver,
-};
+export { createRowPropsResolver, findRowWidget, resolveRowProps, RowProps, RowWidgets, type RowPropsResolver };
