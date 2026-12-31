@@ -4,7 +4,14 @@ import { join } from "node:path";
 import { stringify } from "yaml";
 import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
 import { runCliTool, runLongCliTool } from "../../internal/run-cli-tool.js";
-import { APPSTREAMCLI, DESKTOP_FILE_VALIDATE, findFlatpakRef, FLATPAK, FLATPAK_BUILDER } from "../tools.js";
+import {
+    APPSTREAMCLI,
+    DESKTOP_FILE_VALIDATE,
+    findFlatpakOrigin,
+    findFlatpakRef,
+    FLATPAK,
+    FLATPAK_BUILDER,
+} from "../tools.js";
 import { stageGlitterModules } from "./flatpak-glitter.js";
 import { branchFor, renderFlatpakManifest, runtimeLabelFor } from "./flatpak-manifest.js";
 import { warnMissingLibraries } from "./flatpak-runtime.js";
@@ -181,16 +188,13 @@ const bundleFlatpak = async (settings: DeploySettings): Promise<DeployArtifact> 
 };
 
 const installFlatpak = async (settings: DeploySettings): Promise<void> => {
+    const repository = join(flatpakDir(settings), "repo");
+    const ref = `app/${settings.applicationId}/${settings.arch.flatpak}/${branchFor(settings)}`;
+    const isUpdate = decodeURIComponent(findFlatpakOrigin(ref) ?? "") === `file://${repository}`;
+
     await runLongCliTool({
         tool: FLATPAK.command,
-        args: [
-            "install",
-            "--user",
-            "--noninteractive",
-            "--reinstall",
-            join(flatpakDir(settings), "repo"),
-            `app/${settings.applicationId}/${settings.arch.flatpak}/${branchFor(settings)}`,
-        ],
+        args: [...(isUpdate ? ["update"] : ["install", "--reinstall", repository]), "--user", "--noninteractive", ref],
         target: "the flatpak",
         shouldStream: true,
     });
