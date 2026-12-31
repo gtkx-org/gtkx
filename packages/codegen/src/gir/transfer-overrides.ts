@@ -41,6 +41,8 @@ const RETURN_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["uhm_message_get_response_body", "none"],
     ["uhm_message_get_response_headers", "none"],
     ["uhm_message_get_uri", "none"],
+    ["gegl_processor_get_buffer", "none"],
+    ["ges_timeline_get_pad_for_track", "full"],
 ]);
 
 const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
@@ -117,6 +119,10 @@ const PARAMETER_TRANSFER_OVERRIDES: Map<string, ParameterTransfer> = new Map([
     ["g_mime_stream_gio_new_with_bounds:file", "full"],
     ["g_mime_stream_mem_new_with_byte_array:array", "full"],
     ["g_mime_stream_mem_set_byte_array:array", "full"],
+    ["gegl_metadata_store_declare:pspec", "full"],
+    ["gegl_node_get_consumers:nodes", "container"],
+    ["gegl_node_get_consumers:pads", "container"],
+    ["ges_timeline_save_to_uri:formatter_asset", "full"],
 ]);
 
 export { PARAMETER_TRANSFER_OVERRIDES, RETURN_TRANSFER_OVERRIDES };
