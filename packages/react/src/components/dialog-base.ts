@@ -18,6 +18,10 @@ const openDialogBase = (base: DialogBase, window: Gtk.Window | null): void => {
     }
 };
 
+const closeDialogBase = (base: DialogBase): void => {
+    base.isOpen = false;
+};
+
 const onceOpen = (base: DialogBase | null, open: () => void): (() => void) => {
     if (base === null || base.isOpen) {
         open();
@@ -30,4 +34,4 @@ const onceOpen = (base: DialogBase | null, open: () => void): (() => void) => {
     };
 };
 
-export { createDialogBase, type DialogBase, DialogBaseContext, onceOpen, openDialogBase };
+export { closeDialogBase, createDialogBase, type DialogBase, DialogBaseContext, onceOpen, openDialogBase };

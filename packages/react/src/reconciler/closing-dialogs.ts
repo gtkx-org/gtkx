@@ -4,7 +4,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal } from "@gtkx/runtime";
 import { setObjectProperty } from "@gtkx/runtime/internal";
 import type { AnyNode } from "./node.js";
-import { removedWidgets } from "./focus.js";
+import { focusWithin, removedWidgets } from "./focus.js";
 import { applyMutation } from "./signals.js";
 
 const closingWidgets: Map<Gtk.Widget, (() => void)[]> = new Map();
@@ -62,7 +62,7 @@ const closeSheet = (dialog: Adw.Dialog): void => {
 const closeUnshownSheet = (dialog: Adw.Dialog): void => {
     const focus = dialog.getFocus();
 
-    if (focus !== null) {
+    if (focusWithin(dialog) !== null) {
         dialog.getRoot()?.setFocus(null);
     }
 

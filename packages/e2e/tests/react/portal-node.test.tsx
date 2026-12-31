@@ -1,9 +1,20 @@
+import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwDialog, AdwWindow } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkEntry, GtkGLArea, GtkLabel, GtkPaned, GtkWindow } from "@gtkx/jsx/gtk";
 import { InPortal, OutPortal, rootElement, useParentWindow, usePortalNode } from "@gtkx/react";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { Activity, createContext, type ReactNode, StrictMode, use, useEffect, useRef, useState } from "react";
+import {
+    Activity,
+    createContext,
+    createRef,
+    type ReactNode,
+    StrictMode,
+    use,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { findShownDialog } from "../helpers/shown-dialog.js";
@@ -535,6 +546,21 @@ describe.each(layouts)("an InPortal $place", ({ Notes }) => {
         await rerender(ui("Detached"));
         expect(parentTitle()).toBe("Detached");
     });
+});
+
+it("renders a dialog without a parent widget yet while no OutPortal shows it", async () => {
+    const dialog = createRef<Adw.Dialog>();
+
+    const notes = (shownIn: string | null) => (
+        <NotesBesideWindows shownIn={shownIn}>
+            <AdwDialog ref={dialog} parent={null} onClosed={() => {}} />
+        </NotesBesideWindows>
+    );
+
+    const { rerender } = await render(notes(null), { container: rootElement });
+    expect(dialog.current?.getRoot()).toBeNull();
+    await rerender(notes("Main"));
+    expect(dialog.current === null ? null : windowTitle(dialog.current)).toBe("Main");
 });
 
 it("opens no dialog of an InPortal whose only OutPortal an Activity hides", async () => {

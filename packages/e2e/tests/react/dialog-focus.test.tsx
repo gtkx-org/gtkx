@@ -156,7 +156,7 @@ describe.each(cases)("the focus that $way sets in a dialog $place", ({ Host, Fie
     });
 });
 
-describe.each(hosts)("the focus that the component of a dialog $place sets", ({ place, Host }) => {
+describe.each(hosts)("the focus that the component of a dialog $place sets", ({ Host }) => {
     const Naming = () => {
         const entry = useRef<Gtk.Entry>(null);
 
@@ -191,7 +191,7 @@ describe.each(hosts)("the focus that the component of a dialog $place sets", ({ 
         await expectFocusedName();
     });
 
-    it.skipIf(place === "over the window of an OutPortal")("stays when the dialog mounts with its window", async () => {
+    it("stays when the dialog mounts with its window", async () => {
         await render(
             <Host>
                 <Naming />

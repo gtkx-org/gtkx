@@ -2514,6 +2514,9 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             commitCallback,
         ],
     },
+    AdwBin: {
+        behaviors: [childSetter, commitCallback],
+    },
     AdwNavigationPage: {
         behaviors: [childSetter, commitCallback],
     },

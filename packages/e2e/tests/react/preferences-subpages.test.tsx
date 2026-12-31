@@ -301,6 +301,22 @@ describe("the subpages of a preferences dialog", () => {
         expect(onPopped).not.toHaveBeenCalled();
     });
 
+    it("opens no page that React removes before an Activity reveals the dialog", async () => {
+        const settings = (mode: "visible" | "hidden", isOpen: boolean): ReactNode => (
+            <Activity mode={mode}>
+                <Settings>
+                    {isOpen && <Subpage title="Ada" />}
+                    <Subpage title="Grace" />
+                </Settings>
+            </Activity>
+        );
+
+        const { rerender } = await render(settings("hidden", true), { container: rootElement });
+        await rerender(settings("hidden", false));
+        await rerender(settings("visible", false));
+        expect(subpageTitles("Grace")).toEqual(["Grace"]);
+    });
+
     it("opens a page again that an Activity reveals while it slides out", async () => {
         const page = (mode: "visible" | "hidden"): ReactNode => (
             <Settings>

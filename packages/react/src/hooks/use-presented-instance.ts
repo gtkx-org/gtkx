@@ -1,5 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { type Ref, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useCallback, useInsertionEffect, useLayoutEffect, useRef, useState } from "react";
 import { isWithinHiddenActivity } from "../reconciler/on-screen.js";
 import { useMergedRef } from "./use-merged-refs.js";
 
@@ -28,6 +28,8 @@ const usePresentedInstance = <T extends Gtk.Widget>(
         presentationRef.current?.dismiss();
         presentationRef.current = null;
     }, []);
+
+    useInsertionEffect(() => dismiss, [dismiss]);
 
     const presentOnce = useCallback(
         (opening: T | null) => {
