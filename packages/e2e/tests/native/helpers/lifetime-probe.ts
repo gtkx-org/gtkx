@@ -1,6 +1,13 @@
 import * as GObject from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
-import { getHandle, installSignalDispatch, registerWrapperClass, t } from "@gtkx/runtime/internal";
+import {
+    getHandle,
+    installSignalDispatch,
+    keepInstances,
+    registerWrapperClass,
+    resolveFunction,
+    t,
+} from "@gtkx/runtime/internal";
 import { resolveExecutable } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -40,6 +47,7 @@ const disposals = (id: number): number => probeDisposals(id) as number;
 const defaults = (id: number): number => probeDefaults(id) as number;
 const disposedMeasure = (id: number): number => probeDisposedMeasure(id) as number;
 const disposedProbe = (id: number): number => probeDisposedProbe(id) as number;
+const countEmptied = (id: number): number => probeEmptied(id) as number;
 const isFinalized = (id: number): Promise<boolean> => didSettle(() => probeWasFinalized(id) === true);
 
 const emitHeldDisposing = (index: number): void => {
@@ -50,6 +58,10 @@ const createAndDropNatively = (type: bigint): number => createAndDrop(type) as n
 
 const holdNatively = (object: GObject.Object): void => {
     hold(getHandle(object));
+};
+
+const keepProbes = (): void => {
+    keepInstances(KEPT_PROBE, resolveFunction(library, "gtkx_kept_probe_set_source"));
 };
 
 class LifetimeProbe extends GObject.Object {
@@ -122,6 +134,13 @@ const newProbe = t.fn(library, "gtkx_lifetime_probe_new", {
     returns: t.object("full"),
 }) as () => LifetimeProbe;
 
+const KEPT_PROBE = t.bind(library, "gtkx_kept_probe_get_type", [], t.biguint64)() as bigint;
+
+const newKeptProbe = t.fn(library, "gtkx_kept_probe_new", {
+    args: [],
+    returns: t.object("full"),
+}) as () => LifetimeProbe;
+
 const createAndDrop = t.bind(library, "gtkx_lifetime_probe_create_and_drop", [t.gtype], t.uint32);
 const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
 const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
@@ -135,6 +154,7 @@ const probeDefaults = t.bind(library, "gtkx_lifetime_probe_defaults", [t.uint32]
 const probeDisposedMeasure = t.bind(library, "gtkx_lifetime_probe_disposed_measure", [t.uint32], t.int32);
 const probeDisposedProbe = t.bind(library, "gtkx_lifetime_probe_disposed_probe", [t.uint32], t.int32);
 const probeWasFinalized = t.bind(library, "gtkx_lifetime_probe_was_finalized", [t.uint32], t.boolean);
+const probeEmptied = t.bind(library, "gtkx_kept_probe_count_emptied", [t.uint32], t.uint32);
 const hold = t.bind(library, "gtkx_lifetime_hold", [t.object()], t.void);
 const emitHeld = t.bind(library, "gtkx_lifetime_held_emit", [t.uint32], t.void);
 
@@ -147,6 +167,7 @@ const release = t.bind(library, "gtkx_lifetime_release", [], t.void);
 export {
     bump,
     callProbe,
+    countEmptied,
     createAndDropNatively,
     getCount,
     defaults,
@@ -159,8 +180,11 @@ export {
     heldAt,
     holdNatively,
     isFinalized,
+    KEPT_PROBE,
+    keepProbes,
     LifetimeProbe,
     measure,
+    newKeptProbe,
     newProbe,
     ProbeImpl,
     release,

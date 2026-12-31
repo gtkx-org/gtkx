@@ -30,11 +30,15 @@ async function gcUntil(isSatisfied: () => boolean, maxRounds = 100): Promise<voi
     }
 }
 
-function finalizationWitness(object: GObject.Object): NativeHandle {
+function handleWitness(handle: NativeHandle): NativeHandle {
     const witness = getHandle(new GObject.Object());
-    setDataFull(getHandle(object), "gtkx-test-finalization-witness", witness, unref);
+    setDataFull(handle, "gtkx-test-finalization-witness", witness, unref);
 
     return witness;
 }
 
-export { finalizationWitness, gcUntil };
+function finalizationWitness(object: GObject.Object): NativeHandle {
+    return handleWitness(getHandle(object));
+}
+
+export { finalizationWitness, gcUntil, handleWitness };

@@ -10,6 +10,7 @@ import {
     SortListModel,
     type Widget,
 } from "../gtk.js";
+import { keepPastedChoosers } from "./request-owner.js";
 import { initializeWindow } from "./window.js";
 
 const findFileView = (widget: Widget): ColumnView | null => {
@@ -40,6 +41,7 @@ const findShownFiles = (chooser: FileChooserWidget): FilterListModel | null => {
  */
 Object.defineProperty(FileChooserWidget.prototype, initializeWrapper, {
     value: function (this: FileChooserWidget): void {
+        keepPastedChoosers();
         const files = findShownFiles(this);
 
         if (files === null) {

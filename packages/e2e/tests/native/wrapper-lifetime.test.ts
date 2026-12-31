@@ -1,9 +1,11 @@
 import * as GObject from "@gtkx/gi/gobject";
 import { callParent, getClassType, onSignal, registerClass } from "@gtkx/runtime";
+import { keepInstances, resolveFunction } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { runFixture } from "./helpers/fixture-process.js";
 import {
     callProbe,
+    countEmptied,
     createAndDropNatively,
     defaults,
     disposals,
@@ -12,12 +14,16 @@ import {
     emitDisposing,
     getId,
     isFinalized,
+    KEPT_PROBE,
+    keepProbes,
     LifetimeProbe,
     measure,
+    newKeptProbe,
     newProbe,
     ProbeImpl,
     setEmitsOnThread,
 } from "./helpers/lifetime-probe.js";
+import { didSettle } from "./helpers/memory.js";
 
 const PARENT_PROBE = -1;
 const PARENT_MEASURE = -1;
@@ -278,4 +284,25 @@ test("an instance whose dispose override defers its finalization is finalized wh
     const run = await runFixture("deferred-finalization.ts", []);
     expect(run.code).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(["dispose", "finalize GtkxDeferring"]);
+});
+
+test("a type that keeps its instances empties one that lost its last reference and does not finalize it", async () => {
+    keepProbes();
+    const id = createAndDropNatively(KEPT_PROBE);
+    expect(countEmptied(id)).toBe(1);
+    expect(disposals(id)).toBe(0);
+    expect(await isFinalized(id)).toBe(false);
+});
+
+test("a type that keeps its instances empties one whose wrapper was collected", async () => {
+    keepProbes();
+    const id = getId(newKeptProbe());
+    expect(await didSettle(() => countEmptied(id) === 1)).toBe(true);
+    expect(await isFinalized(id)).toBe(false);
+});
+
+test("keeping the instances of a type that is not an object type throws", () => {
+    expect(() => {
+        keepInstances(GObject.TYPE_STRING, resolveFunction("libgobject-2.0.so.0", "g_object_unref"));
+    }).toThrow();
 });

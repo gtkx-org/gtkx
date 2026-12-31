@@ -154,6 +154,7 @@ export {
     deferFinalization,
     type ExternalObject,
     type Handle,
+    keepInstances,
     readCountedArray,
     releaseHandle,
     reportExternalMemory,
