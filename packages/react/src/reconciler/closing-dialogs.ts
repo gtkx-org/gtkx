@@ -61,7 +61,11 @@ const closeSheet = (dialog: Adw.Dialog): void => {
 
 const closeUnshownSheet = (dialog: Adw.Dialog): void => {
     const focus = dialog.getFocus();
-    dialog.getRoot()?.setFocus(null);
+
+    if (focus !== null) {
+        dialog.getRoot()?.setFocus(null);
+    }
+
     closeSheet(dialog);
     dialog.setFocus(focus);
 };
