@@ -545,6 +545,7 @@ describe("gtkx upgrade", () => {
                     packageManager,
                     dependencies: { "@gtkx/react": "2.12.0", gauges: "1.0.0" },
                 };
+
                 const locked = { version: "2.12.0" };
 
                 using project = createTemporaryProject(

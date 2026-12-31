@@ -144,6 +144,7 @@ const upgrade = defineCommand({
         const workspace = findWorkspace(resolveCwd(args));
         const installer = await detectInstaller(workspace.root);
         const names = upgradedPackages(workspace, installer);
+
         const releases = await readGtkxReleases(installer, [
             ...names,
             ...workspace.members.flatMap(libraryGtkxPackages),

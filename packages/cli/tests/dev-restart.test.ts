@@ -517,9 +517,8 @@ describe("gtkx dev restarts", () => {
             writeFileSync(${JSON.stringify(readyPath)}, Button.name);`,
         );
 
-        await withSession("dev", project.root, readyPath, async () => {
-            expect(readFileSync(launchesPath, "utf8")).toBe("x");
-        });
+        await withSession("dev", project.root, readyPath, () => Promise.resolve());
+        expect(readFileSync(launchesPath, "utf8")).toBe("x");
     });
 
     it("restarts from the new copy when an install moves the project's @gtkx/cli without changing its version", async () => {
