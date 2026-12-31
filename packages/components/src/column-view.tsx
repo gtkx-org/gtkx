@@ -57,6 +57,7 @@ const COLUMN_VIEW_PROPS = [
     "shouldRecycle",
     "shouldStickToEnd",
     "shouldStickToStart",
+    "onFollowingChanged",
     "onEndReached",
     "onEndReachedThreshold",
     "onStartReached",

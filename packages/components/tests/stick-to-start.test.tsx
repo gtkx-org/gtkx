@@ -1,12 +1,32 @@
-import { ColumnView, GridView, type ListItem, type ListSection, ListView } from "@gtkx/components";
+import {
+    ColumnView,
+    GridView,
+    type ListItem,
+    type ListSection,
+    ListView,
+    useItemFactory,
+    useListModel,
+    useStickToStart,
+} from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkBox, GtkLabel, GtkScrolledWindow } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkButton,
+    GtkColumnView,
+    GtkColumnViewColumn,
+    GtkGridView,
+    GtkLabel,
+    GtkListView,
+    GtkNoSelection,
+    GtkScrolledWindow,
+} from "@gtkx/jsx/gtk";
 import { flushSync, useAfterLayout } from "@gtkx/react";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useImperativeHandle, useLayoutEffect, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { frames } from "./helpers/frames.js";
 import { recordPaints } from "./helpers/paints.js";
+import { clickWithPointer } from "./helpers/real-click.js";
 
 type Row = ListItem<string>;
 type Rows = { items: Row[] } | { sections: ListSection<string, string>[] };
@@ -14,6 +34,8 @@ type ViewProps = { rows: Rows; toEnd?: boolean; toStart?: boolean };
 type View = (props: ViewProps) => ReactNode;
 type Show = (props: ViewProps) => void;
 type ShownProps = { View: View; initial: ViewProps; show: RefObject<Show | null> };
+type NativeView = Gtk.ListView | Gtk.GridView | Gtk.ColumnView;
+type NativeProps = { rows: Row[]; onRender: (isFollowing: boolean) => void };
 
 const rowsFrom = (first: number, count: number): Row[] =>
     Array.from({ length: count }, (_, index) => {
@@ -126,6 +148,52 @@ const OpenedAtRow = ({ View }: { View: View }): ReactNode => {
         <GtkScrolledWindow ref={setWindow} name="scrolled" minContentHeight={300} maxContentHeight={300}>
             <View rows={{ items: rowsFrom(0, 100) }} />
         </GtkScrolledWindow>
+    );
+};
+
+const useNativeRows = (rows: Row[]) => {
+    const [view, setView] = useState<NativeView | null>(null);
+    const model = useListModel(rows, { key: (row) => row.id });
+    const [factory, cells] = useItemFactory<Row>(({ item }) => renderRow({ item: item.value }));
+
+    return { setView, isFollowing: useStickToStart(view), model: <GtkNoSelection model={model} />, factory, cells };
+};
+
+const NativeList = ({ rows, onRender }: NativeProps): ReactNode => {
+    const { setView, isFollowing, model, factory, cells } = useNativeRows(rows);
+    onRender(isFollowing);
+
+    return (
+        <>
+            <GtkListView ref={setView} model={model} factory={factory} />
+            {cells}
+        </>
+    );
+};
+
+const NativeGrid = ({ rows, onRender }: NativeProps): ReactNode => {
+    const { setView, isFollowing, model, factory, cells } = useNativeRows(rows);
+    onRender(isFollowing);
+
+    return (
+        <>
+            <GtkGridView ref={setView} model={model} factory={factory} maxColumns={1} />
+            {cells}
+        </>
+    );
+};
+
+const NativeColumns = ({ rows, onRender }: NativeProps): ReactNode => {
+    const { setView, isFollowing, model, factory, cells } = useNativeRows(rows);
+    onRender(isFollowing);
+
+    return (
+        <>
+            <GtkColumnView ref={setView} model={model}>
+                <GtkColumnViewColumn title="Name" factory={factory} />
+            </GtkColumnView>
+            {cells}
+        </>
     );
 };
 
@@ -300,6 +368,91 @@ describe("shouldStickToStart", () => {
         });
 
         await show({ rows: { items: rowsFrom(980, 140) } });
+        expect(adjustment.getValue()).toBe(0);
+    });
+
+    it.each([
+        ["a button", () => userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Share row 1000" }))],
+        ["its text", () => clickWithPointer(screen.getByText("Text of row 1000"))],
+    ])("keeps a reader in the tall first row of a list who clicks %s", async (_what, click) => {
+        const renderPost = ({ item }: { item: string }): ReactNode => (
+            <GtkBox orientation={Gtk.Orientation.VERTICAL} heightRequest={2000}>
+                <GtkLabel label={`Text of ${item}`} vexpand valign={Gtk.Align.END} />
+                <GtkButton label={`Share ${item}`} marginBottom={60} />
+            </GtkBox>
+        );
+
+        const Feed = ({ first }: { first: number }): ReactNode => (
+            <GtkScrolledWindow name="feed" minContentHeight={300} maxContentHeight={300}>
+                <ListView items={rowsFrom(first, 1002 - first)} renderItem={renderPost} shouldStickToStart />
+            </GtkScrolledWindow>
+        );
+
+        const { rerender } = await render(<Feed first={1000} />);
+        const window = screen.getByName("feed", { as: Gtk.ScrolledWindow });
+        const adjustment = window.getVadjustment();
+        await frames(window, 3);
+
+        await act(() => {
+            screen
+                .getByRole(Gtk.AccessibleRole.LIST, { as: Gtk.ListView })
+                .scrollTo(1, Gtk.ListScrollFlags.FOCUS, null);
+        });
+
+        await frames(window, 3);
+
+        await act(() => {
+            adjustment.setValue(1680);
+        });
+
+        await frames(window, 3);
+        await click();
+        await frames(window, 3);
+        expect(Math.abs(adjustment.getValue() - 1680)).toBeLessThanOrEqual(1);
+        await rerender(<Feed first={999} />);
+        await frames(window, 3);
+        expect(adjustment.getValue()).toBeGreaterThan(3000);
+    });
+});
+
+describe("useStickToStart", () => {
+    it.each([
+        ["GtkListView", NativeList],
+        ["GtkGridView", NativeGrid],
+        ["GtkColumnView", NativeColumns],
+    ])("keeps a %s at its start and returns whether it follows it", async (_name, View) => {
+        const latest = { isFollowing: false };
+
+        const draw = (first: number): ReactNode => (
+            <GtkScrolledWindow name="scrolled" minContentHeight={300} maxContentHeight={300}>
+                <View
+                    rows={rowsFrom(first, 1100 - first)}
+                    onRender={(isFollowing) => {
+                        latest.isFollowing = isFollowing;
+                    }}
+                />
+            </GtkScrolledWindow>
+        );
+
+        const { rerender } = await render(draw(1000));
+        const window = screen.getByName("scrolled", { as: Gtk.ScrolledWindow });
+        const adjustment = window.getVadjustment();
+        await frames(window, 3);
+        await rerender(draw(990));
+        await frames(window, 3);
+        expect(latest.isFollowing).toBe(true);
+        expect(adjustment.getValue()).toBe(0);
+        await userEvent.scroll(window, { y: 400 });
+        await frames(window, 3);
+        const scrolledTo = adjustment.getValue();
+        await rerender(draw(980));
+        await frames(window, 3);
+        expect(latest.isFollowing).toBe(false);
+        expect(adjustment.getValue()).toBeGreaterThan(scrolledTo);
+        await userEvent.scroll(window, { y: -100_000 });
+        await rerender(draw(970));
+        await frames(window, 3);
+        expect(latest.isFollowing).toBe(true);
         expect(adjustment.getValue()).toBe(0);
     });
 });

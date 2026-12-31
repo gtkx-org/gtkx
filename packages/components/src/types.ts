@@ -323,6 +323,17 @@ type StickToStartProps = {
     shouldStickToStart?: boolean | undefined;
 };
 
+/** Whether a view follows the edge it is kept at, shared by {@link ListView}, {@link GridView} and {@link ColumnView}. */
+type FollowingProps = {
+    /**
+     * Called with `true` when the view starts to follow the edge that `shouldStickToEnd` or `shouldStickToStart` keeps
+     * it at, as it does when it opens there, and with `false` when it stops, such as to show a button that goes back to
+     * the newest item. State that keeps the value should start as `false`. A change made by scrolling is reported once
+     * GTK has painted the frame that shows it. {@link useStickToEnd} returns the same value for a native view.
+     */
+    onFollowingChanged?: ((isFollowing: boolean) => void) | null | undefined;
+};
+
 /**
  * The approach of the ends of the items, for loading more of them page by page, shared by {@link ListView},
  * {@link GridView} and {@link ColumnView}. The view must sit in a `GtkScrolledWindow`.
@@ -535,6 +546,7 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     RecyclingProps &
     StickToEndProps &
     StickToStartProps &
+    FollowingProps &
     EdgeReachedProps &
     ViewableItemsProps<I> &
     RowMenuProps<I> &
@@ -612,6 +624,7 @@ type GridViewOwnProps<T, I extends string = string> = ItemSizeProps &
     RecyclingProps &
     StickToEndProps &
     StickToStartProps &
+    FollowingProps &
     EdgeReachedProps &
     ViewableItemsProps<I> &
     RowMenuProps<I> & {
@@ -640,6 +653,7 @@ type ListViewOwnProps<T, S, I extends string = string> = ItemSizeProps &
     RecyclingProps &
     StickToEndProps &
     StickToStartProps &
+    FollowingProps &
     EdgeReachedProps &
     ViewableItemsProps<I> &
     RowMenuProps<I> & {
@@ -751,6 +765,7 @@ export {
     type RecyclingProps,
     type StickToEndProps,
     type StickToStartProps,
+    type FollowingProps,
     type EdgeReachedProps,
     type ViewableItemsProps,
     type RowMenuProps,

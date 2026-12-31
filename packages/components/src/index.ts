@@ -14,7 +14,7 @@ export { scrollToItem } from "./scroll-to-item.js";
 export { StatefulAction } from "./stateful-action.js";
 export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
 export { useTreeListModel } from "./tree-list-model.js";
-export { useStickToEnd } from "./use-stick-to-end.js";
+export { useStickToEnd, useStickToStart } from "./use-stick-to-end.js";
 export type {
     ColumnViewColumn,
     ColumnViewOwnProps,
@@ -28,6 +28,7 @@ export type {
     ExpansionProps,
     FlatnessProps,
     FlattenListModelOptions,
+    FollowingProps,
     GridViewOwnProps,
     GridViewProps,
     HeaderFactoryRenderArgs,
