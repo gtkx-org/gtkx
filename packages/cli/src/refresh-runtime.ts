@@ -3,20 +3,43 @@ import "./refresh-globals.js";
 
 type ComponentType = (...args: unknown[]) => unknown;
 
+type ResetSignatureFunction = (
+    type?: unknown,
+    key?: string,
+    isReset?: boolean,
+    getCustomHooks?: () => ComponentType[],
+) => unknown;
+
 type PatchedExports = {
     values: Set<unknown>;
     families: Set<Family>;
 };
 
+const createResetSignatureFunction = (): ResetSignatureFunction => {
+    const sign = RefreshRuntime.createSignatureFunctionForTransform();
+
+    return (type, key, _isReset, getCustomHooks) => {
+        if (key === undefined) {
+            sign();
+
+            return type;
+        }
+
+        return sign(type, key, true, getCustomHooks);
+    };
+};
+
 function createModuleRegistration(moduleId: string): {
     $RefreshReg$: (type: ComponentType, id: string) => void;
     $RefreshSig$: typeof RefreshRuntime.createSignatureFunctionForTransform;
+    $RefreshResetSig$: () => ResetSignatureFunction;
 } {
     return {
         $RefreshReg$: (type: ComponentType, id: string) => {
             RefreshRuntime.register(type, `${moduleId} ${id}`);
         },
         $RefreshSig$: RefreshRuntime.createSignatureFunctionForTransform,
+        $RefreshResetSig$: createResetSignatureFunction,
     };
 }
 

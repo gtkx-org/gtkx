@@ -613,9 +613,6 @@ importers:
       '@gtkx/vitest':
         specifier: workspace:*
         version: link:../vitest
-      '@swc/core':
-        specifier: ^1.16.32
-        version: 1.16.32
       '@types/react':
         specifier: ^19.3
         version: 19.3.4

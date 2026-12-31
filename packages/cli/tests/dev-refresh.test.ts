@@ -452,6 +452,65 @@ describe("gtkx dev refreshes", () => {
         });
     });
 
+    it("mounts a component again when an edit adds a hook inside the arguments of another hook", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Total } from "./total.tsx";`, "<Total />");
+
+        project.write(
+            "src/hooks.ts",
+            `import { useRef, useState } from "react";
+            export const useSelected = (select) => select(useState(["a", "b"])[0]);
+            export const useStable = (select) => useRef(select).current;`,
+        );
+
+        const total = (select: string) =>
+            label("Total", `useSelected(${select})`, `import { useSelected, useStable } from "./hooks.ts";`);
+
+        project.write("src/total.tsx", total("(items) => items.length"));
+
+        await app.run(async () => {
+            const { pid, Total } = app.probes();
+            project.write("src/total.tsx", total("useStable((items) => items.length * 2)"));
+            await expect.poll(app.value("Total")).toBe(4);
+            expect(app.probes().pid).toBe(pid);
+            expect(app.probes().Total?.token).not.toBe(Total?.token);
+        });
+    });
+
+    it("refreshes a memoized component whose type an assertion keeps, and keeps its state", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Greeting } from "./greeting.tsx";`, "<Greeting />");
+
+        const greeting = (value: string) =>
+            `import { memo } from "react";
+            ${label("Text", JSON.stringify(value)).replace("export const", "const")}
+            export const Greeting = memo(Text) as typeof Text;`;
+
+        project.write("src/greeting.tsx", greeting("first"));
+
+        await app.run(async () => {
+            const { pid, Text } = app.probes();
+            project.write("src/greeting.tsx", greeting("second"));
+            await expect.poll(app.value("Text")).toBe("second");
+            expect(app.probes()).toMatchObject({ pid, Text: { token: Text?.token } });
+        });
+    });
+
+    it("mounts the components of a module with a @refresh reset comment again at each edit", async () => {
+        using project = createProject();
+        const app = writeProbedApp(project, `import { Greeting } from "./greeting.tsx";`, "<Greeting />");
+        const greeting = (value: string) => `// @refresh reset${label("Greeting", JSON.stringify(value))}`;
+        project.write("src/greeting.tsx", greeting("first"));
+
+        await app.run(async () => {
+            const { pid, Greeting } = app.probes();
+            project.write("src/greeting.tsx", greeting("second"));
+            await expect.poll(app.value("Greeting")).toBe("second");
+            expect(app.probes().pid).toBe(pid);
+            expect(app.probes().Greeting?.token).not.toBe(Greeting?.token);
+        });
+    });
+
     it("builds a new element for an edit that changes a construct-only prop and keeps the component's state", async () => {
         using project = createProject();
         const app = writeProbedApp(project, `import { Shortcuts } from "./shortcuts.tsx";`, "<Shortcuts />");

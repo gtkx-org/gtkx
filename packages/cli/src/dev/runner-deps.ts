@@ -25,7 +25,7 @@ import {
     type TestingPublicModule,
 } from "../mcp/testing-loader.js";
 import { incompatibleExportName, isRefreshBoundary, performRefresh, staleExportName } from "../refresh-runtime.js";
-import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/swc-refresh.js";
+import { gtkxFastRefresh } from "../vite-plugins/fast-refresh/oxc-refresh.js";
 import { gtkxGlobalStyles } from "../vite-plugins/global-styles.js";
 import { gtkxVitePlugins } from "../vite-plugins/index.js";
 import { gtkxReactDomPrebundle } from "../vite-plugins/react-dom-prebundle.js";
