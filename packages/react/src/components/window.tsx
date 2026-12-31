@@ -1,12 +1,14 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { type ReactNode, use, useCallback } from "react";
+import { type ReactNode, use, useCallback, useLayoutEffect, useState } from "react";
+import type { PresentedProps } from "../hooks/use-presented-instance.js";
 import type { Props } from "../reconciler/registry.js";
 import { ApplicationContext } from "../hooks/use-application.js";
 import { useDismissalWatch } from "../hooks/use-dismissal.js";
 import { useLatestRef } from "../hooks/use-latest-ref.js";
+import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { ParentWindowContext } from "../hooks/use-parent-window.js";
-import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
+import { createDialogBase, DialogBaseContext, openDialogBase } from "./dialog-base.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 import { withToastTarget } from "./toast-host.js";
@@ -69,6 +71,8 @@ const staleWindowMessage = (window: Gtk.Window, props: Props): string | null => 
         : null;
 };
 
+const useRenderedProps = (_window: Gtk.Window | null, props: Props): Props => props;
+
 const useWindowCloseWarnings = (window: Gtk.Window | null, props: Props): Props => {
     useDismissalWatch(window, "unmap", window === null ? "" : `${getTypeName(window)}:closed`, () =>
         window === null ? null : staleWindowMessage(window, props),
@@ -77,21 +81,49 @@ const useWindowCloseWarnings = (window: Gtk.Window | null, props: Props): Props 
     return props;
 };
 
-const createPresentedWindowComponent = (Component: NamedComponent<Props>): NamedComponent<PresentedProps<Gtk.Window>> =>
-    createPresentedComponent<Gtk.Window>(Component, {
-        usePresent: usePresentWindow,
-        ...(process.env.NODE_ENV === "production" ? {} : { useNativeProps: useWindowCloseWarnings }),
-        wrap: (element, window) => (
-            <ParentWindowContext.Provider value={window}>{element}</ParentWindowContext.Provider>
-        ),
-    });
+const createPresentedWindowComponent = (
+    Component: NamedComponent<Props>,
+): NamedComponent<PresentedProps<Gtk.Window>> => {
+    const useNativeProps = process.env.NODE_ENV === "production" ? useRenderedProps : useWindowCloseWarnings;
+
+    const PresentedWindow = ({ ref, ...props }: PresentedProps<Gtk.Window>): ReactNode => {
+        const [window, setWindow] = useState<Gtk.Window | null>(null);
+        const [dialogBase] = useState(createDialogBase);
+        const mergedRef = useMergedRef<Gtk.Window>(ref, setWindow);
+        const present = usePresentWindow(props);
+        const nativeProps = useNativeProps(window, props);
+
+        const runOnCommit = useCallback(
+            (mounted: Gtk.Window) => {
+                openDialogBase(dialogBase, mounted);
+            },
+            [dialogBase],
+        );
+
+        useLayoutEffect(() => {
+            if (window !== null) {
+                present(window);
+            }
+        }, [window, present]);
+
+        return (
+            <DialogBaseContext value={dialogBase}>
+                <ParentWindowContext value={window}>
+                    {Component({ ref: mergedRef, runOnCommit, ...nativeProps })}
+                </ParentWindowContext>
+            </DialogBaseContext>
+        );
+    };
+
+    return nameComponent(PresentedWindow, Component.displayName);
+};
 
 const withWindowDefaults = (Component: NamedComponent<WindowComponentProps>): NamedComponent<WindowComponentProps> => {
     const WindowDefaults = (props: WindowComponentProps): ReactNode => {
         const application = use(ApplicationContext);
         const parent = use(ParentWindowContext);
         const hasDefaultApplication = props.application === undefined && application !== null;
-        const hasDefaultParent = props.transientFor === undefined && parent !== null;
+        const hasDefaultParent = props.transientFor === undefined && parent != null;
 
         return Component({
             ...props,

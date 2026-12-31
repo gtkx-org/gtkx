@@ -1,12 +1,26 @@
+import type * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
+import { AdwDialog, AdwWindow } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkEntry, GtkGLArea, GtkLabel, GtkPaned, GtkWindow } from "@gtkx/jsx/gtk";
-import { InPortal, OutPortal, usePortalNode } from "@gtkx/react";
-import { render, screen, userEvent } from "@gtkx/testing";
-import { Activity, createContext, StrictMode, use, useEffect, useRef, useState } from "react";
+import { InPortal, OutPortal, rootElement, useParentWindow, usePortalNode } from "@gtkx/react";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
+import {
+    Activity,
+    createContext,
+    createRef,
+    type ReactNode,
+    StrictMode,
+    use,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
+import { findShownDialog } from "../helpers/shown-dialog.js";
 
 type SessionProps = { name: string; onStart?: (name: string) => void; onEnd?: (name: string) => void };
+type NotesProps = { shownIn: string | null; children?: ReactNode };
 
 const Session = ({ name, onStart, onEnd }: SessionProps) => {
     const [presses, setPresses] = useState(0);
@@ -56,6 +70,70 @@ const getPane = (widget: Gtk.Widget): "start" | "end" | null => {
 
     return start !== null && widget.isAncestor(start) ? "start" : "end";
 };
+
+const windowTitle = (widget: Gtk.Widget): string | null => {
+    const root = widget.getRoot();
+
+    return root instanceof Gtk.Window ? root.getTitle() : null;
+};
+
+const Question = () => {
+    const [answers, setAnswers] = useState(0);
+
+    return (
+        <AdwDialog title="Question" onClosed={() => {}}>
+            <GtkButton name="answer" label={`Answered ${answers}`} onClicked={() => setAnswers(answers + 1)} />
+        </AdwDialog>
+    );
+};
+
+const Note = () => {
+    const [isAsking, setIsAsking] = useState(false);
+
+    return (
+        <GtkBox>
+            <GtkLabel name="note" label={`In ${useParentWindow()?.getTitle() ?? "no window"}`} />
+            <GtkButton name="delete" onClicked={() => setIsAsking(true)} />
+            {isAsking && <Question />}
+        </GtkBox>
+    );
+};
+
+const NotesBesideWindows = ({ shownIn, children = <Note /> }: NotesProps) => {
+    const node = usePortalNode();
+
+    return (
+        <>
+            <InPortal node={node}>{children}</InPortal>
+            {["Main", "Detached"].map((title) => (
+                <AdwWindow key={title} title={title} defaultWidth={600} defaultHeight={400}>
+                    {shownIn === title && <OutPortal node={node} />}
+                </AdwWindow>
+            ))}
+        </>
+    );
+};
+
+const NotesInMain = ({ shownIn, children = <Note /> }: NotesProps) => {
+    const node = usePortalNode();
+
+    return (
+        <>
+            <AdwWindow title="Main" defaultWidth={600} defaultHeight={400}>
+                <InPortal node={node}>{children}</InPortal>
+                {shownIn === "Main" && <OutPortal node={node} />}
+            </AdwWindow>
+            <AdwWindow title="Detached" defaultWidth={600} defaultHeight={400}>
+                {shownIn === "Detached" && <OutPortal node={node} />}
+            </AdwWindow>
+        </>
+    );
+};
+
+const layouts = [
+    { place: "beside the windows", Notes: NotesBesideWindows },
+    { place: "in one of the windows", Notes: NotesInMain },
+];
 
 describe("OutPortal", () => {
     it("keeps the widgets and state of a subtree that a split view opens and closes around", async () => {
@@ -212,6 +290,86 @@ describe("OutPortal", () => {
         expect(criticals).toEqual([]);
     });
 
+    it("gives a subtree back to one that is still mounted when a later one unmounts", async () => {
+        const Places = ({ shown }: { shown: string[] }) => {
+            const node = usePortalNode();
+
+            return (
+                <>
+                    <InPortal node={node}>
+                        <Session name="shared" />
+                    </InPortal>
+                    {["first", "second", "third"].map((name) => (
+                        <GtkBox key={name} name={name}>
+                            {shown.includes(name) && <OutPortal node={node} />}
+                        </GtkBox>
+                    ))}
+                </>
+            );
+        };
+
+        const ui = (...shown: string[]) => (
+            <GtkBox>
+                <Places shown={shown} />
+            </GtkBox>
+        );
+
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(ui("first"));
+            const shared = await screen.findByName("shared");
+            await userEvent.click(shared);
+
+            for (const [shown, place] of [
+                [["first", "second"], "second"],
+                [["first"], "first"],
+                [["first", "second"], "second"],
+                [["first", "second", "third"], "third"],
+                [["first", "third"], "third"],
+                [["first"], "first"],
+                [["second"], "second"],
+            ] as const) {
+                await rerender(ui(...shown));
+                expect(shared.getAncestor(Gtk.Box)).toHaveObjectProperty("name", place);
+                expect(shared).toBeVisible();
+            }
+
+            expect(shared).toHaveObjectProperty("label", "shared 1");
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("gives a subtree back to one that is still shown when an Activity hides a later one", async () => {
+        const Preview = ({ isLarge }: { isLarge: boolean }) => {
+            const node = usePortalNode();
+
+            return (
+                <GtkBox>
+                    <InPortal node={node}>
+                        <GtkLabel name="preview" />
+                    </InPortal>
+                    <GtkBox name="sidebar">
+                        <OutPortal node={node} />
+                    </GtkBox>
+                    <Activity mode={isLarge ? "visible" : "hidden"}>
+                        <GtkBox name="main">
+                            <OutPortal node={node} />
+                        </GtkBox>
+                    </Activity>
+                </GtkBox>
+            );
+        };
+
+        const { rerender } = await render(<Preview isLarge />);
+        const preview = await screen.findByName("preview");
+
+        for (const isLarge of [true, false, true, false]) {
+            await rerender(<Preview isLarge={isLarge} />);
+            expect(preview.getAncestor(Gtk.Box)).toHaveObjectProperty("name", isLarge ? "main" : "sidebar");
+            expect(preview).toBeVisible();
+        }
+    });
+
     it("realizes a widget it adds to a shown window once the refs of the InPortal are set", async () => {
         const Canvas = ({ onRealize }: { onRealize: (isReferenced: boolean) => void }) => {
             const area = useRef<Gtk.GLArea>(null);
@@ -293,4 +451,137 @@ describe("InPortal", () => {
         await render(<App />);
         expect(await screen.findByName("themed")).toHaveObjectProperty("label", "inner");
     });
+});
+
+describe.each(layouts)("an InPortal $place", ({ Notes }) => {
+    it("opens a dialog over the window that shows its children", async () => {
+        const { rerender } = await render(<Notes shownIn="Main" />, { container: rootElement });
+        const note = await screen.findByName("note");
+        expect(note).toHaveObjectProperty("label", "In Main");
+        await rerender(<Notes shownIn="Detached" />);
+        expect(note).toHaveObjectProperty("label", "In Detached");
+        await userEvent.click(await screen.findByName("delete"));
+        const answer = await screen.findByName("answer");
+        await findShownDialog(answer);
+        expect(windowTitle(answer)).toBe("Detached");
+    });
+
+    it("takes an open dialog along to another window", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<Notes shownIn="Main" />, { container: rootElement });
+            await userEvent.click(await screen.findByName("delete"));
+            await findShownDialog(await screen.findByName("answer"));
+            await rerender(<Notes shownIn="Detached" />);
+
+            await waitFor(() => {
+                expect(windowTitle(screen.getByName("answer"))).toBe("Detached");
+            });
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("opens a dialog once an OutPortal shows its children", async () => {
+        const { rerender } = await render(
+            <Notes shownIn={null}>
+                <Question />
+            </Notes>,
+            { container: rootElement },
+        );
+
+        expect(screen.queryByName("answer")).toBeNull();
+
+        await rerender(
+            <Notes shownIn="Detached">
+                <Question />
+            </Notes>,
+        );
+
+        const answer = await screen.findByName("answer");
+        await findShownDialog(answer);
+        expect(windowTitle(answer)).toBe("Detached");
+    });
+
+    it("closes an open dialog while no OutPortal shows its children", async () => {
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(<Notes shownIn="Main" />, { container: rootElement });
+            await userEvent.click(await screen.findByName("delete"));
+            const answer = await screen.findByName("answer");
+            await findShownDialog(answer);
+            await userEvent.click(answer);
+            await rerender(<Notes shownIn={null} />);
+
+            await waitFor(() => {
+                expect(answer.getMapped()).toBe(false);
+            });
+
+            await rerender(<Notes shownIn="Main" />);
+            expect(await screen.findByName("answer")).toBe(answer);
+            await findShownDialog(answer);
+            expect(answer).toHaveObjectProperty("label", "Answered 1");
+        });
+
+        expect(criticals).toEqual([]);
+    });
+
+    it("gives a window it opens the window that shows its children as its parent", async () => {
+        const ui = (shownIn: string) => (
+            <Notes shownIn={shownIn}>
+                <GtkBox>
+                    <GtkWindow title="Tools" />
+                </GtkBox>
+            </Notes>
+        );
+
+        const { rerender } = await render(ui("Main"), { container: rootElement });
+
+        const parentTitle = () =>
+            Gtk.Window.listToplevels()
+                .filter((toplevel) => toplevel instanceof Gtk.Window)
+                .find((toplevel) => toplevel.getTitle() === "Tools")
+                ?.getTransientFor()
+                ?.getTitle();
+
+        expect(parentTitle()).toBe("Main");
+        await rerender(ui("Detached"));
+        expect(parentTitle()).toBe("Detached");
+    });
+});
+
+it("renders a dialog without a parent widget yet while no OutPortal shows it", async () => {
+    const dialog = createRef<Adw.Dialog>();
+
+    const notes = (shownIn: string | null) => (
+        <NotesBesideWindows shownIn={shownIn}>
+            <AdwDialog ref={dialog} parent={null} onClosed={() => {}} />
+        </NotesBesideWindows>
+    );
+
+    const { rerender } = await render(notes(null), { container: rootElement });
+    expect(dialog.current?.getRoot()).toBeNull();
+    await rerender(notes("Main"));
+    expect(dialog.current === null ? null : windowTitle(dialog.current)).toBe("Main");
+});
+
+it("opens no dialog of an InPortal whose only OutPortal an Activity hides", async () => {
+    const App = ({ isShown, isAsking }: { isShown: boolean; isAsking: boolean }) => {
+        const node = usePortalNode();
+
+        return (
+            <AdwWindow title="Main" defaultWidth={600} defaultHeight={400}>
+                <InPortal node={node}>{isAsking && <Question />}</InPortal>
+                <Activity mode={isShown ? "visible" : "hidden"}>
+                    <OutPortal node={node} />
+                </Activity>
+            </AdwWindow>
+        );
+    };
+
+    const { rerender } = await render(<App isShown isAsking={false} />, { container: rootElement });
+    await rerender(<App isShown={false} isAsking />);
+    expect(screen.queryByName("answer")).toBeNull();
+    await rerender(<App isShown isAsking />);
+    const answer = await screen.findByName("answer");
+    await findShownDialog(answer);
+    expect(windowTitle(answer)).toBe("Main");
 });

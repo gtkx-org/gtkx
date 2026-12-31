@@ -1,52 +1,77 @@
+import type * as Gtk from "@gtkx/gi/gtk";
 import * as Adw from "@gtkx/gi/adw";
-import * as Gtk from "@gtkx/gi/gtk";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ReactNode, use, useCallback, useState } from "react";
 import type { Props } from "../reconciler/registry.js";
 import { useDismissalWatch, useRefusedCloseWarning } from "../hooks/use-dismissal.js";
+import { useLatestRef } from "../hooks/use-latest-ref.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
-import { ParentWindowContext, useParentWindow } from "../hooks/use-parent-window.js";
-import { createPresentedComponent, type PresentedProps } from "../hooks/use-presented-instance.js";
-import { useProperty } from "../hooks/use-property.js";
+import { type ParentWindow, ParentWindowContext, useParentWindow, useRootWindow } from "../hooks/use-parent-window.js";
+import { type Present, type PresentedProps, usePresentedInstance } from "../hooks/use-presented-instance.js";
 import { closeDialog, presentDialog } from "../reconciler/closing-dialogs.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
+import {
+    closeDialogBase,
+    createDialogBase,
+    type DialogBase,
+    DialogBaseContext,
+    onceOpen,
+    openDialogBase,
+} from "./dialog-base.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 import { createPortaledComponent } from "./portaled.js";
 import { withToastTarget } from "./toast-host.js";
 
 type DialogComponentProps = PresentedProps<Adw.Dialog> & { parent?: Gtk.Widget | null | undefined };
-type Presentation = { window: Gtk.Window | null; moves: number };
+type PresentedDialogProps = PresentedProps<Adw.Dialog> & { present: Present<Adw.Dialog> | null };
+type DialogTarget = { window: ParentWindow; outer: DialogBase | null; isAwaited: boolean };
+type Presentation = { window: ParentWindow; moves: number };
 
 const CLOSING_ANSWERS = ["onClosed", "onResponse"];
 
-const usePresentDialog = (): ((dialog: Adw.Dialog) => void) => {
-    const parent = useParentWindow();
+const usePresentDialog = (base: DialogBase, outer: DialogBase | null, window: ParentWindow): Present<Adw.Dialog> => {
+    const targetRef = useLatestRef({ outer, window });
 
     return useCallback(
         (dialog: Adw.Dialog) => {
-            presentDialog(dialog, parent);
+            const { outer } = targetRef.current;
+
+            const stopWaiting = onceOpen(outer, () => {
+                const parent = targetRef.current.window ?? outer?.window ?? null;
+                presentDialog(dialog, parent);
+                openDialogBase(base, parent);
+            });
+
+            return () => {
+                stopWaiting();
+                closeDialogBase(base);
+                closeDialog(dialog);
+            };
         },
-        [parent],
+        [base, targetRef],
     );
 };
 
-const useTargetWindow = (parent: Gtk.Widget | null | undefined): Gtk.Window | null => {
-    const nearest = useParentWindow();
-    const root = useProperty(parent, "root");
+const useDialogTarget = (parent: Gtk.Widget | null | undefined, dialog: Adw.Dialog | null): DialogTarget => {
+    const nearest = use(ParentWindowContext);
+    const outer = use(DialogBaseContext);
+    const window = useRootWindow(parent);
 
-    if (parent == null) {
-        return nearest;
+    if (parent != null) {
+        return { window, outer: null, isAwaited: false };
     }
 
-    return root instanceof Gtk.Window ? root : null;
+    const isAwaited = parent === null && dialog === null;
+
+    return { window: isAwaited ? null : nearest, outer, isAwaited };
 };
 
-const usePresentation = (target: Gtk.Window | null, dialog: Adw.Dialog | null): Presentation => {
+const usePresentation = (target: ParentWindow): Presentation => {
     const [presentation, setPresentation] = useState<Presentation>({ window: target, moves: 0 });
     const { window, moves } = presentation;
+    const isFound = target === undefined ? window === null : target !== null && target !== window;
 
-    if (target !== null && target !== window) {
-        const isShown = window !== null || (dialog !== null && dialog.getRoot() !== null);
-        setPresentation({ window: target, moves: isShown ? moves + 1 : moves });
+    if (isFound) {
+        setPresentation({ window: target, moves: window === null ? moves : moves + 1 });
     }
 
     return presentation;
@@ -88,29 +113,38 @@ const useDialogCloseWarnings = (dialog: Adw.Dialog | null, props: Props): Props 
 };
 
 const createDialogComponent = (Component: NamedComponent<Props>): NamedComponent<DialogComponentProps> => {
-    const PresentedDialog = nameComponent(
-        createPresentedComponent<Adw.Dialog>(Component, {
-            usePresent: usePresentDialog,
-            dismiss: closeDialog,
-            useNativeProps: process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings,
-        }),
-        "PresentedDialog",
-    );
+    const useNativeProps = process.env.NODE_ENV === "production" ? useDialogCloseRequests : useDialogCloseWarnings;
 
-    const DialogOverWindow = ({ parent, ref, ...props }: DialogComponentProps): ReactNode => {
-        const target = useTargetWindow(parent);
+    const PresentedDialog = ({ ref, present, ...props }: PresentedDialogProps): ReactNode => {
+        const { instance, hostProps } = usePresentedInstance(ref, present);
+
+        return Component({ ...hostProps, ...useNativeProps(instance, props) });
+    };
+
+    const DialogOverWindow = ({ ref, parent, ...props }: DialogComponentProps): ReactNode => {
         const [dialog, setDialog] = useState<Adw.Dialog | null>(null);
         const mergedRef = useMergedRef<Adw.Dialog>(ref, setDialog);
-        const { window, moves } = usePresentation(target, dialog);
+        const { window: target, outer, isAwaited } = useDialogTarget(parent, dialog);
+        const { window, moves } = usePresentation(target);
+        const [base] = useState(createDialogBase);
+        const present = usePresentDialog(base, outer, window);
+        const isAway = outer !== null && target === null && window !== null;
 
         if (parent != null && window === null) {
             return null;
         }
 
         return (
-            <ParentWindowContext value={window}>
-                <PresentedDialog key={moves} ref={mergedRef} {...props} />
-            </ParentWindowContext>
+            <DialogBaseContext value={base}>
+                <ParentWindowContext value={isAway ? null : window}>
+                    <PresentedDialog
+                        key={moves}
+                        ref={mergedRef}
+                        present={isAwaited || isAway ? null : present}
+                        {...props}
+                    />
+                </ParentWindowContext>
+            </DialogBaseContext>
         );
     };
 

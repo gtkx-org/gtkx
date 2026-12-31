@@ -451,6 +451,13 @@ const actionGroupPrefixes: ElementBehavior<Gio.ActionGroup> = {
     },
 };
 
+const commitCallback: ElementBehavior<Gtk.Widget, { runOnCommit?: (widget: Gtk.Widget) => void }> = {
+    update: () => ["runOnCommit"],
+    committed: (widget, { runOnCommit }) => {
+        runOnCommit?.(widget);
+    },
+};
+
 const isPlainWindow = (window: Gtk.Window): boolean => !(window instanceof Gtk.ShortcutsWindow);
 
 const addBreakpointsFrom = (host: BreakpointHost, _breakpoint: Adw.Breakpoint, info: PlaceInfo): void => {
@@ -1795,6 +1802,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 window.setChild(child);
             }),
             childSetterSlot<Gtk.Window>(isPlainWindow),
+            commitCallback,
             holdingOneChild(
                 slot<Gtk.Window, Gtk.Widget>("titlebar", Gtk.Widget, {
                     attach: (window, titlebar) => {
@@ -2503,7 +2511,14 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             }),
             childSetter,
             breakpoints,
+            commitCallback,
         ],
+    },
+    AdwBin: {
+        behaviors: [childSetter, commitCallback],
+    },
+    AdwNavigationPage: {
+        behaviors: [childSetter, commitCallback],
     },
     AdwApplicationWindow: {
         behaviors: [contentSetter, breakpoints],
