@@ -31,4 +31,17 @@ describe("quit", () => {
             "registered true",
         ]);
     });
+
+    it("runs the overrides of instances only JavaScript holds with the objects their fields hold", async () => {
+        const lines = (await runFixture("unowned-fields-quit")).trimEnd().split("\n");
+        expect(lines).toEqual(["alone of 3", "first-peer of 3", "second-peer of 3"]);
+    });
+
+    it("keeps an object that a callback gets from a native call after native code drops it", async () => {
+        expect(await runFixture("returned-object-quit")).toBe("removed save");
+    });
+
+    it("disposes a widget once when its override gets the widget itself from a native call", async () => {
+        expect(await runFixture("disposed-parent-quit")).toBe("disposed as parent: true\n");
+    });
 });
