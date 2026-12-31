@@ -404,29 +404,36 @@ describe("gtkx build", () => {
 
     it("bundles the file of a package that Node.js loads, be the package imported or required", async () => {
         using project = createProject();
+
         const manifests = {
             grammar: { main: "main.js", module: "module.mjs" },
             parser: { exports: { module: "./module.mjs", default: "./main.js" } },
+            lexer: { module: "module.mjs" },
         };
 
         for (const [name, fields] of Object.entries(manifests)) {
             project.write(`node_modules/${name}/package.json`, JSON.stringify({ name, version: "1.0.0", ...fields }));
             project.write(`node_modules/${name}/main.js`, 'exports.file = "main";');
+            project.write(`node_modules/${name}/index.js`, 'exports.file = "index";');
             project.write(`node_modules/${name}/module.mjs`, 'export default { file: "module" };');
         }
 
-        project.write("src/required.cjs", 'exports.files = [require("grammar").file, require("parser").file];');
+        project.write(
+            "src/required.cjs",
+            'exports.files = [require("grammar").file, require("parser").file, require("lexer").file];',
+        );
 
         project.write(
             "src/index.ts",
             `import * as grammar from "grammar";
             import * as parser from "parser";
+            import * as lexer from "lexer";
             import { files } from "./required.cjs";
-            process.stdout.write([grammar.file, parser.file, ...files].join(" "));`,
+            process.stdout.write([grammar.file, parser.file, lexer.file, ...files].join(" "));`,
         );
 
         await invoke(["build", "--cwd", project.root]);
-        expect(await runBundle(project.root)).toBe("main main main main");
+        expect(await runBundle(project.root)).toBe("main main index main main index");
     });
 
     it("bundles the modules that a UMD module compiled by TypeScript requires", async () => {

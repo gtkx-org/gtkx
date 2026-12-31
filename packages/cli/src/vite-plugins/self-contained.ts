@@ -639,8 +639,7 @@ const loadedModules = (file: string): string[] => [
 ];
 
 const isShippable = (path: string): boolean =>
-    statSync(path, { throwIfNoEntry: false })?.isFile() === true &&
-    loadedModules(path).every((specifier) => isBuiltin(specifier));
+    statSync(path, { throwIfNoEntry: false })?.isFile() === true && loadedModules(path).every(isBuiltin);
 
 const resolveUrl = (importer: string, url: string): Rollup.PartialResolvedId => {
     const file = join(dirname(importer), stripQuery(url));
