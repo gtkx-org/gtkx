@@ -26,6 +26,7 @@ import { nameComponent } from "./named-component.js";
 
 type RoutedPropProps = { propName: string; children: ReactNode };
 type Build = { values: unknown[]; key: number };
+type RefreshBuild = { props: Props; key: number };
 
 const Prop = "gtkx:prop";
 const ParentOwnedProp = "gtkx:parent-owned-prop";
@@ -198,15 +199,28 @@ const RebuiltElement = ({ typeName, record }: { typeName: string; record: Props 
     return <Fragment key={key}>{buildElement(typeName, record)}</Fragment>;
 };
 
-const useRefreshKey = (typeName: string, record: Props): number => {
-    const [build, setBuild] = useState({ record, key: 0 });
+const getConstructOnlyProps = (typeName: string, record: Props): Props => {
+    const { constructOnly, declaredConstructOnly } = typeInfoFor(typeName);
+    const props: Props = {};
 
-    if (
-        isFastRefreshing() &&
-        !typeInfoFor(typeName).isRebuilt &&
-        findConstructOnlyChange(typeName, hostPropsWithout(build.record), hostPropsWithout(record)) !== undefined
-    ) {
-        setBuild({ record, key: build.key + 1 });
+    for (const name of [...constructOnly, ...declaredConstructOnly]) {
+        props[name] = isRoutedProp(name, record[name]) ? undefined : record[name];
+    }
+
+    return props;
+};
+
+const useRefreshKey = (typeName: string, record: Props): number => {
+    const props = getConstructOnlyProps(typeName, record);
+    const [build, setBuild] = useState<RefreshBuild>(() => ({ props, key: 0 }));
+
+    if (Object.keys(props).some((name) => !Object.is(build.props[name], props[name]))) {
+        const isReplaced =
+            isFastRefreshing() &&
+            !typeInfoFor(typeName).isRebuilt &&
+            findConstructOnlyChange(typeName, build.props, props) !== undefined;
+
+        setBuild({ props, key: isReplaced ? build.key + 1 : build.key });
     }
 
     return build.key;

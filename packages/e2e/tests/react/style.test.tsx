@@ -249,6 +249,46 @@ describe("style prop reloads", () => {
     });
 });
 
+describe("style prop of widgets with equal styles", () => {
+    const Labels = ({ colors }: { colors: Record<string, string> }): ReactNode => (
+        <GtkBox>
+            {Object.entries(colors).map(([name, color]) => (
+                <GtkLabel key={name} label={name} style={{ color }} />
+            ))}
+        </GtkBox>
+    );
+
+    it("loads no CSS for a widget that mounts with, changes to or gives up a style another widget has", async () => {
+        const { rerender } = await render(<Labels colors={{ first: RED_CSS, second: GREEN_CSS, third: GREEN_CSS }} />);
+        const load = vi.spyOn(Gtk.CssProvider.prototype, "loadFromString");
+
+        onTestFinished(() => {
+            load.mockRestore();
+        });
+
+        await rerender(<Labels colors={{ first: RED_CSS, second: GREEN_CSS, third: RED_CSS, fourth: GREEN_CSS }} />);
+        expect(getColor(screen.getByText("third"))).toEqual(RED);
+        expect(getColor(screen.getByText("fourth"))).toEqual(GREEN);
+        await rerender(<Labels colors={{ third: RED_CSS, fourth: GREEN_CSS }} />);
+        expect(getColor(screen.getByText("third"))).toEqual(RED);
+        expect(getColor(screen.getByText("fourth"))).toEqual(GREEN);
+        expect(load).not.toHaveBeenCalled();
+    });
+
+    it("keeps the paint of the others when one of them changes or loses its style", async () => {
+        const { rerender } = await render(<Labels colors={{ first: RED_CSS, second: RED_CSS, third: RED_CSS }} />);
+        await rerender(<Labels colors={{ first: GREEN_CSS, second: RED_CSS, third: RED_CSS }} />);
+        expect(getColor(screen.getByText("first"))).toEqual(GREEN);
+        expect(getColor(screen.getByText("second"))).toEqual(RED);
+        expect(getColor(screen.getByText("third"))).toEqual(RED);
+        await rerender(<Labels colors={{ first: GREEN_CSS, third: RED_CSS }} />);
+        expect(getColor(screen.getByText("third"))).toEqual(RED);
+        await rerender(<Labels colors={{ first: BLUE_CSS, third: GREEN_CSS }} />);
+        expect(getColor(screen.getByText("first"))).toEqual(BLUE);
+        expect(getColor(screen.getByText("third"))).toEqual(GREEN);
+    });
+});
+
 describe("style prop of elements React has not committed", () => {
     it("loads the rules of elements a transition creates once React commits them", async () => {
         await render(<LongList />);

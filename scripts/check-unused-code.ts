@@ -4,6 +4,7 @@ import { cpSync, mkdtempDisposableSync, realpathSync, writeFileSync } from "node
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import config from "../codescythe.json" with { type: "json" };
+import { BUILTIN_ELEMENTS } from "../packages/config/src/builtin-elements.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 using directory = mkdtempDisposableSync(join(root, ".codescythe-"));
@@ -11,6 +12,15 @@ using directory = mkdtempDisposableSync(join(root, ".codescythe-"));
 for (const name of ["gi", "jsx"]) {
     cpSync(realpathSync(join(root, "node_modules", "@gtkx", name)), join(directory.path, name), { recursive: true });
 }
+
+const components = new Set(
+    Object.values(BUILTIN_ELEMENTS).flatMap(({ component }) => (component === undefined ? [] : [component.export])),
+);
+
+writeFileSync(
+    join(directory.path, "components.ts"),
+    `export { ${[...components].join(", ")} } from "@gtkx/react/internal";\n`,
+);
 
 const generated = `${basename(directory.path)}/**/*.{js,ts}`;
 const configPath = join(directory.path, "codescythe.json");

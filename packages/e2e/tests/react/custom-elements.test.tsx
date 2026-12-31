@@ -26,12 +26,15 @@ import { GMenuItem, type GMenuProps } from "@gtkx/jsx/gio";
 import {
     GtkAdjustment,
     GtkAspectFrame,
+    GtkBox,
     type GtkEditableProps,
     GtkFrame,
     type GtkFrameProps,
     GtkLabel,
     type GtkLabelProps,
     type GtkListBoxProps,
+    GtkMediaControls,
+    type GtkMediaStreamProps,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent, createPortal, rootElement, useApplication } from "@gtkx/react";
@@ -238,6 +241,28 @@ const RegisteredMenuElement = createElementComponent<GMenuProps<InstanceType<typ
     RegisteredMenu,
 );
 
+class ClockBase extends Gtk.MediaStream {
+    protected override vfuncPlay(): boolean {
+        return true;
+    }
+
+    protected override vfuncPause(): void {}
+}
+
+const Clock = registerClass(ClockBase, { typeName: "GtkxClock" });
+const ClockElement = createElementComponent<GtkMediaStreamProps<InstanceType<typeof Clock>>>("GtkxClock", Clock);
+
+class ClipBase extends Gtk.MediaFile {
+    protected override vfuncPlay(): boolean {
+        return true;
+    }
+
+    protected override vfuncPause(): void {}
+}
+
+const Clip = registerClass(ClipBase, { typeName: "GtkxClip" });
+const ClipElement = createElementComponent<GtkMediaStreamProps<InstanceType<typeof Clip>>>("GtkxClip", Clip);
+
 describe("the element of a registered class whose parent's element does more than its widget", () => {
     it("runs an application and gives it to its children", async () => {
         const ref = createRef<InstanceType<typeof RegisteredApplication>>();
@@ -332,6 +357,27 @@ describe("the element of a registered class whose parent's element does more tha
         );
 
         expect(ref.current?.getNItems()).toBe(2);
+    });
+
+    it("pauses a media stream that React removes, without telling the app", async () => {
+        const clock = createRef<InstanceType<typeof Clock>>();
+        const clip = createRef<InstanceType<typeof Clip>>();
+        const onNotifyPlaying = vi.fn();
+
+        const { rerender } = await render(
+            <GtkBox>
+                <GtkMediaControls
+                    mediaStream={<ClockElement ref={clock} playing onNotifyPlaying={onNotifyPlaying} />}
+                />
+                <GtkMediaControls mediaStream={<ClipElement ref={clip} playing onNotifyPlaying={onNotifyPlaying} />} />
+            </GtkBox>,
+        );
+
+        const streams = [clock.current, clip.current];
+        expect(streams.map((stream) => stream?.getPlaying())).toEqual([true, true]);
+        await rerender(<GtkBox />);
+        expect(streams.map((stream) => stream?.getPlaying())).toEqual([false, false]);
+        expect(onNotifyPlaying).not.toHaveBeenCalled();
     });
 });
 

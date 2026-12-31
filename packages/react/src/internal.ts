@@ -19,7 +19,7 @@ export {
 } from "./components/controlled.js";
 export { createDialogComponent, createPreferencesDialogComponent } from "./components/dialog.js";
 export { createElementComponent } from "./components/element.js";
-export { createMediaFileComponent } from "./components/media-file.js";
+export { createMediaFileComponent, createMediaStreamComponent } from "./components/media-stream.js";
 export { createCustomChildrenComponent, createMenuComponent, createMenuItemComponent } from "./components/menu.js";
 export { createNavigationPageComponent } from "./components/navigation-page.js";
 export { createPortaledComponent } from "./components/portaled.js";

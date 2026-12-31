@@ -1,5 +1,5 @@
 import type { Style } from "@gtkx/react";
-import { scopedRule } from "@gtkx/css/internal";
+import { scopedRule, serializeDeclarations } from "@gtkx/css/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import { styleRuleFor } from "@gtkx/react/internal";
 import postcss from "postcss";
@@ -24,7 +24,7 @@ const printCss = (css: string): PrintedCss => {
 };
 
 const printExpectedStyle = (className: string, style: Style): string => {
-    const { text, errors } = printCss(scopedRule(className, style));
+    const { text, errors } = printCss(scopedRule(className, serializeDeclarations(style)));
 
     if (errors.length > 0) {
         throw new TypeError(`toHaveStyle: GTK rejects the expected style: ${errors.join(", ")}`);

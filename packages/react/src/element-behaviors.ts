@@ -1968,6 +1968,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             {
                 create: (props) => Gtk.CallbackAction.new(props.callback as Gtk.ShortcutFunc),
+                constructOnly: ["callback"],
             },
         ],
     },
@@ -1980,6 +1981,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                         props.measure as Gtk.CustomMeasureFunc,
                         props.allocate as Gtk.CustomAllocateFunc,
                     ),
+                constructOnly: ["requestMode", "measure", "allocate"],
             },
         ],
     },

@@ -7,6 +7,7 @@ import {
     type FluidValue,
     Globals,
     SpringValue,
+    to,
     useSpring,
 } from "@gtkx/animated";
 import { ParamFlags, paramSpecDouble } from "@gtkx/gi/gobject";
@@ -18,6 +19,8 @@ import {
     GtkBox,
     GtkButton,
     type GtkButtonProps,
+    type GtkCallbackActionProps,
+    GtkCustomLayout,
     GtkDropDown,
     GtkFixed,
     GtkFixedLayoutChild,
@@ -345,6 +348,7 @@ const Meter = registerClass(MeterBase, {
 const AnimatedAdjustment = animated(GtkAdjustment);
 const AnimatedBox = animated(GtkBox);
 const AnimatedButton = animated(GtkButton);
+const AnimatedCustomLayout = animated(GtkCustomLayout);
 const AnimatedFixedLayoutChild = animated(GtkFixedLayoutChild);
 const AnimatedLabel: AnimatedElementMap["GtkLabel"] = animated(GtkLabel);
 const AnimatedSpinButton = animated(GtkSpinButton);
@@ -753,12 +757,14 @@ describe("animated - generated prop contracts", () => {
         type InheritedCssName = AnimatedProps<GtkButtonProps>["cssName"];
         type Keyval = AnimatedProps<GtkKeyvalTriggerProps>["keyval"];
         type Opacity = ComponentProps<typeof AnimatedLabel>["opacity"];
+        type ShortcutCallback = AnimatedProps<GtkCallbackActionProps>["callback"];
         const listRef = createRef<Gtk.StringList>();
         expectTypeOf<FluidValue<string[]>>().not.toExtend<Strings>();
         expectTypeOf<FluidValue<string[]>>().not.toExtend<NamedStrings>();
         expectTypeOf<FluidValue<string>>().not.toExtend<InheritedCssName>();
         expectTypeOf<FluidValue<number>>().not.toExtend<Keyval>();
         expectTypeOf<FluidValue<number>>().toExtend<Opacity>();
+        expectTypeOf<FluidValue<Gtk.ShortcutFunc>>().toExtend<ShortcutCallback>();
 
         await render(
             <GtkDropDown model={<AnimatedStringList ref={listRef} strings={["First", "Second"]} />} />,
@@ -766,6 +772,35 @@ describe("animated - generated prop contracts", () => {
         );
 
         expect(listRef.current?.getString(1)).toBe("Second");
+    });
+});
+
+describe("animated - callbacks of a layout", () => {
+    it("accepts springs for the callbacks and lays out the children with each new one", async () => {
+        const allocateAt =
+            (x: number): Gtk.CustomAllocateFunc =>
+            (widget, width, height, baseline) => {
+                widget.getFirstChild()?.allocate(width, height, baseline, translate(x));
+            };
+
+        const Sliding = (): ReactNode => {
+            const { x } = useSpring({ from: { x: 0 }, to: { x: WIDE } });
+            const layout = <AnimatedCustomLayout measure={() => [0, 0, -1, -1]} allocate={to([x], allocateAt)} />;
+
+            return (
+                <GtkBox layoutManager={layout}>
+                    <GtkLabel label="moved" />
+                </GtkBox>
+            );
+        };
+
+        await render(<Sliding />, ANIMATED);
+        const label = screen.getByText("moved");
+        const box = label.getParent() as Gtk.Widget;
+
+        await waitFor(() => {
+            expect(label.computeBounds(box)[1].getX()).toBe(WIDE);
+        }, SETTLE);
     });
 });
 
