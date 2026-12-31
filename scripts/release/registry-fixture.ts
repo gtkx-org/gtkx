@@ -28,7 +28,7 @@ const respond = async (request: IncomingMessage, response: ServerResponse): Prom
     const path = decodeURIComponent(request.url ?? "").slice(1);
     const [, tagged, tag] = /^-\/package\/(.+)\/dist-tags\/(.+)$/.exec(path) ?? [];
     const name = tagged ?? path;
-    const stored = packages.get(name) ?? { tags: new Map(), versions: new Map() };
+    const stored: StoredPackage = packages.get(name) ?? { tags: new Map(), versions: new Map() };
 
     if (request.method === "PUT") {
         const body = await json(request);
