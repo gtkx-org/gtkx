@@ -1,3 +1,14 @@
+## 2.14.2 (2026-12-31)
+
+### Fixes
+
+- A layout slot that is added or moved while its layout is shown in an `AdwMultiLayoutView` now shows its child, and the child of a removed slot can be shown again in another slot. ([#3854](https://github.com/gtkx-org/gtkx/pull/3854))
+- A call that fails with an error throws it, and its result and outputs are not read. ([#3857](https://github.com/gtkx-org/gtkx/pull/3857))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.14.1 (2026-12-31)
 
 ### Fixes
