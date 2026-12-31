@@ -30,6 +30,7 @@ import {
     GtkBox,
     GtkColumnView,
     GtkColumnViewColumn,
+    GtkEventControllerKey,
     GtkEveryFilter,
     GtkFilterListModel,
     GtkFixed,
@@ -56,6 +57,7 @@ import {
     GtkTextChildAnchor,
     GtkTextMark,
     GtkTextTag,
+    GtkTextTagTable,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { createPortal, flushSync, rootElement } from "@gtkx/react";
@@ -86,6 +88,7 @@ const pending = new Promise<never>(() => undefined);
 const box = createRef<Gtk.Box>();
 const buffer = createRef<Gtk.TextBuffer>();
 const mark = createRef<Gtk.TextMark>();
+const tags = createRef<Gtk.TextTagTable>();
 const menu = createRef<Gio.Menu>();
 const columns = createRef<Gtk.ColumnView>();
 const toggles = createRef<Adw.ToggleGroup>();
@@ -155,6 +158,21 @@ const menuLabels = (menu: Gio.MenuModel): (string | undefined)[] =>
         (_, index) => menu.getItemAttributeValue(index, Gio.MENU_ATTRIBUTE_LABEL, null)?.dupString()[0],
     );
 
+const tagNames = (table: Gtk.TextTagTable): (string | null)[] => {
+    const held: Gtk.TextTag[] = [];
+
+    table.foreach((tag) => {
+        held.push(tag);
+    });
+
+    return held.toSorted((first, second) => first.getPriority() - second.getPriority()).map((tag) => tag.name);
+};
+
+const controllerNames = (widget: Gtk.Widget): (string | null)[] =>
+    items(widget.observeControllers())
+        .map((controller) => (controller as Gtk.EventController).name)
+        .filter((name) => name !== null);
+
 const bufferText = (buffer: Gtk.TextBuffer): string => buffer.text;
 const isMapped = (text: string) => (): boolean => screen.queryByText(text, { as: Gtk.Label })?.getMapped() ?? false;
 
@@ -202,6 +220,27 @@ const KINDS: Kind[] = [
         read: () => bufferText(mounted(buffer)),
         shown: "Total (3 overdue).",
         hidden: "Total.",
+    },
+    {
+        name: "a text tag in a tag table",
+        build: (wrap) => (
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer
+                        tagTable={
+                            <GtkTextTagTable ref={tags}>
+                                <GtkTextTag name="link" />
+                                {wrap(<GtkTextTag name="match" />)}
+                                <GtkTextTag name="error" />
+                            </GtkTextTagTable>
+                        }
+                    />
+                }
+            />
+        ),
+        read: () => tagNames(mounted(tags)),
+        shown: ["link", "match", "error"],
+        hidden: ["link", "error"],
     },
     {
         name: "a widget at a text anchor",
@@ -1111,6 +1150,66 @@ describe("content that changes while a boundary hides it", () => {
 
         expect(criticals).toEqual([]);
         expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Day view", hidden: true })).toBeNull();
+    });
+});
+
+describe("a sibling of hidden content", () => {
+    it.each(BOUNDARIES)("goes in its place in a prop beside $boundary", async ({ Boundary }) => {
+        const view = (isHidden: boolean, names: string[]) => (
+            <GtkBox
+                ref={box}
+                controllers={
+                    <>
+                        {names.map((name) => (
+                            <GtkEventControllerKey key={name} name={name} />
+                        ))}
+                        <Boundary isHidden={isHidden}>
+                            <GtkEventControllerKey name="edit" />
+                        </Boundary>
+                        <GtkEventControllerKey name="view" />
+                    </>
+                }
+            />
+        );
+
+        const { rerender } = await render(view(false, ["search"]));
+        const shown = controllerNames(mounted(box));
+        await rerender(view(true, ["search"]));
+        const hidden = controllerNames(mounted(box));
+        await rerender(view(true, []));
+        await rerender(view(true, ["search"]));
+        expect(controllerNames(mounted(box))).toEqual(hidden);
+        await rerender(view(false, ["search"]));
+        expect(controllerNames(mounted(box))).toEqual(shown);
+    });
+
+    it("takes the name of a hidden text tag", async () => {
+        const view = (isHidden: boolean) => (
+            <GtkTextView
+                buffer={
+                    <GtkTextBuffer
+                        tagTable={
+                            <GtkTextTagTable ref={tags}>
+                                <ActivityBoundary isHidden={isHidden}>
+                                    <GtkTextTag name="match" background="yellow" />
+                                </ActivityBoundary>
+                                {isHidden && <GtkTextTag name="match" background="olive" />}
+                                <GtkTextTag name="error" />
+                            </GtkTextTagTable>
+                        }
+                    />
+                }
+            />
+        );
+
+        const { rerender } = await render(view(false));
+        const tag = mounted(tags).lookup("match");
+        await rerender(view(true));
+        expect(tagNames(mounted(tags))).toEqual(["match", "error"]);
+        expect(mounted(tags).lookup("match")).not.toBe(tag);
+        await rerender(view(false));
+        expect(tagNames(mounted(tags))).toEqual(["match", "error"]);
+        expect(mounted(tags).lookup("match")).toBe(tag);
     });
 });
 
