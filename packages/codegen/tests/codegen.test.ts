@@ -2731,6 +2731,129 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `readAllAsync`");
     });
 
+    it("creates the options of a file system and the mechanism of a key from the fields an app can set", async () => {
+        using directory = createProject();
+        const library = join(directory.path, "libgtkx-created-records.so");
+
+        const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+            encoding: "utf8",
+        });
+
+        execFileSync(resolveExecutable("gcc"), [
+            "-shared",
+            "-fPIC",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            join(import.meta.dirname, "fixtures/created-records.c"),
+            "-o",
+            library,
+            ...flags.trim().split(/\s+/),
+        ]);
+
+        const field = (name: string, type: string, cType: string) =>
+            `<field name="${name}" writable="1"><type name="${type}" c:type="${cType}"/></field>`;
+
+        writeFileSync(
+            join(directory.path, "Created-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Created" version="1.0" shared-library="${library}" c:identifier-prefixes="BD,Gck"
+                 c:symbol-prefixes="created">
+                 <record name="FSMkfsOptions" c:type="BDFSMkfsOptions" glib:type-name="BDFSMkfsOptions"
+                   glib:get-type="bd_fs_mkfs_options_get_type" c:symbol-prefix="fs_mkfs_options">
+                   ${field("label", "utf8", "const gchar*")}
+                   ${field("uuid", "utf8", "const gchar*")}
+                   ${field("force", "gboolean", "gboolean")}
+                   <field name="reserve" writable="1">
+                     <array zero-terminated="0" fixed-size="32"><type name="guint8" c:type="guint8"/></array>
+                   </field>
+                 </record>
+                 <record name="Mechanism" c:type="GckMechanism">
+                   ${field("type", "gulong", "gulong")}
+                   ${field("parameter", "gpointer", "gconstpointer")}
+                   ${field("n_parameter", "gulong", "gulong")}
+                 </record>
+                 <function name="format" c:identifier="created_format">
+                   <return-value transfer-ownership="full"><type name="utf8" c:type="gchar*"/></return-value>
+                   <parameters><parameter name="options" transfer-ownership="none">
+                     <type name="FSMkfsOptions" c:type="const BDFSMkfsOptions*"/>
+                   </parameter></parameters>
+                 </function>
+                 <function name="sign" c:identifier="created_sign">
+                   <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+                   <parameters>
+                     <parameter name="mechanism" transfer-ownership="none">
+                       <type name="Mechanism" c:type="const GckMechanism*"/>
+                     </parameter>
+                     <parameter name="type" transfer-ownership="none"><type name="gulong" c:type="gulong"/></parameter>
+                   </parameters>
+                 </function>
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Created-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
+        const consumer = `import { type FSMkfsOptions as Options, FSMkfsOptions, format, Mechanism, sign } from "@gtkx/gi/created";
+            import { typeFromName, Value } from "@gtkx/gi/gobject";
+            export const refused = (options: Options, mechanism: Mechanism): unknown[] => [
+                // @ts-expect-error the options reserve this field
+                new FSMkfsOptions({ reserve: [] }),
+                // @ts-expect-error the length of a parameter that the mechanism does not take
+                new Mechanism({ nParameter: 8 }),
+                // @ts-expect-error a string field is read-only
+                (options.uuid = "1234ABCD"),
+                // @ts-expect-error the length of a parameter that the mechanism does not take
+                (mechanism.nParameter = 8),
+            ];
+            const options = new FSMkfsOptions({ label: "STICK", force: true });
+            const mechanism = new Mechanism({ type: 1 });
+            const copyThroughValue = (label: string): Options => {
+                const value = new Value();
+                value.init(typeFromName("BDFSMkfsOptions"));
+                value.setBoxed(new FSMkfsOptions({ label }));
+                return value.getBoxed() as Options;
+            };
+            const labels = Array.from({ length: 200 }, (_, index) => "label " + index);
+            const copies = labels.map(copyThroughValue);
+            const collectGarbage: unknown = Reflect.get(globalThis, "gc");
+            let rounds = 0;
+            const collect = setInterval(() => {
+                if (typeof collectGarbage === "function") collectGarbage();
+                rounds += 1;
+                if (rounds < 10) return;
+                clearInterval(collect);
+                console.log(JSON.stringify({
+                    formatted: [format(options), format(new FSMkfsOptions({ label: "STICK", uuid: "1234ABCD" }))],
+                    read: [options.label, options.uuid, options.force],
+                    signed: sign(mechanism, 1),
+                    mechanism: [Number(mechanism.type), Reflect.set(mechanism, "nParameter", 8)],
+                    kept: copies.every(({ label }, index) => label === labels[index]),
+                }));
+            }, 10);`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["--expose-gc", "consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({
+            formatted: ["STICK forced", "STICK kept 1234ABCD"],
+            read: ["STICK", null, true],
+            signed: true,
+            mechanism: [1, false],
+            kept: true,
+        });
+    });
+
     it("omits calls that write into an array of records JavaScript cannot create", async () => {
         using directory = createProject();
         const libraries = ["Gtk-4.0"];

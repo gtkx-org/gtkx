@@ -26,7 +26,11 @@ type StridedField = {
 };
 
 type RecordField = { readonly descriptor: Descriptor; readonly offset: number };
-type RecordLayout = { readonly fields: readonly RecordField[]; readonly size: number };
+type RecordLayout = {
+    readonly fields: readonly RecordField[];
+    readonly size: number;
+    readonly holdsPointers?: boolean;
+};
 
 type CompiledRecordFields = {
     encoders: ((value: unknown) => unknown)[];
@@ -169,13 +173,13 @@ const compileRecordFields = (fields: readonly RecordField[]): CompiledRecordFiel
 };
 
 const allocRecord = (
-    { fields, size }: RecordLayout,
+    { fields, size, holdsPointers }: RecordLayout,
     values: readonly unknown[],
     gtype?: bigint,
     recordType?: bigint | string,
 ): ExternalObject<Handle> => {
     if (values.every((value) => value === undefined)) {
-        return alloc(size, gtype, undefined, recordType);
+        return alloc(size, gtype, holdsPointers, recordType);
     }
 
     const { encoders, compiled } = recordFields.getOrInsertComputed(fields, compileRecordFields);
@@ -190,7 +194,7 @@ const allocRecord = (
             }),
             size,
             gtype,
-            undefined,
+            holdsPointers,
             recordType,
         ),
     );

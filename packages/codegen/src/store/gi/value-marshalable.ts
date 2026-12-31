@@ -6,6 +6,7 @@ import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import { cTypePointerDepth } from "../../analysis/type-shape.js";
 import { type GirRecord, isBoxedRecord } from "../../gir/record.js";
+import { SETTABLE_RECORD_FIELDS } from "../../gir/settable-record-fields.js";
 
 type ValueMarshalContext = Pick<ModuleContext, "library">;
 type Scope = { context: ValueMarshalContext; seen: Set<string>; requiresWritableFields: boolean };
@@ -135,6 +136,7 @@ const isConstructibleRecord = (context: ValueMarshalContext, namespaceName: stri
     (isFieldInitializable(context, namespaceName, record) ||
         isZeroFillable(context, namespaceName, record) ||
         hasBoxedZeroInitialization(namespaceName, record) ||
+        SETTABLE_RECORD_FIELDS.has(record.cType ?? "") ||
         (hasOwnCopySemantics(record) && defaultRecordConstructor(context, namespaceName, record) !== undefined));
 
 export {
