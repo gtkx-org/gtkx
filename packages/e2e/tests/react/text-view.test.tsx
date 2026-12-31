@@ -31,6 +31,7 @@ import {
     setButton,
 } from "@gtkx/testing/internal";
 import { Component, createRef, Fragment, useImperativeHandle, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { getBufferText, getTextBuffer } from "../helpers/buffer-text.js";
 import { countPaintables, lookupIconPaintable } from "../helpers/icon-paintable.js";
@@ -877,6 +878,35 @@ describe("render - TextView", () => {
             expect(hasTagAtOffset(buffer, "underlined", 0)).toBe(true);
             expect(hasTagAtOffset(buffer, "underlined", 9)).toBe(true);
             expect(hasTagAtOffset(buffer, "underlined", 10)).toBe(false);
+        });
+
+        it.runIf(future.v3UseGlitter)("starts a paragraph on the side of its tag's direction", async () => {
+            const ref = createRef<Gtk.TextView>();
+
+            const draw = (direction: Gtk.TextDirection): ReactElement => (
+                <GtkTextView
+                    ref={ref}
+                    buffer={
+                        <GtkTextBuffer>
+                            <GtkTextTag direction={direction}>{"GTK \u05E2\u05D1\u05E8\u05D9\u05EA."}</GtkTextTag>
+                        </GtkTextBuffer>
+                    }
+                />
+            );
+
+            const isAtRight = (): boolean => {
+                const view = ref.current;
+
+                return (
+                    view !== null &&
+                    view.getIterLocation(view.getBuffer().getStartIter()).x > view.getVisibleRect().width / 2
+                );
+            };
+
+            const { rerender } = await render(draw(Gtk.TextDirection.LTR));
+            expect(isAtRight()).toBe(false);
+            await rerender(draw(Gtk.TextDirection.RTL));
+            expect(isAtRight()).toBe(true);
         });
     });
 
@@ -2589,5 +2619,32 @@ describe("render - TextView - pointer selection", () => {
         } finally {
             await closeDisplayPointer(pointer, display);
         }
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("the accessible text of a TextView", () => {
+    it("has one character for each widget in the text and leaves hidden text out", async () => {
+        const ref = createRef<Gtk.TextView>();
+
+        await render(
+            <GtkTextView
+                ref={ref}
+                buffer={
+                    <GtkTextBuffer>
+                        Read the{" "}
+                        <GtkTextChildAnchor>
+                            <GtkButton label="Book" />
+                        </GtkTextChildAnchor>
+                        <GtkTextTag invisible>hidden </GtkTextTag>
+                        now
+                    </GtkTextBuffer>
+                }
+            />,
+        );
+
+        const buffer = getTextBuffer(ref);
+        await act(() => buffer.placeCursor(buffer.getEndIter()));
+        expect(ref.current).toHaveTextContent("Read the \uFFFCnow");
+        expect(ref.current?.vfuncGetCaretPosition()).toBe("Read the \uFFFCnow".length);
     });
 });

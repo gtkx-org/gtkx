@@ -14,6 +14,7 @@ import {
 import { flushSync } from "@gtkx/react";
 import { act, render, userEvent } from "@gtkx/testing";
 import { createRef, type ReactNode, type RefObject, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
@@ -121,6 +122,24 @@ const CONTROLLER_CASES: ControllerCase[] = [
         },
     },
 ];
+
+const renderArea = async (): Promise<{ area: Gtk.DrawingArea; button: Gtk.Button }> => {
+    const area = createRef<Gtk.DrawingArea>();
+    const button = createRef<Gtk.Button>();
+
+    await render(
+        <GtkBox>
+            <GtkButton ref={button} />
+            <GtkDrawingArea ref={area} focusable />
+        </GtkBox>,
+    );
+
+    if (area.current === null || button.current === null) {
+        throw new Error("Expected a drawing area and a button");
+    }
+
+    return { area: area.current, button: button.current };
+};
 
 describe("a signal handler that removes elements", () => {
     it.each(CONTROLLER_CASES)("returns before $name leaves its widget", async ({ content, trigger }) => {
@@ -264,6 +283,89 @@ describe("a signal handler that removes elements", () => {
 
         expect(models).toEqual([model]);
         expect(widget?.getModel()).toBeNull();
+        expect(criticals).toEqual([]);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("a signal handler that changes its own widget", () => {
+    it.runIf(future.v3RealKeyEvents)("removes the controller that comes after its own", async () => {
+        const { area } = await renderArea();
+        const heard: string[] = [];
+
+        const listen = (name: string, onKeyPressed?: () => void): Gtk.EventController => {
+            const controller = new Gtk.EventControllerKey();
+
+            controller.connect("key-pressed", () => {
+                heard.push(name);
+                onKeyPressed?.();
+
+                return false;
+            });
+
+            area.addController(controller);
+
+            return controller;
+        };
+
+        listen("last");
+        const next = listen("next");
+
+        listen("first", () => {
+            area.removeController(next);
+        });
+
+        await act(() => area.grabFocus());
+        await userEvent.keyboard(area, "x");
+        expect(heard).toEqual(["first", "last"]);
+        expect(next.getWidget()).toBeNull();
+    });
+
+    it("removes its own controller", async () => {
+        const { area, button } = await renderArea();
+        const onLeave = vi.fn();
+        const other = new Gtk.EventControllerFocus();
+        const own = new Gtk.EventControllerFocus();
+        other.connect("leave", onLeave);
+
+        own.connect("leave", () => {
+            area.removeController(own);
+        });
+
+        area.addController(other);
+        area.addController(own);
+        await act(() => area.grabFocus());
+        await act(() => button.grabFocus());
+        expect(own.getWidget()).toBeNull();
+        expect(onLeave).toHaveBeenCalledOnce();
+    });
+
+    it.each(CHOICE_CASES)("replaces the model of a $name while its selection changes", async ({ element }) => {
+        const choice = createRef<Choice>();
+        const next = Gtk.StringList.new(["Three", "Four"]);
+        const onNotifySelectedItem = vi.fn();
+
+        const setChoice = (widget: Choice | null): void => {
+            choice.current = widget;
+        };
+
+        const App = () => {
+            const [model, setModel] = useState(() => Gtk.StringList.new(["One", "Two"]));
+
+            return element(setChoice, model, () => {
+                flushSync(() => setModel(next));
+            });
+        };
+
+        await render(<App />);
+        choice.current?.connect("notify::selected-item", onNotifySelectedItem);
+
+        const criticals = await collectCriticals(async () => {
+            await act(() => choice.current?.setSelected(1));
+        });
+
+        expect(choice.current?.getModel()).toBe(next);
+        expect(choice.current?.getSelected()).toBe(0);
+        expect(onNotifySelectedItem).toHaveBeenCalledOnce();
         expect(criticals).toEqual([]);
     });
 });

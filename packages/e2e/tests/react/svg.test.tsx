@@ -5,6 +5,7 @@ import { GtkBox, GtkLabel, GtkPicture, GtkStack, GtkStackPage, GtkSvg } from "@g
 import { createPortal, rootElement } from "@gtkx/react";
 import { render, screen, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
@@ -197,6 +198,20 @@ describe("render - GtkSvg", () => {
         expect(screen.queryByName("failure")).toBeNull();
         await rerender(<Sketch key="valid" text="<svg><rect></svg>" />);
         expect(await screen.findByName("failure")).toBeVisible();
+    });
+
+    it.runIf(future.v3UseGlitter)("reports an image that its resource does not have, and shows the rest", async () => {
+        const svg = createRef<Gtk.Svg>();
+        const onError = vi.fn();
+
+        const text =
+            '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
+            '<image href="resource:/com/gtkx/missing.png" width="50" height="50"/>' +
+            '<rect width="10" height="10" fill="red"/></svg>';
+
+        await render(<GtkPicture paintable={<GtkSvg ref={svg} bytes={Buffer.from(text)} onError={onError} />} />);
+        expect(onError).toHaveBeenCalled();
+        expect(getDrawing(svg.current)).toEqual({ left: 0, width: 10, bottom: 10 });
     });
 
     it("plays only while the widget that shows it is on screen", async () => {

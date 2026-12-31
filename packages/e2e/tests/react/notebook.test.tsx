@@ -11,9 +11,11 @@ import {
     GtkNotebook,
     GtkNotebookPage,
 } from "@gtkx/jsx/gtk";
+import { flushSync } from "@gtkx/react";
 import { act, getWidgetText, render, screen, userEvent } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
-import { createRef } from "react";
+import { createRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { buildLabelNotebook, buildPlainNotebook } from "../helpers/notebook-render.js";
 
@@ -73,9 +75,10 @@ const renderPage = async (pageProps: NotebookPageMetadata) => {
 const notebookElement = (
     ref: RefObject<Gtk.Notebook | null>,
     onSwitchPage: (...args: unknown[]) => void,
+    labels: string[] = TAB_LABELS,
 ): ReactNode => (
     <GtkNotebook ref={ref} onSwitchPage={onSwitchPage}>
-        {TAB_LABELS.map((label, index) => (
+        {labels.map((label, index) => (
             <GtkNotebookPage key={label} tabLabel={label}>
                 <GtkLabel>{`Page ${String(index)}`}</GtkLabel>
             </GtkNotebookPage>
@@ -663,5 +666,54 @@ describe("clicking a notebook tab nested in another widget", () => {
         await userEvent.click(screen.getByText("Tab three"));
         expect(notebook.getCurrentPage()).toBe(2);
         expect(outerRef.current?.getCurrentPage()).toBe(0);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("a handler that removes the new page of a notebook", () => {
+    it("removes the page it switches to", async () => {
+        const ref = createRef<Gtk.Notebook>();
+
+        const App = () => {
+            const [labels, setLabels] = useState(TAB_LABELS);
+
+            return notebookElement(
+                ref,
+                (_page, index) => {
+                    if (index === 1) {
+                        flushSync(() => setLabels(["Tab one", "Tab three"]));
+                    }
+                },
+                labels,
+            );
+        };
+
+        await render(<App />);
+        const notebook = requireNotebook(ref.current);
+        await userEvent.click(screen.getByText("Tab two"));
+        expect(getPageLabels(notebook)).toEqual(["Tab one", "Tab three"]);
+        expect(notebook.getCurrentPage()).toBe(0);
+    });
+
+    it.each(["page-added", "switch-page"] as const)("removes the page it adds, on %s", async (signal) => {
+        const ref = createRef<Gtk.Notebook>();
+        await render(<GtkNotebook ref={ref} />);
+        const notebook = requireNotebook(ref.current);
+        const changes: [removed: number, added: number][] = [];
+
+        notebook.getPages().connect("items-changed", (_position, removed, added) => {
+            changes.push([removed, added]);
+        });
+
+        notebook.connect(signal, (_page, index) => {
+            notebook.removePage(index);
+        });
+
+        await act(() => notebook.appendPage(new Gtk.Label({ label: "New" }), null));
+        expect(notebook.getNPages()).toBe(0);
+
+        expect(changes).toEqual([
+            [0, 1],
+            [1, 0],
+        ]);
     });
 });
