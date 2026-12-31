@@ -75,9 +75,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
     return {
         ...projectOptions,
         mode: BUILD_MODE,
-        define: {
-            "process.env.NODE_ENV": JSON.stringify(BUILD_MODE),
-        },
+        define: { "process.env.NODE_ENV": JSON.stringify(BUILD_MODE) },
         plugins: [
             projectOptions.plugins,
             ...gtkxVitePlugins({
