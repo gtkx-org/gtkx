@@ -515,8 +515,9 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
         kind: "readOnly",
         description:
             "Read a widget's type, accessible role, accessible name, text, sensitivity, visibility, CSS classes, " +
-            "accessible states and descendants. `checked`, `pressed`, `selected`, `expanded` and `busy` each appear " +
-            "only on a widget that has the state. " +
+            "accessible states and descendants. `description`, the accessible description, and `checked`, `pressed`, " +
+            "`selected`, `expanded`, `busy`, `invalid` and `required` each appear only on a widget that has them. " +
+            "The `text` of a field that hides what the user types is a dot for each character. " +
             `Defaults to ${String(DEFAULT_SUBTREE_DEPTH)} levels; \`maxDepth\` changes ` +
             `the depth. Results contain at most ${String(MAX_SUBTREE_WIDGETS)} widgets, in breadth-first ` +
             "order. `hiddenChildren` counts omitted direct children; query that widget's ID to expand it. " +
@@ -540,7 +541,9 @@ const widgetTreeTool = (appRouter: AppRouter): Tool =>
         kind: "readOnly",
         description:
             "Get the widget hierarchy for a connected GTKX app. Returns a tree of widgets with their IDs, " +
-            "types, roles, and properties. For large apps, pass `maxDepth` for a shallow overview and/or " +
+            "types, roles, text, accessible names and descriptions, and the accessible states that are on. An " +
+            "accessible name that equals the widget's text is left out, and so is the text of a field that hides " +
+            "what the user types. For large apps, pass `maxDepth` for a shallow overview and/or " +
             "`rootId` to render just one subtree instead of the whole (possibly truncated) tree.",
         inputSchema: treeShape,
         handler: async ({ applicationId, pid, appTimeout, rootId, maxDepth }) => {

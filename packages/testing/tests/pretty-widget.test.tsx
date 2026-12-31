@@ -1,14 +1,28 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { AnyClass } from "@gtkx/utils";
 import * as Gtk from "@gtkx/gi/gtk";
+import { AdwActionRow, AdwPasswordEntryRow } from "@gtkx/jsx/adw";
 import { GMenu } from "@gtkx/jsx/gio";
-import { GtkBox, GtkButton, GtkLabel, GtkMenuButton } from "@gtkx/jsx/gtk";
+import {
+    GtkBox,
+    GtkButton,
+    GtkCheckButton,
+    GtkEntry,
+    GtkExpander,
+    GtkLabel,
+    GtkListBox,
+    GtkMenuButton,
+    GtkPasswordEntry,
+    GtkToggleButton,
+} from "@gtkx/jsx/gtk";
 import { registerClass } from "@gtkx/runtime";
 import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { prettyRoles, prettyWidget, render, screen, userEvent } from "@gtkx/testing";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import { VBox } from "./widget-fixtures.js";
 
+const SECRET = "hunter2-secret";
 const ANONYMOUS_TYPE_NAME = "GtkxAnonymousTagProbe";
 const AnonymousBox = registerClass(class extends Gtk.Box {}, { typeName: ANONYMOUS_TYPE_NAME });
 
@@ -33,6 +47,8 @@ const openMenuPopover = async (): Promise<Gtk.Widget> => {
 
     throw new Error("The menu item is not inside a popover");
 };
+
+const printTree = (widget: Gtk.Widget): string => prettyWidget(widget, { shouldHighlight: false });
 
 class UnregisteredButton extends Gtk.Button {}
 
@@ -74,6 +90,103 @@ describe("prettyWidget", () => {
         const dump = prettyWidget(wrapAs(button, UnregisteredButton), { shouldHighlight: false });
         expect(dump).toContain("<UnregisteredButton");
         expect(dump).toContain("</UnregisteredButton>");
+    });
+
+    it("prints a row whose title is not valid markup without the title", async () => {
+        const { container } = await render(
+            <GtkListBox>
+                <AdwActionRow title="R&D" />
+                <AdwActionRow title="Sales" />
+            </GtkListBox>,
+        );
+
+        const tree = printTree(container);
+        expect(tree).toContain("Sales");
+        expect(tree).not.toContain("R&D");
+    });
+});
+
+describe("password fields in the widget tree", () => {
+    it("print the buttons of an Adwaita password row, and its text neither hidden nor revealed", async () => {
+        const { container } = await render(
+            <GtkListBox>
+                <AdwPasswordEntryRow title="Password" text={SECRET} suffix={<GtkButton label="Generate" />} />
+            </GtkListBox>,
+        );
+
+        const hidden = printTree(container);
+        expect(hidden).toContain("Password");
+        expect(hidden).toContain("Generate");
+        expect(hidden).not.toContain(SECRET);
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Show Password" }));
+        expect(printTree(container)).toContain("Generate");
+        expect(printTree(container)).not.toContain(SECRET);
+    });
+
+    it("print the icons of an entry that hides its text, and not the text", async () => {
+        await render(
+            <VBox>
+                <GtkPasswordEntry name="password" text={SECRET} showPeekIcon />
+                <GtkEntry name="token" text={SECRET} visibility={false} secondaryIconName="edit-clear-symbolic" />
+            </VBox>,
+        );
+
+        for (const tree of ["password", "token"].map((name) => printTree(screen.getByName(name)))) {
+            expect(tree).toContain("<Image");
+            expect(tree).not.toContain(SECRET);
+        }
+    });
+});
+
+describe("accessible attributes in the widget tree", () => {
+    const renderForm = () =>
+        render(
+            <VBox>
+                <GtkButton name="unnamed" iconName="edit-delete-symbolic" />
+                <GtkButton name="named" iconName="edit-delete-symbolic" accessibleLabel="Delete" />
+                <GtkButton name="labelled" label="Save" />
+                <GtkEntry
+                    name="user"
+                    accessibleLabel="User"
+                    accessibleDescription="Enter a user name"
+                    accessibleInvalid={Gtk.AccessibleInvalidState.TRUE}
+                    accessibleRequired
+                />
+                <GtkCheckButton name="follow" label="Follow" active />
+                <GtkToggleButton name="pause" label="Pause" />
+                <GtkExpander name="advanced" label="Advanced" expanded />
+            </VBox>,
+        );
+
+    const printTag = (name: string): string | undefined => printTree(screen.getByName(name)).split("\n")[0];
+
+    it.skipIf(future.v3AccessibleTreeAttributes)("are left out without the flag", async () => {
+        await renderForm();
+        expect(printTag("named")).toBe('<Button name="named" role="button">');
+        expect(printTag("user")).toBe('<Entry name="user" role="text_box">');
+        expect(printTag("follow")).toBe('<CheckButton name="follow" role="checkbox">');
+    });
+
+    it.runIf(future.v3AccessibleTreeAttributes)("print names, descriptions and states that are set", async () => {
+        await renderForm();
+        expect(printTag("unnamed")).toBe('<Button name="unnamed" role="button">');
+        expect(printTag("named")).toBe('<Button accessible-name="Delete" name="named" role="button">');
+
+        expect(printTag("user")).toBe(
+            '<Entry accessible-description="Enter a user name" accessible-invalid="true" accessible-name="User" ' +
+                'accessible-required="true" name="user" role="text_box">',
+        );
+
+        expect(printTag("follow")).toBe('<CheckButton accessible-checked="true" name="follow" role="checkbox">');
+        expect(printTag("pause")).toBe('<ToggleButton name="pause" role="toggle_button">');
+        expect(printTag("advanced")).toContain('accessible-expanded="true"');
+    });
+
+    it.runIf(future.v3AccessibleTreeAttributes)("print a name once when it is the text of the widget", async () => {
+        await renderForm();
+        const tree = printTree(screen.getByName("labelled"));
+        expect(tree.match(/Save/g)).toHaveLength(2);
+        expect(tree).not.toContain("accessible-name");
     });
 });
 

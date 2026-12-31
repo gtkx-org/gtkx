@@ -5,6 +5,7 @@ type SerializedWidget = {
     type: string;
     role: string;
     name: string | null;
+    description?: string | undefined;
     text: string | null;
     isSensitive: boolean;
     isVisible: boolean;
@@ -13,6 +14,8 @@ type SerializedWidget = {
     selected?: boolean | undefined;
     expanded?: boolean | undefined;
     busy?: boolean | undefined;
+    invalid?: boolean | undefined;
+    required?: boolean | undefined;
     cssClasses: string[];
     children: SerializedWidget[];
     hiddenChildren?: number;

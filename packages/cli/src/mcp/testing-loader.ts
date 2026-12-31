@@ -8,11 +8,15 @@ type TestingModule = TestingPublicModule &
         | "exposedAccessibles"
         | "getPointerTarget"
         | "getTypeTag"
+        | "getWidgetAccessibleDescription"
         | "getWidgetAccessibleName"
+        | "getWidgetMaskedText"
         | "getWidgetStates"
         | "isUncaughtError"
         | "isUsageError"
         | "owningWidget"
+        | "prettyAccessibleWidget"
+        | "readMaskedText"
         | "userEventReports"
     >;
 
@@ -25,11 +29,15 @@ function mergeTestingModule(publicApi: TestingPublicModule, internals: TestingIn
         exposedAccessibles: internals.exposedAccessibles,
         getPointerTarget: internals.getPointerTarget,
         getTypeTag: internals.getTypeTag,
+        getWidgetAccessibleDescription: internals.getWidgetAccessibleDescription,
         getWidgetAccessibleName: internals.getWidgetAccessibleName,
+        getWidgetMaskedText: internals.getWidgetMaskedText,
         getWidgetStates: internals.getWidgetStates,
         isUncaughtError: internals.isUncaughtError,
         isUsageError: internals.isUsageError,
         owningWidget: internals.owningWidget,
+        prettyAccessibleWidget: internals.prettyAccessibleWidget,
+        readMaskedText: internals.readMaskedText,
         userEventReports: internals.userEventReports,
     };
 }

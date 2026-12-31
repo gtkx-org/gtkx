@@ -564,9 +564,14 @@ type FutureOptions = {
      * `toHaveAccessibleErrorMessage`, the roles that errors and `prettyRoles` print, and the widget tree of the MCP
      * server that `gtkx dev` runs all follow it. A button is then named by all of its content, so an expanded
      * `GtkExpander` is named by its title and its content. The button inside a menu, scale or dialog button has the
-     * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value. A font dialog
-     * button's font, an `AdwPreferencesPage` title, the outer row of an `AdwExpanderRow` and presentation labels name
-     * nothing, and a widget that is unmapped or hidden from the accessibility tree has no name.
+     * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value, with a dot for
+     * each character of a password. A font dialog button's font, an `AdwPreferencesPage` title, the outer row of an
+     * `AdwExpanderRow` and presentation labels name nothing, and a widget that is unmapped or hidden from the
+     * accessibility tree has no name.
+     *
+     * Role queries skip a widget whose role is `NONE` or `PRESENTATION` together with everything inside it, because
+     * GTK leaves both out of the accessibility tree, and `isInaccessible` returns `true` for them. The button of an
+     * `AdwSpinRow` is inside such a widget, so `getByRole` finds it only with `hidden: true`.
      *
      * With `v3UseGlitter`, a drop-down is named by its `accessibleLabel`, a widget whose `labelled-by` targets have no
      * text is named by its own label, and an open popover adds nothing to the name of its button. The system's GTK
@@ -574,9 +579,24 @@ type FutureOptions = {
      * popover as content.
      *
      * @defaultValue `false`: `@gtkx/testing` computes names itself, and can name a widget that GTK leaves unnamed
-     * from its label property, `title` or the labels inside it.
+     * from its label property, `title` or the labels inside it. Role queries skip only widgets with `accessibleHidden`
+     * and what is inside them.
      */
     v3SpokenNames?: boolean | undefined;
+    /**
+     * Whether the widget trees that `@gtkx/testing` prints show the accessible name, description and states of each
+     * widget, as `accessible-name`, `accessible-description`, `accessible-checked`, `accessible-pressed`,
+     * `accessible-selected`, `accessible-expanded`, `accessible-busy`, `accessible-invalid` and `accessible-required`.
+     * An icon button without a name then looks different from one named "Delete". A name that equals the text printed
+     * for the widget is left out, and so is a state that is off. `screen.debug`, `prettyWidget`, `logWidget`, failed
+     * queries and snapshots print these trees, so stored snapshots of widgets must be updated once.
+     *
+     * The names follow `v3SpokenNames`. The widget tree of the MCP server that `gtkx dev` runs has these attributes
+     * with or without the flag.
+     *
+     * @defaultValue `false`: of the states, the trees show only that a widget is disabled or hidden
+     */
+    v3AccessibleTreeAttributes?: boolean | undefined;
     /**
      * Whether a signal handler receives an array without the separate argument that holds its length, as methods and
      * callbacks do, and what a `GObject.Value` argument holds rather than the value object, as methods return it. An
@@ -1012,6 +1032,7 @@ type ResolvedConfig = {
         v3PointerCrossings: boolean;
         v3RealKeyEvents: boolean;
         v3SpokenNames: boolean;
+        v3AccessibleTreeAttributes: boolean;
         v3SignalHandlerArguments: boolean;
         v3InterfaceMethodPrecedence: boolean;
         v3NullArrayReturns: boolean;
@@ -1195,6 +1216,7 @@ const futureSchema = z.strictObject({
     v3PointerCrossings: z.boolean({ error: "must be a boolean" }).optional(),
     v3RealKeyEvents: z.boolean({ error: "must be a boolean" }).optional(),
     v3SpokenNames: z.boolean({ error: "must be a boolean" }).optional(),
+    v3AccessibleTreeAttributes: z.boolean({ error: "must be a boolean" }).optional(),
     v3SignalHandlerArguments: z.boolean({ error: "must be a boolean" }).optional(),
     v3InterfaceMethodPrecedence: z.boolean({ error: "must be a boolean" }).optional(),
     v3NullArrayReturns: z.boolean({ error: "must be a boolean" }).optional(),
@@ -1409,6 +1431,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3PointerCrossings: config.future?.v3PointerCrossings === true,
         v3RealKeyEvents: config.future?.v3RealKeyEvents === true,
         v3SpokenNames: config.future?.v3SpokenNames === true,
+        v3AccessibleTreeAttributes: config.future?.v3AccessibleTreeAttributes === true,
         v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
         v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
         v3NullArrayReturns: config.future?.v3NullArrayReturns === true,

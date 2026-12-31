@@ -8,10 +8,18 @@ export {
     readAccessibleString,
 } from "./accessible-native.js";
 export { isUncaughtError } from "./act.js";
+export { type EditableTarget, readMaskedText } from "./editable.js";
+export { prettyAccessibleWidget } from "./pretty-widget.js";
 export { cleanup, render } from "./production.js";
 export { buildRoleMatcher } from "./queries.js";
 export { renderChildren, type ChildrenBuilder } from "./render-children.js";
-export { getWidgetAccessibleName, getWidgetStates, type WidgetStates } from "./widget-accessible-properties.js";
+export {
+    getWidgetAccessibleDescription,
+    getWidgetAccessibleName,
+    getWidgetMaskedText,
+    getWidgetStates,
+    type WidgetStates,
+} from "./widget-accessible-properties.js";
 export { exposedAccessibles, owningWidget } from "./traversal.js";
 export { isUsageError } from "./usage-error.js";
 export { getTypeTag } from "./widget-getters.js";

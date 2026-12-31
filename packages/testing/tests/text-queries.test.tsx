@@ -127,6 +127,46 @@ describe("rendered label text", () => {
     });
 });
 
+describe("a title that is not valid markup", () => {
+    const renderRows = () =>
+        render(
+            <GtkListBox>
+                <AdwActionRow name="invalid" title="R&D" subtitle="Lab" />
+                <AdwActionRow title="Sales" />
+            </GtkListBox>,
+        );
+
+    it("lets a failed query say what it did not find", async () => {
+        await renderRows();
+        expect(() => screen.getByText("Missing")).toThrow("Missing");
+        expect(() => screen.getByRole(Gtk.AccessibleRole.LIST_ITEM, { name: "Missing" })).toThrow("Missing");
+    });
+
+    it("leaves the row without a title, a name or an error", async () => {
+        const { container } = await renderRows();
+        expect(container).toHaveTextContent("Sales");
+        expect(getWidgetText(screen.getByName("invalid"))).toBeNull();
+        expect(screen.getByName("invalid")).not.toHaveAccessibleName();
+        expect(screen.getByName("invalid")).toHaveTextContent("Lab");
+    });
+
+    it("leaves the text that the row still shows when its title becomes invalid", async () => {
+        const { rerender } = await render(
+            <GtkListBox>
+                <AdwActionRow name="renamed" title="Research" />
+            </GtkListBox>,
+        );
+
+        await rerender(
+            <GtkListBox>
+                <AdwActionRow name="renamed" title="R&D" />
+            </GtkListBox>,
+        );
+
+        expect(screen.getByName("renamed")).toHaveTextContent("Research");
+    });
+});
+
 describe("text an entry or an inscription shows", () => {
     it("leaves an entry's placeholder to ByPlaceholderText", async () => {
         await render(

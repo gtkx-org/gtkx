@@ -62,7 +62,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
                 ...(params.maxDepth !== undefined && { maxDepth: params.maxDepth }),
             };
 
-            return { tree: roots.map((root) => testing.prettyWidget(root, options)).join("\n") };
+            return { tree: roots.map((root) => testing.prettyAccessibleWidget(root, options)).join("\n") };
         },
     ),
     "widget.query": validated(ServerRequestParamsSchemas["widget.query"], handleQuery),
@@ -71,7 +71,7 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
         ({ registry }, { testing, target }, params) =>
             Promise.resolve({
                 ...(params.properties !== undefined && {
-                    properties: readWidgetProperties(target, params.properties, registry),
+                    properties: readWidgetProperties(target, params.properties, { registry, testing }),
                 }),
                 ...serializeTarget(registry, testing, target, params.maxDepth),
             }),

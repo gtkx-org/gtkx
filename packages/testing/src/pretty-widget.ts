@@ -2,9 +2,16 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { sortStringsBy } from "@gtkx/utils";
 import { type Config, format, type NewPlugin, type PrettyFormatOptions } from "@vitest/pretty-format";
+import { future } from "virtual:gtkx-config";
+import { isPasswordWidget } from "./editable.js";
 import { formatRole } from "./role-helpers.js";
 import { type Container, descendants, isOnScreen, roots } from "./traversal.js";
-import { getWidgetText } from "./widget-accessible-properties.js";
+import {
+    computeAccessibleDescription,
+    computeAccessibleName,
+    getWidgetStates,
+    getWidgetText,
+} from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
 
 /** Produces the value of the `id` attribute printed first on a widget's opening tag. */
@@ -33,15 +40,31 @@ type FormatContext = {
     getId: WidgetIdResolver | undefined;
     config: Config;
     maxDepth: number | undefined;
+    hasAccessibleAttrs: boolean;
 };
 
 const DEFAULT_MAX_LENGTH = 7000;
 
-const buildAttrs = (widget: Gtk.Widget, getId: WidgetIdResolver | undefined): [string, string][] => {
-    const attrs: [string, string][] = [];
+const accessibleAttrs = (widget: Gtk.Widget, text: string | null): [string, string][] => {
+    const name = computeAccessibleName(widget);
 
-    if (getId) {
-        attrs.push(["id", getId(widget)]);
+    const attrs: [string, string][] = [
+        ["accessible-name", name === text ? "" : name],
+        ["accessible-description", computeAccessibleDescription(widget)],
+        ...Object.entries(getWidgetStates(widget)).map(([state, isOn]): [string, string] => [
+            `accessible-${state}`,
+            isOn === true ? "true" : "",
+        ]),
+    ];
+
+    return attrs.filter(([, value]) => value !== "");
+};
+
+const buildAttrs = (widget: Gtk.Widget, text: string | null, ctx: FormatContext): [string, string][] => {
+    const attrs: [string, string][] = ctx.hasAccessibleAttrs ? accessibleAttrs(widget, text) : [];
+
+    if (ctx.getId) {
+        attrs.push(["id", ctx.getId(widget)]);
     }
 
     const name = widget.getName();
@@ -177,12 +200,6 @@ const formatBody = (widget: Gtk.Widget, indentation: string, depth: number, ctx:
     return formatCollapsedChildrenLine(widget, indentation, ctx.config, collapseReason);
 };
 
-const isPasswordWidget = (widget: Gtk.Widget): boolean =>
-    widget instanceof Gtk.PasswordEntry ||
-    widget instanceof Adw.PasswordEntryRow ||
-    (widget instanceof Gtk.Entry && !widget.getVisibility()) ||
-    (widget instanceof Gtk.Text && !widget.getVisibility());
-
 const printableText = (widget: Gtk.Widget): string | null => {
     if (widget instanceof Adw.PasswordEntryRow) {
         return widget.getTitle() || null;
@@ -194,8 +211,8 @@ const printableText = (widget: Gtk.Widget): string | null => {
 const formatWidget = (widget: Gtk.Widget, indentation: string, depth: number, ctx: FormatContext): string => {
     const { config } = ctx;
     const tag = getTypeTag(widget);
-    const attrs = formatAttrs(buildAttrs(widget, ctx.getId), config.colors);
     const text = printableText(widget);
+    const attrs = formatAttrs(buildAttrs(widget, text, ctx), config.colors);
 
     if (!text && !widget.getFirstChild()) {
         return `${indentation}${paint(config.colors.tag, "<" + tag)}${attrs}${paint(config.colors.tag, " />")}${config.spacingOuter}`;
@@ -205,18 +222,18 @@ const formatWidget = (widget: Gtk.Widget, indentation: string, depth: number, ct
     const closeTag = paint(config.colors.tag, `</${tag}>`);
     const openLine = `${indentation}${openTag}${config.spacingOuter}`;
     const textLine = text ? `${indentation}${config.indent}${text}${config.spacingOuter}` : "";
-    const body = isPasswordWidget(widget) ? "" : formatBody(widget, indentation, depth, ctx);
+    const body = formatBody(widget, indentation, depth, ctx);
 
     return `${openLine}${textLine}${body}${indentation}${closeTag}${config.spacingOuter}`;
 };
 
-const createWidgetPlugin = (options: PrettyWidgetOptions): NewPlugin => ({
+const createWidgetPlugin = ({ getId, maxDepth }: PrettyWidgetOptions, hasAccessibleAttrs: boolean): NewPlugin => ({
     test: (value: unknown): boolean => value instanceof Gtk.Widget,
     serialize: (widget: Gtk.Widget, config: Config, indentation: string): string =>
-        formatWidget(widget, indentation, 0, { getId: options.getId, config, maxDepth: options.maxDepth }),
+        formatWidget(widget, indentation, 0, { getId, config, maxDepth, hasAccessibleAttrs }),
 });
 
-const widgetSnapshotSerializer: NewPlugin = createWidgetPlugin({});
+const widgetSnapshotSerializer: NewPlugin = createWidgetPlugin({}, future.v3AccessibleTreeAttributes);
 
 const resolveMaxLength = (options: PrettyWidgetOptions): number => {
     const envLimit = process.env.DEBUG_PRINT_LIMIT ? Number(process.env.DEBUG_PRINT_LIMIT) : DEFAULT_MAX_LENGTH;
@@ -224,33 +241,24 @@ const resolveMaxLength = (options: PrettyWidgetOptions): number => {
     return options.maxLength ?? envLimit;
 };
 
-const formatOptions = (options: PrettyWidgetOptions): PrettyFormatOptions => {
+const formatOptions = (options: PrettyWidgetOptions, hasAccessibleAttrs: boolean): PrettyFormatOptions => {
     const { plugins, ...rest } = options.prettyFormatOptions ?? {};
 
     return {
         highlight: options.shouldHighlight ?? isHighlightSupported(),
         ...rest,
-        plugins: [createWidgetPlugin(options), ...(plugins ?? [])],
+        plugins: [createWidgetPlugin(options, hasAccessibleAttrs), ...(plugins ?? [])],
     };
 };
 
-/**
- * Renders a widget tree as an indented, HTML-like string showing each widget's
- * tag, accessible attributes, and text content. Vitest's snapshot assertions print a widget in this format, so
- * `expect(container).toMatchSnapshot()` records the widget tree.
- *
- * @param container The scope whose widget tree is formatted.
- * @param options Formatting options such as truncation length and highlighting.
- * @returns The formatted representation of the tree.
- */
-const prettyWidget = (container: Container, options: PrettyWidgetOptions = {}): string => {
+const formatContainer = (container: Container, options: PrettyWidgetOptions, hasAccessibleAttrs: boolean): string => {
     const maxLength = resolveMaxLength(options);
 
     if (maxLength === 0) {
         return "";
     }
 
-    const prettyFormatOptions = formatOptions(options);
+    const prettyFormatOptions = formatOptions(options, hasAccessibleAttrs);
     let output = "";
 
     for (const root of roots(container)) {
@@ -263,6 +271,23 @@ const prettyWidget = (container: Container, options: PrettyWidgetOptions = {}): 
 
     return output.trimEnd();
 };
+
+/**
+ * Renders a widget tree as an indented, HTML-like string showing each widget's
+ * tag, attributes, and text content. The text of a field that hides what the user types is left out. With
+ * `future.v3AccessibleTreeAttributes`, the attributes include the accessible name, description and states of each
+ * widget. Vitest's snapshot assertions print a widget in this format, so
+ * `expect(container).toMatchSnapshot()` records the widget tree.
+ *
+ * @param container The scope whose widget tree is formatted.
+ * @param options Formatting options such as truncation length and highlighting.
+ * @returns The formatted representation of the tree.
+ */
+const prettyWidget = (container: Container, options: PrettyWidgetOptions = {}): string =>
+    formatContainer(container, options, future.v3AccessibleTreeAttributes);
+
+const prettyAccessibleWidget = (container: Container, options: PrettyWidgetOptions): string =>
+    formatContainer(container, options, true);
 
 /**
  * Prints one or more widget trees to the console using {@link prettyWidget}.
@@ -278,4 +303,4 @@ const logWidget = (container: Container | Container[], options?: PrettyWidgetOpt
     }
 };
 
-export { logWidget, prettyWidget, widgetSnapshotSerializer, type PrettyWidgetOptions };
+export { logWidget, prettyAccessibleWidget, prettyWidget, widgetSnapshotSerializer, type PrettyWidgetOptions };

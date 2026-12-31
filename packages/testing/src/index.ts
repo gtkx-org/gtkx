@@ -110,5 +110,10 @@ export type {
 } from "./user-event/index.js";
 export { userEvent } from "./user-event/index.js";
 export { waitFor, waitForElementToBeRemoved } from "./wait-for.js";
-export { getWidgetText, isInaccessible } from "./widget-accessible-properties.js";
+export {
+    computeAccessibleDescription,
+    computeAccessibleName,
+    getWidgetText,
+    isInaccessible,
+} from "./widget-accessible-properties.js";
 export { getQueriesForElement, within } from "./within.js";

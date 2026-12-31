@@ -31,6 +31,7 @@ import {
     GtkLabel,
     GtkLevelBar,
     GtkMenuButton,
+    GtkPasswordEntry,
     GtkPopover,
     GtkProgressBar,
     GtkScale,
@@ -67,6 +68,7 @@ import {
     getByText,
     getDefaultNormalizer,
     getSuggestedQuery,
+    isInaccessible,
     prettyRoles,
     queryAllByDisplayValue,
     queryAllByName,
@@ -100,6 +102,8 @@ type LabelledByProps = {
     labelled: (targets: Gtk.Widget[] | undefined) => ReactNode;
     labeller: (ref: (target: Gtk.Widget | null) => void) => ReactNode;
 };
+
+const DOTS = /^(.)\1{6}$/u;
 
 const SignIn = (): ReactNode => {
     const [isOpen, setIsOpen] = useState(false);
@@ -314,6 +318,13 @@ const renderTwoButtons = () =>
         </VBox>,
     );
 
+const renderPresentationalBox = (role: Gtk.AccessibleRole) =>
+    render(
+        <GtkBox accessibleRole={role}>
+            <GtkButton name="save" label="Save" />
+        </GtkBox>,
+    );
+
 class RatingBase extends Gtk.Widget implements Gtk.AccessibleRangeImpl {
     vfuncSetCurrentValue(): boolean {
         return false;
@@ -469,9 +480,8 @@ describe("ByRole", () => {
             </VBox>,
         );
 
-        expect(await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON, { name: "Amount" })).toHaveAccessibleName(
-            "Amount",
-        );
+        const button = await findByRole(container, Gtk.AccessibleRole.SPIN_BUTTON, { name: "Amount", hidden: true });
+        expect(button).toHaveAccessibleName("Amount");
     });
 
     it("names widgets labelled from outside their subtree with one walk of the window", async () => {
@@ -491,7 +501,7 @@ describe("ByRole", () => {
             const visits = vi.spyOn(Gtk.Widget.prototype, "getFirstChild");
 
             expect(
-                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}` }),
+                screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: `Row ${String(count - 1)}`, hidden: true }),
             ).toBeDefined();
 
             const total = visits.mock.calls.length;
@@ -668,6 +678,56 @@ describe.skipIf(future.v3SpokenNames)("accessible names without future.v3SpokenN
         expect(screen.getByName("image-and-label")).toHaveAccessibleName("Go");
         expect(screen.getByName("image")).not.toHaveAccessibleName();
         expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded" })).toBeInstanceOf(Gtk.Expander);
+    });
+});
+
+const PRESENTATIONAL_ROLES = [Gtk.AccessibleRole.PRESENTATION, Gtk.AccessibleRole.NONE];
+
+describe.skipIf(future.v3SpokenNames)("presentational containers without future.v3SpokenNames", () => {
+    it.each(PRESENTATIONAL_ROLES)("has role queries find what a container with role %s holds", async (role) => {
+        await renderPresentationalBox(role);
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).toBe(screen.getByName("save"));
+        expect(isInaccessible(screen.getByName("save"))).toBe(false);
+    });
+});
+
+describe.runIf(future.v3SpokenNames)("presentational containers under future.v3SpokenNames", () => {
+    it.each(PRESENTATIONAL_ROLES)("has role queries skip what a container with role %s holds", async (role) => {
+        await renderPresentationalBox(role);
+        const button = screen.getByName("save");
+        expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).toBeNull();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save", hidden: true })).toBe(button);
+        expect(isInaccessible(button)).toBe(true);
+    });
+});
+
+describe("text that a password field gives to another widget", () => {
+    it("is the dots of the field in an accessible description", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="copy" label="Copy" accessibleDescribedBy={targets} />}
+                labeller={(ref) => <GtkEntry ref={ref} text="hunter2" visibility={false} />}
+            />,
+        );
+
+        expect(screen.getByName("copy")).toHaveAccessibleDescription(DOTS);
+    });
+
+    it.runIf(future.v3SpokenNames)("is the dots of the field in an accessible name", async () => {
+        await render(
+            <VBox>
+                <GtkBox name="cell" accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                    <GtkPasswordEntry text="hunter2" />
+                </GtkBox>
+                <LabelledBy
+                    labelled={(targets) => <GtkButton name="copy" accessibleLabelledBy={targets} />}
+                    labeller={(ref) => <GtkEntry ref={ref} text="hunter2" visibility={false} />}
+                />
+            </VBox>,
+        );
+
+        expect(screen.getByName("cell")).toHaveAccessibleName(DOTS);
+        expect(screen.getByName("copy")).toHaveAccessibleName(DOTS);
     });
 });
 

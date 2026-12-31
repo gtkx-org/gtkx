@@ -12,10 +12,12 @@ import {
 } from "@gtkx/runtime";
 import { type ExternalObject, fromValue, getHandle, getValueType, type Handle } from "@gtkx/runtime/internal";
 import { errorMessage, kebabCase } from "@gtkx/utils";
+import type { TestingModule } from "./testing-loader.js";
 import type { WidgetRegistry } from "./widget-registry.js";
 
 type PropertyRepresentation = Omit<SerializedProperty, "type">;
 type NativeProperty = { type: bigint; handle: ExternalObject<Handle> };
+type PropertyContext = { registry: WidgetRegistry; testing: TestingModule };
 
 const SCALAR_TYPES: Set<string> = new Set(["string", "number", "boolean"]);
 
@@ -125,12 +127,16 @@ function representNativeProperty(native: NativeProperty, registry: WidgetRegistr
     return representValue(fromValue(native.handle), registry);
 }
 
-function serializeProperty(widget: Gtk.Accessible, property: string, registry: WidgetRegistry): SerializedProperty {
+function serializeProperty(widget: Gtk.Accessible, property: string, ctx: PropertyContext): SerializedProperty {
     const native = readNativeProperty(widget, property);
     const type = typeName(native.type) ?? String(native.type);
 
+    if (property === "text" && widget instanceof Gtk.Editable) {
+        return { type, value: ctx.testing.readMaskedText(widget) };
+    }
+
     try {
-        return { type, ...representNativeProperty(native, registry) };
+        return { type, ...representNativeProperty(native, ctx.registry) };
     } catch (error) {
         return { type, value: null, note: `cannot be represented over MCP: ${errorMessage(error)}` };
     }
@@ -139,14 +145,14 @@ function serializeProperty(widget: Gtk.Accessible, property: string, registry: W
 function readWidgetProperties(
     widget: Gtk.Accessible,
     properties: string[],
-    registry: WidgetRegistry,
+    ctx: PropertyContext,
 ): Record<string, SerializedProperty> {
     const values: Record<string, SerializedProperty> = {};
 
     for (const name of properties) {
         const property = canonicalName(name);
         requireReadableProperty(widget, property);
-        values[property] = serializeProperty(widget, property, registry);
+        values[property] = serializeProperty(widget, property, ctx);
     }
 
     return values;

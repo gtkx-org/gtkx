@@ -27,14 +27,14 @@ import { compareStyle } from "./style-rules.js";
 import { type Container, descendants } from "./traversal.js";
 import {
     type CheckedState,
+    computeAccessibleDescription,
+    computeAccessibleName,
     findHiddenCause,
     getTargetName,
-    getWidgetAccessibleDescription,
     getWidgetAccessibleName,
     getWidgetCheckedState,
     getWidgetDisplayValue,
     getWidgetErrorMessage,
-    getWidgetInvalidState,
     getWidgetLabelText,
     getWidgetPressedState,
     getWidgetRequiredState,
@@ -43,6 +43,7 @@ import {
     getWidgetValueNow,
     hasDisplayValue,
     isWidgetDisabled,
+    isWidgetInvalid,
     isWidgetValueMatch,
 } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
@@ -378,14 +379,14 @@ const displayValueMatcher: TextMatcher = textMatcher("toHaveDisplayValue", asWid
 const toHaveAccessibleName: TextMatcher = textMatcher(
     "toHaveAccessibleName",
     asAccessible,
-    (widget) => getWidgetAccessibleName(widget) ?? "",
+    computeAccessibleName,
     "exact",
 );
 
 const toHaveAccessibleDescription: TextMatcher = textMatcher(
     "toHaveAccessibleDescription",
     asAccessible,
-    (widget) => getWidgetAccessibleDescription(widget) ?? "",
+    computeAccessibleDescription,
     "exact",
 );
 
@@ -740,9 +741,7 @@ const globalExpect = (): ExpectExtend | null => {
 };
 
 function readErrorMessageText(widget: Gtk.Accessible): string | null {
-    const state = getWidgetInvalidState(widget);
-
-    if (state === null || state === Gtk.AccessibleInvalidState.FALSE) {
+    if (isWidgetInvalid(widget) !== true) {
         return null;
     }
 
@@ -1105,16 +1104,14 @@ function toBeEmptyWidget(received: unknown): MatcherResult {
 
 function toBeInvalid(received: unknown): MatcherResult {
     const widget = asAccessible(received, "toBeInvalid");
-    const state = getWidgetInvalidState(widget);
 
-    return stateResult(widget, "invalid", state !== null && state !== Gtk.AccessibleInvalidState.FALSE);
+    return stateResult(widget, "invalid", isWidgetInvalid(widget) === true);
 }
 
 function toBeValid(received: unknown): MatcherResult {
     const widget = asAccessible(received, "toBeValid");
-    const state = getWidgetInvalidState(widget);
 
-    return stateResult(widget, "valid", state === null || state === Gtk.AccessibleInvalidState.FALSE);
+    return stateResult(widget, "valid", isWidgetInvalid(widget) !== true);
 }
 
 function toHaveFocus(received: unknown): MatcherResult {
