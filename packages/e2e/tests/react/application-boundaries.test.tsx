@@ -20,7 +20,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createAppIdFactory } from "../helpers/unique-name.js";
 
 type AppProps = { applicationId: string; children: ReactNode };
-type Ending = { name: string; end: (app: Pick<RenderResult, "unmount">) => unknown };
+type Ending = { name: string; end: (app: { unmount: () => unknown }) => unknown };
 
 const uniqueAppId = createAppIdFactory("org.gtkx.applicationboundariestest");
 
