@@ -478,21 +478,14 @@ const buildApplication = async ({
 
 const buildArchPayload = async ({ options, plan, settings, metadata }: BuildPayloadRequest): Promise<DeployPayload> => {
     validateMetadata(settings, metadata, isFlathubSubmission(settings, plan.targets));
-    const { packages, ...schemaPaths } = readBuildManifest(settings, { ...plan.loaded, entry: options.entry });
-    const builtSettings: DeploySettings = { ...settings, paths: { ...settings.paths, ...schemaPaths } };
-    const node = isNodeRequired(plan.targets, builtSettings) ? await resolveNodeRuntime(builtSettings) : null;
-    const addon = await resolveStagedAddon(builtSettings);
-    const stage = stagePayload({ settings: builtSettings, node, addon, metadata });
-    info(`Staged ${String(stage.length)} files into ${displayPath(builtSettings, builtSettings.paths.stage)}`);
-    const notices = collectNotices({ settings: builtSettings, node, packages, stage });
+    const { packages } = readBuildManifest(settings, { ...plan.loaded, entry: options.entry });
+    const node = isNodeRequired(plan.targets, settings) ? await resolveNodeRuntime(settings) : null;
+    const addon = await resolveStagedAddon(settings);
+    const stage = stagePayload({ settings, node, addon, metadata });
+    info(`Staged ${String(stage.length)} files into ${displayPath(settings, settings.paths.stage)}`);
+    const notices = collectNotices({ settings, node, packages, stage });
 
-    return {
-        settings: builtSettings,
-        node,
-        stage,
-        notices,
-        overlays: stageOverlays({ settings: builtSettings, addon, metadata, notices }),
-    };
+    return { settings, node, stage, notices, overlays: stageOverlays({ settings, addon, metadata, notices }) };
 };
 
 const renderTargetManifests = async (

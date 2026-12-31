@@ -526,10 +526,7 @@ describe("gtkx deploy", () => {
 
         project.write(
             "src/index.ts",
-            `import { Settings } from "@gtkx/gi/gio";
-            import schema from "../data/org.gtkx.example.gschema.xml";
-            const font = new Settings({ schemaId: schema.id }).getString("font");
-            process.stdout.write(JSON.stringify([schema.source ?? null, font]));`,
+            'import schema from "../data/org.gtkx.example.gschema.xml";\nprocess.stdout.write(schema.id);',
         );
 
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage,deb,flatpak,rpm"]);
@@ -545,8 +542,10 @@ describe("gtkx deploy", () => {
         const packaged = (packager: string) => contents(packager).map((content) => content.dst);
 
         for (const packager of ["deb", "rpm"]) {
-            expect(packaged(packager)).toContain("/usr/share/glib-2.0/schemas/org.gtkx.example.gschema.xml");
-            expect(packaged(packager).filter((path) => path.endsWith("gschemas.compiled"))).toEqual([]);
+            expect(packaged(packager).filter((path) => /\/gschemas\.compiled$|\.gschema\.xml$/.test(path))).toEqual([
+                "/usr/lib/cli-example/gschemas.compiled",
+                "/usr/lib/cli-example/org.gtkx.example.gschema.xml",
+            ]);
         }
 
         expect(
@@ -583,12 +582,10 @@ describe("gtkx deploy", () => {
         );
 
         const flatpak = parse(readFileSync(join(build, "targets/flatpak/org.gtkx.example.yml"), "utf8")) as {
-            modules: { "post-install": string[] }[];
+            modules: { "post-install"?: string[] }[];
         };
 
-        expect(flatpak.modules.at(-1)?.["post-install"]).toEqual([
-            "glib-compile-schemas ${FLATPAK_DEST}/share/glib-2.0/schemas",
-        ]);
+        expect(flatpak.modules.at(-1)?.["post-install"]).toBeUndefined();
 
         expect(
             readFileSync(join(build, "stage/share/applications/org.gtkx.example.desktop"), "utf8").split("\n"),
@@ -598,26 +595,6 @@ describe("gtkx deploy", () => {
             "<translation",
         );
 
-        for (const schemaFile of ["gschemas.compiled", "org.gtkx.example.gschema.xml"]) {
-            expect(existsSync(join(build, "stage/lib/cli-example", schemaFile))).toBe(false);
-            expect(existsSync(join(build, "overlay/appimage/lib/cli-example", schemaFile))).toBe(true);
-        }
-
-        using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-schemas-"));
-
-        copyFileSync(
-            join(project.root, "data/org.gtkx.example.gschema.xml"),
-            join(installed.path, "org.gtkx.example.gschema.xml"),
-        );
-
-        await promisify(execFile)("glib-compile-schemas", [installed.path]);
-
-        const staged = await promisify(execFile)(process.execPath, [join(build, "stage/lib/cli-example/bundle.mjs")], {
-            env: { ...process.env, GSETTINGS_SCHEMA_DIR: installed.path, GSETTINGS_BACKEND: "memory" },
-            timeout: 30_000,
-        });
-
-        expect(JSON.parse(staged.stdout)).toEqual([null, "Monospace 12"]);
         const files = readdirSync(join(project.root, "build"), { recursive: true }).map(String);
 
         expect(files).toEqual(

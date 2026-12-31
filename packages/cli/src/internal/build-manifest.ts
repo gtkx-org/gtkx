@@ -4,11 +4,6 @@ import { z } from "zod";
 type RecordedPackage = z.infer<typeof recordedPackageSchema>;
 type BuildManifest = z.infer<typeof buildManifestSchema>;
 
-type BuildManifestCollector = {
-    schemas: string[];
-    librarySchemas: string[];
-};
-
 const BUILD_MANIFEST_FILENAME = "gtkx-schemas.json";
 const BUILD_NOTICES_FILENAME = "BUNDLED-NOTICES";
 const BUILD_METADATA_FILENAMES: ReadonlySet<string> = new Set([BUILD_MANIFEST_FILENAME, BUILD_NOTICES_FILENAME]);
@@ -31,8 +26,6 @@ const buildManifestSchema = z.object({
     configFile: z.string(),
     configDigest: z.string(),
     entry: z.string(),
-    schemas: z.array(z.string()),
-    librarySchemas: z.array(z.string()),
     packages: z.array(recordedPackageSchema),
 });
 
@@ -60,8 +53,6 @@ const configDigest = (config: object): string =>
         .update(JSON.stringify(canonicalConfig(buildConfig(config))))
         .digest("hex");
 
-const createBuildManifestCollector = (): BuildManifestCollector => ({ schemas: [], librarySchemas: [] });
-
 export {
     BUILD_MANIFEST_FILENAME,
     BUILD_METADATA_FILENAMES,
@@ -70,8 +61,6 @@ export {
     BUILD_MANIFEST_GENERATOR,
     buildManifestSchema,
     configDigest,
-    createBuildManifestCollector,
     type BuildManifest,
-    type BuildManifestCollector,
     type RecordedPackage,
 };

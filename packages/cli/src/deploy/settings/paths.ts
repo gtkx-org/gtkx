@@ -129,8 +129,6 @@ const resolvePaths = (request: PathsRequest): DeployPaths => {
         output: join(outDir, "out"),
         applicationIcon: resolveApplicationIcon(root, request.applicationId, request.applicationIcon),
         licenseFile: resolveLicenseFile(root, deploy.licenseFile),
-        schemaFiles: [],
-        librarySchemaFiles: [],
     };
 };
 

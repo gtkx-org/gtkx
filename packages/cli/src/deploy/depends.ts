@@ -2,8 +2,10 @@ import { isPathWithin } from "@gtkx/utils";
 import { basename } from "node:path";
 import type { NfpmPackager } from "./nfpm/config.js";
 import type { DeploySettings, StagedFile } from "./types.js";
+import { isSchemaDeclared } from "../settings/installed.js";
 import { glitterCopies } from "./glitter.js";
 import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
+import { sharedSchemaFiles } from "./payload/schemas.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
 
 type Relations = {
@@ -29,6 +31,8 @@ const BASE_DEPENDS: Relations = {
     deb: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
     rpm: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
 };
+
+const DEPENDED_SCHEMA_PREFIXES = ["org.gnome.desktop.", "org.gnome.system.", "org.gtk.gtk4."];
 
 const GTK_SHARED_LIBRARIES = [
     "libX11.so.6",
@@ -163,6 +167,18 @@ const uncoveredLibraries = (
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };
 
+const uncoveredSchemas = (settings: DeploySettings, staged: StagedFile[], packager: NfpmPackager): string[] => {
+    if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
+        return [];
+    }
+
+    return settings.settingsSchemas.filter(
+        (id) =>
+            !DEPENDED_SCHEMA_PREFIXES.some((prefix) => id.startsWith(prefix)) &&
+            !isSchemaDeclared(sharedSchemaFiles(staged), id),
+    );
+};
+
 const unwrittenMinimums = (settings: DeploySettings, packager: NfpmPackager): string[] => {
     if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
         return [];
@@ -220,4 +236,11 @@ const resolveRecommends = (settings: DeploySettings, packager: NfpmPackager): st
         ...(settings.deploy.relations?.recommends?.[packager] ?? []),
     ]);
 
-export { resolveDepends, resolveRecommends, resolveSystemLibraries, uncoveredLibraries, unwrittenMinimums };
+export {
+    resolveDepends,
+    resolveRecommends,
+    resolveSystemLibraries,
+    uncoveredLibraries,
+    uncoveredSchemas,
+    unwrittenMinimums,
+};

@@ -65,10 +65,15 @@ const parseDeclarations = (paths: string[], id: string): RawSchemaFile[] => {
     return [...files.values()];
 };
 
+const declares = (file: RawSchemaFile, id: string): boolean => file.schemas.some((schema) => schema.id === id);
+
+const isSchemaDeclared = (paths: string[], id: string): boolean =>
+    parseDeclarations(paths, id).some((file) => declares(file, id));
+
 const readInstalledSchema = (id: string): ParsedSchemaFile => {
     for (const dir of schemaDirs()) {
         const files = parseDeclarations(schemaFilesIn(dir), id);
-        const file = files.find((candidate) => candidate.schemas.some((schema) => schema.id === id));
+        const file = files.find((candidate) => declares(candidate, id));
 
         if (file !== undefined) {
             return createSchemaResolver(files)({ ...file, schemas: file.schemas.filter((schema) => schema.id === id) });
@@ -80,4 +85,4 @@ const readInstalledSchema = (id: string): ParsedSchemaFile => {
 
 const installedSchemaSpecifier = (id: string): string => `${INSTALLED_SCHEMA_PREFIX}${id}`;
 
-export { INSTALLED_SCHEMA_PREFIX, installedSchemaSpecifier, readInstalledSchema };
+export { INSTALLED_SCHEMA_PREFIX, installedSchemaSpecifier, isSchemaDeclared, readInstalledSchema, schemaFilesIn };

@@ -70,25 +70,6 @@ const stageSchema = (dir: string, filePath: string): void => {
     copyFileSync(filePath, join(dir, basename(filePath)));
 };
 
-const projectRelativeSchemaPath = (root: string, filePath: string): string | null => {
-    let projectRoot: string;
-    let path: string;
-
-    try {
-        projectRoot = realpathSync(root);
-        path = realpathSync(filePath);
-    } catch {
-        return null;
-    }
-
-    const isProjectSchema =
-        isPathInside(projectRoot, path) &&
-        isLinkedSource(relative(projectRoot, path)) &&
-        !sourcePackageRoots(projectRoot).some((dir) => isPathWithin(dir, path));
-
-    return isProjectSchema ? toPosixPath(relative(projectRoot, path)) : null;
-};
-
 const schemaFileFor = ({ importer, source }: SourceImport): string | null => {
     if (!source.endsWith(SCHEMA_SUFFIX)) {
         return null;
@@ -462,7 +443,6 @@ export {
     prependSchemaDir,
     schemaError,
     uniqueSchemaFiles,
-    projectRelativeSchemaPath,
     withCompiledSchemas,
     compileSchemaFiles,
     stageAndCompileProjectSchemas,

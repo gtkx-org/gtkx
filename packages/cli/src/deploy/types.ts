@@ -112,8 +112,6 @@ type DeployPaths = {
     output: string;
     applicationIcon: ResolvedApplicationIcon;
     licenseFile: string | null;
-    schemaFiles: string[];
-    librarySchemaFiles: string[];
 };
 
 type DeploySettings = {
@@ -155,6 +153,7 @@ type DeploySettings = {
     sharedLibraries: Record<string, string[]>;
     minimumLibraryVersions: Record<string, string>;
     areModulePathsFromRoot: boolean;
+    settingsSchemas: string[];
     deploy: DeployConfig;
 };
 

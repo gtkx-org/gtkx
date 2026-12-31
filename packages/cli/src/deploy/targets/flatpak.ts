@@ -16,7 +16,7 @@ import {
 import { stageGlitterModules } from "./flatpak-glitter.js";
 import { branchFor, isSourceMode, renderFlatpakManifest, runtimeLabelFor } from "./flatpak-manifest.js";
 import { resolveModules } from "./flatpak-modules.js";
-import { warnMissingLibraries } from "./flatpak-runtime.js";
+import { warnMissingFromRuntime } from "./flatpak-runtime.js";
 import { detectPackageManager, generateNodeSources, pnpmPinFor, yarnPinFor } from "./flatpak-sources.js";
 
 type BuilderInvocation = {
@@ -66,7 +66,7 @@ async function renderManifests(payload: DeployPayload): Promise<DeployManifest[]
         await stageGlitterModules(settings, flatpakDir(settings));
     }
 
-    warnMissingLibraries(payload);
+    warnMissingFromRuntime(payload);
     const modules = resolveModules(settings, flatpakDir(settings));
 
     return [
@@ -211,7 +211,7 @@ async function packFlatpak(payload: DeployPayload): Promise<DeployArtifact[]> {
     await buildFlatpak(settings);
 
     if (!wasRuntimeInstalled) {
-        warnMissingLibraries(payload);
+        warnMissingFromRuntime(payload);
     }
 
     if (settings.deploy.flatpak?.shouldInstall === true) {

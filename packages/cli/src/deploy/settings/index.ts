@@ -204,6 +204,7 @@ const resolveDeploySettings = async (request: SettingsRequest): Promise<DeploySe
         glitter,
         ...resolveLibraries(request.root, request.config, glitter),
         areModulePathsFromRoot: request.config.future?.v3ProjectModulePaths === true,
+        settingsSchemas: request.config.settingsSchemas ?? [],
         deploy,
     };
 };
