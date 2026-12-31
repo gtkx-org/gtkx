@@ -2,26 +2,24 @@ import type { Plugin, UserConfig } from "vite";
 import { ensureStoreLinks } from "@gtkx/codegen/internal";
 import { viteProjectRoot } from "@gtkx/config/internal";
 
-const GENERATED_MODULE_PREFIX = /^@gtkx\/(?:gi\/|jsx(?:\/|$))/;
+const GENERATED_MODULE_IMPORT = /["']@gtkx\/(?:gi|jsx)["'/]/;
 
 function gtkxStoreLinks(): Plugin {
     const state = { root: "" };
 
     return {
         name: "gtkx:store-links",
-        enforce: "pre",
+        enforce: "post",
 
         config(config: UserConfig) {
             state.root = viteProjectRoot(config);
         },
 
-        resolveId: {
-            filter: { id: GENERATED_MODULE_PREFIX },
+        transform: {
+            filter: { code: GENERATED_MODULE_IMPORT },
 
-            handler(source) {
-                if (GENERATED_MODULE_PREFIX.test(source)) {
-                    ensureStoreLinks(state.root);
-                }
+            handler() {
+                ensureStoreLinks(state.root);
             },
         },
     };

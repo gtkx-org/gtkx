@@ -31,6 +31,7 @@ type RegistryOptions = {
     unpublished?: string[];
     peers?: Record<string, Record<string, string>>;
     optionalPeers?: string[];
+    libraries?: Record<string, Record<string, string>>;
     isInstallFailing?: boolean;
     latest?: string;
     isReachable?: boolean;
@@ -39,6 +40,7 @@ type RegistryOptions = {
 
 const SETTINGS_FILES = [".npmrc", ".yarnrc.yml", "pnpm-workspace.yaml"];
 const LOCKFILES: Record<string, string> = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" };
+const UNFROZEN_INSTALL_FLAGS: Record<string, string> = { pnpm: "--no-frozen-lockfile", yarn: "--no-immutable" };
 
 const { version: CLI_VERSION } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
     version: string;
@@ -82,6 +84,7 @@ const createPackageManagers = (
         unpublished = [],
         peers = {},
         optionalPeers = [],
+        libraries = {},
         isInstallFailing = false,
         latest = STABLE_VERSION,
         isReachable = true,
@@ -94,6 +97,9 @@ const createPackageManagers = (
     mkdirSync(bin, { recursive: true });
 
     for (const name of ["npm", "pnpm", "yarn"]) {
+        const isYarnClassic = name === "yarn" && yarnVersion.startsWith("1.");
+        const unfrozenInstallFlag = isYarnClassic ? undefined : UNFROZEN_INSTALL_FLAGS[name];
+
         writeFileSync(
             join(bin, name),
             `#!${process.execPath}
@@ -101,7 +107,10 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { setTimeout } from "node:timers/promises";
 import semver from ${JSON.stringify(SEMVER)};
 const args = process.argv.slice(2);
-const isYarnClassic = ${JSON.stringify(name === "yarn" && yarnVersion.startsWith("1."))};
+const isYarnClassic = ${JSON.stringify(isYarnClassic)};
+const isYarnBerry = ${JSON.stringify(name === "yarn" && !isYarnClassic)};
+const lockfile = ${JSON.stringify(LOCKFILES[name])};
+const libraries = ${JSON.stringify(libraries)};
 const releasesFor = (name) =>
     ${JSON.stringify(unpublished)}.includes(name)
         ? ${JSON.stringify(publishedReleases(latest, versions?.slice(0, -1)))}
@@ -135,18 +144,41 @@ if (args.includes("view") || args.includes("info")) {
     }
 }
 if (${JSON.stringify(isInstallFailing)} && args[0] === "install") {
-    writeFileSync(${JSON.stringify(LOCKFILES[name])}, "partial");
+    writeFileSync(lockfile, "partial");
     process.exit(1);
 }
-if (args[0] === "install" && existsSync("package.json")) {
+if (args[0] === "install" && process.env.CI && ${JSON.stringify(unfrozenInstallFlag)} !== undefined && !args.includes(${JSON.stringify(unfrozenInstallFlag)})) {
+    console.error("The lockfile is frozen");
+    process.exit(1);
+}
+const write = (name, manifest) => {
+    mkdirSync("node_modules/" + name, { recursive: true });
+    writeFileSync("node_modules/" + name + "/package.json", JSON.stringify({ name, ...manifest }));
+};
+const lockKey = (name, range) => ${JSON.stringify(name === "npm")} ? "node_modules/" + name : name + "@npm:" + range;
+if ((args[0] === "install" || args[0] === "set") && existsSync("package.json")) {
     const { dependencies, devDependencies, resolutions } = JSON.parse(readFileSync("package.json", "utf8"));
-    for (const [name, spec] of Object.entries({ ...dependencies, ...devDependencies, ...resolutions })) {
-        const version = name.includes("gtkx") ? semver.maxSatisfying(releasesFor(name).versions, spec) : null;
-        if (version !== null) {
-            mkdirSync("node_modules/" + name, { recursive: true });
-            writeFileSync("node_modules/" + name + "/package.json", JSON.stringify({ name, version }));
+    const listed = { ...dependencies, ...devDependencies, ...resolutions };
+    const resolve = (name, spec) => name.includes("gtkx") ? semver.maxSatisfying(releasesFor(name).versions, spec) : null;
+    for (const [name, spec] of Object.entries(listed)) {
+        const version = resolve(name, spec);
+        if (version !== null) write(name, { version });
+    }
+    const text = existsSync(lockfile) ? readFileSync(lockfile, "utf8") : "";
+    const document = text.startsWith("{") ? JSON.parse(text) : {};
+    const locks = ${JSON.stringify(name)} === "npm" ? (document.packages ??= {}) : document;
+    if (args[0] === "set") locks[args[2]] = { version: args[3].replace("npm:", "") };
+    for (const [library, required] of Object.entries(libraries)) {
+        write(library, { version: "1.0.0", dependencies: required });
+        for (const [name, range] of Object.entries(required)) {
+            const pinned = (${JSON.stringify(name)} === "yarn" ? resolutions : listed)?.[name];
+            const key = lockKey(name, range);
+            const version = pinned === undefined ? locks[key]?.version ?? resolve(name, range) : resolve(name, pinned);
+            locks[key] = { version };
+            write(name, { version });
         }
     }
+    if (isYarnBerry || Object.keys(libraries).length > 0) writeFileSync(lockfile, JSON.stringify(document));
 }
 `,
             { mode: 0o755 },
@@ -289,14 +321,14 @@ describe("gtkx upgrade", () => {
         expect(project.read("apps/two/package.json")).toBe(manifest({ "@gtkx/css": `^${CLI_VERSION}` }));
 
         expect(installs(project.commands())).toEqual([
-            { name: "pnpm", cwd: project.root, args: ["install"] },
+            { name: "pnpm", cwd: project.root, args: ["install", "--no-frozen-lockfile"] },
             { name: "pnpm", cwd: project.root, args: ["dedupe"] },
         ]);
     });
 
     it.each([
         { yarnVersion: "1.22.22", packageManager: undefined, commands: [["install"]] },
-        { yarnVersion: "4.18.1", packageManager: "yarn@4.18.1", commands: [["install"], ["dedupe"]] },
+        { yarnVersion: "4.18.1", packageManager: "yarn@4.18.1", commands: [["install", "--no-immutable"], ["dedupe"]] },
     ])(
         "upgrades a Yarn $yarnVersion workspace from one of its members",
         async ({ yarnVersion, packageManager, commands }) => {
@@ -430,6 +462,7 @@ describe("gtkx upgrade", () => {
                         dependencies: { "@gtkx/css": "2.2.0", "@gtkx/react": "2.2.0" },
                         resolutions: { "@gtkx/css": "2.2.0" },
                     }),
+                    "yarn.lock": "{}",
                     "node_modules/@gtkx/css/package.json": JSON.stringify({ name: "@gtkx/css", version: "2.2.0" }),
                     "node_modules/@gtkx/react/package.json": JSON.stringify({ name: "@gtkx/react", version: "2.2.0" }),
                 },
@@ -500,6 +533,84 @@ describe("gtkx upgrade", () => {
         },
     );
 
+    describe.each(["npm@11.21.3", "pnpm@12.31.0", "yarn@1.22.22", "yarn@4.19.0"])("with %s", (packageManager) => {
+        const [name = ""] = packageManager.split("@");
+        const yarnVersion = packageManager.replace("yarn@", "");
+
+        it.each(["2.13.0", "2.14.0"])(
+            "moves the GTKX packages that a component library brings in to %s, without listing them",
+            async (version) => {
+                const before = {
+                    name: "app",
+                    packageManager,
+                    dependencies: { "@gtkx/react": "2.12.0", gauges: "1.0.0" },
+                };
+
+                const locked = { version: "2.12.0" };
+
+                using project = createTemporaryProject(
+                    {
+                        "package.json": JSON.stringify(before),
+                        [LOCKFILES[name] ?? ""]: JSON.stringify(
+                            name === "npm"
+                                ? { packages: { "node_modules/@gtkx/animated": locked } }
+                                : { "@gtkx/animated@npm:^2.10.0": locked },
+                        ),
+                        "node_modules/@gtkx/animated/package.json": JSON.stringify({
+                            name: "@gtkx/animated",
+                            ...locked,
+                        }),
+                        "node_modules/@gtkx/react/package.json": JSON.stringify({ name: "@gtkx/react", ...locked }),
+                        "node_modules/gauges/package.json": JSON.stringify({
+                            name: "gauges",
+                            version: "1.0.0",
+                            dependencies: { "@gtkx/animated": "^2.10.0" },
+                        }),
+                    },
+                    {
+                        versions: ["2.12.0", "2.13.0", "2.14.0"],
+                        yarnVersion,
+                        libraries: { gauges: { "@gtkx/animated": "^2.10.0" } },
+                    },
+                );
+
+                await invoke(["upgrade", version, "--cwd", project.root]);
+
+                expect(JSON.parse(project.read("node_modules/@gtkx/animated/package.json"))).toHaveProperty(
+                    "version",
+                    version,
+                );
+
+                expect(JSON.parse(project.read("package.json"))).toEqual({
+                    ...before,
+                    dependencies: { "@gtkx/react": version, gauges: "1.0.0" },
+                });
+            },
+        );
+
+        it("changes a lockfile that CI freezes", async () => {
+            vi.stubEnv("CI", "true");
+
+            using project = createTemporaryProject(
+                {
+                    "package.json": JSON.stringify({
+                        name: "app",
+                        packageManager,
+                        dependencies: { "@gtkx/react": "2.12.0" },
+                    }),
+                },
+                { versions: ["2.12.0", "2.13.0"], yarnVersion },
+            );
+
+            await invoke(["upgrade", "2.13.0", "--cwd", project.root]);
+
+            expect(JSON.parse(project.read("node_modules/@gtkx/react/package.json"))).toHaveProperty(
+                "version",
+                "2.13.0",
+            );
+        });
+    });
+
     it("adds @gtkx/glitter where Glitter is on without it, and leaves its version alone elsewhere", async () => {
         const app = (options: object, devDependencies: Record<string, string> = {}) => ({
             manifest: manifest({ "@gtkx/react": `^${CLI_VERSION}` }, devDependencies),
@@ -544,7 +655,12 @@ describe("gtkx upgrade", () => {
         });
 
         expect(output).toContain(join(project.root, "apps/broken"));
-        expect(installs(project.commands())[0]).toEqual({ name: "pnpm", cwd: project.root, args: ["install"] });
+
+        expect(installs(project.commands())[0]).toEqual({
+            name: "pnpm",
+            cwd: project.root,
+            args: ["install", "--no-frozen-lockfile"],
+        });
     });
 
     it("upgrades the catalogs of a Yarn workspace", async () => {
