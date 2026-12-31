@@ -60,7 +60,8 @@
         "bin",
         "dist",
         "env.d.ts",
-        "src"
+        "src",
+        "!**/*.tsbuildinfo"
     ],
     "scripts": {
         "release": "node ../../scripts/release/publish-package.ts"

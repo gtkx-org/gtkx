@@ -11,7 +11,10 @@ type Manifest = {
     peerDependenciesMeta?: Record<string, { optional?: boolean }>;
 };
 
+type PackedPackage = { name: string; files: { path: string }[]; manifest: Manifest };
+
 const ROOT = join(import.meta.dirname, "../..");
+let packed: PackedPackage[] = [];
 let published = new Map<string, Manifest>();
 
 const isOptionalPeer = (manifest: Manifest, peer: string): boolean =>
@@ -23,12 +26,12 @@ const siblingRanges = (manifest: Manifest): [string, string][] =>
     );
 
 beforeAll(() => {
-    const packed = JSON.parse(
+    packed = JSON.parse(
         execFileSync("pnpm", ["--recursive", "--filter", "./packages/*", "pack", "--dry-run", "--json"], {
             cwd: ROOT,
             encoding: "utf8",
         }),
-    ) as { manifest: Manifest }[];
+    ) as PackedPackage[];
 
     published = new Map(
         packed
@@ -66,4 +69,12 @@ test("published packages forward the peers their GTKX dependencies require, with
     );
 
     expect(missing).toEqual([]);
+});
+
+test("published packages leave out TypeScript's build records", () => {
+    const records = packed.flatMap(({ name, files }) =>
+        files.filter(({ path }) => path.endsWith(".tsbuildinfo")).map(({ path }) => `${name}/${path}`),
+    );
+
+    expect(records).toEqual([]);
 });

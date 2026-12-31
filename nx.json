@@ -176,7 +176,7 @@
                     "plugin": "@nx/js/typescript"
                 },
                 "options": {
-                    "command": "rm -f tsconfig.app.tsbuildinfo tsconfig.test.tsbuildinfo && tsc --build --emitDeclarationOnly"
+                    "command": "rm -rf out-tsc/app out-tsc/test && tsc --build --emitDeclarationOnly"
                 }
             }
         ]
