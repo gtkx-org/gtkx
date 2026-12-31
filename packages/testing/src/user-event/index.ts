@@ -15,11 +15,13 @@ import {
     drop,
     hover,
     longPress,
+    type LongPressOptions,
     rotate,
     type StylusOptions,
     type StylusSample,
     stylus,
     swipe,
+    type SwipeOptions,
     unhover,
     zoom,
 } from "./gesture.js";
@@ -33,7 +35,7 @@ import {
     tab,
     type TabOptions,
 } from "./keyboard.js";
-import { forgetPointer, type PointerOptions, unwatchResets } from "./pointer-sequence.js";
+import { dropPointer, forgetPointer, type PointerOptions, type PressOptions } from "./pointer-sequence.js";
 import { pointer, type PointerInput } from "./pointer.js";
 import { type ScrollDelta, scroll } from "./scroll.js";
 import { deselectOptions, selectOptions } from "./selection.js";
@@ -86,17 +88,17 @@ type UserEvent = {
      * others the click as usual, while a modifier or another button is held, when the point is out of view, and in an
      * app that `@gtkx/vitest` or `gtkx dev --headless` did not start.
      */
-    click: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
+    click: (widget: Gtk.Accessible, options?: PressOptions) => Promise<void>;
     /**
      * Presses and releases a widget twice at a point in it, or at its center, as `click` presses it, so click gestures
      * count two presses and a text field or a selectable label selects the word under the pointer.
      */
-    dblClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
+    dblClick: (widget: Gtk.Accessible, options?: PressOptions) => Promise<void>;
     /**
      * Presses and releases a widget three times at a point in it, or at its center, as `click` presses it, so a text
      * view selects the line under the pointer, and an entry or a selectable label selects all of its text.
      */
-    tripleClick: (widget: Gtk.Accessible, options?: PointerOptions) => Promise<void>;
+    tripleClick: (widget: Gtk.Accessible, options?: PressOptions) => Promise<void>;
     /**
      * Moves focus forward or backward within the root, from the widget that has it. With `future.v3RealKeyEvents`,
      * presses and releases Tab as `keyboard` does, but without focusing the given widget first. A widget that handles
@@ -194,14 +196,14 @@ type UserEvent = {
      * it. Swipe gestures report the given velocity at the release, unless GTK's own gestures take the press as for
      * {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a swipe gesture.
      */
-    swipe: (widget: Gtk.Accessible, velocityX: number, velocityY: number) => Promise<void>;
+    swipe: (widget: Gtk.Accessible, velocityX: number, velocityY: number, options?: SwipeOptions) => Promise<void>;
     /**
      * Presses the pointer at the given point, holds it until long-press gestures emit `pressed` there, and releases
      * it. The "+" or "−" of a spin button steps the value at the press and once more while it is held. GTK's own
      * gestures can take the press as for {@link UserEvent.drag}. Rejects when neither the widget nor an ancestor has a
      * long-press gesture or is such a button.
      */
-    longPress: (widget: Gtk.Accessible, x?: number, y?: number) => Promise<void>;
+    longPress: (widget: Gtk.Accessible, x?: number, y?: number, options?: LongPressOptions) => Promise<void>;
     /**
      * Presses the pointer at the start point, moves it through each offset and releases it at the given offset, so
      * drag gestures emit `drag-begin`, a `drag-update` for each offset and `drag-end`. Only gestures listening for the
@@ -460,12 +462,18 @@ const silently =
 const createGestureHelpers = (state: UserEventState, after: HelperWrapper) => ({
     hover: after((target: Gtk.Accessible, options?: PointerOptions) => hover(state, target, options)),
     unhover: after((target: Gtk.Accessible) => unhover(state, target)),
-    rotate: after(rotate),
-    zoom: after(zoom),
-    swipe: after((target: Gtk.Accessible, velocityX: number, velocityY: number) =>
-        swipe(state, target, velocityX, velocityY),
+    rotate: after((target: Gtk.Accessible, angle: number, deltaAngle?: number, options?: PointerOptions) =>
+        rotate(state, target, { angle, deltaAngle }, options),
     ),
-    longPress: after((target: Gtk.Accessible, x?: number, y?: number) => longPress(state, target, x, y)),
+    zoom: after((target: Gtk.Accessible, scale: number, options?: PointerOptions) =>
+        zoom(state, target, scale, options),
+    ),
+    swipe: after((target: Gtk.Accessible, velocityX: number, velocityY: number, options?: SwipeOptions) =>
+        swipe(state, target, { x: velocityX, y: velocityY }, options),
+    ),
+    longPress: after((target: Gtk.Accessible, x?: number, y?: number, options?: LongPressOptions) =>
+        longPress(state, target, { x, y }, options),
+    ),
     drag: after((target: Gtk.Accessible, dx: number, dy: number, options?: DragOptions) =>
         drag(state, target, { x: dx, y: dy }, options),
     ),
@@ -527,9 +535,7 @@ const resetUserEventState = (): void => {
     defaultState.shiftedKeys.clear();
     reportHeldModifiers(defaultState.modifierState);
 
-    for (const held of defaultState.heldButtons.values()) {
-        unwatchResets(held);
-    }
+    defaultState.presses.forEach(dropPointer);
 
     defaultState.heldButtons.clear();
     forgetPointer(defaultState);
@@ -553,12 +559,10 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
 
     return {
         setup: (overrides?: UserEventOptions): UserEvent => createInstance(state, { ...options, ...overrides }),
-        click: after(silently((target: Gtk.Accessible, options?: PointerOptions) => click(state, target, options))),
-        dblClick: after(
-            silently((target: Gtk.Accessible, options?: PointerOptions) => dblClick(state, target, options)),
-        ),
+        click: after(silently((target: Gtk.Accessible, options?: PressOptions) => click(state, target, options))),
+        dblClick: after(silently((target: Gtk.Accessible, options?: PressOptions) => dblClick(state, target, options))),
         tripleClick: after(
-            silently((target: Gtk.Accessible, options?: PointerOptions) => tripleClick(state, target, options)),
+            silently((target: Gtk.Accessible, options?: PressOptions) => tripleClick(state, target, options)),
         ),
         tab: after(onWidget((widget: Gtk.Widget, options?: TabOptions) => tab(state, widget, options))),
         type: after(
@@ -594,12 +598,15 @@ export type {
     DragOptions,
     DropContent,
     DropOptions,
+    HeldPress,
+    LongPressOptions,
     StylusOptions,
     StylusSample,
+    SwipeOptions,
 } from "./gesture.js";
 export type { TabOptions } from "./keyboard.js";
 export type { PointerInput } from "./pointer.js";
-export type { PointerOptions } from "./pointer-sequence.js";
+export type { PointerOptions, PressOptions } from "./pointer-sequence.js";
 export type { TypeOptions } from "./text.js";
 export { resetClipboard } from "./text.js";
 export {

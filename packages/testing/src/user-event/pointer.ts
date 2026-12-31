@@ -8,13 +8,13 @@ import { wrapPointerSteps } from "./event-wrapper.js";
 import {
     approachPress,
     crossingSteps,
+    dropPointer,
     movePointerOnto,
     type PointerOptions,
     type PointerSequence,
     pressPointer,
     releasePointer,
     restPointer,
-    unwatchResets,
 } from "./pointer-sequence.js";
 import { locateTarget } from "./pointer-target.js";
 
@@ -97,11 +97,11 @@ const pointerSteps = (
     options: PointerOptions,
 ): Iterable<Step> => {
     const held = state.heldButtons.get(button);
-    const sequence = createClickSequence(state, widget, button, options);
+    const sequence = createClickSequence(state, widget, { button, point: options });
 
     if (action === "click") {
         if (held !== undefined) {
-            unwatchResets(held);
+            dropPointer(held);
             state.heldButtons.delete(button);
         }
 

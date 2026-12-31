@@ -103,6 +103,9 @@ const controllersOn = function* (widget: Gtk.Widget): Generator<Gtk.EventControl
     }
 };
 
+const gesturesOn = (widget: Gtk.Widget): Gtk.Gesture[] =>
+    [...controllersOn(widget)].filter((controller) => controller instanceof Gtk.Gesture);
+
 const isEventLimit = (widget: Gtk.Widget): boolean => widget instanceof Gtk.Native || widget.getLimitEvents();
 
 const findEventLimit = (widget: Gtk.Widget): Gtk.Widget | undefined =>
@@ -139,27 +142,14 @@ const queryControllerOwner = <T extends Gtk.EventController>(
     return null;
 };
 
-const findControllerOwner = <T extends Gtk.EventController>(
-    target: Gtk.Accessible,
-    controllerType: ControllerConstructor<T>,
-): ControllerOwner<T> => {
-    const owner = queryControllerOwner(target, controllerType);
-
-    if (owner === null) {
-        throw usageError(new Error(`No ${controllerType.name} controller is attached to the widget or its ancestors`));
-    }
-
-    return owner;
-};
-
 export {
     controllersOn,
+    gesturesOn,
     queryAllControllers,
     queryController,
     queryControllerOwner,
     getAllControllers,
     getController,
-    findControllerOwner,
     receivesEventsFor,
     runsFor,
     type ControllerConstructor,
