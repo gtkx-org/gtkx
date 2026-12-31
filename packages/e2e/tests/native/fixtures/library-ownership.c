@@ -1,8 +1,8 @@
 #include <gio/gio.h>
 #include <string.h>
 
-/* The functions of Camel, GMime, gcr and uhttpmock whose published definition the code generator corrects, with the
- * ownership their libraries give each value. */
+/* The functions of Camel, GMime, gcr, uhttpmock, GEGL and GStreamer Editing Services whose published definition the code
+ * generator corrects, with the ownership their libraries give each value. */
 
 #define HEAD_ROOM 64
 
@@ -456,4 +456,83 @@ uhm_message_get_uri (void)
     uri = g_uri_parse ("http://127.0.0.1/a", G_URI_FLAGS_NONE, NULL);
 
   return uri;
+}
+
+/* Gives the nodes that read from a pad, which their graph keeps, and the names of their pads in the block of the array. */
+gint
+gegl_node_get_consumers (GObject ***nodes, const gchar ***pads)
+{
+  static GObject *consumers[3];
+  const gsize names = 3 * sizeof (gchar *);
+  gchar **block = g_malloc (names + sizeof "input" + sizeof "aux");
+
+  if (consumers[0] == NULL) {
+    consumers[0] = G_OBJECT (g_simple_action_new ("crop", NULL));
+    consumers[1] = G_OBJECT (g_simple_action_new ("over", NULL));
+  }
+
+  block[0] = strcpy ((gchar *) block + names, "input");
+  block[1] = strcpy (block[0] + sizeof "input", "aux");
+  block[2] = NULL;
+
+  *nodes = g_memdup2 (consumers, sizeof consumers);
+  *pads = (const gchar **) block;
+  return 2;
+}
+
+/* Returns the buffer of a processor, which the node it renders keeps. */
+GObject *
+gegl_processor_get_buffer (void)
+{
+  static GObject *buffer;
+
+  if (buffer == NULL)
+    buffer = G_OBJECT (g_simple_action_new ("buffer", NULL));
+
+  return buffer;
+}
+
+static GParamSpec *declared;
+
+/* Declares a value of the store, which takes over `pspec`. */
+void
+gegl_metadata_store_declare (GParamSpec *pspec)
+{
+  g_clear_pointer (&declared, g_param_spec_unref);
+  declared = pspec;
+}
+
+const gchar *
+gegl_metadata_store_get_declared (void)
+{
+  return declared->name;
+}
+
+/* Saves with `formatter_asset`, which the call takes over. */
+gboolean
+ges_timeline_save_to_uri (GObject *formatter_asset)
+{
+  if (formatter_asset != NULL)
+    g_object_unref (formatter_asset);
+
+  return TRUE;
+}
+
+static GObject *pad;
+
+/* Returns the pad of a track with a reference for the caller. */
+GObject *
+ges_timeline_get_pad_for_track (void)
+{
+  if (pad == NULL)
+    pad = G_OBJECT (g_simple_action_new ("pad", NULL));
+
+  return g_object_ref (pad);
+}
+
+/* Drops the reference that the timeline has on the pad. */
+void
+ges_timeline_remove_pad (void)
+{
+  g_clear_object (&pad);
 }
