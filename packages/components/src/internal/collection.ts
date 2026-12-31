@@ -460,7 +460,7 @@ function findRows(state: CollectionState, ids: Iterable<string>): MatchedRows {
 }
 
 function keepRows(state: CollectionState, ids: readonly string[], rows: MatchedRows): void {
-    state.requestedRows = [{ requested: [...ids], rows }, ...state.requestedRows.slice(0, 1)];
+    state.requestedRows = [{ requested: ids, rows }, ...state.requestedRows.slice(0, 1)];
 }
 
 function rowsFor(state: CollectionState, ids: readonly string[]): MatchedRows {
