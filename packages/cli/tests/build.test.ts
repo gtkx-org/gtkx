@@ -2431,33 +2431,174 @@ msgstr[1] "حذف الملف"
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
-    it("fails a build that loads a native addon it cannot bundle, but emits addons imported with ?url", async () => {
+    it("ships a native addon that dependencies require as one file, also when the app imports it with ?url", async () => {
         using project = createProject();
-        const addon = "node_modules/@studio/hash-linux-x64-gnu/hash.linux-x64-gnu.node";
 
         project.write(
-            "node_modules/@studio/hash-linux-x64-gnu/package.json",
-            JSON.stringify({ name: "@studio/hash-linux-x64-gnu", version: "1.0.0", main: "hash.linux-x64-gnu.node" }),
+            "node_modules/@studio/hash-linux/package.json",
+            JSON.stringify({ name: "@studio/hash-linux", version: "1.0.0", main: "hash.node" }),
         );
 
-        writeFileSync(join(project.root, addon), Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x02, 0xff, 0xfe, 0x00]));
+        compileAddon(join(project.root, "node_modules/@studio/hash-linux/hash.node"), "getpid", []);
+        installPackage(project, "@studio/hash", { "index.js": 'exports.load = () => require("@studio/hash-linux");' });
 
-        project.write(
-            "node_modules/@studio/hash/package.json",
-            JSON.stringify({ name: "@studio/hash", version: "1.0.0", main: "index.js" }),
+        installPackage(
+            project,
+            "@studio/digest",
+            {
+                "index.js": `import { createRequire } from "node:module";
+                    const require = createRequire(import.meta.url);
+                    let digest = null;
+                    try {
+                        digest = require("../hash-linux/hash.node");
+                    } catch {}
+                    export { digest };`,
+            },
+            "module",
         );
-
-        project.write("node_modules/@studio/hash/index.js", 'module.exports = require("@studio/hash-linux-x64-gnu");');
 
         project.write(
             "src/index.ts",
-            `import addonPath from "@studio/hash-linux-x64-gnu/hash.linux-x64-gnu.node?url";
-            process.stdout.write(addonPath);`,
+            `import { digest } from "@studio/digest";
+            import { load } from "@studio/hash";
+            import addonPath from "@studio/hash-linux/hash.node?url";
+            import { createRequire } from "node:module";
+            const own = createRequire(import.meta.url)(addonPath);
+            process.stdout.write([digest, load(), own].map((pid) => pid === process.pid).join());`,
         );
 
         await invoke(["build", "--cwd", project.root]);
-        expect(readdirSync(join(project.root, "dist/assets")).some((name) => name.endsWith(".node"))).toBe(true);
-        project.write("src/index.ts", 'import { xxh64 } from "@studio/hash";\nprocess.stdout.write(String(xxh64));');
+        const shipped = readdirSync(join(project.root, "dist"), { encoding: "utf8", recursive: true });
+        rmSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        expect(shipped.filter((path) => path.endsWith(".node"))).toHaveLength(1);
+        expect(await runBundle(project.root)).toBe("true,true,true");
+    });
+
+    it("bundles the files that an ES module of a dependency requires through createRequire", async () => {
+        using project = createProject();
+        installPackage(project, "@studio/fonts", { "index.js": 'exports.font = "Cantarell";' });
+
+        installPackage(
+            project,
+            "@studio/report",
+            {
+                "index.js": `import module, { createRequire } from "node:module";
+                    import { fileURLToPath } from "node:url";
+                    const { version } = createRequire(import.meta.url)("./package.json");
+                    const require = createRequire(fileURLToPath(import.meta.url));
+                    const load = module.createRequire(import.meta.filename);
+                    const tools = { require };
+                    export const render = (name) => {
+                        const { rows } = require("./dist/tables.cjs");
+                        const { font } = load("@studio/fonts");
+                        const { sep } = tools.require("node:path");
+                        return [name, version, rows, font, sep, typeof require("node:os").EOL].join(" ");
+                    };`,
+                "dist/tables.cjs": 'exports.rows = require("./rows.json").length;',
+                "dist/rows.json": "[1, 2, 3]",
+            },
+            "module",
+        );
+
+        project.write(
+            "src/index.ts",
+            'import { render } from "@studio/report";\nprocess.stdout.write(render("sales"));',
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        rmSync(join(project.root, "node_modules/@studio"), { recursive: true });
+        expect(await runBundle(project.root)).toBe("sales 1.0.0 3 Cantarell / string");
+    });
+
+    it("suggests a ?url import that resolves when the app's own code loads a native addon", async () => {
+        using project = createProject();
+
+        project.write(
+            "node_modules/@studio/store/package.json",
+            JSON.stringify({ name: "@studio/store", version: "1.0.0", exports: { ".": "./index.js" } }),
+        );
+
+        project.write(
+            "node_modules/@studio/store-linux/package.json",
+            JSON.stringify({ name: "@studio/store-linux", version: "1.0.0", main: "store.node" }),
+        );
+
+        for (const addon of ["store/prebuilds/linux.node", "store-linux/store.node"]) {
+            project.write(`node_modules/@studio/${addon}`, Buffer.from([0x7f, 0x45, 0x4c, 0x46]));
+        }
+
+        const createRequire = 'import { createRequire } from "node:module";\ncreateRequire(import.meta.url)';
+
+        for (const [path, code] of [
+            ["load.ts", `${createRequire}("../node_modules/@studio/store/prebuilds/linux.node");`],
+            ["load.ts", `${createRequire}("@studio/store-linux");`],
+            ["load.cjs", 'require("../node_modules/@studio/store/prebuilds/linux.node");'],
+        ] as const) {
+            project.write(`src/${path}`, code);
+            project.write("src/index.ts", `import "./${path}";`);
+            const failure = await invoke(["build", "--cwd", project.root]).catch(String);
+            const [suggested] = /"[^"]+\?url"/.exec(failure) ?? [];
+            project.write("src/index.ts", `import addonPath from ${suggested};\nprocess.stdout.write(addonPath);`);
+            await invoke(["build", "--cwd", project.root]);
+            expect(existsSync(await runBundle(project.root))).toBe(true);
+        }
+    });
+
+    it("draws a linked library that has its own bindings with the app's, and refuses its own GTKX", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const library = join(project.root, "gauges");
+
+        for (const name of ["runtime", "gi", "jsx"]) {
+            cpSync(
+                realpathSync(join(project.root, "node_modules/@gtkx", name)),
+                join(library, "node_modules/@gtkx", name),
+                {
+                    recursive: true,
+                    filter: (path) => !path.endsWith("/node_modules"),
+                },
+            );
+        }
+
+        project.write("gauges/package.json", JSON.stringify({ name: "gauges", type: "module", exports: "./index.js" }));
+
+        project.write(
+            "gauges/index.js",
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { createElement } from "react";
+            export const Gauge = ({ value, ...props }) => createElement(GtkLabel, { ...props, label: value + " %" });`,
+        );
+
+        symlinkSync("../gauges", join(project.root, "node_modules/gauges"), "dir");
+
+        project.write(
+            "src/index.tsx",
+            `import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { createRoot, quit } from "@gtkx/react";
+            import { Gauge } from "gauges";
+            const report = (label) => {
+                process.stdout.write(label.label);
+                setTimeout(quit, 100);
+            };
+            createRoot().render(
+                <AdwApplication applicationId="org.gtkx.example">
+                    <AdwApplicationWindow>
+                        <Gauge value={42} ref={(label) => void (label && report(label))} />
+                    </AdwApplicationWindow>
+                </AdwApplication>
+            );`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            expect(await runBundle(project.root)).toBe("42 %");
+        } finally {
+            stopDisplay();
+        }
+
+        project.write("gauges/index.js", 'export { quit as Gauge } from "@gtkx/runtime";');
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
@@ -2696,9 +2837,8 @@ msgstr[1] "حذف الملف"
         await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
-    it("leaves a native addon that a dependency loads in a try block out of the build with a warning", async () => {
+    it("runs a dependency without the native addon that it loads in a try block until the addon is installed", async () => {
         using project = createProject();
-        const addon = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
 
         installPackage(project, "@studio/ssh", {
             "index.js": `let mode = "native";
@@ -2710,44 +2850,22 @@ msgstr[1] "حذف الملف"
                 exports.mode = mode;`,
         });
 
-        installPackage(
-            project,
-            "@studio/parser",
-            {
-                "index.js": `import { createRequire } from "node:module";
-                    let mode = "native";
-                    try {
-                        createRequire(import.meta.url)("./parser.node");
-                    } catch (error) {
-                        mode = error.code;
-                    }
-                    export { mode };`,
-                "parser.node": addon,
-            },
-            "module",
-        );
+        installPackage(project, "@studio/cpu", { "index.js": 'module.exports = require("./build/Release/cpu.node");' });
+        project.write("src/index.ts", 'import { mode } from "@studio/ssh";\nprocess.stdout.write(mode);');
+        project.write("src/direct.ts", 'import cpu from "@studio/cpu";\nprocess.stdout.write(typeof cpu);');
+        const addon = "node_modules/@studio/cpu/build/Release/cpu.node";
+        expect(await invoke(["build", "--cwd", project.root])).toContain(addon);
+        expect(await runBundle(project.root)).toBe("MODULE_NOT_FOUND");
+        await expect(invoke(["build", "--cwd", project.root, "src/direct.ts"])).rejects.toThrow();
+        compileAddon(join(project.root, addon), "getpid", []);
 
-        project.write(
-            "src/index.ts",
-            `import { mode as parserMode } from "@studio/parser";
-            import { mode as sshMode } from "@studio/ssh";
-            process.stdout.write([parserMode, sshMode].join(" "));`,
-        );
-
-        for (const files of [
-            { "index.js": 'module.exports = require("./build/Release/cpu.node");' },
-            { "build/Release/cpu.node": addon },
-            { "index.js": 'module.exports = require("./build/Release/cpu");' },
-        ]) {
-            installPackage(project, "@studio/cpu", files);
-            const output = await invoke(["build", "--cwd", project.root]);
-            expect(output).toContain("@studio/parser/parser.node?url");
-            expect(output).toContain("node_modules/@studio/cpu/build/Release/cpu.node");
-            expect(await runBundle(project.root)).toBe("MODULE_NOT_FOUND MODULE_NOT_FOUND");
+        for (const specifier of ["./build/Release/cpu.node", "./build/Release/cpu"]) {
+            installPackage(project, "@studio/cpu", { "index.js": `module.exports = require("${specifier}");` });
+            expect(await invoke(["build", "--cwd", project.root])).not.toContain(addon);
+            expect(await runBundle(project.root)).toBe("native");
+            await invoke(["build", "--cwd", project.root, "src/direct.ts"]);
+            expect(await runBundle(project.root)).toBe("number");
         }
-
-        project.write("src/index.ts", 'import cpu from "@studio/cpu";\nprocess.stdout.write(typeof cpu);');
-        await expect(invoke(["build", "--cwd", project.root])).rejects.toThrow();
     });
 
     it("fails a build whose own code loads a native addon in a try block without importing it with ?url", async () => {

@@ -6,6 +6,7 @@ import { configDigest, createBuildManifestCollector } from "./internal/build-man
 import { projectViteOptions } from "./internal/project-vite-options.js";
 import { gtkxBuildManifest } from "./vite-plugins/build-manifest.js";
 import { gtkxBundleLoader } from "./vite-plugins/bundle-loader.js";
+import { gtkxCreatedRequire } from "./vite-plugins/created-require.js";
 import { BUNDLE_FILENAME, ESM_EXTENSION } from "./vite-plugins/esm-extension.js";
 import { gtkxFinishWrites } from "./vite-plugins/finish-writes.js";
 import { gtkxVitePlugins } from "./vite-plugins/index.js";
@@ -87,6 +88,7 @@ const forcedConfig = async (options: BuildOptions, root: string, assetsDir: stri
             }),
             gtkxWorker(root),
             gtkxNative(root, glitterDirs, isGlitterUndecided),
+            gtkxCreatedRequire(),
             gtkxBuildManifest(buildManifest, buildConfigIdentity),
             gtkxBundleLoader(resolve(root, entry), shouldEmitSourceMaps),
             gtkxLazyChunks(),

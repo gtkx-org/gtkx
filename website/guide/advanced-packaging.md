@@ -50,8 +50,9 @@ The build ships the shared libraries that the addon finds by a path relative to 
 in a package beside its own. Every other library that the addon links must be installed on the system:
 [Runtime and library requirements](/guide/deploying#runtime-and-library-requirements) explains how each package gets it.
 
-Choose a prebuild matching the deployment architecture and Node.js ABI. Import the `.node` file itself, not
-the package that loads it.
+Choose a prebuild matching the deployment architecture and Node.js ABI. A package that requires its own addon by a
+constant path, as sharp does, needs no `?url` import: the build ships that addon too. A package that searches for its
+addon at run time [needs an `extraFiles` entry](/guide/troubleshooting#a-dependency-cannot-find-its-native-addon).
 
 For prebuilds published as one package per platform, such as `@node-rs/xxhash-linux-x64-gnu`, add that package as a
 dependency and import its `.node` file.

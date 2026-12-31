@@ -1,13 +1,12 @@
 import type { Plugin, Rollup } from "vite";
 import { GLITTER_LOADER_FILENAME } from "@gtkx/config/internal";
 import { GLITTER_PACKAGE, isPathWithin, warn } from "@gtkx/utils";
-import { cpSync, readFileSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { arch, platform } from "node:os";
-import { basename, dirname, join, posix, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 import { BINDING_FILENAME } from "../deploy/native-addon.js";
 import { addonLibraries } from "../internal/addon-libraries.js";
-import { resolveBinding, resolveNativeManifest } from "../internal/native-binding.js";
-import { isInstalled, packageForModule } from "./build-manifest.js";
+import { resolveBinding, resolveNativeManifest, resolveRuntimeManifest } from "../internal/native-binding.js";
 import { ADDON_EXTENSION, isAddon } from "./is-addon.js";
 import { pathDigest } from "./path-digest.js";
 import { stripQuery } from "./strip-query.js";
@@ -23,6 +22,7 @@ const LOCAL_ADDON = /^\.\.?\/(?:.*\.node|(?:.*\/)?build\/(?:Release|Debug)\/[^/.
 const ADDON_FILE = /(?:\.node)?$/;
 const ADDON_URL = /\.node\?url$/;
 const ADDON_GUIDE_URL = "https://gtkx.dev/v2/guide/advanced-packaging#additional-native-addons";
+const RUNTIME_COPY = /^.*\/node_modules\/@gtkx\/runtime(?=\/)/;
 
 const GLITTER_UNDECIDED =
     "The built app loads the system's GTK and libadwaita. GTKX 3 will build it with its own copies of " +
@@ -93,6 +93,13 @@ const transformLoader = (
     return { code: rewriteLoader(code, addons), map: { mappings: "" } };
 };
 
+const requiredAddonModule = (referenceId: string): string =>
+    [
+        'import { createRequire as __gtkxCreateRequire } from "node:module";',
+        `const addon = ${requireAddon(referenceId)};`,
+        'export { addon as "module.exports" };',
+    ].join("\n");
+
 const missingAddonModule = (root: string, addon: string): string => {
     const message = `Cannot find module '${relative(root, addon)}'`;
 
@@ -101,39 +108,23 @@ const missingAddonModule = (root: string, addon: string): string => {
     })();`;
 };
 
-const addonLoader = (root: string, importer: string): string => {
-    const source = packageForModule(importer);
+const relativeSpecifier = (path: string): string => (path.startsWith("../") ? path : `./${path}`);
 
-    return source !== null && isInstalled(source) ? source.manifest.name : relative(root, importer);
+const bundledAddonMessage = (root: string, addon: string, importer: string, specifier: string): string => {
+    const imported = isAbsolute(specifier) ? relativeSpecifier(relative(dirname(importer), addon)) : specifier;
+
+    return (
+        `${relative(root, importer)} loads the native addon ${relative(root, addon)}, which gtkx build cannot ` +
+        `bundle. Import the addon file itself with ?url, such as "${imported}?url", and load it with ` +
+        `createRequire; see "Additional native addons" in the Advanced Packaging guide: ${ADDON_GUIDE_URL}`
+    );
 };
-
-const addonUrlSpecifier = (root: string, addon: string): string => {
-    const source = packageForModule(addon);
-
-    return source !== null && isInstalled(source)
-        ? `${source.manifest.name}/${relative(source.dir, addon)}?url`
-        : `${relative(root, addon)}?url`;
-};
-
-const addonAdvice = (root: string, addon: string): string =>
-    `Import the addon file itself with ?url, such as "${addonUrlSpecifier(root, addon)}", and load it with ` +
-    'createRequire; see "Additional native addons" in the Advanced Packaging guide: ' +
-    ADDON_GUIDE_URL;
-
-const bundledAddonMessage = (root: string, addon: string, importer: string): string =>
-    `${addonLoader(root, importer)} loads the native addon ${relative(root, addon)}, which gtkx build cannot ` +
-    `bundle. ${addonAdvice(root, addon)}`;
 
 const commonDirectory = (directory: string, paths: string[]): string =>
     paths.every((path) => isPathWithin(directory, path)) ? directory : commonDirectory(dirname(directory), paths);
 
-const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Rollup.SourceDescription | null => {
+const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): string => {
     const libraries = addonLibraries(addon);
-
-    if (libraries.length === 0) {
-        return null;
-    }
-
     const base = commonDirectory(dirname(addon), libraries);
     const { assetsDir } = ctx.environment.config.build;
     const directory = posix.join(assetsDir, `${basename(addon, ADDON_EXTENSION)}-${pathDigest(root, addon)}`);
@@ -148,19 +139,25 @@ const emitAddon = (ctx: Rollup.PluginContext, root: string, addon: string): Roll
 
     libraries.forEach(emit);
 
-    return {
-        code: `export default import.meta.ROLLUP_FILE_URL_${emit(addon)};`,
-        map: { mappings: "" },
-        moduleType: "js",
-    };
+    return emit(addon);
+};
+
+const addonModule = (ctx: Rollup.PluginContext, root: string, id: string): string | null => {
+    if (ADDON_URL.test(id)) {
+        return `export default import.meta.ROLLUP_FILE_URL_${emitAddon(ctx, root, stripQuery(id))};`;
+    }
+
+    if (!isAddon(id)) {
+        return null;
+    }
+
+    return existsSync(id) ? requiredAddonModule(emitAddon(ctx, root, id)) : missingAddonModule(root, id);
 };
 
 const loadAddon = (ctx: Rollup.PluginContext, root: string, id: string): Rollup.SourceDescription | null => {
-    if (isAddon(id)) {
-        return { code: missingAddonModule(root, id), moduleType: "js" };
-    }
+    const code = addonModule(ctx, root, id);
 
-    return ADDON_URL.test(id) ? emitAddon(ctx, root, stripQuery(id)) : null;
+    return code === null ? null : { code, map: { mappings: "" }, moduleType: "js" };
 };
 
 const hasModule = (bundle: Rollup.OutputBundle, path: string): boolean =>
@@ -183,12 +180,26 @@ const emitNativeAddons = (ctx: Rollup.PluginContext, root: string, glitterDirs: 
     }),
 });
 
-const addonFileUrl = (addons: AddonReferences | null, referenceId: string, relativePath: string): string | null => {
-    if (addons === null || ![...addons.glitter, addons.binding].includes(referenceId)) {
-        return null;
-    }
+const addonFileUrl = (loaderPath: string, moduleId: string, relativePath: string): string | null =>
+    isAddon(moduleId) || stripQuery(moduleId) === loaderPath ? JSON.stringify(relativeSpecifier(relativePath)) : null;
 
-    return JSON.stringify(relativePath.startsWith("../") ? relativePath : `./${relativePath}`);
+const checkRuntimeCopies = (bundle: Rollup.OutputBundle, root: string): void => {
+    const runtime = dirname(resolveRuntimeManifest(root));
+
+    for (const output of Object.values(bundle)) {
+        const copies = output.type === "chunk" ? output.moduleIds.map((id) => RUNTIME_COPY.exec(id)?.[0]) : [];
+        const second = copies.find((copy) => copy !== undefined && copy !== runtime);
+
+        if (second !== undefined) {
+            throw new Error(
+                `The app would load two copies of @gtkx/runtime, ${runtime} and ${second}, which do not share ` +
+                    "their widgets, signals and types. This usually means that a linked package resolves GTKX from " +
+                    "its own node_modules, or that GTKX packages are on different versions. Move every GTKX package " +
+                    "to one version with gtkx upgrade, and install a library from its packed tarball or a workspace " +
+                    "instead of linking a checkout that has its own node_modules.",
+            );
+        }
+    }
 };
 
 function gtkxNative(root: string, glitterDirs: string[], isGlitterUndecided: boolean): Plugin {
@@ -232,7 +243,7 @@ function gtkxNative(root: string, glitterDirs: string[], isGlitterUndecided: boo
             return transformLoader(code, id, loaderPath(), addons);
         },
 
-        resolveFileUrl: ({ referenceId, relativePath }) => addonFileUrl(addons, referenceId, relativePath),
+        resolveFileUrl: ({ moduleId, relativePath }) => addonFileUrl(loaderPath(), moduleId, relativePath),
 
         generateBundle(_options, bundle) {
             if (!hasModule(bundle, loaderPath())) {
@@ -257,4 +268,4 @@ function gtkxNative(root: string, glitterDirs: string[], isGlitterUndecided: boo
     };
 }
 
-export { addonAdvice, bundledAddonMessage, GLITTER_DIRNAME, GLITTER_LOADER_PATH, gtkxNative };
+export { bundledAddonMessage, checkRuntimeCopies, GLITTER_DIRNAME, GLITTER_LOADER_PATH, gtkxNative };
