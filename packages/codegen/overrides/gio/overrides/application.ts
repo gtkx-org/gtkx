@@ -188,6 +188,17 @@ const requestApplicationQuit = (application: Application): boolean => {
 
 const derivedTypeName = (base: AnyClass<Application>): string => `Gtkx${typeName(getClassType(base)) ?? base.name}`;
 
+const registerApplicationClass = (
+    klass: AnyClass<ManagedApplication>,
+    base: AnyClass<Application>,
+): AnyClass<ManagedApplication> => {
+    const derived = registerClass(klass, { typeName: derivedTypeName(base) });
+    derivedApplicationClasses.add(derived);
+    derivedClasses.set(derived, derived);
+
+    return derived;
+};
+
 const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApplication> => {
     class DerivedApplication extends base {
         override hold(): void {
@@ -251,11 +262,7 @@ const buildApplicationClass = (base: AnyClass<Application>): AnyClass<ManagedApp
         }
     }
 
-    const derived = registerClass(DerivedApplication, { typeName: derivedTypeName(base) });
-    derivedApplicationClasses.add(derived);
-    derivedClasses.set(derived, derived);
-
-    return derived;
+    return registerApplicationClass(DerivedApplication, base);
 };
 
 const scheduleCompletionAfterStartup = (application: Application): void => {
