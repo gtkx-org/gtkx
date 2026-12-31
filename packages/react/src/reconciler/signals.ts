@@ -1,4 +1,6 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { getObjectProperty, signalReturnsValue } from "@gtkx/runtime/internal";
 import { toCamelIdentifier } from "@gtkx/utils";
@@ -14,6 +16,14 @@ type QueuedSignal = { record: HandlerRecord; deliver: () => unknown };
 const NOTIFY_SIGNAL = "notify";
 const NOTIFY_DETAIL_PREFIX = "notify::";
 const CHILD_PLACEMENT = Symbol("child placement");
+const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
+const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
+
+const PREEDIT_END_SIGNALS: EndSignals = {
+    names: new Set(["commit", "preedit-changed", "preedit-end"]),
+    last: "preedit-end",
+};
+
 const pendingWrites: PendingWrite[] = [];
 const queuedNotifies: Map<HandlerRecord, Map<string, () => unknown>> = new Map();
 const queuedSignals: QueuedSignal[] = [];
@@ -405,6 +415,18 @@ const disconnectHandlersExcept = (target: SignalTarget, kept: ReadonlySet<string
     }
 };
 
+const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
+    if (object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote()) {
+        return SHUTDOWN_SIGNALS;
+    }
+
+    if (object instanceof Gtk.IMContext && object.getPreeditString()[0] !== "") {
+        return PREEDIT_END_SIGNALS;
+    }
+
+    return object instanceof Gtk.DragSource && object.getDrag() !== null ? DRAG_END_SIGNALS : null;
+};
+
 const retainUntil = (record: HandlerRecord, last: string): void => {
     const release = (): undefined => {
         offSignal(record.object, record.signal, record.wrapped);
@@ -441,8 +463,8 @@ export {
     connectInternalHandlerAfter,
     disconnectHandler,
     disconnectHandlersExcept,
-    type EndSignals,
     moveSignalTarget,
+    pendingEndSignals,
     disconnectAllHandlers,
     flushQueuedNotifies,
     isApplyingWrite,

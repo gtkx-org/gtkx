@@ -1,6 +1,5 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Adw from "@gtkx/gi/adw";
-import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { type AnyClass, getClassType, typeName } from "@gtkx/runtime";
 import { createContext } from "react";
@@ -109,7 +108,7 @@ import { isRootElement } from "./root-element.js";
 import {
     disconnectAllHandlers,
     disconnectHandlersExcept,
-    type EndSignals,
+    pendingEndSignals,
     scheduleQueuedNotifies,
     whileInserting,
     whileRendering,
@@ -403,14 +402,6 @@ const hostConfig = {
 const reconciler: ReactReconciler.Reconciler<HostContainer, Instance, TextNode, unknown, unknown, object | null> =
     ReactReconciler(hostConfig);
 
-const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
-const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
-
-const PREEDIT_END_SIGNALS: EndSignals = {
-    names: new Set(["commit", "preedit-changed", "preedit-end"]),
-    last: "preedit-end",
-};
-
 const REMOVAL_SIGNALS: ReadonlySet<string> = new Set([
     "drag-cancel",
     "drag-end",
@@ -482,18 +473,6 @@ const dispatchEvent: Dispatch = (fn) => {
     return result;
 };
 
-const pendingEndSignals = (object: GObject.Object): EndSignals | null => {
-    if (object instanceof Gio.Application && object.getIsRegistered() && !object.getIsRemote()) {
-        return SHUTDOWN_SIGNALS;
-    }
-
-    if (object instanceof Gtk.IMContext && object.getPreeditString()[0] !== "") {
-        return PREEDIT_END_SIGNALS;
-    }
-
-    return object instanceof Gtk.DragSource && object.getDrag() !== null ? DRAG_END_SIGNALS : null;
-};
-
 const removedChildren = (instance: ElementNode): AnyNode[] =>
     childNodes(instance).filter((child) => !instance.externalChildren.has(child));
 
@@ -543,14 +522,17 @@ const signalTargets = (node: AnyNode): SignalTarget[] => {
     return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted)] : [];
 };
 
+/**
+ * TODO: GTK 4.22 and libadwaita 1.9 expect a drop-down or a combo row to keep its model while they run the handlers of
+ * its selection, so a removed one gives its model up after the running handlers have returned. Take the model at once
+ * again when every release that GTKX supports allows it, or GTKX requires Glitter.
+ */
 const releaseListModel = (object: GObject.Object): void => {
-    if (
-        object instanceof Gtk.ListView ||
-        object instanceof Gtk.GridView ||
-        object instanceof Gtk.ColumnView ||
-        object instanceof Gtk.DropDown ||
-        object instanceof Adw.ComboRow
-    ) {
+    if (object instanceof Gtk.DropDown || object instanceof Adw.ComboRow) {
+        queueMicrotask(() => {
+            object.setModel(null);
+        });
+    } else if (object instanceof Gtk.ListView || object instanceof Gtk.GridView || object instanceof Gtk.ColumnView) {
         object.setModel(null);
     }
 };

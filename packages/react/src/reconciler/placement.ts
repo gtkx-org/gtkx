@@ -58,7 +58,7 @@ import {
     type PlacedChild,
 } from "./node.js";
 import { isActivityHidden } from "./on-screen.js";
-import { applyPlacement, applyWrite, disconnectAllHandlers } from "./signals.js";
+import { applyPlacement, applyWrite, disconnectAllHandlers, pendingEndSignals } from "./signals.js";
 import { markTextDirty } from "./text.js";
 
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
@@ -917,6 +917,8 @@ const detachEntry = (parent: ElementNode, entry: PlacedChild, info: DetachInfo):
     if (entry.node.kind === LAZY_KIND) {
         replaceAdopted(entry.node, null);
         notifyAdoption(entry.node);
+    } else if (entry.object instanceof Gtk.EventController && info.isParentRemoved) {
+        disconnectAllHandlers(entry.node, pendingEndSignals(entry.object));
     }
 };
 

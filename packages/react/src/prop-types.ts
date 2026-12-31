@@ -354,6 +354,8 @@ type GtkWidgetProps = {
      * that is not a gesture keeps an event it handles from the others. A `Gtk.ShortcutController` whose scope is
      * `MANAGED` or `GLOBAL` has no place in this order: it runs with the controllers of the ancestor that
      * [`Gtk.ShortcutScope`](https://docs.gtk.org/gtk4/enum.ShortcutScope.html) names.
+     *
+     * A controller whose element is removed leaves the widget once the signal handlers that are running have returned.
      */
     controllers?: SlotNode | null | undefined;
     /**
