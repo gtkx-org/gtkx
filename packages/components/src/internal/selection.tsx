@@ -48,9 +48,7 @@ type SelectionElementProps = {
     onSelectionChanged: () => void;
 };
 
-function countContiguous(bitset: Gtk.Bitset, index: number, limit: number): number {
-    const first = bitset.getNth(index);
-
+function countContiguous(bitset: Gtk.Bitset, index: number, first: number, limit: number): number {
     const isContiguous = (length: number): boolean =>
         length <= limit && bitset.getNth(index + length - 1) === first + length - 1;
 
@@ -62,7 +60,7 @@ function countContiguous(bitset: Gtk.Bitset, index: number, limit: number): numb
         step *= 2;
     }
 
-    for (; step >= 1; step /= 2) {
+    for (step /= 2; step >= 1; step /= 2) {
         if (isContiguous(length + step)) {
             length += step;
         }
@@ -78,7 +76,7 @@ function selectedPositions(selection: Gtk.SelectionModel): number[] {
 
     while (positions.length < size) {
         const first = bitset.getNth(positions.length);
-        const length = countContiguous(bitset, positions.length, size - positions.length);
+        const length = countContiguous(bitset, positions.length, first, size - positions.length);
 
         for (let offset = 0; offset < length; offset++) {
             positions.push(first + offset);
