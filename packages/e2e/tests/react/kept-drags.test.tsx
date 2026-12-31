@@ -261,7 +261,6 @@ it.each([
         await gcUntil(() => !isNativeHandleAlive(model), 10);
         expect(isNativeHandleAlive(model)).toBe(true);
         expect(countOfferedRows(source)).toBe(1);
-
         source.setContent(null);
         await gcUntil(() => !isNativeHandleAlive(model));
         expect(isNativeHandleAlive(model)).toBe(false);
