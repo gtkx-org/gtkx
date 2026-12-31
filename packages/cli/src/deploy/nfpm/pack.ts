@@ -4,6 +4,7 @@ import type { DeployArtifact, DeployPayload } from "../types.js";
 import { runLongCliTool } from "../../internal/run-cli-tool.js";
 import { resolveNfpm } from "../vendored/nfpm.js";
 import { type NfpmPackager, packageNameFor } from "./config.js";
+import { literalTextEnv } from "./literal-text.js";
 
 const artifactNameFor = (payload: DeployPayload, packager: NfpmPackager): string => {
     const { settings } = payload;
@@ -32,7 +33,7 @@ const packWithNfpm = async (
         args: ["package", "--config", configPath, "--packager", packager, "--target", target],
         target: `the ${packager} package`,
         shouldStream: true,
-        options: { cwd: payload.settings.paths.root },
+        options: { cwd: payload.settings.paths.root, env: { ...process.env, ...literalTextEnv } },
     });
 
     if (!existsSync(target)) {
