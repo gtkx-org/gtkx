@@ -142,11 +142,11 @@ function createFlatten<S, T>(source: readonly S[], options: FlattenListModelOpti
  * renders again. Changes are joined, rows that are shown leave last, and changed values are announced as in a model
  * from {@link useListModel}, also across sections. Rows added at the end of a section that another one follows splice
  * the whole section, whose other rows keep their list items, selection and focus, because the system's GTK before
- * 4.25.1 can crash otherwise. A section that moves is spliced with the sections it crosses, as a moved item of {@link
- * useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans more than 4,096 rows, it
- * is emitted in parts of one section or up to 4,096 rows instead, and the rows of a section that moves to another part
- * lose their list items, selection and focus. A section that moves to an earlier part also
- * gets new objects.
+ * 4.25.1 can crash otherwise. A section that moves is spliced with the sections it crosses, as a moved item of
+ * {@link useListModel} is, so GTK keeps its rows, their selection and focus. When that splice spans more than 4,096
+ * rows, it is emitted in parts of one section or up to 4,096 rows instead, and the rows of a section that moves to
+ * another part lose their list items, selection and focus. A section that moves to an earlier part also gets new
+ * objects.
  *
  * The model reads the arrays by position after the commit, so pass new arrays for a change rather than mutating them.
  *

@@ -112,7 +112,6 @@ function announceValues(model: Gio.ListModel, positions: number[]): void {
 }
 
 export {
-    type Announce,
     announceValues,
     announcingSplices,
     type Announcer,
