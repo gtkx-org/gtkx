@@ -55,7 +55,7 @@ import {
 import { ancestorChain, type ResolvedAncestor, resolveInterfaces } from "../../gir/ancestry.js";
 import { callbackAsFunction, type GirCallback } from "../../gir/callback.js";
 import { isUntypedPointer } from "../../gir/closure-convention.js";
-import { HIDDEN_VTABLE_SLOTS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
+import { HIDDEN_VTABLE_SLOTS, REQUIRED_VFUNCS, REQUIRED_VTABLE_SLOTS } from "../../gir/hidden-symbols.js";
 import { globalTypeRef, namespaceDirectory } from "../../gir/namespace.js";
 import { type GirParameter, isCallerAllocatedOut } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
@@ -85,6 +85,7 @@ type VtableSlot = {
     byteOffset: number;
     canCall: boolean;
     note: string | undefined;
+    isRequired: boolean;
     hasInstanceArg: boolean;
     pair?: AsyncPair;
 };
@@ -95,6 +96,7 @@ type VfuncMemberOptions = {
     slot: VtableSlot;
     mode: VfuncMemberMode;
     isProtected: boolean;
+    isAbstract: boolean;
 };
 
 type VfuncMembersOptions = {
@@ -155,6 +157,11 @@ const VTABLE_CACHE: WeakMap<GirClass, Vtable> = new WeakMap();
 const PROTECTED_SLOT_NOTE = "It is `protected`, so only a subclass chaining up reaches it.";
 const PUBLIC_SLOT_NOTE = "Calling it from anywhere else re-enters the slot on a live instance.";
 const ASYNC_SLOT_NOTE = "When the promise rejects, the operation fails with the reason as its error.";
+
+const REQUIRED_SLOT_NOTE =
+    "The library calls it without checking that it exists, so every direct subclass must implement it. When one does " +
+    "not, the call ends the process.";
+
 const SIGNAL_DOC = "a signal that aborts when the caller cancels the operation";
 
 const UNCALLABLE_SLOT_NOTE =
@@ -183,8 +190,14 @@ const vfuncOverrideNote = (slot: VtableSlot, isProtected: boolean): string =>
               `and chain up with \`super.${slot.key}()\` to keep what the parent class does. The call`,
               "throws when the parent class leaves the slot empty.",
               isProtected ? PROTECTED_SLOT_NOTE : PUBLIC_SLOT_NOTE,
+              ...(slot.isRequired ? [REQUIRED_SLOT_NOTE] : []),
           ].join("\n")
         : `Fills the ${slotLabel(slot)}. Override it on a class passed to \`registerClass\`.`;
+
+const abstractVfuncNote = (slot: VtableSlot): string =>
+    [`Fills the ${slotLabel(slot)}. Implement it on a class passed to \`registerClass\`.`, REQUIRED_SLOT_NOTE].join(
+        "\n",
+    );
 
 const vfuncRequirementNote = (slot: VtableSlot, ownerRef: string): string =>
     [
@@ -193,11 +206,14 @@ const vfuncRequirementNote = (slot: VtableSlot, ownerRef: string): string =>
         "keeps whatever the interface installs by default, the way it does for a C implementer.",
     ].join("\n");
 
+const vfuncImplementationNote = ({ slot, isProtected, isAbstract }: VfuncMemberOptions): string =>
+    isAbstract ? abstractVfuncNote(slot) : vfuncOverrideNote(slot, isProtected);
+
 const vfuncMemberNote = (options: VfuncMemberOptions): string => {
     const note =
         options.mode === "requirement"
             ? vfuncRequirementNote(options.slot, options.ownerRef)
-            : vfuncOverrideNote(options.slot, options.isProtected);
+            : vfuncImplementationNote(options);
 
     return options.slot.pair === undefined ? note : `${note}\n${ASYNC_SLOT_NOTE}`;
 };
@@ -370,6 +386,7 @@ const collectVtableSlots = (
                 byteOffset: slot.byteOffset,
                 canCall: name !== "OSTree.RepoFinderInterface.resolve_finish",
                 note: SLOT_NOTES.get(name),
+                isRequired: REQUIRED_VFUNCS.has(name),
             });
         }
     }
@@ -808,29 +825,66 @@ const slotDocSpec = (context: ModuleContext, slot: VtableSlot): JsDocSpec => {
     };
 };
 
+const vfuncEntryNote = (slot: VtableSlot): string | undefined => {
+    if (slot.isRequired) {
+        return REQUIRED_SLOT_NOTE;
+    }
+
+    return slot.pair === undefined ? undefined : ASYNC_SLOT_NOTE;
+};
+
 const vfuncEntries = (context: ModuleContext, namespaceName: string, klass: GirClass): VfuncEntry[] =>
     callableVfuncSlots(context, namespaceName, klass).map((slot) => ({
         name: slot.key,
         signature: vfuncSlotSignature(context, slot).header,
         doc: slotDoc(slot),
-        note: slot.pair === undefined ? undefined : ASYNC_SLOT_NOTE,
+        note: vfuncEntryNote(slot),
         tags: slotDocSpec(context, slot),
     }));
+
+const abstractVfuncSlots = (context: ModuleContext, namespaceName: string, klass: GirClass): VtableSlot[] =>
+    context.library.future.v3RequiredVfuncs
+        ? callableVfuncSlots(context, namespaceName, klass).filter((slot) => slot.isRequired)
+        : [];
+
+const renderImplementedVfuncMembers = (context: ModuleContext, klass: GirClass): string[] => {
+    const [, parent] = ancestorChain(context.library, klass, context.namespace.name);
+
+    if (parent === undefined) {
+        return [];
+    }
+
+    return abstractVfuncSlots(context, parent.namespaceName, parent.klass).map((slot) =>
+        renderVfuncMember({
+            context,
+            ownerRef: context.qualify(parent.namespaceName, sanitizeTypeIdentifier(parent.klass.name)),
+            slot: { ...slot, isRequired: false },
+            mode: "implementation",
+            isProtected: true,
+            isAbstract: false,
+        }),
+    );
+};
 
 const renderVfuncMembers = (options: VfuncMembersOptions): string[] => {
     const { context, klass, mode } = options;
     const ownerRef = sanitizeTypeIdentifier(klass.name);
     const slots = callableVfuncSlots(context, context.namespace.name, klass);
-
-    if (slots.length === 0) {
-        return [];
-    }
-
     const protectedKeys = protectedSlotKeys(options, slots);
+    const abstractSlots = new Set(abstractVfuncSlots(context, context.namespace.name, klass));
 
-    return slots.map((slot) =>
-        renderVfuncMember({ context, ownerRef, slot, mode, isProtected: protectedKeys.has(slot.key) }),
+    const members = slots.map((slot) =>
+        renderVfuncMember({
+            context,
+            ownerRef,
+            slot,
+            mode,
+            isProtected: protectedKeys.has(slot.key),
+            isAbstract: abstractSlots.has(slot),
+        }),
     );
+
+    return [...members, ...renderImplementedVfuncMembers(context, klass)];
 };
 
 const isCallableSlot = (slot: VtableSlot): boolean => !UNCALLABLE_SLOT_KEYS.has(slot.key);
@@ -902,12 +956,12 @@ const slotResultType = (context: ModuleContext, slot: VtableSlot, isSuccessPrima
 };
 
 const renderVfuncMember = (options: VfuncMemberOptions): string => {
-    const { context, ownerRef, slot, mode, isProtected } = options;
+    const { context, ownerRef, slot, mode, isProtected, isAbstract } = options;
     const { header, returnType } = vfuncSlotSignature(context, slot, mode === "requirement");
-    const declaration = `${isProtected ? "protected " : ""}${header}`;
+    const declaration = `${isProtected ? "protected " : ""}${isAbstract ? "abstract " : ""}${header}`;
     const doc = renderJsDoc(slotDoc(slot), vfuncMemberNote(options), slotDocSpec(context, slot));
 
-    if (mode !== "implementation") {
+    if (mode !== "implementation" || isAbstract) {
         return `${doc}${declaration};`;
     }
 

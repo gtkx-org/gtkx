@@ -1563,6 +1563,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactPropTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3AsyncVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ProvidedObjectErrors: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3RequiredVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -3684,6 +3685,48 @@ describe("generated bindings", () => {
         expect(reference.lookup("Slots.pop").outcome).toBe("notFound");
         expect(reference.lookup("Slots.use").outcome).toBe("page");
     });
+
+    it.each([
+        { mode: "leaves out by default", v3RequiredVfuncs: false },
+        { mode: "must implement under future.v3RequiredVfuncs", v3RequiredVfuncs: true },
+    ])(
+        "lists the virtual functions the library calls unchecked that a subclass $mode",
+        async ({ v3RequiredVfuncs }) => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+            const girPath = resolveGirPath(undefined, directory.path);
+            await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3RequiredVfuncs } });
+
+            const incomplete = [
+                "export class Enumerator extends Gio.FileEnumerator {}",
+                "export class Monitor extends Gio.FileMonitor {}",
+                "export class Model extends Gio.MenuModel { protected override vfuncIsMutable() { return true; } }",
+                "export class FixedModel extends Gio.MenuModel { protected override vfuncGetNItems() { return 0; } }",
+                "export class SignalModel extends withSignals(Gio.MenuModel, { done: {} }) {}",
+                "export class Stream extends Gio.OutputStream {}",
+            ];
+
+            const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import { registerClass, withSignals } from "@gtkx/runtime";
+            class ShelfBase extends Gio.FileEnumerator {
+                protected override vfuncCloseFn(): boolean {
+                    return true;
+                }
+            }
+            const Shelf = registerClass(ShelfBase, { typeName: "ConsumerShelf" });
+            export class LabelledShelf extends Shelf {}
+            export const shelf = new Shelf({ container: Gio.fileNewForPath("/") });
+            export class Memory extends Gio.MemoryOutputStream {}
+            export class Menu extends Gio.Menu {
+                protected override vfuncGetNItems(): number {
+                    return super.vfuncGetNItems() + 1;
+                }
+            }
+            ${expectedLines(incomplete, !v3RequiredVfuncs).join("\n")}`;
+
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
 
     it("leaves pointers that nothing uses out of what callbacks and virtual functions receive", async () => {
         using directory = createProject();

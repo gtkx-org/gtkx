@@ -56,6 +56,7 @@ const BINDING_FLAGS = [
     "v3AsyncVfuncs",
     "v3ExactHandlerTypes",
     "v3ProvidedObjectErrors",
+    "v3RequiredVfuncs",
 ] as const;
 
 const INTERNAL_NS_ID = 0;
@@ -80,6 +81,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3AsyncVfuncs: future?.v3AsyncVfuncs === true,
     v3ExactHandlerTypes: future?.v3ExactHandlerTypes === true,
     v3ProvidedObjectErrors: future?.v3ProvidedObjectErrors === true,
+    v3RequiredVfuncs: future?.v3RequiredVfuncs === true,
 });
 
 const readRepository = (path: string): { node: RawNode; isVala: boolean } => {

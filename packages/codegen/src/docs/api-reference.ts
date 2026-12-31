@@ -71,7 +71,7 @@ type ApiReferenceOptions = {
      * The project's `future` flags. Those that change the generated bindings apply to the pages:
      * `v3SignalHandlerArguments`, `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters`,
      * `v3WiderPropTypes`, `v3NullableReturns`, `v3ExactOutputTypes`, `v3ExactPropTypes`, `v3AsyncVfuncs`,
-     * `v3ExactHandlerTypes` and `v3ProvidedObjectErrors`.
+     * `v3ExactHandlerTypes`, `v3ProvidedObjectErrors` and `v3RequiredVfuncs`.
      */
     future?: FutureOptions | undefined;
 };
