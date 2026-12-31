@@ -225,6 +225,30 @@ describe("render - ViewStack page title", () => {
         expect(criticals).toEqual([]);
     });
 
+    it("names each page for screen readers, also after its title changes", async () => {
+        const pages = (titles: string[]) => (
+            <AdwViewStack>
+                {titles.map((title, index) => (
+                    <AdwViewStackPage key={index} title={title}>
+                        <GtkLabel>{title}</GtkLabel>
+                    </AdwViewStackPage>
+                ))}
+            </AdwViewStack>
+        );
+
+        const expectNames = (names: string[]) => {
+            for (const name of names) {
+                const page = screen.getByRole(Gtk.AccessibleRole.TAB_PANEL, { name, hidden: true, as: Gtk.Accessible });
+                expect(page).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, name);
+            }
+        };
+
+        const { rerender } = await render(pages(["Inbox", "Archive"]));
+        expectNames(["Inbox", "Archive"]);
+        await rerender(pages(["Inbox", "Trash", "Archive"]));
+        expectNames(["Inbox", "Trash", "Archive"]);
+    });
+
     it("leaves a page without a title untitled", async () => {
         const stackRef = createRef<Adw.ViewStack>();
 

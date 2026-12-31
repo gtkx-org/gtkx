@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode, RefObject } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
+import * as GtkSource from "@gtkx/gi/gtksource";
 import * as Pango from "@gtkx/gi/pango";
 import {
     GtkBox,
@@ -17,6 +18,7 @@ import {
     GtkTextTagTable,
     GtkTextView,
 } from "@gtkx/jsx/gtk";
+import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { GtkTextViewOverlayChild } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
@@ -2239,6 +2241,58 @@ describe("render - TextTagTable", () => {
         await rerender(buildTaggedBuffer([{ name: "b" }, { name: "c" }, { name: "a" }]));
         expect(tagNamesByPriority(buffer)).toEqual(["b", "c", "a", "search"]);
         expect(textTagged(buffer, "a")).toBe("one....");
+    });
+
+    it("ranks a tag added before the others below them, and above the syntax highlighting", async () => {
+        const ref = createRef<GtkSource.Buffer>();
+        const language = GtkSource.LanguageManager.getDefault().getLanguage("js");
+        const styleScheme = GtkSource.StyleSchemeManager.getDefault().getScheme("Adwaita");
+
+        const editor = (names: string[]) => (
+            <GtkSourceView
+                buffer={
+                    <GtkSourceBuffer
+                        ref={ref}
+                        language={language}
+                        styleScheme={styleScheme}
+                        defaultText="// a"
+                        tagTable={
+                            <GtkTextTagTable>
+                                {names.map((name) => (
+                                    <GtkTextTag key={name} name={name} foreground="red" />
+                                ))}
+                            </GtkTextTagTable>
+                        }
+                    />
+                }
+            />
+        );
+
+        const getTagsAtStart = (names: string[]) => {
+            const buffer = ref.current as GtkSource.Buffer;
+
+            for (const name of names) {
+                buffer.applyTagByName(name, buffer.getStartIter(), buffer.getEndIter());
+            }
+
+            buffer.ensureHighlight(...buffer.getBounds());
+
+            return buffer.getStartIter().getTags();
+        };
+
+        const topNames = (names: string[]) =>
+            getTagsAtStart(names)
+                .slice(-names.length)
+                .map((tag) => tag.name);
+
+        const { rerender } = await render(editor([]));
+        expect(getTagsAtStart([])).not.toEqual([]);
+        await rerender(editor(["match"]));
+        expect(topNames(["match"])).toEqual(["match"]);
+        await rerender(editor(["line", "match"]));
+        expect(topNames(["line", "match"])).toEqual(["line", "match"]);
+        await rerender(editor(["match", "line"]));
+        expect(topNames(["match", "line"])).toEqual(["match", "line"]);
     });
 
     it.each<[string, ReactElement]>([

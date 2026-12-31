@@ -19,7 +19,7 @@ import {
     resolveFunction,
     t,
 } from "@gtkx/runtime/internal";
-import { createLogger, type Logger } from "@gtkx/utils";
+import { createLogger, type Logger, remove } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type {
     ActionAccel,
@@ -55,6 +55,7 @@ import {
     keyedList,
     list,
     methodSlot,
+    orderingOnce,
     replacing,
     rowHooks,
     rowSlot,
@@ -103,6 +104,7 @@ import { afterLayout } from "./utils/after-layout.js";
 import { formerIndices, getCarouselPages, shownPages } from "./utils/carousel.js";
 import { describeElement, getTypeName, warnDismissal, watchDismissal } from "./utils/dismissal.js";
 import { removeFlowBoxChild, unsettleCursor, watchFlowBoxCursor } from "./utils/flow-box-cursor.js";
+import { applyStoreEdits, editedItems } from "./utils/store-items.js";
 import { watchTabPageOrigins } from "./utils/tab-page-origins.js";
 import { OVERLAY_CHILD_TYPE, type OverlayChild, overlayLayer } from "./utils/text-view-overlay.js";
 
@@ -319,7 +321,13 @@ const multiLayoutSlots: ElementBehavior<Adw.MultiLayoutView> = {
     },
 };
 
-const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
+const defaultLevelOffsets: ReadonlyMap<string, number> = new Map([
+    [Gtk.LEVEL_BAR_OFFSET_LOW, 0.25],
+    [Gtk.LEVEL_BAR_OFFSET_HIGH, 0.75],
+    [Gtk.LEVEL_BAR_OFFSET_FULL, 1],
+]);
+
+const parentAllocators: WeakMap<Gtk.Widget, () => void> = new WeakMap();
 const shownReplacedLayouts: WeakSet<Props> = new WeakSet();
 const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
 
@@ -806,7 +814,7 @@ const checkButtonUnderline = value<Gtk.CheckButton, boolean>(
 );
 
 const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext, widget: Gtk.Widget | null): void => {
-    if (widget?.getNative() === null) {
+    if (widget?.getNative() === null || widget?.hasFocus() === true) {
         im.focusOut();
     }
 
@@ -816,13 +824,19 @@ const unsetInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext,
 };
 
 const setInputMethod = (controller: Gtk.EventControllerKey, im: Gtk.IMContext, client: Gtk.Widget | null): void => {
-    if (client !== null && !servingInputMethods.has(im)) {
+    const isNewlyServing = client !== null && !servingInputMethods.has(im);
+
+    if (isNewlyServing) {
         im.setClientWidget(client);
         servingInputMethods.add(im);
     }
 
     if (controller.getImContext() === null) {
         controller.setImContext(im);
+    }
+
+    if (isNewlyServing && client.hasFocus()) {
+        im.focusIn();
     }
 };
 
@@ -1066,17 +1080,11 @@ const closeTabPage = (view: Adw.TabView, page: Adw.TabPage, props: Props): void 
     }
 };
 
-const reorderTabPages = (view: Adw.TabView, children: readonly GObject.Object[]): void => {
-    const pages = children
-        .filter((child): child is Gtk.Widget => child instanceof Gtk.Widget && tabViewParent(child) === view)
-        .map((child) => view.getPage(child));
-
+const orderTabPages = (view: Adw.TabView, children: readonly Gtk.Widget[]): void => {
+    const pages = children.filter((child) => tabViewParent(child) === view).map((child) => view.getPage(child));
     const ordered = [...pages.filter((page) => page.getPinned()), ...pages.filter((page) => !page.getPinned())];
     const known = new Set(pages);
-
-    const positions = Array.from({ length: view.getNPages() }, (_, index) => index).filter((index) =>
-        known.has(view.getNthPage(index)),
-    );
+    const positions = itemRange(0, view.getNPages()).filter((index) => known.has(view.getNthPage(index)));
 
     for (const [index, position] of positions.entries()) {
         const page = ordered[index];
@@ -1087,20 +1095,35 @@ const reorderTabPages = (view: Adw.TabView, children: readonly GObject.Object[])
     }
 };
 
-const orderColumns = (view: Gtk.ColumnView, children: readonly GObject.Object[]): void => {
-    const columns = view.getColumns();
-
+const orderNotebookPages = (notebook: Gtk.Notebook, children: readonly Gtk.Widget[]): void => {
     for (const [index, child] of children.entries()) {
-        if (child instanceof Gtk.ColumnViewColumn && columns.getItem(index) !== child) {
-            view.insertColumn(index, child);
+        if (notebook.getNthPage(index) !== child) {
+            notebook.reorderChild(child, index);
         }
     }
 };
 
-const rankTagAfter = (tag: Gtk.TextTag, sibling: GObject.Object | null): void => {
+const orderColumns = (view: Gtk.ColumnView, children: readonly Gtk.ColumnViewColumn[]): void => {
+    const columns = view.getColumns();
+
+    for (const [index, column] of children.entries()) {
+        if (columns.getItem(index) !== column) {
+            view.insertColumn(index, column);
+        }
+    }
+};
+
+const rankTag = (tag: Gtk.TextTag, { sibling, children, index }: SlotPlaceInfo): void => {
     const current = tag.getPriority();
-    const below = sibling instanceof Gtk.TextTag ? sibling.getPriority() : -1;
-    const priority = current < below ? below : below + 1;
+    const above = children[index + 1];
+    let priority = current;
+
+    if (sibling instanceof Gtk.TextTag) {
+        const below = sibling.getPriority();
+        priority = current < below ? below : below + 1;
+    } else if (above instanceof Gtk.TextTag) {
+        priority = Math.min(current, above.getPriority());
+    }
 
     if (priority !== current) {
         tag.setPriority(priority);
@@ -1111,7 +1134,17 @@ const rankTagAfter = (tag: Gtk.TextTag, sibling: GObject.Object | null): void =>
 const addViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget, info: SlotPlaceInfo): Adw.ViewStackPage => {
     const title = info.typeName === "AdwViewStackPage" ? info.props.title : null;
 
-    return typeof title === "string" ? stack.addTitled(child, null, title) : stack.add(child);
+    return typeof title === "string" ? stack.addTitled(child, null, "") : stack.add(child);
+};
+
+const removeLevelOffset = (bar: Gtk.LevelBar, { name }: LevelBarOffset): void => {
+    const value = defaultLevelOffsets.get(name);
+
+    if (value === undefined) {
+        bar.removeOffsetValue(name);
+    } else {
+        bar.addOffsetValue(name, Math.min(Math.max(value, bar.getMinValue()), bar.getMaxValue()));
+    }
 };
 
 const removeViewStackPage = (stack: Adw.ViewStack, child: Gtk.Widget): void => {
@@ -1269,21 +1302,21 @@ const refuseUnscrollableChild = (clamp: GObject.Object, child: unknown): void =>
     }
 };
 
-const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
-    overlayAllocators.getOrInsertComputed(overlay, () => () => {
-        overlay.queueAllocate();
+const parentAllocator = (child: Gtk.Widget): (() => void) =>
+    parentAllocators.getOrInsertComputed(child, () => () => {
+        child.getParent()?.queueAllocate();
     });
 
 const overlaySlot = (name: string) =>
     slot<Gtk.Overlay, Gtk.Widget>(name, Gtk.Widget, {
         attach: (overlay, child, info) => {
-            const allocate = overlayAllocator(overlay);
+            const allocate = parentAllocator(child);
             overlay.addOverlay(child);
             insertInOrder(overlay, child, info);
             child.on("notify::halign", allocate).on("notify::valign", allocate);
         },
         detach: (overlay, child) => {
-            const allocate = overlayAllocator(overlay);
+            const allocate = parentAllocator(child);
             child.off("notify::halign", allocate).off("notify::valign", allocate);
             overlay.removeOverlay(child);
         },
@@ -1673,7 +1706,7 @@ const placeMarksInRange = (scale: Gtk.Scale): void => {
 };
 
 const realizeUnwrapped = (view: Gtk.TextView): void => {
-    let parent: Gtk.Widget | null = null;
+    let parent: WeakRef<Gtk.Widget> | null = null;
 
     const setWrapMode = (wrapMode: Gtk.WrapMode): void => {
         applyWrite("wrapMode", () => {
@@ -1685,15 +1718,16 @@ const realizeUnwrapped = (view: Gtk.TextView): void => {
         const wrapMode = view.getWrapMode();
         setWrapMode(Gtk.WrapMode.NONE);
 
-        parent?.once("map", () => {
+        view.getParent()?.once("map", () => {
             setWrapMode(wrapMode);
         });
     };
 
     view.on("notify::parent", () => {
-        parent?.off("realize", unwrapUntilMapped);
-        parent = view.getParent();
-        parent?.on("realize", unwrapUntilMapped);
+        const next = view.getParent();
+        parent?.deref()?.off("realize", unwrapUntilMapped);
+        next?.on("realize", unwrapUntilMapped);
+        parent = next === null ? null : new WeakRef(next);
     });
 };
 
@@ -1709,6 +1743,26 @@ const insertHeldActionGroup = (widget: Gtk.Widget, prefix: string): void => {
 
 const findPosition = (model: Gio.ListModel, item: GObject.Object): number =>
     itemRange(0, model.getNItems()).findIndex((position) => model.getItem(position) === item);
+
+const insertStoreItem = (store: Gio.ListStore, item: GObject.Object, info: PlaceInfo): void => {
+    const items = typeIsA(getInstanceType(item), store.getItemType()) ? editedItems(store) : null;
+
+    if (items === null) {
+        store.insert(info.index, item);
+    } else {
+        items.splice(info.index, 0, item);
+    }
+};
+
+const removeStoreItem = (store: Gio.ListStore, item: GObject.Object): void => {
+    const items = editedItems(store);
+
+    if (items === null) {
+        store.remove(store.find(item)[1]);
+    } else {
+        remove(items, item);
+    }
+};
 
 const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     ...forTypes(
@@ -1933,10 +1987,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             {
                 create: (props) => {
-                    const trigger = Gtk.ShortcutTrigger.parseString(props.accelerator as string);
+                    const accelerator = props.accelerator as string;
+                    const trigger = Gtk.ShortcutTrigger.parseString(accelerator);
 
                     if (trigger === null) {
-                        throw new Error("Invalid shortcut accelerator");
+                        throw new Error(`Invalid shortcut accelerator "${accelerator}"`);
                     }
 
                     return trigger;
@@ -1949,10 +2004,10 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             slot<Gtk.TextTagTable, Gtk.TextTag>("children", Gtk.TextTag, {
                 attach: (table, tag, info) => {
                     addTableTag(table, tag);
-                    rankTagAfter(tag, info.sibling);
+                    rankTag(tag, info);
                 },
                 reorder: (_table, tag, info) => {
-                    rankTagAfter(tag, info.sibling);
+                    rankTag(tag, info);
                 },
                 detach: (table, tag) => {
                     table.remove(tag);
@@ -2071,9 +2126,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                     view.appendColumn(column);
                     view.insertColumn(info.index, column);
                 },
-                reorder: (view, _column, info) => {
-                    orderColumns(view, info.children);
-                },
+                ...orderingOnce(orderColumns),
                 detach: (view, column) => {
                     view.removeColumn(column);
                 },
@@ -2144,9 +2197,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             slot<Gtk.Notebook, Gtk.Widget>("children", Gtk.Widget, {
                 attach: (notebook, child, info) =>
                     insertShownPage(notebook, info, () => notebook.insertPage(child, null, info.index)),
-                reorder: (notebook, child, info) => {
-                    notebook.reorderChild(child, info.index);
-                },
+                ...orderingOnce(orderNotebookPages),
                 detach: (notebook, child, info) => {
                     /* TODO: GTK 4.22 reports a removed page at the wrong position, which crashes a list view that
                      * shows the notebook's pages. Remove this check once a GTK release reports the position the page
@@ -2323,9 +2374,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
                 add: (bar, offset) => {
                     bar.addOffsetValue(offset.name, offset.value ?? 0);
                 },
-                remove: (bar, offset) => {
-                    bar.removeOffsetValue(offset.name);
-                },
+                remove: removeLevelOffset,
             }),
         ],
     },
@@ -2397,16 +2446,13 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     GListStore: {
         behaviors: [
             slot<Gio.ListStore, GObject.Object>("children", GObject.Object, {
-                attach: (store, item, info) => {
-                    store.insert(info.index, item);
-                },
+                attach: insertStoreItem,
                 reorder: (store, item, info) => {
-                    store.remove(store.find(item)[1]);
-                    store.insert(info.index, item);
+                    removeStoreItem(store, item);
+                    insertStoreItem(store, item, info);
                 },
-                detach: (store, item) => {
-                    store.remove(store.find(item)[1]);
-                },
+                detach: removeStoreItem,
+                arrange: applyStoreEdits,
             }),
         ],
     },
@@ -2539,11 +2585,7 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
         behaviors: [
             slot<Adw.TabView, Gtk.Widget>("children", Gtk.Widget, {
                 attach: attachTabPage,
-                reorder: (view, _child, info) => {
-                    reorderTabPages(view, info.children);
-
-                    return info.adopted;
-                },
+                ...orderingOnce(orderTabPages),
                 detach: (_view, child, info) => {
                     const owner = tabViewParent(child);
 
@@ -2635,10 +2677,10 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
     isOpen: (object: P) => boolean,
     advice: string,
 ): ElementBehavior<P> => {
-    const rendered: WeakMap<P, Props> = new WeakMap();
+    const rendered: WeakMap<P, boolean> = new WeakMap();
 
     const check = (object: P): string | null =>
-        rendered.get(object)?.[prop] === true && !isOpen(object) && object.getParent() !== null
+        rendered.get(object) === true && !isOpen(object) && object.getParent() !== null
             ? `${describeElement(object, {})} was dismissed by the user while the app still passes ${prop}={true}. ${advice}`
             : null;
 
@@ -2648,7 +2690,7 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
                 watchDismissal(object, signal, `${getTypeName(object)}:${prop}`, () => check(object));
             }
 
-            rendered.set(object, next);
+            rendered.set(object, next[prop] === true);
 
             return undefined;
         },

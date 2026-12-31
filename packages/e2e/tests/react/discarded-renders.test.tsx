@@ -1,5 +1,16 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkApplication, GtkBox, GtkButton, GtkFlowBox, GtkLabel, GtkListBox, GtkWindow } from "@gtkx/jsx/gtk";
+import {
+    GtkApplication,
+    GtkBox,
+    GtkButton,
+    GtkFlowBox,
+    GtkLabel,
+    GtkListBox,
+    GtkMenuButton,
+    GtkOverlay,
+    GtkTextView,
+    GtkWindow,
+} from "@gtkx/jsx/gtk";
 import { createPortal, createRoot, flushSync, rootElement } from "@gtkx/react";
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { queryObjects } from "node:v8";
@@ -353,6 +364,35 @@ describe("the widgets of a render React discards", () => {
         await rerender(<GtkBox />);
         await gcUntil(() => countObjects(Gtk.Button) - before < CYCLES, 10);
         expect(countObjects(Gtk.Button) - before).toBeLessThan(CYCLES);
+    });
+});
+
+describe("a widget of a render React discards", () => {
+    it.each<[string, new () => Gtk.Widget, ReactNode]>([
+        ["a GtkOverlay with an overlay", Gtk.Overlay, <GtkOverlay key="overlay" overlay={<GtkLabel label="New" />} />],
+        ["a GtkTextView", Gtk.TextView, <GtkTextView key="text" />],
+        ["a GtkMenuButton", Gtk.MenuButton, <GtkMenuButton key="menu" />],
+    ])("is freed: %s", async (_name, type, content) => {
+        const pending = Promise.withResolvers<string>().promise;
+        const before = countObjects(type);
+        const { rerender } = await render(<GtkBox />);
+
+        for (let cycle = 0; cycle < CYCLES; cycle++) {
+            await rerender(
+                <GtkBox>
+                    <Suspense key={cycle} fallback={<GtkLabel label="Loading" />}>
+                        <GtkBox>
+                            <GtkBox>{content}</GtkBox>
+                            <Loaded data={pending} />
+                        </GtkBox>
+                    </Suspense>
+                </GtkBox>,
+            );
+        }
+
+        await rerender(<GtkBox />);
+        await gcUntil(() => countObjects(type) - before < CYCLES, 10);
+        expect(countObjects(type) - before).toBeLessThan(CYCLES);
     });
 });
 

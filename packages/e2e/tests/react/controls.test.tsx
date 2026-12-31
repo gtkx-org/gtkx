@@ -13,7 +13,7 @@ import {
     GtkScrolledWindow,
 } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { createRef } from "react";
+import { cloneElement, createRef } from "react";
 import { describe, expect, it } from "vitest";
 
 type AdjustmentConfig = ComponentProps<typeof GtkAdjustment>;
@@ -424,6 +424,34 @@ describe("render - LevelBar", () => {
         expect(ref.current).toBe(widget);
         expect(ref.current?.getOffsetValue("old-name")[0]).toBe(false);
         expect(ref.current?.getOffsetValue("new-name")[0]).toBe(true);
+    });
+
+    it.each([
+        { name: "low", value: 0.25 },
+        { name: "high", value: 0.75 },
+        { name: "full", value: 1 },
+    ])("returns the $name offset to GTK's value when its entry is removed", async ({ name, value }) => {
+        const ref = createRef<Gtk.LevelBar>();
+        const { rerender } = await render(<GtkLevelBar ref={ref} offsets={[{ name, value: 0.5 }]} />);
+        expect(ref.current?.getOffsetValue(name)).toEqual([true, 0.5]);
+        await rerender(<GtkLevelBar ref={ref} offsets={[]} />);
+        expect(ref.current?.getOffsetValue(name)).toEqual([true, value]);
+        await rerender(<GtkLevelBar ref={ref} offsets={[{ name, value: 0.5 }]} />);
+        await rerender(<GtkLevelBar ref={ref} />);
+        expect(ref.current?.getOffsetValue(name)).toEqual([true, value]);
+    });
+
+    it.each([
+        { range: "below them", minValue: 0, maxValue: 0.5, expected: [0.25, 0.5, 0.5] },
+        { range: "above them", minValue: 2, maxValue: 10, expected: [2, 2, 2] },
+    ])("keeps GTK's offsets within a range $range", async ({ minValue, maxValue, expected }) => {
+        const ref = createRef<Gtk.LevelBar>();
+        const names = ["low", "high", "full"];
+        const offsets = names.map((name) => ({ name, value: maxValue }));
+        const bar = <GtkLevelBar ref={ref} minValue={minValue} maxValue={maxValue} />;
+        const { rerender } = await render(cloneElement(bar, { offsets }));
+        await rerender(bar);
+        expect(names.map((name) => ref.current?.getOffsetValue(name))).toEqual(expected.map((value) => [true, value]));
     });
 
     it("removes offsets when array changes", async () => {

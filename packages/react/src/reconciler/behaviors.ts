@@ -27,8 +27,10 @@ type SlotHooks<P extends GObject.Object, C extends GObject.Object> = {
     detach?: (parent: P, child: C, info: SlotDetachInfo<C>) => void;
     reorder?: (parent: P, child: C, info: SlotMoveInfo) => unknown;
     resolve?: (parent: P, child: C) => GObject.Object | null;
+    arrange?: (parent: P, children: readonly C[]) => void;
 };
 
+type Arrange = (parent: GObject.Object, children: readonly GObject.Object[]) => void;
 type ValueApply<P extends GObject.Object, V> = (object: P, value: V) => void;
 
 type ListHooks<P extends GObject.Object, I> = {
@@ -81,6 +83,8 @@ const commitAttachingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const keepingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const appendingBehaviors: WeakSet<ElementBehavior> = new WeakSet();
 const replacedProps: WeakMap<object, readonly string[]> = new WeakMap();
+const arrangements: WeakMap<ElementBehavior, Arrange> = new WeakMap();
+const reorderedParents: WeakSet<GObject.Object> = new WeakSet();
 
 const childClassType = (cls: ChildClass<GObject.Object>): bigint =>
     typeof cls === "function" ? getClassType(cls) : TYPE_INVALID;
@@ -212,6 +216,7 @@ const replacing = <P extends GObject.Object>(
 
 const replacedPropsFor = (behavior: ElementBehavior): readonly string[] => replacedProps.get(behavior) ?? [];
 const slotNameFor = (behavior: ElementBehavior): string | undefined => slotMatchers.get(behavior)?.slotName;
+const arrangementFor = (behavior: ElementBehavior): Arrange | undefined => arrangements.get(behavior);
 
 const childMatcher =
     <C extends GObject.Object>(cls: ChildClass<C> | undefined): ((child: GObject.Object) => child is C) =>
@@ -238,7 +243,7 @@ const slot = <P extends GObject.Object, C extends GObject.Object>(
     hooks: SlotHooks<P, C>,
 ): ElementBehavior => {
     const isChild = childMatcher(childClass);
-    const { accepts, attach, detach, reorder, resolve } = hooks;
+    const { accepts, attach, detach, reorder, resolve, arrange } = hooks;
 
     const matches = (parent: GObject.Object, child: GObject.Object): child is C =>
         isChild(child) && accepts?.(parent as P) !== false;
@@ -260,8 +265,27 @@ const slot = <P extends GObject.Object, C extends GObject.Object>(
         behavior.resolve = (object, child) => resolve(object as P, child as C);
     }
 
+    if (arrange !== undefined) {
+        arrangements.set(behavior, (object, children) => {
+            arrange(object as P, children as readonly C[]);
+        });
+    }
+
     return behavior;
 };
+
+const orderingOnce = <P extends GObject.Object, C extends GObject.Object>(
+    order: (parent: P, children: readonly C[]) => void,
+): Pick<SlotHooks<P, C>, "reorder" | "arrange"> => ({
+    reorder: (parent) => {
+        reorderedParents.add(parent);
+    },
+    arrange: (parent, children) => {
+        if (reorderedParents.delete(parent)) {
+            order(parent, children);
+        }
+    },
+});
 
 const value = <P extends GObject.Object, V>(
     prop: string,
@@ -558,6 +582,8 @@ export {
     appendsChildren,
     replacedPropsFor,
     replacing,
+    arrangementFor,
+    orderingOnce,
     applicationCreator,
     childMatcher,
     claimingSlot,

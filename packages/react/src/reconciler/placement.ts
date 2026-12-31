@@ -1,3 +1,4 @@
+import * as Adw from "@gtkx/gi/adw";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, getInstanceType, typeFromName, typeIsA, typeName } from "@gtkx/runtime";
@@ -24,6 +25,7 @@ import {
 } from "./apply-props.js";
 import {
     appendsChildren,
+    arrangementFor,
     attachesOnCommit,
     claimingSlot,
     holdsOneChild,
@@ -58,7 +60,7 @@ import {
     type PlacedChild,
 } from "./node.js";
 import { isActivityHidden } from "./on-screen.js";
-import { applyPlacement, applyWrite, disconnectAllHandlers, pendingEndSignals } from "./signals.js";
+import { applyPlacement, applyWrite, deferSignals, disconnectAllHandlers, pendingEndSignals } from "./signals.js";
 import { markTextDirty } from "./text.js";
 
 type AttachContext = { parent: ElementNode; entry: PlacedChild; index: number };
@@ -76,6 +78,7 @@ const pendingSlotChecks: Set<ElementNode | LazyNode> = new Set();
 const droppingNodes: WeakMap<GObject.Object, WeakRef<ElementNode | LazyNode>> = new WeakMap();
 const pendingReattaches: Map<ElementNode, Map<string, PlaceableNode>> = new Map();
 const pendingSlotClears: Map<ElementNode, Set<string>> = new Map();
+const pendingArrangements: Map<ElementNode, Map<ElementBehavior, PlacedChild>> = new Map();
 const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
 const adoptingNodes: WeakMap<GObject.Object, LazyNode> = new WeakMap();
 const log: Logger = createLogger("react");
@@ -824,6 +827,31 @@ const runAttach = (parent: ElementNode, entry: PlacedChild, index: number): void
     refuseUnsupportedParent(parent, entry);
 };
 
+const queueArrangement = (parent: ElementNode, entry: PlacedChild): void => {
+    if (entry.behavior !== null && arrangementFor(entry.behavior) !== undefined && !isUncommitted(parent)) {
+        pendingArrangements.getOrInsertComputed(parent, () => new Map()).set(entry.behavior, entry);
+    }
+};
+
+const arrangeChildren = (parent: ElementNode): void => {
+    const pending = pendingArrangements.get(parent) ?? [];
+    pendingArrangements.delete(parent);
+
+    for (const [behavior, { slot, node }] of pending) {
+        const children = (parent.placements.get(slot) ?? []).filter(isHeldBy(behavior)).map((entry) => entry.object);
+
+        runCommitWork(node, () => {
+            applyPlacement(parent, () => arrangementFor(behavior)?.(parent.object, children));
+        });
+    }
+};
+
+const flushArrangements = (): void => {
+    for (const parent of pendingArrangements.keys()) {
+        arrangeChildren(parent);
+    }
+};
+
 const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): boolean => {
     attachCount += 1;
     entry.attachOrder = attachCount;
@@ -853,6 +881,7 @@ const attachEntry = (parent: ElementNode, entry: PlacedChild, index: number): bo
     wireBufferView(entry.node, parent);
     wireBufferEditable(entry.node, parent);
     recordSvgWidget(parent.object, entry.object);
+    queueArrangement(parent, entry);
 
     return true;
 };
@@ -922,6 +951,10 @@ const runDetach = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): v
 };
 
 const detachEntry = (parent: ElementNode, entry: PlacedChild, info: DetachInfo): void => {
+    if (entry.node.kind === ELEMENT_KIND && entry.object instanceof Adw.Breakpoint) {
+        deferSignals(entry.node);
+    }
+
     applyPlacement(parent, () => {
         runDetach(parent, entry, info);
     });
@@ -936,6 +969,8 @@ const detachEntry = (parent: ElementNode, entry: PlacedChild, info: DetachInfo):
     } else if (entry.object instanceof Gtk.EventController && info.isParentRemoved) {
         disconnectAllHandlers(entry.node, pendingEndSignals(entry.object));
     }
+
+    queueArrangement(parent, entry);
 };
 
 const placedWidgets = (entry: PlacedChild): Gtk.Widget[] =>
@@ -1058,6 +1093,7 @@ const moveEntry = (parent: ElementNode, entry: PlacedChild, index: number, previ
 
     adoptedFrom(parent, entry, behavior, claim);
     applyLazyProps(entry);
+    queueArrangement(parent, entry);
 };
 
 const resolveEntry = (
@@ -1241,10 +1277,13 @@ const teardownPlacements = (parent: ElementNode, isParentRemoved: boolean): void
             parent.placements.set(slot, retained);
         }
     }
+
+    arrangeChildren(parent);
 };
 
 export {
     flushAdoptions,
+    flushArrangements,
     flushAncestorChecks,
     flushLayoutChildren,
     commitAttaches,
