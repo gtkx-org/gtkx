@@ -128,6 +128,20 @@ const ENTRY_BUFFER_TEXT: ControlledCase<boolean | number | string> = {
     read: () => mounted(entryRef).getText(),
 };
 
+const REFUSED_KEYS = [
+    { key: "e", from: "caf| Refused: 0", to: "caf| Refused: 1" },
+    { key: "r", from: "caf| Refused: 0", to: "caf| Refused: 1" },
+    { key: " ", from: "caf| Refused: 0", to: "caf| Refused: 1" },
+    { key: "f", from: "ca|f Refused: 0", to: "ca|f Refused: 1" },
+];
+
+const REFUSED_BUFFER_KEYS = [
+    { key: "e", from: "caf|\nRefused: 0", to: "caf|\nRefused: 1" },
+    { key: "{Enter}", from: "caf|\nRefused: 0", to: "caf|\nRefused: 1" },
+    { key: "{Enter}", from: "caf|\n\nRefused: 0", to: "caf|\n\nRefused: 1" },
+    { key: "e", from: `caf|\n${"long ".repeat(500)}\nRefused: 0`, to: `caf|\n${"long ".repeat(500)}\nRefused: 1` },
+];
+
 const accept = <V,>(proposed: V): V => proposed;
 const keep = <V,>(_proposed: V, current: V | undefined): V | undefined => current;
 const ignoreChange = (): void => undefined;
@@ -162,6 +176,9 @@ const REGROUPED_TEXTS = [
     { from: "AB12|-CD34", typed: "xy", to: "AB12-XY|CD-34", format: licenseKey },
     { from: "1,2|34,567", typed: ".5", to: "12.5|34567", format: amount },
 ];
+
+const countRefusal: Answer<boolean | number | string> = (_proposed, current) =>
+    String(current).replace(/\d+$/, (count) => String(Number(count) + 1));
 
 const mounted = <T,>(ref: { current: T | null }): T => {
     if (ref.current === null) {
@@ -775,6 +792,20 @@ describe("controlled props", () => {
             expect(markedText(field)).toBe(text.to);
         });
 
+        it.each(REFUSED_KEYS)("stays at $from when a handler refuses $key and changes later text", async (refused) => {
+            await renderField(field, withoutCursor(refused.from), countRefusal);
+            await userEvent.type(field.widget(), refused.key, { initialSelectionStart: refused.from.indexOf("|") });
+            expect(markedText(field)).toBe(refused.to);
+        });
+
+        it("stays when a render refuses a key the handler ignored and changes later text", async () => {
+            const Field = field.field;
+            const { rerender } = await render(<Field value="caf second" onUserChange={ignoreChange} />);
+            await userEvent.type(field.widget(), "e", { initialSelectionStart: 3 });
+            await rerender(<Field value="caf second!" onUserChange={ignoreChange} />);
+            expect(markedText(field)).toBe("caf| second!");
+        });
+
         it.each(LATE_UPDATES)("stays after the text typed when a handler updates it $when", async ({ defer }) => {
             await renderField(field, "", accept, defer);
             await typeSlowly(field, "|", "abcd", String);
@@ -864,6 +895,25 @@ describe("controlled props", () => {
             await rerender(<Editor text={"one\ntwo\nthree\nfour"} />);
             await rerender(<Editor text="one" />);
             expect(offsets).toEqual([3]);
+        });
+    });
+
+    describe.each([BUFFER_TEXT, BUFFER_CHILDREN])("$name cursor in lines", (testCase) => {
+        it.each(REFUSED_BUFFER_KEYS)("stays when a handler refuses $key and changes a later line", async (refused) => {
+            const field = { ...testCase, widget: () => mounted(textViewRef), cursor: viewCursor };
+            await renderField(field, withoutCursor(refused.from), countRefusal);
+            await userEvent.type(field.widget(), refused.key, { initialSelectionStart: refused.from.indexOf("|") });
+            expect(markedText(field)).toBe(refused.to);
+        });
+
+        it("stays after the same letter when a handler lays out a long line anew", async () => {
+            const words = Array.from({ length: 400 }, (_, index) => `word${String(index)}`).join(" ");
+            const field = { ...testCase, widget: () => mounted(textViewRef), cursor: viewCursor };
+            await renderField(field, `${words} | ${words}`, (text) => String(text).replaceAll(" ", "\n"));
+            await userEvent.type(field.widget(), "x", { initialSelectionStart: words.length + 1 });
+            const lines = words.replaceAll(" ", "\n");
+            expect(viewText()).toBe(`${lines}\nx|\n${lines}`);
+            expect(viewCursor()).toBe(lines.length + 2);
         });
     });
 

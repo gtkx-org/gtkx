@@ -2,12 +2,18 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type * as Gtk from "@gtkx/gi/gtk";
 import { getObjectProperty } from "@gtkx/runtime/internal";
 import { applyWrite } from "./signals.js";
-import { diffText, type TextChange, type TextEdit } from "./text-diff.js";
+import { bufferSlice } from "./text-content.js";
+import { type ContentEdit, diffLines, diffText, splitEdit, type TextChange, type TextEdit } from "./text-diff.js";
 
 type CursorPlace = { text: string; offset: number };
+type WeighedChar = { char: string; cost: number };
+type EditableWriter = { edit: (edit: TextEdit) => void; replace: () => void };
 
 const lostPlaces: WeakMap<GObject.Object, { stood: CursorPlace; left: CursorPlace }> = new WeakMap();
 const LETTER_OR_DIGIT = /[\p{L}\p{M}\p{N}]/u;
+const LETTER_COST = 1000;
+const CONTEXT_LENGTH = 32;
+const MAX_REACH = 100;
 const EDITABLE_CURSOR_PROPS = ["cursor-position", "selection-bound"];
 const BUFFER_CURSOR_PROPS = ["cursor-position", "has-selection"];
 
@@ -19,55 +25,103 @@ const movedOffset = (offset: number, { start, end, length }: TextChange): number
     return offset >= end ? offset - end + start + length : Math.min(offset, start + length);
 };
 
-const isLetterOrDigit = (char: string): boolean => LETTER_OR_DIGIT.test(char);
+const weighChars = (text: string): WeighedChar[] =>
+    Array.from(text, (char) => ({ char: char.toLowerCase(), cost: LETTER_OR_DIGIT.test(char) ? LETTER_COST : 1 }));
 
-const offsetAfterLetters = (followed: readonly string[], chars: readonly string[]): number | null => {
-    let offset = 0;
+const letterIndices = (chars: readonly WeighedChar[]): number[] =>
+    chars.flatMap(({ cost }, index) => (cost === LETTER_COST ? index : []));
 
-    for (const letter of followed.filter(isLetterOrDigit)) {
-        while (offset < chars.length && !isLetterOrDigit(chars[offset] ?? "")) {
-            offset += 1;
-        }
+const skipSharedLetters = (removed: readonly WeighedChar[], inserted: readonly WeighedChar[]): [number, number] => {
+    const letters = letterIndices(removed);
+    const written = letterIndices(inserted);
 
-        if (chars[offset]?.toLowerCase() !== letter.toLowerCase()) {
-            return null;
-        }
+    const mismatch = letters.findIndex(
+        (letter, index) => removed[letter]?.char !== inserted[written[index] ?? -1]?.char,
+    );
 
-        offset += 1;
+    const last = (mismatch === -1 ? letters.length : mismatch) - 1;
+
+    return [(letters[last] ?? -1) + 1, (written[last] ?? -1) + 1];
+};
+
+const prefixCosts = (
+    removed: readonly WeighedChar[],
+    inserted: readonly WeighedChar[],
+    canSkipInserted: boolean,
+): number[] => {
+    let costs = [0];
+
+    for (const { cost } of inserted) {
+        costs.push(canSkipInserted ? 0 : (costs.at(-1) ?? 0) + cost);
     }
 
-    return offset;
+    for (const { char, cost } of removed) {
+        const previous = costs;
+        let diagonal = previous[0] ?? 0;
+        let left = diagonal + cost;
+        costs = [left];
+
+        for (const [index, target] of inserted.entries()) {
+            const up = previous[index + 1] ?? 0;
+            const replaced = diagonal + (char === target.char ? 0 : Math.max(cost, target.cost));
+            left = Math.min(replaced, up + cost, left + target.cost);
+            diagonal = up;
+            costs.push(left);
+        }
+    }
+
+    return costs;
+};
+
+const cursorCosts = (
+    before: readonly WeighedChar[],
+    after: readonly WeighedChar[],
+    inserted: readonly WeighedChar[],
+): number[] => {
+    const near = inserted.slice(0, before.length + 2 * MAX_REACH);
+    const isCut = after.length > MAX_REACH || inserted.length > near.length;
+    const costsAfter = prefixCosts(after.slice(0, MAX_REACH).reverse(), near.toReversed(), isCut).reverse();
+
+    return prefixCosts(before, near, false).map((cost, index) => cost + (costsAfter[index] ?? 0));
 };
 
 const movedCursor = (offset: number, edit: TextEdit): number => {
-    const { start, end } = edit;
+    const kept = weighChars(edit.kept.slice(-CONTEXT_LENGTH));
+    const start = edit.start - kept.length;
+    const cursor = offset - start;
+    const moved = movedOffset(offset, edit);
 
-    if (offset <= start || offset >= end) {
-        return movedOffset(offset, edit);
+    if (cursor <= 0 || offset >= edit.end) {
+        return moved;
     }
 
-    const removed = [...edit.removed];
-    const inserted = [...edit.inserted];
-    const before = removed.slice(0, offset - start);
-    const fromStart = offsetAfterLetters(before, inserted);
+    const removed = [...kept, ...weighChars(edit.removed)];
+    const inserted = [...kept, ...weighChars(edit.inserted)];
+    const [from, at] = skipSharedLetters(removed.slice(0, Math.max(0, cursor - CONTEXT_LENGTH)), inserted);
 
-    if (fromStart !== null) {
-        const separators = before.slice(before.findLastIndex(isLetterOrDigit) + 1);
-        const mismatch = separators.findIndex((char, index) => char !== inserted[fromStart + index]);
-
-        return start + fromStart + (mismatch === -1 ? separators.length : mismatch);
+    if (cursor - from > MAX_REACH) {
+        return moved;
     }
 
-    const fromEnd = offsetAfterLetters(removed.slice(offset - start).reverse(), inserted.toReversed());
+    const costs = cursorCosts(removed.slice(from, cursor), removed.slice(cursor), inserted.slice(at));
+    const least = Math.min(...costs);
 
-    return fromEnd === null ? movedOffset(offset, edit) : start + inserted.length - fromEnd;
+    return offset > edit.start && costs[moved - start - at] === least ? moved : start + at + costs.indexOf(least);
 };
+
+const splitAtCursor = (edits: readonly ContentEdit[], cursor: number): ContentEdit[] =>
+    edits.flatMap((edit) =>
+        cursor > edit.start && cursor < edit.end
+            ? splitEdit(edit, cursor - edit.start, movedCursor(cursor, edit) - edit.start)
+            : edit,
+    );
 
 const losesCursor = (offset: number, edit: TextEdit): boolean =>
     movedCursor(movedCursor(offset, edit), {
         start: edit.start,
         end: edit.start + edit.length,
         length: edit.end - edit.start,
+        kept: edit.kept,
         removed: edit.inserted,
         inserted: edit.removed,
     }) !== offset;
@@ -76,12 +130,12 @@ const followCursor = (
     object: GObject.Object,
     place: CursorPlace,
     after: string,
-    edits: readonly TextEdit[],
+    diff: (before: string, after: string) => TextEdit[],
 ): number => {
     const lost = lostPlaces.get(object);
     const isLost = lost?.left.text === place.text && lost.left.offset === place.offset;
     const stood = isLost ? lost.stood : place;
-    const changes = isLost ? diffText(stood.text, after) : edits;
+    const changes = diff(stood.text, after);
     const offset = changes.reduceRight(movedCursor, stood.offset);
 
     if (changes.some((edit) => losesCursor(stood.offset, edit))) {
@@ -125,58 +179,92 @@ const cursorHolder = (editable: Gtk.Editable): Gtk.Editable => {
     return delegate === null ? editable : cursorHolder(delegate);
 };
 
-const keepingEditableSelection = (editable: Gtk.Editable, write: () => void): void => {
+const writeAroundCursor = (editable: Gtk.Editable, text: string, cursor: number, writer: EditableWriter): void => {
+    for (const edit of splitAtCursor(diffText(editable.text, text), cursor).toReversed()) {
+        writer.edit(edit);
+    }
+
+    if (editable.text !== text) {
+        writer.replace();
+    }
+};
+
+const keepingEditableSelection = (editable: Gtk.Editable, text: string, writer: EditableWriter): void => {
     const holder = cursorHolder(editable);
     const cursor = holder.cursorPosition;
     const bound = holder.selectionBound;
     const before = editable.text;
 
     movingCursor(editable, EDITABLE_CURSOR_PROPS, () => {
-        write();
+        writeAroundCursor(editable, text, cursor, writer);
         const after = editable.text;
         const edits = diffText(before, after);
+        const isCollapsed = cursor === bound;
 
-        if (cursor === bound) {
-            holder.setPosition(followCursor(editable, { text: before, offset: cursor }, after, edits));
-        } else {
-            holder.selectRegion(edits.reduceRight(movedCursor, bound), edits.reduceRight(movedCursor, cursor));
+        const moved = isCollapsed
+            ? followCursor(editable, { text: before, offset: cursor }, after, diffText)
+            : edits.reduceRight(movedCursor, cursor);
+
+        const movedBound = isCollapsed ? moved : edits.reduceRight(movedCursor, bound);
+
+        if (holder.cursorPosition !== moved || holder.selectionBound !== movedBound) {
+            holder.selectRegion(movedBound, moved);
         }
     });
 };
 
 const writeEditableText = (editable: Gtk.Editable, text: string): void => {
-    keepingEditableSelection(editable, () => {
-        editable.text = text;
+    keepingEditableSelection(editable, text, {
+        edit: ({ start, end, inserted }) => {
+            editable.deleteText(start, end);
+            editable.insertText(inserted, -1, start);
+        },
+        replace: () => {
+            editable.text = text;
+        },
     });
 };
 
-const bufferSlice = (buffer: Gtk.TextBuffer): string =>
-    buffer.getSlice(buffer.getStartIter(), buffer.getEndIter(), true);
+const writeEntryBufferText = (buffer: Gtk.EntryBuffer, editable: Gtk.Editable, text: string): void => {
+    keepingEditableSelection(editable, text, {
+        edit: ({ start, end, length, inserted }) => {
+            buffer.deleteText(start, end - start);
+            buffer.insertText(start, inserted, length);
+        },
+        replace: () => {
+            buffer.setText(text, -1);
+        },
+    });
+};
+
+const selectionBoundOffset = (buffer: Gtk.TextBuffer): number =>
+    buffer.getIterAtMark(buffer.getSelectionBound()).getOffset();
 
 const keepingBufferSelection = (
     buffer: Gtk.TextBuffer,
-    edits: readonly TextEdit[],
+    edits: readonly ContentEdit[],
     isTyped: boolean,
-    write: () => void,
+    write: (edits: readonly ContentEdit[]) => void,
 ): void => {
     const cursor = buffer.cursorPosition;
-    const bound = buffer.getIterAtMark(buffer.getSelectionBound()).getOffset();
+    const bound = selectionBoundOffset(buffer);
     const isCollapsed = cursor === bound;
     const isEdited = isTyped && edits.some((edit) => losesCursor(cursor, edit));
     const before = isCollapsed && (isEdited || lostPlaces.has(buffer)) ? bufferSlice(buffer) : null;
 
     movingCursor(buffer, BUFFER_CURSOR_PROPS, () => {
-        write();
+        write(splitAtCursor(edits, cursor));
 
         const moved =
             before === null
                 ? edits.reduceRight(movedCursor, cursor)
-                : followCursor(buffer, { text: before, offset: cursor }, bufferSlice(buffer), edits);
+                : followCursor(buffer, { text: before, offset: cursor }, bufferSlice(buffer), diffLines);
 
-        buffer.selectRange(
-            buffer.getIterAtOffset(moved),
-            buffer.getIterAtOffset(isCollapsed ? moved : edits.reduceRight(movedCursor, bound)),
-        );
+        const movedBound = isCollapsed ? moved : edits.reduceRight(movedCursor, bound);
+
+        if (buffer.cursorPosition !== moved || selectionBoundOffset(buffer) !== movedBound) {
+            buffer.selectRange(buffer.getIterAtOffset(moved), buffer.getIterAtOffset(movedBound));
+        }
     });
 };
 
@@ -184,4 +272,4 @@ const movingBufferCursor = (buffer: Gtk.TextBuffer, move: () => void): void => {
     movingCursor(buffer, BUFFER_CURSOR_PROPS, move);
 };
 
-export { keepingEditableSelection, writeEditableText, keepingBufferSelection, movingBufferCursor };
+export { writeEditableText, writeEntryBufferText, keepingBufferSelection, movingBufferCursor };

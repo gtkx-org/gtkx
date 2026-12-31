@@ -6,7 +6,7 @@ type InlineObject = Gdk.Paintable | Gtk.TextChildAnchor;
 type InlineText = { text: string; objects: Map<number, InlineObject> };
 type CharRange = { start: number; end: number };
 type TextChange = CharRange & { length: number };
-type TextEdit = TextChange & { removed: string; inserted: string };
+type TextEdit = TextChange & { kept: string; removed: string; inserted: string };
 type TextWindow = { from: number; to: number };
 type Stretch = TextWindow & { heldFrom: number; heldTo: number };
 type ContentEdit = TextEdit & TextWindow & { content: InlineText };
@@ -31,10 +31,41 @@ const charsIn = (text: string, from: number, to: number): number => {
 
 const charLength = (text: string): number => charsIn(text, 0, text.length);
 
+const skipChars = (text: string, from: number, chars: number): number => {
+    let unit = from;
+
+    for (let skipped = 0; skipped < chars; skipped += 1) {
+        unit += (text.codePointAt(unit) ?? 0) > 0xffff ? 2 : 1;
+    }
+
+    return unit;
+};
+
 const completesPair = (before: string, after: string): boolean =>
     isLowSurrogate(after.charCodeAt(0)) && isHighSurrogate(before.charCodeAt(before.length - 1));
 
 const plainContent = (text: string): InlineText => ({ text: text.toWellFormed(), objects: new Map() });
+
+const joinContent = (parts: readonly InlineText[]): InlineText => {
+    const joined: InlineText = { text: "", objects: new Map() };
+
+    for (const { text, objects } of parts) {
+        for (const [index, object] of objects) {
+            joined.objects.set(joined.text.length + index, object);
+        }
+
+        joined.text += text;
+    }
+
+    return joined;
+};
+
+const sliceContent = ({ text, objects }: InlineText, from: number, to: number): InlineText => ({
+    text: text.slice(from, to),
+    objects: new Map(
+        [...objects].filter(([index]) => index >= from && index < to).map(([index, object]) => [index - from, object]),
+    ),
+});
 
 const isSameUnit = (held: InlineText, heldIndex: number, written: InlineText, index: number): boolean => {
     const unit = held.text.charCodeAt(heldIndex);
@@ -110,33 +141,29 @@ const sharedLines = (held: InlineText, { text }: InlineText, stretch: Stretch): 
     return longestIncreasingBy(candidates, (line) => line.heldFrom);
 };
 
-const splitAtSharedLines = (held: InlineText, written: InlineText, stretch: Stretch): Stretch[] => {
+const splitAround = (stretch: Stretch, shared: readonly Stretch[]): Stretch[] => {
     const stretches: Stretch[] = [];
     let rest = stretch;
 
-    for (const line of sharedLines(held, written, stretch)) {
-        stretches.push({ ...rest, heldTo: line.heldFrom, to: line.from });
-        rest = { ...rest, heldFrom: line.heldTo, from: line.to };
+    for (const { heldFrom, heldTo, from, to } of shared) {
+        stretches.push({ ...rest, heldTo: heldFrom, to: from });
+        rest = { ...rest, heldFrom: heldTo, from: to };
     }
 
     return [...stretches, rest];
 };
 
-const trimmedEdits = (
-    held: InlineText,
-    content: InlineText,
-    start: number,
-    stretches: readonly Stretch[],
-): ContentEdit[] => {
+const trimmedEdits = (held: InlineText, content: InlineText, stretches: readonly Stretch[]): ContentEdit[] => {
     const edits: ContentEdit[] = [];
-    let offset = start;
+    let offset = 0;
     let read = 0;
 
     for (const stretch of stretches) {
         const { heldFrom, heldTo, from, to } = trimStretch(held, content, stretch);
 
         if (heldFrom < heldTo || from < to) {
-            const editStart = offset + charsIn(held.text, read, heldFrom);
+            const kept = held.text.slice(read, heldFrom);
+            const editStart = offset + charLength(kept);
             offset = editStart + charsIn(held.text, heldFrom, heldTo);
             read = heldTo;
 
@@ -144,6 +171,7 @@ const trimmedEdits = (
                 start: editStart,
                 end: offset,
                 length: charsIn(content.text, from, to),
+                kept,
                 removed: held.text.slice(heldFrom, heldTo),
                 inserted: content.text.slice(from, to),
                 content,
@@ -156,29 +184,70 @@ const trimmedEdits = (
     return edits;
 };
 
-const diffContent = (held: InlineText, content: InlineText, start: number, window: TextWindow): ContentEdit[] => {
-    const whole = trimStretch(held, content, { ...window, heldFrom: 0, heldTo: held.text.length });
+const wholeStretch = (held: InlineText, content: InlineText): Stretch => ({
+    heldFrom: 0,
+    heldTo: held.text.length,
+    from: 0,
+    to: content.text.length,
+});
 
-    return trimmedEdits(held, content, start, splitAtSharedLines(held, content, whole));
+const diffContent = (held: InlineText, content: InlineText, shared: readonly Stretch[] = []): ContentEdit[] => {
+    const changed = trimStretch(held, content, wholeStretch(held, content));
+    const inside = shared.filter(({ from }) => from >= changed.from && from < changed.to);
+
+    return trimmedEdits(
+        held,
+        content,
+        splitAround(changed, inside).flatMap((stretch) => {
+            const trimmed = trimStretch(held, content, stretch);
+
+            return splitAround(trimmed, sharedLines(held, content, trimmed));
+        }),
+    );
 };
 
-const diffText = (before: string, after: string): TextEdit[] =>
-    trimmedEdits(plainContent(before), plainContent(after), 0, [
-        { heldFrom: 0, heldTo: before.length, from: 0, to: after.length },
-    ]);
+const diffLines = (before: string, after: string): ContentEdit[] =>
+    diffContent(plainContent(before), plainContent(after));
+
+const diffText = (before: string, after: string): ContentEdit[] => {
+    const held = plainContent(before);
+    const content = plainContent(after);
+
+    return trimmedEdits(held, content, [wholeStretch(held, content)]);
+};
+
+const splitEdit = (edit: ContentEdit, removedChars: number, insertedChars: number): ContentEdit[] => {
+    const held = plainContent(edit.removed);
+    const content = sliceContent(edit.content, edit.from, edit.to);
+    const heldAt = skipChars(held.text, 0, removedChars);
+    const at = skipChars(content.text, 0, insertedChars);
+    const cut = { heldFrom: heldAt, heldTo: heldAt, from: at, to: at };
+
+    return trimmedEdits(held, content, splitAround(wholeStretch(held, content), [cut])).map((part) => ({
+        ...part,
+        start: edit.start + part.start,
+        end: edit.start + part.end,
+    }));
+};
 
 export {
     OBJECT_CHAR,
     charsIn,
     charLength,
+    skipChars,
     completesPair,
     plainContent,
+    joinContent,
+    sliceContent,
     diffContent,
+    diffLines,
     diffText,
+    splitEdit,
     type InlineObject,
     type InlineText,
     type CharRange,
     type TextChange,
     type TextEdit,
+    type Stretch,
     type ContentEdit,
 };

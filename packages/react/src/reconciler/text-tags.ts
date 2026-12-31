@@ -12,12 +12,12 @@ type HeldRange = CharRange & { isExact: boolean };
 type HeldTag = { tag: Gtk.TextTag; table: Gtk.TextTagTable; holders: Set<ElementNode>; props: Props };
 type PropsWriter = (node: ElementNode, prev: Props) => void;
 type NestedTag = { tag: Gtk.TextTag; around: Gtk.TextTag };
-type WrittenContent = { length: number; tagRanges: Map<Gtk.TextTag, CharRange[] | null>; head: number; tail: number };
+type TagRanges = Map<Gtk.TextTag, CharRange[] | null>;
 
 const heldTags: WeakMap<GObject.Object, HeldTag> = new WeakMap();
 const tableTags: WeakSet<Gtk.TextTag> = new WeakSet();
 const changedTags: Set<HeldTag> = new Set();
-const writtenContents: WeakMap<Gtk.TextBuffer, WrittenContent> = new WeakMap();
+const writtenRanges: WeakMap<Gtk.TextBuffer, TagRanges> = new WeakMap();
 
 const tagNameError = (name: string | null): Error =>
     new Error(`<GtkTextTag> cannot be named ${JSON.stringify(name)}: the tag table already has a tag with that name`);
@@ -75,41 +75,17 @@ const deferTagProps = (node: ElementNode): boolean => {
     return held !== undefined;
 };
 
-const trackContent = (buffer: Gtk.TextBuffer): WrittenContent => {
-    const content: WrittenContent = { length: 0, tagRanges: new Map(), head: Infinity, tail: Infinity };
-
-    const recordEdit = (start: number, end: number): void => {
-        content.head = Math.min(content.head, start);
-        content.tail = Math.min(content.tail, buffer.getCharCount() - end);
-    };
-
-    const recordInsertion = (location: Pick<Gtk.TextIter, "getOffset">): void => {
-        const offset = location.getOffset();
-        recordEdit(offset, offset);
-    };
-
-    buffer.connect("insert-text", recordInsertion);
-    buffer.connect("insert-paintable", recordInsertion);
-    buffer.connect("insert-child-anchor", recordInsertion);
-
-    buffer.connect("delete-range", (start, end) => {
-        recordEdit(start.getOffset(), end.getOffset());
-    });
+const trackTagRanges = (buffer: Gtk.TextBuffer): TagRanges => {
+    const written: TagRanges = new Map();
 
     const forgetTag = (tag: Gtk.TextTag): void => {
-        content.tagRanges.set(tag, null);
+        written.set(tag, null);
     };
 
     buffer.connect("apply-tag", forgetTag);
     buffer.connect("remove-tag", forgetTag);
 
-    return content;
-};
-
-const readOutsideChange = (buffer: Gtk.TextBuffer): TextChange => {
-    const { length, head, tail } = writtenContents.getOrInsertComputed(buffer, trackContent);
-
-    return { start: head, end: length - tail, length: buffer.getCharCount() - head - tail };
+    return written;
 };
 
 const addRange = <R extends CharRange>(ranges: R[], range: R): void => {
@@ -189,10 +165,10 @@ const movedRange = (range: HeldRange, { start, end, length }: TextChange): HeldR
 const currentTagRanges = (
     buffer: Gtk.TextBuffer,
     tag: Gtk.TextTag,
-    written: WrittenContent,
+    written: TagRanges,
     changes: readonly TextChange[],
 ): CharRange[] => {
-    const ranges = written.tagRanges.get(tag) ?? null;
+    const ranges = written.get(tag) ?? null;
 
     if (ranges === null) {
         return readTagRanges(buffer, tag, { start: 0, end: buffer.getCharCount() });
@@ -254,7 +230,7 @@ const nestedTags = (tags: readonly LaidOutTag[]): NestedTag[] => {
     return [...nested].flatMap(([tag, arounds]) => [...arounds].map((around) => ({ tag, around })));
 };
 
-const holdTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], written: WrittenContent): void => {
+const holdTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], written: TagRanges): void => {
     const table = buffer.getTagTable();
     let isSharing = false;
 
@@ -263,7 +239,7 @@ const holdTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], written: 
         const held = heldTags.get(tag) ?? holdTag(table, node, tag);
 
         if (held.holders.size === 0 && held.tag === tag) {
-            written.tagRanges.set(tag, []);
+            written.set(tag, []);
         }
 
         isSharing ||= held.tag !== tag;
@@ -278,7 +254,7 @@ const holdTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], written: 
     }
 };
 
-const laidOutRanges = (tags: readonly LaidOutTag[], written: WrittenContent): Map<Gtk.TextTag, CharRange[]> => {
+const laidOutRanges = (tags: readonly LaidOutTag[], written: TagRanges): Map<Gtk.TextTag, CharRange[]> => {
     const tagRanges: Map<Gtk.TextTag, CharRange[]> = new Map();
 
     for (const { tag, start, end } of tags) {
@@ -288,7 +264,7 @@ const laidOutRanges = (tags: readonly LaidOutTag[], written: WrittenContent): Ma
         );
     }
 
-    for (const tag of written.tagRanges.keys()) {
+    for (const tag of written.keys()) {
         if ((heldTags.get(tag)?.holders.size ?? 0) > 0) {
             tagRanges.getOrInsertComputed(tag, () => []);
         }
@@ -298,7 +274,7 @@ const laidOutRanges = (tags: readonly LaidOutTag[], written: WrittenContent): Ma
 };
 
 const syncTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], changes: readonly TextChange[]): void => {
-    const written = writtenContents.getOrInsertComputed(buffer, trackContent);
+    const written = writtenRanges.getOrInsertComputed(buffer, trackTagRanges);
     holdTags(buffer, tags, written);
     const tagRanges = laidOutRanges(tags, written);
 
@@ -306,10 +282,11 @@ const syncTags = (buffer: Gtk.TextBuffer, tags: readonly LaidOutTag[], changes: 
         applyTagRanges(buffer, tag, ranges, currentTagRanges(buffer, tag, written, changes));
     }
 
-    written.tagRanges = tagRanges;
-    written.length = buffer.getCharCount();
-    written.head = Infinity;
-    written.tail = Infinity;
+    written.clear();
+
+    for (const [tag, ranges] of tagRanges) {
+        written.set(tag, ranges);
+    }
 };
 
 const settleTag = (held: HeldTag, writeProps: PropsWriter): void => {
@@ -337,13 +314,4 @@ const settleTags = (writeProps: PropsWriter): void => {
     });
 };
 
-export {
-    addTableTag,
-    releaseTag,
-    deferTagProps,
-    readOutsideChange,
-    syncTags,
-    settleTags,
-    type LaidOutTag,
-    type PropsWriter,
-};
+export { addTableTag, movedRange, releaseTag, deferTagProps, syncTags, settleTags, type LaidOutTag, type PropsWriter };

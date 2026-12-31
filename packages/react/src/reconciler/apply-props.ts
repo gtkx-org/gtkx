@@ -104,7 +104,7 @@ import {
 } from "./signals.js";
 import { commitStyle, updateStyle } from "./style.js";
 import { hasSameText, heldText, replaceBufferText, TEXT_PROP, watchHistory } from "./text-buffer.js";
-import { keepingEditableSelection, writeEditableText } from "./text-cursor.js";
+import { writeEditableText, writeEntryBufferText } from "./text-cursor.js";
 import { deferTagProps } from "./text-tags.js";
 import { isContentPaintableProp, flushTextHosts, markTextDirty } from "./text.js";
 
@@ -650,9 +650,7 @@ const applyEntryBufferText = (buffer: Gtk.EntryBuffer, editable: Gtk.Editable, t
     }
 
     applyWrite(TEXT_PROP, () => {
-        keepingEditableSelection(editable, () => {
-            buffer.setText(text, -1);
-        });
+        writeEntryBufferText(buffer, editable, text);
     });
 };
 

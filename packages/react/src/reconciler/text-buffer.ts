@@ -5,18 +5,10 @@ import { future } from "virtual:gtkx-config";
 import type { ElementNode } from "./node.js";
 import type { Props } from "./registry.js";
 import { applyWrite, connectHandler, connectInternalHandler } from "./signals.js";
+import { placeAnchor, readContent } from "./text-content.js";
 import { keepingBufferSelection, movingBufferCursor } from "./text-cursor.js";
-import {
-    charsIn,
-    type ContentEdit,
-    diffContent,
-    type InlineObject,
-    type InlineText,
-    OBJECT_CHAR,
-    plainContent,
-} from "./text-diff.js";
+import { type ContentEdit, diffContent, type InlineObject, OBJECT_CHAR, plainContent } from "./text-diff.js";
 
-const placedAnchors: WeakSet<Gtk.TextChildAnchor> = new WeakSet();
 const heldTexts: WeakMap<Gtk.TextBuffer, string | null> = new WeakMap();
 const editedBuffers: WeakSet<Gtk.TextBuffer> = new WeakSet();
 const openActions: Set<Gtk.TextBuffer> = new Set();
@@ -120,50 +112,9 @@ const settleHistory = (): void => {
     undoneBuffers.clear();
 };
 
-const isPlacedAnchor = (object: GObject.Object): object is Gtk.TextChildAnchor =>
-    object instanceof Gtk.TextChildAnchor && placedAnchors.has(object);
-
-const readContent = (buffer: Gtk.TextBuffer, start: number, end: number): InlineText => {
-    const text = buffer.getSlice(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end), true);
-    const objects: Map<number, InlineObject> = new Map();
-    let offset = start;
-    let read = 0;
-
-    for (let index = text.indexOf(OBJECT_CHAR); index !== -1; index = text.indexOf(OBJECT_CHAR, index + 1)) {
-        offset += charsIn(text, read, index);
-        read = index;
-        const iter = buffer.getIterAtOffset(offset);
-        const object = iter.getPaintable() ?? iter.getChildAnchor();
-
-        if (object !== null) {
-            objects.set(index, object);
-        }
-    }
-
-    return { text, objects };
-};
-
-const diffBuffer = (buffer: Gtk.TextBuffer, content: InlineText): ContentEdit[] => {
-    const anchors = [...content.objects].flatMap(([index, object]) =>
-        isPlacedAnchor(object) ? { end: buffer.getIterAtChildAnchor(object).getOffset(), to: index } : [],
-    );
-
-    let start = 0;
-    let from = 0;
-
-    return [...anchors, { end: buffer.getCharCount(), to: content.text.length }].flatMap(({ end, to }) => {
-        const edits = diffContent(readContent(buffer, start, end), content, start, { from, to });
-        start = end + 1;
-        from = to + 1;
-
-        return edits;
-    });
-};
-
 const insertObject = (buffer: Gtk.TextBuffer, iter: Gtk.TextIter, object: InlineObject): void => {
     if (object instanceof Gtk.TextChildAnchor) {
-        buffer.insertChildAnchor(iter, object);
-        placedAnchors.add(object);
+        placeAnchor(buffer, iter, object);
     } else {
         buffer.insertPaintable(iter, object);
     }
@@ -176,12 +127,7 @@ const insertText = (buffer: Gtk.TextBuffer, iter: Gtk.TextIter, text: string): v
 };
 
 const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: ContentEdit): void => {
-    const iter = buffer.getIterAtOffset(start);
-
-    if (end > start) {
-        buffer.delete(iter, buffer.getIterAtOffset(end));
-    }
-
+    const iter = buffer.getIterAtOffset(end);
     let pieceStart = from;
 
     for (const [index, object] of content.objects) {
@@ -193,6 +139,10 @@ const applyEdit = (buffer: Gtk.TextBuffer, { start, end, content, from, to }: Co
     }
 
     insertText(buffer, iter, content.text.slice(pieceStart, to));
+
+    if (end > start) {
+        buffer.delete(buffer.getIterAtOffset(start), buffer.getIterAtOffset(end));
+    }
 };
 
 const editsObject = ({ removed, inserted }: ContentEdit): boolean =>
@@ -219,8 +169,8 @@ const applyEdits = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): void
 };
 
 const writeEdits = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): void => {
-    keepingBufferSelection(buffer, edits, editedBuffers.delete(buffer), () => {
-        applyEdits(buffer, edits);
+    keepingBufferSelection(buffer, edits, editedBuffers.delete(buffer), (placed) => {
+        applyEdits(buffer, placed);
     });
 };
 
@@ -237,7 +187,7 @@ const writeContent = (buffer: Gtk.TextBuffer, edits: readonly ContentEdit[]): vo
 };
 
 const replaceBufferText = (buffer: Gtk.TextBuffer, text: string): void => {
-    const edits = diffBuffer(buffer, plainContent(text));
+    const edits = diffContent(readContent(buffer, 0, buffer.getCharCount()), plainContent(text));
 
     if (!leavesUndoneText(buffer, edits)) {
         writeEdits(buffer, edits);
@@ -252,8 +202,6 @@ export {
     watchHistory,
     hasUnsettledHistory,
     settleHistory,
-    isPlacedAnchor,
-    diffBuffer,
     leavesUndoneText,
     writeContent,
     replaceBufferText,
