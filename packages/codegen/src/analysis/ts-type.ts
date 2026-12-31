@@ -4,6 +4,7 @@ import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { ModuleContext } from "../writer/context.js";
 import { isEmittableEntity } from "../gir/emittable.js";
+import { hasSignedValues } from "../gir/enum.js";
 import { type GirAlias, globalTypeRef } from "../gir/namespace.js";
 import { PRIMITIVE_TS_TYPE } from "../gir/primitives.js";
 import {
@@ -189,7 +190,7 @@ const renderByteSequenceType = (target: TsTypeTarget, type: CArrayType | ListTyp
 
 const directTypedArrayInputType = (type: GirType): string | undefined => {
     if (type.kind === "enum") {
-        return type.value.members.some((member) => member.value.startsWith("-")) ? "Int32Array" : "Uint32Array";
+        return hasSignedValues(type.value) ? "Int32Array" : "Uint32Array";
     }
 
     return type.kind === "primitive" ? TYPED_ARRAY_INPUT_TYPES[type.category] : undefined;

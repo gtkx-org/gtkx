@@ -12269,6 +12269,20 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(runUnbound(directory.path)).toEqual([0, true]);
     });
 
+    it("binds a library its typelib names without a suffix through its soname", async () => {
+        using directory = createProject();
+        const gir = writeUnboundGir(directory.path);
+        compileTypelib(gir, join(directory.path, "lib/girepository-1.0"), "libgio-2.0,libgtkx-absent");
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Unbound-1.0"], girPath: resolveGirPath([dirname(gir)]), gi });
+
+        expect(readGeneratedLibraries(gi.storeDir)?.sharedLibraries).toMatchObject({
+            "Unbound-1.0": ["libgio-2.0.so.0", "libgtkx-absent"],
+        });
+
+        expect(runUnbound(directory.path)).toEqual([0, true]);
+    });
+
     it("regenerates bindings when the typelib that gives their shared library changes", async () => {
         using directory = createProject();
         const gir = writeUnboundGir(directory.path);

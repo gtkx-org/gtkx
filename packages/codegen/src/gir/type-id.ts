@@ -46,6 +46,7 @@ type ParseContext = {
     hasNullableReturns: boolean;
     hasExactOutputs: boolean;
     hasExactHandlers: boolean;
+    isVala: boolean;
     findType(name: string): TypeId;
     addPrimitive(category: PrimitiveCategory): TypeId;
     addVarargs(): TypeId;

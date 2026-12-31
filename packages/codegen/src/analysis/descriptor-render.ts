@@ -6,6 +6,7 @@ import type { PrimitiveCategory } from "../gir/primitives.js";
 import type { CArrayType, HashTableType, ListFlavor, ListType, TypeId } from "../gir/type-id.js";
 import type { EntityType, GirType } from "../gir/type.js";
 import type { LibraryContext, ModuleContext } from "../writer/context.js";
+import { hasSignedValues } from "../gir/enum.js";
 import { EXTERNAL_RECORD_COPY_STRATEGIES, EXTERNAL_RECORD_SIZES } from "../gir/external-namespaces.js";
 import { declaredRefPair } from "../gir/fundamental-instances.js";
 import { OPAQUE_MINI_OBJECT_RECORDS } from "../gir/mini-object-records.js";
@@ -1095,12 +1096,14 @@ const recordExpression = (
 const hiddenBits = (resolved: Extract<EntityType, { kind: "enum" }>): number =>
     resolved.value.hiddenMembers.reduce((bits, member) => (bits | Number(member.value)) >>> 0, 0);
 
-const enumMembers = (resolved: Extract<EntityType, { kind: "enum" }>): number[] =>
-    resolved.value.members.map((member) => Number(member.value));
+const enumMembers = (resolved: Extract<EntityType, { kind: "enum" }>): number[] | undefined =>
+    resolved.value.members.some(({ value }) => value === undefined)
+        ? undefined
+        : resolved.value.members.map((member) => Number(member.value));
 
 const enumExpression = (resolved: Extract<EntityType, { kind: "enum" }>): string => {
     const getter = resolved.value.glibGetType;
-    const isSigned = resolved.value.members.some((member) => member.value.startsWith("-"));
+    const isSigned = hasSignedValues(resolved.value);
     const lib = resolved.namespace.sharedLibrary;
     const isBitfield = resolved.value.kind === "bitfield";
 

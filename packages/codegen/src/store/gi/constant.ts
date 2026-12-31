@@ -6,6 +6,7 @@ import type { ModuleContext } from "../../writer/context.js";
 import { isOpaquePointerAlias } from "../../analysis/scalar-pointer.js";
 import { hasPrimitivePointer, hasScalarPointer, primitiveCategoryThroughAliases } from "../../analysis/type-shape.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
+import { isNumericLiteral } from "../../gir/parse.js";
 import { getDoc } from "./doc-spec.js";
 
 const TRUE_VALUES: Set<string> = new Set(["true", "1"]);
@@ -60,7 +61,5 @@ const numericConstantLiteral = (constant: GirConstant, category: PrimitiveCatego
 
     return category !== undefined && BIGINT_CATEGORIES.has(category) ? `${value}n` : value;
 };
-
-const isNumericLiteral = (value: string): boolean => /^-?(?:\d+|\d*\.\d+)$/.test(value);
 
 export { generateConstant, constantLiteral, isEmittableConstant };

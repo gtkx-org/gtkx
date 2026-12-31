@@ -16,7 +16,7 @@ import {
     populateNamespaceBody,
 } from "./namespace.js";
 import { normalizeOutputNullability } from "./output-nullability.js";
-import { parseGirFile, type RawNode } from "./parse.js";
+import { isValaGir, parseGirFile, type RawNode } from "./parse.js";
 import { checkFallbackArguments, checkFallbackFunctions } from "./return-overrides.js";
 import { splitOptionalNamespace } from "./type-ref.js";
 import { resolveNamespaceLibrary } from "./typelib.js";
@@ -82,7 +82,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3ProvidedObjectErrors: future?.v3ProvidedObjectErrors === true,
 });
 
-const readRepositoryNode = (path: string): RawNode => {
+const readRepository = (path: string): { node: RawNode; isVala: boolean } => {
     const root = parseGirFile(path);
     const repository = root.repository;
 
@@ -90,7 +90,7 @@ const readRepositoryNode = (path: string): RawNode => {
         throw new Error(`GIR file at ${path} has no <repository> root`);
     }
 
-    return repository as RawNode;
+    return { node: repository as RawNode, isVala: isValaGir(root) };
 };
 
 class Library {
@@ -98,7 +98,7 @@ class Library {
         const { discovered, girFiles } = library.discoverNamespaces(libraries, girPath);
 
         for (const { header, shell } of discovered) {
-            populateNamespaceBody(shell, header.namespaceNode, library.parseContext(shell.id));
+            populateNamespaceBody(shell, header.namespaceNode, library.parseContext(shell.id, header.isVala));
         }
 
         for (const { shell } of discovered) {
@@ -246,12 +246,13 @@ class Library {
         return this.findType(targetNsId, localName);
     }
 
-    private parseContext(nsId: number): ParseContext {
+    private parseContext(nsId: number, isVala: boolean): ParseContext {
         const context: ParseContext = {
             nsId,
             hasNullableReturns: this.futureValue.v3NullableReturns,
             hasExactOutputs: this.futureValue.v3ExactOutputTypes,
             hasExactHandlers: this.futureValue.v3ExactHandlerTypes,
+            isVala,
             findType: (name) => this.findTypeByName(nsId, name),
             addPrimitive: (category) => this.addPrimitive(category),
             addVarargs: () => this.addVarargs(),
@@ -352,7 +353,7 @@ class Library {
         seen.set(namespaceName, requirement);
         const path = locateGirFile(identifier, girPath);
         girFiles.push(path);
-        const header = parseNamespaceHeader(readRepositoryNode(path), path);
+        const header = parseNamespaceHeader(readRepository(path), path);
         const shell = this.registerNamespace(header, identifier);
         discovered.push({ header, shell });
 

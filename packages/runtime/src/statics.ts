@@ -1,4 +1,13 @@
-import { enumTypeTag, type TypedEnum } from "./type.js";
+import { bind } from "./bind.js";
+import { int32T, stringT, structT, uint32T } from "./descriptors.js";
+import { read } from "./field.js";
+import { LIB } from "./library.js";
+import { type ExternalObject, getTypeClass, type Handle } from "./native.js";
+import { enumTypeTag, TYPE_FLAGS, TYPE_INVALID, type TypedEnum, typeFundamental } from "./type.js";
+
+const VALUE_ARGS = [structT("borrowed"), stringT("borrowed")];
+const enumValueByName = bind(LIB, "g_enum_get_value_by_name", VALUE_ARGS, structT("borrowed"));
+const flagsValueByName = bind(LIB, "g_flags_get_value_by_name", VALUE_ARGS, structT("borrowed"));
 
 function defineStatics<T extends object, S extends Record<string, (...args: never[]) => unknown>>(
     target: T,
@@ -18,4 +27,38 @@ function defineEnumType<T extends object>(target: T, resolveGType: () => bigint)
     return target as T & TypedEnum;
 }
 
-export { defineEnumType, defineStatics };
+/**
+ * Reads the values of the members of a registered enumeration or flags type, which their C names identify. It leaves
+ * out the members that the installed library does not have.
+ */
+function resolveEnumMembers<K extends string>(gtype: bigint, names: Record<K, string>): Record<K, number> {
+    const values: Record<string, number> = {};
+
+    if (gtype === TYPE_INVALID) {
+        return values;
+    }
+
+    const [findValue, valueT] =
+        typeFundamental(gtype) === TYPE_FLAGS ? [flagsValueByName, uint32T] : [enumValueByName, int32T];
+
+    const klass = getTypeClass(gtype);
+
+    for (const [key, name] of Object.entries(names)) {
+        const value = findValue(klass, name) as ExternalObject<Handle> | null;
+
+        if (value !== null) {
+            values[key] = read(value, valueT, 0) as number;
+        }
+    }
+
+    return values;
+}
+
+/** Builds the object of a TypeScript enum, with its reverse mapping, from the values of a registered type. */
+function resolveEnum<T extends object>(gtype: bigint, names: Record<string, string>): T {
+    const members = Object.entries(resolveEnumMembers(gtype, names));
+
+    return Object.fromEntries([...members.map(([name, value]) => [value, name]), ...members]) as T;
+}
+
+export { defineEnumType, defineStatics, resolveEnum, resolveEnumMembers };

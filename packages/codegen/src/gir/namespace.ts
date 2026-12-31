@@ -60,20 +60,24 @@ type NamespaceHeader = {
     sharedLibrary: string | undefined;
     cSymbolPrefixes: string[];
     includes: NamespaceInclude[];
+    isVala: boolean;
     namespaceNode: RawNode;
 };
+
+/** What `valac` writes for the value of a constant that is an expression. */
+const UNKNOWN_VALA_VALUE = "(null)";
 
 const declaredNamesByNamespace: WeakMap<GirNamespace, ReadonlySet<string>> = new WeakMap();
 
 const namespaceDirectory = (namespace: Pick<GirNamespace, "name">): string => namespace.name.toLowerCase();
 
-const parseNamespaceHeader = (repositoryNode: RawNode, path: string): NamespaceHeader => {
-    const includes = getChildren(repositoryNode, "include").map<NamespaceInclude>((include) => ({
+const parseNamespaceHeader = ({ node, isVala }: { node: RawNode; isVala: boolean }, path: string): NamespaceHeader => {
+    const includes = getChildren(node, "include").map<NamespaceInclude>((include) => ({
         name: nameAttr(include),
         version: attr(include, "version") ?? "",
     }));
 
-    const namespaceNode = getChildren(repositoryNode, "namespace")[0];
+    const namespaceNode = getChildren(node, "namespace")[0];
 
     if (namespaceNode === undefined) {
         throw new Error(`GIR file at ${path} has no <namespace> child in its <repository>`);
@@ -85,6 +89,7 @@ const parseNamespaceHeader = (repositoryNode: RawNode, path: string): NamespaceH
         sharedLibrary: attr(namespaceNode, "shared-library"),
         cSymbolPrefixes: splitPrefixes(attr(namespaceNode, "c:symbol-prefixes")),
         includes,
+        isVala,
         namespaceNode,
     };
 };
@@ -133,7 +138,7 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
     shell.classes = getChildren(namespaceNode, "class").map((klass) => classFromNode(klass, false, context));
     shell.interfaces = getChildren(namespaceNode, "interface").map((iface) => classFromNode(iface, true, context));
     shell.records = collectRecords(namespaceNode, context);
-    shell.enums = collectEnums(namespaceNode);
+    shell.enums = collectEnums(namespaceNode, context);
 
     shell.callbacks = getChildren(namespaceNode, "callback").map((callback) =>
         callbackFromNode(callback, context, attr(callback, "c:type")),
@@ -144,7 +149,11 @@ const populateNamespaceBody = (shell: GirNamespace, namespaceNode: RawNode, cont
     );
 
     shell.constants = getChildren(namespaceNode, "constant")
-        .filter((constant) => !HIDDEN_SYMBOLS.has(attr(constant, "c:type") ?? ""))
+        .filter(
+            (constant) =>
+                !HIDDEN_SYMBOLS.has(attr(constant, "c:type") ?? "") &&
+                !(context.isVala && rawAttr(constant, "value") === UNKNOWN_VALA_VALUE),
+        )
         .map((constant) => {
             const cIdentifier = attr(constant, "c:type");
             const typeOverride = CONSTANT_TYPE_OVERRIDES.get(cIdentifier ?? "");
@@ -174,9 +183,9 @@ const collectRecords = (namespaceNode: RawNode, context: ParseContext): GirRecor
     ...getChildren(namespaceNode, "union").map((union) => recordFromNode(union, isVtableRecord(union), true, context)),
 ];
 
-const collectEnums = (namespaceNode: RawNode): GirEnum[] => [
-    ...getChildren(namespaceNode, "enumeration").map((enumeration) => enumFromNode(enumeration, "enumeration")),
-    ...getChildren(namespaceNode, "bitfield").map((bitfield) => enumFromNode(bitfield, "bitfield")),
+const collectEnums = (namespaceNode: RawNode, { isVala }: ParseContext): GirEnum[] => [
+    ...getChildren(namespaceNode, "enumeration").map((enumeration) => enumFromNode(enumeration, "enumeration", isVala)),
+    ...getChildren(namespaceNode, "bitfield").map((bitfield) => enumFromNode(bitfield, "bitfield", isVala)),
 ];
 
 const getSharedLibrary = (namespace: GirNamespace): string | undefined => {

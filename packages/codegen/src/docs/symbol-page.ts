@@ -918,6 +918,8 @@ const enumUsage = (entry: EnumPageSymbol): string => {
     return `${usage}${gtype}`;
 };
 
+const memberValue = ({ value }: EnumMember): string => (value === undefined ? "Set by the library" : `\`${value}\``);
+
 const enumValueSection = (entry: EnumPageSymbol, library: Library): MemberSection => {
     const links = docLinksFor(library, entry.namespace);
 
@@ -928,7 +930,7 @@ const enumValueSection = (entry: EnumPageSymbol, library: Library): MemberSectio
         members: metaMembers(
             entry.enumeration.members.map((member) => ({
                 name: enumMemberKey(member.name),
-                meta: [`\`${member.value}\``, ...deprecationMeta(member.annotations)].join(" · "),
+                meta: [memberValue(member), ...deprecationMeta(member.annotations)].join(" · "),
                 doc: docMarkdown(links, member.doc),
             })),
         ),
@@ -938,7 +940,7 @@ const enumValueSection = (entry: EnumPageSymbol, library: Library): MemberSectio
 const enumValueTable = (entry: EnumPageSymbol, library: Library): string[] => {
     const rows = entry.enumeration.members.map(
         (member) =>
-            `| \`${enumMemberKey(member.name)}\` | \`${member.value}\` | ` +
+            `| \`${enumMemberKey(member.name)}\` | ${memberValue(member)} | ` +
             `${memberDescription(member, docLinksFor(library, entry.namespace))} |`,
     );
 

@@ -91,10 +91,19 @@ const typelibCandidates = (identifier: string, girFile: string, typelibPath: str
 const locateTypelib = (identifier: string, girFile: string, typelibPath: string[]): string | undefined =>
     typelibCandidates(identifier, girFile, typelibPath).find(existsSync);
 
-const getLoaderName = (sharedLibrary: string): string =>
-    SYSTEM_LIBRARY_DIRECTORIES.has(dirname(sharedLibrary)) && existsSync(sharedLibrary)
-        ? (readElfInfo(sharedLibrary).soname ?? basename(sharedLibrary))
-        : sharedLibrary;
+const systemLibraryCandidates = (sharedLibrary: string): string[] => {
+    if (/^[^/]+$/.test(sharedLibrary) && !/\.so(?:\.|$)/.test(sharedLibrary)) {
+        return [...SYSTEM_LIBRARY_DIRECTORIES].map((directory) => join(directory, `${sharedLibrary}.so`));
+    }
+
+    return SYSTEM_LIBRARY_DIRECTORIES.has(dirname(sharedLibrary)) ? [sharedLibrary] : [];
+};
+
+const getLoaderName = (sharedLibrary: string): string => {
+    const file = systemLibraryCandidates(sharedLibrary).find(existsSync);
+
+    return file === undefined ? sharedLibrary : (readElfInfo(file).soname ?? basename(file));
+};
 
 const getLoaderNames = (sharedLibrary: string | undefined): string | undefined =>
     sharedLibrary?.split(SHARED_LIBRARY_SEPARATOR).map(getLoaderName).join(SHARED_LIBRARY_SEPARATOR);

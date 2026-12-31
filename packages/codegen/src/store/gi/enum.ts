@@ -22,22 +22,34 @@ const isFlagsWithoutZero = (enumeration: GirEnum, members: KeyedMember[]): boole
 
 const isErrorDomain = (enumeration: GirEnum): enumeration is ErrorDomainEnum => enumeration.errorDomain !== undefined;
 
+const hasUnknownValue = (members: KeyedMember[]): boolean => members.some(({ value }) => value === undefined);
+
+const memberDeclarations = (context: ModuleContext, members: KeyedMember[]): string[] =>
+    members.map((member) => {
+        const value = member.value === undefined ? "" : ` = ${member.value}`;
+
+        return `${getDoc(context.docLinks, member)}${member.key}${value},`;
+    });
+
+/** The arguments that name a registered type and the C names of its members, which carry their values at run time. */
+const registeredMembers = (gtype: string, members: KeyedMember[]): string =>
+    `${gtype}, { ${members.map(({ key, cIdentifier = "" }) => `${key}: ${sourceStringLiteral(cIdentifier)}`).join(", ")} }`;
+
 const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
     if (!isEmittableEntity(enumeration)) {
         return;
     }
 
+    const gtype = renderSourceGtype(context, enumeration);
+
     const members = uniqBy(
         enumeration.members
             .map((member) => ({ ...member, key: enumMemberKey(member.name) }))
-            .filter((member) => member.key.length > 0),
+            .filter((member) => member.key.length > 0 && (member.value !== undefined || gtype !== undefined)),
         (member) => member.key,
     );
 
-    const companion: EnumCompanion = {
-        statics: enumStaticFunctions(context, enumeration.name),
-        gtype: renderSourceGtype(context, enumeration),
-    };
+    const companion: EnumCompanion = { statics: enumStaticFunctions(context, enumeration.name), gtype };
 
     if (isErrorDomain(enumeration)) {
         appendErrorDomain(context, enumeration, members, companion);
@@ -95,13 +107,22 @@ const companionValue = (context: ModuleContext, target: string, { statics, gtype
     return pure(`${defineEnumType}(${value}, () => ${gtype})`);
 };
 
+const errorCodes = (context: ModuleContext, members: KeyedMember[], { gtype }: EnumCompanion): string => {
+    if (gtype === undefined || !hasUnknownValue(members)) {
+        return `{ ${members.map(({ key, value }) => `${key}: ${value}`).join(", ")} }`;
+    }
+
+    const resolveEnumMembers = context.addRuntimeInternalImport("resolveEnumMembers");
+
+    return `${resolveEnumMembers}(${registeredMembers(gtype, members)})`;
+};
+
 const appendErrorDomain = (
     context: ModuleContext,
     enumeration: ErrorDomainEnum,
     members: KeyedMember[],
     companion: EnumCompanion,
 ): void => {
-    const memberEntries = members.map((member) => `${member.key}: ${member.value}`);
     const typeFields = members.map((member) => `${getDoc(context.docLinks, member)}${member.key}: number;`);
     const createErrorDomain = context.addRuntimeImport("createErrorDomain");
     const errorDomain = context.addRuntimeTypeImport("ErrorDomain");
@@ -116,7 +137,7 @@ const appendErrorDomain = (
         owner: enumeration.name,
     });
 
-    const created = pure(`${createErrorDomain}(${quarkExpression}, { ${memberEntries.join(", ")} })`);
+    const created = pure(`${createErrorDomain}(${quarkExpression}, ${errorCodes(context, members, companion)})`);
     const type = companionType(context, `${errorDomain}<${shape}>`, companion);
 
     context.declare({
@@ -133,11 +154,9 @@ const appendEnumDeclaration = (context: ModuleContext, enumeration: GirEnum, mem
     const name = sanitizeTypeIdentifier(enumeration.name);
 
     if (members.some(isMemberDocumented)) {
-        const blocks = members.map((member) => `${getDoc(context.docLinks, member)}${member.key} = ${member.value},`);
-
         context.declare({
             name,
-            code: `${doc}export enum ${name} {\n${indent(blocks.join("\n"), 1)}\n}`,
+            code: `${doc}export enum ${name} {\n${indent(memberDeclarations(context, members).join("\n"), 1)}\n}`,
             owner: enumeration.name,
         });
 
@@ -153,6 +172,21 @@ const appendEnumDeclaration = (context: ModuleContext, enumeration: GirEnum, mem
     });
 };
 
+const enumObject = (
+    context: ModuleContext,
+    localName: string,
+    members: KeyedMember[],
+    { gtype }: EnumCompanion,
+): string => {
+    if (gtype === undefined || !hasUnknownValue(members)) {
+        return localName;
+    }
+
+    const resolveEnum = context.addRuntimeInternalImport("resolveEnum");
+
+    return pure(`${resolveEnum}<typeof ${localName}>(${registeredMembers(gtype, members)})`);
+};
+
 const appendEnumWithCompanion = (
     context: ModuleContext,
     enumeration: GirEnum,
@@ -162,19 +196,20 @@ const appendEnumWithCompanion = (
     const doc = getDoc(context.docLinks, enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
     const localName = `_${name}`;
-    const blocks = members.map((member) => `${getDoc(context.docLinks, member)}${member.key} = ${member.value},`);
+    const keyword = hasUnknownValue(members) ? "declare enum" : "enum";
+    const body = indent(memberDeclarations(context, members).join("\n"), 1);
     const memberTypes = members.map((member) => `type ${member.key} = ${localName}.${member.key};`);
     const type = isFlagsWithoutZero(enumeration, members) ? `${localName} | 0` : localName;
 
     context.module.appendDeclaration({
         name: localName,
-        code: `${doc}enum ${localName} {\n${indent(blocks.join("\n"), 1)}\n}\n\nexport type { ${localName} };`,
+        code: `${doc}${keyword} ${localName} {\n${body}\n}\n\nexport type { ${localName} };`,
         isLocal: true,
     });
 
     context.declare({
         name,
-        code: `${doc}export const ${name}: ${companionType(context, `typeof ${localName}`, companion)} = ${companionValue(context, localName, companion)};`,
+        code: `${doc}export const ${name}: ${companionType(context, `typeof ${localName}`, companion)} = ${companionValue(context, enumObject(context, localName, members, companion), companion)};`,
     });
 
     context.declare({

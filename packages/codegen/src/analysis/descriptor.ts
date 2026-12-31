@@ -34,7 +34,7 @@ type RuntimeFundamentalOptions = NonNullable<Parameters<RuntimeDescriptors["fund
 type FundamentalOptions = SourceOptions<RuntimeFundamentalOptions, "wrapperClass" | "fallbackClass"> &
     Required<Pick<RuntimeFundamentalOptions, "ownership">>;
 
-type EnumOptions = { name?: string; members?: number[] };
+type EnumOptions = { name?: string; members?: number[] | undefined };
 type FlagsOptions = { name?: string; refusedBits?: number };
 type ListDescriptorName = Extract<DescriptorName, "list" | "slist" | "ptrArray" | "gArray">;
 type RuntimeArrayOptions = NonNullable<Parameters<RuntimeDescriptors["array"]>[3]>;
