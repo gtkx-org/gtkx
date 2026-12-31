@@ -99,6 +99,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "button-group", exports: [], needsBootstrap: true },
         { module: "dialog-error", exports: ["DialogError"] },
         { module: "directory-list", exports: [], needsBootstrap: true },
+        { module: "dragged-widget", exports: [], needsBootstrap: true },
         { module: "editable", exports: [], needsBootstrap: true },
         { module: "file-chooser-widget", exports: [], needsBootstrap: true },
         { module: "flow-box-child", exports: [], needsBootstrap: true },
