@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
     callTool,
@@ -110,7 +111,7 @@ describe("gtkx storybook", () => {
         });
     });
 
-    it("reports the module that registers a GObject type when a module it imports is saved", async () => {
+    it("restarts once when stories share a module that registers a GObject type", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const readyPath = join(project.root, "ready.txt");
@@ -127,13 +128,15 @@ describe("gtkx storybook", () => {
             export { badgeText } from "./badge-text.ts";`,
         );
 
-        project.write(
-            "stories/example.stories.tsx",
-            `import { writeFileSync } from "node:fs";
-            import { badgeText } from "./badge.ts";
-            writeFileSync(${JSON.stringify(readyPath)}, badgeText);
-            export default { title: "Example" }; export const Empty = { render: () => null };`,
-        );
+        for (const title of ["First", "Second"]) {
+            project.write(
+                `stories/${title}.stories.tsx`,
+                `import { writeFileSync } from "node:fs";
+                import { badgeText } from "./badge.ts";
+                writeFileSync(${JSON.stringify(readyPath)}, badgeText);
+                export default { title: "${title}" }; export const Empty = { render: () => null };`,
+            );
+        }
 
         const shown = () => existsSync(readyPath) && readFileSync(readyPath, "utf8");
         const session = startDevSession(project.root, { name: "storybook" });
@@ -147,6 +150,77 @@ describe("gtkx storybook", () => {
             "/stories/badge-text.ts",
             "/stories/badge.ts",
         ]);
+
+        expect(session.output().match(/Full restart/g)).toHaveLength(1);
+    });
+
+    it("reloads stories for a created or deleted file only when they use it", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const rendersPath = join(project.root, "renders.txt");
+        const addedPath = join(project.root, "added.txt");
+        const renders = () => existsSync(rendersPath) && readFileSync(rendersPath, "utf8");
+        project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+        project.write("stories/label.ts", 'export const label = "Card";');
+
+        project.write(
+            "stories/card.stories.tsx",
+            `import { appendFileSync } from "node:fs";
+            import { label } from "./label.ts";
+            const render = () => { appendFileSync(${JSON.stringify(rendersPath)}, label); return null; };
+            export default { title: "Card" }; export const Default = { render };`,
+        );
+
+        const session = startDevSession(project.root, { name: "storybook" });
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(renders).toBe("Card");
+        project.write("stories/notes.ts", "export const notes = 1;");
+        await setTimeout(1000);
+        rmSync(join(project.root, "stories/notes.ts"));
+        await setTimeout(1000);
+        expect(renders()).toBe("Card");
+
+        project.write(
+            "stories/added.stories.tsx",
+            `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(addedPath)}, "");
+            export default { title: "Added" }; export const Empty = { render: () => null };`,
+        );
+
+        await expect.poll(() => existsSync(addedPath)).toBe(true);
+        rmSync(join(project.root, "stories/label.ts"));
+        await expect.poll(session.output).toContain("label.ts");
+        await session.stop();
+    });
+
+    it("keeps running when a file that its stories no longer import is saved or deleted", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const readyPath = join(project.root, "ready.txt");
+        const shown = () => existsSync(readyPath) && readFileSync(readyPath, "utf8");
+
+        const stories = (label: string) =>
+            `import { writeFileSync } from "node:fs";
+            ${label}
+            writeFileSync(${JSON.stringify(readyPath)}, label);
+            export default { title: "Card" }; export const Empty = { render: () => null };`;
+
+        project.write(".storybook/main.mts", 'export default { stories: ["stories/**/*.stories.tsx"] };');
+        project.write("stories/label.ts", 'export const label = "imported";');
+        project.write("stories/card.stories.tsx", stories('import { label } from "./label.ts";'));
+        const session = startDevSession(project.root, { name: "storybook" });
+        await expect.poll(session.output).toContain("HMR enabled");
+        await expect.poll(shown).toBe("imported");
+        project.write("stories/card.stories.tsx", stories('const label = "inline";'));
+        await expect.poll(shown).toBe("inline");
+        project.write("stories/label.ts", 'export const label = "saved";');
+        await setTimeout(1000);
+        rmSync(join(project.root, "stories/label.ts"));
+        await setTimeout(1000);
+        expect(session.output()).not.toContain("Full restart");
+        project.write("stories/label.ts", 'export const label = "restored";');
+        project.write("stories/card.stories.tsx", stories('import { label } from "./label.ts";'));
+        await expect.poll(shown).toBe("restored");
+        await session.stop();
     });
 
     it("skips MDX files matched by storybook patterns with a warning", async () => {

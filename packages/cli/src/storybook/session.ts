@@ -5,8 +5,10 @@ import { type ModuleLoader, withExclusiveLoad } from "../internal/module-loads.j
 import {
     discoverStorybookFiles,
     isStorybookConfigCandidate,
+    isStoryFile,
     parseStorybookConfig,
     resolveStorybookConfigPath,
+    type StorybookConfig,
     type StorybookFiles,
 } from "./config.js";
 
@@ -29,18 +31,21 @@ type StorybookHooks = {
 };
 
 type StorybookState = {
+    entryPath: string;
     server: ViteDevServer;
     loader: ModuleLoader;
     handle: StorybookHandle;
     configured: string | undefined;
+    config: StorybookConfig;
     files: StorybookFiles;
     modules: Map<string, Promise<Record<string, unknown>>>;
     reloaded: Set<string>;
     hasFailedLoad: boolean;
+    restart: Promise<void> | undefined;
     hooks: StorybookHooks;
 };
 
-type StorybookSessionOptions = Pick<StorybookState, "server" | "loader" | "configured" | "hooks">;
+type StorybookSessionOptions = Pick<StorybookState, "entryPath" | "server" | "loader" | "configured" | "hooks">;
 
 const explorerHandle = (module: Record<string, unknown>): StorybookHandle => {
     if (typeof module.updateStories !== "function" || typeof module.reportStorybookError !== "function") {
@@ -80,7 +85,8 @@ const restartForRepeatedRegistration = async (state: StorybookState, path: strin
     const module = state.server.environments.ssr.moduleGraph.getModuleById(path);
 
     if (module !== undefined && state.reloaded.has(path) && isRepeatedRegistration(cause)) {
-        await state.hooks.restartForRegistration(module, cause);
+        state.restart ??= state.hooks.restartForRegistration(module, cause);
+        await state.restart;
     }
 
     throw cause;
@@ -91,12 +97,13 @@ const loadModule = (state: StorybookState, path: string): Promise<Record<string,
         state.loader.load(path).catch((cause: unknown) => restartForRepeatedRegistration(state, path, cause)),
     );
 
+const getConfigurationPaths = ({ files }: StorybookState): Set<string> =>
+    new Set([files.configPath, files.previewPath].filter((path): path is string => path !== undefined));
+
+const getStoryPaths = ({ files }: StorybookState): Set<string> => new Set(files.stories.map(({ id }) => id));
+
 const pruneModules = (state: StorybookState): void => {
-    const paths = new Set([
-        state.files.configPath,
-        state.files.previewPath,
-        ...state.files.stories.map(({ id }) => id),
-    ]);
+    const paths = getConfigurationPaths(state).union(getStoryPaths(state));
 
     for (const path of state.modules.keys()) {
         if (!paths.has(path)) {
@@ -110,8 +117,8 @@ const loadFiles = async (state: StorybookState): Promise<void> => {
     const root = server.config.root;
     const configPath = resolveStorybookConfigPath(root, state.configured);
     const configModule = configPath === undefined ? undefined : await loadModule(state, configPath);
-    const config = parseStorybookConfig(configModule?.default ?? (configPath === undefined ? {} : undefined));
-    state.files = discoverStorybookFiles(root, configPath, config);
+    state.config = parseStorybookConfig(configModule?.default ?? (configPath === undefined ? {} : undefined));
+    state.files = discoverStorybookFiles(root, configPath, state.config);
     pruneModules(state);
 
     const previewModule =
@@ -169,6 +176,8 @@ const invalidateChangedModules = (state: StorybookState, changedPath: string): v
 };
 
 const reload = async (state: StorybookState, changedPath?: string): Promise<void> => {
+    state.restart = undefined;
+
     try {
         await withExclusiveLoad(state.loader, async () => {
             if (changedPath !== undefined) {
@@ -206,24 +215,26 @@ const hasDependency = (state: StorybookState, path: string, targets: Set<string>
     return module !== undefined && hasImporter(module, targets, new Set());
 };
 
+const isAbandoned = (state: StorybookState, path: string): boolean =>
+    state.server.moduleGraph.getModuleById(path) !== undefined &&
+    !hasDependency(state, path, getConfigurationPaths(state).union(getStoryPaths(state)).add(state.entryPath));
+
 const shouldReload = (state: StorybookState, change: WatchedChange): boolean => {
     const { path, event } = change;
-    const { files, server } = state;
-    const configuration = [files.configPath, files.previewPath].filter((entry): entry is string => entry !== undefined);
-    const configurationPaths = new Set(configuration);
+    const { server } = state;
+    const configurationPaths = getConfigurationPaths(state);
+    const stories = getStoryPaths(state);
 
     if (
-        event !== "change" ||
         configurationPaths.has(path) ||
+        stories.has(path) ||
         isStorybookConfigCandidate(server.config.root, path) ||
         hasDependency(state, path, configurationPaths)
     ) {
         return true;
     }
 
-    const stories = new Set(files.stories.map(({ id }) => id));
-
-    if (stories.has(path)) {
+    if (event === "add" && (state.hasFailedLoad || isStoryFile(server.config.root, state.config, path))) {
         return true;
     }
 
@@ -231,7 +242,8 @@ const shouldReload = (state: StorybookState, change: WatchedChange): boolean => 
 
     return (
         hasDependency(state, path, stories) &&
-        (module?.ssrModule === undefined ||
+        (event !== "change" ||
+            module?.ssrModule === undefined ||
             module.ssrModule === null ||
             module.ssrTransformResult === null ||
             module.ssrError !== null ||
@@ -241,17 +253,20 @@ const shouldReload = (state: StorybookState, change: WatchedChange): boolean => 
 
 const createStorybookSession = (
     entry: Record<string, unknown>,
-    { server, loader, configured, hooks }: StorybookSessionOptions,
+    { entryPath, server, loader, configured, hooks }: StorybookSessionOptions,
 ): StorybookSession => {
     const state: StorybookState = {
+        entryPath,
         server,
         loader,
         handle: explorerHandle(entry),
         configured: configured === "" ? undefined : configured,
+        config: { stories: [], exclude: [], preview: undefined },
         files: { configPath: undefined, previewPath: undefined, stories: [], skippedMdx: [] },
         modules: new Map(),
         reloaded: new Set(),
         hasFailedLoad: false,
+        restart: undefined,
         hooks,
     };
 
@@ -259,7 +274,13 @@ const createStorybookSession = (
         initialize: () => reload(state),
         handleChange: async (change) => {
             if (!shouldReload(state, change)) {
-                return false;
+                const isIgnored = isAbandoned(state, change.path);
+
+                if (isIgnored) {
+                    invalidate(state.server, change.path);
+                }
+
+                return isIgnored;
             }
 
             if (change.event === "change") {
