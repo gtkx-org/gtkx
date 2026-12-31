@@ -78,6 +78,8 @@ const writeGir = (
     );
 };
 
+const createFlatpakInstallationInMemory = () => mkdtempDisposableSync("/dev/shm/gtkx-flatpak-installation-");
+
 const installRuntime = async (directory: string, name: string, sharedLibraries: string[]): Promise<void> => {
     const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
     const ref = `${name}/${arch}/1`;
@@ -2036,7 +2038,7 @@ export const cards = (count: number) =>
         ["the installed Glitter", { glitter: true }],
         ["the downloaded Glitter", { future: { v3UseGlitter: true } }],
     ])("renders a source Flatpak that builds %s from the patches beside it", async (_, options) => {
-        using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
+        using installation = createFlatpakInstallationInMemory();
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
 
         onTestFinished(() => {
@@ -2127,7 +2129,7 @@ export const cards = (count: number) =>
     });
 
     it("warns about the shared libraries that the Flatpak's runtime lacks until modules are configured", async () => {
-        using installation = mkdtempDisposableSync(join(tmpdir(), "gtkx-flatpak-installation-"));
+        using installation = createFlatpakInstallationInMemory();
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
 
         onTestFinished(() => {
