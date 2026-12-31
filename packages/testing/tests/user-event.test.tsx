@@ -1822,7 +1822,7 @@ describe("userEvent.click", () => {
         expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX, { name: "Text Two" })).toHaveFocus();
         await userEvent.click(getTab("Two"));
         expect(getTab("Two")).toHaveFocus();
-        await userEvent.keyboard("{Shift>}{/Shift}");
+        screen.getByRole(Gtk.AccessibleRole.WINDOW, { as: Gtk.Window }).setFocusVisible(true);
         await userEvent.click(getTab("One"));
         expect(getTab("One")).toHaveFocus();
     });

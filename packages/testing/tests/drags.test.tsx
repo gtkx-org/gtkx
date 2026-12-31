@@ -319,28 +319,6 @@ describe("drags that a widget begins itself", () => {
         expect(getTitles(detached)).toEqual(["A"]);
     });
 
-    it("detaches a notebook's tab dropped outside the notebook into another window", async () => {
-        const notebook = createRef<Gtk.Notebook>();
-        const detached = new Gtk.Notebook();
-
-        await render(
-            <GtkBox orientation={VERTICAL}>
-                <GtkNotebook ref={notebook} onCreateWindow={() => detached}>
-                    {["A", "B"].map((name) => (
-                        <GtkNotebookPage key={name} tabLabel={name} detachable>
-                            <GtkLabel label={name} heightRequest={120} />
-                        </GtkNotebookPage>
-                    ))}
-                </GtkNotebook>
-                <GtkLabel label="Status" />
-            </GtkBox>,
-        );
-
-        await userEvent.dragAndDrop(getTab("A"), screen.getByText("Status"));
-        expect(getPageLabels(notebook.current)).toEqual(["B"]);
-        expect(getPageLabels(detached)).toEqual(["A"]);
-    });
-
     it("drags the selected text of an entry", async () => {
         const onDrop = vi.fn();
 

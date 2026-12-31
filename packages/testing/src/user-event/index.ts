@@ -260,15 +260,16 @@ type UserEvent = {
      * the drag itself, as a tab of an `AdwTabBar` or a `GtkNotebook` and the selected text of an entry do. A tab
      * dragged onto another one of the same tab bar or notebook is reordered, as is a title dragged onto another one of
      * the same reorderable `GtkColumnView`, which GTK does without a drag. The columns stay in place where GTK does not
-     * let a user reorder them either, because the title claims the press. A tab dropped outside its tab view or
-     * notebook moves to the one its `create-window` handler returns. Resolves once the drag ends, whether the target
-     * took the drop or refused it. With `whileOver`, the drag rests on the target before the button is released, and
-     * can go on to a widget that has appeared meanwhile. As with `drop`, the drop cannot have an action chosen with
-     * modifiers held with `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves onto the source as
-     * `hover` moves it, and leaves the widgets there once the drag has begun, so a handle that shows only on hover can
-     * be dragged. The window of either widget is raised as for {@link UserEvent.drop}. Rejects when no drag begins,
-     * content is given without a drag source or to drag sources that provide their own, no drop target is attached to
-     * the widget the drag ends on or an ancestor, or the pointer cannot reach the target as for {@link UserEvent.drop}.
+     * let a user reorder them either, because the title claims the press. A tab of an `AdwTabBar` dropped in the window
+     * but outside the tab view moves to the view that the `create-window` signal returns. Resolves once the drag ends,
+     * whether the target took the drop or refused it. With `whileOver`, the drag rests on the target before the button
+     * is released, and can go on to a widget that has appeared meanwhile. As with `drop`, the drop cannot have an
+     * action chosen with modifiers held with `keyboard`. Under `future.v3PointerCrossings`, the pointer first moves
+     * onto the source as `hover` moves it, and leaves the widgets there once the drag has begun, so a handle that shows
+     * only on hover can be dragged. The window of either widget is raised as for {@link UserEvent.drop}. Rejects when
+     * no drag begins, content is given without a drag source or to drag sources that provide their own, no drop target
+     * is attached to the widget the drag ends on or an ancestor, or the pointer cannot reach the target as for {@link
+     * UserEvent.drop}.
      */
     dragAndDrop: (
         source: Gtk.Accessible,
