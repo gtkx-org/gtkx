@@ -327,7 +327,7 @@ const defaultLevelOffsets: ReadonlyMap<string, number> = new Map([
     [Gtk.LEVEL_BAR_OFFSET_FULL, 1],
 ]);
 
-const overlayAllocators: WeakMap<Gtk.Overlay, () => void> = new WeakMap();
+const parentAllocators: WeakMap<Gtk.Widget, () => void> = new WeakMap();
 const shownReplacedLayouts: WeakSet<Props> = new WeakSet();
 const customChildren: WeakMap<CustomChildHost, CustomChildren> = new WeakMap();
 
@@ -1296,21 +1296,21 @@ const refuseUnscrollableChild = (clamp: GObject.Object, child: unknown): void =>
     }
 };
 
-const overlayAllocator = (overlay: Gtk.Overlay): (() => void) =>
-    overlayAllocators.getOrInsertComputed(overlay, () => () => {
-        overlay.queueAllocate();
+const parentAllocator = (child: Gtk.Widget): (() => void) =>
+    parentAllocators.getOrInsertComputed(child, () => () => {
+        child.getParent()?.queueAllocate();
     });
 
 const overlaySlot = (name: string) =>
     slot<Gtk.Overlay, Gtk.Widget>(name, Gtk.Widget, {
         attach: (overlay, child, info) => {
-            const allocate = overlayAllocator(overlay);
+            const allocate = parentAllocator(child);
             overlay.addOverlay(child);
             insertInOrder(overlay, child, info);
             child.on("notify::halign", allocate).on("notify::valign", allocate);
         },
         detach: (overlay, child) => {
-            const allocate = overlayAllocator(overlay);
+            const allocate = parentAllocator(child);
             child.off("notify::halign", allocate).off("notify::valign", allocate);
             overlay.removeOverlay(child);
         },
@@ -1700,7 +1700,7 @@ const placeMarksInRange = (scale: Gtk.Scale): void => {
 };
 
 const realizeUnwrapped = (view: Gtk.TextView): void => {
-    let parent: Gtk.Widget | null = null;
+    let parent: WeakRef<Gtk.Widget> | null = null;
 
     const setWrapMode = (wrapMode: Gtk.WrapMode): void => {
         applyWrite("wrapMode", () => {
@@ -1712,15 +1712,16 @@ const realizeUnwrapped = (view: Gtk.TextView): void => {
         const wrapMode = view.getWrapMode();
         setWrapMode(Gtk.WrapMode.NONE);
 
-        parent?.once("map", () => {
+        view.getParent()?.once("map", () => {
             setWrapMode(wrapMode);
         });
     };
 
     view.on("notify::parent", () => {
-        parent?.off("realize", unwrapUntilMapped);
-        parent = view.getParent();
-        parent?.on("realize", unwrapUntilMapped);
+        const next = view.getParent();
+        parent?.deref()?.off("realize", unwrapUntilMapped);
+        next?.on("realize", unwrapUntilMapped);
+        parent = next === null ? null : new WeakRef(next);
     });
 };
 
@@ -2670,10 +2671,10 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
     isOpen: (object: P) => boolean,
     advice: string,
 ): ElementBehavior<P> => {
-    const rendered: WeakMap<P, Props> = new WeakMap();
+    const rendered: WeakMap<P, boolean> = new WeakMap();
 
     const check = (object: P): string | null =>
-        rendered.get(object)?.[prop] === true && !isOpen(object) && object.getParent() !== null
+        rendered.get(object) === true && !isOpen(object) && object.getParent() !== null
             ? `${describeElement(object, {})} was dismissed by the user while the app still passes ${prop}={true}. ${advice}`
             : null;
 
@@ -2683,7 +2684,7 @@ const warnStaleOpenProp = <P extends Gtk.Widget>(
                 watchDismissal(object, signal, `${getTypeName(object)}:${prop}`, () => check(object));
             }
 
-            rendered.set(object, next);
+            rendered.set(object, next[prop] === true);
 
             return undefined;
         },
