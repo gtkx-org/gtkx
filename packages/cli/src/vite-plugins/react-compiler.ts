@@ -4,6 +4,7 @@ import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import type { LoggerEvent } from "babel-plugin-react-compiler";
 import type { Plugin, ResolvedConfig, Rollup, UserConfig } from "vite";
 import { createConfigLoader, viteProjectRoot } from "@gtkx/config/internal";
+import { SourceMap, type SourceMapPayload, type SourceOrigin } from "node:module";
 import { applicationSourcePackages } from "../internal/linked-packages.js";
 import {
     type CompilerOutput,
@@ -27,6 +28,7 @@ type BabelToolchain = Awaited<ReturnType<typeof loadBabelToolchain>>;
 const NODE_MODULES = /(?:^|\/)node_modules\//;
 const MEMOIZABLE_SOURCE = /use[A-Z0-9]|use memo|use forget/;
 const JSX_MARK = "<";
+const PARSER_PLUGINS = ["decorators", "decoratorAutoAccessors"] as const;
 const ALL_FUNCTIONS = "all";
 
 const FORM_HOOK = {
@@ -139,9 +141,24 @@ const getRejection = (event: LoggerEvent): Rejection | undefined => {
     return undefined;
 };
 
-const compileSource = async (code: string, id: string, options: ResolvedReactCompilerOptions) => {
+const sourcePosition = (
+    { column, line }: types.SourceLocation["start"],
+    inputMap: SourceMapPayload | undefined,
+): string => {
+    const origin: Partial<SourceOrigin> =
+        inputMap === undefined ? {} : new SourceMap(inputMap).findOrigin(line, column + 1);
+
+    return `${String(origin.lineNumber ?? line)}:${String(origin.columnNumber ?? column + 1)}`;
+};
+
+const compileSource = async (
+    code: string,
+    id: string,
+    options: ResolvedReactCompilerOptions,
+    inputMap?: SourceMapPayload,
+): Promise<CompilerOutput | undefined> => {
     const path = stripQuery(id);
-    const language = sourceLanguage(path);
+    const language = inputMap === undefined ? sourceLanguage(path) : "jsx";
 
     if (language === undefined) {
         return;
@@ -163,7 +180,7 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
 
             const { functionLocation, reason, start } = rejection;
             const name = names.get(functionLocation) ?? "a function";
-            const location = `${path}:${String(start.line)}:${String(start.column + 1)}`;
+            const location = `${path}:${sourcePosition(start, inputMap)}`;
             warnings.set(functionLocation, `The React Compiler left ${name} uncompiled at ${location}: ${reason}`);
         },
     };
@@ -172,8 +189,9 @@ const compileSource = async (code: string, id: string, options: ResolvedReactCom
         filename: path,
         babelrc: false,
         configFile: false,
+        inputSourceMap: inputMap,
         sourceMaps: true,
-        parserOpts: { plugins: hasJsx ? ["jsx"] : [] },
+        parserOpts: { plugins: [...PARSER_PLUGINS, ...(hasJsx ? (["jsx"] as const) : [])] },
         presets: isTypescript ? [[toolchain.presetTypescript, { allowDeclareFields: true }]] : [],
         plugins: [
             collectFunctionNames(toolchain.types, names),
@@ -301,4 +319,4 @@ function gtkxReactCompiler(loadConfig: ConfigLoader = createConfigLoader()): Plu
     };
 }
 
-export { gtkxReactCompiler };
+export { compileSource, gtkxReactCompiler, isMemoizable };

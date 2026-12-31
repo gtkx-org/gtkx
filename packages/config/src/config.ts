@@ -1438,6 +1438,7 @@ export {
     resolveControlledProps,
     resolveMcpSettings,
     resolveOmittedProps,
+    resolveReactCompilerOptions,
     resolveConfig,
     type AgentsOptions,
     type DeprecationsOptions,
