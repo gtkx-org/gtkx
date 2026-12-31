@@ -324,12 +324,9 @@ describe("screenshot", () => {
         );
 
         await open(popoverRef);
-
-        await waitFor(async () => {
-            const captured = await capture(firstWindow());
-            const offset = getCenter(captured, IN_POPOVER)[axis] - getCenter(captured, swatch)[axis];
-            expect(Math.abs(offset)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
-        });
+        const captured = await capture(firstWindow());
+        const offset = getCenter(captured, IN_POPOVER)[axis] - getCenter(captured, swatch)[axis];
+        expect(Math.abs(offset)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
     });
 
     it("draws a nested popover under its own button, in a window capture and in a widget capture", async () => {
@@ -351,14 +348,12 @@ describe("screenshot", () => {
         await open(nestedPopoverRef);
 
         for (const target of [firstWindow(), widgetFor(frameRef)]) {
-            await waitFor(async () => {
-                const captured = await capture(target);
-                const button = getCenter(captured, ABOVE_BUTTON).x;
-                const popover = getCenter(captured, IN_POPOVER).x;
-                const nested = getCenter(captured, IN_NESTED_POPOVER).x;
-                expect(Math.abs(popover - button)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
-                expect(Math.abs(nested - popover)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
-            });
+            const captured = await capture(target);
+            const button = getCenter(captured, ABOVE_BUTTON).x;
+            const popover = getCenter(captured, IN_POPOVER).x;
+            const nested = getCenter(captured, IN_NESTED_POPOVER).x;
+            expect(Math.abs(popover - button)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
+            expect(Math.abs(nested - popover)).toBeLessThanOrEqual(PLACEMENT_TOLERANCE);
         }
     });
 
@@ -375,13 +370,7 @@ describe("screenshot", () => {
         });
 
         await open(popoverRef);
-
-        const presented = await waitFor(async () => {
-            const captured = await capture(firstWindow());
-            getCenter(captured, IN_POPOVER);
-
-            return captured;
-        });
+        const presented = await capture(firstWindow());
 
         if (waits.window) {
             widgetFor(frameRef).queueResize();
