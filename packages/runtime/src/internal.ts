@@ -132,7 +132,16 @@ export { defineEnumType, defineStatics, resolveEnum, resolveEnumMembers } from "
 export { t } from "./t.js";
 export { resolveType } from "./type.js";
 export { refuseInvalidText } from "./text.js";
-export { fromValue, getBoxedValue, getValueType, intoValue, setBoxedValue, toValue, toValueHandle } from "./value.js";
+export {
+    fromValue,
+    getBoxedValue,
+    getValueType,
+    intoValue,
+    isByteArraySource,
+    setBoxedValue,
+    toValue,
+    toValueHandle,
+} from "./value.js";
 export { describeValueKind } from "./value-description.js";
 export { registerUnfillableSlots, unfillableSlots } from "./vfunc.js";
 export { callVfunc } from "./vfunc-call.js";

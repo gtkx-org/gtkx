@@ -1,6 +1,5 @@
 import type { FutureTypes } from "@gtkx/runtime";
-import { type Descriptor, t } from "@gtkx/runtime/internal";
-import { isUint8Array } from "node:util/types";
+import { type Descriptor, isByteArraySource, t } from "@gtkx/runtime/internal";
 import { Bytes, Variant as GeneratedVariant, VariantBuilder, VariantType } from "../glib.js";
 
 /** JavaScript type every GVariant basic type code unpacks to, with a nested variant held as `Nested`. */
@@ -685,7 +684,7 @@ const packByteArray = (node: ArrayNode, value: unknown): Variant => {
         value = new TextEncoder().encode(`${value}\0`);
     }
 
-    if (!isUint8Array(value) && !Array.isArray(value)) {
+    if (!isByteArraySource(value)) {
         throw new TypeError("Expected a string, Uint8Array, or array of byte values for a byte array (ay)");
     }
 

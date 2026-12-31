@@ -1158,6 +1158,7 @@ export {
     toValueHandle,
     transformValue,
     tryToValueHandle,
+    isByteArraySource,
     isValueInstance,
     ValueMarshalError,
     fromValue,
