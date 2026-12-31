@@ -2454,6 +2454,22 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             }),
         ],
     },
+    GtkTreeListModel: {
+        behaviors: [
+            {
+                create: ({ model, createFunc, passthrough = false, autoexpand = false }) =>
+                    model instanceof Gio.ListModel
+                        ? Gtk.TreeListModel.new(
+                              model,
+                              passthrough as boolean,
+                              autoexpand as boolean,
+                              createFunc as Gtk.TreeListModelCreateModelFunc,
+                          )
+                        : new Gtk.TreeListModel({ passthrough: passthrough as boolean }),
+                constructOnly: ["model", "createFunc"],
+            },
+        ],
+    },
     GListStore: {
         behaviors: [
             slot<Gio.ListStore, GObject.Object>("children", GObject.Object, {

@@ -1036,6 +1036,44 @@ type GtkMultiSorterProps = {
     children?: ReactNode;
 };
 
+/**
+ * Props of a `Gtk.TreeListModel` element, which lists the items of a model and, below each expanded row, the children of
+ * its item. `useTreeListModel` of `@gtkx/components` builds the same model from nested arrays.
+ *
+ * @example
+ * ```tsx
+ * const Folders = ({ folders }: { folders: Gio.ListModel }) => (
+ *     <GtkListView
+ *         factory={factory}
+ *         model={
+ *             <GtkNoSelection
+ *                 model={
+ *                     <GtkTreeListModel
+ *                         model={folders}
+ *                         createFunc={(item) => (item instanceof Folder ? item.children : null)}
+ *                     />
+ *                 }
+ *             />
+ *         }
+ *     />
+ * );
+ * ```
+ */
+type GtkTreeListModelElementProps = {
+    /**
+     * Model with the items at the top of the tree. Without one, the tree is empty. Another model, or an element of
+     * another type or with another `key`, builds a new tree with its rows collapsed, which the widget showing the
+     * element switches to and the `ref` receives. A component passed here must render its model from the start and keep
+     * it, because the tree does not follow a later one.
+     */
+    model?: NativeInstance<Gio.ListModel> | ReactElement | null | undefined;
+    /**
+     * Returns the model with the children of an item, or `null` for an item that can never have any. Without it, no row
+     * can be expanded. A new function keeps the expanded rows and applies to those that expand later.
+     */
+    createFunc?: Gtk.TreeListModelCreateModelFunc | null | undefined;
+};
+
 /** Props of a `Gio.ListStore` element. */
 type GListStoreProps = {
     /** Objects the store holds, in order. Each must be an instance of the store's `itemType`. */
@@ -1257,6 +1295,7 @@ export {
     type GtkCustomSorterProps,
     type GtkMultiFilterProps,
     type GtkMultiSorterProps,
+    type GtkTreeListModelElementProps,
     type GListStoreProps,
     type GtkDragSourceProps,
     type AlertDialogResponse,

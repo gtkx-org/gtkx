@@ -697,6 +697,14 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
         acceptedChildTypes: ["GtkSorter"],
         props: internal("GtkMultiSorterProps"),
     },
+    GtkTreeListModel: {
+        component: internal("createTreeListModelComponent"),
+        props: {
+            ...internal("GtkTreeListModelElementProps"),
+            composition: "factory",
+            constructOnly: ["model", "createFunc"],
+        },
+    },
     GListStore: {
         acceptedChildTypes: ["GObject"],
         props: internal("GListStoreProps"),

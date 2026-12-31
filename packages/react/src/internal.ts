@@ -26,6 +26,7 @@ export { createPortaledComponent, createSlotPortal } from "./components/portaled
 export { createCallbackActionComponent, createShortcutTriggerComponent } from "./components/shortcut.js";
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
 export { createSvgComponent } from "./components/svg.js";
+export { createTreeListModelComponent } from "./components/tree-list-model.js";
 export { createPreferencesWindowComponent, createWindowComponent } from "./components/window.js";
 export { applyMappedAccessible } from "./hooks/use-accessible-map.js";
 export { ParentWindowContext } from "./hooks/use-parent-window.js";
@@ -83,6 +84,7 @@ export type {
     GtkCustomSorterProps,
     GtkMultiFilterProps,
     GtkMultiSorterProps,
+    GtkTreeListModelElementProps,
     GListStoreProps,
     GtkDragSourceProps,
     AdwAlertDialogProps,
