@@ -42,6 +42,9 @@ const GRID_VIEW_PROPS = [
  *
  * The view scrolls only inside a `GtkScrolledWindow`; anywhere else it asks for the height of all its rows. GTK keeps
  * about 30 items bound for each of its `maxColumns` around the ones on screen, and each of them has a mounted cell.
+ *
+ * Orca does not read the `accessibleLabel` of the view. Give the name to a `GtkBox` around the view that has the
+ * `accessibleRole` `Gtk.AccessibleRole.GROUP`.
  */
 const GridView: GridViewComponent = function GridView(props: GridViewProps): ReactNode {
     const { renderItem, rowProps, shouldRecycle, ref } = props;

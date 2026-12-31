@@ -13,6 +13,9 @@
         },
         {
             "path": "./tests/exact-item-ids/tsconfig.json"
+        },
+        {
+            "path": "./tests/exact-prop-types/tsconfig.json"
         }
     ]
 }

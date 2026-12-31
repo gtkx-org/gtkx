@@ -6,7 +6,7 @@ import type {
     ListRowProps,
     ListRowPropsResolver,
 } from "@gtkx/components";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ColumnView, GridView, ListItemFactory, ListView } from "@gtkx/components";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
@@ -22,7 +22,7 @@ import {
     GtkNoSelection,
     GtkStringList,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { act, getWidgetText, render, screen, userEvent } from "@gtkx/testing";
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
 import { expanderNamed } from "./helpers/expanders.js";
@@ -93,7 +93,10 @@ const getRow = (text: string): Gtk.Widget => {
 };
 
 const getRowsWithClass = (name: string): string[] =>
-    letters.map(({ value }) => value).filter((text) => getRow(text).hasCssClass(name));
+    screen
+        .getAllByText(/^(?:Alpha|Beta|Gamma|Item \d+)$/)
+        .map((label) => getWidgetText(label) ?? "")
+        .filter((text) => getRow(text).hasCssClass(name));
 
 const markOnly =
     (marked: string, name = "added"): ListRowPropsResolver<string> =>
@@ -150,10 +153,9 @@ describe.each(VIEWS)("cssClasses of the rowProps of a %s", (kind) => {
 
     it("stay with their item while the view scrolls", async () => {
         await render(<View kind={kind} items={many} rowProps={markOnly("Item 1999")} />);
-        expect(getRow("Item 0")).not.toHaveClass("added");
+        expect(getRowsWithClass("added")).toEqual([]);
         await scrollToEnd();
-        expect(getRow("Item 1999")).toHaveClass("added");
-        expect(getRow("Item 1998")).not.toHaveClass("added");
+        expect(getRowsWithClass("added")).toEqual(["Item 1999"]);
     });
 
     it("leave the classes that GTK gives a row", async () => {
@@ -228,7 +230,7 @@ describe("rowProps of a row without content", () => {
 });
 
 describe("cssClasses and controllers of a ListItemFactory", () => {
-    const drawFactory = (drops: string[]): ReactNode => (
+    const drawFactory = (drops: string[]): ReactElement => (
         <ListItemFactory
             itemClass={Gtk.StringObject}
             rowProps={({ item, index }): ListRowProps => ({
