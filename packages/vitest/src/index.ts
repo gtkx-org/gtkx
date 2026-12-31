@@ -9,6 +9,7 @@ import {
     viteProjectRoot,
 } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
+import { installedDirectory } from "@gtkx/utils";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +33,7 @@ type PluginOptions = Partial<HeadlessOptions> &
     };
 
 const GTKX_INLINE_DEPS: RegExp[] = [/@gtkx\/(?!native)/, /[/\\]\.gtkx[/\\]/];
+const TESTING_PACKAGE = "@gtkx/testing";
 const DEFAULT_TIMEOUT = 30_000;
 
 const SHARED_WORKER_MESSAGE = [
@@ -111,6 +113,9 @@ const headlessPreloadSpecifier = (options: Partial<HeadlessOptions>): string => 
  * When that directory's path leaves too little room for the display's sockets, `/tmp`
  * takes its place.
  *
+ * A linked package that has a copy of `@gtkx/testing` of its own, as a package of a pnpm workspace has when it uses
+ * another version of Vitest, gets the project's copy instead, so both share renders, `screen` and the configuration.
+ *
  * `test.css` defaults to `true`, so a stylesheet imported with `?raw`, `?inline` or `?url` gives its text or path, as
  * it does in the app.
  *
@@ -150,6 +155,7 @@ const gtkx = (options: PluginOptions = {}): Plugin => {
             }
 
             return {
+                resolve: { dedupe: installedDirectory(root, TESTING_PACKAGE) === null ? [] : [TESTING_PACKAGE] },
                 test: {
                     globals: true,
                     css: config.test?.css ?? true,

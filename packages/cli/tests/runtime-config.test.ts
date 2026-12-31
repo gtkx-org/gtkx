@@ -1,7 +1,17 @@
 import { createConfigLoader } from "@gtkx/config/internal";
 import { runCommand } from "citty";
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import {
+    chmodSync,
+    cpSync,
+    existsSync,
+    mkdirSync,
+    readFileSync,
+    readdirSync,
+    realpathSync,
+    rmSync,
+    symlinkSync,
+} from "node:fs";
 import { join, relative } from "node:path";
 import { setImmediate, setTimeout } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -255,6 +265,72 @@ describe("runtime configuration", () => {
                 plugins: [gtkx({ localeDir: "locale" })],
                 test: { include: ["tests/*.test.ts"], env: ${JSON.stringify({ LANG: "fr_FR.UTF-8", LC_ALL: "fr_FR.UTF-8", LANGUAGE: "fr" })} },
             };`,
+        );
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
+    it.each([
+        ["shares the project's copy of @gtkx/testing with", "@gtkx/testing"],
+        ["runs the tests of a project that has @gtkx/testing only through", "helpers"],
+    ])("%s a linked package that has its own", async (_name, source) => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+        const installed = realpathSync(join(project.root, "node_modules/@gtkx/testing"));
+        const copy = join(project.root, "packages/helpers/node_modules/@gtkx/testing");
+
+        for (const entry of ["package.json", "dist"]) {
+            cpSync(join(installed, entry), join(copy, entry), { recursive: true });
+        }
+
+        symlinkSync(join(installed, "node_modules"), join(copy, "node_modules"), "dir");
+        symlinkSync("../packages/helpers", join(project.root, "node_modules/helpers"), "dir");
+
+        if (source === "helpers") {
+            rmSync(join(project.root, "node_modules/@gtkx/testing"));
+        }
+
+        project.write(
+            "packages/helpers/package.json",
+            JSON.stringify({ name: "helpers", version: "1.0.0", type: "module", exports: "./index.js" }),
+        );
+
+        project.write(
+            "packages/helpers/index.js",
+            `import { render } from "@gtkx/testing";
+            export { getByText, screen } from "@gtkx/testing";
+            export const renderWithProviders = (element, options) => render(element, options);`,
+        );
+
+        project.write(
+            "tests/app.test.jsx",
+            `import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { renderWithProviders } from "helpers";
+            import { getByText, screen } from ${JSON.stringify(source)};
+            import { expect, it } from "vitest";
+            it("queries what the shared package renders", async () => {
+                const queries = { getGreeting: (container) => getByText(container, "Hello") };
+                const { getGreeting } = await renderWithProviders(<GtkLabel label="Hello" />, { queries });
+                expect(getGreeting()).toBe(screen.getByText("Hello"));
+            });`,
+        );
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.jsx"] } };`,
         );
 
         const runner = await createVitest({
