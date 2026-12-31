@@ -99,6 +99,7 @@ type PointerTool = Pick<PointerSequence, "tool" | "axes">;
 type PressLocation = { widget: Gtk.Widget; point: Point; native: Gtk.Native & Gtk.Widget; target: Gtk.Widget };
 type Hover = { location: PressLocation; modifiers: Gdk.ModifierType; pointer: PointerTool };
 type PointerFocus = { isPointer: boolean; point: Point };
+type EmulatedObject<T extends object> = T & { [emulatedProperties]?: ReadonlyMap<string, unknown> };
 
 const TOP_LEFT: Point = { x: 0, y: 0 };
 const PHASE_ORDER = [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE];
@@ -168,7 +169,7 @@ const patchMethods = <T extends object>(instance: T, methods: Partial<T>): (() =
         descriptor: Object.getOwnPropertyDescriptor(instance, key),
     }));
 
-    Object.assign(instance, methods);
+    Object.defineProperties(instance, Object.getOwnPropertyDescriptors(methods));
 
     return () => {
         for (const { key, descriptor } of saved) {
@@ -838,7 +839,7 @@ const crossedControllersFor = (owner: Gtk.Widget, targets: (Gtk.Widget | undefin
         : [];
 
 const emulatePointerFocus = (controller: Gtk.EventControllerMotion, isPointer: boolean): (() => void) =>
-    patchMethods<Gtk.EventControllerMotion & { [emulatedProperties]?: ReadonlyMap<string, unknown> }>(controller, {
+    patchMethods<EmulatedObject<Gtk.EventControllerMotion>>(controller, {
         containsPointer: () => true,
         isPointer: () => isPointer,
         [emulatedProperties]: new Map([
@@ -1416,6 +1417,7 @@ export {
     runWithEventState,
     unhoverPointer,
     unwatchResets,
+    type EmulatedObject,
     type NativeGesture,
     type NativeStop,
     type Point,

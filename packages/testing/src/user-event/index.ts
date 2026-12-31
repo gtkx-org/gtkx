@@ -27,6 +27,7 @@ import {
     heldModifiers,
     keyboard,
     type KeyboardReport,
+    reportHeldModifiers,
     reportKeyboard,
     tab,
     type TabOptions,
@@ -511,6 +512,7 @@ const userEvent: UserEvent = {
 const resetUserEventState = (): void => {
     defaultState.modifierState = 0;
     defaultState.shiftedKeys.clear();
+    reportHeldModifiers(defaultState.modifierState);
 
     for (const held of defaultState.heldButtons.values()) {
         unwatchResets(held);
@@ -545,7 +547,7 @@ function createInstance(state: UserEventState, options: UserEventOptions): UserE
         tripleClick: after(
             silently((target: Gtk.Accessible, options?: PointerOptions) => tripleClick(state, target, options)),
         ),
-        tab: after(onWidget(tab)),
+        tab: after(onWidget((widget: Gtk.Widget, options?: TabOptions) => tab(state, widget, options))),
         type: after(
             onWidget((widget: Gtk.Widget, text: string, options?: TypeOptions): Promise<void> =>
                 type(state, widget, text, options),

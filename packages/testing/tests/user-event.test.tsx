@@ -2101,6 +2101,12 @@ describe("userEvent.type", () => {
         expect(second.getText()).toBe("Lovelace");
     });
 
+    it("repeats a key held for a count", async () => {
+        const entry = await renderTextBox();
+        await userEvent.type(entry, "abcde{Backspace>3/}f");
+        expect(editableText(entry)).toBe("abf");
+    });
+
     it("throws on an unknown or unclosed key descriptor without typing", async () => {
         const entry = await renderTextBox();
         await expect(userEvent.type(entry, "a{Unknown}")).rejects.toThrow();

@@ -1,7 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getInstanceType, registerClass, TYPE_INVALID, typeFromName, typeIsA } from "@gtkx/runtime";
-import { hasSignalListener, keepWrapper, getSharedClass } from "@gtkx/runtime/internal";
+import { emulatedProperties, getSharedClass, hasSignalListener, keepWrapper } from "@gtkx/runtime/internal";
 import { future } from "virtual:gtkx-config";
 import type { Step } from "../act.js";
 import type { UserEventState } from "./state.js";
@@ -15,15 +15,16 @@ import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
 import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
 import { getVisibleDialog, wrapEvent } from "./event-wrapper.js";
-import { patchMethods, runWithEventState } from "./pointer-sequence.js";
+import { type EmulatedObject, patchMethods, runWithEventState } from "./pointer-sequence.js";
 
 /** Options for `userEvent.tab`. */
 type TabOptions = {
-    /** Move focus backward instead of forward. */
+    /** Move focus backward instead of forward, as Tab does while Shift is held. */
     isShiftHeld?: boolean;
 };
 
 type KeyAction = { keyval: number; isPress: boolean; time?: number };
+type KeyToken = { keyval: number; pressCount: number; isRelease: boolean };
 type TypedStep = { text: string } | { actions: KeyAction[] };
 type ParseStep = { step: TypedStep; next: number };
 type KeyEventController = Gtk.EventControllerKey | Gtk.EventControllerLegacy;
@@ -42,6 +43,7 @@ type KeySource = { surface: Gdk.Surface; keyboard: Gdk.Device };
 const lastActivatedShortcuts: WeakMap<Gtk.ShortcutController, number> = new WeakMap();
 const lastModifiers: WeakMap<Gtk.EventControllerKey, Gdk.ModifierType> = new WeakMap();
 const handledPresses: WeakMap<Gtk.EventControllerKey, Set<number>> = new WeakMap();
+let restoreKeyboard: (() => void) | null = null;
 
 const KEY_MAP: Record<string, number> = {
     Enter: Gdk.KEY_Return,
@@ -69,6 +71,7 @@ const KEY_MAP: Record<string, number> = {
 const KEY_CONTROLLER_SIGNALS = ["key-pressed", "key-released", "modifiers"];
 const LEGACY_CONTROLLER_SIGNALS = ["event"];
 const LITERAL_BRACE = "{{";
+const HELD_KEY = /^(?<heldName>.+)>(?:(?<count>\d+)(?<release>\/?))?$/u;
 const LEVEL_MODIFIERS = [0, Gdk.ModifierType.SHIFT_MASK];
 const NO_TEXT_INPUT_MODIFIERS = Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.CONTROL_MASK;
 const CONTROL_CHARACTER = /\p{Cc}/u;
@@ -129,18 +132,6 @@ const SOURCE_COMPLETION_LIST_BOX_TYPE_NAME = "GtkSourceCompletionListBox";
 const heldModifiers = (state: UserEventState): string[] =>
     MODIFIER_NAMES.filter(([, mask]) => (state.modifierState & mask) !== 0).map(([name]) => name);
 
-const tab = (widget: Gtk.Widget, options?: TabOptions): Promise<void> =>
-    wrapEvent(widget, [
-        () => {
-            const direction = options?.isShiftHeld ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD;
-            const root = widget.getRoot();
-
-            if (root) {
-                root.childFocus(direction);
-            }
-        },
-    ]);
-
 const characterKeyval = (keyName: string): number | undefined => {
     const [character, ...rest] = Array.from(keyName);
 
@@ -165,19 +156,20 @@ const isTypeable = (keyval: number): boolean => {
     return isCharacter(keyval) || (display !== null && findLayoutKey(display, keyval) !== undefined);
 };
 
-const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRelease: boolean } => {
-    let keyName = token;
-    let isPress = true;
-    let isRelease = true;
-
-    if (keyName.startsWith("/")) {
-        keyName = keyName.slice(1);
-        isPress = false;
-    } else if (keyName.endsWith(">")) {
-        keyName = keyName.slice(0, -1);
-        isRelease = false;
+const splitKeyToken = (token: string): Omit<KeyToken, "keyval"> & { keyName: string } => {
+    if (token.startsWith("/")) {
+        return { keyName: token.slice(1), pressCount: 0, isRelease: true };
     }
 
+    const { heldName, count, release } = HELD_KEY.exec(token)?.groups ?? {};
+
+    return heldName === undefined
+        ? { keyName: token, pressCount: 1, isRelease: true }
+        : { keyName: heldName, pressCount: Math.max(Number(count ?? 1), 1), isRelease: release === "/" };
+};
+
+const parseKeyToken = (token: string): KeyToken => {
+    const { keyName, pressCount, isRelease } = splitKeyToken(token);
     const keyval = KEY_MAP[keyName] ?? characterKeyval(keyName) ?? namedKeyval(keyName);
 
     if (keyval === undefined) {
@@ -188,7 +180,7 @@ const parseKeyToken = (token: string): { keyval: number; isPress: boolean; isRel
         throw usageError(new Error(`No key of the keyboard layout types {${keyName}}`));
     }
 
-    return { keyval, isPress, isRelease };
+    return { keyval, pressCount, isRelease };
 };
 
 const characterKeyActions = (character: string): KeyAction[] => {
@@ -219,12 +211,8 @@ const parseBraceAt = (input: string, i: number): ParseStep => {
         throw usageError(new Error(`Unclosed key descriptor at ${String(i)} in "${input}"; type a literal { as {{`));
     }
 
-    const { keyval, isPress, isRelease } = parseKeyToken(input.slice(i + 1, endBrace));
-    const actions: KeyAction[] = [];
-
-    if (isPress) {
-        actions.push({ keyval, isPress: true });
-    }
+    const { keyval, pressCount, isRelease } = parseKeyToken(input.slice(i + 1, endBrace));
+    const actions = Array.from({ length: pressCount }, (): KeyAction => ({ keyval, isPress: true }));
 
     if (isRelease) {
         actions.push({ keyval, isPress: false });
@@ -268,6 +256,30 @@ const updateModifierState = (state: UserEventState, action: KeyAction): void => 
         state.modifierState |= mask;
     } else {
         state.modifierState &= ~mask;
+    }
+};
+
+const reportHeldModifiers = (modifierState: Gdk.ModifierType): void => {
+    const keyboard = Gdk.Display.getDefault()?.getDefaultSeat()?.getKeyboard();
+
+    if (!keyboard) {
+        return;
+    }
+
+    const previous = keyboard.getModifierState();
+    restoreKeyboard?.();
+
+    restoreKeyboard =
+        modifierState === 0
+            ? null
+            : patchMethods<EmulatedObject<Gdk.Device>>(keyboard, {
+                  modifierState,
+                  getModifierState: () => modifierState,
+                  [emulatedProperties]: new Map([["modifier-state", modifierState]]),
+              });
+
+    if (keyboard.getModifierState() !== previous) {
+        keyboard.notify("modifier-state");
     }
 };
 
@@ -954,8 +966,10 @@ const didGtkHandleKey = (widget: Gtk.Widget, action: KeyAction, modifiers: Gdk.M
 const didGtkHandleAction = (widget: Gtk.Widget, state: UserEventState, action: KeyAction): boolean => {
     const modifiers = state.modifierState;
     updateModifierState(state, action);
+    const isHandled = didGtkHandleKey(widget, action, modifiers);
+    reportHeldModifiers(state.modifierState);
 
-    return didGtkHandleKey(widget, action, modifiers);
+    return isHandled;
 };
 
 const needsShift = (widget: Gtk.Widget, state: UserEventState, keyval: number): boolean => {
@@ -1048,6 +1062,22 @@ const keySteps = function* (
             }
         };
     }
+};
+
+const tab = (state: UserEventState, widget: Gtk.Widget, options: TabOptions = {}): Promise<void> => {
+    if (future.v3RealKeyEvents) {
+        const input = options.isShiftHeld ? "{Shift>}{Tab}{/Shift}" : "{Tab}";
+
+        return wrapEvent(widget, keySteps(widget, state, parseKeyboardInput(input)));
+    }
+
+    const direction = options.isShiftHeld ? Gtk.DirectionType.TAB_BACKWARD : Gtk.DirectionType.TAB_FORWARD;
+
+    return wrapEvent(widget, [
+        () => {
+            widget.getRoot()?.childFocus(direction);
+        },
+    ]);
 };
 
 const keyLabel = (keyval: number): string => {
@@ -1143,6 +1173,7 @@ export {
     type KeyboardReport,
     keySteps,
     parseTypedInput,
+    reportHeldModifiers,
     reportKeyboard,
     tab,
     type TabOptions,

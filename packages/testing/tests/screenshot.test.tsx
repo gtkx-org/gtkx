@@ -362,6 +362,133 @@ describe("screenshot", () => {
         }
     });
 
+    it.each([
+        { waiting: "the window waits", waits: { window: true, popover: false } },
+        { waiting: "the popover waits", waits: { window: false, popover: true } },
+        { waiting: "both wait", waits: { window: true, popover: true } },
+    ])("captures a window and its open popover while $waiting for a frame", async ({ waits }) => {
+        const frameRef = createRef<Gtk.Box>();
+        const popoverRef = createRef<Gtk.Popover>();
+
+        await render(<AnchoredPopover direction={Gtk.ArrowType.DOWN} frameRef={frameRef} popoverRef={popoverRef} />, {
+            container: rootElement,
+        });
+
+        await open(popoverRef);
+        const presented = await waitFor(async () => {
+            const captured = await capture(firstWindow());
+            getCenter(captured, IN_POPOVER);
+
+            return captured;
+        });
+
+        if (waits.window) {
+            widgetFor(frameRef).queueResize();
+        }
+
+        if (waits.popover) {
+            widgetFor(popoverRef).getChild()?.queueResize();
+        }
+
+        const waiting = await capture(firstWindow());
+        expect(getCenter(waiting, ABOVE_BUTTON)).toEqual(getCenter(presented, ABOVE_BUTTON));
+        expect(getCenter(waiting, IN_POPOVER)).toEqual(getCenter(presented, IN_POPOVER));
+    });
+
+    it("captures a widget and a popover open on it while the widget waits for a frame", async () => {
+        const labelRef = createRef<Gtk.Label>();
+        const popoverRef = createRef<Gtk.Popover>();
+
+        await render(
+            <GtkBox>
+                <GtkLabel ref={labelRef} label="Before" style={{ backgroundColor: cssColor(FOREGROUND_BACKGROUND) }}>
+                    <GtkPopover ref={popoverRef} autohide={false}>
+                        <Swatch color={IN_POPOVER} />
+                    </GtkPopover>
+                </GtkLabel>
+            </GtkBox>,
+        );
+
+        await open(popoverRef);
+        await capture(firstWindow());
+        widgetFor(labelRef).setLabel("After");
+        const { pixels, width } = await capture(widgetFor(labelRef));
+        expect(pixelAt(pixels, width, 0, 0)).toEqual(FOREGROUND_BACKGROUND);
+    });
+
+    it("captures a popover with its arrow while its content waits for a frame", async () => {
+        const popoverRef = createRef<Gtk.Popover>();
+        await renderMenuButton(popoverRef);
+        await open(popoverRef);
+        const presented = await screenshot(widgetFor(popoverRef));
+        widgetFor(popoverRef).getChild()?.queueResize();
+        const waiting = await screenshot(widgetFor(popoverRef));
+        expect(waiting.data).toBe(presented.data);
+    });
+
+    it("captures a window whose open popover paints nothing", async () => {
+        const popoverRef = createRef<Gtk.Popover>();
+
+        await render(
+            <GtkMenuButton label="Open">
+                <GtkPopover ref={popoverRef} opacity={0}>
+                    <GtkLabel>Out of sight</GtkLabel>
+                </GtkPopover>
+            </GtkMenuButton>,
+        );
+
+        const window = firstWindow();
+        const closed = await screenshot(window);
+        await open(popoverRef);
+        const opened = await screenshot(window);
+        expect(opened).toMatchObject({ width: closed.width, height: closed.height });
+    });
+
+    it("captures a padded window that waits for a frame as it was drawn, and leaves its size alone", async () => {
+        const windowRef = createRef<Gtk.Window>();
+        const boxRef = createRef<Gtk.Box>();
+
+        await render(
+            <GtkWindow
+                ref={windowRef}
+                title="Padded"
+                decorated={false}
+                defaultWidth={160}
+                defaultHeight={100}
+                style={{ padding: 20 }}
+            >
+                <GtkBox ref={boxRef}>
+                    <Swatch color={ABOVE_BUTTON} />
+                </GtkBox>
+            </GtkWindow>,
+            { container: rootElement },
+        );
+
+        const window = widgetFor(windowRef);
+        const presented = await capture(window);
+        widgetFor(boxRef).queueResize();
+        const waiting = await capture(window);
+        expect(getCenter(waiting, ABOVE_BUTTON)).toEqual(getCenter(presented, ABOVE_BUTTON));
+        await wait(SETTLE_MS);
+        const drawn = await capture(window);
+        expect(drawn).toMatchObject({ width: presented.width, height: presented.height });
+    });
+
+    it.runIf(process.env.GSK_RENDERER === "gl")("captures a 3D transform as the window draws it", async () => {
+        const windowRef = createRef<Gtk.Window>();
+        const style = { backgroundColor: cssColor(IN_POPOVER), transform: "perspective(400px) rotateY(40deg)" };
+
+        await render(
+            <GtkWindow ref={windowRef} title="Perspective" decorated={false} defaultWidth={200} defaultHeight={200}>
+                <GtkBox style={style} />
+            </GtkWindow>,
+            { container: rootElement },
+        );
+
+        const { pixels, width, height } = await capture(widgetFor(windowRef));
+        expect(pixelAt(pixels, width, width / 2, height / 2)).toEqual(IN_POPOVER);
+    });
+
     it("captures content the compositor never presented", async () => {
         const { rerender } = await render(
             <GtkBox>
