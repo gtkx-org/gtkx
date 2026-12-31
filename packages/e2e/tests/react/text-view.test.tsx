@@ -20,7 +20,7 @@ import {
     GtkTextView,
 } from "@gtkx/jsx/gtk";
 import { GtkSourceBuffer, GtkSourceView } from "@gtkx/jsx/gtksource";
-import { GtkTextViewOverlayChild } from "@gtkx/react";
+import { flushSync, GtkTextViewOverlayChild } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import {
@@ -55,6 +55,7 @@ type SharedAnchorViewsProps = { hasAnchor: boolean; hasSecondaryView: boolean };
 type ChangingAnchorViewProps = { useSecondAnchor: boolean };
 type OwnOrder = { buffer: Gtk.TextBuffer; reorder: (items: string[]) => Promise<void>; unmount: () => Promise<void> };
 type SetItems = (items: string[]) => void;
+type SetRevealed = (isRevealed: boolean) => void;
 type Token = { key?: string; name?: string; text: string; weight?: number; underline?: Pango.Underline };
 type Note = { lines: string[]; leftMargin?: number };
 
@@ -629,6 +630,13 @@ const OwnOrderItems = ({ initial, ref }: { initial: string[]; ref: RefObject<Set
     useImperativeHandle(ref, () => setItems);
 
     return buildAnchorsAmongTags(items);
+};
+
+const Reveal = ({ children, ref }: { children: ReactNode; ref: RefObject<SetRevealed | null> }): ReactNode => {
+    const [isRevealed, setIsRevealed] = useState(false);
+    useImperativeHandle(ref, () => setIsRevealed);
+
+    return <GtkBox name="reveal">{isRevealed && children}</GtkBox>;
 };
 
 const renderOwnOrder = async (initial: string[]): Promise<OwnOrder> => {
@@ -2461,6 +2469,38 @@ describe("render - TextView overlay", () => {
         await waitFor(() => {
             expect(origin()).toEqual([35.5, 5]);
         });
+    });
+
+    it("shows a widget at its place in the first frame that draws it", async () => {
+        const setRevealedRef = createRef<SetRevealed>();
+
+        await render(
+            <Reveal ref={setRevealedRef}>
+                <GtkTextView
+                    overlay={
+                        <GtkTextViewOverlayChild position={() => ({ x: 30, y: 40 })}>
+                            <GtkButton label="over" />
+                        </GtkTextViewOverlayChild>
+                    }
+                />
+            </Reveal>,
+        );
+
+        const box = screen.getByName("reveal");
+
+        const origin = await new Promise((resolve) => {
+            box.addTickCallback(() => {
+                flushSync(() => setRevealedRef.current?.(true));
+
+                box.getFrameClock()?.once("paint", () => {
+                    resolve(getMarks().map((button) => originIn(getNoteView(), button)));
+                });
+
+                return false;
+            });
+        });
+
+        expect(origin).toEqual([[30, 40]]);
     });
 
     it("adds, reorders and removes widgets", async () => {
