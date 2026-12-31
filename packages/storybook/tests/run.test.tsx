@@ -1,7 +1,7 @@
-import type { Decorator, Meta, Preview, StoryObj } from "@gtkx/storybook";
+import type { Meta, Preview, StoryObj } from "@gtkx/storybook";
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwWindow } from "@gtkx/jsx/adw";
+import { AdwDialog, AdwWindow } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { composeStories, composeStory } from "@gtkx/storybook";
 import { cleanup, screen } from "@gtkx/testing";
@@ -133,18 +133,45 @@ describe("run", () => {
         await composed.run();
         expect(screen.getByName("count")).toHaveTextContent(/^2$/);
         await composed.run({ args: { label: "Increase" } });
-        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Increase" })).toBeVisible();
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName("Increase");
     });
 
-    it("shows a window story in its own window", async () => {
-        const { Shown } = composeStories({
-            default: { parameters: { gtkx: { preview: "window" } } },
-            Shown: { render: () => <AdwWindow title="Progress" defaultWidth={300} defaultHeight={200} /> },
+    it("cleans up the story that ran before", async () => {
+        const levels = [0];
+
+        const raise = () => {
+            levels.push(levels.length);
+
+            return () => levels.pop();
+        };
+
+        const { First, Second } = composeStories({
+            default: { beforeEach: raise, render: () => <GtkLabel name="level">{String(levels.at(-1))}</GtkLabel> },
+            First: {},
+            Second: {},
         });
 
-        await Shown.run();
+        await First.run();
+        await Second.run();
+        expect(screen.getByName("level")).toHaveTextContent(/^1$/);
+    });
+
+    it.each([
+        { preview: "window", content: <AdwWindow title="Progress" defaultWidth={300} defaultHeight={200} /> },
+        { preview: "dialog", content: <AdwDialog title="Progress" /> },
+    ])("shows and plays a $preview story in its own window", async ({ preview, content }) => {
+        const played: (string | null)[] = [];
+
+        const Shown = {
+            render: () => content,
+            play: ({ canvasElement }) => {
+                played.push(canvasElement instanceof Gtk.Window ? canvasElement.getTitle() : null);
+            },
+        } satisfies StoryObj;
+
+        await composeStory(Shown, { parameters: { gtkx: { preview } } }).run();
         expect(screen.getAllByRole(Gtk.AccessibleRole.WINDOW)).toHaveLength(1);
-        expect(screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Progress" })).toBeVisible();
+        expect(played).toEqual(["Progress"]);
     });
 
     it("rejects when a beforeEach function fails and undoes the earlier ones", async () => {
@@ -170,44 +197,5 @@ describe("run", () => {
         });
 
         await expect(Broken.run()).rejects.toThrow();
-    });
-});
-
-describe("decorators", () => {
-    const withFrame: Decorator = (Story) => (
-        <GtkBox name="frame">
-            <Story />
-        </GtkBox>
-    );
-
-    it("accepts a shared decorator for props of an interface and for a component without props", async () => {
-        interface CardProps {
-            title: string;
-        }
-
-        const Card = ({ title }: CardProps): ReactNode => <GtkLabel label={title} />;
-        const Empty = (): ReactNode => <GtkLabel label="No cards" />;
-        const cardMeta = { component: Card, args: { title: "Card" }, decorators: [withFrame] } satisfies Meta<typeof Card>;
-        const emptyMeta = { component: Empty, decorators: [withFrame] } satisfies Meta<typeof Empty>;
-        const cardStory: StoryObj<typeof cardMeta> = { decorators: [withFrame] };
-        const emptyStory: StoryObj<typeof emptyMeta> = { decorators: [withFrame] };
-        const typedStory: StoryObj<typeof Empty> = { decorators: [withFrame] };
-        await composeStory(cardStory, cardMeta).run();
-        expect(screen.getAllByName("frame")).toHaveLength(2);
-        expect(screen.getByText("Card")).toBeVisible();
-        await cleanup();
-        await composeStory(emptyStory, emptyMeta).run();
-        expect(screen.getAllByName("frame")).toHaveLength(2);
-        await cleanup();
-        await composeStory(typedStory, emptyMeta).run();
-        expect(screen.getByText("No cards")).toBeVisible();
-    });
-
-    it("accepts one decorator in place of an array in every scope", async () => {
-        const Badge = ({ text }: { text: string }): ReactNode => <GtkLabel label={text} />;
-        const meta = { component: Badge, args: { text: "New" }, decorators: withFrame } satisfies Meta<typeof Badge>;
-        const story: StoryObj<typeof meta> = { decorators: withFrame };
-        await composeStory(story, meta, { decorators: withFrame }).run();
-        expect(screen.getAllByName("frame")).toHaveLength(3);
     });
 });

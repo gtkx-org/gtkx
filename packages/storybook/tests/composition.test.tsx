@@ -1,4 +1,4 @@
-import type { Preview, StoryObj } from "@gtkx/storybook";
+import type { Decorator, Meta, Preview, StoryObj } from "@gtkx/storybook";
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
@@ -27,6 +27,12 @@ const preview = {
         ),
     ],
 } satisfies Preview;
+
+const withFrame: Decorator = (Story) => (
+    <GtkBox name="frame">
+        <Story />
+    </GtkBox>
+);
 
 describe("portable native stories", () => {
     it("renders a CSF component and updates its state through native clicks", async () => {
@@ -121,6 +127,44 @@ describe("portable native stories", () => {
         expect(Decorated.args.label).toBe("Story increment");
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Override increment" }));
         expect(screen.getByName("count")).toHaveTextContent(/^5$/);
+    });
+
+    it("accepts a shared decorator for a component without props or with an interface for them", async () => {
+        interface CardProps {
+            title: string;
+        }
+
+        const Card = ({ title }: CardProps): ReactNode => <GtkLabel>{title}</GtkLabel>;
+        const Empty = (): ReactNode => <GtkLabel>No cards</GtkLabel>;
+        const card = { component: Card, decorators: [withFrame] } satisfies Meta<typeof Card>;
+        const empty = { component: Empty, decorators: [withFrame] } satisfies Meta<typeof Empty>;
+        const Titled: StoryObj<typeof card> = { args: { title: "Inbox" }, decorators: [withFrame] };
+        const Framed: StoryObj<typeof empty> = { decorators: [withFrame] };
+        const Bare: StoryObj<typeof Empty> = { decorators: [withFrame] };
+        const TitledCard = composeStory(Titled, card);
+        const FramedEmpty = composeStory(Framed, empty);
+        const BareEmpty = composeStory(Bare, { component: Empty });
+
+        await render(
+            <GtkBox>
+                <TitledCard />
+                <FramedEmpty />
+                <BareEmpty />
+            </GtkBox>,
+        );
+
+        expect(screen.getAllByName("frame")).toHaveLength(5);
+        expect(screen.getByText("Inbox")).toBeVisible();
+        expect(screen.getAllByText("No cards")).toHaveLength(2);
+    });
+
+    it("accepts one decorator in place of an array in every scope", async () => {
+        const meta = { ...stories.default, decorators: withFrame } satisfies Meta<typeof Counter>;
+        const Framed: StoryObj<typeof meta> = { decorators: withFrame };
+        const FramedCounter = composeStory(Framed, meta, { decorators: withFrame });
+        await render(<FramedCounter />);
+        expect(screen.getAllByName("frame")).toHaveLength(3);
+        expect(screen.getByName("count")).toBeVisible();
     });
 
     it("cleans up effects when a story unmounts and restores its initial state on remount", async () => {

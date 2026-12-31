@@ -31,11 +31,11 @@ const EXPECT = Symbol.for("expect-global");
 const vitestExpect: unknown = Reflect.get(globalThis, EXPECT);
 const { composeStory } = await import("storybook/preview-api");
 const csf = await import("storybook/internal/csf");
-Reflect.set(globalThis, EXPECT, vitestExpect);
-
 const composeStoryAnnotations = composeStory as ComposeStory;
 const isConditionalArgIncluded: (argType: InputType, args: Args, globals: Args) => boolean = csf.includeConditionalArg;
 const isExportStory: (exportName: string, meta: ComponentMeta<Args>) => boolean | null = csf.isExportStory;
 const storyNameFromExport: (exportName: string) => string = csf.storyNameFromExport;
+
+Reflect.set(globalThis, EXPECT, vitestExpect);
 
 export { composeStoryAnnotations, isConditionalArgIncluded, isExportStory, storyNameFromExport };

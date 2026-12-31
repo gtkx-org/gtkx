@@ -77,7 +77,7 @@ type BeforeEach<TArgs extends object = Args> = (context: StoryContext<TArgs>) =>
 
 /** Story context with what a play function needs to use the rendered story. */
 type PlayContext<TArgs extends object = Args> = StoryContext<TArgs> & {
-    /** Window the story is rendered in. */
+    /** Window that shows the story. */
     canvasElement: Gtk.Widget;
     /** Queries of `@gtkx/testing` that search `canvasElement`. */
     canvas: BoundQueries;
@@ -208,10 +208,10 @@ type ComposedStory<TArgs extends object = Args> = ((args: Partial<TArgs>) => Rea
     /** Tags resulting from composition across annotation scopes. */
     tags: string[];
     /**
-     * Runs the story in a test: its `beforeEach` functions, a render with `@gtkx/testing`, which the project must
-     * have installed, and its `play` function. A story whose `gtkx.preview` parameter is `"window"` is rendered
-     * outside the test window. The `cleanup` of `@gtkx/testing`, which runs after each test, unmounts the story and
-     * then runs the functions that `beforeEach` returned.
+     * Runs the story in a test: its `beforeEach` functions, then `render` of `@gtkx/testing`, which the project must
+     * have installed, then its `play` function. A story whose `gtkx.preview` parameter is `"window"` or `"dialog"` is
+     * rendered outside the test window. The next `run` of any story, or the `cleanup` of `@gtkx/testing` after the
+     * test, unmounts the story and then runs the functions that `beforeEach` returned.
      *
      * @param context Values that replace those of the story, such as `{ args: { ...Story.args, label: "Open" } }`.
      * @throws If a `beforeEach` function, the render or the `play` function fails.

@@ -23,6 +23,10 @@ type StoryScopes<TArgs extends object> = {
 
 type RunContext<TArgs extends object> = Parameters<ComposedStory<TArgs>["run"]>[0];
 
+let currentRun = new AsyncDisposableStack();
+
+const cleanUpRun = (): Promise<void> => currentRun.disposeAsync();
+
 const requireObject = (value: unknown): void => {
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
         throw new TypeError("Expected a CSF3 annotation object");
@@ -45,8 +49,10 @@ const runStory = async <TArgs extends object>(
 ): Promise<void> => {
     const { render, userEvent, within } = await import("@gtkx/testing");
     const { addToCleanupQueue } = await import("@gtkx/testing/internal");
+    await cleanUpRun();
     const cleanups = new AsyncDisposableStack();
-    addToCleanupQueue(() => cleanups.disposeAsync());
+    currentRun = cleanups;
+    addToCleanupQueue(cleanUpRun);
 
     const composed = composeStoryAnnotations(
         { ...story, beforeEach: deferCleanups(story.beforeEach, cleanups) },
@@ -55,11 +61,11 @@ const runStory = async <TArgs extends object>(
         {
             render: componentRender(meta),
             renderToCanvas: async ({ storyContext, unboundStoryFn }) => {
-                const container = previewMode(storyContext) === "window" ? rootElement : undefined;
+                const container = previewMode(storyContext) === "content" ? undefined : rootElement;
                 const result = await render(createElement(unboundStoryFn, storyContext), { container });
                 cleanups.defer(result.unmount);
-                const canvasElement = result.container;
-                Object.assign(storyContext, { canvasElement, canvas: within(canvasElement), userEvent });
+                const canvas = within(result.container);
+                Object.assign(storyContext, { canvasElement: result.container, canvas, userEvent });
             },
         },
         exportName,

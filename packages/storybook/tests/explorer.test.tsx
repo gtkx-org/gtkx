@@ -65,6 +65,24 @@ describe("native story explorer", () => {
         expect(screen.getByName("count")).toHaveTextContent(/^2$/);
     });
 
+    it("shows a story without playing it", async () => {
+        const play = vi.fn();
+        const catalog = new StoryCatalog();
+
+        await catalog.load([
+            {
+                id: "played.stories.tsx",
+                title: "Played",
+                load: () =>
+                    Promise.resolve({ default: { render: () => <GtkLabel>Ready</GtkLabel> }, Default: { play } }),
+            },
+        ]);
+
+        await showExplorer(catalog);
+        expect(await screen.findByText("Ready")).toBeVisible();
+        expect(play).not.toHaveBeenCalled();
+    });
+
     it("filters navigation without discarding the current preview state", async () => {
         const catalog = await loadCounter();
         await showExplorer(catalog);
