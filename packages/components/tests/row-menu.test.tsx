@@ -4,11 +4,11 @@ import { ColumnView, GridView, ListView } from "@gtkx/components";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GMenu, GSimpleAction, GSimpleActionGroup } from "@gtkx/jsx/gio";
-import { GtkGestureClick, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkEntry, GtkGestureClick, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { useState } from "react";
 import { future } from "virtual:gtkx-config";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { frames } from "./helpers/frames.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
@@ -35,7 +35,7 @@ const rows = (count: number): ListItem<string>[] =>
 const renderRow = ({ item }: { item: string }): ReactNode => <GtkLabel label={item} heightRequest={30} />;
 
 const columns: ColumnViewColumn<string>[] = [
-    { id: "name", title: "Name", renderCell: renderRow },
+    { id: "name", title: "Name", expand: true, renderCell: renderRow },
     { id: "size", title: "Size", renderCell: () => null },
 ];
 
@@ -208,6 +208,94 @@ describe.each(views)("the row menu of a %s", (_name, View) => {
         await render(<Table View={View} rowMenu={null} />);
         await userEvent.pointer(await findRow("row 1"), "[MouseRight]");
         expect(getMenu()).toBeNull();
+    });
+});
+
+describe.each(views)("the direction of the row menu of a %s", (_name, View) => {
+    const { LTR, RTL } = Gtk.TextDirection;
+
+    const getSide = (row: Gtk.Widget): string => {
+        const popup = getMenu()?.getSurface() as Gdk.Surface & Gdk.Popup;
+        const [, bounds] = row.computeBounds(getView().getRoot() as Gtk.Window);
+        const pointer = bounds.getX() + bounds.getWidth() / 2;
+
+        return popup.getPositionX() + popup.getWidth() / 2 > pointer ? "right" : "left";
+    };
+
+    afterEach(() => {
+        Gtk.Widget.setDefaultDirection(LTR);
+    });
+
+    it.each([
+        ["right", "a left-to-right language", LTR, undefined],
+        ["left", "a right-to-left language", RTL, undefined],
+        ["left", "a right-to-left view", LTR, RTL],
+        ["right", "a left-to-right view", RTL, LTR],
+    ])("opens to the %s of the pointer in %s", async (side, _case, defaultDirection, textDirection) => {
+        Gtk.Widget.setDefaultDirection(defaultDirection);
+
+        await render(
+            <ScrollWrapper minContentWidth={600}>
+                <View
+                    items={rows(1)}
+                    rowMenu={<GMenu items={[{ label: "Rename", action: "row.rename" }]} />}
+                    {...(textDirection === undefined ? {} : { textDirection })}
+                />
+            </ScrollWrapper>,
+        );
+
+        const row = await findRow("row 0");
+        await userEvent.pointer(row, "[MouseRight]");
+        expect(await screen.findByText("Rename")).toBeVisible();
+        await frames(getView(), 5);
+        expect(getSide(row)).toBe(side);
+    });
+});
+
+describe.each(views)("a widget in the row menu of a %s", (_name, View) => {
+    const Rated = ({ onRate }: { onRate?: (id: string | null) => void }): ReactNode => {
+        const [target, setTarget] = useState<string | null>(null);
+
+        return (
+            <ScrollWrapper>
+                <View
+                    items={rows(5)}
+                    rowMenu={<GMenu items={[{ custom: "rating" }, { label: "Rename", action: "row.rename" }]} />}
+                    rowMenuCustomChildren={{
+                        rating: (
+                            <GtkBox>
+                                <GtkLabel label={`Rating of ${target ?? "nothing"}`} />
+                                <GtkButton label="Five Stars" onClicked={() => onRate?.(target)} />
+                                <GtkEntry accessibleLabel="Note" />
+                            </GtkBox>
+                        ),
+                    }}
+                    onSetupRowMenu={setTarget}
+                />
+            </ScrollWrapper>
+        );
+    };
+
+    it("works for the row that a right-click hits", async () => {
+        const onRate = vi.fn();
+        await render(<Rated onRate={onRate} />);
+        await userEvent.pointer(await findRow("row 2"), "[MouseRight]");
+        expect(await screen.findByText("Rating of 2")).toBeVisible();
+        await userEvent.click(screen.getByText("Five Stars"));
+        expect(onRate.mock.calls).toEqual([["2"]]);
+    });
+
+    it("takes the keyboard focus after Shift+F10", async () => {
+        await render(<Rated />);
+        await findRow("row 1");
+        getView().grabFocus();
+        await userEvent.keyboard(getView(), "{ArrowDown}");
+        await userEvent.keyboard(getView(), "{Shift>}{F10}{/Shift}");
+        expect(await screen.findByText("Rating of 1")).toBeVisible();
+        const note = screen.getByLabelText("Note");
+        await userEvent.type(note, "live");
+        expect(note).toHaveObjectProperty("text", "live");
+        expect(getMenu()?.getVisible()).toBe(true);
     });
 });
 
