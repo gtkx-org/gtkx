@@ -2,18 +2,20 @@ import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwActionRow } from "@gtkx/jsx/adw";
-import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkListBox } from "@gtkx/jsx/gtk";
+import { AdwActionRow, AdwAlertDialog } from "@gtkx/jsx/adw";
+import { GtkBox, GtkButton, GtkEntry, GtkLabel, GtkListBox, GtkWindow } from "@gtkx/jsx/gtk";
 import { act, findByText, render, screen, userEvent, waitFor, waitForElementToBeRemoved, within } from "@gtkx/testing";
 import { clearTimeout as cancel, setTimeout as schedule } from "node:timers";
 import { setTimeout as delay } from "node:timers/promises";
-import { useEffect, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type FakeTimerOptions = Parameters<typeof vi.useFakeTimers>[0];
 
 const TEST_TIMEOUT = 5000;
 const DEBOUNCE_MS = 200;
+const CLOSE_MS = 100;
 
 const failingCallback = (): never => {
     throw new Error("Never succeeds");
@@ -57,6 +59,40 @@ const renderRemovable = async (removableContent: ReactNode): Promise<Gtk.Widget>
 
     return screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Remove" });
 };
+
+const SaveAndClose = ({ children }: { children: (save: ReactElement) => ReactElement }): ReactNode => {
+    const [isOpen, setIsOpen] = useState(true);
+
+    const save = (
+        <GtkButton
+            label="Save"
+            onClicked={() => {
+                setTimeout(() => {
+                    setIsOpen(false);
+                }, CLOSE_MS);
+            }}
+        />
+    );
+
+    return isOpen && children(save);
+};
+
+const getSave = (): Gtk.Accessible => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
+
+const renderClosing = async (
+    role: Gtk.AccessibleRole,
+    children: (save: ReactElement) => ReactElement,
+): Promise<Gtk.Accessible> => {
+    await render(<SaveAndClose>{children}</SaveAndClose>);
+
+    return screen.getByRole(role, { name: "Editor" });
+};
+
+const renderWindow = (): Promise<Gtk.Accessible> =>
+    renderClosing(Gtk.AccessibleRole.WINDOW, (save) => <GtkWindow title="Editor">{save}</GtkWindow>);
+
+const renderDialog = (): Promise<Gtk.Accessible> =>
+    renderClosing(Gtk.AccessibleRole.ALERT_DIALOG, (save) => <AdwAlertDialog heading="Editor">{save}</AdwAlertDialog>);
 
 const waitForRemovalOfAbsentTarget = async (target: Parameters<typeof waitForElementToBeRemoved>[0]): Promise<void> => {
     await render(<GtkLabel>Test</GtkLabel>);
@@ -361,6 +397,100 @@ describe("waitForElementToBeRemoved", () => {
         await render(<GtkButton label="Permanent" />);
         const widget = await screen.findByText("Permanent");
         await expect(waitForElementToBeRemoved(widget, { timeout: 100 })).rejects.toThrow();
+    });
+
+    it.each([
+        ["a window", renderWindow],
+        ["a dialog in a window of its own", renderDialog],
+    ])("resolves once %s has closed", async (_name, renderEditor) => {
+        const editor = await renderEditor();
+        await userEvent.click(getSave());
+        await expect(waitForElementToBeRemoved(editor)).resolves.toBeUndefined();
+        expect(editor).not.toBeRooted();
+    });
+
+    it("keeps waiting for a window that is only hidden", async () => {
+        const Hideable = (): ReactNode => {
+            const [isVisible, setIsVisible] = useState(true);
+
+            return (
+                <GtkWindow title="Editor" visible={isVisible}>
+                    <GtkButton
+                        label="Hide"
+                        onClicked={() => {
+                            setIsVisible(false);
+                        }}
+                    />
+                </GtkWindow>
+            );
+        };
+
+        await render(<Hideable />);
+        const editor = screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Editor" });
+        const removal = waitForElementToBeRemoved(editor, { timeout: 200 });
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Hide" }));
+        await expect(removal).rejects.toThrow();
+        expect(editor).not.toBeVisible();
+    });
+
+    it.each([
+        ["getBy", getSave],
+        ["getAllBy", () => screen.getAllByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })],
+    ])("resolves once the %s query of its callback finds nothing", async (_name, query) => {
+        await render(<SaveAndClose>{(save) => <GtkBox>{save}</GtkBox>}</SaveAndClose>);
+        await userEvent.click(getSave());
+        await expect(waitForElementToBeRemoved(query)).resolves.toBeUndefined();
+        expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).toBeNull();
+    });
+
+    it("rejects when the query of its callback finds nothing from the start", async () => {
+        await render(<GtkLabel>Test</GtkLabel>);
+        await expect(waitForElementToBeRemoved(getSave)).rejects.toThrow();
+    });
+
+    it("takes no other error of its callback for a removal", async () => {
+        await render(<SaveAndClose>{(save) => <GtkBox>{save}</GtkBox>}</SaveAndClose>);
+        const failure = new Error("broken");
+        const targets = [getSave()];
+
+        const removal = waitForElementToBeRemoved(
+            () => {
+                const target = targets.pop();
+
+                if (target === undefined) {
+                    throw failure;
+                }
+
+                return target;
+            },
+            { timeout: 100 },
+        );
+
+        await expect(removal).rejects.toBe(failure);
+    });
+
+    describe.each([
+        ["a window", renderWindow],
+        ["a dialog in a window of its own", renderDialog],
+    ])("for %s that has already closed", (_name, renderEditor) => {
+        const closeEditor = async (): Promise<Gtk.Accessible> => {
+            const editor = await renderEditor();
+            await userEvent.click(getSave());
+
+            await waitFor(() => {
+                expect(editor).not.toBeRooted();
+            });
+
+            return editor;
+        };
+
+        it.skipIf(future.v3ClosedWindowErrors)("resolves", async () => {
+            await expect(waitForElementToBeRemoved(await closeEditor())).resolves.toBeUndefined();
+        });
+
+        it.runIf(future.v3ClosedWindowErrors)("rejects under future.v3ClosedWindowErrors", async () => {
+            await expect(waitForElementToBeRemoved(await closeEditor())).rejects.toThrow();
+        });
     });
 });
 

@@ -47,7 +47,7 @@ import {
     isWidgetValueMatch,
 } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
-import { isWindowActivated } from "./window-state.js";
+import { isWidgetRooted, isWindowActivated } from "./window-state.js";
 
 /** An asymmetric matcher for text, such as `expect.stringContaining("Save")`. */
 type AsymmetricTextMatcher = {
@@ -715,20 +715,6 @@ const nativePropertyTester: EqualityTester = (actual, expected) =>
 
 const isClassMatch = (actual: string[], expected: ClassExpectation): boolean =>
     actual.some((name) => isTextMatch(name, expected, "exact"));
-
-const isWidgetRooted = (widget: Gtk.Widget): boolean => {
-    const root = widget.getRoot();
-
-    if (root === null) {
-        return false;
-    }
-
-    if (root instanceof Gtk.Window) {
-        return Gtk.Window.listToplevels().includes(root);
-    }
-
-    return true;
-};
 
 const globalExpect = (): ExpectExtend | null => {
     const candidate: unknown = Reflect.get(globalThis, "expect");

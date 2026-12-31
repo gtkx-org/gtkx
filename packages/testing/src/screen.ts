@@ -1,37 +1,39 @@
-import type { RenderResult, Screen } from "./bound-queries.js";
+import type { Screen } from "./bound-queries.js";
+import type { DebugUtilities } from "./types.js";
+import { logWidget, type PrettyWidgetOptions } from "./pretty-widget.js";
+import { logRoles } from "./role-helpers.js";
+import { captureScreen } from "./screenshot.js";
+import { type Container, TOPLEVELS } from "./traversal.js";
+import { within } from "./within.js";
 
-const NO_RENDER_MESSAGE = "No render has been performed: call render() before using screen queries";
-
-const defaultScreen: RenderResult = new Proxy({} as RenderResult, {
-    get: (_target, property) => {
-        if (property === "baseElement" || property === "container") {
-            return throwNoRender();
-        }
-
-        return throwNoRender;
+const createDebugUtilities = (baseElement: Container): DebugUtilities => ({
+    debug: (element: Container | Container[] = baseElement, options?: PrettyWidgetOptions) => {
+        logWidget(element, options);
     },
+    logRoles: () => {
+        logRoles(baseElement);
+    },
+    screenshot: captureScreen,
 });
 
-const activeScreen: { current: RenderResult } = { current: defaultScreen };
+const openWindows: Screen = { ...within(TOPLEVELS), ...createDebugUtilities(TOPLEVELS) };
+const activeScreen: { current: Screen } = { current: openWindows };
 
 /**
- * Queries and debug utilities bound to the most recent render, scoped to the
- * current toplevel windows. Accessing it before any render throws.
+ * Queries and debug utilities bound to the most recent render, which search the current toplevel windows unless that
+ * render set a `baseElement`. Without a render, they search the current toplevel windows too, such as those of an app
+ * that the test started with `createRoot`.
  */
 const screen: Screen = new Proxy({} as Screen, {
     get: (_target, property): unknown => Reflect.get(activeScreen.current, property),
 });
 
-const throwNoRender = (): never => {
-    throw new Error(NO_RENDER_MESSAGE);
-};
-
-const setScreen = (result: RenderResult): void => {
+const setScreen = (result: Screen): void => {
     activeScreen.current = result;
 };
 
 const clearScreen = (): void => {
-    activeScreen.current = defaultScreen;
+    activeScreen.current = openWindows;
 };
 
-export { screen, setScreen, clearScreen };
+export { createDebugUtilities, screen, setScreen, clearScreen };

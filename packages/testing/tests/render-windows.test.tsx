@@ -14,11 +14,13 @@ import {
 } from "@gtkx/jsx/gtk";
 import { createRoot, rootElement } from "@gtkx/react";
 import { onExit } from "@gtkx/runtime";
-import { act, cleanup, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { act, cleanup, configure, getConfig, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { use, useEffect, useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
 
 const LOAD_MS = 300;
+const TEST_TIMEOUT = 10_000;
+const LONGER_THAN_A_TEST_MS = 3_600_000;
 
 const resolveLater = <T,>(value: T): Promise<T> =>
     new Promise((resolve) => {
@@ -34,6 +36,22 @@ const loadingApplication = (load: Promise<string>): ReactNode => (
         </GtkApplicationWindow>
     </GtkApplication>
 );
+
+const LateWindow = (): ReactNode => {
+    const [isLoaded, setIsLoaded] = useState(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setIsLoaded(true);
+        }, LOAD_MS);
+
+        return () => {
+            clearTimeout(timer);
+        };
+    }, []);
+
+    return isLoaded && <GtkApplicationWindow title="Notes" />;
+};
 
 const SplashThenMain = ({ onSplash }: { onSplash: (window: Gtk.Window) => void }): ReactNode => {
     const [splash, setSplash] = useState<Gtk.Window | null>(null);
@@ -172,6 +190,103 @@ describe("render of an app whose window waits", () => {
         const { container } = await render(loadingApplication(resolveLater("Product")), { container: rootElement });
         expect(container).toBe(screen.getByRole(Gtk.AccessibleRole.WINDOW, { name: "Boards" }));
         expect(screen.getByText("Product")).toBeVisible();
+    });
+
+    it(
+        "rejects as soon as the app ends without one",
+        async () => {
+            const { windowActivationTimeout } = getConfig();
+            configure({ windowActivationTimeout: LONGER_THAN_A_TEST_MS });
+            const ends: string[] = [];
+
+            try {
+                await expect(
+                    render(
+                        <GtkApplication
+                            applicationId="org.gtkx.endedapplication"
+                            onShutdown={() => {
+                                ends.push("shutdown");
+                            }}
+                        >
+                            <LateWindow />
+                        </GtkApplication>,
+                        { container: rootElement },
+                    ),
+                ).rejects.toThrow();
+            } finally {
+                configure({ windowActivationTimeout });
+            }
+
+            expect(ends).toEqual(["shutdown"]);
+        },
+        TEST_TIMEOUT,
+    );
+});
+
+describe("screen in a test that starts the app without render", () => {
+    it("finds the window that the app opens, and nothing after cleanup", async () => {
+        let ring = (): void => undefined;
+
+        const Alarm = (): ReactNode => {
+            const [isRinging, setIsRinging] = useState(false);
+
+            useEffect(() => {
+                ring = () => {
+                    setIsRinging(true);
+                };
+            }, []);
+
+            return (
+                isRinging && (
+                    <GtkApplicationWindow title="Alarm">
+                        <GtkLabel label="Wake up" />
+                    </GtkApplicationWindow>
+                )
+            );
+        };
+
+        const root = createRoot();
+
+        try {
+            await act(() => {
+                root.render(
+                    <GtkApplication applicationId="org.gtkx.clock" startupChildren={<Alarm />}>
+                        <GtkApplicationWindow title="Clock" />
+                    </GtkApplication>,
+                );
+            });
+
+            await screen.findByRole(Gtk.AccessibleRole.WINDOW, { name: "Clock" });
+            expect(screen.queryByText("Wake up")).toBeNull();
+
+            await act(() => {
+                ring();
+            });
+
+            expect(await screen.findByText("Wake up")).toBeVisible();
+        } finally {
+            await act(() => {
+                root.unmount();
+            });
+        }
+
+        await waitFor(() => {
+            expect(screen.queryAllByRole(Gtk.AccessibleRole.WINDOW)).toEqual([]);
+        });
+    });
+
+    it("searches the open windows again once cleanup has ended a render", async () => {
+        await render(<GtkLabel label="Rendered" />, { baseElement: new Gtk.Box() });
+        expect(screen.queryByText("Rendered")).toBeNull();
+        await cleanup();
+        const window = new Gtk.Window({ title: "Own", child: new Gtk.Label({ label: "Presented" }) });
+
+        try {
+            window.present();
+            expect(await screen.findByText("Presented")).toBeVisible();
+        } finally {
+            window.destroy();
+        }
     });
 });
 

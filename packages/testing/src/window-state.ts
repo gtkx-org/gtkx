@@ -38,6 +38,20 @@ const mappedToplevels = (): Gtk.Window[] =>
         .filter(isWindow)
         .filter((window) => window.getMapped());
 
+const isWidgetRooted = (widget: Gtk.Widget): boolean => {
+    const root = widget.getRoot();
+
+    if (root === null) {
+        return false;
+    }
+
+    if (root instanceof Gtk.Window) {
+        return Gtk.Window.listToplevels().includes(root);
+    }
+
+    return true;
+};
+
 const isContentless = (widget: Gtk.Widget): boolean => {
     const [, naturalWidth] = widget.measure(Gtk.Orientation.HORIZONTAL, -1);
 
@@ -128,6 +142,7 @@ export {
     findRenderedWindowFailure,
     isWindowActivated,
     isAllocated,
+    isWidgetRooted,
     isWindowBlockedByModal,
     mappedToplevels,
     watchActivationDecision,

@@ -1033,6 +1033,16 @@ type FutureOptions = {
      * menu
      */
     v3FocusableColumnHeaders?: boolean | undefined;
+    /**
+     * Whether `waitForElementToBeRemoved` of `@gtkx/testing` rejects for a window that has already closed when it is
+     * called, and for a dialog that has already closed in a window of its own, as it does for every other widget that
+     * is already gone. Start the wait before the window closes, or assert `not.toBeRooted()` after it has closed.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the call resolves for such a window or dialog
+     */
+    v3ClosedWindowErrors?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1091,6 +1101,7 @@ type ResolvedConfig = {
         v3ProjectModulePaths: boolean;
         v3DrawerToggleButton: boolean;
         v3FocusableColumnHeaders: boolean;
+        v3ClosedWindowErrors: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1277,6 +1288,7 @@ const futureSchema = z.strictObject({
     v3ProjectModulePaths: z.boolean({ error: "must be a boolean" }).optional(),
     v3DrawerToggleButton: z.boolean({ error: "must be a boolean" }).optional(),
     v3FocusableColumnHeaders: z.boolean({ error: "must be a boolean" }).optional(),
+    v3ClosedWindowErrors: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1494,6 +1506,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ProjectModulePaths: config.future?.v3ProjectModulePaths === true,
         v3DrawerToggleButton: config.future?.v3DrawerToggleButton === true,
         v3FocusableColumnHeaders: config.future?.v3FocusableColumnHeaders === true,
+        v3ClosedWindowErrors: config.future?.v3ClosedWindowErrors === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

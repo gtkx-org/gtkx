@@ -3,6 +3,7 @@ import type { Container } from "./traversal.js";
 import type { MatcherOptions, WaitForOptions } from "./types.js";
 import { getConfig } from "./config.js";
 import { runWithExpensiveErrorDiagnosticsDisabled, suggestionError } from "./errors.js";
+import { missingError } from "./missing-error.js";
 import { getSuggestedQuery, type Variant } from "./suggestions.js";
 import { waitFor } from "./wait-for.js";
 
@@ -141,7 +142,7 @@ const allOrThrow =
         const matches = allQuery(container, ...args);
 
         if (matches.length === 0) {
-            throw getMissingError(container, ...args);
+            throw missingError(getMissingError(container, ...args));
         }
 
         return matches;
@@ -198,7 +199,7 @@ const requireSingle =
         const match = query(container, ...args);
 
         if (match === null) {
-            throw getMissingError(container, ...args);
+            throw missingError(getMissingError(container, ...args));
         }
 
         return match;
