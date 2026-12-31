@@ -25,7 +25,7 @@ import {
 import { act, getWidgetText, render, screen, userEvent } from "@gtkx/testing";
 import { useEffect } from "react";
 import { describe, expect, it } from "vitest";
-import { expanderNamed } from "./helpers/expanders.js";
+import { expanderNamed, listRowByName } from "./helpers/expanders.js";
 import { unfinalized, watch } from "./helpers/model-release.js";
 import { ScrollWrapper } from "./helpers/scroll-wrapper.js";
 
@@ -37,6 +37,7 @@ type ViewProps = {
     rowProps?: ListRowPropsResolver<string>;
     renderItem?: ListItemRenderer<string>;
     expanderDescriptions?: ExpanderDescriptions;
+    defaultExpandedIds?: string[];
 };
 
 type LifetimeProps = { name: string; log: string[] };
@@ -67,16 +68,28 @@ function toItems(values: string[]): ListItem<string>[] {
     return values.map((value) => ({ id: value, value }));
 }
 
-const View = ({ kind, renderItem = renderText, expanderDescriptions, ...view }: ViewProps): ReactNode => (
+const View = ({
+    kind,
+    renderItem = renderText,
+    expanderDescriptions,
+    defaultExpandedIds,
+    ...view
+}: ViewProps): ReactNode => (
     <ScrollWrapper minContentHeight={300} maxContentHeight={300}>
         {kind === "GridView" && <GridView {...view} maxColumns={1} renderItem={renderItem} />}
         {kind === "ListView" && (
-            <ListView {...view} expanderDescriptions={expanderDescriptions} renderItem={renderItem} />
+            <ListView
+                {...view}
+                expanderDescriptions={expanderDescriptions}
+                defaultExpandedIds={defaultExpandedIds}
+                renderItem={renderItem}
+            />
         )}
         {kind === "ColumnView" && (
             <ColumnView
                 {...view}
                 expanderDescriptions={expanderDescriptions}
+                defaultExpandedIds={defaultExpandedIds}
                 columns={[
                     { id: "name", title: "Name", renderCell: renderItem },
                     { id: "copy", title: "Copy", renderCell: renderCopy },
@@ -321,6 +334,21 @@ describe.each(TREES)("accessible texts of the rowProps of a tree in a %s", (kind
         const descriptions = { expand: "Expand", collapse: "Collapse" };
         await render(<View kind={kind} items={office} rowProps={nameRow} expanderDescriptions={descriptions} />);
         expect(expanderNamed("Office, partly checked")).toHaveAccessibleDescription("614 megabytes, Expand");
+    });
+
+    it("follow the expansion of the row", async () => {
+        const rowProps = ({ item, isExpanded }: ListItemRenderArgs<string>): ListRowProps => ({
+            accessibleLabel: isExpanded === true ? `${item}, open` : `${item}, closed`,
+        });
+
+        await render(<View kind={kind} items={office} defaultExpandedIds={[]} rowProps={rowProps} />);
+
+        await act(() => {
+            listRowByName("Office, closed").setExpanded(true);
+        });
+
+        expect(expanderNamed("Office, open")).toBeVisible();
+        expect(expanderNamed("Writer, closed")).toBeVisible();
     });
 
     it("stay when the content of the row is replaced and go with the props", async () => {
