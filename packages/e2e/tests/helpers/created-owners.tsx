@@ -4,10 +4,11 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 
 type CreatedOwner = { owner: GObject.Object; model: Gio.ListModel; remove: () => void };
+type CreateOwner = (box: Gtk.Box) => CreatedOwner;
 
 const TITLES = ["First", "Second"];
 
-const CREATED_OWNERS: Record<string, (box: Gtk.Box) => CreatedOwner> = {
+const KEPT_OWNERS: Record<string, CreateOwner> = {
     AdwApplicationWindow: () => {
         const window = openDialogs(new Adw.ApplicationWindow());
 
@@ -110,6 +111,25 @@ const CREATED_OWNERS: Record<string, (box: Gtk.Box) => CreatedOwner> = {
     },
 };
 
+const EMPTIED_OWNERS: Record<string, CreateOwner> = {
+    AdwSidebar: (box) => createSidebar(box, Adw.SidebarMode.SIDEBAR),
+    "AdwSidebar in page mode": (box) => createSidebar(box, Adw.SidebarMode.PAGE),
+};
+
+const CREATED_OWNERS: Record<string, CreateOwner> = { ...KEPT_OWNERS, ...EMPTIED_OWNERS };
+
+const createSidebar = (box: Gtk.Box, mode: Adw.SidebarMode): CreatedOwner => {
+    const sidebar = new Adw.Sidebar({ mode });
+
+    for (const title of TITLES) {
+        const section = new Adw.SidebarSection({ title });
+        section.append(new Adw.SidebarItem({ title }));
+        sidebar.append(section);
+    }
+
+    return addTo(box, sidebar, sidebar.getSections());
+};
+
 const createLabels = (): Gtk.Label[] => TITLES.map((label) => new Gtk.Label({ label }));
 
 const addTo = <T extends Gtk.Widget>(box: Gtk.Box, owner: T, model: Gio.ListModel): CreatedOwner => {
@@ -154,4 +174,4 @@ const openDialogs = <T extends Adw.Window | Adw.ApplicationWindow>(window: T): T
     return window;
 };
 
-export { CREATED_OWNERS, type CreatedOwner };
+export { CREATED_OWNERS, type CreateOwner, EMPTIED_OWNERS, KEPT_OWNERS };

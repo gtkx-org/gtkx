@@ -2,11 +2,14 @@ import type { ListModel } from "@gtkx/gi/gio";
 import { ConnectFlags } from "@gtkx/gi/gobject";
 import { ListBox, type Widget } from "@gtkx/gi/gtk";
 import {
+    clearBeforeDispose,
     connectNativeSignal,
     getHandle,
     initializeWrapper,
     isNativeHandleAlive,
     keepWrapper,
+    resolveFunction,
+    resolveType,
     t,
 } from "@gtkx/runtime/internal";
 import { Sidebar, type SidebarItem, SidebarSection } from "../adw.js";
@@ -133,3 +136,13 @@ Object.defineProperty(SidebarSection.prototype, initializeWrapper, {
         this.getSidebar();
     },
 });
+
+/* TODO: A sidebar of libadwaita 1.9 reports its sections as removed when it goes away, while its model still has them,
+ * which ends the app if a list shows that model. Remove the sections first. Remove once GTKX requires Glitter 50.48, or a
+ * libadwaita release whose sidebar empties the model before it reports the removal.
+ * https://github.com/gtkx-org/gtkx/issues/4219
+ */
+clearBeforeDispose(
+    resolveType("libadwaita-1.so.0", "adw_sidebar_get_type"),
+    resolveFunction("libadwaita-1.so.0", "adw_sidebar_remove_all"),
+);
