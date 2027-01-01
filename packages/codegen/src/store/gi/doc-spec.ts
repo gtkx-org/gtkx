@@ -45,6 +45,10 @@ const MAIN_THREAD_DECODE_NOTE =
     "image is decoded. To avoid that, load the image into a `Gdk.Texture` with a library that decodes it elsewhere, " +
     "and pass the texture as `paintable`.";
 
+const MARKUP_TEXT_NOTE =
+    "The text is Pango markup, so a `&` or a `<` in it can leave the label blank. Pass text that can contain one, such as " +
+    "a name the user entered, through `markupEscapeText(text, -1)` from `@gtkx/gi/glib`.";
+
 const SETUP_NOTES: Record<string, string> = {
     GApplication:
         "A running application keeps the value it has when the prop changes or is removed, until the application is " +
@@ -58,6 +62,9 @@ const PROP_NOTES: Map<string, string> = new Map([
     ["AdwBottomSheet:open", OPEN_STATE_NOTE],
     ["AdwNavigationSplitView:show-content", OPEN_STATE_NOTE],
     ["AdwOverlaySplitView:show-sidebar", OPEN_STATE_NOTE],
+    ["AdwPreferencesGroup:description", MARKUP_TEXT_NOTE],
+    ["AdwPreferencesGroup:title", MARKUP_TEXT_NOTE],
+    ["AdwPreferencesPage:description", MARKUP_TEXT_NOTE],
     ["AdwTabOverview:open", OPEN_STATE_NOTE],
     ["GtkSearchBar:search-mode-enabled", OPEN_STATE_NOTE],
     ["GtkImage:file", MAIN_THREAD_DECODE_NOTE],

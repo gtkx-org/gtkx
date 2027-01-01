@@ -69,6 +69,9 @@ const rulesBody = (heading: string, hasReference: boolean, commands: string[][])
     "- Children are JSX, never `.append()`, `pack_start()`, `set_child()` or `add()`.",
     '- Signals are props: `onClicked`, not `widget.connect("clicked", ...)`.',
     "- Props are camelCase: `marginTop`, not `margin-top` or `margin_top`.",
+    "- Adwaita reads the titles, subtitles and descriptions of rows, groups and status pages as Pango markup, so text " +
+        "with `&` or `<` in it can show as blank. Set `useMarkup={false}` on a row that shows data, and pass data " +
+        "through `GLib.markupEscapeText(text, -1)` for an element without that prop, such as `AdwPreferencesGroup`.",
     "- There is no `Gtk.Template`, no `.ui` XML, and no `GtkBuilder`. The JSX tree is the definition.",
     "- Elements come from `@gtkx/jsx/<namespace>` and classes, enums and functions from " +
         "`@gtkx/gi/<namespace>`. Both are generated for this project by `gtkx codegen`, not installed from npm, " +

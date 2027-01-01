@@ -33,20 +33,24 @@ onlineManager.setEventListener((setOnline) => {
 
 const queryClient = new QueryClient();
 
-export const QueryProvider = ({ children }: { children: ReactNode }) => {
+const ClearOnUnmount = () => {
     useEffect(() => () => queryClient.clear(), []);
 
-    return (
-        <QueryClientProvider client={queryClient}>
-            {children}
-        </QueryClientProvider>
-    );
+    return null;
 };
+
+export const QueryProvider = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+        <ClearOnUnmount />
+        {children}
+    </QueryClientProvider>
+);
 ```
 
 - Without `setIsServer`, TanStack Query acts as on a server: by default it retries no failed query, and it ignores `refetchInterval`.
 - `onlineManager` pauses queries and mutations while the network is down, and resumes them when it returns.
 - `queryClient.clear()` cancels the timers of the queries that no component uses any more. Otherwise, they keep the process running after the last window closes, for five minutes by default.
+- `ClearOnUnmount` must be inside the provider. TanStack's `PersistQueryClientProvider`, if you use it in place of `QueryClientProvider`, then stops saving before the client is cleared. An effect in `QueryProvider` itself would clear the client first, and an empty cache would be saved over the persisted one.
 
 Then refetch stale queries when a window becomes active:
 

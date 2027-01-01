@@ -228,7 +228,7 @@ const layerShell = defineBehavior<Gtk.Window, GtkWindowProps>({
 export default defineElements({ GtkWindow: { behaviors: [layerShell] } });
 ```
 
-A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height.
+A window rendered as `<GtkApplicationWindow layer={LayerShell.Layer.TOP} anchor={[TOP, LEFT, RIGHT]} exclusiveZone="auto">` then spans the top edge and reserves its height. A link or a file dialog that such a window opens [ends the app](/guide/troubleshooting#a-layer-shell-window-ends-the-app) unless you open it without a parent.
 
 Declare each prop on the props interface of the module that owns the type, as the `declare module` block does.
 

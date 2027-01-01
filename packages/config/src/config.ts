@@ -327,7 +327,8 @@ type ElementsOptions = {
      * include the behaviors a component library exports, combine them with the app's own through
      * `mergeElementConfigs`. GTKX loads the module, and those that `elements.config` names, just before the first
      * module that uses `createRoot`, so a command that the entry runs without importing that module needs no display.
-     * When one of them imports a module that uses `createRoot`, GTKX loads them with the entry instead.
+     * When one of them imports a module that uses `createRoot`, GTKX loads them with the entry instead. Under
+     * `gtkx dev`, an edit to one of these modules, or to a module it imports, restarts the app.
      *
      * @defaultValue None: only the behaviors built into `@gtkx/react` apply
      */

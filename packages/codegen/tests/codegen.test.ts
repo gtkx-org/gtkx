@@ -2167,6 +2167,29 @@ describe("generated bindings", () => {
         expect(propBlock("menu-button.md", "iconName")).not.toContain("keeps its last value");
     });
 
+    it("documents the texts of preferences groups and pages as markup", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+
+        writeDocs({
+            ...(await resolveElementOptions({}, directory.path)),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+
+        const propBlock = (page: string, prop: string): string | undefined =>
+            readFileSync(join(outDir, "adw", page), "utf8")
+                .split(`### \`${prop}\``)[1]
+                ?.split("### ")[0];
+
+        expect(propBlock("preferences-group.md", "title")).toContain("markupEscapeText");
+        expect(propBlock("preferences-group.md", "description")).toContain("markupEscapeText");
+        expect(propBlock("preferences-page.md", "description")).toContain("markupEscapeText");
+        expect(propBlock("preferences-page.md", "title")).not.toContain("markupEscapeText");
+    });
+
     it("constructs records with new through their new constructor like GJS", async () => {
         using directory = createProject();
 
