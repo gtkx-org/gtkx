@@ -1,11 +1,11 @@
 ---
 title: "Advanced Testing"
-description: "Test notifications, desktop services, fake timers, command lines, drawn parts and drops from other apps."
+description: "Test notifications, desktop services, fake timers, command lines, drawn parts, drops from other apps and the built app."
 ---
 
 # Advanced Testing
 
-These tasks build on [Testing](/guide/testing), for apps that send notifications, talk to desktop services, take command-line arguments, draw their own content or take drops from other apps.
+These tasks build on [Testing](/guide/testing), for apps that send notifications, talk to desktop services, take command-line arguments, draw their own content or take drops from other apps, and for a test of the built app.
 
 ## Services on the session bus
 
@@ -133,7 +133,21 @@ await userEvent.click(
 
 ## A drop from another app
 
-<span id="a-drag-in-progress"></span>`userEvent.drop` makes a drag of the app itself, so a target that declines those with `onAccept={(drop) => drop.getDrag() === null}` declines it. Make `getDrag` return `null` while the test drops what another app would:
+<span id="a-drag-in-progress"></span>An `onAccept` handler can decline the drags of the app itself. It replaces GTK's check of `types` and `actions`, so it also has to check the type:
+
+```tsx
+<GtkDropTarget
+    types={[Gdk.FileList]}
+    actions={Gdk.DragAction.COPY}
+    onAccept={(drop) =>
+        drop.getDrag() === null &&
+        drop.getFormats()?.containGtype(Gdk.FileList) === true
+    }
+    onDrop={importFiles}
+/>
+```
+
+`userEvent.drop` makes a drag of the app itself too, so this target declines it. Make `getDrag` return `null` while the test drops what another app would:
 
 ```tsx
 await userEvent.dragAndDrop(screen.getByText("Groceries"), noteList);
@@ -161,3 +175,65 @@ await render(<SettingsPanel />);
 ```
 
 The value stays for the rest of the test file.
+
+## The built app
+
+Tests run the source of the app. [`gtkx build`](/guide/cli#gtkx-build) bundles its dependencies and leaves out the generated classes that the code does not use as values, so an app can pass its tests and still stop at start once it is built.
+
+A test can open the built app, because the processes it starts use the worker's display and session bus. GTK exports the windows of an application on that bus:
+
+```ts [tests/build.test.ts]
+import * as Gio from "@gtkx/gi/gio";
+import { execFileSync, spawn } from "node:child_process";
+import { beforeAll, expect, it, onTestFinished } from "vitest";
+
+const appId = "com.example.Notes";
+const appPath = "/com/example/Notes";
+
+beforeAll(() => {
+    execFileSync("npx", ["gtkx", "build"], { stdio: "inherit" });
+}, 120_000);
+
+it("opens the built app", { timeout: 30_000 }, async () => {
+    const app = spawn(process.execPath, ["dist/bundle.mjs"]);
+    onTestFinished(() => void app.kill());
+
+    let errors = "";
+    app.stderr.on("data", (data: Buffer) => {
+        errors += data.toString();
+    });
+
+    const bus = await Gio.busGet(Gio.BusType.SESSION);
+    const introspect = async () => {
+        const reply = await bus.call(
+            appId,
+            `${appPath}/window`,
+            "org.freedesktop.DBus.Introspectable",
+            "Introspect",
+            null,
+            null,
+            Gio.DBusCallFlags.NONE,
+            -1,
+        );
+        return String(reply.recursiveUnpack());
+    };
+    const windows = () => (app.exitCode === null ? introspect() : errors);
+
+    await expect
+        .poll(windows, { timeout: 20_000 })
+        .toContain('<node name="1"/>');
+});
+```
+
+`appPath` is the application ID with a `/` for each `.` and a `_` for each `-`. When the app exits with an error, the test fails with what the app printed. The build takes a few seconds for a small app and longer for a large one, so give `beforeAll` a timeout that fits yours.
+
+This test finds only what stops the app at start. To reach a feature that loads later, add a step that runs one of the app's actions and waits for the result:
+
+```ts
+const actions = Gio.DBusActionGroup.get(bus, appId, appPath);
+actions.activateAction("new-window", null);
+
+await expect
+    .poll(windows, { timeout: 5_000 })
+    .toContain('<node name="2"/>');
+```

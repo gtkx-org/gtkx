@@ -88,6 +88,14 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
      * that depends on no prop, such as connecting a signal or adding an event controller. An object that the parent
      * creates or owns gets the call when an element first configures it, and none when another element configures it
      * later.
+     *
+     * The handlers of an event controller added here should reach the object through the controller's `getWidget()`.
+     * While such a handler, or another function created in the same scope, refers to `object`, the object is never
+     * freed.
+     *
+     * GTKX calls no hook to undo this work when React removes the element, and the last call of `update` comes only for
+     * props that hold functions. A handler connected here to an object that outlives the element, such as a buffer that
+     * two views share, therefore keeps running. Connect such a handler with `useSignal` in a component instead.
      */
     init?: (object: T) => void;
     /**

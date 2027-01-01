@@ -141,6 +141,31 @@ const Editors = ({ split }: { split: boolean }) => {
 };
 ```
 
+## A widget that native code creates
+
+Some libraries create a widget for the app, such as the settings page of a plugin or the view of a `WebKit.WebInspector`. JSX does not take it as a child. Put it in an `AdwBin` from a layout effect, and take it out again in the effect's cleanup:
+
+```tsx [src/components/native-widget.tsx]
+import type * as Adw from "@gtkx/gi/adw";
+import type * as Gtk from "@gtkx/gi/gtk";
+import { AdwBin } from "@gtkx/jsx/adw";
+import { useLayoutEffect, useRef } from "react";
+
+export const NativeWidget = ({ widget }: { widget: Gtk.Widget }) => {
+    const ref = useRef<Adw.Bin>(null);
+
+    useLayoutEffect(() => {
+        const bin = ref.current;
+        bin?.setChild(widget);
+        return () => bin?.setChild(null);
+    }, [widget]);
+
+    return <AdwBin ref={ref} />;
+};
+```
+
+GTK refuses a widget that still has a parent, so without the cleanup the widget would be missing after `NativeWidget` mounts in another place.
+
 ## Objects a parent owns
 
 Some parents create an object themselves and keep it for their whole lifetime, such as an application's style manager or a source view's completion. The read-only property that holds it accepts an element of its class. GTKX applies the element's props and handlers to the parent's object instead of building one:

@@ -29,7 +29,7 @@ import { instanceFieldOwner, instanceFieldSlots } from "../store/gi/class.js";
 import { constantLiteral } from "../store/gi/constant.js";
 import { isSubclassOnly, requiresFactoryInitialization } from "../store/gi/constructor-props.js";
 import { docLinksFor } from "../store/gi/doc-links.js";
-import { annotationSpec } from "../store/gi/doc-spec.js";
+import { annotationSpec, signalNoteFor } from "../store/gi/doc-spec.js";
 import { enumStaticFunctions } from "../store/gi/function.js";
 import {
     LOOKED_UP_CALLBACK_DEPRECATION,
@@ -502,18 +502,18 @@ const signalEntries = (owners: MemberOwner[], options: SignalEntriesOptions): Or
     const { library, linksFor, nameFor, renderSignature, isSelfIncluded } = options;
 
     const signals = owners.flatMap(({ klass, namespace, origin }) =>
-        klass.signals.map((signal) => ({ signal, namespace, origin, name: nameFor(signal.name) })),
+        klass.signals.map((signal) => ({ signal, klass, namespace, origin, name: nameFor(signal.name) })),
     );
 
     return uniqBy(signals, ({ name }) => name)
         .filter(({ signal }) => isEmittableSignal(library, signal))
-        .map(({ signal, namespace, origin, name }) => {
+        .map(({ signal, klass, namespace, origin, name }) => {
             const tags = signalTags(linksFor(library, namespace), library, signal, isSelfIncluded);
 
             return {
                 name,
                 signature: renderSignature(library, signal),
-                doc: docMarkdown(tags.links, signal.doc, tags.identifiers),
+                doc: docWithNote(tags, signal.doc, signalNoteFor(klass, signal)),
                 notes: specNotes(tags),
                 origin,
             };
