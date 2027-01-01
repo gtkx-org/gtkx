@@ -1,6 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { onceSignal } from "@gtkx/runtime";
+import { keepingSelection } from "../utils/kept-selection.js";
 import { isShown, moveCursorTo } from "../utils/list-box-cursor.js";
 import { type AnyNode, elementNodes, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { isWithinHiddenActivity } from "./on-screen.js";
@@ -168,7 +169,7 @@ const moveFocusOutside = (widget: Gtk.Widget, root: Gtk.Root & Gtk.Widget): void
     widget.setCanFocus(false);
 
     try {
-        if (!focusFirstOutside(widget, root)) {
+        if (!keepingSelection(root, () => focusFirstOutside(widget, root))) {
             root.setFocus(null);
         }
     } finally {
@@ -245,7 +246,9 @@ const recoverFocus = (view: Adw.TabView): void => {
 
 const flushEmptiedLists = (): void => {
     for (const list of emptiedLists) {
-        if (!list.isFocus() || focusRowFrom(list, 0, 1)) {
+        const root = list.getRoot();
+
+        if (root?.getFocus() !== list || keepingSelection(root, () => focusRowFrom(list, 0, 1))) {
             emptiedLists.delete(list);
         }
     }
