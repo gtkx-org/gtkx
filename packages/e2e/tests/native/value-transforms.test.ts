@@ -36,13 +36,15 @@ const opaqueType = t.bind(library, "gtkx_opaque_get_type", [], t.biguint64)() as
 
 const frameRate = t.fn(library, "gtkx_frame_rate", {
     args: [],
-    returns: t.boxed("GValue", {
-        ownership: "borrowed",
-        sharedLibrary: "libgobject-2.0.so.0",
-        getTypeFnName: "g_value_get_type",
-        size: 24,
-    }),
-    isReturnUnpacked: true,
+    returns: {
+        ...t.boxed("GValue", {
+            ownership: "borrowed",
+            sharedLibrary: "libgobject-2.0.so.0",
+            getTypeFnName: "g_value_get_type",
+            size: 24,
+        }),
+        isUnpacked: true,
+    },
 });
 
 test("a value of a type with no JavaScript form reads as the string its transform produces", () => {

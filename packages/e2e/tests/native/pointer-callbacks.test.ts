@@ -450,13 +450,15 @@ const newFloatingClosure = {
 
 const newFloatingClosureValue = t.fn(library, "gtkx_closure_value_new_floating", {
     args: [],
-    returns: t.boxed("GValue", {
-        ownership: "full",
-        sharedLibrary: "libgobject-2.0.so.0",
-        getTypeFnName: "g_value_get_type",
-        size: 24,
-    }),
-    isReturnUnpacked: true,
+    returns: {
+        ...t.boxed("GValue", {
+            ownership: "full",
+            sharedLibrary: "libgobject-2.0.so.0",
+            getTypeFnName: "g_value_get_type",
+            size: 24,
+        }),
+        isUnpacked: true,
+    },
 });
 
 const newFloatingClosureList = t.fn(library, "gtkx_closure_list_new_floating", {

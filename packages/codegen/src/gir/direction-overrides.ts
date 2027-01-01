@@ -201,6 +201,10 @@ const V3_PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map
     ["gst_util_set_value_from_string:value", "inout"],
     ["gst_value_deserialize:dest", "inout"],
     ["gst_value_deserialize_with_pspec:dest", "inout"],
+    ["vips_value_set_array:value", "inout"],
+    ["vips_value_set_array_object:value", "inout"],
+    ["vips_value_set_ref_string:value", "inout"],
+    ["vips_value_set_save_string:value", "inout"],
 ]);
 
 export { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES, V3_PARAMETER_DIRECTION_OVERRIDES };

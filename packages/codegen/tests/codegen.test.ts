@@ -7475,6 +7475,155 @@ describe("generated bindings", () => {
         });
     });
 
+    it.each([
+        {
+            mode: "as GObject.Value objects by default",
+            v3ExactOutputTypes: false,
+            reads: `const content = (value: GObject.Value | null | undefined): string | null | undefined => value?.getString();
+                const filled = field.getValue() satisfies [boolean, unknown];
+                const values: (GObject.Value | null)[] = [field.value, GObject.getProperty(field, "value"), ...bound];
+                const parts: GObject.Value[] = field.getParts();
+                const details: Map<string, GObject.Value> = field.getDetails();
+                const read = {
+                    filled: filled[0],
+                    values: values.map(content),
+                    parts: [content(parts[0]), parts[1]?.getInt()],
+                    details: content(details.get("content")),
+                };`,
+            filled: false,
+        },
+        {
+            mode: "as what each GObject.Value holds under future.v3ExactOutputTypes",
+            v3ExactOutputTypes: true,
+            reads: `const written = new GObject.Value();
+                written.init(GObject.TYPE_STRING);
+                const filled: boolean = field.getValue(written);
+                // @ts-expect-error the property gives the content
+                field.value satisfies GObject.Value | null;
+                // @ts-expect-error the property gives the content
+                GObject.getProperty(field, "value") satisfies GObject.Value | null;
+                // @ts-expect-error the list holds the contents
+                field.getParts() satisfies GObject.Value[];
+                // @ts-expect-error the map holds the contents
+                field.getDetails() satisfies Map<string, GObject.Value>;
+                const read = {
+                    filled: [filled, written.getString()],
+                    values: [field.value, GObject.getProperty(field, "value"), ...bound],
+                    parts: field.getParts(),
+                    details: field.getDetails().get("content"),
+                };`,
+            filled: [true, "second"],
+        },
+    ])(
+        "gives the values of a property, a list and a hash table $mode",
+        async ({ v3ExactOutputTypes, reads, filled }) => {
+            using directory = createProject();
+            const library = join(directory.path, "libgtkx-certificate-field.so");
+
+            const flags = execFileSync(resolveExecutable("pkg-config"), ["--cflags", "--libs", "gobject-2.0"], {
+                encoding: "utf8",
+            });
+
+            execFileSync(resolveExecutable("gcc"), [
+                "-shared",
+                "-fPIC",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                join(import.meta.dirname, "fixtures/certificate-field.c"),
+                "-o",
+                library,
+                ...flags.trim().split(/\s+/),
+            ]);
+
+            const value = '<type name="GObject.Value" c:type="GValue*"/>';
+            const values = `<type name="GLib.List" c:type="GList*">${value}</type>`;
+
+            const method = (name: string, returns: string, parameters = "", identifier = `gtkx_field_${name}`) =>
+                `<method name="${name}" c:identifier="${identifier}">
+               <return-value transfer-ownership="full">${returns}</return-value>
+               <parameters>
+                 <instance-parameter name="self" transfer-ownership="none"><type name="Field" c:type="GtkxField*"/></instance-parameter>
+                 ${parameters}
+               </parameters>
+             </method>`;
+
+            const nothing = '<type name="none" c:type="void"/>';
+
+            writeFileSync(
+                join(directory.path, "Fields-1.0.gir"),
+                `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Fields" version="1.0" shared-library="${library}"
+                 c:identifier-prefixes="Gtkx" c:symbol-prefixes="gtkx">
+                 <class name="Field" c:type="GtkxField" parent="GObject.Object" glib:type-name="GtkxField"
+                   glib:get-type="gtkx_field_get_type">
+                   <constructor name="new" c:identifier="gtkx_field_new">
+                     <return-value transfer-ownership="full"><type name="Field" c:type="GtkxField*"/></return-value>
+                   </constructor>
+                   ${method("set_content", nothing, `<parameter name="values" transfer-ownership="none">${values}</parameter>`)}
+                   ${method("take_content", nothing, `<parameter name="value" transfer-ownership="full">${value}</parameter>`)}
+                   ${method(
+                       "get_value",
+                       '<type name="gboolean" c:type="gboolean"/>',
+                       `<parameter name="value" direction="out" caller-allocates="1" transfer-ownership="none">${value}</parameter>`,
+                       "gcr_certificate_field_get_value",
+                   )}
+                   ${method("get_parts", values)}
+                   ${method("get_details", `<type name="GLib.HashTable" c:type="GHashTable*"><type name="utf8"/>${value}</type>`)}
+                   <property name="value" writable="0" transfer-ownership="none"><type name="GObject.Value"/></property>
+                 </class>
+               </namespace>
+             </repository>`,
+            );
+
+            const { gi } = resolveStore(directory.path);
+
+            await runCodegen({
+                libraries: ["Fields-1.0"],
+                girPath: resolveGirPath([directory.path], directory.path),
+                gi,
+                future: { v3ExactOutputTypes },
+            });
+
+            const consumer = `import { Field } from "@gtkx/gi/fields";
+            import * as GObject from "@gtkx/gi/gobject";
+            const field = Field.new();
+            const empty = [field.value, GObject.getProperty(field, "value")];
+            const bound: Field["value"][] = [];
+            field.bindPropertyFull("value", new GObject.BindingGroup(), "source", GObject.BindingFlags.DEFAULT, (_binding, value) => {
+                bound.push(value);
+                return [false, null];
+            }, null);
+            field.takeContent("first");
+            const built = new GObject.Value();
+            built.init(GObject.TYPE_STRING);
+            built.setString("second");
+            field.setContent([1, built]);
+            ${reads}
+            console.log(JSON.stringify({ empty, ...read }));`;
+
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+            const output = execFileSync(process.execPath, ["consumer.ts"], {
+                cwd: directory.path,
+                encoding: "utf8",
+                stdio: "pipe",
+                timeout: 20_000,
+            });
+
+            expect(JSON.parse(output)).toEqual({
+                empty: [null, null],
+                filled,
+                values: ["second", "second", "first", "second"],
+                parts: ["second", 2],
+                details: "second",
+            });
+        },
+    );
+
     it("turns an object into text when its to_string function takes arguments or returns several values", async () => {
         using directory = createProject();
 
