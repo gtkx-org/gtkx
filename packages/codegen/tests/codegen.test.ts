@@ -2943,6 +2943,46 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("types D-Bus XML whose tags span several lines", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import type { DBusImplementation } from "@gtkx/gi/gio";
+            const XML = \`<node><interface name="org.example.Chooser">
+                <method name="Choose"
+                    ><arg type="u"
+                        direction="in"/></method>
+                <property name="Title"
+                    type="s" access="read"/>
+            </interface></node>\`;
+            type Chooser = DBusImplementation<typeof XML, "org.example.Chooser">;
+            export const chooser: Chooser = { Choose: (index) => void index.toFixed(), Title: "Images" };
+            // @ts-expect-error the property is a string
+            export const wrong: Chooser = { Choose: () => undefined, Title: 1 };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("types the arguments of a D-Bus signal without strict null checks", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import type { DBusExportedObject } from "@gtkx/gi/gio";
+            const XML = \`<node><interface name="org.example.Chooser">
+                <signal name="Chosen"><arg type="u"/></signal>
+            </interface></node>\`;
+            declare const chooser: DBusExportedObject<typeof XML, "org.example.Chooser">;
+            chooser.emitSignal("Chosen", 1);
+            // @ts-expect-error the argument is a number
+            chooser.emitSignal("Chosen", "first");
+            // @ts-expect-error the argument is missing
+            chooser.emitSignal("Chosen");`;
+
+        expect(diagnostics(directory.path, consumer, { strictNullChecks: false })).toEqual([]);
+    });
+
     it("takes mapped tuples as the value of a controlled D-Bus property", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
