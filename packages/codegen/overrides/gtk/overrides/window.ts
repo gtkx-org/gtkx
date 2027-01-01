@@ -9,7 +9,7 @@ import {
     setWrapperBorrow,
     t,
 } from "@gtkx/runtime/internal";
-import { Window } from "../gtk.js";
+import { IMMulticontext, Window } from "../gtk.js";
 
 const methods: {
     setDefaultWidget: Window["setDefaultWidget"];
@@ -25,6 +25,7 @@ const findHandler = t.bind(GOBJECT, "g_signal_handler_find", matchArgs, t.biguin
 const blockHandlers = t.bind(GOBJECT, "g_signal_handlers_block_matched", matchArgs, t.uint32);
 const unblockHandlers = t.bind(GOBJECT, "g_signal_handlers_unblock_matched", matchArgs, t.uint32);
 const clearNativeDefault = resolveFunction("libgtk-4.so.1", "gtk_window_set_default_widget");
+const preparedDisplays: WeakSet<Display> = new WeakSet();
 
 function retainCurrentDefault(window: Window): void {
     const widget = window.getDefaultWidget();
@@ -77,6 +78,30 @@ function followDefaultSeat(window: Window): void {
     }
 }
 
+/* TODO: GTK 4.22 asks a Wayland compositor for its text input when the first text field gets the focus. A field that goes
+ * away before the answer stays the current one, which ends the app when the compositor gives a window the focus. Get the
+ * text input with the first window of a display. Remove once every GTK release that GTKX supports forgets such a field,
+ * or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/3080
+ */
+function prepareTextInput(window: Window): void {
+    const display = window.getDisplay();
+
+    if (preparedDisplays.has(display)) {
+        return;
+    }
+
+    preparedDisplays.add(display);
+    const context = new IMMulticontext();
+    context.setClientWidget(window);
+    context.reset();
+    context.setClientWidget(null);
+
+    if (context.getContextId() === "wayland") {
+        display.sync();
+    }
+}
+
 function completeDefaultWidgetProperty(this: Window, propertyName: string): void {
     if (propertyName === "default-widget") {
         retainCurrentDefault(this);
@@ -87,6 +112,7 @@ function initializeWindow(this: Window): void {
     retainCurrentDefault(this);
     retainDisplay(this);
     followDefaultSeat(this);
+    prepareTextInput(this);
     const receiver = new WeakRef(this);
 
     this.on("notify::default-widget", () => {
@@ -103,6 +129,7 @@ function initializeWindow(this: Window): void {
         if (window !== undefined) {
             retainDisplay(window);
             followDefaultSeat(window);
+            prepareTextInput(window);
         }
     });
 }

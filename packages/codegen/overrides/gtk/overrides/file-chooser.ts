@@ -18,7 +18,7 @@ function extendFileChooser<T extends AnyClass<FileChooserLayer>>(layer: T): T {
 
     Object.defineProperty(layer.prototype, "removeFilter", {
         value: function (this: FileChooserLayer, filter: NativeInstance<FileFilter>): void {
-            if ([...this.getFilters()].some((item) => item === filter)) {
+            if (new Set<object>(this.getFilters()).has(filter)) {
                 reference(getHandle(filter));
                 keepWrapper(this);
                 removedFilters.getOrInsertComputed(this, () => new Set()).add(filter);
