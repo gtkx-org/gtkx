@@ -1084,6 +1084,8 @@ type FutureOptions = {
      * them only under `future.v3RealKeyEvents`. `grabFocus()` on the view still focuses a row. GTKX opens the menu of a
      * header itself, so `getHeaderMenu()` of the `Gtk.ColumnViewColumn` returns `null`.
      *
+     * A view with `hasUnfocusableHeaders` keeps its headers out of the focus.
+     *
      * Since 2.15.
      *
      * @defaultValue `false`: the headers never take the keyboard focus, and only a pointer sorts by a column or opens its

@@ -3,18 +3,27 @@ import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkGestureClick, type GtkPopoverMenuProps } from "@gtkx/jsx/gtk";
 import { createLogger, type Logger } from "@gtkx/utils";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import type { ColumnViewColumn } from "../types.js";
-import { focusTitle, getHeader, getTitles, type HasMenu, HeaderKeys } from "./header-keys.js";
+import {
+    closeHeader,
+    findFocusedTitle,
+    focusTitle,
+    getHeader,
+    getTitles,
+    type HasMenu,
+    HeaderKeys,
+} from "./header-keys.js";
 import { findChildAt, getPointArea, ViewMenu } from "./view-menu.js";
 
 type HeaderMenusProps = {
     view: Gtk.ColumnView | null;
     columns: readonly ColumnViewColumn<never>[];
+    hasUnfocusableHeaders?: boolean | undefined;
 };
 
-type HeaderControlsProps = HeaderMenusProps & { view: Gtk.ColumnView };
+type HeaderControlsProps = HeaderMenusProps & { view: Gtk.ColumnView; hasUnfocusableHeaders: boolean };
 
 type HeaderMenuProps = {
     view: Gtk.ColumnView;
@@ -38,7 +47,8 @@ function warnUnfocusableHeaders(columns: readonly ColumnViewColumn<never>[]): vo
 
     log.warn(
         "The headers of a ColumnView sort and open their menu only with a pointer. In GTKX 3, Tab and the arrow keys " +
-            "will reach them; set future.v3FocusableColumnHeaders to let them now.",
+            "will reach them; set future.v3FocusableColumnHeaders to let them now, or hasUnfocusableHeaders on the view " +
+            "to keep them out of the keyboard focus.",
     );
 }
 
@@ -77,7 +87,7 @@ const HeaderMenu = ({ view, column, popovers, place, onClosed }: HeaderMenuProps
     />
 );
 
-function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
+function HeaderControls({ view, columns, hasUnfocusableHeaders }: HeaderControlsProps): ReactNode {
     const [menu, setMenu] = useState<OpenMenu | null>(null);
     const [popovers] = useState(() => new Map<string, Gtk.PopoverMenu>());
     const hasMenu: HasMenu = (id): id is string => id !== null && popovers.get(id)?.getMenuModel() != null;
@@ -94,10 +104,16 @@ function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
     const close = ({ id, title }: OpenMenu): void => {
         setMenu((current) => (current?.id === id ? null : current));
 
-        if (title !== null) {
+        if (title !== null && !hasUnfocusableHeaders) {
             focusTitle(view, title);
         }
     };
+
+    useLayoutEffect(() => {
+        if (hasUnfocusableHeaders && findFocusedTitle(view) !== null) {
+            closeHeader(view);
+        }
+    }, [view, hasUnfocusableHeaders]);
 
     return (
         <>
@@ -106,7 +122,7 @@ function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
                 propagationPhase={Gtk.PropagationPhase.CAPTURE}
                 onPressed={(_count, x, y, gesture) => openAtPointer(x, y, gesture)}
             />
-            {future.v3FocusableColumnHeaders && (
+            {future.v3FocusableColumnHeaders && !hasUnfocusableHeaders && (
                 <HeaderKeys
                     view={view}
                     hasMenu={hasMenu}
@@ -127,13 +143,13 @@ function HeaderControls({ view, columns }: HeaderControlsProps): ReactNode {
     );
 }
 
-function HeaderMenus({ view, columns }: HeaderMenusProps): ReactNode {
-    if (process.env.NODE_ENV !== "production" && !future.v3FocusableColumnHeaders) {
+function HeaderMenus({ view, columns, hasUnfocusableHeaders = false }: HeaderMenusProps): ReactNode {
+    if (process.env.NODE_ENV !== "production" && !future.v3FocusableColumnHeaders && !hasUnfocusableHeaders) {
         warnUnfocusableHeaders(columns);
     }
 
     return view !== null && (future.v3FocusableColumnHeaders || columns.some(opensOwnMenu)) ? (
-        <HeaderControls view={view} columns={columns} />
+        <HeaderControls view={view} columns={columns} hasUnfocusableHeaders={hasUnfocusableHeaders} />
     ) : null;
 }
 

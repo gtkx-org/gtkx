@@ -103,13 +103,17 @@ function settleHeader(view: Gtk.ColumnView): void {
     header?.setCanFocus(header.getFocusChild() !== null);
 }
 
+function closeHeader(view: Gtk.ColumnView): void {
+    getHeader(view)?.setCanFocus(false);
+    view.grabFocus();
+}
+
 function focusTitle(view: Gtk.ColumnView, title: Gtk.Widget): void {
     const header = getHeader(view);
     header?.setCanFocus(true);
 
     if (!title.grabFocus() && header?.grabFocus() !== true) {
-        header?.setCanFocus(false);
-        view.grabFocus();
+        closeHeader(view);
     }
 }
 
@@ -179,4 +183,4 @@ function HeaderKeys({ view, hasMenu, onOpenMenu }: HeaderKeysProps): ReactNode {
     );
 }
 
-export { focusTitle, getHeader, getTitles, HeaderKeys, type HasMenu };
+export { closeHeader, findFocusedTitle, focusTitle, getHeader, getTitles, HeaderKeys, type HasMenu };
