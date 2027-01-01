@@ -9,6 +9,8 @@ type FocusedRow = {
 
 type RowTracker = {
     isShownBy: (row: Gtk.Widget) => boolean;
+    isRemoved: (row: Gtk.Widget) => boolean;
+    releaseCell: (row: Gtk.Widget, focus: Gtk.Widget) => void;
     getPosition: () => number;
 };
 
@@ -20,7 +22,8 @@ type RowKeeper = {
 type ListFocus = {
     root: Gtk.Root;
     focus: Gtk.Widget;
-    children: Map<Gtk.ListBase, Gtk.Widget | null>;
+    holder: Gtk.Widget;
+    rows: Map<Gtk.ListBase, Gtk.Widget>;
     trackers: Map<Gtk.ListBase, RowTracker | undefined>;
 };
 
@@ -30,7 +33,7 @@ type WaitingRow = {
     tracker: RowTracker | undefined;
 };
 
-const keptWidgets: Set<Gtk.Widget> = new Set();
+const keptFocuses: Set<ListFocus> = new Set();
 const waitingRows: WeakMap<Gtk.ListBase, WaitingRow> = new WeakMap();
 let isKeepingFocus = false;
 
@@ -50,7 +53,9 @@ function findWaitingRow(list: Gtk.ListBase): WaitingRow | null {
     return waiting !== undefined && list.getRoot()?.getFocus() === findReleasedFocus(waiting.holder) ? waiting : null;
 }
 
-const isWaitingForRow = (list: Gtk.ListBase): boolean => findWaitingRow(list) !== null;
+const isKept = (focus: Gtk.Widget): boolean => keptFocuses.values().some((entry) => entry.focus === focus);
+const isHolder = (list: Gtk.ListBase): boolean => keptFocuses.values().some(({ holder }) => holder === list);
+const isWaitingForRow = (list: Gtk.ListBase): boolean => isHolder(list) || findWaitingRow(list) !== null;
 
 function findTracker({ list, row }: FocusedRow, keeper?: RowKeeper): RowTracker | undefined {
     const waiting = findWaitingRow(list);
@@ -63,15 +68,15 @@ function findListFocus(toplevel: Gtk.Widget, keeper?: RowKeeper): ListFocus | nu
     const path = root === null ? [] : getFocusPath(root);
     const [focus] = path;
 
-    if (root === null || focus === undefined || keptWidgets.has(focus)) {
+    if (root === null || focus === undefined || isKept(focus)) {
         return null;
     }
 
-    const rows = findFocusedRows(path);
-    const children = new Map(rows.map(({ list }) => [list, list.getFocusChild()]));
-    const trackers = new Map(rows.map((entry) => [entry.list, findTracker(entry, keeper)]));
+    const focused = findFocusedRows(path);
+    const rows = new Map(focused.map(({ list, row }) => [list, row]));
+    const trackers = new Map(focused.map((entry) => [entry.list, findTracker(entry, keeper)]));
 
-    return rows.length === 0 ? null : { root, focus, children, trackers };
+    return focused.length === 0 ? null : { root, focus, holder: focus, rows, trackers };
 }
 
 function findFocusedRow(view: Gtk.Widget): Gtk.Widget | null {
@@ -172,8 +177,50 @@ function enterRowOnLayout(list: Gtk.ListBase, waiting: WaitingRow): void {
     });
 }
 
-function replaceFocus({ root, focus, children, trackers }: ListFocus): void {
-    const list = children.keys().find((candidate) => candidate.getRoot() !== null);
+function focusList(root: Gtk.Root, list: Gtk.ListBase): void {
+    movingFocus(list, () => {
+        Gtk.Root.prototype.setFocus.call(root, list);
+    });
+}
+
+function findKeptFocus({ root, holder }: ListFocus): Gtk.Widget | null {
+    const focus = root.getFocus();
+
+    return focus === holder || focus === findReleasedFocus(holder) ? focus : null;
+}
+
+function leaveRemovedRow(entry: ListFocus): void {
+    const { root, rows, trackers } = entry;
+    const focus = findKeptFocus(entry);
+
+    const removed = findFocusedRows(focus === null ? [] : getAncestry(focus)).find(
+        ({ list, row }) => trackers.get(list)?.isRemoved(row) === true,
+    );
+
+    if (focus === null || removed === undefined) {
+        return;
+    }
+
+    const { list, row } = removed;
+    rows.delete(list);
+    trackers.get(list)?.releaseCell(row, focus);
+
+    if (focus.getRoot() === null) {
+        list.setFocusChild(null);
+    } else {
+        entry.holder = list;
+        focusList(root, list);
+    }
+}
+
+function leaveRemovedRows(): void {
+    for (const entry of keptFocuses) {
+        leaveRemovedRow(entry);
+    }
+}
+
+function replaceFocus({ root, focus, trackers }: ListFocus): void {
+    const list = trackers.keys().find((candidate) => candidate.getRoot() !== null);
 
     if (list === undefined) {
         return;
@@ -182,37 +229,39 @@ function replaceFocus({ root, focus, children, trackers }: ListFocus): void {
     const tracker = trackers.get(list);
     const position = tracker?.getPosition() ?? -1;
 
-    movingFocus(list, () => {
-        if (position === -1) {
-            list.grabFocus();
-        } else {
-            Gtk.Root.prototype.setFocus.call(root, list);
-        }
-    });
+    if (position === -1) {
+        movingFocus(list, () => list.grabFocus());
+    } else {
+        focusList(root, list);
+    }
 
     if (tracker !== undefined) {
         enterRowOnLayout(list, { focus, holder: root.getFocus() ?? list, tracker });
     }
 }
 
-function restoreFocus(entry: ListFocus): void {
-    const { root, focus, children, trackers } = entry;
-    const current = root.getFocus();
+function isLost({ focus, trackers }: ListFocus): boolean {
+    return (
+        focus.getRoot() === null ||
+        findFocusedRows(getAncestry(focus)).some(({ list, row }) => trackers.get(list)?.isShownBy(row) === false)
+    );
+}
 
-    if (current !== focus && current !== findReleasedFocus(focus)) {
+function restoreFocus(entry: ListFocus): void {
+    const { focus, holder, rows, trackers } = entry;
+
+    if (findKeptFocus(entry) === null) {
         return;
     }
 
-    if (focus.getRoot() === null) {
+    if (holder !== focus || isLost(entry)) {
         replaceFocus(entry);
 
         return;
     }
 
     for (const { list, row } of findFocusedRows(getAncestry(focus))) {
-        if (children.get(list) === row) {
-            list.setFocusChild(row);
-        } else {
+        if (rows.get(list) !== row) {
             regrabFocus(focus);
             enterRowOnLayout(list, { focus, holder: focus, tracker: trackers.get(list) });
         }
@@ -224,23 +273,19 @@ function keepingListFocus(change: () => void, keeper?: RowKeeper): void {
         .map((toplevel) => findListFocus(toplevel, keeper))
         .filter((entry) => entry !== null);
 
-    for (const { focus, children } of focused) {
-        keptWidgets.add(focus);
-
-        for (const list of children.keys()) {
-            list.setFocusChild(null);
-        }
+    for (const entry of focused) {
+        keptFocuses.add(entry);
     }
 
     try {
         change();
 
-        if (focused.some(({ focus }) => focus.getRoot() === null)) {
+        if (focused.some(isLost)) {
             keeper?.restoreRows?.();
         }
     } finally {
         for (const entry of focused) {
-            keptWidgets.delete(entry.focus);
+            keptFocuses.delete(entry);
             restoreFocus(entry);
         }
     }
@@ -261,6 +306,7 @@ export {
     isKeepingListFocus,
     isWaitingForRow,
     keepingListFocus,
+    leaveRemovedRows,
     leaveUnfocusableRows,
     type RowKeeper,
     type RowTracker,

@@ -222,6 +222,14 @@ function applyItems<T>(
     }
 }
 
+function hasObject(model: GObject.Object | null, object: GObject.Object): boolean {
+    return (
+        model instanceof KeyedListModelClass &&
+        object instanceof ItemObjectClass &&
+        model.objects.get(object.key) === object
+    );
+}
+
 function createListModel<T>(items: readonly T[], key: KeyGetter<T>): ListModelStore<T> {
     const model = new KeyedListModelClass() as ListModelStore<T>;
     applyItems(model, items, key);
@@ -343,6 +351,7 @@ const KeyedListModelClass = getSharedClass(Symbol.for("gtkx.components.keyed-lis
 export {
     applyItems,
     createListModel,
+    hasObject,
     ItemObject,
     ItemObjectClass,
     toKeyedRows,

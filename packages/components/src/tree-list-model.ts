@@ -198,6 +198,9 @@ function createTree<T>(root: ListModelStore<T>, options: RefObject<TreeOptions<T
     return { state, model };
 }
 
+const hasTreeRow = (model: Gtk.TreeListModel, item: GObject.Object): boolean =>
+    item instanceof Gtk.TreeListRow && model.getRow(item.getPosition()) === item;
+
 /**
  * Returns a `Gtk.TreeListModel` over nested arrays, for a list view's or column view's `model` or a selection model
  * around it. Its items are `Gtk.TreeListRow`s, which `GtkTreeExpander` takes as `listRow`. Each level holds one
@@ -250,7 +253,7 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
             (change) => {
                 syncRoots({ state, model }, items, latest.current.key, change);
             },
-            { trackRow: (row) => trackRow(row, findPosition) },
+            { trackRow: (row) => trackRow(row, { hasItem: (item) => hasTreeRow(model, item), findPosition }) },
         );
     }, [state, model, announcer, items, getChildren, latest]);
 
@@ -261,4 +264,4 @@ function useTreeListModel<T>(items: readonly T[], options: TreeListModelOptions<
     return model;
 }
 
-export { createTree, syncRoots, useTreeListModel, type Tree };
+export { createTree, hasTreeRow, syncRoots, useTreeListModel, type Tree };
