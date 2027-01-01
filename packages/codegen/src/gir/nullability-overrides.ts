@@ -205,7 +205,6 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["udisks_client_get_object_manager:return", false],
     ["GDBusObjectManagerClient:object-path", false],
     ["GDBusObjectManagerServer:object-path", false],
-    /* An AdwPreferencesPage without a name reads NULL here, although gtk_widget_get_name never returns it. */
     ["GtkWidget:name", true],
     ["adw_application_get_style_manager:return", false],
     ["adw_enum_list_item_get_name:return", false],

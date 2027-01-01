@@ -9318,12 +9318,15 @@ describe("generated bindings", () => {
                 future: { v3NullableReturns },
             });
 
-            const withoutNull = [
+            const acceptedByDefault = [
                 'view.on("create-window", () => null);',
                 "job.send((_job, error) => error satisfies Error);",
             ];
 
-            const withNull = ['Regex.new("a", RegexCompileFlags.DEFAULT, RegexMatchFlags.DEFAULT) satisfies Regex;'];
+            const acceptedUnderFlag = [
+                'Regex.new("a", RegexCompileFlags.DEFAULT, RegexMatchFlags.DEFAULT) satisfies Regex;',
+            ];
+
             const override = [
                 "protected override vfuncLookupCertificateIssuer(): TlsCertificate | null { return null; }",
             ];
@@ -9337,8 +9340,8 @@ describe("generated bindings", () => {
                 ${expectedLines(override, v3NullableReturns).join("\n")}
             }
             export const use = (view: TabView, job: PrintJob, gesture: Gesture): void => {
-                ${expectedLines(withoutNull, !v3NullableReturns).join("\n")}
-                ${expectedLines(withNull, v3NullableReturns).join("\n")}
+                ${expectedLines(acceptedByDefault, !v3NullableReturns).join("\n")}
+                ${expectedLines(acceptedUnderFlag, v3NullableReturns).join("\n")}
                 view.on("create-window", () => view);
                 gesture.setSequenceState(null, EventSequenceState.CLAIMED) satisfies boolean;
                 gesture.getSequenceState(null) satisfies EventSequenceState;
