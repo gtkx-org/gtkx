@@ -132,10 +132,18 @@ camel_mime_filter_init (CamelMimeFilter *self)
   (void) self;
 }
 
+/* Fills the head room of `in` with zeros. */
+static void
+use_head_room (const gchar *in, gsize prespace)
+{
+  memset ((gchar *) in - prespace, 0, prespace);
+}
+
 void
 camel_mime_filter_filter (CamelMimeFilter *self, const gchar *in, gsize len, gsize prespace, gchar **out,
                           gsize *outlen, gsize *outprespace)
 {
+  use_head_room (in, prespace);
   ((CamelMimeFilterClass *) G_OBJECT_GET_CLASS (self))->filter (self, in, len, prespace, out, outlen, outprespace);
 }
 
@@ -143,7 +151,53 @@ void
 camel_mime_filter_complete (CamelMimeFilter *self, const gchar *in, gsize len, gsize prespace, gchar **out,
                             gsize *outlen, gsize *outprespace)
 {
+  use_head_room (in, prespace);
   ((CamelMimeFilterClass *) G_OBJECT_GET_CLASS (self))->complete (self, in, len, prespace, out, outlen, outprespace);
+}
+
+/* Passes `text` through both filters, as a stream does, and returns the two outputs, read after both filters ran. */
+gchar *
+camel_mime_filter_chain (CamelMimeFilter *first, CamelMimeFilter *second, const gchar *text)
+{
+  gchar *middle, *end;
+  gsize middle_len, end_len, room;
+
+  camel_mime_filter_filter (first, text, strlen (text), 0, &middle, &middle_len, &room);
+  camel_mime_filter_filter (second, middle, middle_len, room, &end, &end_len, &room);
+
+  return g_strdup_printf ("%.*s %.*s", (int) middle_len, middle, (int) end_len, end);
+}
+
+/* GMime's filter works as Camel's does. */
+typedef CamelMimeFilter GMimeFilter;
+typedef CamelMimeFilterClass GMimeFilterClass;
+
+G_DEFINE_TYPE (GMimeFilter, g_mime_filter, camel_mime_filter_get_type ())
+
+static void
+g_mime_filter_class_init (GMimeFilterClass *klass)
+{
+  (void) klass;
+}
+
+static void
+g_mime_filter_init (GMimeFilter *self)
+{
+  (void) self;
+}
+
+void
+g_mime_filter_filter (GMimeFilter *self, gchar *inbuf, gsize inlen, gsize prespace, gchar **outbuf, gsize *outlen,
+                      gsize *outprespace)
+{
+  camel_mime_filter_filter (self, inbuf, inlen, prespace, outbuf, outlen, outprespace);
+}
+
+void
+g_mime_filter_complete (GMimeFilter *self, gchar *inbuf, gsize inlen, gsize prespace, gchar **outbuf, gsize *outlen,
+                        gsize *outprespace)
+{
+  camel_mime_filter_complete (self, inbuf, inlen, prespace, outbuf, outlen, outprespace);
 }
 
 /* Returns the part of `haystack` that starts with `needle`. */

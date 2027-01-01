@@ -9,6 +9,7 @@ type PrimitiveCategory =
     | "uint32"
     | "int64"
     | "uint64"
+    | "headRoom"
     | "bigint64"
     | "biguint64"
     | "gtype"
@@ -29,6 +30,7 @@ const PRIMITIVE_SIZE: Record<PrimitiveCategory, number> = {
     uint32: 4,
     int64: 8,
     uint64: 8,
+    headRoom: 8,
     bigint64: 8,
     biguint64: 8,
     gtype: 8,
@@ -105,6 +107,7 @@ const PRIMITIVE_TS_TYPE: Record<PrimitiveCategory, string> = {
     uint32: "number",
     int64: "number",
     uint64: "number",
+    headRoom: "number",
     bigint64: "bigint",
     biguint64: "bigint",
     gtype: "bigint",

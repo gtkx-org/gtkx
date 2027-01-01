@@ -83,6 +83,7 @@ const tBoolean: string = descriptorName("boolean");
 const tUint8: string = descriptorName("uint8");
 const tUint64: string = descriptorName("uint64");
 const tSizeOrAll: string = descriptorName("sizeOrAll");
+const tHeadRoom: string = descriptorName("headRoom");
 const tGtype: string = descriptorName("gtype");
 const tBuffer: string = descriptorName("buffer");
 const tTransferredBuffer: string = descriptorName("transferredBuffer");
@@ -288,6 +289,7 @@ export {
     tBoolean,
     tUint8,
     tSizeOrAll,
+    tHeadRoom,
     tUint64,
     tGtype,
     tBuffer,

@@ -53,6 +53,43 @@ gboolean gtkx_returned_has_borrowed(gpointer (*produce)(void))
     return produce() != NULL;
 }
 
+/* Reads the strings and counts the entries that `produce` writes to its arguments and keeps. */
+gchar *gtkx_returned_read_outputs(void (*produce)(const gchar ***names, GHashTable **table))
+{
+    const gchar **names = NULL;
+    GHashTable *table = NULL;
+
+    produce(&names, &table);
+    g_autofree gchar *joined = g_strjoinv(",", (gchar **)names);
+
+    return g_strdup_printf("%s %u", joined, g_hash_table_size(table));
+}
+
+/* Whether `produce` writes the same string when it is called again. */
+gboolean gtkx_returned_keeps_string(void (*produce)(const gchar **text))
+{
+    const gchar *first = NULL, *second = NULL;
+
+    produce(&first);
+    produce(&second);
+    return first != NULL && first == second;
+}
+
+/* How many references to the first specification `produce` writes are dropped when it writes another one. */
+guint gtkx_returned_count_dropped(void (*produce)(GParamSpec **spec))
+{
+    GParamSpec *first = NULL, *second = NULL;
+
+    produce(&first);
+    guint references = first->ref_count;
+    g_param_spec_ref(first);
+    produce(&second);
+    guint dropped = references + 1 - first->ref_count;
+    g_param_spec_unref(first);
+
+    return dropped;
+}
+
 /* Lends `use` a record for the duration of the call. */
 void gtkx_returned_lend(void (*use)(gint64 *record))
 {

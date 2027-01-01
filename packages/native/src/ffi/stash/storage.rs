@@ -61,6 +61,12 @@ impl PendingTransfer {
     pub fn disarm(mut self) {
         self.ptr = std::ptr::null_mut();
     }
+
+    /// Storage that releases the value when it is dropped, and gives its pointer until then.
+    #[must_use]
+    pub fn into_stash(self) -> super::Stash {
+        super::Stash::Storage(StashStorage::unit(self.ptr).with_pending_transfers(vec![self]))
+    }
 }
 
 impl Drop for PendingTransfer {

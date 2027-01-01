@@ -14,6 +14,7 @@ type T = {
     int64: typeof helpers.int64T;
     uint64: typeof helpers.uint64T;
     sizeOrAll: typeof helpers.sizeOrAllT;
+    headRoom: typeof helpers.headRoomT;
     bigint64: typeof helpers.bigint64T;
     biguint64: typeof helpers.biguint64T;
     gtype: typeof helpers.gtypeT;
@@ -62,6 +63,7 @@ const t: T = {
     int64: helpers.int64T,
     uint64: helpers.uint64T,
     sizeOrAll: helpers.sizeOrAllT,
+    headRoom: helpers.headRoomT,
     bigint64: helpers.bigint64T,
     biguint64: helpers.biguint64T,
     gtype: helpers.gtypeT,

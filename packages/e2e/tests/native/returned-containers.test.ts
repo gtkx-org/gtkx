@@ -72,6 +72,43 @@ const countOwned = t.bind(
     t.uint32,
 );
 
+const readOutputs = t.fn(library, "gtkx_returned_read_outputs", {
+    args: [
+        {
+            type: t.callback(
+                [t.ref(t.array(t.string())), t.ref(t.hashTable(t.string("full"), t.string("full")))],
+                t.void,
+                { scope: "call" },
+            ),
+        },
+    ],
+    returns: t.string("full"),
+}) as (produce: () => [string[], Map<string, string>]) => string;
+
+const keepsString = t.fn(library, "gtkx_returned_keeps_string", {
+    args: [{ type: t.callback([t.ref(t.string())], t.void, { scope: "call" }) }],
+    returns: t.boolean,
+}) as (produce: () => string) => boolean;
+
+const countDropped = t.fn(library, "gtkx_returned_count_dropped", {
+    args: [
+        {
+            type: t.callback(
+                [
+                    t.ref(
+                        t.fundamental("libgobject-2.0.so.0", "g_param_spec_ref", "g_param_spec_unref", {
+                            typeName: "GParam",
+                        }),
+                    ),
+                ],
+                t.void,
+                { scope: "call" },
+            ),
+        },
+    ],
+    returns: t.uint32,
+}) as (produce: () => GObject.ParamSpec | null) => number;
+
 const takeRecord = t.bind(
     library,
     "gtkx_returned_take_owned",
@@ -142,6 +179,26 @@ test("an owned table a callback returns that cannot be encoded makes the call th
         expect(countOwned(() => new Map([["cancellable", getHandle(cancellable)]]))).toBe(1);
 
         return [object, cancellable];
+    });
+});
+
+test("a callback keeps the array and the table it writes to its arguments while its caller reads them", () => {
+    const table = new Map([["one", "1"]]);
+    expect(readOutputs(() => [["text/plain", "text/html"], table])).toBe("text/plain,text/html 1");
+});
+
+test("a callback writes the same copy of an equal string to its argument", () => {
+    expect(keepsString(() => "text/plain")).toBe(true);
+});
+
+test("a callback gives up the value it wrote to its argument when it writes another one", async () => {
+    await expectReleased(() => {
+        const flags = GObject.ParamFlags.READWRITE;
+        const specs = ["first", "second"].map((name) => GObject.paramSpecBoolean(name, null, null, false, flags));
+        const written = specs.values();
+        expect(countDropped(() => written.next().value ?? null)).toBe(1);
+
+        return specs;
     });
 });
 

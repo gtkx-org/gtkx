@@ -57,6 +57,7 @@ import {
     tFlags,
     tFundamental,
     tGtype,
+    tHeadRoom,
     tHashTable,
     tList,
     tMatchInfo,
@@ -639,6 +640,10 @@ const primitiveExpression = (category: PrimitiveCategory, ownership: Ownership):
 
     if (category === "gtype") {
         return tGtype;
+    }
+
+    if (category === "headRoom") {
+        return tHeadRoom;
     }
 
     return tScalar(category satisfies ScalarDescriptorName);

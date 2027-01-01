@@ -16,6 +16,7 @@ import {
 import { isNullDocumented } from "./documented-null.js";
 import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
+import { HEAD_ROOM_DOC, HEAD_ROOM_PARAMETERS } from "./head-room-parameters.js";
 import { HIDDEN_SYMBOLS, LOOKED_UP_CALLBACKS, UNUSABLE_CALLBACK_SYMBOLS } from "./hidden-symbols.js";
 import { IGNORED_TRUST_PARAMETERS } from "./ignored-trust-parameters.js";
 import {
@@ -119,6 +120,11 @@ const applyParameterOverrides = (owner: string, parameters: GirParameter[], cont
         parameter.isForkedChildCallback = FORKED_CHILD_CALLBACKS.has(parameter.cType ?? "");
         parameter.isLookedUpCallback = LOOKED_UP_CALLBACKS.has(key);
         parameter.optional ||= parameter.isIgnoredTrust && index === parameters.length - 1;
+
+        if (HEAD_ROOM_PARAMETERS.has(key)) {
+            parameter.type = context.addPrimitive("headRoom");
+            parameter.doc = HEAD_ROOM_DOC;
+        }
     }
 };
 
