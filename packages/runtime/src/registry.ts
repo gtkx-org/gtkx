@@ -112,6 +112,7 @@ type InterfaceLayout = {
 };
 
 const classRegistry: Map<bigint, AnyClass> = new Map();
+const requestedTypes: Set<bigint> = new Set();
 const walkedClasses: Map<bigint, AnyClass | null> = new Map();
 const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
@@ -201,6 +202,22 @@ const isUnregisteredClass = (value: unknown): value is AnyClass =>
     typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID && isTypedClass(value.prototype);
 
 function coerceGType(value: unknown): unknown {
+    const type = resolveGType(value);
+
+    if (typeof type === "bigint") {
+        requestedTypes.add(type);
+    }
+
+    return type;
+}
+
+function findRequestedClass(type: bigint): (() => AnyClass) | undefined {
+    const cls = type === TYPE_OBJECT || !requestedTypes.has(type) ? undefined : classRegistry.get(type);
+
+    return cls && ((): AnyClass => cls);
+}
+
+function resolveGType(value: unknown): unknown {
     if (isTypedEnum(value)) {
         return value.__type__;
     }
@@ -462,12 +479,25 @@ function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: Any
     }
 
     const resolver = wrapperClassResolvers.get(cls);
-    const prototype = (resolver === undefined ? cls : resolver(handle)).prototype;
-    const instance = Object.create(prototype) as object;
+    const wrapperClass = resolver === undefined ? cls : resolver(handle);
+
+    if (wrapperClass.prototype instanceof Error) {
+        return createErrorWrapper(handle, wrapperClass);
+    }
+
+    const instance = Object.create(wrapperClass.prototype) as object;
     setHandle(instance, handle);
     initialize(instance);
 
     return instance;
+}
+
+function createErrorWrapper(handle: ExternalObject<Handle>, cls: AnyClass): Error {
+    const error = Reflect.construct(Error, [], cls) as Error;
+    setHandle(error, handle);
+    Object.defineProperty(error, "message", { value: error.message });
+
+    return error;
 }
 
 function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined {
@@ -855,7 +885,10 @@ class WrapperHandle extends ExistingObject {
             return;
         }
 
-        markAsUncloneable(instance);
+        if (!(instance instanceof Error)) {
+            markAsUncloneable(instance);
+        }
+
         new WrapperHandle(instance, handle);
     }
 }
@@ -864,6 +897,7 @@ export {
     classLabel,
     coerceGType,
     collectWrappers,
+    findRequestedClass,
     getClassStructClass,
     getClassType,
     getInstanceType,

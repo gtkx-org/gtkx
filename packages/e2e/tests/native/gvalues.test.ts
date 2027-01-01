@@ -117,6 +117,20 @@ test("a boxed value refuses a record of another type", () => {
     expect(boxedValue(new Regress.TestBoxed({})).getBoxed()).toBeInstanceOf(Regress.TestBoxed);
 });
 
+test("a boxed value holds a string array", () => {
+    const value = buildValue(named("GStrv"), (strv) => {
+        strv.setBoxed(["a", "b"]);
+    });
+
+    expect(value.getBoxed()).toEqual(["a", "b"]);
+    value.setBoxed([]);
+    expect(value.getBoxed()).toEqual([]);
+    value.setBoxed(null);
+    expect(value.getBoxed()).toBeNull();
+    expect(() => value.setBoxed([1])).toThrow(TypeError);
+    expect(() => value.setBoxed("a")).toThrow(TypeError);
+});
+
 test("gvalue returns and out params hold their C values", () => {
     expect(GIMarshallingTests.gvalueReturn()).toBe(42);
     expect(GIMarshallingTests.gvalueOut().getInt()).toBe(42);

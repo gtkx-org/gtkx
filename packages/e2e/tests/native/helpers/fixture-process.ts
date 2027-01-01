@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 type FixtureRun = { code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string };
 
-const loader = new URL("../../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+const workspaceLoader = new URL("../../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 
 const runFixture = async (name: string, args: string[]): Promise<FixtureRun> => {
     const child = spawn(
@@ -14,7 +14,7 @@ const runFixture = async (name: string, args: string[]): Promise<FixtureRun> => 
             'ulimit -c 0 && exec "$0" "$@"',
             process.execPath,
             "--import",
-            loader,
+            workspaceLoader,
             fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url)),
             ...args,
         ],
@@ -47,4 +47,4 @@ const runFixture = async (name: string, args: string[]): Promise<FixtureRun> => 
     });
 };
 
-export { runFixture };
+export { runFixture, workspaceLoader };

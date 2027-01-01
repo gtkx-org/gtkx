@@ -5,8 +5,12 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Regress from "@gtkx/gi/regress";
 import { registerClass } from "@gtkx/runtime";
 import { t } from "@gtkx/runtime/internal";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { Worker } from "node:worker_threads";
 import { assert, expect, onTestFinished, test, vi } from "vitest";
 import { createTypeNameFactory } from "../helpers/unique-name.js";
+import { workspaceLoader } from "./helpers/fixture-process.js";
 import { collectLogMessages } from "./helpers/log.js";
 
 const uniqueName = createTypeNameFactory("Errors");
@@ -181,6 +185,44 @@ test("new GLib.Error and newLiteral build an error from a domain or its quark", 
     const literal = GLib.Error.newLiteral(Gio.IOErrorEnum, Gio.IOErrorEnum.FAILED, "boom");
     expect(literal.matches(ioDomain(), Gio.IOErrorEnum.FAILED)).toBe(true);
     expect(GIMarshallingTests.nullableGerror(missing)).toBe(true);
+});
+
+test("a native error is an Error that keeps its message when it is cloned or posted to a worker", async () => {
+    const thrown = thrownBy(() => GLib.fileGetContents("/missing"));
+    assert(thrown instanceof GLib.Error);
+    const errors = [thrown, new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.FAILED, "boom")];
+
+    const worker = new Worker(
+        `const { parentPort } = require("node:worker_threads");
+         parentPort.on("message", (error) => parentPort.postMessage([Error.isError(error), error.message]));`,
+        { eval: true },
+    );
+
+    onTestFinished(async () => {
+        await worker.terminate();
+    });
+
+    for (const error of errors) {
+        const clone = structuredClone(error);
+        expect(Error.isError(error)).toBe(true);
+        expect(error.message).not.toBe("");
+        expect(clone).toBeInstanceOf(Error);
+        expect(clone.message).toBe(error.message);
+        worker.postMessage(error);
+        const [received] = (await once(worker, "message")) as [unknown];
+        expect(received).toEqual([true, error.message]);
+    }
+});
+
+test("a native error a child process sends arrives as an Error with its message", async () => {
+    const child = fork(new URL("fixtures/sent-error.ts", import.meta.url), {
+        execArgv: ["--import", workspaceLoader],
+        serialization: "advanced",
+    });
+
+    const [error] = (await once(child, "message")) as [unknown];
+    assert(error instanceof Error);
+    expect(error.message).toBe((thrownBy(() => GLib.fileGetContents("/missing")) as Error).message);
 });
 
 test("an error built with new GLib.Error reaches the task's callback", async () => {
