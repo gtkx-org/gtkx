@@ -113,6 +113,9 @@ type DrawerNavigationConfig = {
     /**
      * Renders the sidebar; defaults to a header bar above a {@link DrawerItemList}.
      *
+     * Since 2.17, a navigator with its own `drawerContent` announces the title of a screen that opens while the focus
+     * is in the content. With the default sidebar it announces nothing, because a screen reader reads the selected row.
+     *
      * @example
      * ```tsx
      * const Sidebar = (props: DrawerContentProps) => (
