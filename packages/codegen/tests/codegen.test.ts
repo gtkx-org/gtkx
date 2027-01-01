@@ -5176,84 +5176,158 @@ describe("generated bindings", () => {
         });
     });
 
-    it("returns the values getv and the GStreamer value array getters fill, while list stores still take theirs", async () => {
-        using directory = createProject();
-        const { gi } = resolveStore(directory.path);
+    it.each([
+        {
+            mode: "as GObject.Value objects by default",
+            v3ExactOutputTypes: false,
+            element: "GObject.Value",
+            reads: `const [name, enabled] = action.getv(["name", "enabled"]);
+                const getv = [name?.getString(), enabled?.getBoolean()];
+                const samples = ([filled, values]: [boolean, GObject.Value[]]) => [
+                    filled,
+                    values.map((value) => Number(value.getDouble().toFixed(3))),
+                ];
+                const written = Gst.valueDeserialize("42") satisfies [boolean, unknown];`,
+            written: [false, null],
+        },
+        {
+            mode: "as what each GObject.Value holds under future.v3ExactOutputTypes",
+            v3ExactOutputTypes: true,
+            element: "unknown",
+            reads: `const getv = action.getv(["name", "enabled"]);
+                const samples = ([filled, values]: [boolean, unknown[]]) => [
+                    filled,
+                    values.map((value) => Number(Number(value).toFixed(3))),
+                ];
+                const count = new GObject.Value();
+                count.init(GObject.TYPE_INT);
+                const written = [Gst.valueDeserialize(count, "42") satisfies boolean, count.getInt()];`,
+            written: [true, 42],
+        },
+    ])(
+        "returns the values that getv and the GStreamer value array getters fill $mode",
+        async ({ v3ExactOutputTypes, element, reads, written }) => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
 
-        await runCodegen({
-            libraries: ["Gtk-4.0", "GstController-1.0"],
-            girPath: resolveGirPath(undefined, directory.path),
-            gi,
-        });
+            await runCodegen({
+                libraries: ["Gtk-4.0", "GstController-1.0"],
+                girPath: resolveGirPath(undefined, directory.path),
+                gi,
+                future: { v3ExactOutputTypes },
+            });
 
-        const declarations = `import type * as GObject from "@gtkx/gi/gobject";
+            const declarations = `import type * as GObject from "@gtkx/gi/gobject";
             import type * as Gst from "@gtkx/gi/gst";
             import type * as Gtk from "@gtkx/gi/gtk";
-            export const read = (object: GObject.Object): GObject.Value[] => object.getv(["name"]);
-            export const sample = (binding: Gst.ControlBinding): [boolean, GObject.Value[]] =>
+            export const read = (object: GObject.Object): ${element}[] => object.getv(["name"]);
+            export const sample = (binding: Gst.ControlBinding): [boolean, ${element}[]] =>
                 binding.getGValueArray(0, 1, 3);
-            export const sampleProperty = (object: Gst.Object): [boolean, GObject.Value[]] =>
+            export const sampleProperty = (object: Gst.Object): [boolean, ${element}[]] =>
                 object.getGValueArray("volume", 0, 1, 3);
-            export const write = (store: Gtk.ListStore, iter: Gtk.TreeIter, value: GObject.Value): void =>
-                store.set(iter, [0], [value]);`;
+            export const write = (store: Gtk.ListStore, iter: Gtk.TreeIter, value: GObject.Value): void => {
+                store.set(iter, [0, 1], [value, "text"]);
+                store.setValue(iter, 0, value);
+                store.setValue(iter, 1, "text");
+            };`;
 
-        expect(diagnostics(directory.path, declarations)).toEqual([]);
+            expect(diagnostics(directory.path, declarations)).toEqual([]);
 
-        const valuesArgument = (namespace: string, cIdentifier: string): string => {
-            const module = readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8");
-            const [, call = ""] = module.split(`"${cIdentifier}"`);
+            const valuesArgument = (namespace: string, cIdentifier: string): string => {
+                const module = readFileSync(join(gi.storeDir, namespace, `${namespace}.js`), "utf8");
+                const [, call = ""] = module.split(`"${cIdentifier}"`);
 
-            return call.slice(call.indexOf('t.boxed("GValue"'), call.indexOf("returns:"));
-        };
+                return call.slice(call.indexOf('t.boxed("GValue"'), call.indexOf("returns:"));
+            };
 
-        expect(
-            [
-                valuesArgument("gobject", "g_object_getv"),
-                valuesArgument("gst", "gst_control_binding_get_g_value_array"),
-                valuesArgument("gst", "gst_object_get_g_value_array"),
-                valuesArgument("gtk", "gtk_list_store_set_valuesv"),
-            ].map((argument) => [argument.includes('direction: "out"'), argument.includes('ownership: "full"')]),
-        ).toEqual([
-            [true, true],
-            [true, true],
-            [true, true],
-            [false, false],
-        ]);
+            expect(
+                [
+                    valuesArgument("gobject", "g_object_getv"),
+                    valuesArgument("gst", "gst_control_binding_get_g_value_array"),
+                    valuesArgument("gst", "gst_object_get_g_value_array"),
+                    valuesArgument("gtk", "gtk_list_store_set_valuesv"),
+                ].map((argument) => [argument.includes('direction: "out"'), argument.includes('ownership: "full"')]),
+            ).toEqual([
+                [true, true],
+                [true, true],
+                [true, true],
+                [false, false],
+            ]);
 
-        const consumer = `import * as Gio from "@gtkx/gi/gio";
-            import type * as GObject from "@gtkx/gi/gobject";
+            const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import * as GObject from "@gtkx/gi/gobject";
             import * as Gst from "@gtkx/gi/gst";
             import * as GstController from "@gtkx/gi/gstcontroller";
-            const [name, enabled] = new Gio.SimpleAction({ name: "open", enabled: false }).getv(["name", "enabled"]);
+            const action = new Gio.SimpleAction({ name: "open", enabled: false });
             const target = new GstController.LFOControlSource({});
             const source = new GstController.LFOControlSource({ frequency: 1, amplitude: 0.5, offset: 0.5 });
             const binding = GstController.DirectControlBinding.new(target, "offset", source);
             target.addControlBinding(binding);
             const quarter = Number(Gst.SECOND) / 4;
-            const samples = ([filled, values]: [boolean, GObject.Value[]]) => [
-                filled,
-                values.map((value) => Number(value.getDouble().toFixed(3))),
-            ];
+            ${reads}
             console.log(JSON.stringify({
-                getv: [name?.getString(), enabled?.getBoolean()],
+                getv,
+                written,
                 binding: samples(binding.getGValueArray(0, quarter, 3)),
                 object: samples(target.getGValueArray("offset", 0, quarter, 3)),
             }));`;
 
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+            const output = execFileSync(process.execPath, ["consumer.ts"], {
+                cwd: directory.path,
+                encoding: "utf8",
+                stdio: "pipe",
+                timeout: 20_000,
+            });
+
+            expect(JSON.parse(output)).toEqual({
+                getv: ["open", false],
+                written,
+                binding: [true, [0.5, 1, 0.5]],
+                object: [true, [0.5, 1, 0.5]],
+            });
+        },
+    );
+
+    it.each([
+        { mode: "a GObject.Value by default", v3ExactOutputTypes: false, type: "GObject.Value | null" },
+        { mode: "its content under future.v3ExactOutputTypes", v3ExactOutputTypes: true, type: "unknown" },
+    ])("types the value of a drop target as $mode", async ({ v3ExactOutputTypes, type }) => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
+        await runCodegen({
+            libraries: ["Gtk-4.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            future: { v3ExactOutputTypes },
+        });
+
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import type * as Gtk from "@gtkx/gi/gtk";
+            import type { GtkDropTargetProps } from "@gtkx/jsx/gtk";
+            import { useProperty } from "@gtkx/react";
+            type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+            type Notified = Parameters<NonNullable<GtkDropTargetProps["onNotifyValue"]>>[0];
+            export const useValues = (target: Gtk.DropTarget) => {
+                const property = target.value;
+                const read = GObject.getProperty(target, "value");
+                const used = useProperty(target, "value");
+                return [property, read, used];
+            };
+            export const checks: [
+                Equal<Gtk.DropTarget["value"], ${type}>,
+                Equal<Notified, ${type}>,
+                Equal<ReturnType<typeof useValues>, (${type})[]>,
+            ] = [true, true, true];`;
+
         expect(diagnostics(directory.path, consumer)).toEqual([]);
-
-        const output = execFileSync(process.execPath, ["consumer.ts"], {
-            cwd: directory.path,
-            encoding: "utf8",
-            stdio: "pipe",
-            timeout: 20_000,
-        });
-
-        expect(JSON.parse(output)).toEqual({
-            getv: ["open", false],
-            binding: [true, [0.5, 1, 0.5]],
-            object: [true, [0.5, 1, 0.5]],
-        });
     });
 
     it("omits functions that fill an output array of a fixed extent no parameter states", async () => {
