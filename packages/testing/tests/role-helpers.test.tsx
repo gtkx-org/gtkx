@@ -52,6 +52,23 @@ describe("prettyRoles", () => {
         expect(prettyRoles(container)).toContain("generic:");
     });
 
+    it("lists what is hidden from the accessibility tree apart from the accessible widgets", async () => {
+        const { container } = await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkBox accessibleHidden>
+                    <GtkButton label="Submit" />
+                </GtkBox>
+                <GtkButton label="Cancel" />
+            </GtkBox>,
+        );
+
+        const [accessible, hidden] = prettyRoles(container).split("hidden: true");
+        expect(accessible).toContain("Cancel");
+        expect(accessible).not.toContain("Submit");
+        expect(hidden).toContain("Submit");
+        expect(hidden).not.toContain("Cancel");
+    });
+
     it("runs the public screen logger for a rendered tree", async () => {
         await render(<GtkButton label="Test" />);
 

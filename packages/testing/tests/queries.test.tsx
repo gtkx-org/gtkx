@@ -580,6 +580,24 @@ describe("ByRole", () => {
         expect(invisible.hiddenIncludedMatches).toHaveLength(1);
     });
 
+    it("mentions the hidden option in the error when the tree has hidden widgets", async () => {
+        await render(
+            <GtkBox accessibleHidden>
+                <GtkButton label="Save" />
+            </GtkBox>,
+        );
+
+        expect(() => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" })).toThrow("hidden: true");
+    });
+
+    it("includes the class of the as option in the error", async () => {
+        await render(<GtkButton label="Save" />);
+
+        expect(() => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Save", as: Gtk.ToggleButton })).toThrow(
+            "ToggleButton",
+        );
+    });
+
     it("throws when nothing matches, and when more than one does", async () => {
         const { container } = await renderTwoButtons();
         await expect(findByRole(container, Gtk.AccessibleRole.SLIDER, { timeout: 100 })).rejects.toThrow();
