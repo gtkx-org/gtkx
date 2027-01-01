@@ -77,6 +77,12 @@ const hasTypeMatching = (library: Library, ref: TypeId | undefined, isMatch: (ty
     }
 };
 
+const isValueRecord = (type: GirType): boolean =>
+    type.kind === "record" && type.namespace.name === "GObject" && type.value.name === "Value";
+
+const hasUnpackedValues = (library: Library, ref: TypeId | undefined): boolean =>
+    library.future.v3ExactOutputTypes && hasTypeMatching(library, ref, isValueRecord);
+
 const cTypePointerDepth = (cType: string | undefined): number =>
     (cType?.split("*").length ?? 1) -
     1 +
@@ -138,10 +144,12 @@ export {
     hasUnknownLengthArray,
     hasInstancelessClass,
     hasTypeMatching,
+    hasUnpackedValues,
     hasPrimitivePointer,
     isByteSequence,
     isOpaqueCType,
     isUnboundedArray,
+    isValueRecord,
     primitiveCategoryFor,
     primitiveCategoryThroughAliases,
     underlyingType,

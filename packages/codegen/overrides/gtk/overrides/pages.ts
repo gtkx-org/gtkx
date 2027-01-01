@@ -1,4 +1,4 @@
-import { Object as GObject, type Value } from "@gtkx/gi/gobject";
+import { Object as GObject, Value } from "@gtkx/gi/gobject";
 import { deferFinalization, getHandle, propertyReadComplete } from "@gtkx/runtime/internal";
 import { Assistant, Notebook, Stack } from "../gtk.js";
 
@@ -17,9 +17,9 @@ function keepPagesOwner(prototype: PagesOwner): void {
         }
     }
 
-    function completeValueRead(owner: PagesOwner, propertyName: string, value: Value | undefined): void {
+    function completeValueRead(owner: PagesOwner, propertyName: string, value: unknown): void {
         if (propertyName === "pages") {
-            completePropertyRead.call(owner, propertyName, value?.getObject());
+            completePropertyRead.call(owner, propertyName, value instanceof Value ? value.getObject() : value);
         }
     }
 

@@ -21,6 +21,7 @@ import {
     recordTypeTarget,
     renderBaseType,
     renderReadonlyView,
+    renderUnpackedTsType,
     type TsTypeTarget,
 } from "../../analysis/ts-type.js";
 import { ancestorChain, isSameType, isSubtype, supertypes } from "../../gir/ancestry.js";
@@ -297,7 +298,10 @@ const notifiedType = (types: PropTypeRenderContext, property: GirProperty, decla
         }
     }
 
-    return renderReactPropType(types, type, { isNullable });
+    return (
+        renderUnpackedTsType(library, reactTarget(types, false, true), type, isNullable) ??
+        renderReactPropType(types, type, { isNullable })
+    );
 };
 
 const appendPropertyLines = (

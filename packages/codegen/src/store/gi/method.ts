@@ -34,7 +34,12 @@ import {
     parameterIdentifier,
 } from "../../analysis/param-structure.js";
 import { isPointerValueParameter } from "../../analysis/scalar-pointer.js";
-import { renderParameterTsType, renderReceivedTsType, renderTsType } from "../../analysis/ts-type.js";
+import {
+    renderParameterTsType,
+    renderReceivedTsType,
+    renderResultTsType,
+    renderTsType,
+} from "../../analysis/ts-type.js";
 import {
     isScalarRef,
     primitiveCategoryFor,
@@ -125,14 +130,12 @@ type CallArgPlan = {
 type ReturnDescriptorPlan = {
     descriptor: string;
     isSkipped: boolean;
-    isUnpacked: boolean;
 };
 
 type ParamDescriptorOptions = {
     direction?: "out" | "inout";
     isCallerAllocated?: boolean;
     isConsumed?: boolean;
-    isUnpacked?: boolean;
     isRequired?: boolean;
     isReleased?: boolean;
     isReleasedOnFailure?: boolean;
@@ -178,7 +181,6 @@ const RESULT_BOOLEAN_FINISH_FUNCTIONS: Set<string | undefined> = new Set([
 const PARAM_DESCRIPTOR_FLAGS = [
     "isCallerAllocated",
     "isConsumed",
-    "isUnpacked",
     "isRequired",
     "isReleased",
     "isReleasedOnFailure",
@@ -233,8 +235,11 @@ const lookedUpCallbackSignature = (context: ModuleContext, fn: GirFunction): str
           })
         : undefined;
 
-const isValueRead = (parameter: GirParameter): boolean =>
-    !isInoutParameter(parameter) && parameter.cType?.includes("const ") === true;
+const isValueRead = (context: ModuleContext, parameter: GirParameter): boolean =>
+    parameter.direction === "in" &&
+    (parameter.cType?.includes("const ") === true ||
+        parameter.transferOwnership === "full" ||
+        !isUnwrappedValue(context, parameter.type));
 
 const isBytesRead = (parameter: GirParameter): boolean => parameter.direction === "in";
 
@@ -293,7 +298,7 @@ const parameterAnnotation = (
         direction === "to-native"
             ? renderParameterTsType(context, parameter.type, {
                   isNullable,
-                  isValueWidened: isValueRead(parameter),
+                  isValueWidened: isValueRead(context, parameter),
                   isBytesWidened: isBytesRead(parameter),
                   isClosureWidened: handler === undefined,
                   isTextWidened: true,
@@ -397,7 +402,7 @@ const renderReturnedTsType = (
               canAcceptReadonlyArrays: context.library.future.v3WiderPropTypes,
               canAcceptTypedArrayViews: transferOwnership === "none",
           })
-        : renderReceivedTsType(context, ref, { isNullable, isReadonly });
+        : renderResultTsType(context, ref, { isNullable, isReadonly });
 };
 
 const isUnpackedOutParameter = (context: ModuleContext, parameter: GirParameter): boolean =>
@@ -420,7 +425,7 @@ const renderOutTsType = (context: ModuleContext, parameter: GirParameter, direct
         });
     }
 
-    return renderReceivedTsType(context, parameter.type, {
+    return renderResultTsType(context, parameter.type, {
         isNullable:
             isNullableResult(context, parameter) &&
             !(isCallerAllocatedOut(parameter) && isCollectibleCallerOut(context, parameter)) &&
@@ -859,6 +864,8 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
             argIndexOffset: instanceOffset,
             argIndexMap: emittedArgIndices(fn, instanceOffset),
             isReceived: true,
+            isValueUnpacked:
+                context.library.future.v3ExactOutputTypes || isUnwrappedValue(context, fn.returnValue.type),
             isConst: isConstRecordPosition(context, fn.returnValue),
             isWritableWhenUnique: isLentResult(context, fn),
         }),
@@ -867,7 +874,6 @@ const renderReturnDescriptor = (context: ModuleContext, fn: GirFunction): Return
     return {
         descriptor,
         isSkipped: isSkippedPrimaryReturn(context.library, fn.returnValue),
-        isUnpacked: isUnwrappedValue(context, fn.returnValue.type),
     };
 };
 
@@ -1004,6 +1010,7 @@ const planOutParam = (
             ...argIndex,
             hasOutIndirection: true,
             isReceived: true,
+            isValueUnpacked: context.library.future.v3ExactOutputTypes,
             isConst: isConstRecordPosition(context, parameter),
         }),
     );
@@ -1017,18 +1024,23 @@ const planOutParam = (
 const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex: ArgIndexOptions): CallArgPlan => {
     if (isCollectibleCallerOut(context, parameter)) {
         return {
-            paramLiteral: paramDescriptorLiteral(renderDescriptor(context, parameter.type, "none", argIndex), {
-                direction: "out",
-                isCallerAllocated: true,
-                isUnpacked: isUnpackedOutParameter(context, parameter),
-                isReleasedOnFailure: parameter.isReleasedOnFailure,
-            }),
+            paramLiteral: paramDescriptorLiteral(
+                renderDescriptor(context, parameter.type, "none", { ...argIndex, isValueUnpacked: true }),
+                {
+                    direction: "out",
+                    isCallerAllocated: true,
+                    isReleasedOnFailure: parameter.isReleasedOnFailure,
+                },
+            ),
             inputExpr: renderCallerOutInstance(context, parameter),
         };
     }
 
     if (isGrowableArrayCallerOut(context, parameter)) {
-        const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, argIndex);
+        const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, {
+            ...argIndex,
+            isValueUnpacked: context.library.future.v3ExactOutputTypes,
+        });
 
         return {
             paramLiteral: paramDescriptorLiteral(`{ ...${descriptor}, isCallerAllocated: true }`, { direction: "out" }),
@@ -1040,6 +1052,7 @@ const planCallerOut = (context: ModuleContext, parameter: GirParameter, argIndex
         const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, {
             ...argIndex,
             isCallerAllocated: true,
+            isValueUnpacked: context.library.future.v3ExactOutputTypes,
         });
 
         return {
@@ -1084,6 +1097,7 @@ const planInoutParam = (
     const descriptor = renderDescriptor(context, parameter.type, parameter.transferOwnership, {
         ...argIndex,
         hasOutIndirection: true,
+        isValueUnpacked: context.library.future.v3ExactOutputTypes,
     });
 
     return {
@@ -1179,7 +1193,9 @@ const inputConversionOptions = (
               };
     }
 
-    return ref !== undefined && isValueRead(parameter) && holdsValues(context, ref) ? { isValueRead: true } : {};
+    return ref !== undefined && isValueRead(context, parameter) && holdsValues(context, ref)
+        ? { isValueRead: true }
+        : {};
 };
 
 const collectionElement = (type: GirType | undefined): TypeId | undefined =>

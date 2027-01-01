@@ -28,6 +28,7 @@ interface BoxedDescriptor extends RecordDescriptor<"boxed"> {
     sharedLibrary?: string;
     getTypeFnName?: string;
     freeFnName?: string;
+    isUnpacked?: boolean;
 }
 
 interface StructDescriptor extends RecordDescriptor<"struct"> {

@@ -8,7 +8,7 @@ import {
 } from "@gtkx/runtime";
 import {
     type BindingTransform,
-    fromValue,
+    fromPropertyValue,
     getHandle,
     intoValue,
     setObjectProperty,
@@ -110,13 +110,22 @@ const bindingGroupBindWithClosures = t.fn(LIBRARY, "g_binding_group_bind_with_cl
     returns: t.void,
 }));
 
-const transformClosure = <TFrom, TTo>(transform: Transform<TFrom, TTo>): BindingClosure => {
+const readSource = (binding: Binding, value: Value): unknown =>
+    fromPropertyValue(binding.dupSource(), binding.getSourceProperty(), getHandle(value));
+
+const readTarget = (binding: Binding, value: Value): unknown =>
+    fromPropertyValue(binding.dupTarget(), binding.getTargetProperty(), getHandle(value));
+
+const transformClosure = <TFrom, TTo>(
+    transform: Transform<TFrom, TTo>,
+    read: (binding: Binding, value: Value) => unknown,
+): BindingClosure => {
     if (typeof transform !== "function") {
         return transform;
     }
 
     return (binding: Binding, from: Value, to: Value): boolean => {
-        const [hasSucceeded, value] = transform(binding, fromValue(getHandle(from)) as TFrom);
+        const [hasSucceeded, value] = transform(binding, read(binding, from) as TFrom);
 
         if (hasSucceeded) {
             intoValue(getHandle(to), value);
@@ -140,8 +149,8 @@ GObject.prototype.bindPropertyFull = function (
         target,
         targetProperty,
         flags,
-        transformClosure(transformTo),
-        transformClosure(transformFrom),
+        transformClosure(transformTo, readSource),
+        transformClosure(transformFrom, readTarget),
     ) as Binding;
 };
 
@@ -159,8 +168,8 @@ BindingGroup.prototype.bindFull = function (
         target,
         targetProperty,
         flags,
-        transformClosure(transformTo),
-        transformClosure(transformFrom),
+        transformClosure(transformTo, readSource),
+        transformClosure(transformFrom, readTarget),
     );
 };
 

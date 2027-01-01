@@ -105,7 +105,6 @@ const renderFnExpression = (
         args: arrayLiteral(params),
         returns: returnPlan.descriptor,
         isReturnSkipped: returnPlan.isSkipped,
-        isReturnUnpacked: returnPlan.isUnpacked,
         isReturnRequired: isConstructor && !fn.returnValue.nullable,
         canThrow: fn.throws,
         returnsCallbackOwner: CALLBACK_OWNER_FACTORIES.has(fn.cIdentifier),

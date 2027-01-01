@@ -1,4 +1,4 @@
-import type { Value } from "@gtkx/gi/gobject";
+import { Value } from "@gtkx/gi/gobject";
 import { propertyReadComplete, t } from "@gtkx/runtime/internal";
 import { PrintOperation, WebView } from "../webkit.js";
 
@@ -22,9 +22,9 @@ function completePropertyRead(this: PrintOperation, propertyName: string, value:
     }
 }
 
-function completeValueRead(operation: PrintOperation, propertyName: string, value: Value | undefined): void {
+function completeValueRead(operation: PrintOperation, propertyName: string, value: unknown): void {
     if (isWebViewProperty(propertyName)) {
-        completePropertyRead.call(operation, propertyName, value?.getObject());
+        completePropertyRead.call(operation, propertyName, value instanceof Value ? value.getObject() : value);
     }
 }
 

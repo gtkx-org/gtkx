@@ -64,7 +64,6 @@ const glFn = (name: string, descriptors: string[], returnType: string): string =
         args: renderDescriptorList(descriptors.map((descriptor) => `{ type: ${descriptor} }`)),
         returns: returnType,
         isReturnSkipped: false,
-        isReturnUnpacked: false,
         isReturnRequired: false,
         canThrow: false,
         returnsCallbackOwner: false,

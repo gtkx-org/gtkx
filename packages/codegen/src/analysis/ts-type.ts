@@ -18,7 +18,7 @@ import { gtypeParamTsType, gtypeTsType } from "../store/gi/gtype-binding.js";
 import { isBytesTypeName, isClosureTypeName, isValueTypeName } from "../store/gi/param-marshal.js";
 import { isAdmittedRecord } from "./record-admission.js";
 import { declaresPointerType } from "./scalar-pointer.js";
-import { isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
+import { hasUnpackedValues, isByteSequence, primitiveCategoryThroughAliases, underlyingType } from "./type-shape.js";
 
 type ReferenceName = {
     namespaceName: string;
@@ -314,16 +314,38 @@ const renderModuleType = (
     return isNullable ? `${base} | null` : base;
 };
 
+const OUTPUT_TYPE_OPTIONS: ModuleTypeOptions = {
+    isValueWidened: false,
+    isBytesWidened: false,
+    isClosureWidened: false,
+    isGtypeWidened: false,
+    isInput: false,
+    canAcceptReadonlyArrays: false,
+    canAcceptTypedArrayViews: false,
+};
+
 const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullable = false): string =>
-    renderModuleType(context, ref, isNullable, {
-        isValueWidened: false,
-        isBytesWidened: false,
-        isClosureWidened: false,
-        isGtypeWidened: false,
-        isInput: false,
-        canAcceptReadonlyArrays: false,
-        canAcceptTypedArrayViews: false,
-    });
+    renderModuleType(context, ref, isNullable, OUTPUT_TYPE_OPTIONS);
+
+const renderUnpackedTsType = (
+    library: Library,
+    target: TsTypeTarget,
+    ref: TypeId | undefined,
+    isNullable: boolean,
+): string | undefined => {
+    if (!hasUnpackedValues(library, ref)) {
+        return undefined;
+    }
+
+    const unpackedTarget: TsTypeTarget = {
+        ...target,
+        renderNamed: (resolved, name) => (isValueTypeName(name) ? "unknown" : target.renderNamed(resolved, name)),
+    };
+
+    const type = renderBaseType(library, unpackedTarget, ref);
+
+    return isNullable && type !== "unknown" ? `${type} | null` : type;
+};
 
 const renderReadonlyView = (
     library: Library,
@@ -351,6 +373,14 @@ const renderReceivedTsType = (
 
     return options.isNullable ? `${received} | null` : received;
 };
+
+const renderResultTsType = (
+    context: ModuleContext,
+    ref: TypeId | undefined,
+    options: { isNullable: boolean; isReadonly: boolean },
+): string =>
+    renderUnpackedTsType(context.library, moduleTarget(context, OUTPUT_TYPE_OPTIONS), ref, options.isNullable) ??
+    renderReceivedTsType(context, ref, options);
 
 const renderAliasTargetTsType = (context: ModuleContext, alias: GirAlias): string => {
     if (declaresPointerType(context.library, alias)) {
@@ -441,7 +471,9 @@ export {
     renderParameterTsType,
     renderReadonlyView,
     renderReceivedTsType,
+    renderResultTsType,
     renderTsType,
+    renderUnpackedTsType,
     recordTypeTarget,
     type TsTypeTarget,
 };

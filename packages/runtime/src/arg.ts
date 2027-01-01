@@ -7,7 +7,6 @@ type Arg = {
     direction?: "out" | "inout";
     isCallerAllocated?: boolean;
     isConsumed?: boolean;
-    isUnpacked?: boolean;
     isReleased?: boolean;
     isReleasedOnFailure?: boolean;
     isRequired?: boolean;
@@ -45,7 +44,6 @@ const argumentRejection =
 const isOutputArg = (arg: Arg): boolean => arg.direction !== undefined;
 const isInoutArg = (arg: Arg): boolean => arg.direction === "inout";
 const isCallerAllocatedArg = (arg: Arg): boolean => arg.isCallerAllocated === true;
-const isUnpackedArg = (arg: Arg): boolean => arg.isUnpacked === true;
 const isRefArg = (arg: Arg): boolean => arg.direction !== undefined && arg.isCallerAllocated !== true;
 const requiresInputArg = (arg: Arg): boolean => !isRefArg(arg) || isInoutArg(arg);
 
@@ -56,7 +54,6 @@ export {
     isInoutArg,
     isCallerAllocatedArg,
     isRefArg,
-    isUnpackedArg,
     requiresInputArg,
     type Arg,
 };

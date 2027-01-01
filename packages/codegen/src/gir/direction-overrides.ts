@@ -197,6 +197,10 @@ const PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
 
 const V3_PARAMETER_DIRECTION_OVERRIDES: Map<string, DirectionOverride> = new Map([
     ["g_unix_open_pipe:fds", "out caller-allocates"],
+    ["gcr_certificate_field_get_value:value", "inout"],
+    ["gst_util_set_value_from_string:value", "inout"],
+    ["gst_value_deserialize:dest", "inout"],
+    ["gst_value_deserialize_with_pspec:dest", "inout"],
 ]);
 
 export { type DirectionOverride, PARAMETER_DIRECTION_OVERRIDES, V3_PARAMETER_DIRECTION_OVERRIDES };

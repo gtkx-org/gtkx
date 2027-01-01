@@ -39,6 +39,7 @@ import {
     wrapObject,
 } from "./registry.js";
 import { resolveDescriptorType } from "./type.js";
+import { unpackValueHandle } from "./value.js";
 
 type InstanceKind = "object" | "struct" | "boxed" | "matchInfo" | "fundamental";
 type MarshalledKind = InstanceKind | "array" | "hashtable";
@@ -59,6 +60,9 @@ function isInstanceDescriptor(descriptor: Descriptor): boolean {
 
 const isBytesDescriptor = (descriptor: Descriptor): boolean =>
     descriptor.kind === "boxed" && descriptor.typeName === "GBytes";
+
+const isUnpackedDescriptor = (descriptor: Descriptor): boolean =>
+    descriptor.kind === "boxed" && descriptor.isUnpacked === true;
 
 function isMarshalledDescriptor(descriptor: Descriptor): descriptor is MarshalledDescriptor {
     return isInstanceDescriptor(descriptor) || descriptor.kind === "array" || descriptor.kind === "hashtable";
@@ -240,7 +244,9 @@ function fromNative(descriptor: Descriptor, value: unknown): unknown {
         }
         case "boxed":
         case "matchInfo": {
-            return boxedFromNative(descriptor, value);
+            return isUnpackedDescriptor(descriptor)
+                ? unpackValueHandle((value ?? null) as ExternalObject<Handle> | null)
+                : boxedFromNative(descriptor, value);
         }
         case "fundamental": {
             return fundamentalFromNative(descriptor, value);
@@ -318,4 +324,4 @@ function toNative(descriptor: Descriptor, value: unknown): unknown {
     }
 }
 
-export { fromNative, instanceToNative, isBytesDescriptor, isInstanceDescriptor, toNative };
+export { fromNative, instanceToNative, isBytesDescriptor, isInstanceDescriptor, isUnpackedDescriptor, toNative };

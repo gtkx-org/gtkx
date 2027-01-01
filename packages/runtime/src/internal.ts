@@ -64,6 +64,7 @@ export {
     type ConstructBinding,
     type ConstructBindings,
     constructFitted,
+    fromPropertyValue,
     getObjectProperty,
     getProperty,
     newObjectWithProperties,

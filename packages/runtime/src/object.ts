@@ -294,6 +294,13 @@ function getProperty(obj: object, propertyName: string, descriptor: Descriptor):
     return typeof result === "function" ? result.bind(obj) : result;
 }
 
+function fromPropertyValue(obj: object | null, propertyName: string, value: ExternalObject<Handle>): unknown {
+    const descriptor =
+        obj === null ? undefined : readDescriptorFor(obj.constructor as AnyClass, toCamelIdentifier(propertyName));
+
+    return descriptor === undefined ? fromObjectPropertyValue(value) : fromValueForDescriptor(descriptor, value);
+}
+
 function getObjectProperty<
     TObject extends { __properties__: object },
     TPropertyMap extends object = Extract<ReadableProperties<TObject>, object>,
@@ -320,9 +327,7 @@ function getObjectProperty(obj: object, propertyName: string): unknown {
     const result =
         retained !== undefined && descriptor?.kind === "callback"
             ? fromNative(descriptor, retained)
-            : descriptor === undefined
-              ? fromObjectPropertyValue(property.value)
-              : fromValueForDescriptor(descriptor, property.value);
+            : fromPropertyValue(obj, property.name, property.value);
 
     (obj as { [propertyReadComplete]?: (name: string, value: unknown) => void })[propertyReadComplete]?.(
         property.name,
@@ -371,6 +376,7 @@ function setProperty(obj: object, propertyName: string, descriptor: Descriptor, 
 
 export {
     constructFitted,
+    fromPropertyValue,
     newObjectWithProperties,
     getObjectProperty,
     getProperty,
