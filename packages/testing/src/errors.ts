@@ -24,6 +24,7 @@ const roleOptionFormatters: ((options: ByRoleOptions) => string | null)[] = [
     (o) => (o.description === undefined ? null : `description ${formatTextMatcher(o.description)}`),
     (o) => (o.value ? `value ${formatByRoleValue(o.value)}` : null),
     (o) => (o.hidden === undefined ? null : `hidden=${String(o.hidden)}`),
+    (o) => (o.as === undefined ? null : `as=${o.as.name}`),
 ];
 
 const expensiveErrorDiagnostics = { isDisabled: false };
