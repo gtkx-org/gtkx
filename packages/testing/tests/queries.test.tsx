@@ -1162,19 +1162,25 @@ describe("ByDisplayValue", () => {
         expect(await findAllByDisplayValue(container, "same")).toHaveLength(2);
     });
 
-    it("matches an editable label and an entry row's text field, each once", async () => {
+    it("matches a widget that has a text field inside it once", async () => {
         const { container } = await render(
             <VBox>
                 <GtkEditableLabel name="budget" text="200" />
+                <GtkSearchEntry name="search" text="milk" />
+                <GtkPasswordEntry name="password" text="secret" />
+                <GtkSpinButton name="seats" adjustment={<GtkAdjustment upper={10} value={4} />} />
                 <AdwEntryRow title="Email" text="ada@example.com" />
             </VBox>,
         );
 
         expect(getByDisplayValue(container, "200")).toBe(getByName(container, "budget"));
+        expect(getByDisplayValue(container, "milk")).toBe(getByName(container, "search"));
+        expect(getByDisplayValue(container, "secret")).toBe(getByName(container, "password"));
+        expect(getByDisplayValue(container, "4")).toBe(getByName(container, "seats"));
         expect(getAllByDisplayValue(container, "ada@example.com")).toHaveLength(1);
     });
 
-    it.skipIf(future.v3UseGlitter)("matches an editable label once while it is edited", async () => {
+    it("matches an editable label once while it is edited", async () => {
         const { container } = await render(<GtkEditableLabel name="budget" text="200" />);
         const budget = getByName(container, "budget", { as: Gtk.EditableLabel });
         budget.startEditing();

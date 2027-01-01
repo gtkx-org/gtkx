@@ -28,6 +28,7 @@ import { getLinkText } from "./label-links.js";
 import { isNameFromAuthor, isNameFromContent, isNameProhibited } from "./role-naming.js";
 import {
     accessibleChildren,
+    ancestorFor,
     type ChildContainer,
     children,
     descendants,
@@ -414,7 +415,10 @@ const comboBoxDisplayValue = (widget: Gtk.Widget): string => {
 };
 
 const hasEditableValue = (widget: Gtk.Widget): widget is EditableTarget & Gtk.Widget =>
-    widget instanceof Gtk.EditableLabel || (EDITABLE_ROLES.has(widget.getAccessibleRole()) && isEditable(widget));
+    widget instanceof Gtk.EditableLabel ||
+    (EDITABLE_ROLES.has(widget.getAccessibleRole()) &&
+        isEditable(widget) &&
+        ancestorFor(widget, Gtk.EditableLabel) === null);
 
 const getWidgetDisplayValue = (widget: Gtk.Widget): string | null => {
     if (hasEditableValue(widget)) {
