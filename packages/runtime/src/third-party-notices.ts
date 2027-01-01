@@ -3,12 +3,10 @@ import { basename, dirname, join } from "node:path";
 
 const findNoticesFile = (bundle: string): string | undefined => {
     const directory = dirname(bundle);
-    const name = basename(directory);
 
     return [
-        join(directory, "../../share/licenses", name, "THIRD-PARTY-NOTICES"),
-        join(directory, "../../share/doc", name, "copyright"),
         join(directory, "BUNDLED-NOTICES"),
+        join(directory, "../../share/licenses", basename(directory), "THIRD-PARTY-NOTICES"),
     ].find(existsSync);
 };
 
@@ -17,8 +15,8 @@ const findNoticesFile = (bundle: string): string | undefined => {
  * bundle, or, in an app that `gtkx deploy` packaged, those of everything in the package.
  *
  * The text is plain. Escape it with `GLib.markupEscapeText` before you pass it to a property that takes Pango markup,
- * such as the `legalSections` of an `AdwAboutDialog`. In a Debian package it is the package's `copyright` file, which
- * also has the license of the app itself.
+ * such as the `legalSections` of an `AdwAboutDialog`. In a Debian package it has the format of a `copyright` file and
+ * includes the license of the app itself.
  *
  * @returns The notices, or `null` where there are none: under `gtkx dev`, in tests and in an executable that
  * `bun compile` wrote.

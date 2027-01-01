@@ -216,7 +216,7 @@ const licenseInstallCommands = (settings: DeploySettings): string[] => {
         return [];
     }
 
-    const destination = licenseDestination(settings);
+    const destination = licenseDestination(settings.binaryName);
     assertInsideProject(settings, { destination, source: licenseFile, resolved: licenseFile });
     const target = `${DESTINATION}/${shellArgument(destination)}`;
 
@@ -226,7 +226,7 @@ const licenseInstallCommands = (settings: DeploySettings): string[] => {
 const noticesInstallCommands = (settings: DeploySettings): string[] => {
     const extensionLicense = `${nodeExtensionPathFor(settings)}/LICENSE`;
     const nodeTarget = `${DESTINATION}/${shellArgument(nodeLicenseDestination(settings))}`;
-    const noticeTarget = `${DESTINATION}/${shellArgument(noticesDestination(settings))}`;
+    const noticeTarget = `${DESTINATION}/${shellArgument(noticesDestination(settings.binaryName))}`;
 
     return [
         installCommand(NOTICES_FILENAME, noticeTarget, "m644"),
