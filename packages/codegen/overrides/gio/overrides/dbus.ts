@@ -1,6 +1,7 @@
 import type { FutureTypes } from "@gtkx/runtime";
 import { close, Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
 import { areReplyDescriptorsClosed } from "@gtkx/runtime/internal";
+import type { ContextualInput } from "../../glib/overrides/variant.js";
 import {
     type Cancellable,
     DBusAnnotationInfo,
@@ -144,6 +145,14 @@ type Tuple<Value> = Value extends readonly unknown[] ? Value : unknown[];
 type Unpacked<Signature extends string> = Tuple<VariantValue<`(${Signature})`>>;
 type Packed<Signature extends string, Flags = "v3WiderPropTypes"> = Tuple<VariantInput<`(${Signature})`, Flags>>;
 
+/**
+ * `Values` with each item as a {@link ContextualInput}. Without the intersection, TypeScript takes an item for `unknown`
+ * until it knows `Values`.
+ */
+type ContextualArguments<Values extends readonly unknown[]> = {
+    [Index in keyof Values]: ContextualInput<Values[Index]> & (NonNullable<unknown> | null | undefined);
+};
+
 type Single<Values extends readonly unknown[]> = Values extends readonly []
     ? void
     : Values extends readonly [infer Only]
@@ -168,6 +177,12 @@ type Writable<Description extends InterfaceDescription> = {
 
 type MethodResult<Out extends string, Flags> = WithFileDescriptors<Out, Single<Packed<Out, Flags>>, Flags>;
 
+type PropertyInput<
+    Description extends InterfaceDescription,
+    Name extends keyof Description["properties"],
+    Flags = "v3WiderPropTypes",
+> = ContextualInput<VariantInput<Description["properties"][Name]["type"], Flags>>;
+
 type ImplementationMembers<Description extends InterfaceDescription, Flags> = {
     [Name in keyof Description["methods"]]: (
         ...args: [...Unpacked<Description["methods"][Name]["in"]>, invocation: DBusMethodInvocation]
@@ -175,9 +190,9 @@ type ImplementationMembers<Description extends InterfaceDescription, Flags> = {
         | MethodResult<Description["methods"][Name]["out"], Flags>
         | PromiseLike<MethodResult<Description["methods"][Name]["out"], Flags>>;
 } & {
-    readonly [Name in Readable<Description>]: VariantInput<Description["properties"][Name]["type"], Flags>;
+    readonly [Name in Readable<Description>]: PropertyInput<Description, Name, Flags>;
 } & {
-    [Name in Writable<Description>]: VariantInput<Description["properties"][Name]["type"], Flags>;
+    [Name in Writable<Description>]: PropertyInput<Description, Name, Flags>;
 };
 
 type Implementation<Description extends InterfaceDescription, Flags> = ImplementationMembers<Description, Flags> &
@@ -227,7 +242,7 @@ type ControlledProperties<Description extends InterfaceDescription> = {
     } & (Name extends Readable<Description>
         ? {
               /** The value that clients read. */
-              value: VariantInput<Description["properties"][Name]["type"], "v3WiderPropTypes">;
+              value: PropertyInput<Description, Name>;
           }
         : unknown);
 };
@@ -268,7 +283,7 @@ type Exported<Description extends InterfaceDescription, Replacement> = {
      */
     emitSignal<Signal extends keyof Description["signals"] & string>(
         name: Signal,
-        ...args: Packed<Description["signals"][Signal]>
+        ...args: ContextualArguments<Packed<Description["signals"][Signal]>>
     ): void;
     /**
      * Emits `org.freedesktop.DBus.Properties.PropertiesChanged` with the property's current value, read from the
@@ -361,7 +376,7 @@ type RemoteProperties<Description extends InterfaceDescription, Cached> = {
      */
     setRemoteProperty<Property extends Writable<Description>>(
         name: Property,
-        value: VariantInput<Description["properties"][Property]["type"], "v3WiderPropTypes">,
+        value: PropertyInput<Description, Property>,
         options?: DBusCallOptions,
     ): Promise<void>;
 };
