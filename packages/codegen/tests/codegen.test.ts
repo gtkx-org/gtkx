@@ -8966,7 +8966,13 @@ describe("generated bindings", () => {
                 // @ts-expect-error the property can hold NULL
                 stream.inputStream satisfies InputStream;
                 // @ts-expect-error the property can hold NULL
-                saver.encoding satisfies Encoding;`,
+                saver.encoding satisfies Encoding;
+                // @ts-expect-error the property can hold NULL
+                drag.device satisfies Device;
+                // @ts-expect-error the property can hold NULL
+                manager.objectPath satisfies string;
+                // @ts-expect-error the property can hold NULL
+                server.objectPath satisfies string;`,
         },
         {
             mode: "as their properties read under future.v3NullableGetters",
@@ -8978,7 +8984,10 @@ describe("generated bindings", () => {
                 buffer.tagTable satisfies TextTagTable;
                 color.rgba satisfies RGBA;
                 stream.inputStream satisfies InputStream;
-                saver.encoding satisfies Encoding;`,
+                saver.encoding satisfies Encoding;
+                drag.device satisfies Device;
+                manager.objectPath satisfies string;
+                server.objectPath satisfies string;`,
         },
     ])("types property getters $mode", async ({ v3NullableGetters, reads }) => {
         using directory = createProject();
@@ -8987,9 +8996,9 @@ describe("generated bindings", () => {
         await runCodegen({ libraries: ["Adw-1", "GtkSource-5"], girPath, gi, future: { v3NullableGetters } });
 
         const consumer = `import type { ApplicationWindow, Sidebar, SidebarSection, Window } from "@gtkx/gi/adw";
-            import type { RGBA } from "@gtkx/gi/gdk";
-            import { type InputStream, type ListModel, type SimpleIOStream, TlsPassword } from "@gtkx/gi/gio";
-            import type { AlertDialog, ColorDialogButton, Entry, EntryBuffer, FontDialogButton, SelectionModel, StringObject, Text, TextBuffer, TextTagTable } from "@gtkx/gi/gtk";
+            import type { Device, Drag, RGBA } from "@gtkx/gi/gdk";
+            import { type DBusObjectManagerClient, type DBusObjectManagerServer, type InputStream, type ListModel, type SimpleIOStream, TlsPassword } from "@gtkx/gi/gio";
+            import type { AlertDialog, ColorDialogButton, Entry, EntryBuffer, FontDialogButton, SelectionModel, StringObject, Text, TextBuffer, TextTagTable, Widget } from "@gtkx/gi/gtk";
             import type { Encoding, FileSaver } from "@gtkx/gi/gtksource";
             import type { FontDescription } from "@gtkx/gi/pango";
             export const read = (
@@ -9007,6 +9016,10 @@ describe("generated bindings", () => {
                 applicationWindow: ApplicationWindow,
                 text: Text,
                 entry: Entry,
+                widget: Widget,
+                drag: Drag,
+                manager: DBusObjectManagerClient,
+                server: DBusObjectManagerServer,
             ): void => {
                 ${reads}
                 dialog.message satisfies string | null;
@@ -9023,6 +9036,8 @@ describe("generated bindings", () => {
                 applicationWindow.getDialogs() satisfies ListModel;
                 text.getBuffer() satisfies EntryBuffer;
                 entry.getBuffer() satisfies EntryBuffer;
+                widget.getName() satisfies string;
+                drag.getDevice() satisfies Device;
             };
             console.log(JSON.stringify(new TlsPassword().getDescription()));`;
 
@@ -9129,7 +9144,11 @@ describe("generated bindings", () => {
                 getLocation() satisfies string;
                 checkSyntax() satisfies [number, string];
                 Moment.newFromText("today", null) satisfies Moment;
-                terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);`,
+                // @ts-expect-error GIR annotates the constructor as nullable
+                Moment.newFromFile("today") satisfies Moment;
+                terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);
+                terminal.on("closed", (reason) => reason satisfies string);
+                visitNames((name) => name satisfies string);`,
             printed: "throws",
         },
         {
@@ -9143,8 +9162,13 @@ describe("generated bindings", () => {
                 checkSyntax() satisfies [number, string];
                 // @ts-expect-error the documentation mentions NULL
                 Moment.newFromText("today", null) satisfies Moment;
+                Moment.newFromFile("today") satisfies Moment;
                 // @ts-expect-error the overrides record the undocumented NULL
-                terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);`,
+                terminal.on("hyperlink-hover-uri-changed", (uri) => uri satisfies string);
+                // @ts-expect-error the documentation mentions NULL
+                terminal.on("closed", (reason) => reason satisfies string);
+                // @ts-expect-error the documentation mentions NULL
+                visitNames((name) => name satisfies string);`,
             printed: null,
         },
     ])("types results $mode", async ({ v3NullableReturns, reads, printed }) => {
@@ -9201,13 +9225,40 @@ describe("generated bindings", () => {
                        <parameter name="object" transfer-ownership="none"><type name="utf8" c:type="gchar*"/></parameter>
                      </parameters>
                    </glib:signal>
+                   <glib:signal name="closed" when="last">
+                     <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                     <parameters>
+                       <parameter name="reason" transfer-ownership="none"><doc xml:space="preserve">the reason, or %NULL if there is none</doc><type name="utf8" c:type="gchar*"/></parameter>
+                       <parameter name="title" transfer-ownership="none"><doc xml:space="preserve">the title, which is never %NULL</doc><type name="utf8" c:type="gchar*"/></parameter>
+                     </parameters>
+                   </glib:signal>
                  </class>
+                 <callback name="NameFunc" c:type="ResultsNameFunc">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="name" transfer-ownership="none"><doc xml:space="preserve">a name, or %NULL after the last one</doc><type name="utf8" c:type="const gchar*"/></parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1" closure="1"><type name="gpointer" c:type="gpointer"/></parameter>
+                   </parameters>
+                 </callback>
+                 <function name="visit_names" c:identifier="results_visit_names">
+                   <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+                   <parameters>
+                     <parameter name="func" transfer-ownership="none" scope="call" closure="1"><type name="NameFunc" c:type="ResultsNameFunc"/></parameter>
+                     <parameter name="user_data" transfer-ownership="none" nullable="1"><type name="gpointer" c:type="gpointer"/></parameter>
+                   </parameters>
+                 </function>
                  <record name="Moment" c:type="GDateTime" glib:type-name="GDateTime" glib:get-type="g_date_time_get_type">
                    <constructor name="new_from_text" c:identifier="g_date_time_new_from_iso8601">
                      <return-value transfer-ownership="full"><doc xml:space="preserve">the moment, or %NULL if the text names none</doc><type name="Moment" c:type="GDateTime*"/></return-value>
                      <parameters>
                        <parameter name="text" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
                        <parameter name="time_zone" transfer-ownership="none" nullable="1"><type name="GLib.TimeZone" c:type="GTimeZone*"/></parameter>
+                     </parameters>
+                   </constructor>
+                   <constructor name="new_from_file" c:identifier="results_moment_new_from_file" throws="1">
+                     <return-value transfer-ownership="full" nullable="1"><type name="Moment" c:type="GDateTime*"/></return-value>
+                     <parameters>
+                       <parameter name="path" transfer-ownership="none"><type name="utf8" c:type="const gchar*"/></parameter>
                      </parameters>
                    </constructor>
                  </record>
@@ -9219,7 +9270,7 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Results-1.0"], girPath, gi, future: { v3NullableReturns } });
 
-        const consumer = `import { checkSyntax, copyUri, countNames, findName, getLocation, getName, listNames, Moment, readName, setExceptions, type Terminal } from "@gtkx/gi/results";
+        const consumer = `import { checkSyntax, copyUri, countNames, findName, getLocation, getName, listNames, Moment, readName, setExceptions, type Terminal, visitNames } from "@gtkx/gi/results";
             export const read = (terminal: Terminal): void => {
                 ${reads}
                 listNames() satisfies string[];
@@ -9228,6 +9279,7 @@ describe("generated bindings", () => {
                 countNames() satisfies number;
                 copyUri() satisfies string;
                 setExceptions(null);
+                terminal.on("closed", (_reason, title) => title satisfies string);
             };
             const parse = (): unknown => {
                 try {
@@ -9249,6 +9301,52 @@ describe("generated bindings", () => {
 
         expect(JSON.parse(output)).toEqual(printed);
     });
+
+    it.each([
+        { mode: "by default", v3NullableReturns: false },
+        { mode: "under future.v3NullableReturns", v3NullableReturns: true },
+    ])(
+        "types what handlers, virtual functions and throwing constructors take and return $mode",
+        async ({ v3NullableReturns }) => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+
+            await runCodegen({
+                libraries: ["Adw-1"],
+                girPath: resolveGirPath(undefined, directory.path),
+                gi,
+                future: { v3NullableReturns },
+            });
+
+            const withoutNull = [
+                'view.on("create-window", () => null);',
+                "job.send((_job, error) => error satisfies Error);",
+            ];
+
+            const withNull = ['Regex.new("a", RegexCompileFlags.DEFAULT, RegexMatchFlags.DEFAULT) satisfies Regex;'];
+            const override = [
+                "protected override vfuncLookupCertificateIssuer(): TlsCertificate | null { return null; }",
+            ];
+
+            const consumer = `import type { TabView } from "@gtkx/gi/adw";
+            import { type TlsCertificate, TlsDatabase } from "@gtkx/gi/gio";
+            import { Regex, RegexCompileFlags, RegexMatchFlags } from "@gtkx/gi/glib";
+            import type { Gesture, PrintJob } from "@gtkx/gi/gtk";
+            import { EventSequenceState } from "@gtkx/gi/gtk";
+            export class EmptyDatabase extends TlsDatabase {
+                ${expectedLines(override, v3NullableReturns).join("\n")}
+            }
+            export const use = (view: TabView, job: PrintJob, gesture: Gesture): void => {
+                ${expectedLines(withoutNull, !v3NullableReturns).join("\n")}
+                ${expectedLines(withNull, v3NullableReturns).join("\n")}
+                view.on("create-window", () => view);
+                gesture.setSequenceState(null, EventSequenceState.CLAIMED) satisfies boolean;
+                gesture.getSequenceState(null) satisfies EventSequenceState;
+            };`;
+
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
 
     it.each([
         { mode: "without null by default", v3NullableReturns: false },
