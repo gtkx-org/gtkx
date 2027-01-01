@@ -712,7 +712,10 @@ type DropDownOwnProps<T, S, I extends string = string> = SourceProps<T, S, I> & 
      * `itemText`. Without it, a label displays the text of the item, which is empty for `null` and `undefined`.
      */
     renderItem?: ListItemRenderer<T> | null | undefined;
-    /** Renderer for items in the open popup list, falling back to renderItem when omitted. */
+    /**
+     * Renderer for items in the popup list, falling back to `renderItem` when omitted. The rows of the popup mount when
+     * it first opens, and stay mounted while it is closed again.
+     */
     renderListItem?: ListItemRenderer<T> | null | undefined;
 };
 

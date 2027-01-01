@@ -66,7 +66,7 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
     const { collection, selection } = useCollection({ ...props, componentName: "ListView", view });
 
     const [factory, cells] = useCollectionCells({
-        state: collection.state,
+        collection,
         render: renderItem,
         hasExpander: true,
         expanderDescriptions,
@@ -77,7 +77,7 @@ const ListView: ListViewComponent = function ListView(props: ListViewProps): Rea
         rowProps,
     });
 
-    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width, height });
+    const [headerFactory, headers] = useCollectionHeaders({ collection, render: renderHeader, width, height });
 
     return (
         <>

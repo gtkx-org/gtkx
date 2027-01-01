@@ -113,6 +113,7 @@ import {
     deferSignals,
     disconnectAllHandlers,
     disconnectHandlersExcept,
+    flushHeldChanges,
     pendingEndSignals,
     scheduleQueuedNotifies,
     whileRendering,
@@ -308,6 +309,7 @@ const hostConfig = {
             flushEmptiedLists();
             flushEditing();
             flushCommittedHooks();
+            flushHeldChanges();
             scheduleQueuedNotifies();
         });
 

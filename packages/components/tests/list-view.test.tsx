@@ -4,6 +4,8 @@ import { GridView, ListView } from "@gtkx/components";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkButton, GtkLabel, GtkPaned, GtkScrolledWindow, GtkWindow } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { Activity, createRef, type RefObject, Suspense, use, useEffect, useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { collectCriticals } from "../../testing/tests/criticals.js";
@@ -144,6 +146,10 @@ function LateSelection({ reported }: { reported: string[][] }): ReactNode {
         </GtkBox>
     );
 }
+
+setFlagsFromString("--expose-gc");
+
+const gc = runInNewContext("gc") as () => void;
 
 describe("ListView", () => {
     it("draws a row per item and follows insertions, removals and value changes", async () => {
@@ -825,6 +831,22 @@ describe("ListView cell renders", () => {
         await screen.findByText("item 0");
         await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Only ones" }));
         await new Promise((resolve) => setTimeout(resolve, 500));
+        const warnings = errors.mock.calls.filter(([message]) => String(message).includes("not wrapped in act"));
+        errors.mockRestore();
+        expect(warnings).toEqual([]);
+    });
+
+    it("leaves the cells alone when removed rows are collected", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        await render(<FilteredList />);
+        await screen.findByText("item 0");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Only ones" }));
+
+        for (let round = 0; round < 5; round += 1) {
+            gc();
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+
         const warnings = errors.mock.calls.filter(([message]) => String(message).includes("not wrapped in act"));
         errors.mockRestore();
         expect(warnings).toEqual([]);

@@ -9,6 +9,7 @@ import { render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { Activity, createRef } from "react";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
 import { valueItems } from "./helpers/list-fixtures.js";
+import { MountedText } from "./helpers/mounted-text.js";
 import { expectTextPresent } from "./helpers/text-presence.js";
 
 type IdItem = { id: string; value: string };
@@ -329,6 +330,39 @@ const COLOR_SECTIONS = ["Basic", "RGB", "HSV"].map((title) => ({
         value: `${title} ${String(index)}`,
     })),
 }));
+
+describe.each([DropDown, ComboRow])("closed dropdown popup", (Component) => {
+    const mounted: Set<string> = new Set();
+    const renderRow = ({ item }: { item: string }): ReactNode => <MountedText text={item} mounted={mounted} />;
+
+    const renderHeader = ({ section }: { section: string }): ReactNode => (
+        <MountedText text={section} mounted={mounted} />
+    );
+
+    it.each([
+        [
+            "renderItem",
+            ["First"],
+            ["First", "Second", "Third"],
+            <Component items={abcItems()} selectedId="a" renderItem={renderRow} />,
+        ],
+        [
+            "renderListItem",
+            [],
+            ["First", "Second", "Third"],
+            <Component items={abcItems()} selectedId="a" renderListItem={renderRow} />,
+        ],
+        ["renderHeader", [], ["Letters", "Numbers"], <Component sections={SECTIONS} renderHeader={renderHeader} />],
+    ])("mounts the rows of %s when it first opens", async (_prop, closed, opened, element) => {
+        mounted.clear();
+        await renderValue(element);
+        expect([...mounted]).toEqual(closed);
+        await openDropDownList();
+        expect([...mounted].toSorted()).toEqual(opened);
+        await userEvent.keyboard("{Escape}");
+        expect([...mounted].toSorted()).toEqual(opened);
+    });
+});
 
 describe.each([DropDown, ComboRow])("sectioned dropdown popup", (Component) => {
     const renderHeader = ({ section }: { section: string }): ReactNode => <GtkLabel>{`Header ${section}`}</GtkLabel>;

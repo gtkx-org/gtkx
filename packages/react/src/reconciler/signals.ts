@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { getObjectProperty, signalReturnsValue } from "@gtkx/runtime/internal";
-import { toCamelIdentifier } from "@gtkx/utils";
+import { drain, toCamelIdentifier } from "@gtkx/utils";
 import { isReadableProperty, type TypeInfo, typeInfoFor } from "./metadata.js";
 import { isSameNativeValue } from "./native-values.js";
 import { type Dispatch, type HandlerRecord, isFromCurrentRender, isUncommitted, type SignalTarget } from "./node.js";
@@ -41,6 +41,7 @@ const canonicalNames: Map<string, string> = new Map();
 const retainedHandlers: Set<HandlerRecord> = new Set();
 const silencedHandlers: Set<HandlerRecord> = new Set();
 const deferringOwners: Set<SignalTarget> = new Set();
+const heldChanges: Set<() => void> = new Set();
 let isFlushScheduled = false;
 let renderingDepth = 0;
 
@@ -56,6 +57,20 @@ const whileRendering = <T>(render: () => T): T => {
     } finally {
         renderingDepth -= 1;
     }
+};
+
+const afterRendering = (change: () => void): void => {
+    if (isRendering()) {
+        heldChanges.add(change);
+    } else {
+        change();
+    }
+};
+
+const flushHeldChanges = (): void => {
+    drain(heldChanges, (change) => {
+        change();
+    });
 };
 
 const whileSilenced = <T>(targets: readonly SignalTarget[], change: () => T): T => {
@@ -511,6 +526,7 @@ const disconnectAllHandlers = (target: SignalTarget, ending: EndSignals | null =
 };
 
 export {
+    afterRendering,
     applyMutation,
     applyPlacement,
     applyWrite,
@@ -524,6 +540,7 @@ export {
     moveSignalTarget,
     pendingEndSignals,
     disconnectAllHandlers,
+    flushHeldChanges,
     flushQueuedNotifies,
     isApplyingWrite,
     isRendering,

@@ -3,7 +3,14 @@ import { useSignal } from "@gtkx/react";
 import { createSlotPortal } from "@gtkx/react/internal";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import type { ListRowProps } from "../types.js";
-import { type BoundItem, type CellRecord, type CellStore, useCellRecords } from "../item-factory.js";
+import {
+    type BoundItem,
+    type CellRecord,
+    type CellStore,
+    type CellValues,
+    getCellValue,
+    useCellRecords,
+} from "../item-factory.js";
 import { findCellWidget, nameCell } from "./cell-names.js";
 import { leaveUnfocusableRows } from "./list-focus.js";
 
@@ -19,16 +26,17 @@ type ResolvedRowProps = {
     isSelectable: boolean;
 };
 
-type RowPropsResolver<H extends RowHost> = (record: CellRecord<H>) => ResolvedRowProps | null;
-type Resolution = { version: number; props: ResolvedRowProps };
+type RowPropsResolver<H extends RowHost, V> = (record: CellRecord<H>, value: V | null) => ResolvedRowProps | null;
+type Resolution<V> = { version: number; value: V; props: ResolvedRowProps };
 
-type RowPropsProps<H extends RowHost> = {
+type RowPropsProps<H extends RowHost, V> = {
     store: CellStore<H>;
-    resolve: RowPropsResolver<H>;
+    values: CellValues<V>;
+    resolve: RowPropsResolver<H, V>;
 };
 
 type FindWidget = (host: Gtk.ListItem) => Gtk.Widget | null;
-type RowWidgetsProps = RowPropsProps<Gtk.ListItem> & { findWidget?: FindWidget | undefined };
+type RowWidgetsProps<V> = RowPropsProps<Gtk.ListItem, V> & { findWidget?: FindWidget | undefined };
 
 type RowWidgetProps = Pick<ResolvedRowProps, "classNames" | "controllers"> & {
     host: Gtk.ListItem;
@@ -78,33 +86,34 @@ function applyRowProps(host: RowHost, props: ResolvedRowProps, previous: Resolve
     }
 }
 
-function createRowPropsResolver<H extends RowHost>(
-    resolve: (record: CellRecord<H>, bound: BoundItem) => ResolvedRowProps,
-): RowPropsResolver<H> {
-    const resolutions: WeakMap<CellRecord<H>, Resolution> = new WeakMap();
+function createRowPropsResolver<H extends RowHost, V>(
+    resolve: (record: CellRecord<H>, bound: BoundItem, value: V) => ResolvedRowProps,
+    isSameValue: CellValues<V>["isSameValue"],
+): RowPropsResolver<H, V> {
+    const resolutions: WeakMap<CellRecord<H>, Resolution<V>> = new WeakMap();
 
-    return (record) => {
-        if (record.bound === null) {
+    return (record, value) => {
+        if (record.bound === null || value === null) {
             return null;
         }
 
         const cached = resolutions.get(record);
 
-        if (cached?.version === record.version) {
+        if (cached?.version === record.version && isSameValue(cached.value, value)) {
             return cached.props;
         }
 
-        const props = resolve(record, record.bound);
-        resolutions.set(record, { version: record.version, props });
+        const props = resolve(record, record.bound, value);
+        resolutions.set(record, { version: record.version, value, props });
 
         return props;
     };
 }
 
-function RowProps<H extends RowHost>({ store, resolve }: RowPropsProps<H>): ReactNode {
+function RowProps<H extends RowHost, V>({ store, values, resolve }: RowPropsProps<H, V>): ReactNode {
     const records = useCellRecords(store);
     const [applied] = useState(() => new WeakMap<H, ResolvedRowProps>());
-    const rows = records.map((record) => ({ host: record.host, props: resolve(record) }));
+    const rows = records.map((record) => ({ host: record.host, props: resolve(record, getCellValue(values, record)) }));
 
     useLayoutEffect(() => {
         let isAnyUnfocused = false;
@@ -162,9 +171,9 @@ function RowWidget({ host, itemKey, classNames, controllers, findWidget }: RowWi
     return widget === null ? null : createSlotPortal("controllers", controllers, widget, itemKey);
 }
 
-function RowWidgets({ store, resolve, findWidget = findCellWidget }: RowWidgetsProps): ReactNode {
+function RowWidgets<V>({ store, values, resolve, findWidget = findCellWidget }: RowWidgetsProps<V>): ReactNode {
     return useCellRecords(store).map((record) => {
-        const props = resolve(record);
+        const props = resolve(record, getCellValue(values, record));
 
         return props === null || (props.classNames === "" && props.controllers == null) ? null : (
             <RowWidget

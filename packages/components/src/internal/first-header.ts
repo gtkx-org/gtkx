@@ -4,7 +4,8 @@ import { type RefObject, useLayoutEffect, useRef } from "react";
 import type { ListSection, ListSectionRenderer } from "../types.js";
 import { afterLayout, whenMapped } from "./layout.js";
 
-type SectionedWidget = Gtk.ListView | Gtk.ColumnView | Gtk.DropDown | Adw.ComboRow;
+type PopupOwner = Gtk.DropDown | Adw.ComboRow;
+type SectionedWidget = Gtk.ListView | Gtk.ColumnView | PopupOwner;
 
 type HeaderProps = {
     sections?: readonly ListSection[] | undefined;
@@ -14,23 +15,29 @@ type HeaderProps = {
 type EdgeFollower = { isFollowing: boolean };
 
 function findInside<T extends Gtk.Widget>(widget: Gtk.Widget, type: new () => T): T | null {
-    for (let child = widget.getFirstChild(); child !== null; child = child.getNextSibling()) {
-        const found = child instanceof type ? child : findInside(child, type);
+    const parents: Gtk.Widget[] = [widget];
 
-        if (found !== null) {
-            return found;
+    for (const parent of parents) {
+        for (let child = parent.getFirstChild(); child !== null; child = child.getNextSibling()) {
+            if (child instanceof type) {
+                return child;
+            }
+
+            parents.push(child);
         }
     }
 
     return null;
 }
 
+const findPopup = (widget: PopupOwner): Gtk.Popover | null => findInside(widget, Gtk.Popover);
+
 function findList(widget: SectionedWidget): Gtk.ListView | null {
     if (widget instanceof Gtk.ListView) {
         return widget;
     }
 
-    const parent = widget instanceof Gtk.ColumnView ? widget : findInside(widget, Gtk.Popover);
+    const parent = widget instanceof Gtk.ColumnView ? widget : findPopup(widget);
 
     return parent === null ? null : findInside(parent, Gtk.ListView);
 }
@@ -88,4 +95,4 @@ function useFirstHeader(
     }, [widget, follower, hasHeaders]);
 }
 
-export { findList, isPastFirstHeader, isSectionHeader, useFirstHeader };
+export { findList, findPopup, isPastFirstHeader, isSectionHeader, useFirstHeader };

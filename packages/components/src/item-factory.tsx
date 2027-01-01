@@ -3,8 +3,8 @@ import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalHandlerId } from "@gtkx/runtime";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createPortal, flushSync } from "@gtkx/react";
-import { keepingFocus } from "@gtkx/react/internal";
-import { reportDroppedInstanceClass } from "@gtkx/runtime/internal";
+import { afterRendering, getFocusPath, keepingFocus } from "@gtkx/react/internal";
+import { keepWrapper, reportDroppedInstanceClass } from "@gtkx/runtime/internal";
 import { createLogger, type Logger } from "@gtkx/utils";
 import {
     memo,
@@ -96,24 +96,39 @@ type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     serial: number;
     hasCheckedOutlet: boolean;
     hasCommittedOutlet: boolean;
+    hasCommittedHook: boolean;
+    hasWarnedHost: boolean;
     hasLostFocus: boolean;
     isHost: (object: GObject.Object) => object is H;
+    announce: () => void;
     subscribe: (listener: () => void) => () => void;
     getSnapshot: () => number;
 };
 
-type CellRender<H extends CellHost> = (record: CellRecord<H>, bound: BoundItem) => ReactNode;
+type CellRender<H extends CellHost, V> = (record: CellRecord<H>, bound: BoundItem, value: V) => ReactNode;
 
-type ItemCellsProps<H extends CellHost> = {
+type CellValues<V> = {
+    getValue: (bound: BoundItem) => V | null;
+    isSameValue: (previous: V, next: V) => boolean;
+};
+
+type BoundValues = {
+    item: unknown;
+    section: unknown;
+};
+
+type ItemCellsProps<H extends CellHost, V> = {
     store: CellStore<H>;
-    render: CellRender<H>;
-    renderExpander?: CellRender<H> | undefined;
+    values: CellValues<V>;
+    render: CellRender<H, V>;
+    renderExpander?: CellRender<H, V> | undefined;
     shouldRecycle: boolean;
 };
 
-type CellProps<H extends CellHost> = ItemCellsProps<H> & {
+type CellProps<H extends CellHost, V> = ItemCellsProps<H, V> & {
     record: CellRecord<H>;
     version: number;
+    value: V | null;
 };
 
 type CellExpanderProps<H extends CellHost> = {
@@ -127,7 +142,7 @@ type CellFactory<H extends CellHost> = {
     factory: Gtk.SignalListItemFactory;
 };
 
-const Cell = memo(CellImpl) as typeof CellImpl;
+const Cell = memo(CellImpl, isSameCell) as typeof CellImpl;
 const log: Logger = createLogger("components");
 const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
 const cellHeaders: WeakMap<Gtk.Widget, Gtk.ListHeader> = new WeakMap();
@@ -135,7 +150,12 @@ const factoryRecords: WeakMap<Gtk.ListItemFactory, ReadonlyMap<CellHost, CellRec
 const frame = { hasChangedCells: false };
 const latestSetup: { host: CellHost | null } = { host: null };
 const watchedRoots: WeakSet<Gtk.Root> = new WeakSet();
-const watchedWidgets: WeakSet<Gtk.Widget> = new WeakSet();
+const watchedHosts: WeakSet<CellHost> = new WeakSet();
+
+const BOUND_VALUES: CellValues<BoundValues> = {
+    getValue: ({ object, section }) => ({ item: unwrap(object), section: section?.value }),
+    isSameValue: (previous, next) => Object.is(previous.item, next.item) && Object.is(previous.section, next.section),
+};
 
 const nextVersion = (version: number): number => version + 1;
 const isListItem = (object: GObject.Object): object is Gtk.ListItem => object instanceof Gtk.ListItem;
@@ -190,7 +210,7 @@ function watchRoot(widget: Gtk.Widget): void {
     }
 }
 
-function changed<H extends CellHost>(store: CellStore<H>): void {
+function announceChange<H extends CellHost>(store: CellStore<H>): void {
     store.version += 1;
     frame.hasChangedCells = true;
 
@@ -199,13 +219,22 @@ function changed<H extends CellHost>(store: CellStore<H>): void {
     }
 }
 
+function changed<H extends CellHost>(store: CellStore<H>): void {
+    afterRendering(store.announce);
+}
+
 function touch<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     record.version += 1;
     changed(store);
 }
 
 function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
-    if (process.env.NODE_ENV === "production" || store.hasCheckedOutlet) {
+    if (
+        process.env.NODE_ENV === "production" ||
+        store.hasCheckedOutlet ||
+        !store.hasCommittedHook ||
+        store.records.size === 0
+    ) {
         return;
     }
 
@@ -220,6 +249,25 @@ function checkOutlet<H extends CellHost>(store: CellStore<H>): void {
             );
         }
     });
+}
+
+function describeHost(host: GObject.Object): string {
+    if (host instanceof Gtk.ColumnViewRow) {
+        return "the rows of a column view, which it does not render. Set their props with rowProps of ColumnView.";
+    }
+
+    return host instanceof Gtk.ListHeader
+        ? "section headers, which it does not render. Render them with useHeaderFactory."
+        : "list items, which it does not render. Render them with useItemFactory.";
+}
+
+function warnHost<H extends CellHost>(store: CellStore<H>, host: GObject.Object): void {
+    if (process.env.NODE_ENV === "production" || store.hasWarnedHost) {
+        return;
+    }
+
+    store.hasWarnedHost = true;
+    log.warn(`A factory from useItemFactory, useHeaderFactory or ListItemFactory was given ${describeHost(host)}`);
 }
 
 function createHolder(onChild: (child: Gtk.Widget | null) => void): Gtk.ListItem {
@@ -285,6 +333,21 @@ function leaveHost(host: ContentHost, content: CellContent): void {
     content.shown = null;
 }
 
+function replaceShown<H extends CellHost>(
+    store: CellStore<H>,
+    host: ContentHost,
+    content: CellContent,
+    shown: Gtk.Widget | null,
+): void {
+    if (content.shown !== null && didLoseFocus(host, content.shown)) {
+        store.hasLostFocus = true;
+        changed(store);
+    }
+
+    host.setChild(shown);
+    content.shown = shown;
+}
+
 function showContent<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
     const { host, content } = record;
 
@@ -300,9 +363,7 @@ function showContent<H extends CellHost>(store: CellStore<H>, record: CellRecord
             leaveHost(host, content);
         }
     } else if (isNew) {
-        store.hasLostFocus ||= content.shown !== null && isListFocused(content.shown);
-        host.setChild(shown);
-        content.shown = shown;
+        replaceShown(store, host, content, shown);
     }
 
     content.expander?.setChild(content.widget);
@@ -317,6 +378,15 @@ function isListFocused(cell: Gtk.Widget): boolean {
     const focus = cell.getRoot()?.getFocus() ?? null;
 
     return focus instanceof Gtk.ListBase && cell.isAncestor(focus) && !isWaitingForRow(focus);
+}
+
+function didLoseFocus(host: ContentHost, cell: Gtk.Widget): boolean {
+    const root = cell.getRoot();
+
+    return (
+        isListFocused(cell) ||
+        (host instanceof Gtk.ColumnViewCell && root !== null && getFocusPath(root).includes(cell))
+    );
 }
 
 function takeRowFocus<H extends CellHost>(store: CellStore<H>, shown: Gtk.Widget): void {
@@ -346,43 +416,73 @@ function enterView(content: CellContent, shown: Gtk.Widget): void {
     }
 }
 
+function leaveRow<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>, content: CellContent): void {
+    const { host } = record;
+
+    store.hasLostFocus ||=
+        content.shown !== null && host instanceof Gtk.ColumnViewCell && hasFormerFocus(content.view, content.shown);
+
+    content.view = null;
+    setAside(store, record);
+}
+
+function watchRow<H extends CellHost>(store: CellStore<H>, host: H, row: Gtk.Widget): void {
+    if (watchedHosts.has(host)) {
+        return;
+    }
+
+    watchedHosts.add(host);
+    keepWrapper(row);
+
+    onNotify(row, "root", () => {
+        const record = store.records.get(host);
+
+        if (record === undefined || record.content === null) {
+            return;
+        }
+
+        const { bound, content } = record;
+
+        if (row.getRoot() === null && bound !== null) {
+            leaveRow(store, record, content);
+        } else if (content.shown !== null) {
+            enterView(content, content.shown);
+        }
+    });
+}
+
 function watchShown<H extends CellHost>(
     store: CellStore<H>,
     record: CellRecord<H>,
     content: CellContent,
     shown: Gtk.Widget,
 ): void {
+    const { host } = record;
+    const row = shown.getParent();
     enterView(content, shown);
 
-    if (record.host instanceof Gtk.ListItem) {
-        cellItems.set(shown, record.host);
-    } else if (record.host instanceof Gtk.ListHeader) {
-        cellHeaders.set(shown, record.host);
-    }
-
-    if (watchedWidgets.has(shown)) {
+    if (row === null) {
         return;
     }
 
-    watchedWidgets.add(shown);
+    if (host instanceof Gtk.ListItem) {
+        cellItems.set(row, host);
+    } else if (host instanceof Gtk.ListHeader) {
+        cellHeaders.set(row, host);
+    }
 
-    onNotify(shown, "root", () => {
-        const { host } = record;
-
-        if (shown.getRoot() !== null) {
-            enterView(content, shown);
-        } else if (record.bound !== null && hasContent(host) && host.getChild() === shown) {
-            store.hasLostFocus ||= host instanceof Gtk.ColumnViewCell && hasFormerFocus(content.view, shown);
-            content.view = null;
-            setAside(store, record);
-        }
-    });
+    watchRow(store, host, row);
 }
 
 function findHost<H extends ContentHost>(row: Gtk.Widget, hosts: WeakMap<Gtk.Widget, H>): H | null {
-    for (let child = row.getFirstChild(); child !== null; child = child.getNextSibling()) {
-        const content = hosts.has(child) ? child : child.getFirstChild();
-        const host = content === null ? undefined : hosts.get(content);
+    const rowHost = hosts.get(row);
+
+    if (rowHost !== undefined) {
+        return rowHost;
+    }
+
+    for (let cell = row.getFirstChild(); cell !== null; cell = cell.getNextSibling()) {
+        const host = hosts.get(cell);
 
         if (host !== undefined) {
             return host;
@@ -764,16 +864,7 @@ function isBoundTo({ bound }: CellRecord<CellHost>, objects: ReadonlySet<GObject
 }
 
 function refreshValues<H extends CellHost>(store: CellStore<H>, objects: ReadonlySet<GObject.Object>): void {
-    let isChanged = false;
-
-    for (const record of [...store.records.values(), ...store.aside.values()]) {
-        if (isBoundTo(record, objects)) {
-            record.version += 1;
-            isChanged = true;
-        }
-    }
-
-    if (isChanged) {
+    if ([...store.records.values(), ...store.aside.values()].some((record) => isBoundTo(record, objects))) {
         changed(store);
     }
 }
@@ -788,6 +879,11 @@ function* boundItems<H extends CellHost>(store: CellStore<H>): Generator<BoundIt
 
 function commitOutlet<H extends CellHost>(store: CellStore<H>): void {
     store.hasCommittedOutlet = true;
+}
+
+function commitHook<H extends CellHost>(store: CellStore<H>): void {
+    store.hasCommittedHook = true;
+    checkOutlet(store);
 }
 
 function openOutlet<H extends CellHost>(store: CellStore<H>): () => void {
@@ -837,6 +933,21 @@ function trackExpanded<H extends CellHost>(
     });
 }
 
+function createListeners(): Pick<CellStore<CellHost>, "listeners" | "subscribe"> {
+    const listeners: Set<() => void> = new Set();
+
+    return {
+        listeners,
+        subscribe: (listener) => {
+            listeners.add(listener);
+
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+    };
+}
+
 function createCellStore<H extends CellHost>(
     isHost: (object: GObject.Object) => object is H,
     options?: CellStoreOptions<H>,
@@ -847,6 +958,8 @@ function createCellStore<H extends CellHost>(
             onSetup: (object) => {
                 if (isHost(object)) {
                     setupCell(store, object);
+                } else {
+                    warnHost(store, object);
                 }
             },
             onBind: (object) => {
@@ -864,20 +977,18 @@ function createCellStore<H extends CellHost>(
         unrendered: new Set(),
         watches: new Map(),
         version: 0,
-        listeners: new Set(),
+        ...createListeners(),
         outlets: 0,
         closeCells: null,
         serial: 0,
         hasCheckedOutlet: false,
         hasCommittedOutlet: false,
+        hasCommittedHook: false,
+        hasWarnedHost: false,
         hasLostFocus: false,
         isHost,
-        subscribe: (listener) => {
-            store.listeners.add(listener);
-
-            return () => {
-                store.listeners.delete(listener);
-            };
+        announce: () => {
+            announceChange(store);
         },
         getSnapshot: () => store.version,
     };
@@ -930,15 +1041,32 @@ function CellExpander<H extends CellHost>({ store, record, children }: CellExpan
     return createPortal(children, holder);
 }
 
-function CellImpl<H extends CellHost>(props: CellProps<H>): ReactNode {
-    const { store, record, render, renderExpander, shouldRecycle } = props;
+function getCellValue<H extends CellHost, V>({ getValue }: CellValues<V>, { bound }: CellRecord<H>): V | null {
+    return bound === null ? null : getValue(bound);
+}
+
+function isSameCell<H extends CellHost, V>(previous: CellProps<H, V>, next: CellProps<H, V>): boolean {
+    return (
+        previous.version === next.version &&
+        previous.render === next.render &&
+        previous.renderExpander === next.renderExpander &&
+        previous.shouldRecycle === next.shouldRecycle &&
+        (previous.value === null || next.value === null
+            ? previous.value === next.value
+            : next.values.isSameValue(previous.value, next.value))
+    );
+}
+
+function CellImpl<H extends CellHost, V>(props: CellProps<H, V>): ReactNode {
+    const { store, record, value, render, renderExpander, shouldRecycle } = props;
     const { bound, content } = record;
 
     if (content === null) {
         return null;
     }
 
-    const expander = bound === null ? null : renderExpander?.(record, bound);
+    const isEmpty = bound === null || value === null;
+    const expander = isEmpty ? null : renderExpander?.(record, bound, value);
 
     return (
         <>
@@ -949,7 +1077,7 @@ function CellImpl<H extends CellHost>(props: CellProps<H>): ReactNode {
             )}
             {createPortal(
                 <Suspense key={shouldRecycle ? undefined : record.itemKey}>
-                    {bound === null ? null : render(record, bound)}
+                    {isEmpty ? null : render(record, bound, value)}
                 </Suspense>,
                 content.holder,
                 record.key,
@@ -958,8 +1086,15 @@ function CellImpl<H extends CellHost>(props: CellProps<H>): ReactNode {
     );
 }
 
-function ItemCells<H extends CellHost>({ store, render, renderExpander, shouldRecycle }: ItemCellsProps<H>): ReactNode {
+function ItemCells<H extends CellHost, V>({
+    store,
+    values,
+    render,
+    renderExpander,
+    shouldRecycle,
+}: ItemCellsProps<H, V>): ReactNode {
     const records = [...useCellRecords(store), ...store.aside.values().filter(isKept)];
+    const version = store.getSnapshot();
 
     useInsertionEffect(
         () => () => {
@@ -969,7 +1104,9 @@ function ItemCells<H extends CellHost>({ store, render, renderExpander, shouldRe
     );
 
     useLayoutEffect(() => {
-        commitCells(store);
+        if (store.getSnapshot() === version) {
+            commitCells(store);
+        }
     });
 
     return Array.from(records, (record) => (
@@ -978,6 +1115,8 @@ function ItemCells<H extends CellHost>({ store, render, renderExpander, shouldRe
             store={store}
             record={record}
             version={record.version}
+            values={values}
+            value={getCellValue(values, record)}
             render={render}
             renderExpander={renderExpander}
             shouldRecycle={shouldRecycle}
@@ -998,6 +1137,12 @@ function createCellFactory<H extends CellHost>(
     factoryRecords.set(factory, store.records);
 
     return { store, factory };
+}
+
+function useCheckedOutlet<H extends CellHost>(store: CellStore<H>): void {
+    useLayoutEffect(() => {
+        commitHook(store);
+    }, [store]);
 }
 
 function itemArgs<T>(
@@ -1022,10 +1167,14 @@ function itemArgs<T>(
 
 /**
  * Returns a `Gtk.SignalListItemFactory` whose cells React renders, and the element that renders them. Pass the factory
- * as a list view's, grid view's or column view column's `factory`, or to any other factory setter, and return `cells`
- * anywhere in the component's output: it holds only portals, so its place decides the context the cells see, not where
- * they appear. While a factory sets up cells and its `cells` element is not rendered, GTKX logs a warning in
- * development.
+ * as the `factory` of a list view, grid view, column view column or drop-down, or as the `listFactory` of a drop-down,
+ * and return `cells` anywhere in the component's output: it holds only portals, so its place decides the context the
+ * cells see, not where they appear. While a factory sets up cells and its `cells` element is not rendered, GTKX logs a
+ * warning in development.
+ *
+ * The factory renders list items only. As the `rowFactory` of a `GtkColumnView` it renders nothing, and GTKX logs a
+ * warning in development: set the props of a table's rows with `rowProps` of {@link ColumnView}. Render section headers
+ * with {@link useHeaderFactory}.
  *
  * The factory works with any model: a model from {@link useListModel}, `Gtk.StringList`, `Gtk.DirectoryList`, a
  * filter or sort model, or a `Gtk.TreeListModel`. It never changes. `cells` changes when `render` or an option
@@ -1061,11 +1210,13 @@ function useItemFactory<T>(
     const [{ store, factory }] = useState(() => createCellFactory(isListItem));
     const itemClass = options?.itemClass;
     const shouldRecycle = options?.shouldRecycle ?? false;
+    useCheckedOutlet(store);
 
     const cells = useMemo(
         () => (
             <ItemCells
                 store={store}
+                values={BOUND_VALUES}
                 render={(record, bound) => render(itemArgs(store, record, bound, itemClass))}
                 shouldRecycle={shouldRecycle}
             />
@@ -1099,11 +1250,13 @@ function useHeaderFactory<T, S = undefined>(
     render: (args: HeaderFactoryRenderArgs<T, S>) => ReactNode,
 ): [factory: Gtk.SignalListItemFactory, headers: ReactNode] {
     const [{ store, factory }] = useState(() => createCellFactory(isListHeader));
+    useCheckedOutlet(store);
 
     const headers = useMemo(
         () => (
             <ItemCells
                 store={store}
+                values={BOUND_VALUES}
                 render={(record, bound) => render(headerArgs<T, S>(record.host, bound))}
                 shouldRecycle={false}
             />
@@ -1115,11 +1268,13 @@ function useHeaderFactory<T, S = undefined>(
 }
 
 export {
+    BOUND_VALUES,
     createCellFactory,
     createCellStore,
     findCell,
     findRowPosition,
     findSectionStart,
+    getCellValue,
     getPosition,
     handOverCells,
     isListItem,
@@ -1138,4 +1293,5 @@ export {
     type CellRender,
     type CellStore,
     type CellStoreOptions,
+    type CellValues,
 };
