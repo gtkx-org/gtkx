@@ -704,6 +704,7 @@ describe("gtkx codegen", () => {
         expect(rules()).toContain("`.gtkx/reference/index.md`");
         expect(rules()).toContain("`node_modules/@gtkx/gi/<namespace>/`");
         expect(rules()).toContain("`gtkx_get_api_docs`");
+        expect(rules()).toContain("`useMarkup={false}`");
         expect(existsSync(join(project.root, ".gtkx/reference/index.md"))).toBe(true);
 
         project.write(
