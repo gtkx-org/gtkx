@@ -576,6 +576,146 @@ describe("native tab lifecycle", () => {
     });
 });
 
+describe("tab views after a pinned parent tab has left", () => {
+    const renderViews = async (): Promise<{ view: Adw.TabView; other: Adw.TabView }> => {
+        const view = createRef<Adw.TabView>();
+        const other = createRef<Adw.TabView>();
+
+        await render(
+            <GtkBox>
+                <AdwTabView ref={view} />
+                <AdwTabView ref={other} />
+            </GtkBox>,
+        );
+
+        if (view.current === null || other.current === null) {
+            throw new Error("Expected two tab views");
+        }
+
+        return { view: view.current, other: other.current };
+    };
+
+    const openTabs = (view: Adw.TabView, unpinned: string[]): { parent: Adw.TabPage; message: Adw.TabPage } => {
+        const parent = view.appendPinned(new Gtk.Label({ label: "Mail" }));
+        parent.setTitle("Mail");
+        view.appendPinned(new Gtk.Label({ label: "Chat" })).setTitle("Chat");
+
+        for (const title of unpinned) {
+            view.append(new Gtk.Label({ label: title })).setTitle(title);
+        }
+
+        const message = view.addPage(new Gtk.Label({ label: "Message" }), parent);
+        message.setTitle("Message");
+        view.setSelectedPage(message);
+
+        return { parent, message };
+    };
+
+    it.each([
+        { selected: "News", neighbor: "next", unpinned: ["News"] },
+        { selected: "Chat", neighbor: "previous", unpinned: [] },
+    ])(
+        "selects the $neighbor tab after closing a tab opened from one that moved away",
+        async ({ selected, unpinned }) => {
+            const { view, other } = await renderViews();
+            const { parent, message } = openTabs(view, unpinned);
+
+            await collectCriticals(async () => {
+                await act(() => {
+                    view.transferPage(parent, other, 0);
+                    view.closePage(message);
+                });
+            });
+
+            expect(pageTitles(view)).toEqual(["Chat", ...unpinned]);
+            expect(view.getSelectedPage()?.getTitle()).toBe(selected);
+        },
+    );
+
+    it("selects another tab after closing a tab opened from one that closed", async () => {
+        const { view } = await renderViews();
+        const { parent, message } = openTabs(view, []);
+
+        view.connect("close-page", (page) => {
+            view.closePageFinish(page, true);
+
+            return true;
+        });
+
+        await collectCriticals(async () => {
+            await act(() => {
+                view.closePage(parent);
+                view.closePage(message);
+            });
+        });
+
+        expect(pageTitles(view)).toEqual(["Chat"]);
+        expect(view.getSelectedPage()?.getTitle()).toBe("Chat");
+    });
+
+    it("selects another tab after a tab follows its parent to another view", async () => {
+        const { view, other } = await renderViews();
+        const { parent, message } = openTabs(view, []);
+
+        await collectCriticals(async () => {
+            await act(() => {
+                view.transferPage(parent, other, 0);
+                view.transferPage(message, other, 1);
+            });
+        });
+
+        expect(view.getSelectedPage()?.getTitle()).toBe("Chat");
+        expect(pageTitles(other)).toEqual(["Mail", "Message"]);
+        expect(other.getSelectedPage()).toBe(message);
+    });
+
+    it("selects another tab after React removes a tab opened from one that moved away", async () => {
+        const view = createRef<Adw.TabView>();
+        const other = createRef<Adw.TabView>();
+        const parent = createRef<Adw.TabPage>();
+        const message = createRef<Adw.TabPage>();
+
+        const App = ({ showMessage }: { showMessage: boolean }) => (
+            <GtkBox>
+                <AdwTabView ref={view}>
+                    <AdwTabPage ref={parent} title="Mail">
+                        <GtkBox />
+                    </AdwTabPage>
+                    <AdwTabPage title="Chat">
+                        <GtkBox />
+                    </AdwTabPage>
+                    {showMessage && (
+                        <AdwTabPage ref={message} parent={parent.current} title="Message">
+                            <GtkBox />
+                        </AdwTabPage>
+                    )}
+                </AdwTabView>
+                <AdwTabView ref={other} />
+            </GtkBox>
+        );
+
+        const { rerender } = await render(<App showMessage={false} />);
+
+        await act(() => {
+            view.current?.setPagePinned(view.current.getNthPage(0), true);
+            view.current?.setPagePinned(view.current.getNthPage(1), true);
+        });
+
+        await rerender(<App showMessage />);
+
+        await act(() => {
+            if (view.current && other.current && parent.current && message.current) {
+                view.current.setSelectedPage(message.current);
+                view.current.transferPage(parent.current, other.current, 0);
+            }
+        });
+
+        await collectCriticals(() => rerender(<App showMessage={false} />));
+        expect(pageTitles(view.current)).toEqual(["Chat"]);
+        expect(view.current?.getSelectedPage()?.getTitle()).toBe("Chat");
+    });
+});
+
 describe("closing JSX tabs", () => {
     it("keeps a page React still renders when nothing handles its close request, and warns", async () => {
         const view = createRef<Adw.TabView>();

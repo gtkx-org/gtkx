@@ -21,6 +21,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "combo-row", exports: "*", needsBootstrap: true },
         { module: "tab-bar", exports: "*", needsBootstrap: true },
         { module: "tab-thumbnail", exports: [], needsBootstrap: true },
+        { module: "tab-view", exports: [], needsBootstrap: true },
         { module: "breakpoint-bin", exports: [], needsBootstrap: true },
         { module: "pages", exports: [], needsBootstrap: true },
     ],
