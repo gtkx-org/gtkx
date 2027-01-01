@@ -26,7 +26,7 @@ const renderChooser = async (): Promise<Gtk.FileChooser> => {
 
 const renderNative = async (): Promise<Gtk.FileChooser> => {
     const ref = createRef<Gtk.Window>();
-    await render(<GtkWindow ref={ref} />, { wrapper: null });
+    await render(<GtkWindow ref={ref} />);
 
     return Gtk.FileChooserNative.new("Export", ref.current, Gtk.FileChooserAction.SAVE, null, null);
 };

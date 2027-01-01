@@ -25,7 +25,7 @@ it.each<{ name: string; unset: (window: Gtk.Window) => void }>([
     },
 ])("keeps a window on screen when $name unsets its startup ID", async ({ unset }) => {
     const ref = createRef<Gtk.Window>();
-    await render(<GtkWindow ref={ref} startupId="board_TIME100" />, { wrapper: null });
+    await render(<GtkWindow ref={ref} startupId="board_TIME100" />);
     const { current: window } = ref;
     assert(window !== null);
 

@@ -42,7 +42,6 @@ const renderSearch = async () => {
 
 it("lets another entry take the place of a search entry in a tree view", async () => {
     const { view, search, entry } = await renderSearch();
-
     view.setSearchEntry(search);
     expect(view.getSearchEntry()).toBe(search);
     view.setSearchEntry(entry);
@@ -70,7 +69,6 @@ it("finds the rows of a tree view from a search entry", async () => {
     await userEvent.keyboard("{ArrowUp}");
     expect(selectedRow(view)).toBe("2");
     expect(search.getText()).toBe("Do");
-
     view.setSearchEntry(null);
     await userEvent.keyboard("{ArrowDown}");
     expect(selectedRow(view)).toBe("2");

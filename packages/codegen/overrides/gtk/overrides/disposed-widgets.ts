@@ -23,6 +23,7 @@ const filterMethods: { runDispose: CustomFilter["runDispose"] } = CustomFilter.p
 const { runDispose: disposeBox } = boxMethods;
 const { runDispose: disposeButton } = buttonMethods;
 const { runDispose: disposeFilter } = filterMethods;
+
 const answerNull = (): null => null;
 const answerNothing = (): void => undefined;
 const isDisposedBox: DisposalCheck = (box) => disposedBoxes.has(box);
@@ -66,11 +67,13 @@ function emulateOnceDisposed(prototype: Widget, isDisposed: DisposalCheck, answe
 answerOnceDisposed(ActionBar.prototype, isEmptied, { getCenterWidget: answerNull });
 answerOnceDisposed(Popover.prototype, isEmptied, { getChild: answerNull });
 emulateOnceDisposed(Popover.prototype, isEmptied, { child: answerNull });
+
 answerOnceDisposed(MenuButton.prototype, isEmptied, {
     getChild: answerNull,
     getIconName: answerNull,
     getLabel: answerNull,
 });
+
 emulateOnceDisposed(MenuButton.prototype, isEmptied, { child: answerNull, "icon-name": answerNull, label: answerNull });
 answerOnceDisposed(InfoBar.prototype, isEmptied, { getShowCloseButton: () => false });
 emulateOnceDisposed(InfoBar.prototype, isEmptied, { "show-close-button": () => false });

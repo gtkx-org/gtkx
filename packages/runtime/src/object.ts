@@ -351,11 +351,11 @@ function setObjectProperty(obj: object, propertyName: string, jsValue: unknown):
         throw nullRefusal(obj, property.name);
     }
 
-    const isAllowed = (obj as { [propertyWriteStart]?: (name: string, value: unknown) => unknown })[
-        propertyWriteStart
-    ]?.(property.name, jsValue);
+    const { [propertyWriteStart]: startWrite } = obj as {
+        [propertyWriteStart]?: (name: string, value: unknown) => unknown;
+    };
 
-    if (isAllowed === false) {
+    if (startWrite?.call(obj, property.name, jsValue) === false) {
         return;
     }
 

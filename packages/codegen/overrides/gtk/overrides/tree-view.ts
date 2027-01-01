@@ -22,19 +22,10 @@ const findText = (entry: Entry | SearchEntry): Text | null => {
     return text instanceof Text ? text : null;
 };
 
-const findKeyController = (entry: Entry | SearchEntry): EventControllerKey | null => {
-    const controllers = findText(entry)?.observeControllers();
-
-    for (let index = 0; index < (controllers?.getNItems() ?? 0); index += 1) {
-        const controller = controllers?.getItem(index);
-
-        if (controller instanceof EventControllerKey && controller.getImContext() !== null) {
-            return controller;
-        }
-    }
-
-    return null;
-};
+const findKeyController = (entry: Entry | SearchEntry): EventControllerKey | undefined =>
+    [...(findText(entry)?.observeControllers() ?? [])].find(
+        (controller) => controller instanceof EventControllerKey && controller.getImContext() !== null,
+    ) as EventControllerKey | undefined;
 
 const passMatchKeys = (entry: SearchEntry, proxy: Entry): (() => void) => {
     const controller = findKeyController(entry);

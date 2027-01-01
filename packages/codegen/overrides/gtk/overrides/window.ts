@@ -102,6 +102,19 @@ function prepareTextInput(window: Window): void {
     }
 }
 
+/* TODO: GTK 4.22 ends the app when the startup ID of a realized window is unset. Leave the ID then, which GTK drops by
+ * itself when it shows the window. Remove once every GTK release that GTKX supports accepts NULL there, or GTKX requires
+ * Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/4223
+ */
+function canWriteStartupId(window: Window, startupId: unknown): boolean {
+    return startupId != null || !window.getRealized();
+}
+
+function startPropertyWrite(this: Window, propertyName: string, value: unknown): boolean {
+    return propertyName !== "startup-id" || canWriteStartupId(this, value instanceof Value ? value.getString() : value);
+}
+
 function completeDefaultWidgetProperty(this: Window, propertyName: string): void {
     if (propertyName === "default-widget") {
         retainCurrentDefault(this);
@@ -141,17 +154,6 @@ Window.prototype.setDefaultWidget = function (widget): void {
     setDefaultWidget.call(this, widget);
     retainCurrentDefault(this);
 };
-
-/* TODO: GTK 4.22 ends the app when the startup ID of a realized window is unset. Leave the ID then, which GTK drops by
- * itself when it shows the window. Remove once every GTK release that GTKX supports accepts NULL there, or GTKX requires
- * Glitter, which does.
- * https://github.com/gtkx-org/gtkx/issues/4223
- */
-const canWriteStartupId = (window: Window, startupId: unknown): boolean => startupId != null || !window.getRealized();
-
-function startPropertyWrite(this: Window, propertyName: string, value: unknown): boolean {
-    return propertyName !== "startup-id" || canWriteStartupId(this, value instanceof Value ? value.getString() : value);
-}
 
 methods.setStartupId = function (this: Window, startupId): void {
     if (canWriteStartupId(this, startupId)) {

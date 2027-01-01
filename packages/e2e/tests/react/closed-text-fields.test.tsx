@@ -3,7 +3,7 @@ import { GtkButton, GtkWindow } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { connectWayland } from "@gtkx/utils";
 import { join } from "node:path";
-import { createRef, type ReactNode, useLayoutEffect } from "react";
+import { createRef } from "react";
 import { expect, it, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
@@ -30,20 +30,14 @@ const openAndClose = (): void => {
     window.destroy();
 };
 
-const ClosedAtOnce = (): ReactNode => {
-    useLayoutEffect(openAndClose, []);
-
-    return null;
-};
-
 it("keeps the app running when the first window with a text field closes as it opens", async () => {
     using _inputMethod = await startInputMethod();
-    const { rerender } = await render(<ClosedAtOnce />, { wrapper: null });
+    openAndClose();
     await gcUntil(() => false, 5);
     const board = createRef<Gtk.Window>();
     const onClicked = vi.fn();
 
-    await rerender(
+    await render(
         <GtkWindow ref={board}>
             <GtkButton label="Add card" onClicked={onClicked} />
         </GtkWindow>,

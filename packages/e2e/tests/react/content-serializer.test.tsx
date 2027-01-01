@@ -20,7 +20,7 @@ const createEmpty = (type: typeof Gdk.Texture | typeof GdkPixbuf.Pixbuf | typeof
 const serialize = async (value: GObject.Value, mimeType: string): Promise<string> => {
     const stream = Gio.MemoryOutputStream.newResizable();
     await Gdk.contentSerializeAsync(stream, mimeType, value, GLib.PRIORITY_DEFAULT);
-    stream.close();
+    stream.close(null);
 
     return new TextDecoder().decode(stream.stealAsBytes().getData());
 };
