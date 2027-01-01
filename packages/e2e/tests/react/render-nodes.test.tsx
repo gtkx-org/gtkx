@@ -12,6 +12,12 @@ type Pixels = { bytes: Uint8Array; stride: number };
 const RED = [255, 0, 0, 255];
 const GREEN = [0, 255, 0, 255];
 
+const SMALLER_BITMAP_FONT =
+    "AAEAAAAMAIAAAwBARUJEVJ4KhgYAAAKkAAAAIUVCTEMsFRl/AAACyAAAAFBPUy8yRO9GPAAAAUgAAABgY21hcAAMAMsAAAGwAAAANGdseWYoEzOUAAAB7AAAABhoZWFkMNCwAAAAAMwAAAA2aGhlYQaBAwMAAAEEAAAAJGhtdHgDAAAAAAABqAAAAAhsb2NhAAwAAAAAAeQAAAAGbWF4cAAEAAYAAAEoAAAAIG5hbWUbpQr1AAACBAAAAHhwb3N0AF8AAAAAAnwAAAAmAAEAAAABAAD/6lShXw889QADBAAAAAAA5101xAAAAADnXTXEAAAAAAMAA4AAAAADAAIAAAAAAAAAAQAAA4AAAAAAAwAAAAAAAwAAAQAAAAAAAAAAAAAAAAAAAAIAAQAAAAIABAABAAAAAAACAAAAAAAAAAAAAAAAAAAAAAADAwABkAAFAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAA/Pz8/AAAAeAB4A4AAAAAAA4AAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAADAAAAAAAAAgAAAAMAAAAUAAMAAQAAABQABAAgAAAABAAEAAEAAAB4//8AAAB4////iQABAAAAAAAAAAAADAAAAAEAAAAAAwADgAADAAAxESERAwADgPyAAAAABAA2AAEAAAAAAAEADwAAAAEAAAAAAAIABwAPAAMAAQQJAAEAHgAWAAMAAQQJAAIADgA0RW1iZWRkZWQgQml0bWFwUmVndWxhcgBFAG0AYgBlAGQAZABlAGQAIABCAGkAdABtAGEAcABSAGUAZwB1AGwAYQByAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAFsAAAACAAAMCgAMDP/A/8D/wP/A/8D/wP/A/8D/wP/A/8D/wAAAAAACAAAAAAABAAAAOAAAABgAAAABAAAAAA4ADAAAAAAAAAAAAA4ADAAAAAAAAAAAAAABAAEQEAEBAAEAAQAAAAgAAQABAAAABAAAAAAAAAAd";
+
+const LARGER_BITMAP_FONT =
+    "AAEAAAAMAIAAAwBARUJEVLENlwcAAAKkAAAAJUVCTEMsFRmDAAACzAAAAFBPUy8yRO9GPAAAAUgAAABgY21hcAAMAMsAAAGwAAAANGdseWYjkimUAAAB7AAAABpoZWFkMlC5dAAAAMwAAAA2aGhlYQgCAoMAAAEEAAAAJGhtdHgDAAEAAAABqAAAAAhsb2NhAA0AAAAAAeQAAAAGbWF4cAAEAAYAAAEoAAAAIG5hbWXLWg0jAAACCAAAAHJwb3N0AF8AAAAAAnwAAAAmAAEAAAABAAB9eC5LXw889QADBAAAAAAA5106vgAAAADnXTq+AQAAAAOAAwAAAAADAAIAAAAAAAAAAQAAA4AAAAAAAwABAP+AA4AAAQAAAAAAAAAAAAAAAAAAAAIAAQAAAAIABAABAAAAAAACAAAAAAAAAAAAAAAAAAAAAAADAwABkAAFAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAA/Pz8/AAAAeAB4A4AAAAAAA4AAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAADAAEAAAAAAgAAAAMAAAAUAAMAAQAAABQABAAgAAAABAAEAAEAAAB4//8AAAB4////iQABAAAAAAAAAAAADQAAAAEBAAAAA4ADAAADAAAhESERAQACgAMA/QAAAAAAAAQANgABAAAAAAABAA0AAAABAAAAAAACAAcADQADAAEECQABABoAFAADAAEECQACAA4ALkxhcmdlciBCaXRtYXBSZWd1bGFyAEwAYQByAGcAZQByACAAQgBpAHQAbQBhAHAAUgBlAGcAdQBsAGEAcgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAFsAAAACAAAODAAODP/w//D/8P/w//D/8P/w//D/8P/w//D/8P/w//AAAAAAAgAAAAAAAQAAADgAAAAYAAAAAQAAAAAOAAwAAAAAAAAAAAAOAAwAAAAAAAAAAAAAAQABEBABAQABAAEAAAAIAAEAAQAAAAQAAAAAAAAAIQ==";
+
 const createRect = (x: number, y: number, width: number, height: number): Graphene.Rect =>
     new Graphene.Rect().init(x, y, width, height);
 
@@ -48,6 +54,23 @@ const requireNode = (node: Gsk.RenderNode | null | undefined): Gsk.RenderNode =>
     }
 
     return node;
+};
+
+const parseNode = (source: string): Gsk.RenderNode =>
+    requireNode(Gsk.RenderNode.deserialize(new TextEncoder().encode(source), null));
+
+const measureInk = ({ bytes, stride }: Pixels): { width: number; height: number } => {
+    const columns = new Set<number>();
+    const rows = new Set<number>();
+
+    for (const [index, value] of bytes.entries()) {
+        if (index % 4 === 3 && value > 0) {
+            columns.add(index % stride);
+            rows.add(Math.floor(index / stride));
+        }
+    }
+
+    return { width: columns.size, height: rows.size };
 };
 
 const createCircle = (radius: number): Gsk.Path | null => {
@@ -113,7 +136,7 @@ describe.runIf(future.v3UseGlitter)("a node with a perspective transform", () =>
                 }
             }`;
 
-        const node = requireNode(Gsk.RenderNode.deserialize(new TextEncoder().encode(source), null));
+        const node = parseNode(source);
         const { bytes, stride } = draw(realize(Gsk.GLRenderer.new()), node, createRect(0, 0, 600, 400));
         const row = bytes.subarray(200 * stride, 201 * stride);
         const reds = row.filter((value, index) => index % 4 === 0 && value > 200);
@@ -162,5 +185,50 @@ describe.runIf(future.v3UseGlitter)("a text node", () => {
         });
 
         expect(clipped).toEqual([]);
+    });
+
+    it.each([1, 2])("has all of its rows of pixels with GL at scale %i", (scale) => {
+        const gl = realize(Gsk.GLRenderer.new());
+        const cairo = realize(Gsk.CairoRenderer.new());
+        const viewport = createRect(0, -80, 200, 100);
+        const sizes = Array.from({ length: 33 }, (_, index) => index + 8);
+
+        const clipped = sizes.filter((size) => {
+            const node = parseNode(
+                `transform {
+                    transform: scale(${String(scale)});
+                    child: text { font: "Sans ${String(size)}px"; glyphs: "Here"; }
+                }`,
+            );
+
+            return measureInk(draw(gl, node, viewport)).height < measureInk(draw(cairo, node, viewport)).height;
+        });
+
+        expect(clipped).toEqual([]);
+    });
+
+    it("is drawn up to the edges of an embedded bitmap that is larger than the outline", () => {
+        const node = parseNode(
+            `text { font: "Larger Bitmap 16px" url("data:font/ttf;base64,${LARGER_BITMAP_FONT}"); glyphs: "x"; }`,
+        );
+
+        const pixels = draw(realize(Gsk.GLRenderer.new()), node, createRect(-4, -20, 24, 24));
+        expect(measureInk(pixels)).toEqual({ width: 12, height: 14 });
+    });
+
+    it("has bounds that cover an outline larger than the embedded bitmap at scale 2", () => {
+        const node = parseNode(
+            `transform {
+                transform: scale(2);
+                child: text {
+                    font: "Embedded Bitmap 16px" url("data:font/ttf;base64,${SMALLER_BITMAP_FONT}");
+                    glyphs: "x";
+                    hint-metrics: on;
+                }
+            }`,
+        );
+
+        const pixels = draw(realize(Gsk.CairoRenderer.new()), node, node.getBounds());
+        expect(measureInk(pixels)).toEqual({ width: 24, height: 28 });
     });
 });
