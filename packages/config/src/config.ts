@@ -679,7 +679,7 @@ type FutureOptions = {
      *
      * Glitter comes from the project's `@gtkx/glitter` package. The `glitter` option wins over this flag.
      *
-     * Without the package, GTKX downloads Glitter 50.43 from GitHub into `gtkx/glitter` in the user's cache directory.
+     * Without the package, GTKX downloads Glitter 50.45 from GitHub into `gtkx/glitter` in the user's cache directory.
      * This download is deprecated since 2.12: install `@gtkx/glitter`, which `gtkx upgrade` does. It will be removed in
      * 3.0.
      *
@@ -706,6 +706,16 @@ type FutureOptions = {
      * `UnixOutputStream`, `UnixFDMessage`, `UnixMountMonitor` and the functions for Unix mounts, such as
      * `unixMountsGet`. Add `GioUnix-2.0` to `libraries` and import them from `@gtkx/gi/giounix`, where they have no
      * `Unix` prefix, as in `GioUnix.InputStream`.
+     *
+     * Since Glitter 50.44, the keyboard focus moves differently too:
+     *
+     * - An arrow key that has no row left in a list view emits `keynav-failed`, which rings the error bell unless a
+     *   handler returns `true`.
+     * - Tab stops at the controls in the section headers of a list view, so that a window can open with the focus there.
+     * - Shift+Tab enters a list view at its last row without selecting that row.
+     * - A text field that gets the focus back when a dialog, a sheet or a sidebar closes keeps its cursor and selection,
+     *   where libadwaita otherwise selects all of its text.
+     * - An `AdwBottomSheet` takes the focus when it opens, and Tab turns the page of an `AdwCarousel`.
      *
      * Glitter's GIR files correct some types. `GLibUnix.openPipe` and `GLib.unixOpenPipe` take only the flags, and
      * return the descriptors of the pipe after the boolean. `GLibUnix.signalAddFull` is `signalAdd`, and `GLib.Bytes`

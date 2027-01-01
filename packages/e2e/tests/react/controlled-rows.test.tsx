@@ -25,10 +25,11 @@ import {
     GtkStringList,
     GtkWindow,
 } from "@gtkx/jsx/gtk";
-import { act, render, screen, userEvent } from "@gtkx/testing";
+import { render, screen, userEvent } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { frames } from "../helpers/frames.js";
 
 type Answer<V> = (proposed: V, current: V | undefined) => V | undefined;
 type FieldProps<V> = { value: V | undefined; onUserChange: (proposed: V) => void };
@@ -160,27 +161,6 @@ const observeAdwaitaWarnings = (): string[] => {
     });
 
     return warnings;
-};
-
-const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
-    await act(
-        () =>
-            new Promise<void>((resolve) => {
-                let remaining = count;
-
-                widget.addTickCallback(() => {
-                    remaining -= 1;
-
-                    if (remaining > 0) {
-                        return true;
-                    }
-
-                    resolve();
-
-                    return false;
-                });
-            }),
-    );
 };
 
 const TRANSFORMED_CASES: TransformedCase<number>[] = [COMBO_ROW, SPIN_ROW, SIDEBAR, PANED];
