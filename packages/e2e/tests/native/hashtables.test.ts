@@ -1,3 +1,4 @@
+import type * as GObject from "@gtkx/gi/gobject";
 import * as GIMarshallingTests from "@gtkx/gi/gimarshallingtests";
 import * as Regress from "@gtkx/gi/regress";
 import { expect, test } from "vitest";
@@ -209,14 +210,24 @@ test("regress string hash tables return as maps in every transfer mode", () => {
     Regress.testGhashNothingIn(Regress.testGhashNothingReturn());
 });
 
-test("boxed hash table entries reject object wrappers and recover", () => {
+test("hash table entries of GObject.Value take plain values, and reject what has no GType and recover", () => {
     expect(() => {
-        Reflect.apply(Regress.testGhashGvalueIn, Regress, [new Map([["value", new Regress.TestObj({})]])]);
+        Reflect.apply(Regress.testGhashGvalueIn, Regress, [new Map([["integer", Symbol("value")]])]);
     }).toThrow();
 
     const values = Regress.testGhashGvalueReturn();
     Regress.testGhashGvalueIn(values);
     expect(values.size).toBeGreaterThan(0);
+
+    const plainValues = new Map<string, GObject.Value | number | boolean | string>([
+        ...values,
+        ["integer", 12],
+        ["boolean", true],
+        ["string", "some text"],
+    ]);
+
+    Regress.testGhashGvalueIn(plainValues);
+    expect(plainValues.get("integer")).toBe(12);
 });
 
 test("nested hash tables decode as maps of maps", () => {
