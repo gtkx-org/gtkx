@@ -2,11 +2,13 @@ import type { WidgetStates } from "@gtkx/testing/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     DEFAULT_SUBTREE_DEPTH,
+    DEFAULT_TEXT_LENGTH,
     MAX_SUBTREE_WIDGETS,
     type SerializedObject,
     type SerializedWidget,
 } from "@gtkx/mcp/internal";
 
+type SerializeLimits = { maxDepth?: number | undefined; maxTextLength?: number | undefined };
 type IdResolver = (target: Gtk.Accessible) => string;
 
 type WidgetFormatting = {
@@ -26,7 +28,7 @@ type PendingWidget = {
 
 type Expansion = {
     budget: number;
-    maxDepth: number;
+    limits: SerializeLimits;
     pending: PendingWidget[];
     resolveId: IdResolver;
     testing: WidgetFormatting;
@@ -53,31 +55,38 @@ const readTextViewText = (view: Gtk.TextView): string => {
 const readWidgetText = (widget: Gtk.Accessible, testing: WidgetFormatting): string | null =>
     widget instanceof Gtk.TextView ? readTextViewText(widget) : testing.getWidgetMaskedText(widget);
 
+const shorten = (text: string | null, maxLength: number): string | null =>
+    text === null || text.length <= maxLength
+        ? text
+        : `${text.slice(0, maxLength)}… (${String(text.length - maxLength)} more characters)`;
+
 const serializeObject = (
     object: Gtk.Accessible,
     resolveId: IdResolver,
     testing: WidgetFormatting,
+    { maxTextLength = DEFAULT_TEXT_LENGTH }: SerializeLimits,
 ): SerializedObject => ({
     id: resolveId(object),
     type: testing.getTypeTag(object),
     role: testing.formatRole(object.getAccessibleRole()),
-    name: testing.getWidgetAccessibleName(object),
-    description: testing.getWidgetAccessibleDescription(object) ?? undefined,
-    text: readWidgetText(object, testing),
+    name: shorten(testing.getWidgetAccessibleName(object), maxTextLength),
+    description: shorten(testing.getWidgetAccessibleDescription(object), maxTextLength) ?? undefined,
+    text: shorten(readWidgetText(object, testing), maxTextLength),
     ...testing.getWidgetStates(object),
 });
 
 const createNode = (widget: Gtk.Widget, expansion: Expansion): SerializedWidget => ({
-    ...serializeObject(widget, expansion.resolveId, expansion.testing),
+    ...serializeObject(widget, expansion.resolveId, expansion.testing, expansion.limits),
     isSensitive: widget.isSensitive(),
-    isVisible: widget.getVisible(),
+    isVisible: widget.getMapped(),
     cssClasses: widget.getCssClasses(),
     children: [],
 });
 
 const expandNode = (expansion: Expansion, parent: PendingWidget): void => {
+    const { maxDepth = DEFAULT_SUBTREE_DEPTH } = expansion.limits;
     const children = getChildren(parent.widget);
-    const canDescend = parent.depth < expansion.maxDepth;
+    const canDescend = parent.depth < maxDepth;
     const shownCount = canDescend ? Math.min(children.length, expansion.budget) : 0;
     expansion.budget -= shownCount;
 
@@ -96,11 +105,11 @@ const serializeWidget = (
     widget: Gtk.Widget,
     resolveId: IdResolver,
     testing: WidgetFormatting,
-    maxDepth = DEFAULT_SUBTREE_DEPTH,
+    limits: SerializeLimits,
 ): SerializedWidget => {
     const expansion: Expansion = {
         budget: MAX_SUBTREE_WIDGETS - 1,
-        maxDepth,
+        limits,
         pending: [],
         resolveId,
         testing,
@@ -117,4 +126,4 @@ const serializeWidget = (
     return root;
 };
 
-export { serializeObject, serializeWidget };
+export { serializeObject, serializeWidget, type SerializeLimits };

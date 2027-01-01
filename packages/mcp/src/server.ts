@@ -20,14 +20,18 @@ import { type AppRegisteredEvent, AppRouter, type AppUnregisteredEvent } from ".
 import { ConnectionRegistry } from "./connection-registry.js";
 import {
     type AppInfo,
+    clickParams,
     DEFAULT_SUBTREE_DEPTH,
+    DEFAULT_TEXT_LENGTH,
     dragAndDropParams,
     dragParams,
     fireEventParams,
+    longPressParams,
     MAX_SUBTREE_WIDGETS,
     pointerParams,
     pressKeysParams,
     queryParams,
+    rotateParams,
     screenshotParams,
     scrollParams,
     treeParams,
@@ -36,6 +40,7 @@ import {
     widgetPropsParams,
     zoomParams,
     slideParams,
+    swipeParams,
 } from "./protocol/schemas.js";
 import {
     buildReferenceTools,
@@ -184,6 +189,30 @@ const widgetPointShape = {
     }),
 };
 
+const POINTER_TYPE_DESCRIPTION =
+    "What presses the widget: `mouse`, the default, or `touch` for a finger, which a gesture that only takes touch needs";
+
+const clickShape = {
+    ...applicationIdShape,
+    ...describeParams(clickParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        x: POINT_X_DESCRIPTION,
+        y: POINT_Y_DESCRIPTION,
+        count: "How many times to click in a row: 2 for a double click and 3 for a triple click; defaults to 1",
+        pointerType: POINTER_TYPE_DESCRIPTION,
+    }),
+};
+
+const longPressShape = {
+    ...applicationIdShape,
+    ...describeParams(longPressParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        x: POINT_X_DESCRIPTION,
+        y: POINT_Y_DESCRIPTION,
+        pointerType: POINTER_TYPE_DESCRIPTION,
+    }),
+};
+
 const widgetPropsShape = {
     ...applicationIdShape,
     ...describeParams(widgetPropsParams.shape, {
@@ -195,6 +224,9 @@ const widgetPropsShape = {
             `How many levels of descendants to include: ${String(DEFAULT_SUBTREE_DEPTH)} by default, and 0 ` +
             `for the widget on its own. At most ${String(MAX_SUBTREE_WIDGETS)} widgets come back whatever ` +
             "the depth, and any widget whose own direct children were left out has a `hiddenChildren` count.",
+        maxTextLength:
+            `How many characters of each \`name\`, \`description\` and \`text\` to include: ` +
+            `${String(DEFAULT_TEXT_LENGTH)} by default. A longer one ends with the number of characters left out.`,
     }),
 };
 
@@ -287,6 +319,17 @@ const dragShape = {
         offsets:
             "Offsets from the start point to move through, in order, before the release point, used instead of " +
             "`steps`, such as the points of a curved stroke",
+        pointerType: POINTER_TYPE_DESCRIPTION,
+    }),
+};
+
+const swipeShape = {
+    ...applicationIdShape,
+    ...describeParams(swipeParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        velocityX: "Horizontal velocity in pixels per second; positive swipes right",
+        velocityY: "Vertical velocity in pixels per second; positive swipes down",
+        pointerType: POINTER_TYPE_DESCRIPTION,
     }),
 };
 
@@ -311,11 +354,24 @@ const zoomShape = {
     }),
 };
 
+const rotateShape = {
+    ...applicationIdShape,
+    ...describeParams(rotateParams.shape, {
+        widgetId: WIDGET_ID_DESCRIPTION,
+        angle: "Angle in radians that the rotate gestures report",
+        deltaAngle: "Difference in radians with the angle before the turn; defaults to `angle`",
+        x: POINT_X_DESCRIPTION,
+        y: POINT_Y_DESCRIPTION,
+    }),
+};
+
 const slideShape = {
     ...applicationIdShape,
     ...describeParams(slideParams.shape, {
         widgetId: WIDGET_ID_DESCRIPTION,
-        value: "Value to move to, from the adjustment's lower bound to its upper bound less its page size",
+        value:
+            "Value to move to, within the range the widget reports, which for an adjustment ends at its upper bound " +
+            "less its page size",
     }),
 };
 
@@ -515,9 +571,12 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
         kind: "readOnly",
         description:
             "Read a widget's type, accessible role, accessible name, text, sensitivity, visibility, CSS classes, " +
-            "accessible states and descendants. `description`, the accessible description, and `checked`, `pressed`, " +
+            "accessible states and descendants. `isVisible` is false for a widget that is not shown, also because a " +
+            "parent is hidden, its popover is closed or its stack shows another page; request the `visible` property " +
+            "for the widget's own setting. `description`, the accessible description, and `checked`, `pressed`, " +
             "`selected`, `expanded`, `busy`, `invalid` and `required` each appear only on a widget that has them. " +
-            "The `text` of a field that hides what the user types is a dot for each character. " +
+            "The `text` of a field that hides what the user types is a dot for each character. Names, descriptions " +
+            `and texts end after ${String(DEFAULT_TEXT_LENGTH)} characters; \`maxTextLength\` changes that. ` +
             `Defaults to ${String(DEFAULT_SUBTREE_DEPTH)} levels; \`maxDepth\` changes ` +
             `the depth. Results contain at most ${String(MAX_SUBTREE_WIDGETS)} widgets, in breadth-first ` +
             "order. `hiddenChildren` counts omitted direct children; query that widget's ID to expand it. " +
@@ -570,9 +629,10 @@ const queryWidgetsTool = (appRouter: AppRouter): Tool =>
             "Find widgets by role, text, name, or label; `options` narrows a role by accessible name and by " +
             "state, such as the selected rows of a list. Returns each match with its ID and the same " +
             "fixed summary `gtkx_get_widget_props` returns, with no descendants: a match that has " +
-            "children has `hiddenChildren`, the count of its direct children left out. Read a " +
-            "match's subtree with `gtkx_get_widget_props` or `gtkx_get_widget_tree`. With " +
-            "`options.nonWidgets`, a role also finds accessible objects that are not widgets, such as a label's " +
+            "children has `hiddenChildren`, the count of its direct children left out. A text above " +
+            `${String(DEFAULT_TEXT_LENGTH)} characters ends with the number left out, and the \`maxTextLength\` of ` +
+            "`gtkx_get_widget_props` returns more of it. Read a match's subtree with `gtkx_get_widget_props` or " +
+            "`gtkx_get_widget_tree`. With `options.nonWidgets`, a role also finds accessible objects that are not widgets, such as a label's " +
             "links or the items a canvas draws, which the widget tree leaves out; " +
             "`gtkx_get_widget_props` and the pointer tools, such as `gtkx_click`, take their IDs.",
         inputSchema: queryWidgetsShape,
@@ -661,7 +721,8 @@ const clickTool = (appRouter: AppRouter): Tool =>
         title: "Click widget",
         kind: "action",
         description:
-            "Click a widget through userEvent.click, at `x` and `y` in it or at its center. Works with " +
+            "Click a widget through userEvent.click, at `x` and `y` in it or at its center, or double-click or " +
+            "triple-click it with `count`, where two calls would be two single clicks. Works with " +
             "buttons, checkboxes, switches, list and grid rows, tree expanders, and column headers: a " +
             "row is selected, an expander toggles its row's expansion, and a header sorts its column. A " +
             "`GtkExpander` toggles only from its title, and a click outside an open menu or popover only closes " +
@@ -671,7 +732,7 @@ const clickTool = (appRouter: AppRouter): Tool =>
             "that ID. The result says when nothing on the widget or its ancestors handled the click. Outside a " +
             "session started with --headless, that includes widgets that handle clicks themselves, such as a " +
             "color chooser's swatches; press {Space} or {Enter} on them with `gtkx_press_keys` instead.",
-        inputSchema: widgetPointShape,
+        inputSchema: clickShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
             const result = await appRouter.sendToApp<ClickResult>({ applicationId, pid }, "widget.click", params, {
                 appTimeout,
@@ -799,6 +860,42 @@ const dragTool = (appRouter: AppRouter): Tool =>
         },
     });
 
+const longPressTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_long_press",
+        title: "Long-press widget",
+        kind: "action",
+        description:
+            "Press a widget through userEvent.longPress, at `x` and `y` in it or at its center, and hold it until the " +
+            "long-press gestures of the widget and its ancestors emit `pressed`, such as to open the options of a " +
+            "tile. It fails when neither the widget nor an ancestor has a long-press gesture that the pointer can " +
+            "trigger. Two `gtkx_pointer` calls that press and release a button do not make a long press.",
+        inputSchema: longPressShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.longPress", params, { appTimeout });
+
+            return textContent("Long-pressed");
+        },
+    });
+
+const swipeTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_swipe",
+        title: "Swipe on widget",
+        kind: "action",
+        description:
+            "Swipe from the center of a widget through userEvent.swipe, such as to turn a page: the swipe gestures of " +
+            "the widget and its ancestors emit `swipe` with `velocityX` and `velocityY`. It fails when neither the " +
+            "widget nor an ancestor has a swipe gesture that the pointer can trigger. To swipe an `AdwCarousel`, use " +
+            "`gtkx_drag` in a session started with --headless.",
+        inputSchema: swipeShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.swipe", params, { appTimeout });
+
+            return textContent("Swiped");
+        },
+    });
+
 const scrollTool = (appRouter: AppRouter): Tool =>
     defineTool({
         name: "gtkx_scroll",
@@ -832,11 +929,13 @@ const slideTool = (appRouter: AppRouter): Tool =>
         title: "Slide slider",
         kind: "action",
         description:
-            "Move a slider such as a `GtkScale` or `GtkScrollbar` to `value` through userEvent.slide, as " +
-            "dragging its knob there does: the range emits `change-value`, then `value-changed` once its value " +
-            "moves. It fails when the widget is not a `GtkRange`, when `value` is outside the range, or when the " +
-            "widget is insensitive, and the result says the value the range ended at when it is not `value`, as " +
-            "when the range rounds it or the app keeps a value of its own.",
+            "Move a slider to `value` through userEvent.slide. A `GtkScale` or another `GtkRange` emits " +
+            "`change-value`, as when its knob is dragged there, then `value-changed` once its value moves. Any other " +
+            "widget that implements `GtkAccessibleRange`, such as a `GtkScrollbar`, a `GtkSpinButton`, a `GtkPaned` " +
+            "or a slider of the app's own, sets its value as for an assistive technology. It fails when the widget has " +
+            "no value a user can set, when `value` is outside the range, or when the widget is insensitive, and the " +
+            "result says the value the widget ended at when it is not `value`, as when the range rounds it or the app " +
+            "keeps a value of its own.",
         inputSchema: slideShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
             const result = await appRouter.sendToApp<SlideResult>({ applicationId, pid }, "widget.slide", params, {
@@ -862,6 +961,24 @@ const zoomTool = (appRouter: AppRouter): Tool =>
             await appRouter.sendToApp({ applicationId, pid }, "widget.zoom", params, { appTimeout });
 
             return textContent("Zoomed");
+        },
+    });
+
+const rotateTool = (appRouter: AppRouter): Tool =>
+    defineTool({
+        name: "gtkx_rotate",
+        title: "Rotate widget",
+        kind: "action",
+        description:
+            "Turn two fingers through userEvent.rotate, around `x` and `y` in the widget or its center: the rotate " +
+            "gestures of the widget and its ancestors emit `begin`, then `update` and `angle-changed` with `angle` and " +
+            "`deltaAngle`, then `end`, unless another gesture claims the fingers. It fails when neither the widget nor " +
+            "an ancestor has a rotate gesture.",
+        inputSchema: rotateShape,
+        handler: async ({ applicationId, pid, appTimeout, ...params }) => {
+            await appRouter.sendToApp({ applicationId, pid }, "widget.rotate", params, { appTimeout });
+
+            return textContent("Rotated");
         },
     });
 
@@ -919,9 +1036,12 @@ function buildInteractionTools(appRouter: AppRouter): Tool[] {
         pressKeysTool(appRouter),
         pointerTool(appRouter),
         dragTool(appRouter),
+        longPressTool(appRouter),
+        swipeTool(appRouter),
         scrollTool(appRouter),
         slideTool(appRouter),
         zoomTool(appRouter),
+        rotateTool(appRouter),
         dragAndDropTool(appRouter),
         fireEventTool(appRouter),
     ];

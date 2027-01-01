@@ -11,14 +11,22 @@ import {
     GtkEventControllerScroll,
     GtkGridView,
     GtkLabel,
+    GtkLevelBar,
     GtkListView,
     GtkNoSelection,
+    GtkPaned,
+    GtkProgressBar,
     GtkScale,
+    GtkScaleButton,
+    GtkScrollbar,
     GtkScrolledWindow,
     GtkSignalListItemFactory,
     GtkSpinButton,
     GtkStringList,
+    type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
+import { createElementComponent } from "@gtkx/react";
+import { registerClass } from "@gtkx/runtime";
 import { fireEvent, getWidgetText, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -35,6 +43,7 @@ type ScrollProbe = {
     handles?: () => boolean;
 };
 
+const SEEK_END = 100;
 const ROW_COUNT = 400;
 const UNSCROLLED_ROW_COUNT = 10_000;
 const GRID_ROW_COUNT = 4000;
@@ -192,6 +201,30 @@ const canvas = (controllers: ReactNode) => (
 
 const findCanvas = () => screen.findByRole(Gtk.AccessibleRole.IMG, { name: "Canvas" });
 
+class SeekBarBase extends Gtk.Widget implements Gtk.AccessibleRangeImpl {
+    position = 0;
+
+    vfuncSetCurrentValue(value: number): boolean {
+        if (value > SEEK_END) {
+            return false;
+        }
+
+        this.position = value;
+
+        return true;
+    }
+}
+
+const SeekBarWidget = registerClass(SeekBarBase, {
+    typeName: "TestingSeekBar",
+    implements: [Gtk.AccessibleRange],
+    classInit: (klass) => {
+        klass.setAccessibleRole(Gtk.AccessibleRole.SLIDER);
+    },
+});
+
+const SeekBar = createElementComponent<GtkWidgetProps>("TestingSeekBar", SeekBarWidget);
+
 describe("render without a scrolled window", () => {
     it("clips a list taller than a window can be instead of crashing", async () => {
         const { container } = await render(
@@ -219,10 +252,60 @@ describe("userEvent.slide", () => {
         expect(scale.getValue()).toBe(100);
     });
 
-    it("throws when the target is not a range", async () => {
-        await render(<GtkButton label="nope" />);
+    it("sets GTK's other widgets that implement Gtk.AccessibleRange", async () => {
+        const scrollbar = createRef<Gtk.Scrollbar>();
+        const spinButton = createRef<Gtk.SpinButton>();
+        const scaleButton = createRef<Gtk.ScaleButton>();
+        const paned = createRef<Gtk.Paned>();
+        const handleValueChanged = vi.fn();
+        const adjustment = <GtkAdjustment lower={0} upper={100} stepIncrement={1} />;
+
+        await render(
+            <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                <GtkScrollbar ref={scrollbar} adjustment={<GtkAdjustment lower={0} upper={100} pageSize={10} />} />
+                <GtkSpinButton ref={spinButton} adjustment={adjustment} onValueChanged={handleValueChanged} />
+                <GtkScaleButton ref={scaleButton} adjustment={adjustment} />
+                <GtkPaned ref={paned} widthRequest={300} startChild={<GtkLabel>a</GtkLabel>} endChild={<GtkBox />} />
+            </GtkBox>,
+        );
+
+        await userEvent.slide(scrollbar.current as Gtk.Scrollbar, 30);
+        await userEvent.slide(spinButton.current as Gtk.SpinButton, 40);
+        await userEvent.slide(scaleButton.current as Gtk.ScaleButton, 50);
+        await userEvent.slide(paned.current as Gtk.Paned, 120);
+        expect(scrollbar.current?.getAdjustment().getValue()).toBe(30);
+        expect(spinButton.current?.getValue()).toBe(40);
+        expect(handleValueChanged).toHaveBeenCalledTimes(1);
+        expect(scaleButton.current?.getValue()).toBe(50);
+        expect(paned.current?.getPosition()).toBe(120);
+    });
+
+    it("sets a registered slider, and rejects when the slider refuses the value", async () => {
+        await render(<SeekBar />);
+        const slider = await screen.findByRole(Gtk.AccessibleRole.SLIDER, { as: SeekBarWidget });
+        await userEvent.slide(slider, 40);
+        expect(slider.position).toBe(40);
+        await expect(userEvent.slide(slider, SEEK_END + 1)).rejects.toThrow();
+        expect(slider.position).toBe(40);
+    });
+
+    it("throws when the target has no value a user can set", async () => {
+        const progressBar = createRef<Gtk.ProgressBar>();
+        const levelBar = createRef<Gtk.LevelBar>();
+
+        await render(
+            <GtkBox>
+                <GtkButton label="nope" />
+                <GtkProgressBar ref={progressBar} />
+                <GtkLevelBar ref={levelBar} />
+            </GtkBox>,
+        );
+
         const button = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "nope" });
-        await expect(userEvent.slide(button, 5)).rejects.toThrow();
+
+        for (const widget of [button, progressBar.current as Gtk.ProgressBar, levelBar.current as Gtk.LevelBar]) {
+            await expect(userEvent.slide(widget, 0.5)).rejects.toThrow();
+        }
     });
 });
 

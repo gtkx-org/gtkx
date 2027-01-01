@@ -14,8 +14,10 @@ type TestingModule = TestingPublicModule &
         | "getWidgetStates"
         | "isUncaughtError"
         | "isUsageError"
+        | "isWidgetValueMatch"
         | "owningWidget"
         | "prettyAccessibleWidget"
+        | "readAccessibleNumber"
         | "readMaskedText"
         | "userEventReports"
     >;
@@ -35,8 +37,10 @@ function mergeTestingModule(publicApi: TestingPublicModule, internals: TestingIn
         getWidgetStates: internals.getWidgetStates,
         isUncaughtError: internals.isUncaughtError,
         isUsageError: internals.isUsageError,
+        isWidgetValueMatch: internals.isWidgetValueMatch,
         owningWidget: internals.owningWidget,
         prettyAccessibleWidget: internals.prettyAccessibleWidget,
+        readAccessibleNumber: internals.readAccessibleNumber,
         readMaskedText: internals.readMaskedText,
         userEventReports: internals.userEventReports,
     };
