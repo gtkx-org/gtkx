@@ -1,6 +1,6 @@
 import { signalAddEmissionHook, signalLookup, typeClassRef } from "@gtkx/gi/gobject";
 import { getHandle, initializeWrapper, t } from "@gtkx/runtime/internal";
-import { FileChooserNative, FileChooserWidget, FileDialog, LockButton } from "../gtk.js";
+import { FileChooserWidget, LockButton } from "../gtk.js";
 
 const reference = t.bind("libgobject-2.0.so.0", "g_object_ref", [t.object()], t.void);
 const keptSignals: Set<string> = new Set();
@@ -34,10 +34,6 @@ const keepPastedChoosers = (): void => {
  * https://github.com/gtkx-org/gtkx/issues/4052
  * https://github.com/gtkx-org/gtkx/issues/4053
  */
-for (const { prototype } of [FileChooserNative, FileDialog]) {
-    Object.defineProperty(prototype, initializeWrapper, { value: keepPastedChoosers });
-}
-
 Object.defineProperty(LockButton.prototype, initializeWrapper, {
     value: (): void => {
         keepOwners(LockButton, "clicked");
