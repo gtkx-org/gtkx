@@ -82,6 +82,8 @@ const RETAINED_GENERATIONS = 3;
 const GENERATION_PREFIX = ".generation-";
 const GENERATION_STAGING_NAME = ".generation";
 const GENERATION_DIGEST_LENGTH = 32;
+const PROJECT_LIBRARIES_FILENAME = "project-libraries.json";
+const PROJECT_FUTURE_FILENAME = "project-future.json";
 
 const subpathExport = (stem: string): { types: string; import: string; require: null; default: string } => ({
     types: `./${stem}.d.ts`,
@@ -176,7 +178,7 @@ const realpathOrNull = (path: string): string | null => {
     }
 };
 
-const storeRoot = (gi: StoreLink, jsx?: StoreLink): string => {
+const storeRoot = (gi: Pick<StoreLink, "storeDir">, jsx?: StoreLink): string => {
     const root = realpathSync(dirname(gi.storeDir));
 
     if (jsx !== undefined && realpathSync(dirname(jsx.storeDir)) !== root) {
@@ -185,6 +187,9 @@ const storeRoot = (gi: StoreLink, jsx?: StoreLink): string => {
 
     return join(root, `.${basename(gi.storeDir)}-store`);
 };
+
+const publishedStoreDir = (gi: Pick<StoreLink, "storeDir">, name: "gi" | "jsx"): string =>
+    join(storeRoot(gi), "current", name);
 
 const hasStoreLayout = (gi: StoreLink, jsx?: StoreLink): boolean => {
     const root = storeRoot(gi, jsx);
@@ -240,9 +245,13 @@ const listGenerationEntries = (directory: string): { path: string; isLink: boole
 const digestGeneration = (generation: string): string => {
     const hash = createHash("sha256");
 
-    const entries = listGenerationEntries(generation).toSorted((left, right) =>
-        compareCodeUnits(left.path, right.path),
+    const projectRecords = [PROJECT_LIBRARIES_FILENAME, PROJECT_FUTURE_FILENAME].map((name) =>
+        join(generation, "gi", name),
     );
+
+    const entries = listGenerationEntries(generation)
+        .filter(({ path }) => !projectRecords.includes(path))
+        .toSorted((left, right) => compareCodeUnits(left.path, right.path));
 
     for (const { path, isLink } of entries) {
         const name = relative(generation, path);
@@ -450,11 +459,15 @@ export {
     namespaceBarrel,
     pinGiStore,
     prepareStore,
+    PROJECT_FUTURE_FILENAME,
+    PROJECT_LIBRARIES_FILENAME,
     hasStoreLayout,
     linkStoreDependencies,
+    publishedStoreDir,
     publishStores,
     realpathOrNull,
     reclaimStoreArtifacts,
+    storeRoot,
     symlinkRelative,
     writeFileIfChanged,
     type PreparedStore,

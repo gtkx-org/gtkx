@@ -19,13 +19,12 @@ const propsDependenciesSchema = z.object({
     value: z.string(),
 });
 
-const dependencyHash = (sources: Iterable<[string, string]>): string => {
+const dependencyHash = (sources: Iterable<string>): string => {
     const hash = createHash("sha256");
 
-    for (const [file, source] of sources) {
-        hash.update(file);
-        hash.update("\0");
+    for (const source of sources) {
         hash.update(source);
+        hash.update("\0");
     }
 
     return hash.digest("hex");
@@ -37,17 +36,30 @@ const propsDependencies = (
 ): PropsDependencies => ({
     files: sources.keys().toArray(),
     resolutions,
-    value: dependencyHash(sources),
+    value: dependencyHash(sources.values()),
 });
 
-const readDependency = (file: string): [string, string] => {
+const mapPropsDependencyPaths = (
+    { files, resolutions, value }: PropsDependencies,
+    mapPath: (path: string) => string,
+): PropsDependencies => ({
+    files: files.map(mapPath),
+    resolutions: resolutions.map(({ specifier, containingFile, fileName }) => ({
+        specifier,
+        containingFile: mapPath(containingFile),
+        fileName: fileName === null ? null : mapPath(fileName),
+    })),
+    value,
+});
+
+const readDependency = (file: string): string => {
     const source = ts.sys.readFile(file);
 
     if (source === undefined) {
         throw new Error(`Cannot read reference dependency ${file}`);
     }
 
-    return [file, source];
+    return source;
 };
 
 const hasFreshPropsDependencies = (dependencies: PropsDependencies): boolean => {
@@ -80,6 +92,7 @@ const hasFreshPropsDependencies = (dependencies: PropsDependencies): boolean => 
 
 export {
     hasFreshPropsDependencies,
+    mapPropsDependencyPaths,
     propsDependenciesSchema,
     propsDependencies,
     type PropsDependencies,

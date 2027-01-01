@@ -1,20 +1,14 @@
 import type { Config } from "@gtkx/config";
-import {
-    isGlitterEnabled,
-    resolveControlledProps,
-    resolveElementComponents,
-    resolveElementProps,
-    resolveGirDirs,
-    resolveLazyElements,
-    resolveOmittedProps,
-} from "@gtkx/config/internal";
-import { type CodegenRunnerOptions, type CodegenRunnerResult, runCodegen } from "../runner.js";
+import { type CodegenRunnerOptions, type CodegenRunnerResult, runWorkspaceCodegen } from "../runner.js";
+import { projectBindings } from "./project-bindings.js";
 import { type CodegenInputs, resolveCodegenInputs } from "./store.js";
+import { readWorkspaceProjects } from "./workspace.js";
 
 type GenerateBindingsOptions = {
     cwd: string;
     config: Config;
     configFile?: string | undefined;
+    workspacePackages?: string[];
     isForced?: boolean;
     lockTimeoutMs?: number | undefined;
     onRegenerate?: CodegenRunnerOptions["onRegenerate"];
@@ -27,32 +21,17 @@ const GIR_PATH_MISSING_MESSAGE =
     "(Linux: `sudo dnf install gobject-introspection-devel` or `sudo apt install libgirepository1.0-dev`), " +
     "or set `girPath` in gtkx.config.ts.";
 
-const userElementOptions = (
-    { elements }: Config,
-    root: string,
-): Pick<
-    CodegenRunnerOptions,
-    "userComponents" | "userProps" | "userLazyElements" | "userOmittedProps" | "userControlledProps"
-> => ({
-    userComponents: resolveElementComponents(elements, root),
-    userProps: resolveElementProps(elements, root),
-    userLazyElements: resolveLazyElements(elements),
-    userOmittedProps: resolveOmittedProps(elements),
-    userControlledProps: resolveControlledProps(elements),
-});
-
 const generateBindings = async (options: GenerateBindingsOptions): Promise<GenerateBindingsResult> => {
     const { config } = options;
     const inputs = await resolveCodegenInputs(options.cwd, config);
-    const { girPath, libraries, store } = inputs;
+    const { girPath, store } = inputs;
 
     if (girPath.length === 0) {
         throw new Error(GIR_PATH_MISSING_MESSAGE);
     }
 
-    const result = await runCodegen({
-        libraries,
-        girPath: resolveGirDirs(config.girPath, options.cwd, isGlitterEnabled(config)),
+    const result = await runWorkspaceCodegen({
+        ...projectBindings(config, options.cwd, options.configFile),
         gi: {
             storeDir: store.giStoreDir,
             linkDir: store.giLinkDir,
@@ -70,10 +49,7 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
                       owner: store.owner,
                       dependencies: store.jsxDependencies,
                   },
-        configFile: options.configFile,
-        ...userElementOptions(config, options.cwd),
-        future: config.future,
-        glitter: config.glitter,
+        workspaceProjects: await readWorkspaceProjects(store, options.workspacePackages ?? []),
         isForced: options.isForced === true,
         isSharingForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,
@@ -83,4 +59,4 @@ const generateBindings = async (options: GenerateBindingsOptions): Promise<Gener
     return { ...result, ...inputs };
 };
 
-export { generateBindings, userElementOptions };
+export { generateBindings };

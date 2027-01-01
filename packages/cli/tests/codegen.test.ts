@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import {
+    cpSync,
     existsSync,
     mkdirSync,
+    mkdtempDisposableSync,
     readFileSync,
     readdirSync,
     realpathSync,
@@ -9,6 +11,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -16,7 +19,7 @@ import { format } from "oxfmt";
 import { describe, expect, it } from "vitest";
 import { createVitest } from "vitest/node";
 import { invoke } from "./invoke.js";
-import { createProject, linkWorkspaceBindings } from "./project.js";
+import { createPnpmWorkspace, createProject, linkWorkspaceBindings } from "./project.js";
 
 describe("gtkx codegen", () => {
     it("generates upstream bindings and documentation through their command arguments", async () => {
@@ -28,6 +31,101 @@ describe("gtkx codegen", () => {
         const files = readdirSync(join(project.root, "reference"), { recursive: true });
         expect(files.some((file) => file.toString().endsWith(".md"))).toBe(true);
         await expect(invoke(["docs", "--cwd", project.root, "--out", "../outside"])).rejects.toThrow();
+    });
+
+    it(
+        "generates a workspace's bindings once and again when a configuration changes",
+        { timeout: 900_000 },
+        async () => {
+            const girPath = ["../../gir"];
+
+            using workspace = createPnpmWorkspace({
+                viewer: { applicationId: "org.gtkx.viewer", girPath, libraries: ["Viewer-1.0"] },
+                editor: { applicationId: "org.gtkx.editor", girPath, libraries: ["Editor-1.0"] },
+            });
+
+            for (const library of ["Viewer-1.0", "Editor-1.0", "Editor-2.0", "Reader-1.0", "Printer-1.0"]) {
+                const [name = "", version = ""] = library.split("-");
+
+                workspace.write(
+                    `gir/${library}.gir`,
+                    `<?xml version="1.0"?>
+                <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+                  xmlns:c="http://www.gtk.org/introspection/c/1.0">
+                  <include name="GLib" version="2.0"/>
+                  <namespace name="${name}" version="${version}" shared-library="libglib-2.0.so.0"
+                    c:identifier-prefixes="${name}" c:symbol-prefixes="${name.toLowerCase()}">
+                    <constant name="MAJOR" value="1" c:type="MAJOR"><type name="gint" c:type="gint"/></constant>
+                  </namespace>
+                </repository>`,
+                );
+            }
+
+            const configureReader = (libraries?: string[]) =>
+                workspace.write(
+                    "packages/reader/gtkx.config.ts",
+                    `export default ${JSON.stringify({ girPath, libraries })};`,
+                );
+
+            for (const name of ["reader", "archive"]) {
+                workspace.write(
+                    `packages/${name}/package.json`,
+                    JSON.stringify({ name, version: "1.0.0", type: "module" }),
+                );
+
+                workspace.linkApp(`packages/${name}`);
+            }
+
+            configureReader();
+
+            workspace.write(
+                "packages/archive/gtkx.config.ts",
+                `export default ${JSON.stringify({ girPath, libraries: ["Editor-2.0"] })};`,
+            );
+
+            const codegen = (project: string) => invoke(["codegen", "--cwd", join(workspace.root, project)]);
+
+            const boundLibraries = () =>
+                ["viewer", "editor", "reader", "printer"].filter((name) =>
+                    existsSync(join(workspace.root, "node_modules/.gtkx/gi", name, "index.js")),
+                );
+
+            expect(await codegen("apps/viewer")).toContain("codegen: bindings generated");
+            expect(boundLibraries()).toEqual(["viewer", "editor"]);
+
+            for (const project of ["apps/editor", "packages/reader"]) {
+                expect(await codegen(project)).toContain("codegen: bindings up to date");
+            }
+
+            const importsViewer = () =>
+                existsSync(join(workspace.root, "packages/reader/node_modules/@gtkx/gi/viewer/index.js"));
+
+            expect(importsViewer()).toBe(false);
+            configureReader(["Viewer-1.0"]);
+            expect(await codegen("apps/viewer")).toContain("codegen: bindings up to date");
+            expect(importsViewer()).toBe(true);
+            configureReader(["Reader-1.0"]);
+            expect(await codegen("apps/viewer")).toContain("codegen: bindings generated");
+            expect(boundLibraries()).toEqual(["viewer", "editor", "reader"]);
+            configureReader(["Printer-1.0"]);
+            expect(await codegen("apps/editor")).toContain("codegen: bindings generated");
+            expect(boundLibraries()).toEqual(["viewer", "editor", "printer"]);
+        },
+    );
+
+    it("keeps the bindings and reference of a workspace that moves", { timeout: 900_000 }, async () => {
+        using workspace = createPnpmWorkspace({
+            viewer: { applicationId: "org.gtkx.viewer", libraries: ["Gio-2.0"], agents: { rules: false } },
+        });
+
+        using moved = mkdtempDisposableSync(join(tmpdir(), "gtkx-cli-moved-"));
+        await invoke(["codegen", "--cwd", join(workspace.root, "apps/viewer")]);
+        const page = "apps/viewer/.gtkx/reference/index.md";
+        workspace.write(page, "kept");
+        cpSync(workspace.root, moved.path, { recursive: true, verbatimSymlinks: true });
+        const output = await invoke(["codegen", "--cwd", join(moved.path, "apps/viewer")]);
+        expect(output).toContain("codegen: bindings up to date");
+        expect(readFileSync(join(moved.path, page), "utf8")).toBe("kept");
     });
 
     it.each([

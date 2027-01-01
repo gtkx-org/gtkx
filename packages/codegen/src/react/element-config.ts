@@ -16,6 +16,7 @@ import {
     resolveLazyElements,
     resolveOmittedProps,
 } from "@gtkx/config/internal";
+import { isAbsolute, relative } from "node:path";
 import { PROPS_ORIGIN, resolvePropsModule } from "../docs/props-modules.js";
 import { mergeOmittedProps, type OmittedProps } from "../store/jsx/omitted-props.js";
 
@@ -111,6 +112,19 @@ const readBuiltinElementsForDocs = (): Promise<DocsBuiltinElements> => {
     return Promise.resolve(result);
 };
 
+const relativeModules = <T extends ModuleExport>(references: Record<string, T>, from: string): Record<string, T> =>
+    Object.fromEntries(
+        Object.entries(references).map(([type, reference]) => {
+            if (!isAbsolute(reference.module)) {
+                return [type, reference];
+            }
+
+            const path = relative(from, reference.module);
+
+            return [type, { ...reference, module: path.startsWith("..") ? path : `./${path}` }];
+        }),
+    );
+
 const resolveElementOptions = async (
     config: Pick<Config, "elements" | "future" | "glitter">,
     root: string,
@@ -128,4 +142,4 @@ const resolveElementOptions = async (
 };
 
 export type { ModuleExport } from "@gtkx/config/elements";
-export { readBuiltinElements, resolveElementOptions, type BuiltinElements };
+export { readBuiltinElements, relativeModules, resolveElementOptions, type BuiltinElements };

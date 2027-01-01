@@ -15,7 +15,7 @@ import {
     resolveGlitterArgs,
 } from "@gtkx/config/internal";
 import { errorMessage, info, warn } from "@gtkx/utils";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { packageManagers } from "nypm";
 import { resolveCatalogProject, synchronizeCatalogs } from "../i18n/catalogs.js";
@@ -25,6 +25,7 @@ import { removeAgentRules, upsertAgentRules } from "../internal/agent-rules.js";
 import { exitOnSignal } from "../internal/exit-on-signal.js";
 import { warnMissingSchemaTypesOption } from "../settings/schema-types-option.js";
 import { createSchemaEnv } from "../settings/schema.js";
+import { workspacePackages } from "../upgrade/workspace.js";
 import { REFERENCE_PATH, type ReferenceResult, writeReference } from "./reference.js";
 import { checkBindingSettings, type CodegenContext, resolveCodegenContext } from "./store-resolver.js";
 
@@ -128,6 +129,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
         cwd,
         config,
         configFile,
+        workspacePackages: workspacePackages(realpathSync(cwd)),
         isForced: options.isForced === true,
         lockTimeoutMs: options.lockTimeoutMs,
         onRegenerate: options.onRegenerate,

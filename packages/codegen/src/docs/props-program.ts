@@ -4,7 +4,7 @@ import ts from "typescript";
 import type { Library } from "../gir/library.js";
 import type { ElementProps } from "../store/jsx/element-prop-imports.js";
 import { transpileDeclaration } from "../compile.js";
-import { type GiInputs, isGiStoreFresh } from "../fingerprint.js";
+import { findFreshGiFiles, type GiInputs } from "../fingerprint.js";
 import { generateGiNamespace } from "../gi.js";
 import { externalPackageFor } from "../gir/external-namespaces.js";
 import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
@@ -283,7 +283,7 @@ const freshDeclarationDir = (root: string, inputs: GiInputs): string | undefined
     const directory = dirname(resolved.resolvedFileName);
     const { version } = resolveStore(root).gi;
 
-    return isGiStoreFresh(directory, { ...inputs, storeVersion: version }) ? directory : undefined;
+    return findFreshGiFiles(directory, { ...inputs, storeVersion: version }) === undefined ? undefined : directory;
 };
 
 const createPropsProgram = (options: PropsProgramOptions): PropsProgram => {

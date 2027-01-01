@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveLibraries } from "../gir/libraries.js";
 import { resolveBindingFlags } from "../gir/library.js";
-import { userElementOptions } from "./generate.js";
+import { userElementOptions } from "./project-bindings.js";
 
 const bindingSettings = (config: Config, root: string): Record<string, unknown> => ({
     libraries: resolveLibraries(config.libraries),

@@ -21,7 +21,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { aroundAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -86,7 +86,7 @@ const installRenderer = (modules: string) => {
         symlinkSync(realpathSync(join(sourceModules, name)), join(siblings, name), "dir");
     }
 
-    symlinkSync(target, join(modules, "@gtkx/react"), "dir");
+    symlinkSync(relative(join(modules, "@gtkx"), target), join(modules, "@gtkx/react"), "dir");
 };
 
 const createProject = () => {
@@ -1486,8 +1486,15 @@ describe("generated bindings", () => {
         const records = join(dirname(gi.storeDir), `.${basename(gi.storeDir)}-store`, "projects.json");
         const recorded = JSON.parse(readFileSync(records, "utf8")) as { projects: Record<string, object> };
         const recordedBeforeControlledProps = "9756b255d8b50a62e106fe6beec679b1d0126b624e48328ea910c1421753d929";
-        recorded.projects[gi.owner] = { ...recorded.projects[gi.owner], jsx: recordedBeforeControlledProps };
-        writeFileSync(records, JSON.stringify(recorded));
+
+        const projects = Object.fromEntries(
+            Object.entries(recorded.projects).map(([root, project]) => [
+                root,
+                { ...project, jsx: recordedBeforeControlledProps },
+            ]),
+        );
+
+        writeFileSync(records, JSON.stringify({ projects }));
         const consumer = createNestedProject(join(directory.path, "consumer"));
         const shared = resolveStore(consumer);
 
@@ -11327,6 +11334,56 @@ describe("generated bindings", () => {
             export const mixed = createElement(GtkButton, { face: "text", caption: "Hi", glyph: "go-home" });`;
 
         expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("keeps the bindings of a project that moves to another folder", async () => {
+        using directory = createProject();
+        using destination = mkdtempDisposableSync(join(tmpdir(), "gtkx-codegen-moved-"));
+        const moved = join(destination.path, "projects/app");
+        mkdirSync(join(directory.path, "gir"));
+        mkdirSync(join(directory.path, "src"));
+        writeFileSync(join(directory.path, "src/props.ts"), "export type CaptionProps = { caption?: string };");
+
+        writeFileSync(
+            join(directory.path, "gir/Program-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GLib" version="2.0"/>
+               <namespace name="Program" version="1.0" shared-library="libglib-2.0.so.0"
+                 c:identifier-prefixes="Program" c:symbol-prefixes="program">
+                 <constant name="MAJOR" value="1" c:type="PROGRAM_MAJOR"><type name="gint" c:type="gint"/></constant>
+               </namespace>
+             </repository>`,
+        );
+
+        const generate = (cwd: string) =>
+            generateBindings({
+                cwd,
+                config: {
+                    applicationId: "org.gtkx.Moved",
+                    libraries: ["Program-1.0"],
+                    girPath: ["gir"],
+                    elements: {
+                        config: { GtkButton: { props: { module: "./src/props.ts", export: "CaptionProps" } } },
+                    },
+                },
+            });
+
+        const caption = (value: string) =>
+            `import { MAJOR } from "@gtkx/gi/program"; import { createElement } from "react";
+            import { GtkButton } from "@gtkx/jsx/gtk";
+            export const button = createElement(GtkButton, { caption: ${value}, marginTop: MAJOR });`;
+
+        expect((await generate(directory.path)).isRegenerated).toBe(true);
+        mkdirSync(dirname(moved));
+        renameSync(directory.path, moved);
+        expect((await generate(moved)).isRegenerated).toBe(false);
+        expect(diagnostics(moved, caption('"Hi"'))).toEqual([]);
+        expect(diagnostics(moved, caption("42"))).not.toEqual([]);
+        const gir = join(moved, "gir/Program-1.0.gir");
+        writeFileSync(gir, readFileSync(gir, "utf8").replace("MAJOR", "MINOR"));
+        expect((await generate(moved)).isRegenerated).toBe(true);
     });
 
     it("binds the GIR files of the installed Glitter before the project's own only with glitter", async () => {

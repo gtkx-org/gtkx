@@ -1,13 +1,13 @@
 export { BASE_COMPILER_OPTIONS } from "./compile.js";
 export { removeDocs, writeDocs } from "./docs/pipeline.js";
-export { readGiStoreInputFiles } from "./fingerprint.js";
 export { resolveProjectGirPath } from "./gir/gir-path.js";
 export { resolveBoundLibraries } from "./gir/libraries.js";
 export { resolveElementOptions } from "./react/element-config.js";
 export { runGlCodegen } from "./runner.js";
 export { acquireStoreLocks } from "./staging.js";
 export { getShadowingStorePaths, readImportedLibraries, sweepProjectStaging } from "./store/resolve-store.js";
-export { PROJECT_LIBRARIES_FILENAME } from "./store/shared-store.js";
+export { readGiStoreInputFiles } from "./store/shared-store.js";
+export { PROJECT_LIBRARIES_FILENAME } from "./store/store-fs.js";
 export { ensureStoreLinks } from "./store/store-links.js";
 export { storeViewDir } from "./store/store-views.js";
 export { createXmlParser, parseXmlFile } from "./xml.js";
