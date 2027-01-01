@@ -543,6 +543,7 @@ type AnyRegisterClassOptions = RegisterClassOptions<
 >;
 
 type VfuncFn = NativeRegisterClassVfunc["fn"];
+type VfuncGuard = (fn: VfuncFn) => VfuncFn;
 type DiscoveredVfunc = VfuncDescriptor & { methodName: string; fn: VfuncFn };
 type MethodTable = Map<string, VfuncFn>;
 type InstanceMembers = { methods: MethodTable; names: Set<string>; inheritedNames: Set<string> };
@@ -581,9 +582,9 @@ const IO_ERROR_NOT_SUPPORTED = 15;
  * an error, or GTKX requires Glitter, which does.
  * https://github.com/gtkx-org/gtkx/issues/3430
  */
-const FALSE_NEEDS_ERROR_SLOTS: Set<string> = new Set([
-    "HoverProviderInterface.populate",
-    "HoverProviderInterface.populate_finish",
+const vfuncGuards: Map<string, VfuncGuard> = new Map([
+    ["HoverProviderInterface.populate", failForFalse],
+    ["HoverProviderInterface.populate_finish", failForFalse],
 ]);
 
 const gIoErrorQuark = bind("libgio-2.0.so.0", "g_io_error_quark", [], uint32T);
@@ -912,6 +913,10 @@ function collectInstanceMembers(klass: AnyClass): InstanceMembers {
     return members;
 }
 
+function registerVfuncGuard(slotName: string, guard: VfuncGuard): void {
+    vfuncGuards.set(slotName, guard);
+}
+
 function failForFalse(fn: VfuncFn): VfuncFn {
     return function (this: object, ...args): unknown {
         const result = fn.apply(this, args);
@@ -930,13 +935,13 @@ function failForFalse(fn: VfuncFn): VfuncFn {
 
 function buildDiscoveredVfunc(fn: VfuncFn, methodName: string, descriptor: VfuncDescriptor): DiscoveredVfunc {
     const argDescriptors = slotArgDescriptors(descriptor);
-    const isErrorNeeded = FALSE_NEEDS_ERROR_SLOTS.has(`${descriptor.className}.${descriptor.vfuncName}`);
+    const guard = vfuncGuards.get(`${descriptor.className}.${descriptor.vfuncName}`);
 
     return {
         ...descriptor,
         methodName,
         argDescriptors,
-        fn: wrapVfunc(isErrorNeeded ? failForFalse(fn) : fn, argDescriptors, descriptor),
+        fn: wrapVfunc(guard === undefined ? fn : guard(fn), argDescriptors, descriptor),
     };
 }
 
@@ -1407,6 +1412,7 @@ export {
     type RegisteredInstanceMembers,
     type RegisteredParts,
     getSharedClass,
+    registerVfuncGuard,
     type SignalBaseClass,
     type SignalClass,
     type SignalGType,

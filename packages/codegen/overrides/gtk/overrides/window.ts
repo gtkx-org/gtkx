@@ -1,17 +1,22 @@
 import { Display, Seat } from "@gtkx/gi/gdk";
-import { signalLookup, SignalMatchType } from "@gtkx/gi/gobject";
+import { signalLookup, SignalMatchType, Value } from "@gtkx/gi/gobject";
 import {
     getHandle,
     initializeWrapper,
     propertyWriteComplete,
+    propertyWriteStart,
     resolveFunction,
     setWrapperBorrow,
     t,
 } from "@gtkx/runtime/internal";
-import { Window } from "../gtk.js";
+import { IMMulticontext, Window } from "../gtk.js";
 
-const methods: { setDefaultWidget: Window["setDefaultWidget"] } = Window.prototype;
-const { setDefaultWidget } = methods;
+const methods: {
+    setDefaultWidget: Window["setDefaultWidget"];
+    setStartupId: Window["setStartupId"];
+} = Window.prototype;
+
+const { setDefaultWidget, setStartupId } = methods;
 const GOBJECT = "libgobject-2.0.so.0";
 const setData = t.bind(GOBJECT, "g_object_set_data_full", [t.object(), t.string(), t.object("full"), t.buffer], t.void);
 const unref = resolveFunction(GOBJECT, "g_object_unref");
@@ -20,6 +25,7 @@ const findHandler = t.bind(GOBJECT, "g_signal_handler_find", matchArgs, t.biguin
 const blockHandlers = t.bind(GOBJECT, "g_signal_handlers_block_matched", matchArgs, t.uint32);
 const unblockHandlers = t.bind(GOBJECT, "g_signal_handlers_unblock_matched", matchArgs, t.uint32);
 const clearNativeDefault = resolveFunction("libgtk-4.so.1", "gtk_window_set_default_widget");
+const preparedDisplays: WeakSet<Display> = new WeakSet();
 
 function retainCurrentDefault(window: Window): void {
     const widget = window.getDefaultWidget();
@@ -72,6 +78,43 @@ function followDefaultSeat(window: Window): void {
     }
 }
 
+/* TODO: GTK 4.22 asks a Wayland compositor for its text input when the first text field gets the focus. A field that goes
+ * away before the answer stays the current one, which ends the app when the compositor gives a window the focus. Get the
+ * text input with the first window of a display. Remove once every GTK release that GTKX supports forgets such a field,
+ * or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/3080
+ */
+function prepareTextInput(window: Window): void {
+    const display = window.getDisplay();
+
+    if (preparedDisplays.has(display)) {
+        return;
+    }
+
+    preparedDisplays.add(display);
+    const context = new IMMulticontext();
+    context.setClientWidget(window);
+    context.reset();
+    context.setClientWidget(null);
+
+    if (context.getContextId() === "wayland") {
+        display.sync();
+    }
+}
+
+/* TODO: GTK 4.22 ends the app when the startup ID of a realized window is unset. Leave the ID then, which GTK drops by
+ * itself when it shows the window. Remove once every GTK release that GTKX supports accepts NULL there, or GTKX requires
+ * Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/4223
+ */
+function canWriteStartupId(window: Window, startupId: unknown): boolean {
+    return startupId != null || !window.getRealized();
+}
+
+function startPropertyWrite(this: Window, propertyName: string, value: unknown): boolean {
+    return propertyName !== "startup-id" || canWriteStartupId(this, value instanceof Value ? value.getString() : value);
+}
+
 function completeDefaultWidgetProperty(this: Window, propertyName: string): void {
     if (propertyName === "default-widget") {
         retainCurrentDefault(this);
@@ -82,6 +125,7 @@ function initializeWindow(this: Window): void {
     retainCurrentDefault(this);
     retainDisplay(this);
     followDefaultSeat(this);
+    prepareTextInput(this);
     const receiver = new WeakRef(this);
 
     this.on("notify::default-widget", () => {
@@ -98,6 +142,7 @@ function initializeWindow(this: Window): void {
         if (window !== undefined) {
             retainDisplay(window);
             followDefaultSeat(window);
+            prepareTextInput(window);
         }
     });
 }
@@ -110,7 +155,14 @@ Window.prototype.setDefaultWidget = function (widget): void {
     retainCurrentDefault(this);
 };
 
+methods.setStartupId = function (this: Window, startupId): void {
+    if (canWriteStartupId(this, startupId)) {
+        setStartupId.call(this, startupId);
+    }
+};
+
 Object.defineProperties(Window.prototype, {
+    [propertyWriteStart]: { value: startPropertyWrite },
     [propertyWriteComplete]: { value: completeDefaultWidgetProperty },
     [initializeWrapper]: { value: initializeWindow },
 });

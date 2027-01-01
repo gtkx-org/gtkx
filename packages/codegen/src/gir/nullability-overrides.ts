@@ -72,6 +72,11 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["gtk_gesture_get_sequence_state:sequence", true],
     ["gtk_gesture_set_sequence_state:sequence", true],
+    /* TODO: Accept NULL, which unsets the startup ID, until GTK annotates this parameter as nullable.
+     * Remove once every GTK release GTKX supports has the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/4223
+     */
+    ["gtk_window_set_startup_id:startup_id", true],
     ["polkit_agent_listener_unregister:registration_handle", false],
     ["adw_alert_dialog_set_default_response:response", false],
     ["adw_message_dialog_set_default_response:response", false],
