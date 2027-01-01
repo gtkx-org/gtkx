@@ -1064,8 +1064,8 @@ type FutureOptions = {
     v3MissedPressErrors?: boolean | undefined;
     /**
      * Whether a window that is open becomes active when a test acts in it or the app presents it, as on a user's
-     * desktop. The helpers of `@gtkx/testing` that press or send keys activate the window of their widget first, and
-     * `present()` activates the window it is called on. `isActive()` and `toHaveFocus()` then report it, and
+     * desktop. The helpers of `@gtkx/testing` that press, send keys or edit text activate the window of their widget
+     * first, and `present()` activates the window it is called on. `isActive()` and `toHaveFocus()` then report it, and
      * `userEvent.keyboard` without a widget sends its keys there. Helpers wait for the activation, so a test only has
      * to wait for `isActive()` itself after it calls `present()`. `hover`, `scroll`, `slide` and the selection helpers
      * activate no window. The flag works on the headless display that `@gtkx/vitest` and `gtkx dev --headless` start,

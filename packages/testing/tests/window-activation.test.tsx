@@ -18,6 +18,7 @@ const activatingHelpers: [name: string, helper: Helper][] = [
     ["a press of pointer", (text) => userEvent.pointer(text, "[MouseLeft>]")],
     ["drag", () => userEvent.drag(screen.getByText("Resting"), 5, 0)],
     ["type", (text) => userEvent.type(text, "a")],
+    ["paste", (text) => userEvent.paste(text, "a")],
     ["keyboard with a widget", (text) => userEvent.keyboard(text, "a")],
 ];
 
@@ -77,6 +78,7 @@ describe("userEvent - activation of windows", () => {
         const { text, search } = await renderNoteBehindList();
         await userEvent.click(screen.getByText("Show note"));
         expect(note.current?.isActive()).toBe(future.v3WindowActivation);
+        expect(text.getPlatformState(Gtk.AccessiblePlatformState.FOCUSED)).toBe(future.v3WindowActivation);
         await userEvent.keyboard("milk");
         expect([text.text, search.text.length > 0]).toEqual([future.v3WindowActivation ? "milk" : "", false]);
     });
