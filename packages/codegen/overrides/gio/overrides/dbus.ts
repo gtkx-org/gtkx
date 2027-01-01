@@ -32,7 +32,7 @@ type QuotedAttribute<
     ? Value
     : Tag extends `${string}${Separator}${Name}='${infer Value}'${string}`
       ? Value
-      : undefined;
+      : false;
 
 type Attribute<Tag extends string, Name extends string> =
     QuotedAttribute<Tag, " ", Name> extends infer Value extends string
@@ -69,6 +69,18 @@ type ParsedMember<Tag extends string, Element extends string, Body extends strin
       ? { kind: Element; name: Attribute<Tag, "name">; in: In; out: Out }
       : never;
 
+/**
+ * The kind of member that `Tag` declares, or `false`. An `infer` in front of {@link Whitespace} would give every kind
+ * for a tag with both spaces and line breaks.
+ */
+type MemberKind<Tag extends string> = Tag extends `method${Whitespace}${string}`
+    ? "method"
+    : Tag extends `signal${Whitespace}${string}`
+      ? "signal"
+      : Tag extends `property${Whitespace}${string}`
+        ? "property"
+        : false;
+
 type ParsedInterface = { name: unknown; members: unknown };
 
 type ParseNodes<
@@ -84,7 +96,7 @@ type ParseNodes<
               ? ParseNodes<Rest, Interfaces, Attribute<Tag, "name">, never>
               : Tag extends `/interface${string}`
                 ? ParseNodes<Rest, Interfaces | { name: Name; members: Members }, undefined, never>
-                : Tag extends `${infer Element extends "method" | "signal" | "property"}${Whitespace}${string}`
+                : MemberKind<Tag> extends infer Element extends string
                   ? MemberBody<Tag, Rest, Element> extends [infer Body extends string, infer Next extends string]
                       ? ParseNodes<Next, Interfaces, Name, Members | ParsedMember<Tag, Element, Body>>
                       : never
