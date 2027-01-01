@@ -467,7 +467,7 @@ const deprecatedCalls = (root: string, source: string): boolean[] => {
     return calls;
 };
 
-const propDocumentation = (root: string, source: string): Record<string, Record<string, string>[]> => {
+const consumerExports = (root: string, source: string): { checker: ts.TypeChecker; exported: ts.Symbol[] } => {
     const file = join(root, "consumer.ts");
     writeFileSync(file, source);
 
@@ -484,6 +484,23 @@ const propDocumentation = (root: string, source: string): Record<string, Record<
     const consumer = program.getSourceFile(file);
     const symbol = consumer && checker.getSymbolAtLocation(consumer);
 
+    return { checker, exported: symbol === undefined ? [] : checker.getExportsOfModule(symbol) };
+};
+
+const exportDocumentation = (root: string, source: string): Record<string, string> => {
+    const { checker, exported } = consumerExports(root, source);
+
+    return Object.fromEntries(
+        exported.map((symbol) => [
+            symbol.name,
+            ts.displayPartsToString(checker.getAliasedSymbol(symbol).getDocumentationComment(checker)),
+        ]),
+    );
+};
+
+const propDocumentation = (root: string, source: string): Record<string, Record<string, string>[]> => {
+    const { checker, exported } = consumerExports(root, source);
+
     const propsDocumentation = (props: ts.Symbol) =>
         Object.fromEntries(
             checker
@@ -493,10 +510,10 @@ const propDocumentation = (root: string, source: string): Record<string, Record<
         );
 
     return Object.fromEntries(
-        (symbol === undefined ? [] : checker.getExportsOfModule(symbol)).map((exported) => [
-            exported.name,
+        exported.map((symbol) => [
+            symbol.name,
             checker
-                .getTypeOfSymbol(exported)
+                .getTypeOfSymbol(symbol)
                 .getCallSignatures()
                 .flatMap((signature) => signature.getParameters().map(propsDocumentation)),
         ]),
@@ -14678,6 +14695,28 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             export const defaults = { fileType: FileType.DIRECTORY, flags: ApplicationFlags.NON_UNIQUE };`;
 
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("says in the documentation of flags types that their members combine", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `export { ApplicationFlags, AskPasswordFlags, FileType } from "@gtkx/gi/gio";
+            export { SpawnFlags, UnicodeType } from "@gtkx/gi/glib";`;
+
+        const notes = Object.entries(exportDocumentation(directory.path, consumer)).map(([name, text]) => [
+            name,
+            text.includes("Members combine with `|`."),
+        ]);
+
+        expect(Object.fromEntries(notes)).toEqual({
+            ApplicationFlags: true,
+            AskPasswordFlags: true,
+            SpawnFlags: true,
+            FileType: false,
+            UnicodeType: false,
+        });
     });
 
     it("takes 0 wherever it takes a flags type that declares no zero member", async () => {
