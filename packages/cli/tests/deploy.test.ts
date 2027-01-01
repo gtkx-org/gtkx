@@ -340,6 +340,28 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
     return project;
 };
 
+const createNamedPackagesProject = (deploy: Record<string, unknown> = {}) => {
+    const project = createHelperProject(
+        {},
+        {
+            node: { source: "host", shouldStrip: false },
+            deb: { packageName: "example-deb", compression: "none" },
+            rpm: { packageName: "example-rpm", compression: "zstd" },
+            ...deploy,
+        },
+    );
+
+    linkWorkspaceBindings(project.root);
+
+    project.write(
+        "src/index.ts",
+        `import { readThirdPartyNotices } from "@gtkx/runtime";
+        process.stdout.write(JSON.stringify(readThirdPartyNotices()));`,
+    );
+
+    return project;
+};
+
 const createSettingsProject = (
     deploy: Record<string, unknown> = {},
     config: { settingsSchemas: string[]; glitter?: boolean } = { settingsSchemas: [] },
@@ -1065,6 +1087,54 @@ describe("gtkx deploy", () => {
         ]);
     });
 
+    it("installs the licenses of a deb and an RPM under the name of the package", async () => {
+        const project = createNamedPackagesProject();
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
+
+        const [deb, rpm] = ["deb", "rpm"].map((packager) =>
+            globSync(join(project.root, `build/out/*.${packager}`)).join(""),
+        );
+
+        const extracted = join(project.root, "extracted");
+        await promisify(execFile)("dpkg-deb", ["--extract", String(deb), extracted]);
+
+        expect(filesBelow(join(extracted, "usr/share/doc"))).toEqual({
+            "example-deb/changelog.Debian.gz": null,
+            "example-deb/copyright": null,
+        });
+
+        const { stdout } = await promisify(execFile)("rpm", ["-qpl", String(rpm)]);
+
+        expect(stdout.split("\n").filter((path) => path.startsWith("/usr/share/licenses/"))).toEqual([
+            "/usr/share/licenses/example-rpm",
+            "/usr/share/licenses/example-rpm/LICENSE",
+            "/usr/share/licenses/example-rpm/THIRD-PARTY-NOTICES",
+        ]);
+    });
+
+    it("installs a copyright file from extraFiles in place of the generated one, and the app still reads the notices", async () => {
+        const copyright = "Copyright: 2026 Studio Example\n";
+
+        const project = createNamedPackagesProject({
+            extraFiles: { "share/doc/example-deb/copyright": "packaging/copyright" },
+            rpm: {
+                packageName: "example-rpm",
+                compression: "zstd",
+                extraFiles: { "/usr/share/licenses/example-rpm/LICENSE": "packaging/copyright" },
+            },
+        });
+
+        project.write("packaging/copyright", copyright);
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
+        const extracted = join(project.root, "extracted");
+        const deb = globSync(join(project.root, "build/out/*.deb")).join("");
+        await promisify(execFile)("dpkg-deb", ["--extract", deb, extracted]);
+        expect(readFileSync(join(extracted, "usr/share/doc/example-deb/copyright"), "utf8")).toBe(copyright);
+        const notices = await startInstalled(join(extracted, "usr/bin/cli-example"), project.root);
+        expect(JSON.parse(notices)).toContain("lib/cli-example/bundle.mjs");
+        expect(globSync(join(project.root, "build/out/*.rpm"))).toHaveLength(1);
+    });
+
     it("requires a shared library with a $ in its name under that name in an RPM", async () => {
         using directory = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-addon-"));
         const addon = compileLinked(directory.path, "addon.node", ["lib$HOME.so.1"]);
@@ -1338,15 +1408,8 @@ describe("gtkx deploy", () => {
     });
 
     it("lets an app read its third-party notices in dist/ and wherever its package keeps them", async () => {
-        using project = createCompileCacheProject();
+        const project = createNamedPackagesProject();
         using cacheHome = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-notices-"));
-
-        project.write(
-            "src/index.ts",
-            `import { readThirdPartyNotices } from "@gtkx/runtime";
-            process.stdout.write(JSON.stringify(readThirdPartyNotices()));`,
-        );
-
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage,deb,flatpak,rpm"]);
         const built = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")]);
         expect(JSON.parse(built.stdout)).toBe(readFileSync(join(project.root, "dist/BUNDLED-NOTICES"), "utf8"));
@@ -1355,16 +1418,17 @@ describe("gtkx deploy", () => {
 
         const noticesFiles = {
             appimage: "share/licenses/cli-example/THIRD-PARTY-NOTICES",
-            deb: "share/doc/cli-example/copyright",
+            deb: "share/doc/example-deb/copyright",
             flatpak: "share/licenses/cli-example/THIRD-PARTY-NOTICES",
-            rpm: "share/licenses/cli-example/THIRD-PARTY-NOTICES",
+            rpm: "share/licenses/example-rpm/THIRD-PARTY-NOTICES",
         };
 
         for (const [target, file] of Object.entries(noticesFiles)) {
-            cpSync(join(build, "overlay", target), prefix, { recursive: true });
+            cpSync(join(build, "overlay", target), prefix, { recursive: true, verbatimSymlinks: true });
             const installed = await startInstalled(join(prefix, "bin/cli-example"), cacheHome.path);
             expect(JSON.parse(installed)).toBe(readFileSync(join(prefix, file), "utf8"));
             rmSync(join(prefix, dirname(file)), { recursive: true });
+            rmSync(join(prefix, "lib/cli-example/BUNDLED-NOTICES"), { force: true });
         }
     });
 

@@ -275,7 +275,8 @@ type DeployToolsOptions = {
 /** The `deploy.deb` options: Debian package metadata and compression. */
 type DeployDebOptions = {
     /**
-     * Debian package name.
+     * Debian package name. The package installs its license and the notices of its third-party software as
+     * `/usr/share/doc/<packageName>/copyright`. A file that `extraFiles` installs there replaces the generated one.
      *
      * @defaultValue `deploy.binaryName`
      */
@@ -323,7 +324,9 @@ type DeployDebOptions = {
 /** The `deploy.rpm` options: RPM package metadata and compression. */
 type DeployRpmOptions = {
     /**
-     * RPM package name.
+     * RPM package name. The package installs its license and the notices of its third-party software in
+     * `/usr/share/licenses/<packageName>`. A file that `extraFiles` installs there replaces the generated one of the
+     * same name.
      *
      * @defaultValue `deploy.binaryName`
      */

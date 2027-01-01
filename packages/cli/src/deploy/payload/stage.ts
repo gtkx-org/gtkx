@@ -11,7 +11,7 @@ import type {
 } from "../types.js";
 import { LOCALE_DIRNAME } from "../../i18n/catalogs.js";
 import { I18N_RUNTIME_CONFIG_FILENAME, renderI18nRuntimeConfig } from "../../i18n/runtime-config.js";
-import { BUILD_METADATA_FILENAMES } from "../../internal/build-manifest.js";
+import { BUILD_METADATA_FILENAMES, BUILD_NOTICES_FILENAME } from "../../internal/build-manifest.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
@@ -19,6 +19,7 @@ import { renderCopyright } from "../freedesktop/copyright.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
 import { findGlitterCopies, isGlitterIntrospection, shareGlitter } from "../glitter.js";
 import { BINDING_FILENAME } from "../native-addon.js";
+import { type NfpmPackager, packageNameFor } from "../nfpm/config.js";
 import { renderNotices } from "../notices/render.js";
 import { elfMachineFor } from "../settings/arch.js";
 import { copyInto, EXECUTABLE_MODE, executableModeFor, linkInto, writeInto } from "./copy-tree.js";
@@ -61,14 +62,14 @@ const PREFIX_FOR: Record<DeployTargetName, string> = {
 };
 
 const libDirFor = (settings: DeploySettings): string => `lib/${settings.binaryName}`;
-const licenseDirFor = (settings: DeploySettings): string => `${SHARE_LICENSES}/${settings.binaryName}`;
-const licenseDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/LICENSE`;
-const noticesDestination = (settings: DeploySettings): string => `${licenseDirFor(settings)}/${NOTICES_FILENAME}`;
+const licenseDirFor = (name: string): string => `${SHARE_LICENSES}/${name}`;
+const licenseDestination = (name: string): string => `${licenseDirFor(name)}/LICENSE`;
+const noticesDestination = (name: string): string => `${licenseDirFor(name)}/${NOTICES_FILENAME}`;
 const isIconAsset = (rel: string): boolean => rel === DIST_ICONS_DIR || rel.startsWith(`${DIST_ICONS_DIR}/`);
 const isLocaleAsset = (rel: string): boolean => rel === LOCALE_DIRNAME || rel.startsWith(`${LOCALE_DIRNAME}/`);
 
 const nodeLicenseDestination = (settings: DeploySettings): string =>
-    `${licenseDirFor(settings)}/${NODE_FILENAME}/${NODE_LICENSE_FILENAME}`;
+    `${licenseDirFor(settings.binaryName)}/${NODE_FILENAME}/${NODE_LICENSE_FILENAME}`;
 
 const stageRuntimeFiles = (settings: DeploySettings, root: string): StagedFile[] => {
     const dist = settings.paths.dist;
@@ -285,41 +286,81 @@ const stageActivation = (
     ];
 };
 
-const stageOverlay = (
-    { settings, addon, metadata, notices }: OverlayRequest,
-    target: DeployTargetName,
-): StagedFile[] => {
+const clearOverlay = (settings: DeploySettings, target: DeployTargetName): string => {
     const root = join(settings.paths.overlay, target);
     rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-    const licenseFile = settings.paths.licenseFile;
-    const activation = stageActivation(settings, root, target, metadata);
 
-    if (target === "deb") {
-        return [
-            ...activation,
-            ...stageExtraFiles(settings, root, addon, settings.packageFiles.deb),
-            writeInto(
-                root,
-                join(SHARE_DOC, settings.binaryName, "copyright"),
-                renderCopyright(settings, notices[target]),
-            ),
-        ];
-    }
+    return root;
+};
+
+const stageOverlay = (
+    { settings, metadata, notices }: OverlayRequest,
+    target: Exclude<DeployTargetName, NfpmPackager>,
+): StagedFile[] => {
+    const root = clearOverlay(settings, target);
+    const { binaryName, paths } = settings;
 
     return [
-        ...activation,
-        ...(target === "rpm" ? stageExtraFiles(settings, root, addon, settings.packageFiles.rpm) : []),
-        ...(licenseFile === null ? [] : [copyInto(root, licenseDestination(settings), licenseFile)]),
-        writeInto(root, noticesDestination(settings), renderNotices(settings, notices[target])),
+        ...stageActivation(settings, root, target, metadata),
+        ...(paths.licenseFile === null ? [] : [copyInto(root, licenseDestination(binaryName), paths.licenseFile)]),
+        writeInto(root, noticesDestination(binaryName), renderNotices(settings, notices[target])),
+    ];
+};
+
+const isExtraFile = (settings: DeploySettings, packager: NfpmPackager, destination: string): boolean => {
+    const installed = posix.resolve(PREFIX_FOR[packager], destination);
+
+    return [...settings.extraFiles, ...settings.packageFiles[packager]].some(
+        (file) => posix.resolve(PREFIX_FOR[packager], file.destination) === installed,
+    );
+};
+
+const stagePackageNotices = (
+    settings: DeploySettings,
+    root: string,
+    packager: NfpmPackager,
+    notices: NoticeSection[],
+): StagedFile[] => {
+    const name = packageNameFor(settings, packager);
+    const isDeb = packager === "deb";
+    const destination = isDeb ? join(SHARE_DOC, name, "copyright") : noticesDestination(name);
+    const contents = isDeb ? renderCopyright(settings, notices) : renderNotices(settings, notices);
+    const besideBundle = join(libDirFor(settings), BUILD_NOTICES_FILENAME);
+
+    return isExtraFile(settings, packager, destination)
+        ? [writeInto(root, besideBundle, contents)]
+        : [
+              writeInto(root, destination, contents),
+              linkInto(root, besideBundle, posix.relative(libDirFor(settings), destination)),
+          ];
+};
+
+const stagePackageOverlay = (
+    { settings, addon, metadata, notices }: OverlayRequest,
+    packager: NfpmPackager,
+): StagedFile[] => {
+    const root = clearOverlay(settings, packager);
+    const { licenseFile } = settings.paths;
+    const license = licenseDestination(packageNameFor(settings, packager));
+
+    const generated = [
+        ...(packager === "deb" || licenseFile === null ? [] : [copyInto(root, license, licenseFile)]),
+        ...stagePackageNotices(settings, root, packager, notices[packager]),
+    ];
+
+    return [
+        ...stageActivation(settings, root, packager, metadata),
+        ...stageExtraFiles(settings, root, addon, settings.packageFiles[packager]),
+        ...generated.filter((file) => !isExtraFile(settings, packager, file.rel)),
     ];
 };
 
 const stageOverlays = (request: OverlayRequest): Record<DeployTargetName, StagedFile[]> => {
     const overlays = {
         appimage: stageOverlay(request, "appimage"),
-        deb: stageOverlay(request, "deb"),
+        deb: stagePackageOverlay(request, "deb"),
         flatpak: stageOverlay(request, "flatpak"),
-        rpm: stageOverlay(request, "rpm"),
+        rpm: stagePackageOverlay(request, "rpm"),
     };
 
     assertStagedArchitecture(request.settings, Object.values(overlays).flat());
