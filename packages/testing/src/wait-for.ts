@@ -1,10 +1,14 @@
 import type * as Gtk from "@gtkx/gi/gtk";
+import { createLogger, type Logger } from "@gtkx/utils";
+import { future } from "virtual:gtkx-config";
 import type { WaitForOptions } from "./types.js";
 import { runWithActEnvironment } from "./act.js";
 import { getConfig } from "./config.js";
 import { timeoutError } from "./errors.js";
+import { isMissingError } from "./missing-error.js";
 import { advanceFakeClock, cancelTimeout, delay, scheduleTimeout } from "./timers.js";
 import { requireWidget } from "./widget-target.js";
+import { isWidgetRooted } from "./window-state.js";
 
 type PollResult<T> = { status: "resolved"; value: T } | { status: "timedout"; lastError: Error | null };
 /** Widgets watched for removal; null counts as already removed. */
@@ -13,6 +17,7 @@ type RemovalTarget = Gtk.Accessible | Gtk.Accessible[] | null;
 type ElementOrCallback = Gtk.Accessible | Gtk.Accessible[] | (() => RemovalTarget);
 
 const DEFAULT_INTERVAL = 50;
+const log: Logger = createLogger("testing");
 const DEADLINE: unique symbol = Symbol("gtkx.waitForDeadline");
 
 const copyStackTrace = (target: Error, source: Error): void => {
@@ -117,46 +122,69 @@ const waitFor = <T>(callback: () => T | Promise<T>, options?: WaitForOptions): P
 const getTarget = (elementOrCallback: ElementOrCallback): RemovalTarget =>
     typeof elementOrCallback === "function" ? elementOrCallback() : elementOrCallback;
 
-const isWidgetRemoved = (target: Gtk.Accessible): boolean => {
-    const widget = requireWidget(target);
+const hasNoRoot = (widget: Gtk.Widget): boolean => widget.getRoot() === null;
+const isWidgetRemoved = (widget: Gtk.Widget): boolean => !isWidgetRooted(widget);
 
-    return widget.getRoot() === null;
-};
-
-const isTargetRemoved = (target: RemovalTarget): boolean => {
+const isTargetRemoved = (target: RemovalTarget, isRemoved: (widget: Gtk.Widget) => boolean): boolean => {
     if (target === null) {
         return true;
     }
 
-    if (Array.isArray(target)) {
-        return target.every(isWidgetRemoved);
+    return [target].flat().every((accessible) => isRemoved(requireWidget(accessible)));
+};
+
+const assertPresent = (target: RemovalTarget): void => {
+    if (!isTargetRemoved(target, isWidgetRemoved)) {
+        return;
     }
 
-    return isWidgetRemoved(target);
+    if (future.v3ClosedWindowErrors || isTargetRemoved(target, hasNoRoot)) {
+        throw new Error(
+            "Element already removed: waitForElementToBeRemoved requires the element to be present initially",
+        );
+    }
+
+    log.warn(
+        "waitForElementToBeRemoved was called for a window or dialog that had already closed. Start the wait before " +
+            "it closes. GTKX 3 will throw here; set future.v3ClosedWindowErrors to throw now.",
+    );
+};
+
+const isGone = (elementOrCallback: ElementOrCallback): boolean => {
+    try {
+        return isTargetRemoved(getTarget(elementOrCallback), isWidgetRemoved);
+    } catch (error) {
+        if (isMissingError(error)) {
+            return true;
+        }
+
+        throw error;
+    }
 };
 
 /**
- * Waits until the given widget or widgets are detached from the tree. Rejects
- * immediately if the target is already absent when called.
+ * Waits until the given widgets have left the tree: until each has no window, or its window has closed. A window that is
+ * only hidden is still there. A callback's widgets have left once it returns `null` or an empty array, or once its
+ * `getBy` or `getAllBy` query finds nothing.
+ *
+ * A call for a window that has already closed resolves. Under `future.v3ClosedWindowErrors` it rejects, as a call for any
+ * other widget that is already gone does.
  *
  * @param elementOrCallback The widget, array of widgets, or a function
  * returning them to observe for removal.
  * @param options Optional timeout and interval settings.
+ * @throws When the widgets are already gone, or are still there when the timeout elapses.
  */
-const waitForElementToBeRemoved = (elementOrCallback: ElementOrCallback, options?: WaitForOptions): Promise<void> => {
+const waitForElementToBeRemoved = async (
+    elementOrCallback: ElementOrCallback,
+    options?: WaitForOptions,
+): Promise<void> => {
     const stackTraceError = new Error("STACK_TRACE_MESSAGE");
+    assertPresent(getTarget(elementOrCallback));
 
-    if (isTargetRemoved(getTarget(elementOrCallback))) {
-        return Promise.reject(
-            new Error(
-                "Element already removed: waitForElementToBeRemoved requires the element to be present initially",
-            ),
-        );
-    }
-
-    return waitFor(
+    await waitFor(
         () => {
-            if (!isTargetRemoved(getTarget(elementOrCallback))) {
+            if (!isGone(elementOrCallback)) {
                 throw new Error("Element not yet removed");
             }
         },

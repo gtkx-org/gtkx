@@ -112,7 +112,7 @@ export { findReleasedFocus, keepingFocus, regrabFocus } from "./reconciler/focus
 export { dispatchEvent } from "./reconciler/host-config.js";
 export { isSameNativeValue } from "./reconciler/native-values.js";
 export { isRootElement } from "./reconciler/root-element.js";
-export { commitSync, isAlreadyRendering } from "./reconciler/root.js";
+export { commitSync, isAlreadyRendering, onQuit } from "./reconciler/root.js";
 export { applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 export { flushStyles, styleRuleFor } from "./reconciler/style.js";
 export { withAppHandlerName } from "./utils/dismissal.js";

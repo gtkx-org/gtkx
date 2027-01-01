@@ -1071,9 +1071,10 @@ describe("screen", () => {
         expect(await screen.findAllByRole(Gtk.AccessibleRole.BUTTON, { name: /First|Second/ })).toHaveLength(2);
     });
 
-    it("throws when no render has been performed", async () => {
+    it("finds nothing once cleanup has ended the render", async () => {
+        await render(<GtkButton label="First" />);
         await cleanup();
-        expect(() => screen.findByRole(Gtk.AccessibleRole.BUTTON, { timeout: 100 })).toThrow();
+        await expect(screen.findByRole(Gtk.AccessibleRole.BUTTON, { timeout: 100 })).rejects.toThrow();
     });
 });
 

@@ -2,7 +2,7 @@ import type { Root, RootElement } from "@gtkx/react";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { createRoot } from "@gtkx/react";
-import { isRootElement, ParentWindowContext, applyMappedAccessible } from "@gtkx/react/internal";
+import { isRootElement, onQuit, ParentWindowContext, applyMappedAccessible } from "@gtkx/react/internal";
 import { type ErrorInfo, type ReactNode, StrictMode } from "react";
 import type { RenderResult } from "./bound-queries.js";
 import type { QueryMap, RenderOptions } from "./types.js";
@@ -18,10 +18,7 @@ import {
     presentHarnessWindow,
 } from "./harness-window.js";
 import { dismissNotifications } from "./notifications.js";
-import { logWidget, type PrettyWidgetOptions } from "./pretty-widget.js";
-import { logRoles } from "./role-helpers.js";
-import { clearScreen, setScreen } from "./screen.js";
-import { captureScreen } from "./screenshot.js";
+import { clearScreen, createDebugUtilities, setScreen } from "./screen.js";
 import { type Container, roots, TOPLEVELS } from "./traversal.js";
 import { endActiveDrags, resetClipboard, resetUserEventState } from "./user-event/index.js";
 import { waitFor } from "./wait-for.js";
@@ -39,6 +36,7 @@ type ActiveRender = {
     window: Gtk.Window | null;
     errors: RenderErrorState;
     application: Gio.Application | null;
+    hasQuit: boolean;
 };
 
 type ResolvedContainer = {
@@ -163,19 +161,30 @@ const firstToplevelWidget = (baseElement: Container): Gtk.Widget => {
 const waitForFirstWindow = async (active: ActiveRender, baseElement: Container): Promise<void> => {
     const timeout = getConfig().windowActivationTimeout;
 
-    await waitFor(
+    const hasWindow = await waitFor(
         () => {
-            if (active.errors.lastError === null && !roots(baseElement).some((root) => root.getMapped())) {
+            const isShown = roots(baseElement).some((root) => root.getMapped());
+
+            if (!isShown && active.errors.lastError === null && !active.hasQuit) {
                 throw new Error(
                     `render timed out after ${String(timeout)}ms waiting for the element to show a window. Ensure ` +
                         "that it renders one, and that the data it suspends on arrives.",
                 );
             }
+
+            return isShown;
         },
         { timeout },
     );
 
     await flushRender(active, () => undefined);
+
+    if (!hasWindow) {
+        throw new Error(
+            "The application ended before it showed a window. An application ends when its first render has no window, " +
+                "in a test as when it runs: render the window at once, and show in it that its content is loading.",
+        );
+    }
 };
 
 const resolveResultContainer = (
@@ -301,6 +310,10 @@ const mountTree = async (
         presentHarnessWindow(window);
     });
 
+    const stopWatchingQuit = onQuit(() => {
+        active.hasQuit = true;
+    });
+
     try {
         await flushRender(active, () => {
             active.root.render(tree);
@@ -310,6 +323,7 @@ const mountTree = async (
             await waitForFirstWindow(active, baseElement);
         }
     } finally {
+        stopWatchingQuit();
         const application = Gio.Application.getDefault();
         active.application = application === previousApplication ? null : application;
     }
@@ -348,7 +362,8 @@ const mountTree = async (
  * @param options Container, wrapper, custom queries, and render settings.
  * @returns Bound queries, debug helpers, and rerender/unmount controls.
  * @throws If a tree rendered into `rootElement` shows no window, or a shown window is not laid out and
- * activated, within `windowActivationTimeout`, or the tree throws an error no boundary catches.
+ * activated, within `windowActivationTimeout`, or the tree throws an error no boundary catches. A tree whose application
+ * ends without a window rejects at once.
  */
 const render = async <Q extends QueryMap = Record<never, never>>(
     element: ReactNode,
@@ -359,7 +374,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
     const resolved = resolveContainer(options?.container);
     const errors: RenderErrorState = { lastError: null };
     const root = createRoot(resolved.containerInfo, renderErrorHandlers(errors, options));
-    const active: ActiveRender = { root, window: resolved.window, errors, application: null };
+    const active: ActiveRender = { root, window: resolved.window, errors, application: null, hasQuit: false };
     activeRenders.add(active);
     queueRenderCleanups();
     const isReactStrictMode = options?.isReactStrictMode ?? getConfig().isReactStrictMode;
@@ -389,13 +404,7 @@ const render = async <Q extends QueryMap = Record<never, never>>(
 
             await settleRender(resolved, options?.container, "rerender");
         },
-        debug: (element: Container | Container[] = baseElement, debugOptions?: PrettyWidgetOptions) => {
-            logWidget(element, debugOptions);
-        },
-        logRoles: () => {
-            logRoles(baseElement);
-        },
-        screenshot: captureScreen,
+        ...createDebugUtilities(baseElement),
     };
 
     setScreen(result);

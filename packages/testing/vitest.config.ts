@@ -46,6 +46,7 @@ export default defineConfig({
                 ],
                 "gtkx.real-key-events.config.ts",
             ),
+            project("testing-closed-window-errors", ["tests/async.test.tsx"], "gtkx.closed-window-errors.config.ts"),
             project(
                 "testing-spoken-names",
                 [

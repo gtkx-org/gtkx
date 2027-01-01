@@ -78,5 +78,6 @@ export default defineConfig({
         v3AsyncVfuncs: true,
         v3ExactHandlerTypes: true,
         v3ProvidedObjectErrors: true,
+        v3ClosedWindowErrors: true,
     },
 });
