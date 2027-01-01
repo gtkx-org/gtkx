@@ -2,7 +2,7 @@ import { createMcpServer } from "@gtkx/mcp/server";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
     existsSync,
@@ -47,6 +47,20 @@ const watchedInodes = (pid: string): Set<string> =>
     );
 
 const readIfWritten = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+
+const linkUncachedGioModules = (directory: string) => {
+    const installed = execFileSync(installedTool("pkg-config"), ["--variable=giomoduledir", "gio-2.0"], {
+        encoding: "utf8",
+    }).trim();
+
+    mkdirSync(directory);
+
+    for (const name of readdirSync(installed).filter((name) => name.endsWith(".so"))) {
+        symlinkSync(join(installed, name), join(directory, name));
+    }
+
+    vi.stubEnv("GIO_MODULE_DIR", directory);
+};
 
 const frenchCatalog = (translation: string) =>
     readFileSync(new URL("../../i18n/tests/fixtures/fr.po", import.meta.url), "utf8").replace("Bonjour", translation);
@@ -397,6 +411,7 @@ describe("gtkx dev sessions", () => {
         vi.stubEnv("LANG", "fr_FR.UTF-8");
         vi.stubEnv("LC_ALL", "fr_FR.UTF-8");
         vi.stubEnv("LANGUAGE", "fr");
+        linkUncachedGioModules(join(project.root, "gio-modules"));
 
         writeWidgetApp(
             project,
