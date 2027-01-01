@@ -49,6 +49,7 @@ import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismi
 import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { startEditing, watchHiddenFocus } from "./focus.js";
+import { watchRowModel } from "./list-changes.js";
 import { keepingMenuPlace } from "./menu-places.js";
 import {
     getPropertyName,
@@ -409,6 +410,16 @@ const isWaitingSelection = (object: GObject.Object, name: string): boolean =>
 const keepsModel = (object: GObject.Object): object is Choice =>
     isChoice(object) && (waitingModels.has(object) || GObject.signalGetInvocationHint(object) !== null);
 
+const writeWidgetModel = (widget: Gtk.Widget, model: unknown): void => {
+    watchRowModel(model);
+
+    if (keepsModel(widget)) {
+        writeModelAfterHandlers(widget, model);
+    } else {
+        Reflect.set(widget, MODEL_PROP, model);
+    }
+};
+
 /**
  * TODO: GTK 4.22 logs criticals when one of these props is set to `null`, so clear it another way. Set the `null` once a
  * GTK release takes it and GTKX requires it.
@@ -424,8 +435,8 @@ const writeProperty = (object: GObject.Object, name: string, value: unknown): vo
     } else if (value === null && name === "widget" && object instanceof Gtk.TreeViewColumn) {
         object.setWidget(new Gtk.Label());
         object.setWidget(null);
-    } else if (name === MODEL_PROP && keepsModel(object)) {
-        writeModelAfterHandlers(object, value);
+    } else if (name === MODEL_PROP && object instanceof Gtk.Widget) {
+        writeWidgetModel(object, value);
     } else {
         Reflect.set(object, name, value);
     }

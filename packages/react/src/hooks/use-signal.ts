@@ -1,9 +1,9 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalName, TypedSignalHandler } from "@gtkx/runtime/internal";
-import * as Gtk from "@gtkx/gi/gtk";
-import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
+import { offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { useCallback } from "react";
 import { dispatchEvent, isMutatingTree } from "../reconciler/host-config.js";
+import { isRowNotification } from "../reconciler/list-changes.js";
 import { useConnection } from "./use-connection.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
@@ -21,10 +21,6 @@ type UseSignalOptions = {
 
 /** @inline */
 type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: Partial<A>) => R : never;
-
-const isRowNotification = (object: object, signal: string): boolean =>
-    getSignalBaseName(signal) === "notify" &&
-    (object instanceof Gtk.ListItem || object instanceof Gtk.ListHeader || object instanceof Gtk.ColumnViewRow);
 
 /**
  * Connects a handler to a GObject signal for the lifetime of the component, reconnecting when the object changes.

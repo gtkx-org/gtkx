@@ -73,6 +73,8 @@ type TrackedSignalConnection = {
     listener?: SignalHandler;
 };
 
+type RunningHandler = { instance: object; signal: string };
+
 type DispatcherConnection = Omit<TrackedSignalConnection, "listener"> & {
     dispatcher: SignalHandler;
     closure: ExternalObject<Handle>;
@@ -178,6 +180,7 @@ type TypedEmitArg = {
 };
 
 const connectionTable: WeakMap<object, Map<SignalHandlerId, TrackedSignalConnection>> = new WeakMap();
+const runningHandlers: RunningHandler[] = [];
 
 const dispatcherRegistry: FinalizationRegistry<SignalHandlerReference> = new FinalizationRegistry((reference) => {
     const instance = reference.receiver.deref();
@@ -325,27 +328,35 @@ const findSignalListener = (instance: object, signal: string, handler: SignalHan
     return found;
 };
 
-const handlerFor = (reference: SignalHandlerReference): SignalHandler | undefined => {
+const runHandler = (reference: SignalHandlerReference, receiver: unknown, args: unknown[]): unknown => {
     const instance = reference.receiver.deref();
     const connection = instance === undefined ? undefined : connectionTable.get(instance)?.get(reference.id);
 
-    return connection?.reference === reference ? connection.handler : undefined;
+    if (instance === undefined || connection?.reference !== reference) {
+        return undefined;
+    }
+
+    runningHandlers.push({ instance, signal: connection.signal });
+
+    try {
+        return Reflect.apply(connection.handler, receiver, args);
+    } finally {
+        runningHandlers.pop();
+    }
 };
+
+const isRunningHandler = (test: (instance: object, signal: string) => boolean): boolean =>
+    runningHandlers.some(({ instance, signal }) => test(instance, canonicalSignalName(signal)));
 
 const createSignalDispatcher = (reference: SignalHandlerReference): SignalHandler =>
     function (this: unknown, ...args): unknown {
-        const handler = handlerFor(reference);
-
-        return handler === undefined ? undefined : Reflect.apply(handler, this, args);
+        return runHandler(reference, this, args);
     };
 
 const createClosureDispatcher =
     (reference: SignalHandlerReference): SignalHandler =>
-    (...args): unknown => {
-        const handler = handlerFor(reference);
-
-        return handler === undefined ? undefined : Reflect.apply(handler, null, args.slice(1));
-    };
+    (...args): unknown =>
+        runHandler(reference, null, args.slice(1));
 
 /**
  * Disconnects the handler an instance connected under the given id, and forgets the connection.
@@ -886,6 +897,7 @@ export {
     findSignalListener,
     holdReceiver,
     hasSignalListener,
+    isRunningHandler,
     installSignalDispatch,
     overrideSignalClassClosure,
     type RegisteredSignalName,
