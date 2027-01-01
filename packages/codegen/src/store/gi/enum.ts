@@ -3,9 +3,10 @@ import type { ModuleContext } from "../../writer/context.js";
 import { hasAnnotations } from "../../gir/annotations.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { type EnumMember, enumMemberKey, type GirEnum } from "../../gir/enum.js";
+import { renderJsDoc } from "../../writer/doc.js";
 import { indent, pure } from "../../writer/emit.js";
 import { callableDoc } from "./callable-doc.js";
-import { getDoc } from "./doc-spec.js";
+import { annotationSpec, getDoc } from "./doc-spec.js";
 import { type EnumStaticFunction, enumStaticFunctions } from "./function.js";
 import { renderSourceGtype } from "./gtype-binding.js";
 
@@ -17,11 +18,16 @@ type EnumCompanion = {
     gtype: string | undefined;
 };
 
+const FLAGS_NOTE = "Members combine with `|`.";
+
 const isFlagsWithoutZero = (enumeration: GirEnum, members: KeyedMember[]): boolean =>
     enumeration.kind === "bitfield" && !members.some((member) => Number(member.value) === 0);
 
 const isErrorDomain = (enumeration: GirEnum): enumeration is ErrorDomainEnum => enumeration.errorDomain !== undefined;
 const hasUnknownValue = (members: KeyedMember[]): boolean => members.some(({ value }) => value === undefined);
+
+const enumDoc = (context: ModuleContext, { kind, doc, annotations }: GirEnum): string =>
+    renderJsDoc(doc, kind === "bitfield" ? FLAGS_NOTE : undefined, annotationSpec(context.docLinks, annotations));
 
 const memberDeclarations = (context: ModuleContext, members: KeyedMember[]): string[] =>
     members.map((member) => {
@@ -148,7 +154,7 @@ const isMemberDocumented = (member: KeyedMember): boolean =>
     member.doc !== undefined || hasAnnotations(member.annotations);
 
 const appendEnumDeclaration = (context: ModuleContext, enumeration: GirEnum, members: KeyedMember[]): void => {
-    const doc = getDoc(context.docLinks, enumeration);
+    const doc = enumDoc(context, enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
 
     if (members.some(isMemberDocumented)) {
@@ -191,7 +197,7 @@ const appendEnumWithCompanion = (
     members: KeyedMember[],
     companion: EnumCompanion,
 ): void => {
-    const doc = getDoc(context.docLinks, enumeration);
+    const doc = enumDoc(context, enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
     const localName = `_${name}`;
     const keyword = hasUnknownValue(members) ? "declare enum" : "enum";
