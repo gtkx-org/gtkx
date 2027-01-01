@@ -26,16 +26,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const RADIUS = 100;
 const CORNER = { x: 5, y: 5 };
 
-class DiscWidget extends Gtk.Widget {
-    override vfuncContains(x: number, y: number): boolean {
-        return Math.hypot(x - RADIUS, y - RADIUS) <= RADIUS;
-    }
-}
-
-const RegisteredDisc = registerClass(DiscWidget, { typeName: "MissedPressesDisc" });
-const Disc = createElementComponent<GtkWidgetProps<DiscWidget>>("MissedPressesDisc", RegisteredDisc);
-const initialConfig = { ...getConfig() };
-
 const renderDisc = async (controllers: ReactNode): Promise<Gtk.Widget> => {
     await render(
         <GtkOverlay
@@ -55,6 +45,16 @@ const attempt = (press: Promise<void>): Promise<boolean> =>
         () => true,
         () => false,
     );
+
+class DiscWidget extends Gtk.Widget {
+    override vfuncContains(x: number, y: number): boolean {
+        return Math.hypot(x - RADIUS, y - RADIUS) <= RADIUS;
+    }
+}
+
+const RegisteredDisc = registerClass(DiscWidget, { typeName: "MissedPressesDisc" });
+const Disc = createElementComponent<GtkWidgetProps<DiscWidget>>("MissedPressesDisc", RegisteredDisc);
+const initialConfig = { ...getConfig() };
 
 describe("userEvent - presses outside the area in which a widget takes the pointer", () => {
     beforeEach(() => {

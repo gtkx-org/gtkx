@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwBottomSheet, AdwOverlaySplitView } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkEntry, GtkEventControllerMotion, GtkLabel, GtkPopover } from "@gtkx/jsx/gtk";
@@ -6,7 +6,13 @@ import { configure, getConfig, render, screen, userEvent } from "@gtkx/testing";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type LayerProps = { isOpen: boolean; onOpenChange: (isOpen: boolean) => void; layer: ReactNode; children: ReactNode };
+type LayerProps = {
+    isOpen: boolean;
+    onOpenChange: (isOpen: boolean) => void;
+    layer: ReactElement;
+    children: ReactElement;
+};
+
 type Layer = (props: LayerProps) => ReactNode;
 
 const initialConfig = { ...getConfig() };

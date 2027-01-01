@@ -178,7 +178,6 @@ const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
     }
 
     const pointerTarget = chain[chain.findLastIndex(isUntargetable) + 1] ?? null;
-
     const ancestry = pointerTarget === null ? "" : ", its nearest ancestor that can receive pointer input";
 
     return {

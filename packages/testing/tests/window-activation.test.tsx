@@ -12,6 +12,20 @@ type Helper = (text: Gtk.Entry) => Promise<void>;
 
 const note = createRef<Gtk.Window>();
 
+const activatingHelpers: [name: string, helper: Helper][] = [
+    ["click", (text) => userEvent.click(text)],
+    ["click by touch", (text) => userEvent.click(text, { pointerType: "touch" })],
+    ["a press of pointer", (text) => userEvent.pointer(text, "[MouseLeft>]")],
+    ["drag", () => userEvent.drag(screen.getByText("Resting"), 5, 0)],
+    ["type", (text) => userEvent.type(text, "a")],
+    ["keyboard with a widget", (text) => userEvent.keyboard(text, "a")],
+];
+
+const otherHelpers: [name: string, helper: Helper][] = [
+    ["hover", (text) => userEvent.hover(text)],
+    ["a click in the active window", () => userEvent.click(screen.getByLabelText("Search"))],
+];
+
 const NoteWindow = (): ReactNode => {
     const [isActive, setIsActive] = useState(false);
 
@@ -44,20 +58,6 @@ const renderNoteBehindList = async () => {
         search: screen.getByLabelText<Gtk.Entry>("Search"),
     };
 };
-
-const activatingHelpers: [name: string, helper: Helper][] = [
-    ["click", (text) => userEvent.click(text)],
-    ["click by touch", (text) => userEvent.click(text, { pointerType: "touch" })],
-    ["a press of pointer", (text) => userEvent.pointer(text, "[MouseLeft>]")],
-    ["drag", () => userEvent.drag(screen.getByText("Resting"), 5, 0)],
-    ["type", (text) => userEvent.type(text, "a")],
-    ["keyboard with a widget", (text) => userEvent.keyboard(text, "a")],
-];
-
-const otherHelpers: [name: string, helper: Helper][] = [
-    ["hover", (text) => userEvent.hover(text)],
-    ["a click in the active window", () => userEvent.click(screen.getByLabelText("Search"))],
-];
 
 describe("userEvent - activation of windows", () => {
     it.each(activatingHelpers)("activates the window that %s acts in, under the flag", async (_name, helper) => {
@@ -96,7 +96,6 @@ describe("userEvent - activation of windows", () => {
         list.present();
         note.current?.present();
         list.present();
-
         await userEvent.keyboard("{Shift}");
         expect([note.current?.isActive(), list.isActive()]).toEqual([false, true]);
     });

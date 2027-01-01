@@ -27,7 +27,7 @@ const activateWindow = (window: Gtk.Window): Promise<void> => {
 const waitForActivation = (): Promise<void> => lastActivation;
 
 const activatePresentedWindows = (): void => {
-    const { present } = Gtk.Window.prototype;
+    const present = Reflect.get(Gtk.Window.prototype, "present");
 
     patchMethods<Gtk.Window>(Gtk.Window.prototype, {
         present(this: Gtk.Window): void {
