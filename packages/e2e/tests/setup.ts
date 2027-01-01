@@ -1,7 +1,11 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Worker } from "node:worker_threads";
-import { afterEach } from "vitest";
+import { afterAll, afterEach } from "vitest";
 
 const STALL_LIMIT_MS = 60_000;
+const dataHome = mkdtempSync(join(tmpdir(), "gtkx-e2e-data-"));
 
 const WATCHDOG = `
 const { writeSync } = require("node:fs");
@@ -40,5 +44,10 @@ const watchForStalls = (): void => {
 };
 
 process.env.GSETTINGS_BACKEND = "memory";
+process.env.XDG_DATA_HOME = dataHome;
 watchForStalls();
 afterEach(collectGarbage);
+
+afterAll(() => {
+    rmSync(dataHome, { recursive: true, force: true });
+});
