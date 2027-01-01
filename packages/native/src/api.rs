@@ -10,6 +10,7 @@ pub mod alloc;
 pub mod bind;
 pub mod call;
 pub mod clear_before_dispose;
+pub mod clear_context_after_renderers;
 pub mod closure;
 pub mod defer_finalization;
 pub mod descriptor;

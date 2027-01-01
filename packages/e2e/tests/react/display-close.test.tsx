@@ -90,6 +90,19 @@ describe("a display that closes", () => {
         },
     );
 
+    it.for([
+        { renderer: "cairo", method: "close" },
+        { renderer: "gl", method: "close" },
+        { renderer: "cairo", method: "runDispose" },
+        { renderer: "gl", method: "runDispose" },
+    ])(
+        "lets another display use OpenGL after $method() when its dmabuf formats were read, with the $renderer renderer",
+        async ({ renderer, method }, { signal }) => {
+            const env = { GSK_RENDERER: renderer };
+            expect(await runFixture("closed-display-dmabuf-formats.ts", [method], env, signal)).toBe("current");
+        },
+    );
+
     it("lets a surface be disposed after it", async ({ signal }) => {
         expect(await runFixture("closed-display-surface.ts", [], UNUSABLE_RELEASED_MEMORY, signal)).toBe("disposed");
     });

@@ -164,6 +164,7 @@ export {
     addWrapperHandler,
     alloc,
     clearBeforeDispose,
+    clearContextAfterRenderers,
     deferFinalization,
     type ExternalObject,
     type Handle,
