@@ -54,7 +54,7 @@
         "vitest": "catalog:"
     },
     "peerDependencies": {
-        "@gtkx/glitter": "^50.45.0"
+        "@gtkx/glitter": "^50.49.0"
     },
     "peerDependenciesMeta": {
         "@gtkx/glitter": {

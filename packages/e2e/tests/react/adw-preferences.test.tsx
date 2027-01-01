@@ -17,6 +17,7 @@ import { GtkAdjustment, GtkStringList } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 
 type Listener = () => void;
@@ -181,8 +182,8 @@ describe("render - SpinRow", () => {
             </AdwPreferencesGroup>,
         );
 
-        const row = screen.getByRole(Gtk.AccessibleRole.PRESENTATION, { as: Adw.SpinRow });
-        expect(row.getValue()).toBe(5);
+        const role = future.v3UseGlitter ? Gtk.AccessibleRole.LIST_ITEM : Gtk.AccessibleRole.PRESENTATION;
+        expect(screen.getByRole(role, { as: Adw.SpinRow }).getValue()).toBe(5);
     });
 
     it("invokes onValueChanged when the value is updated programmatically", async () => {

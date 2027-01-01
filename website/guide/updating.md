@@ -59,7 +59,7 @@ GTKX 2.12 removed this option of `gtkx.config.ts`. [Glitter](/guide/configuratio
 
 | Option                                           | What to change                                                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `glitter.version`, and its type `GlitterOptions` | Install the release that you want as a development dependency, such as `@gtkx/glitter@50.45.0` for Glitter 50.45, and set `glitter: true`. |
+| `glitter.version`, and its type `GlitterOptions` | Install the release that you want as a development dependency, such as `@gtkx/glitter@50.49.0` for Glitter 50.49, and set `glitter: true`. |
 
 ## Changed in 2.11
 

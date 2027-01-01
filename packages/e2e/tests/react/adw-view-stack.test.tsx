@@ -8,6 +8,7 @@ import { flushSync } from "@gtkx/react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@gtkx/testing";
 import { renderChildren } from "@gtkx/testing/internal";
 import { createRef, useImperativeHandle, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
@@ -61,7 +62,7 @@ const pageRoot = (label: string, isBoxed: boolean): ReactNode => {
 };
 
 const countLive = (labels: readonly WeakRef<Gtk.Widget>[]): number =>
-    labels.filter((label) => label.deref() !== undefined).length;
+    new Set(labels.map((label) => label.deref()).filter((label) => label !== undefined)).size;
 
 const SwitchedPages = ({ isSwitcherFirst }: { isSwitcherFirst: boolean }) => {
     const [stack, setStack] = useState<Adw.ViewStack | null>(null);
@@ -498,7 +499,7 @@ describe("render - mounted InlineViewSwitcher", () => {
         expect(screen.getByText("second")).toBeVisible();
     });
 
-    it("keeps the shown page when its tabs change under a drag", async () => {
+    it("switches to the page of a tab under a drag only if the tab stays when a page is added", async () => {
         const { rerender } = await render(<LabeledTabs />);
         const group = (await screen.findByRole(Gtk.AccessibleRole.TAB, { name: "second" })).getParent();
         const tab = group instanceof Adw.ToggleGroup ? group.getToggle(1) : null;
@@ -506,6 +507,6 @@ describe("render - mounted InlineViewSwitcher", () => {
         await rerender(<LabeledTabs names={["first", "second", "third"]} />);
         await passDragSwitchDelay();
         expect(tab).toHaveObjectProperty("label", "second");
-        expect(screen.queryByText("Page second")).toBeNull();
+        expect(screen.queryAllByText("Page second")).toHaveLength(future.v3UseGlitter ? 1 : 0);
     });
 });

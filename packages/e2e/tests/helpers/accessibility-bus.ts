@@ -2,6 +2,7 @@ import * as Gio from "@gtkx/gi/gio";
 import { openConnection } from "./dbus.js";
 
 type AccessibleApplication = { bus: Gio.DBusConnection; name: string };
+type Accessible = { name: string | null; description: string | null; role: number; attributes: Record<string, string> };
 
 const REGISTRY = "org.a11y.atspi.Registry";
 const REGISTRY_PATH = "/org/a11y/atspi/registry";
@@ -44,12 +45,21 @@ const ACCESSIBLE_XML = `<node>
     <method name="GetRoleName">
       <arg type="s" name="role" direction="out"/>
     </method>
+    <method name="GetRole">
+      <arg type="u" name="role" direction="out"/>
+    </method>
+    <method name="GetAttributes">
+      <arg type="a{ss}" name="attributes" direction="out"/>
+    </method>
     <property name="Name" type="s" access="read"/>
+    <property name="Description" type="s" access="read"/>
   </interface>
 </node>`;
 
 const exportRegistry = async (bus: Gio.DBusConnection, onEmbed: (name: string) => void): Promise<void> => {
-    Gio.exportDBusObject(bus, REGISTRY_PATH, REGISTRY_XML, REGISTRY, { GetRegisteredEvents: () => [] });
+    Gio.exportDBusObject(bus, REGISTRY_PATH, REGISTRY_XML, REGISTRY, {
+        GetRegisteredEvents: () => [[REGISTRY, "object:state-changed"]],
+    });
 
     Gio.exportDBusObject(bus, ROOT_PATH, SOCKET_XML, SOCKET, {
         Embed: ([name]) => {
@@ -84,38 +94,44 @@ const openAccessibilityBus = async (): Promise<{
     return { bus, application };
 };
 
-const findAccessiblePath = async (
+const openAccessible = (application: AccessibleApplication, path: string) =>
+    Gio.createDBusProxy(application.bus, application.name, path, ACCESSIBLE_XML, ACCESSIBLE);
+
+async function* accessiblePaths(
     application: AccessibleApplication,
     role: string,
-    path = ROOT_PATH,
-): Promise<string | null> => {
-    const accessible = await Gio.createDBusProxy(application.bus, application.name, path, ACCESSIBLE_XML, ACCESSIBLE);
+    path: string = ROOT_PATH,
+): AsyncGenerator<string> {
+    const accessible = await openAccessible(application, path);
 
     if ((await accessible.GetRoleName()) === role) {
-        return path;
+        yield path;
     }
 
     for (const [, child] of await accessible.GetChildren()) {
-        const found = await findAccessiblePath(application, role, child);
+        yield* accessiblePaths(application, role, child);
+    }
+}
 
-        if (found !== null) {
-            return found;
-        }
+const findAccessiblePath = async (application: AccessibleApplication, role: string): Promise<string | null> => {
+    for await (const path of accessiblePaths(application, role)) {
+        return path;
     }
 
     return null;
 };
 
-const readAccessibleName = async (application: AccessibleApplication, role: string): Promise<string | null> => {
-    const path = await findAccessiblePath(application, role);
+async function* readAccessibles(application: AccessibleApplication, role: string): AsyncGenerator<Accessible> {
+    for await (const path of accessiblePaths(application, role)) {
+        const accessible = await openAccessible(application, path);
 
-    if (path === null) {
-        return null;
+        yield {
+            name: accessible.Name,
+            description: accessible.Description,
+            role: await accessible.GetRole(),
+            attributes: await accessible.GetAttributes(),
+        };
     }
+}
 
-    const accessible = await Gio.createDBusProxy(application.bus, application.name, path, ACCESSIBLE_XML, ACCESSIBLE);
-
-    return accessible.Name;
-};
-
-export { findAccessiblePath, openAccessibilityBus, readAccessibleName };
+export { findAccessiblePath, openAccessibilityBus, readAccessibles };

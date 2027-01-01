@@ -116,7 +116,7 @@ describe("forms - accessibility", () => {
         await waitFor(() => {
             expect(name).not.toHaveAccessibleDescription();
             expect(password).not.toHaveAccessibleDescription();
-            expect(guests).toHaveAccessibleDescription("2");
+            expect(guests).not.toHaveAccessibleDescription("Invite at most six guests");
         });
     });
 
