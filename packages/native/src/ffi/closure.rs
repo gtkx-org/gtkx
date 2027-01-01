@@ -971,6 +971,12 @@ impl ClosureData {
                 self.deliver_thrown(&env, error, args);
                 self.fail(&env, args, result);
             }
+        } else if let Some(word) = self.failure_return
+            // SAFETY: as above, and the result was just written for the C caller.
+            && unsafe { result.cast::<u64>().read() } == word
+        {
+            // SAFETY: as above.
+            unsafe { self.ensure_error(args, "failed without throwing an error") };
         }
 
         state_ptr
@@ -1005,6 +1011,16 @@ impl ClosureData {
             // SAFETY: an integer result is a full `u64` word, as `closure_entry` writes it.
             unsafe { result.write(word) };
         }
+        // SAFETY: the caller passes the argument array of a running call.
+        unsafe { self.ensure_error(args, "did not return a result") };
+    }
+
+    /// Gives the C caller of a callback that can fail an error, unless it takes none or has one.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of a call that is running.
+    unsafe fn ensure_error(&self, args: *const *const c_void, reason: &str) {
         if !self.can_throw {
             return;
         }
@@ -1013,7 +1029,7 @@ impl ClosureData {
         unsafe {
             let error_out = self.error_slot(args);
             if !error_out.is_null() && (*error_out).is_null() {
-                let message = format!("{} did not return a result", self.label);
+                let message = format!("{} {reason}", self.label);
                 *error_out = glib::ffi::g_error_new_literal(
                     glib::Quark::from_str("gtkx-js-error-quark").into_glib(),
                     0,

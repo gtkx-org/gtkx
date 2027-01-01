@@ -5,12 +5,10 @@ import type { Descriptor } from "./descriptor-types.js";
 import type { FutureTypes } from "./future-types.js";
 import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
 import { asyncVfuncFinish, asyncVfuncStart } from "./async-vfunc.js";
-import { bind } from "./bind.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallback } from "./callback.js";
 import { prepareClassOptions } from "./class-options.js";
 import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
-import { uint32T } from "./descriptors.js";
 import { registerElementMetadata } from "./element-metadata.js";
 import { guardLibraryMembers } from "./initialization.js";
 import { insertMixinLayer } from "./mixin.js";
@@ -74,7 +72,6 @@ import {
     signalIdFor,
 } from "./signal.js";
 import {
-    getErrorType,
     isTypedEnum,
     TYPE_INTERFACE,
     TYPE_INVALID,
@@ -575,19 +572,7 @@ const VALUE_ARG_INDEX = 2;
 const TEARDOWN_VFUNC_NAMES: Set<string> = new Set(["dispose", "finalize"]);
 const DISPOSE_METHOD_NAME = "vfuncDispose";
 const ACCESSIBLE_PARENT_METHOD_NAME = "vfuncGetAccessibleParent";
-const IO_ERROR_NOT_SUPPORTED = 15;
-
-/* TODO: GtkSourceView 5 reads the error of a hover provider that answers false, also when there is none, which ends the
- * process. Answer with an error too. Remove once every GtkSourceView release that GTKX supports accepts false without
- * an error, or GTKX requires Glitter, which does.
- * https://github.com/gtkx-org/gtkx/issues/3430
- */
-const vfuncGuards: Map<string, VfuncGuard> = new Map([
-    ["HoverProviderInterface.populate", failForFalse],
-    ["HoverProviderInterface.populate_finish", failForFalse],
-]);
-
-const gIoErrorQuark = bind("libgio-2.0.so.0", "g_io_error_quark", [], uint32T);
+const vfuncGuards: Map<string, VfuncGuard> = new Map();
 const ASYNC_INITABLE_TYPE_NAME = "GAsyncInitable";
 const INIT_ASYNC_METHOD_NAME = "vfuncInitAsync";
 const baseSignals: WeakMap<AnyClass, Record<string, SignalSpec>> = new WeakMap();
@@ -658,6 +643,9 @@ function withSignals(base: AnyClass, signals: Record<string, SignalSpec>): AnyCl
  * that follows its garbage collection skips the override and runs the parent implementation. It also skips a default
  * handler such as `onDestroy`, signal handlers and emission hooks. For a widget that JavaScript never referenced,
  * `onDestroy` receives an instance that is valid only until the handler returns.
+ *
+ * A vfunc that reports errors through `GError` should throw when it fails. If it returns `false`, `-1` or `null` to say
+ * so instead, its caller gets a `GLib.Error` that says that the vfunc failed.
  *
  * A ParamSpec from the `properties` option exposes `name`, `nick`, `blurb`, `flags`, `valueType` and
  * `ownerType` as fields, and its default through `getDefaultValue()`. To look a property up on a
@@ -915,22 +903,6 @@ function collectInstanceMembers(klass: AnyClass): InstanceMembers {
 
 function registerVfuncGuard(slotName: string, guard: VfuncGuard): void {
     vfuncGuards.set(slotName, guard);
-}
-
-function failForFalse(fn: VfuncFn): VfuncFn {
-    return function (this: object, ...args): unknown {
-        const result = fn.apply(this, args);
-
-        if (result === false) {
-            throw Object.assign(new Error("Nothing to show"), {
-                __type__: getErrorType(),
-                domain: gIoErrorQuark(),
-                code: IO_ERROR_NOT_SUPPORTED,
-            });
-        }
-
-        return result;
-    };
 }
 
 function buildDiscoveredVfunc(fn: VfuncFn, methodName: string, descriptor: VfuncDescriptor): DiscoveredVfunc {
@@ -1330,6 +1302,7 @@ const toNativeVfunc = (klass: AnyClass, descriptor: DiscoveredVfunc): NativeRegi
             {
                 canThrow: descriptor.canThrow ?? false,
                 ...(descriptor.errorReturn === undefined ? {} : { errorReturn: descriptor.errorReturn }),
+                ...(descriptor.failureReturn === undefined ? {} : { failureReturn: descriptor.failureReturn }),
                 isReturnRequired: descriptor.isReturnRequired ?? false,
             },
         ),

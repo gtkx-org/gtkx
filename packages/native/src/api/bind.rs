@@ -48,6 +48,8 @@ pub struct FunctionPlan {
     pub(crate) emission_values_index: Option<usize>,
     /// The return word a callback that can throw reports failure with, when not zero.
     pub(crate) error_return: Option<u64>,
+    /// The return word that tells the C caller of a callback that the call failed.
+    pub(crate) failure_return: Option<u64>,
     /// Whether the C caller of a callback reads the result without checking for null.
     pub(crate) is_return_required: bool,
     pub(crate) match_info: Option<MatchInfoPlan>,
@@ -137,6 +139,9 @@ pub struct CallbackOptions {
     pub emission_values_index: Option<u32>,
     /// The integer a call that can throw returns when its JavaScript throws, zero when absent.
     pub error_return: Option<i32>,
+    /// The integer that tells the C caller that the call failed, where zero also stands for `false`
+    /// and null. A call that returns it without throwing sets an error.
+    pub failure_return: Option<i32>,
     /// Whether the C caller reads the result without checking for null. A virtual function that
     /// transfers an object and is called without running JavaScript, as on an instance whose wrapper
     /// was collected, or that throws then returns the object it last returned on that instance, for
@@ -235,20 +240,16 @@ fn completion_index(layout: &CallLayout, arg_codecs: &[Codec]) -> Result<Option<
     Ok(Some(index))
 }
 
-/// The return word a callback reports a thrown error with, when its options give one.
-fn error_return_word(
-    callback: Option<&CallbackOptions>,
-    return_codec: &Codec,
-) -> Result<Option<u64>> {
-    match (
-        callback.and_then(|options| options.error_return),
-        return_codec,
-    ) {
+/// The return word for an integer that a callback's options give, when they do. Zero also stands for
+/// `false` and null.
+fn option_return_word(value: Option<i32>, return_codec: &Codec) -> Result<Option<u64>> {
+    match (value, return_codec) {
         (None, _) => Ok(None),
+        (Some(0), _) => Ok(Some(0)),
         (Some(value), Codec::Integer(kind)) => kind.return_word(f64::from(value)).map(Some),
         (Some(value), Codec::BigInt(kind)) => kind.return_word(i128::from(value)).map(Some),
         (Some(_), _) => Err(anyhow::anyhow!(
-            "A callback error return requires an integer return type"
+            "A callback error or failure return other than zero requires an integer return type"
         )),
     }
     .map_err(|error| Error::from_reason(error.to_string()))
@@ -351,7 +352,14 @@ pub(crate) fn prepare(
     let fallback_return = fallback_return_word(callback.as_ref(), &return_codec)?;
     let fallback_arg_index = fallback_arg_index(callback.as_ref(), &arg_codecs, &return_codec)?;
     let emission_values_index = emission_values_index(callback.as_ref(), &arg_codecs)?;
-    let error_return = error_return_word(callback.as_ref(), &return_codec)?;
+    let error_return = option_return_word(
+        callback.as_ref().and_then(|options| options.error_return),
+        &return_codec,
+    )?;
+    let failure_return = option_return_word(
+        callback.as_ref().and_then(|options| options.failure_return),
+        &return_codec,
+    )?;
     let is_return_required = is_return_required(callback.as_ref(), &arg_codecs, &return_codec)?;
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
@@ -422,6 +430,7 @@ pub(crate) fn prepare(
         fallback_arg_index,
         emission_values_index,
         error_return,
+        failure_return,
         is_return_required,
         match_info,
         view_access,

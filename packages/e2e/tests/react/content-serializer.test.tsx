@@ -28,6 +28,9 @@ const serialize = async (value: GObject.Value, mimeType: string): Promise<string
     return new TextDecoder().decode(stream.stealAsBytes().getData());
 };
 
+const createPicture = (): Gdk.Texture =>
+    Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(new Uint8Array(4)), 4);
+
 const getClipboard = async (): Promise<Gdk.Clipboard> => {
     await render(<GtkLabel label="Board" />);
     const clipboard = Gdk.Display.getDefault()?.getClipboard();
@@ -48,7 +51,22 @@ class EmptyProvider extends Gdk.ContentProvider {
     }
 }
 
+class PictureProvider extends Gdk.ContentProvider {
+    picture: Gdk.Texture | null = null;
+
+    protected override vfuncRefFormats(): Gdk.ContentFormats {
+        return Gdk.ContentFormats.newForGtype(Gdk.Texture);
+    }
+
+    protected override vfuncGetValue(value: GObject.Value): [boolean, GObject.Value] {
+        value.setObject(this.picture);
+
+        return [this.picture !== null, value];
+    }
+}
+
 registerClass(EmptyProvider);
+registerClass(PictureProvider);
 
 describe("serializing a value that holds nothing", () => {
     it.each([
@@ -103,6 +121,24 @@ it("serializes a file", async () => {
 
 it("offers a picture to other apps", async () => {
     const clipboard = await getClipboard();
-    clipboard.set(Gdk.MemoryTexture.new(1, 1, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(new Uint8Array(4)), 4));
+    clipboard.set(createPicture());
     await expect(clipboard.readTextureAsync()).resolves.toHaveProperty("width", 1);
+});
+
+it("reads the picture that a content provider supplies", async () => {
+    const clipboard = await getClipboard();
+    const provider = new PictureProvider();
+    provider.picture = createPicture();
+    clipboard.setContent(provider);
+    await expect(clipboard.readTextureAsync()).resolves.toHaveProperty("width", 1);
+});
+
+it("finishes every read when a content provider answers false", async () => {
+    const clipboard = await getClipboard();
+    clipboard.setContent(new PictureProvider());
+    await expect(clipboard.readTextureAsync()).rejects.toThrow();
+    const [stream] = await clipboard.readAsync(["image/png"], GLib.PRIORITY_DEFAULT);
+    assert(stream !== null);
+    const bytes = await stream.readBytesAsync(1, GLib.PRIORITY_DEFAULT);
+    expect(bytes.getSize()).toBe(0);
 });

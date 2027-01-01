@@ -435,6 +435,70 @@ test("a vfunc that returns a count and throws reports failure to a C caller that
     expect(error.code).toBe(Gio.IOErrorEnum.PERMISSION_DENIED);
 });
 
+test("a vfunc that returns false without throwing raises an error from the C caller", () => {
+    class Failing extends GIMarshallingTests.Object {
+        override vfuncVfuncMethWithErr(): boolean {
+            return false;
+        }
+    }
+
+    const Registered = registerClass(Failing, { typeName: uniqueName("GtkxFailing") });
+    expect(() => new Registered({}).vfuncMethWithError(0)).toThrow();
+});
+
+test("a stream whose vfuncs report failure without throwing fails the operations that run them", async () => {
+    class Failing extends Gio.OutputStream {
+        protected override vfuncWriteFn(): number {
+            return -1;
+        }
+
+        protected override vfuncFlush(): boolean {
+            return false;
+        }
+
+        protected override vfuncCloseFn(): boolean {
+            return false;
+        }
+    }
+
+    const Registered = registerClass(Failing, { typeName: uniqueName("GtkxFailingStream") });
+    const stream = new Registered();
+    await expect(stream.writeAsync(new Uint8Array([1]), GLib.PRIORITY_DEFAULT)).rejects.toThrow();
+    await expect(stream.flushAsync(GLib.PRIORITY_DEFAULT)).rejects.toThrow();
+    expect(() => stream.close(null)).toThrow();
+});
+
+test("a converter that reports an error without throwing raises one from the C caller", () => {
+    class Failing extends GObject.Object implements Gio.ConverterImpl {
+        vfuncConvert(): [Gio.ConverterResult, number, number] {
+            return [Gio.ConverterResult.ERROR, 0, 0];
+        }
+    }
+
+    const Registered = registerClass(Failing, {
+        typeName: uniqueName("GtkxFailingConverter"),
+        implements: [Gio.Converter],
+    });
+
+    const converter = new Registered();
+    expect(() => converter.convert(new Uint8Array(1), new Uint8Array(1), Gio.ConverterFlags.NONE)).toThrow();
+});
+
+test("a vfunc that can throw still returns a null that its type allows", () => {
+    class Empty extends Gio.FileEnumerator {
+        protected override vfuncNextFile(): null {
+            return null;
+        }
+
+        protected override vfuncCloseFn(): boolean {
+            return true;
+        }
+    }
+
+    const Registered = registerClass(Empty, { typeName: uniqueName("GtkxEmptyEnumerator") });
+    expect(new Registered().nextFile(null)).toBeNull();
+});
+
 class Forwarding extends Gio.MemoryOutputStream {
     writeVectorsSync(vectors: Gio.OutputVector[]): [boolean, number] {
         return super.vfuncWritevFn(vectors, null);

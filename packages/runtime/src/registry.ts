@@ -89,6 +89,7 @@ type VfuncDescriptor = {
     isReturnSkipped?: boolean;
     canThrow?: boolean;
     errorReturn?: number;
+    failureReturn?: number;
     isReturnRequired?: boolean;
     canCall?: boolean;
     async?: AsyncVfuncDescriptor;

@@ -4,11 +4,13 @@ import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
 import type { GirRecord } from "../../gir/record.js";
+import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasCallbackType, isSupportedCallback } from "../../analysis/callback-shape.js";
 import { isCallerAllocatedContainer } from "../../analysis/caller-allocated.js";
 import {
+    callbackErrorReturn,
     errorReturnOption,
     isConstRecordPosition,
     isInlineCallbackRef,
@@ -86,6 +88,7 @@ type VtableSlot = {
     canCall: boolean;
     note: string | undefined;
     isRequired: boolean;
+    isFalseAnswer: boolean;
     hasInstanceArg: boolean;
     pair?: AsyncPair;
 };
@@ -175,6 +178,21 @@ const SLOT_NOTES: Map<string, string> = new Map([
             "collects its object, and the app that reads the data waits until then.",
     ],
 ]);
+
+const FALSE_ANSWERS: Set<string> = new Set([
+    "Camel.SaslClass.try_empty_password_sync",
+    "Camel.SessionClass.addressbook_contains_sync",
+    "Camel.StoreClass.can_refresh_folder",
+    "EDataBook.BookBackendSyncClass.contains_email_sync",
+    "GUPnP.AclInterface.is_allowed_finish",
+    "NM.VpnPluginOldClass.need_secrets",
+    "NM.VpnServicePluginClass.need_secrets",
+    "Polkit.SubjectIface.exists_finish",
+    "Polkit.SubjectIface.exists_sync",
+    "Secret.BackendInterface.clear_finish",
+]);
+
+const POINTER_KINDS: Set<string> = new Set(["class", "interface", "record", "carray"]);
 
 const vfuncMemberName = (fieldName: string): string => `vfunc${pascalCase(fieldName)}`;
 
@@ -387,6 +405,7 @@ const collectVtableSlots = (
                 canCall: name !== "OSTree.RepoFinderInterface.resolve_finish",
                 note: SLOT_NOTES.get(name),
                 isRequired: REQUIRED_VFUNCS.has(name),
+                isFalseAnswer: FALSE_ANSWERS.has(name),
             });
         }
     }
@@ -1051,6 +1070,37 @@ const renderAsyncPair = (context: ModuleContext, vtable: Vtable, slot: VtableSlo
 const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot: VtableSlot): string =>
     `${slot.key}: ${renderBraced(slotDescriptorLines(context, vtable, slot).join("\n"))},`;
 
+const isPointerReturn = (type: GirType | undefined): boolean =>
+    type?.kind === "primitive" ? type.category === "string" : type !== undefined && POINTER_KINDS.has(type.kind);
+
+const failureReturn = (context: ModuleContext, { callback, isFalseAnswer }: VtableSlot): string | undefined => {
+    const type = underlyingType(context.library, callback.returnValue.type);
+
+    if (type?.kind === "primitive" && type.category === "boolean") {
+        return isFalseAnswer ? undefined : "0";
+    }
+
+    if (isPointerReturn(type)) {
+        return callback.returnValue.nullable ? undefined : "0";
+    }
+
+    return type?.kind === "enum" && type.value.kind === "bitfield" ? undefined : callbackErrorReturn(context, callback);
+};
+
+const slotErrorLines = (context: ModuleContext, slot: VtableSlot): string[] => {
+    if (!slot.callback.throws) {
+        return [];
+    }
+
+    const failure = failureReturn(context, slot);
+
+    return [
+        "canThrow: true,",
+        ...errorReturnOption(context, slot.callback).map((option) => `${option},`),
+        ...(failure === undefined ? [] : [`failureReturn: ${failure},`]),
+    ];
+};
+
 const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: VtableSlot): string[] => {
     const { field, callback, byteOffset, pair } = slot;
     const plan = slotParamPlan(context, callback);
@@ -1095,9 +1145,7 @@ const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: Vtabl
         lines.push("canCall: false,");
     }
 
-    if (callback.throws) {
-        lines.push("canThrow: true,", ...errorReturnOption(context, callback).map((option) => `${option},`));
-    }
+    lines.push(...slotErrorLines(context, slot));
 
     if (isVfuncReturnRequired(namespaceDirectory(context.namespace), vtable.structName, field.name)) {
         lines.push("isReturnRequired: true,");
