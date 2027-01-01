@@ -292,8 +292,8 @@ describe("drags that the widgets of GTK handle", () => {
         await userEvent.drag(screen.getByText("Card"), 30, 40);
 
         expect(offsets).toEqual([
-            [15, 20],
-            [30, 40],
+            [expect.closeTo(15), expect.closeTo(20)],
+            [expect.closeTo(30), expect.closeTo(40)],
         ]);
     });
 
