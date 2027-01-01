@@ -4,13 +4,30 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { GtkLabel } from "@gtkx/jsx/gtk";
+import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { assert, describe, expect, it } from "vitest";
 
 const TEXT = "text/plain;charset=utf-8";
 const URIS = "text/uri-list";
 
-const createEmpty = (type: typeof Gdk.Texture | typeof GdkPixbuf.Pixbuf | typeof Gio.File): GObject.Value => {
+type ContentType = typeof Gdk.Texture | typeof GdkPixbuf.Pixbuf | typeof Gio.File;
+
+class EmptyProvider extends Gdk.ContentProvider {
+    contentType: ContentType = Gdk.Texture;
+
+    protected override vfuncRefFormats(): Gdk.ContentFormats {
+        return Gdk.ContentFormats.newForGtype(this.contentType);
+    }
+
+    protected override vfuncGetValue(value: GObject.Value): [boolean, GObject.Value] {
+        return [true, value];
+    }
+}
+
+registerClass(EmptyProvider);
+
+const createEmpty = (type: ContentType): GObject.Value => {
     const value = new GObject.Value();
     value.init(type);
 
@@ -59,6 +76,22 @@ describe("serializing a value that holds nothing", () => {
         expect(clipboard.getFormats().containMimeType("image/png")).toBe(false);
         offer(clipboard, createEmpty(GdkPixbuf.Pixbuf));
         expect(clipboard.getFormats().containMimeType("image/png")).toBe(false);
+    });
+
+    it.each<[string, ContentType, string]>([
+        ["Gdk.Texture", Gdk.Texture, "image/png"],
+        ["GdkPixbuf.Pixbuf", GdkPixbuf.Pixbuf, "image/png"],
+        ["Gio.File", Gio.File, TEXT],
+    ])("sends nothing when a content provider has no %s to give", async (_name, contentType, mimeType) => {
+        const clipboard = await getClipboard();
+        const provider = new EmptyProvider();
+        provider.contentType = contentType;
+        clipboard.setContent(provider);
+        const [stream] = await clipboard.readAsync([mimeType], GLib.PRIORITY_DEFAULT);
+        assert(stream !== null);
+        const bytes = await stream.readBytesAsync(1, GLib.PRIORITY_DEFAULT);
+        expect(bytes.getSize()).toBe(0);
+        await expect(clipboard.readValueAsync(contentType, GLib.PRIORITY_DEFAULT)).resolves.toBeNull();
     });
 });
 

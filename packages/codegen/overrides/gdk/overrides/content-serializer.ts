@@ -2,6 +2,7 @@ import type { JsValue, NativeInstance } from "@gtkx/runtime";
 import { Pixbuf } from "@gtkx/gi/gdkpixbuf";
 import { type Cancellable, File, type OutputStream } from "@gtkx/gi/gio";
 import { TYPE_OBJECT, typeCheckValueHolds, Value } from "@gtkx/gi/gobject";
+import { registerVfuncGuard } from "@gtkx/runtime/internal";
 import { Clipboard, ContentProvider, FileList, contentSerializeAsync as serializeAsync, Texture } from "../gdk.js";
 
 const clipboardMethods: { set: Clipboard["set"] } = Clipboard.prototype;
@@ -14,22 +15,49 @@ const { newForValue } = providerStatics;
  * every GTK release that GTKX supports accepts these values, or GTKX requires Glitter, which does.
  * https://github.com/gtkx-org/gtkx/issues/4228
  */
-const replaceEmptyValue = (value: Value | JsValue): Value | JsValue => {
+const getSubstituteType = (value: Value): typeof FileList | typeof TYPE_OBJECT | null => {
     const isFile = typeCheckValueHolds(value, File);
+    const isPicture = typeCheckValueHolds(value, Texture) || typeCheckValueHolds(value, Pixbuf);
 
-    if (
-        !(value instanceof Value) ||
-        !(isFile || typeCheckValueHolds(value, Texture) || typeCheckValueHolds(value, Pixbuf)) ||
-        value.getObject() !== null
-    ) {
+    if (!(isFile || isPicture) || value.getObject() !== null) {
+        return null;
+    }
+
+    return isFile ? FileList : TYPE_OBJECT;
+};
+
+const replaceEmptyValue = (value: Value | JsValue): Value | JsValue => {
+    const substituteType = value instanceof Value ? getSubstituteType(value) : null;
+
+    if (substituteType === null) {
         return value;
     }
 
     const replacement = new Value();
-    replacement.init(isFile ? FileList : TYPE_OBJECT);
+    replacement.init(substituteType);
 
     return replacement;
 };
+
+registerVfuncGuard(
+    "ContentProviderClass.get_value",
+    (getValue) =>
+        function (this: object, ...args): unknown {
+            const [target] = args as [Value];
+            const result = getValue.apply(this, args) as [boolean, Value];
+            const [isProvided, value] = result;
+            const substituteType = getSubstituteType(value);
+
+            if (substituteType === null) {
+                return result;
+            }
+
+            target.unset();
+            target.init(substituteType);
+
+            return [isProvided, target];
+        },
+);
 
 /**
  * Serialize content and write it to the given output stream, asynchronously.
