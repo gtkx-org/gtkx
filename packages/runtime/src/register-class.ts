@@ -557,6 +557,7 @@ const INSTANCE_ARG_INDEX = 0;
 const VALUE_ARG_INDEX = 2;
 const TEARDOWN_VFUNC_NAMES: Set<string> = new Set(["dispose", "finalize"]);
 const DISPOSE_METHOD_NAME = "vfuncDispose";
+const ACCESSIBLE_PARENT_METHOD_NAME = "vfuncGetAccessibleParent";
 const ASYNC_INITABLE_TYPE_NAME = "GAsyncInitable";
 const INIT_ASYNC_METHOD_NAME = "vfuncInitAsync";
 const baseSignals: WeakMap<AnyClass, Record<string, SignalSpec>> = new WeakMap();
@@ -683,7 +684,13 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     ];
 
     const claimedMethodNames = new Set(classVfuncs.map((vfunc) => vfunc.methodName));
-    const interfaceBindings = discoverInterfaceBindings(methods, parentType, declaredTypes, claimedMethodNames);
+    const interfaceMethods = keepAccessibleParent(klass, parentType, methods);
+    const interfaceBindings = discoverInterfaceBindings(
+        interfaceMethods,
+        parentType,
+        declaredTypes,
+        claimedMethodNames,
+    );
     assertClaimedVfuncs(klass, methods, claimedMethodNames, interfaceBindings);
     const installSignals = prepareClassSignals(signals.native, parentType, declaredTypes);
     const initializeClassOptions = prepareClassOptions(klass, { cssName: options.cssName });
@@ -1005,6 +1012,25 @@ function assertClaimedVfuncs(
             );
         }
     }
+}
+
+/* TODO: GTK 4.22 ends the process when a widget below the window says it has no accessible parent. Answer with the
+ * widget's own parent instead. Remove once every GTK release that GTKX supports accepts a widget without an accessible
+ * parent, or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/3764
+ */
+function keepAccessibleParent(klass: AnyClass, parentType: bigint, methods: MethodTable): MethodTable {
+    const getParent = methods.get(ACCESSIBLE_PARENT_METHOD_NAME);
+
+    const isInherited = typeInterfaces(parentType).some(
+        (type) => findInterfaceVfuncDescriptor(type, ACCESSIBLE_PARENT_METHOD_NAME) !== undefined,
+    );
+
+    return getParent === undefined || !isInherited
+        ? methods
+        : new Map(methods).set(ACCESSIBLE_PARENT_METHOD_NAME, function (this: object): unknown {
+              return getParent.call(this) ?? callParent(klass, ACCESSIBLE_PARENT_METHOD_NAME, this);
+          });
 }
 
 function discoverInterfaceBindings(
