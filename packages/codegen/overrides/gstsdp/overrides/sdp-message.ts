@@ -6,7 +6,7 @@ const MEDIA = "GstSDPMedia";
 
 const copyMedia = t.fn(LIBRARY, "gst_sdp_media_copy", () => ({
     args: [
-        { type: t.struct("borrowed", { typeName: MEDIA }), isRequired: true },
+        { type: t.struct("borrowed", { typeName: MEDIA, isConst: true }), isRequired: true },
         {
             type: t.struct("full", {
                 typeName: MEDIA,
