@@ -7,7 +7,7 @@ import type { GirCallable } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
 import type { GirType } from "../../gir/type.js";
 import type { DocLinks } from "../../writer/gtk-doc.js";
-import { requiredConstructPropNames } from "../../analysis/construct-properties.js";
+import { typedConstructPropNames } from "../../analysis/construct-properties.js";
 import { forEachAncestor } from "../../analysis/inheritance.js";
 import {
     renderHandlerResultType,
@@ -409,7 +409,7 @@ const createPropEntryCollector = (owner: IntrinsicElementScope): PropEntryCollec
         propLines: [],
         objectPropNames: [],
         seen: new Set<string>(),
-        requiredProps: requiredConstructPropNames(library, owner.klass, owner.namespace.name),
+        requiredProps: typedConstructPropNames(library, owner.klass, owner.namespace.name),
     };
 
     return {

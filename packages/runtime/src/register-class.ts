@@ -4,10 +4,12 @@ import type { Descriptor } from "./descriptor-types.js";
 import type { FutureTypes } from "./future-types.js";
 import type { Camelized, Canonical, Dashed, ReadableProperties, WritableProperties } from "./property-types.js";
 import { asyncVfuncFinish, asyncVfuncStart } from "./async-vfunc.js";
+import { bind } from "./bind.js";
 import { callLayout } from "./call-layout.js";
 import { wrapCallback } from "./callback.js";
 import { prepareClassOptions } from "./class-options.js";
 import { type ClassSignal, prepareClassSignals } from "./class-signals.js";
+import { uint32T } from "./descriptors.js";
 import { registerElementMetadata } from "./element-metadata.js";
 import { guardLibraryMembers } from "./initialization.js";
 import { insertMixinLayer } from "./mixin.js";
@@ -71,6 +73,7 @@ import {
     signalIdFor,
 } from "./signal.js";
 import {
+    getErrorType,
     isTypedEnum,
     TYPE_INTERFACE,
     TYPE_INVALID,
@@ -557,6 +560,20 @@ const INSTANCE_ARG_INDEX = 0;
 const VALUE_ARG_INDEX = 2;
 const TEARDOWN_VFUNC_NAMES: Set<string> = new Set(["dispose", "finalize"]);
 const DISPOSE_METHOD_NAME = "vfuncDispose";
+const ACCESSIBLE_PARENT_METHOD_NAME = "vfuncGetAccessibleParent";
+const IO_ERROR_NOT_SUPPORTED = 15;
+
+/* TODO: GtkSourceView 5 reads the error of a hover provider that answers false, also when there is none, which ends the
+ * process. Answer with an error too. Remove once every GtkSourceView release that GTKX supports accepts false without
+ * an error, or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/3430
+ */
+const FALSE_NEEDS_ERROR_SLOTS: Set<string> = new Set([
+    "HoverProviderInterface.populate",
+    "HoverProviderInterface.populate_finish",
+]);
+
+const gIoErrorQuark = bind("libgio-2.0.so.0", "g_io_error_quark", [], uint32T);
 const ASYNC_INITABLE_TYPE_NAME = "GAsyncInitable";
 const INIT_ASYNC_METHOD_NAME = "vfuncInitAsync";
 const baseSignals: WeakMap<AnyClass, Record<string, SignalSpec>> = new WeakMap();
@@ -671,8 +688,7 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     const adoptedTypes = declaredTypes.filter((gtype) => !typeIsA(parentType, gtype));
     const properties = options.properties ?? {};
     const signals = resolveDeclaredSignals(klass, collectSignalEntries(klass, options.signals ?? {}));
-    const members = collectInstanceMembers(klass);
-    const { methods, inheritedNames } = members;
+    const { methods, inheritedNames } = collectInstanceMembers(klass);
     checkAsyncInitable(klass, adoptedTypes, methods);
     assertRequiredSlots(klass, parentType, methods);
     const dispatch = buildPropertyDispatch({ klass, properties, adoptedTypes, methods });
@@ -683,7 +699,8 @@ function registerClass(klass: AnyClass, options: AnyRegisterClassOptions = {}): 
     ];
 
     const claimedMethodNames = new Set(classVfuncs.map((vfunc) => vfunc.methodName));
-    const interfaceBindings = discoverInterfaceBindings(methods, parentType, declaredTypes, claimedMethodNames);
+    const slotMethods = keepAccessibleParent(klass, parentType, methods);
+    const interfaceBindings = discoverInterfaceBindings(slotMethods, parentType, declaredTypes, claimedMethodNames);
     assertClaimedVfuncs(klass, methods, claimedMethodNames, interfaceBindings);
     const installSignals = prepareClassSignals(signals.native, parentType, declaredTypes);
     const initializeClassOptions = prepareClassOptions(klass, { cssName: options.cssName });
@@ -882,14 +899,31 @@ function collectInstanceMembers(klass: AnyClass): InstanceMembers {
     return members;
 }
 
+function failForFalse(fn: VfuncFn): VfuncFn {
+    return function (this: object, ...args): unknown {
+        const result = fn.apply(this, args);
+
+        if (result === false) {
+            throw Object.assign(new Error("Nothing to show"), {
+                __type__: getErrorType(),
+                domain: gIoErrorQuark(),
+                code: IO_ERROR_NOT_SUPPORTED,
+            });
+        }
+
+        return result;
+    };
+}
+
 function buildDiscoveredVfunc(fn: VfuncFn, methodName: string, descriptor: VfuncDescriptor): DiscoveredVfunc {
     const argDescriptors = slotArgDescriptors(descriptor);
+    const isErrorNeeded = FALSE_NEEDS_ERROR_SLOTS.has(`${descriptor.className}.${descriptor.vfuncName}`);
 
     return {
         ...descriptor,
         methodName,
         argDescriptors,
-        fn: wrapVfunc(fn, argDescriptors, descriptor),
+        fn: wrapVfunc(isErrorNeeded ? failForFalse(fn) : fn, argDescriptors, descriptor),
     };
 }
 
@@ -1005,6 +1039,25 @@ function assertClaimedVfuncs(
             );
         }
     }
+}
+
+/* TODO: GTK 4.22 ends the process when a widget below the window says it has no accessible parent. Answer with the
+ * widget's own parent instead. Remove once every GTK release that GTKX supports accepts a widget without an accessible
+ * parent, or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/3764
+ */
+function keepAccessibleParent(klass: AnyClass, parentType: bigint, methods: MethodTable): MethodTable {
+    const getParent = methods.get(ACCESSIBLE_PARENT_METHOD_NAME);
+
+    const isInherited = typeInterfaces(parentType).some(
+        (type) => findInterfaceVfuncDescriptor(type, ACCESSIBLE_PARENT_METHOD_NAME) !== undefined,
+    );
+
+    return getParent === undefined || !isInherited
+        ? methods
+        : new Map(methods).set(ACCESSIBLE_PARENT_METHOD_NAME, function (this: object): unknown {
+              return getParent.call(this) ?? callParent(klass, ACCESSIBLE_PARENT_METHOD_NAME, this);
+          });
 }
 
 function discoverInterfaceBindings(

@@ -82,9 +82,9 @@ type CodegenRunnerOptions = {
      * `v3InterfaceMethodPrecedence`, `v3NullArrayReturns`, `v3NullableGetters`, `v3WiderPropTypes`,
      * `v3NullableReturns`, `v3ExactNavigationTypes`, `v3TypedFormChoices`, `v3ExactOutputTypes`,
      * `v3OptionalSchemaPath`, `v3ExactItemIds`, `v3ExactPropTypes`, `v3AsyncVfuncs`,
-     * `v3ExactHandlerTypes`, `v3ProvidedObjectErrors`, `v3RequiredVfuncs`, `v3CancelledSearchErrors` and
-     * `v3AsyncSerializers`. The bindings also turn on `v3CollectWrappers`, `v3ClosedReplyDescriptors`,
-     * `v3InvalidTextErrors` and `v3LocalSymbols` in a program that loads them.
+     * `v3ExactHandlerTypes`, `v3ProvidedObjectErrors`, `v3RequiredVfuncs`, `v3CancelledSearchErrors`,
+     * `v3AsyncSerializers` and `v3RequiredConstructProps`. The bindings also turn on `v3CollectWrappers`,
+     * `v3ClosedReplyDescriptors`, `v3InvalidTextErrors` and `v3LocalSymbols` in a program that loads them.
      */
     future?: FutureOptions | undefined;
     /**

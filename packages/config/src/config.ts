@@ -1177,6 +1177,19 @@ type FutureOptions = {
      * copy or paste never finishes, and an `async` function that throws ends the app
      */
     v3AsyncSerializers?: boolean | undefined;
+    /**
+     * Whether the types require the properties that the constructors of GtkSourceView classes throw a `TypeError`
+     * without, also as props of their elements: `category` of `GtkSource.Mark`, `buffer` of `GtkSource.Region` and
+     * `GtkSource.SearchContext`, and `buffer` and `file` of `GtkSource.FileLoader` and `GtkSource.FileSaver`.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * Since 2.18.
+     *
+     * @defaultValue `false`: the types accept a call without these properties, and the constructor throws
+     */
+    v3RequiredConstructProps?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1241,6 +1254,7 @@ type ResolvedConfig = {
         v3RequiredVfuncs: boolean;
         v3CancelledSearchErrors: boolean;
         v3AsyncSerializers: boolean;
+        v3RequiredConstructProps: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1433,6 +1447,7 @@ const futureSchema = z.strictObject({
     v3RequiredVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
     v3CancelledSearchErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3AsyncSerializers: z.boolean({ error: "must be a boolean" }).optional(),
+    v3RequiredConstructProps: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1646,6 +1661,7 @@ const resolveFutureFlags = (config: Config): ResolvedConfig["future"] => ({
     v3RequiredVfuncs: config.future?.v3RequiredVfuncs === true,
     v3CancelledSearchErrors: config.future?.v3CancelledSearchErrors === true,
     v3AsyncSerializers: config.future?.v3AsyncSerializers === true,
+    v3RequiredConstructProps: config.future?.v3RequiredConstructProps === true,
 });
 
 const resolveMcpSettings = (config: Config): McpSettings => ({

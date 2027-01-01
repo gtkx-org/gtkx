@@ -2,7 +2,11 @@ import { sourceStringLiteral, toCamelIdentifier, uniqBy } from "@gtkx/utils";
 import type { GirClass } from "../../gir/class.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { ModuleContext } from "../../writer/context.js";
-import { constructPropAlternatives, requiredConstructPropNames } from "../../analysis/construct-properties.js";
+import {
+    constructPropAlternatives,
+    requiredConstructPropNames,
+    typedConstructPropNames,
+} from "../../analysis/construct-properties.js";
 import { renderDescriptor } from "../../analysis/descriptor-render.js";
 import { collectInterfaceProperties } from "../../analysis/inheritance.js";
 import { inputParameters, parameterIdentifier } from "../../analysis/param-structure.js";
@@ -223,7 +227,7 @@ const constructorPropsRef = (context: ModuleContext, className: string): string 
 const renderConstructorPropsInterface = (context: ModuleContext, klass: GirClass, className: string): string => {
     const parentRef = parentCompanionRef(context, klass, "ConstructorProps");
     const extendsClause = parentRef === undefined ? "" : ` extends ${parentRef}`;
-    const required = requiredConstructPropNames(context.library, klass, context.namespace.name);
+    const required = typedConstructPropNames(context.library, klass, context.namespace.name);
 
     const lines = collectConstructableProps(context, klass).map((property) => {
         if (!isEmittableProperty(context.library, property)) {
@@ -499,8 +503,9 @@ const renderTranslatingConstructor = (
 ): string => {
     const { klass, className } = spec;
     const requirements = constructRequirements(context, klass);
-    const { required, alternatives } = requirements;
-    const defaultProps = required.size === 0 && alternatives.length === 0 ? " = {}" : "";
+    const { alternatives } = requirements;
+    const typed = typedConstructPropNames(context.library, klass, context.namespace.name);
+    const defaultProps = typed.size === 0 && alternatives.length === 0 ? " = {}" : "";
     const admitted = props.filter((property) => isEmittableProperty(context.library, property));
 
     if (admitted.length > 0) {

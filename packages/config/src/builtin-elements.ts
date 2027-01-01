@@ -343,6 +343,18 @@ const REQUIRED_CONSTRUCT_PROPS: Record<string, (string | string[])[]> = {
 };
 
 /**
+ * Properties that `REQUIRED_CONSTRUCT_PROPS` leaves out, keyed as it is. Constructors throw a `TypeError` without them
+ * too, and the types require them only under `future.v3RequiredConstructProps`.
+ */
+const FLAGGED_REQUIRED_CONSTRUCT_PROPS: Record<string, string[]> = {
+    GtkSourceFileLoader: ["buffer", "file"],
+    GtkSourceFileSaver: ["buffer", "file"],
+    GtkSourceMark: ["category"],
+    GtkSourceRegion: ["buffer"],
+    GtkSourceSearchContext: ["buffer"],
+};
+
+/**
  * Types whose working instances only their library creates, keyed by GLib type name, with what to use instead. An
  * instance constructed from props lacks state that no property sets, so its library crashes or ignores it. The
  * generated JSX has no element for these types, and rendering one throws instead of constructing it; an entry does not
@@ -885,6 +897,7 @@ export {
     EXPECTED_ANCESTORS,
     EXPECTED_PARENTS,
     FLAGGED_PROVIDED_OBJECTS,
+    FLAGGED_REQUIRED_CONSTRUCT_PROPS,
     FLAGGED_UNSUPPORTED_PROPS,
     PROVIDED_OBJECTS,
     REQUIRED_CONSTRUCT_PROPS,

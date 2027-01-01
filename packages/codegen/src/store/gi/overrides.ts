@@ -112,6 +112,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "list-anchor", exports: [], needsBootstrap: true },
         { module: "menu-section-box", exports: [], needsBootstrap: true },
         { module: "pages", exports: [], needsBootstrap: true },
+        { module: "print-operation", exports: [], needsBootstrap: true },
         { module: "recent-manager", exports: ["type RecentDataObj"], needsBootstrap: true },
         { module: "request-owner", exports: [], needsBootstrap: true },
         {
@@ -120,6 +121,7 @@ const OVERRIDES: Record<string, Override[]> = {
             interfaces: { TreeDragSource: "extendTreeDragSource" },
         },
         { module: "snapshot", exports: [], needsBootstrap: true },
+        { module: "svg", exports: [], needsBootstrap: true },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
         { module: "text-view", exports: "*", needsBootstrap: true },
         { module: "window", exports: [], needsBootstrap: true },

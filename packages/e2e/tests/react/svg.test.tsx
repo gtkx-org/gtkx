@@ -9,6 +9,9 @@ import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
+const PICTURE =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
 const slide = (to: number): Buffer =>
     Buffer.from(
         '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
@@ -176,6 +179,59 @@ describe("render - GtkSvg", () => {
         expect(getDrawing(svg.current)).toEqual({ left: 0, width: 20, bottom: 10 });
         await rerender(icon(Gtk.SvgFeatures.ANIMATIONS));
         expect(getDrawing(svg.current)).toEqual({ left: 0, width: 40, bottom: 10 });
+    });
+
+    it.each([
+        ["a relative link", '<image href="picture.png" width="90" height="9"/>'],
+        ["an XLink link", "<image width='90' height='9' xlink:href = 'picture.png'><title/></image>"],
+        ["a link to an element", '<image href="#mark" width="90" height="9"/>'],
+        ["a tag in a comment before it", '<!-- <image id="--><image href="picture.png" width="90" height="9"/>'],
+        [
+            "an animation of its link",
+            `<image href="${PICTURE}" width="9" height="9"><set attributeName="href" to="picture.png"/></image>`,
+        ],
+    ])("reports an image with %s while external resources are off", async (_link, image) => {
+        const svg = createRef<Gtk.Svg>();
+        const onError = vi.fn();
+        const mark = '<rect id="mark" width="10" height="10" fill="red"/>';
+
+        const bytes = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' +
+                `width="100" height="100" viewBox="0 0 100 100">${mark}${image}</svg>`,
+        );
+
+        await render(
+            <GtkPicture
+                paintable={
+                    <GtkSvg
+                        ref={svg}
+                        bytes={bytes}
+                        features={Gtk.SvgFeatures.ANIMATIONS}
+                        onError={() => {
+                            onError();
+                        }}
+                    />
+                }
+            />,
+        );
+
+        expect(onError).toHaveBeenCalled();
+        expect(getDrawing(svg.current)).toEqual({ left: 0, width: 10, bottom: 10 });
+    });
+
+    it("shows an embedded image while external resources are off", async () => {
+        const svg = createRef<Gtk.Svg>();
+
+        const bytes = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
+                `<image href="${PICTURE}" width="30" height="30"/></svg>`,
+        );
+
+        await render(
+            <GtkPicture paintable={<GtkSvg ref={svg} bytes={bytes} features={Gtk.SvgFeatures.ANIMATIONS} />} />,
+        );
+
+        expect(getDrawing(svg.current)).toEqual({ left: 0, width: 30, bottom: 30 });
     });
 
     it("reports what it cannot parse to onError", async () => {
