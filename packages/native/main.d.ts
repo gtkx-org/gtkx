@@ -28,6 +28,7 @@ export {
     allocWithFields,
     bindCall,
     bindFunction,
+    clearBeforeDispose,
     compileDescriptor,
     compileFields,
     createFunction,

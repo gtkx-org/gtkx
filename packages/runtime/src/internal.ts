@@ -163,6 +163,7 @@ export { requestRelaunch, setRelaunchHandler } from "./relaunch.js";
 export {
     addWrapperHandler,
     alloc,
+    clearBeforeDispose,
     deferFinalization,
     type ExternalObject,
     type Handle,

@@ -2,7 +2,13 @@ import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { callParent, getClassType, onSignal, registerClass } from "@gtkx/runtime";
-import { getHandle, keepInstances, keepWhileFollowed, resolveFunction } from "@gtkx/runtime/internal";
+import {
+    clearBeforeDispose,
+    getHandle,
+    keepInstances,
+    keepWhileFollowed,
+    resolveFunction,
+} from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { runFixture } from "./helpers/fixture-process.js";
 import {
@@ -20,10 +26,13 @@ import {
     getCompanion,
     getId,
     isFinalized,
+    CLEARED_PROBE,
+    clearProbes,
     KEPT_PROBE,
     keepProbes,
     LifetimeProbe,
     measure,
+    newClearedProbe,
     newKeptProbe,
     newProbe,
     ProbeImpl,
@@ -38,6 +47,12 @@ const endingInstances: LifetimeProbe[] = [];
 const finalizedTypes: (string | null)[] = [];
 
 const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
+
+const disposeAndDrop = (probe: LifetimeProbe): number => {
+    probe.runDispose();
+
+    return getId(probe);
+};
 
 const dropModelOwner = (model: Gio.ListStore): number => {
     const owner = newProbe();
@@ -413,6 +428,28 @@ test("a type that keeps its instances empties one whose wrapper was collected", 
     const id = getId(newKeptProbe());
     expect(await didSettle(() => countEmptied(id) === 1)).toBe(true);
     expect(await isFinalized(id)).toBe(false);
+});
+
+test("an instance of a type that clears its instances is cleared before its class disposes it", async () => {
+    clearProbes();
+    const id = createAndDropNatively(CLEARED_PROBE);
+    expect(disposedProbe(id)).toBe(1);
+    expect(disposals(id)).toBe(1);
+    expect(await isFinalized(id)).toBe(true);
+});
+
+test("an instance of a type that clears its instances is cleared once when it is disposed again", async () => {
+    clearProbes();
+    const id = disposeAndDrop(newClearedProbe());
+    expect(await isFinalized(id)).toBe(true);
+    expect(disposals(id)).toBe(2);
+    expect(disposedProbe(id)).toBe(1);
+});
+
+test("clearing the instances of a type that other types can derive from throws", () => {
+    expect(() => {
+        clearBeforeDispose(KEPT_PROBE, resolveFunction("libgobject-2.0.so.0", "g_object_unref"));
+    }).toThrow();
 });
 
 test("keeping the instances of a type that is not an object type throws", () => {

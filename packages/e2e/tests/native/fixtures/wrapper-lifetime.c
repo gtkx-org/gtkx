@@ -342,3 +342,28 @@ guint gtkx_kept_probe_count_emptied(guint id)
     }
     return count;
 }
+
+typedef GtkxLifetimeProbe GtkxClearedProbe;
+typedef GtkxLifetimeProbeClass GtkxClearedProbeClass;
+
+G_DEFINE_FINAL_TYPE(GtkxClearedProbe, gtkx_cleared_probe, gtkx_lifetime_probe_get_type())
+
+static void gtkx_cleared_probe_class_init(GtkxClearedProbeClass *klass)
+{
+    klass->probe = gtkx_lifetime_probe_count;
+}
+
+static void gtkx_cleared_probe_init(GtkxClearedProbe *self)
+{
+    (void)self;
+}
+
+GtkxClearedProbe *gtkx_cleared_probe_new(void)
+{
+    return g_object_new(gtkx_cleared_probe_get_type(), NULL);
+}
+
+void gtkx_cleared_probe_clear(GtkxClearedProbe *self)
+{
+    self->count += 1;
+}

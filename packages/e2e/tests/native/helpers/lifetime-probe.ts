@@ -1,6 +1,7 @@
 import * as GObject from "@gtkx/gi/gobject";
 import { registerClass } from "@gtkx/runtime";
 import {
+    clearBeforeDispose,
     getHandle,
     installSignalDispatch,
     keepInstances,
@@ -64,6 +65,10 @@ const holdNatively = (object: GObject.Object): void => {
 
 const keepProbes = (): void => {
     keepInstances(KEPT_PROBE, resolveFunction(library, "gtkx_kept_probe_set_source"));
+};
+
+const clearProbes = (): void => {
+    clearBeforeDispose(CLEARED_PROBE, resolveFunction(library, "gtkx_cleared_probe_clear"));
 };
 
 class LifetimeProbe extends GObject.Object {
@@ -164,6 +169,13 @@ const newKeptProbe = t.fn(library, "gtkx_kept_probe_new", {
     returns: t.object("full"),
 }) as () => LifetimeProbe;
 
+const CLEARED_PROBE = t.bind(library, "gtkx_cleared_probe_get_type", [], t.biguint64)() as bigint;
+
+const newClearedProbe = t.fn(library, "gtkx_cleared_probe_new", {
+    args: [],
+    returns: t.object("full"),
+}) as () => LifetimeProbe;
+
 const createAndDrop = t.bind(library, "gtkx_lifetime_probe_create_and_drop", [t.gtype], t.uint32);
 const probeId = t.bind(library, "gtkx_lifetime_probe_id", [t.object()], t.uint32);
 const probeCall = t.bind(library, "gtkx_lifetime_probe_call", [t.object()], t.int32);
@@ -203,6 +215,8 @@ const release = t.bind(library, "gtkx_lifetime_release", [], t.void);
 export {
     bump,
     callProbe,
+    CLEARED_PROBE,
+    clearProbes,
     countEmptied,
     contentsSize,
     createAndDropNatively,
@@ -224,6 +238,7 @@ export {
     keepProbes,
     LifetimeProbe,
     measure,
+    newClearedProbe,
     newKeptProbe,
     newProbe,
     ProbeImpl,
