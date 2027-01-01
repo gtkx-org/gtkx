@@ -44,6 +44,9 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["pk_progress_set_package:package", true],
     ["pk_progress_set_item_progress:item_progress", true],
     ["i_cal_object_set_owner:owner", true],
+    ["g_mime_parser_options_set_fallback_charsets:charsets", true],
+    ["tracker_endpoint_set_allowed_graphs:graphs", true],
+    ["tracker_endpoint_set_allowed_services:services", true],
     /* TODO: Accept NULL, which selects polkit's default object path, until polkit annotates this parameter as nullable.
      * Remove once every polkit release GTKX supports has the annotation.
      * https://github.com/gtkx-org/gtkx/issues/1307

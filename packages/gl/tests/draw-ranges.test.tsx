@@ -1,6 +1,7 @@
 import * as Gdk from "@gtkx/gi/gdk";
 import * as gl from "@gtkx/gl";
 import { GtkGLArea } from "@gtkx/jsx/gtk";
+import { t } from "@gtkx/runtime/internal";
 import { render, waitFor } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 import { trackedContexts } from "../src/state.js";
@@ -470,23 +471,63 @@ describe("buffer changes", () => {
         expect(result.indexRewritten).toBeInstanceOf(RangeError);
     });
 
-    it("refuses a draw from a buffer deleted while another vertex array was bound", async () => {
+    it("draws from buffers deleted while another vertex array was bound", async () => {
         const result = await inGlContext(() => {
             const array = vertexArray();
+            const buffers = [attribute(0, 4), elements([0, 1, 2, 9])];
+            gl.bindVertexArray(0);
+            gl.deleteBuffers(2, buffers);
+            const reused = elementData(new Uint16Array(64));
+            gl.bindVertexArray(array);
+
+            const draws = {
+                arrays: errorFrom(() => {
+                    gl.drawArrays(gl.POINTS, 0, 4);
+                }),
+                indexed: errorFrom(() => {
+                    gl.drawElements(gl.POINTS, 3, gl.UNSIGNED_SHORT, 0);
+                }),
+                error: gl.getError(),
+            };
+
+            const refused = [
+                () => {
+                    gl.drawArrays(gl.POINTS, 0, 5);
+                },
+                () => {
+                    gl.drawElements(gl.POINTS, 4, gl.UNSIGNED_SHORT, 0);
+                },
+                () => {
+                    gl.drawElements(gl.POINTS, 5, gl.UNSIGNED_SHORT, 0);
+                },
+                () => {
+                    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, 2, new Uint16Array(1), gl.STATIC_DRAW);
+                },
+            ].map(errorFrom);
+
+            gl.disableVertexAttribArray(0);
+
+            return { draws, refused, isNameReused: buffers.includes(reused) };
+        });
+
+        expect(result.draws).toEqual({ arrays: undefined, indexed: undefined, error: gl.NO_ERROR });
+        expect(result.refused.every((error) => error instanceof RangeError)).toBe(true);
+        expect(result.isNameReused).toBe(true);
+    });
+
+    it("refuses a draw from a buffer deleted while its vertex array was bound", async () => {
+        const result = await inGlContext(() => {
+            vertexArray();
             const vertices = attribute(0, 4);
             const indices = elements([0, 1, 2]);
-            vertexArray();
             gl.deleteBuffer(vertices);
-            gl.bindVertexArray(array);
 
             const arrays = errorFrom(() => {
                 gl.drawArrays(gl.POINTS, 0, 1);
             });
 
             gl.disableVertexAttribArray(0);
-            vertexArray();
             gl.deleteBuffer(indices);
-            gl.bindVertexArray(array);
 
             const indexed = errorFrom(() => {
                 gl.drawElements(gl.POINTS, 1, gl.UNSIGNED_SHORT, 0);
@@ -497,6 +538,37 @@ describe("buffer changes", () => {
 
         expect(result.arrays).toBeInstanceOf(RangeError);
         expect(result.indexed).toBeInstanceOf(RangeError);
+    });
+
+    it("takes a deleted buffer from the vertex array that other code bound", async () => {
+        const result = await inGlContext(() => {
+            const bindOutside = t.bind(gl.LIB, "glBindVertexArray", [t.uint32], t.void);
+            const lost = vertexArray();
+            const buffer = attribute(0, 4);
+            const kept = vertexArray();
+            gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+            gl.enableVertexAttribArray(0);
+            bindOutside(lost);
+            gl.deleteBuffer(buffer);
+
+            const [fromKept, fromLost] = [kept, lost].map((array) => {
+                gl.bindVertexArray(array);
+
+                const error = errorFrom(() => {
+                    gl.drawArrays(gl.POINTS, 0, 4);
+                });
+
+                gl.disableVertexAttribArray(0);
+
+                return error;
+            });
+
+            return { fromKept, fromLost, error: gl.getError() };
+        });
+
+        expect(result.fromKept).toBeUndefined();
+        expect(result.fromLost).toBeInstanceOf(RangeError);
+        expect(result.error).toBe(gl.NO_ERROR);
     });
 
     it("refuses buffers it did not create and index buffers bound as other data", async () => {

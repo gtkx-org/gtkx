@@ -4,7 +4,9 @@ import type {
     DebugSeverity,
     DebugSource,
     DebugType,
+    GLdouble,
     GLenum,
+    GLfloat,
     GLint,
     GLintptr,
     GLsizeiptr,
@@ -30,6 +32,10 @@ type DebugMessage = {
 };
 
 type LengthQuery = (id: GLuint, pname: GLenum) => GLint;
+type UniformQuery = ReturnType<typeof uniformQuery>;
+type UniformValues = Float32Array | Float64Array | Int32Array | Uint32Array;
+
+const LARGEST_UNIFORM = 16;
 
 const glGetDebugMessageLog = /* @__PURE__ */ t.fn(LIB, "glGetDebugMessageLog", () => ({
     args: [
@@ -44,6 +50,31 @@ const glGetDebugMessageLog = /* @__PURE__ */ t.fn(LIB, "glGetDebugMessageLog", (
     ],
     returns: t.uint32,
 }));
+
+const uniformQuery = (symbol: string) =>
+    t.fn(LIB, symbol, () => ({
+        args: [{ type: t.uint32 }, { type: t.int32 }, { type: t.buffer }],
+        returns: t.void,
+    }));
+
+const glGetUniformdv = /* @__PURE__ */ uniformQuery("glGetUniformdv");
+const glGetUniformfv = /* @__PURE__ */ uniformQuery("glGetUniformfv");
+const glGetUniformiv = /* @__PURE__ */ uniformQuery("glGetUniformiv");
+const glGetUniformuiv = /* @__PURE__ */ uniformQuery("glGetUniformuiv");
+
+const readUniform = (
+    query: UniformQuery,
+    program: GLuint,
+    location: GLint,
+    valuesClass: new (length: number) => UniformValues,
+): number[] => {
+    const overZeros = new valuesClass(LARGEST_UNIFORM);
+    const overOnes = new valuesClass(LARGEST_UNIFORM).fill(1);
+    query(program, location, overZeros);
+    query(program, location, overOnes);
+
+    return Array.from(overZeros).filter((value, index) => Object.is(value, overOnes[index]));
+};
 
 const readInfoLog = (symbol: string, id: GLuint, query: LengthQuery): string => {
     const length = query(id, INFO_LOG_LENGTH);
@@ -90,6 +121,51 @@ function getProgramInfoLog(program: GLuint): string {
  */
 function getProgramPipelineInfoLog(pipeline: GLuint): string {
     return readInfoLog("glGetProgramPipelineInfoLog", pipeline, getProgramPipelineiv);
+}
+
+/**
+ * Reads the value of a uniform as single-precision numbers.
+ * @param program The name of the linked program object to query.
+ * @param location The location of the uniform, from `getUniformLocation`. For an array, the location of one element.
+ * @returns As many values as the uniform's type has: one for a `float`, three for a `vec3`, and those of a matrix column
+ * by column. The list is empty when OpenGL refuses the program or the location, which it records for `getError()`.
+ */
+function getUniformfv(program: GLuint, location: GLint): GLfloat[] {
+    return readUniform(glGetUniformfv, program, location, Float32Array);
+}
+
+/**
+ * Reads the value of a uniform as signed integers. For a sampler, that is its texture unit.
+ * @param program The name of the linked program object to query.
+ * @param location The location of the uniform, from `getUniformLocation`. For an array, the location of one element.
+ * @returns As many values as the uniform's type has: one for an `int`, a `bool` or a sampler, and three for an `ivec3`.
+ * The list is empty when OpenGL refuses the program or the location, which it records for `getError()`.
+ */
+function getUniformiv(program: GLuint, location: GLint): GLint[] {
+    return readUniform(glGetUniformiv, program, location, Int32Array);
+}
+
+/**
+ * Reads the value of a uniform as unsigned integers. Needs OpenGL 3.0 or OpenGL ES 3.0.
+ * @param program The name of the linked program object to query.
+ * @param location The location of the uniform, from `getUniformLocation`. For an array, the location of one element.
+ * @returns As many values as the uniform's type has: one for a `uint`, and three for a `uvec3`. The list is empty when
+ * OpenGL refuses the program or the location, which it records for `getError()`.
+ */
+function getUniformuiv(program: GLuint, location: GLint): GLuint[] {
+    return readUniform(glGetUniformuiv, program, location, Uint32Array);
+}
+
+/**
+ * Reads the value of a uniform as double-precision numbers. Needs OpenGL 4.0, and OpenGL ES does not have it.
+ * @param program The name of the linked program object to query.
+ * @param location The location of the uniform, from `getUniformLocation`. For an array, the location of one element.
+ * @returns As many values as the uniform's type has: one for a `double`, three for a `dvec3`, and those of a matrix
+ * column by column. The list is empty when OpenGL refuses the program or the location, which it records for
+ * `getError()`.
+ */
+function getUniformdv(program: GLuint, location: GLint): GLdouble[] {
+    return readUniform(glGetUniformdv, program, location, Float64Array);
 }
 
 /**
@@ -176,5 +252,9 @@ export {
     getProgramPipelineInfoLog,
     getBufferSubData,
     getDebugMessageLog,
+    getUniformdv,
+    getUniformfv,
+    getUniformiv,
+    getUniformuiv,
     type DebugMessage,
 };

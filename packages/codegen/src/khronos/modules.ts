@@ -10,6 +10,7 @@ import { GL_LIBRARY, type RenderedCommand } from "./render.js";
 type EnumRow = {
     token: GlEnum;
     exportName: string;
+    deprecatedName: string | undefined;
     literal: string;
     provenance: GlSymbolProvenance;
 };
@@ -79,6 +80,15 @@ const renderEnumsModule = (tokens: EnumRow[], docs: GlDocContext): string => {
             name: row.exportName,
             code: `${enumJsDoc(row, docs)}\nexport const ${row.exportName} = ${row.literal};`,
         });
+
+        if (row.deprecatedName !== undefined) {
+            builder.appendDeclaration({
+                name: row.deprecatedName,
+                code:
+                    `/** @deprecated Since 2.15. Use ${backtick(row.exportName)}. It will be removed in 3.0. */\n` +
+                    `export const ${row.deprecatedName} = ${row.literal};`,
+            });
+        }
     }
 
     return `${generatedHeader(docs)}\n\n${builder.toSource()}`;

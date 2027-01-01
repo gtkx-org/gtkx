@@ -63,7 +63,7 @@ const isWritableFieldSlot = (
     isEmittableField(context, entry.field) &&
     !isEmbeddedPointerRecordField(context, entry.field) &&
     !isBookkeepingField(context, owner, entry.field) &&
-    isStorableField(context, entry.field);
+    (owner.settableFields !== undefined || isStorableField(context, entry.field));
 
 const renderRecordConstructorProp = (
     context: ModuleContext,
@@ -325,7 +325,14 @@ const renderAllocation = (
     );
 
     const values = entries.map((entry) => `props.${toCamelIdentifier(entry.field.name)}`);
-    const layout = context.hoistDescriptor(`{ fields: [${fields.join(", ")}], size: ${String(size)} }`);
+
+    const layoutFields = [
+        `fields: [${fields.join(", ")}]`,
+        `size: ${String(size)}`,
+        ...(isValueMarshalable(context, context.namespace.name, record) ? [] : ["holdsPointers: true"]),
+    ];
+
+    const layout = context.hoistDescriptor(`{ ${layoutFields.join(", ")} }`);
 
     return `${allocRecord}(${joinArgs([layout, `[${values.join(", ")}]`, gtype, recordType])})`;
 };
@@ -344,7 +351,7 @@ const allocTypes = (context: ModuleContext, record: GirRecord): { gtype: string;
 
 const renderFieldDescriptor = (context: ModuleContext, entry: WritableFieldSlot): string =>
     context.hoistDescriptor(
-        renderDescriptor(context, entry.field.type, "none", {
+        renderDescriptor(context, entry.field.type, isStorableField(context, entry.field) ? "none" : "full", {
             isInline: isInlineField(context, entry.field),
         }),
     );

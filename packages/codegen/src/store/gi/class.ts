@@ -323,6 +323,7 @@ const instanceFieldOwner = (klass: GirClass): FieldOwner => ({
     fields: klass.fields,
     isRefCounted: true,
     writableFields: [],
+    settableFields: undefined,
     nonNullFields: [],
     isCallState: false,
     isClassStruct: false,

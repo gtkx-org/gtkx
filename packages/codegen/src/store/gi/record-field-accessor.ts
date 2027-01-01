@@ -27,6 +27,7 @@ import {
 } from "../../analysis/type-shape.js";
 import { type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 import { type GirRecord, isGErrorRecord, isRefCountedRecord } from "../../gir/record.js";
+import { SETTABLE_RECORD_FIELDS } from "../../gir/settable-record-fields.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock } from "../../writer/emit.js";
 import { annotationSpec } from "./doc-spec.js";
@@ -72,6 +73,7 @@ type FieldOwner = {
     fields: GirField[];
     isRefCounted: boolean;
     writableFields: readonly string[];
+    settableFields: readonly string[] | undefined;
     nonNullFields: readonly string[];
     isCallState: boolean;
     isClassStruct: boolean;
@@ -496,6 +498,7 @@ const recordFieldOwner = (context: ModuleContext, record: GirRecord): FieldOwner
     fields: record.fields,
     isRefCounted: isRefCountedRecord(record),
     writableFields: writableSharedFields(namespaceDirectory(context.namespace), record.name),
+    settableFields: SETTABLE_RECORD_FIELDS.get(record.cType ?? ""),
     nonNullFields: isGErrorRecord(context.namespace.name, record) ? ["message"] : [],
     isCallState: callStateRecordsFor(context.library).has(record),
     isClassStruct: context.namespace.classes.some((klass) => klass.glibTypeStruct === record.name),
@@ -510,6 +513,7 @@ const memberSelectionFor = (context: ModuleContext, owner: FieldOwner, field: Gi
 
 const isBookkeepingField = (context: ModuleContext, owner: FieldOwner, field: GirField): boolean =>
     owner.isCallState ||
+    owner.settableFields?.includes(field.name) === false ||
     field.name === owner.tagField ||
     (owner.isRefCounted && !owner.writableFields.includes(field.name)) ||
     sizesPointerArray(context, field, owner.fields);

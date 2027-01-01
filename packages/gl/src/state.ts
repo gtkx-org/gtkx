@@ -542,17 +542,8 @@ const liveBuffer = (state: ContextState, name: number): BufferState | null => {
     return state.group.buffers.get(name) ?? refuse(`Buffer ${String(name)} was not created through these bindings`);
 };
 
-const requireUsable = (buffer: BufferState | null, what: string): BufferState => {
-    if (buffer === null) {
-        return refuse(`${what} has no buffer`);
-    }
-
-    if (buffer.isDeleted) {
-        return refuse(`${what} uses buffer ${String(buffer.name)}, which has been deleted`);
-    }
-
-    return buffer;
-};
+const requireBuffer = (buffer: BufferState | null, what: string): BufferState =>
+    buffer ?? refuse(`${what} has no buffer`);
 
 const setKind = (buffer: BufferState, kind: "element" | "other"): void => {
     if (buffer.kind === "undefined") {
@@ -609,7 +600,11 @@ const boundBuffer = (state: ContextState, target: number): BufferState | null =>
         refuse("The bound buffer was changed outside these bindings");
     }
 
-    return tracked === null ? null : requireUsable(tracked, "The target");
+    if (tracked?.isDeleted === true) {
+        refuse(`The target uses buffer ${String(tracked.name)}, which has been deleted`);
+    }
+
+    return tracked;
 };
 
 const invalidateSizes = (state: ContextState): void => {
@@ -746,7 +741,7 @@ const fetchLimits = (state: ContextState, array: VertexArray): FetchLimits => {
         }
 
         const binding = bindingFor(array, attribute.binding);
-        const buffer = requireUsable(binding.buffer, `Enabled vertex attribute ${String(index)}`);
+        const buffer = requireBuffer(binding.buffer, `Enabled vertex attribute ${String(index)}`);
 
         const available = availableElements(
             buffer.size,
@@ -897,7 +892,7 @@ const checkIndices = (
     requireCount(draw.instanceCount, "instancecount");
     requireOffset(draw.offset, "The index offset");
     const bytes = INDEX_BYTES.get(draw.type) ?? refuse(`Unsupported index type 0x${draw.type.toString(16)}`);
-    const element = requireUsable(array.element, "The element array binding");
+    const element = requireBuffer(array.element, "The element array binding");
 
     if (draw.offset % bytes !== 0) {
         refuse("The index offset must be a multiple of the index size");
@@ -1011,7 +1006,7 @@ const readCommands = (
         refuse("Indirect draws are checked only in OpenGL 4.2 or later contexts");
     }
 
-    const buffer = requireUsable(boundBuffer(state, target), "The indirect buffer binding");
+    const buffer = requireBuffer(boundBuffer(state, target), "The indirect buffer binding");
     requireOffset(offset, "The indirect offset");
 
     if (offset % 4 !== 0 || stride % 4 !== 0) {
@@ -1110,14 +1105,16 @@ const createBufferRegister =
 const trackGenBuffers: Register = createBufferRegister(false);
 const trackCreateBuffers: Register = createBufferRegister(true);
 
-const detachBuffer = (state: ContextState, buffer: BufferState): void => {
+const detachBuffer = (state: ContextState, array: VertexArray | undefined, buffer: BufferState): void => {
     for (const [target, bound] of state.targets) {
         if (bound === buffer) {
             state.targets.set(target, null);
         }
     }
 
-    const array = state.current;
+    if (array === undefined) {
+        return;
+    }
 
     if (array.element === buffer) {
         array.element = null;
@@ -1134,17 +1131,14 @@ const detachBuffer = (state: ContextState, buffer: BufferState): void => {
 const trackDeleteBuffers = (count: number, names: ArrayLike<number>): Commit => {
     const state = currentState();
     const deleted = leadingNames(names, count).flatMap((name) => state.group.buffers.get(name) ?? []);
+    const array = state.arrays.get(readBinding(VERTEX_ARRAY_BINDING));
 
     return () => {
         for (const buffer of deleted) {
             buffer.isDeleted = true;
-            buffer.shadow = null;
-            buffer.ranges.clear();
             state.group.buffers.delete(buffer.name);
-            detachBuffer(state, buffer);
+            detachBuffer(state, array, buffer);
         }
-
-        invalidateSizes(state);
     };
 };
 
@@ -1361,7 +1355,7 @@ const requireUsage = (usage: number): void => {
 const trackBufferData = (target: number, size: number, data: ArrayBufferView | null, usage: number): Commit => {
     const state = currentState();
     requireUsage(usage);
-    const buffer = requireUsable(boundBuffer(state, target), "The target");
+    const buffer = requireBuffer(boundBuffer(state, target), "The target");
 
     return storeData(state, target, buffer, { size, data, isImmutable: false, isDynamic: true });
 };
@@ -1377,7 +1371,7 @@ const trackNamedBufferData = (name: number, size: number, data: ArrayBufferView 
 const trackBufferStorage = (target: number, size: number, data: ArrayBufferView | null, flags: number): Commit => {
     const state = currentState();
     requireSupport(state, { gl: 44 }, "bufferStorage");
-    const buffer = requireUsable(boundBuffer(state, target), "The target");
+    const buffer = requireBuffer(boundBuffer(state, target), "The target");
     const isDynamic = (flags & DYNAMIC_STORAGE_BIT) !== 0;
 
     return storeData(state, target, buffer, { size, data, isImmutable: true, isDynamic });
@@ -1392,7 +1386,7 @@ const trackNamedBufferStorage = (name: number, size: number, data: ArrayBufferVi
 };
 
 const namedBuffer = (state: ContextState, name: number): BufferState => {
-    const buffer = requireUsable(liveBuffer(state, name), "The call");
+    const buffer = requireBuffer(liveBuffer(state, name), "The call");
 
     if (!buffer.exists) {
         refuse(`Buffer ${String(buffer.name)} has not been bound or created yet`);
@@ -1521,8 +1515,8 @@ const trackCopyBufferSubData = (
     size: number,
 ): Commit => {
     const state = currentState();
-    const source = requireUsable(boundBuffer(state, readTarget), "The read target");
-    const destination = requireUsable(boundBuffer(state, writeTarget), "The write target");
+    const source = requireBuffer(boundBuffer(state, readTarget), "The read target");
+    const destination = requireBuffer(boundBuffer(state, writeTarget), "The write target");
 
     return copyData(source, destination, { readOffset, writeOffset, size });
 };
