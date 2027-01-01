@@ -28,6 +28,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "content-deserializer", exports: [], needsBootstrap: true },
         { module: "display", exports: [], needsBootstrap: true },
         { module: "event-sequence", exports: [], needsBootstrap: true },
+        { module: "surface", exports: [], needsBootstrap: true },
         { module: "texture", exports: [], needsBootstrap: true },
     ],
     gdkpixbuf: [{ module: "pixbuf", exports: [], needsBootstrap: true }],
