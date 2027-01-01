@@ -1,10 +1,10 @@
-import type * as Gtk from "@gtkx/gi/gtk";
-import { GtkButton, GtkEntry, GtkWindow } from "@gtkx/jsx/gtk";
-import { render, waitFor } from "@gtkx/testing";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkButton, GtkWindow } from "@gtkx/jsx/gtk";
+import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { connectWayland } from "@gtkx/utils";
 import { join } from "node:path";
-import { createRef, type ReactNode, useLayoutEffect, useState } from "react";
-import { expect, it } from "vitest";
+import { createRef, type ReactNode, useLayoutEffect } from "react";
+import { expect, it, vi } from "vitest";
 import { gcUntil } from "../helpers/native-utils.js";
 
 const GET_INPUT_METHOD = 0;
@@ -24,34 +24,35 @@ const startInputMethod = async (): Promise<Disposable> => {
     return { [Symbol.dispose]: client.close };
 };
 
+const openAndClose = (): void => {
+    const window = new Gtk.Window({ title: "Rename", child: new Gtk.Entry() });
+    window.present();
+    window.destroy();
+};
+
 const ClosedAtOnce = (): ReactNode => {
-    const [isOpen, setIsOpen] = useState(true);
+    useLayoutEffect(openAndClose, []);
 
-    useLayoutEffect(() => {
-        setIsOpen(false);
-    }, []);
-
-    return isOpen ? (
-        <GtkWindow title="Rename">
-            <GtkEntry />
-        </GtkWindow>
-    ) : null;
+    return null;
 };
 
 it("keeps the app running when the first window with a text field closes as it opens", async () => {
     using _inputMethod = await startInputMethod();
     const { rerender } = await render(<ClosedAtOnce />, { wrapper: null });
     await gcUntil(() => false, 5);
-
     const board = createRef<Gtk.Window>();
+    const onClicked = vi.fn();
 
     await rerender(
-        <GtkWindow ref={board} title="Board">
-            <GtkButton label="Add card" />
+        <GtkWindow ref={board}>
+            <GtkButton label="Add card" onClicked={onClicked} />
         </GtkWindow>,
     );
 
     await waitFor(() => {
         expect(board.current?.isActive()).toBe(true);
     });
+
+    await userEvent.click(screen.getByText("Add card"));
+    expect(onClicked).toHaveBeenCalledOnce();
 });
