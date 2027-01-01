@@ -132,7 +132,7 @@ const NULL_REASON = "the property's type excludes null";
 const UNDESCRIBED_CONTAINERS: ReadonlySet<string> = new Set(["GPtrArray", "GArray", "GHashTable"]);
 const CLASS_T = structT("borrowed");
 const CANONICAL_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-const DECLARED_NAMES = Symbol("gtkx:declaredPropertyNames");
+const DECLARED_NAMES = Symbol("gtkx.declaredPropertyNames");
 
 const OVERRIDE_PARAM_T = fundamentalT(LIB, "g_param_spec_ref_sink", "g_param_spec_unref", {
     ownership: "full",
@@ -807,7 +807,7 @@ function storageFor(propertyName: string): symbol {
         return existing;
     }
 
-    const created = Symbol(`gtkx:property:${propertyName}`);
+    const created = Symbol(`gtkx.property.${propertyName}`);
     interfaceStorages.set(propertyName, created);
 
     return created;
@@ -1051,7 +1051,7 @@ function buildAccessor(name: string, pspec: PropertySpec): DeclaredAccessor {
     return {
         ...checkFor(getHandle(pspec), name),
         memberName: camelCase(name),
-        storage: Symbol(`gtkx:property:${name}`),
+        storage: Symbol(`gtkx.property.${name}`),
         hasMemberAccessor: false,
     };
 }

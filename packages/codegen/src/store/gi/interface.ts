@@ -71,11 +71,9 @@ type InterfaceClassOptions = {
     implRef: string;
 };
 
-const BRAND_NOTE = [
-    "Phantom link to the type a class fills to adopt the interface, which `registerClass` reads",
-    "through its `implements` option. It holds no value at runtime. `unknown` asks nothing of the",
-    "class, which is what an interface with no slot to fill has.",
-].join("\n");
+const IMPL_DEPRECATION =
+    "/** @deprecated Since 2.18. Use the interface's `Impl` type, such as `Gio.ListModelImpl`. It will be removed in " +
+    "3.0. */\n";
 
 const MIXIN_RECEIVER_MEMBERS: Set<string> = new Set(["connect", "emit"]);
 
@@ -185,7 +183,7 @@ const generateFoldedInterface = (
         owner: iface.name,
         localDeclaration: classCode,
         registrations,
-        hasInstanceInterface: false,
+        implRef,
     });
 };
 
@@ -509,10 +507,7 @@ const renderInterfaceClass = (context: ModuleContext, options: InterfaceClassOpt
 const renderInterfaceBrand = (context: ModuleContext, className: string, implRef: string): string => {
     const local = context.addRuntimeTypeImport("Interface");
 
-    return (
-        `${renderJsDoc(undefined, BRAND_NOTE, { links: context.docLinks })}declare static __impl__: ` +
-        `${local}<${implRef}, ${className}>["__impl__"];`
-    );
+    return `${IMPL_DEPRECATION}declare static __impl__: ${local}<${implRef}, ${className}>["__impl__"];`;
 };
 
 const renderInterfaceMaker = (

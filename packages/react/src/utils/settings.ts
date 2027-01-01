@@ -104,9 +104,13 @@ type SettingKind<V> = [V] extends [boolean]
             ? "as" | "ao" | "ag"
             : string;
 
+/** The value type of each key of a {@link TypedSettingsSchema}, declared for types only. */
+type SettingsKeyValues<T extends object> = { readonly [settingsKeyValues]?: T };
+
 /** The part of a {@link TypedSettingsSchema} that has the value types of its keys. */
 type TypedSettingsValues<T extends object> = {
-    /** Value type of each key; declared for types only. */
+    keys: SettingsKeyValues<T>;
+    /** @deprecated Since 2.18. Use {@link TypedSettingsSchema}. It will be removed in 3.0. */
     readonly __values__?: T;
 };
 
@@ -163,6 +167,7 @@ type ResolvedSettingAccessor = {
     set: (update: unknown) => void;
 };
 
+declare const settingsKeyValues: unique symbol;
 const log: Logger = createLogger("react");
 
 const ACCESSORS: Record<string, SettingAccessor<number> | undefined> = {
@@ -359,6 +364,7 @@ export {
     type SettingsSchemaOf,
     type SettingsSchemaValues,
     type TypedSettingsSchema,
+    type SettingsKeyValues,
     type TypedSettingsValues,
     type SettingInput,
     type SettingKindValue,

@@ -4,7 +4,7 @@ import { hasAnnotations } from "../../gir/annotations.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { type EnumMember, enumMemberKey, type GirEnum } from "../../gir/enum.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { indent, pure } from "../../writer/emit.js";
+import { indent, privateName, pure } from "../../writer/emit.js";
 import { callableDoc } from "./callable-doc.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
 import { type EnumStaticFunction, enumStaticFunctions } from "./function.js";
@@ -199,7 +199,7 @@ const appendEnumWithCompanion = (
 ): void => {
     const doc = enumDoc(context, enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
-    const localName = `_${name}`;
+    const localName = privateName(name);
     const keyword = hasUnknownValue(members) ? "declare enum" : "enum";
     const body = indent(memberDeclarations(context, members).join("\n"), 1);
     const memberTypes = members.map((member) => `type ${member.key} = ${localName}.${member.key};`);

@@ -3,6 +3,7 @@
         "ClassWithMembers",
         "ErrorLike",
         "FinishResult",
+        "GTypeValue",
         "InstalledNames",
         "InterfaceWritableProperties",
         "MixinReceiver",

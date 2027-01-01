@@ -1,6 +1,6 @@
 import { sourceStringLiteral } from "@gtkx/utils";
 import type { ModuleContext } from "../../writer/context.js";
-import { indent, privateName, renderBraced } from "../../writer/emit.js";
+import { indent, joinArgs, privateName, renderBraced } from "../../writer/emit.js";
 
 type FoldedClassOptions = {
     context: ModuleContext;
@@ -9,7 +9,7 @@ type FoldedClassOptions = {
     owner: string;
     localDeclaration: string;
     registrations: string[];
-    hasInstanceInterface: boolean;
+    implRef?: string | undefined;
     constructorDoc?: string | undefined;
     constructorParameters?: string | undefined;
 };
@@ -32,7 +32,7 @@ const declareFoldedClass = (options: FoldedClassOptions): void => {
         owner,
         localDeclaration,
         registrations,
-        hasInstanceInterface,
+        implRef,
         constructorDoc,
         constructorParameters,
     } = options;
@@ -49,21 +49,21 @@ const declareFoldedClass = (options: FoldedClassOptions): void => {
         .map((statement) => indent(statement, 1))
         .join("\n");
 
-    if (hasInstanceInterface) {
+    if (implRef === undefined) {
         context.declare({
             name: className,
             code: `export interface ${className} extends ${localName} {}`,
         });
     }
 
-    const wrapperType = context.addRuntimeTypeImport(hasInstanceInterface ? "WrapperClass" : "InterfaceClass");
+    const wrapperType = context.addRuntimeTypeImport(implRef === undefined ? "WrapperClass" : "InterfaceClass");
 
     const signature =
         constructorDoc === undefined
-            ? ""
-            : `, ${renderConstructSignature(className, constructorDoc, constructorParameters)}`;
+            ? undefined
+            : renderConstructSignature(className, constructorDoc, constructorParameters);
 
-    const constType = `${wrapperType}<typeof ${localName}, ${className}${signature}>`;
+    const constType = `${wrapperType}<${joinArgs([`typeof ${localName}`, className, implRef ?? signature])}>`;
 
     context.declare({
         name: className,

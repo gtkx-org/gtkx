@@ -4,7 +4,7 @@ type RootElement = {
     [ROOT_ELEMENT_BRAND]: true;
 };
 
-const ROOT_ELEMENT_BRAND: unique symbol = Symbol.for("gtkx:root-element");
+const ROOT_ELEMENT_BRAND: unique symbol = Symbol.for("gtkx.react.root-element");
 /** A shared marker value used as the default top-level container for rendering and portals. */
 const rootElement: RootElement = { [ROOT_ELEMENT_BRAND]: true };
 

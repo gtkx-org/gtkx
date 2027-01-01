@@ -40,7 +40,7 @@ type OutPortalProps = {
     node: PortalNode;
 };
 
-const portalPlace: unique symbol = Symbol("portal place");
+const portalPlace: unique symbol = Symbol("gtkx.portalPlace");
 
 const Outlet = createElementComponent<{ ref: RefCallback<Adw.Bin>; runOnCommit: (outlet: Adw.Bin) => void }>(
     "AdwBin",

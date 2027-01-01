@@ -42,16 +42,18 @@ type TypedEnum = {
  * A GType whose values are `TValue` in JavaScript, as the `GObject.TYPE_*` constants are typed under
  * `future.v3ExactHandlerTypes`. Without the flag it is a `bigint`.
  */
-type TypedGType<TValue> = "v3ExactHandlerTypes" extends keyof FutureTypes
-    ? bigint & {
-          /** Type-level slot holding the type of the GType's values; no GType ever has it. */
-          readonly __value__?: TValue;
-      }
-    : bigint;
+type TypedGType<TValue> = "v3ExactHandlerTypes" extends keyof FutureTypes ? bigint & GTypeValue<TValue> : bigint;
+
+type GTypeValue<TValue> = {
+    readonly [gTypeValue]?: TValue;
+    /** @deprecated Since 2.18. Use {@link TypedGType}. It will be removed in 3.0. */
+    readonly __value__?: TValue;
+};
 
 type ResolvableKind = "enum" | "flags" | "boxed" | "matchInfo" | "fundamental" | "array";
 type ResolvableDescriptor = Extract<Descriptor, { kind: ResolvableKind }>;
 
+declare const gTypeValue: unique symbol;
 const enumTypeTag: unique symbol = Symbol("gtkx.enumType");
 const gTypeFromName = bind(LIB, "g_type_from_name", [stringT("borrowed")], gtypeT);
 const gTypeIsA = bind(LIB, "g_type_is_a", [gtypeT, gtypeT], booleanT);
@@ -381,6 +383,7 @@ export {
     resolveBoxedType,
     resolveFundamentalType,
     resolveDescriptorType,
+    type GTypeValue,
     type TypedClass,
     type TypedEnum,
     type TypedGType,
