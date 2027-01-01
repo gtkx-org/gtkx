@@ -3,7 +3,7 @@ import { getClassType, typeIsA } from "@gtkx/runtime";
 import { sortStringsBy } from "@gtkx/utils";
 import type { WidgetType } from "./types.js";
 import { type Container, traverse, traverseAccessibles } from "./traversal.js";
-import { getWidgetAccessibleName, getWidgetLevel } from "./widget-accessible-properties.js";
+import { buildInaccessibilityCheck, getWidgetAccessibleName, getWidgetLevel } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
 
 const ROLE_NAMES_BY_VALUE = enumNamesByValue(Gtk.AccessibleRole);
@@ -76,15 +76,9 @@ const formatAccessiblePreview = (accessible: Gtk.Accessible): string => {
     return `${nameDisplay}: <${tagName} role="${roleAttr}">${name ?? ""}</${tagName}>`;
 };
 
-const formatAccessibleRoles = (accessibles: Iterable<Gtk.Accessible>): string => {
-    const roles = groupByRole(accessibles);
-
-    if (roles.size === 0) {
-        return "No accessible roles found in the widget tree.";
-    }
-
+const formatRoleGroups = (accessibles: Iterable<Gtk.Accessible>): string => {
     const lines: string[] = [];
-    const sortedRoles = sortStringsBy([...roles], ([roleName]) => roleName);
+    const sortedRoles = sortStringsBy([...groupByRole(accessibles)], ([roleName]) => roleName);
 
     for (const [roleName, members] of sortedRoles) {
         lines.push(`${roleName}:`);
@@ -99,9 +93,30 @@ const formatAccessibleRoles = (accessibles: Iterable<Gtk.Accessible>): string =>
     return lines.join("\n").trimEnd();
 };
 
+const formatAccessibleRoles = (accessibles: Iterable<Gtk.Accessible>): string => {
+    const isInaccessible = buildInaccessibilityCheck();
+
+    const { accessible, hidden } = Object.groupBy(accessibles, (candidate) =>
+        isInaccessible(candidate) ? "hidden" : "accessible",
+    );
+
+    const sections = [accessible ? formatRoleGroups(accessible) : "No accessible roles found in the widget tree."];
+
+    if (hidden) {
+        sections.push(
+            "These roles are hidden from the accessibility tree, and only a role query with `hidden: true` finds them:",
+            formatRoleGroups(hidden),
+        );
+    }
+
+    return sections.join("\n\n");
+};
+
 /**
  * Formats the accessible roles in a container's tree as a readable string,
  * listing each role together with its widgets and their accessible names.
+ * Widgets excluded from the accessibility tree, which role queries find only
+ * with `hidden: true`, are listed after the others under a heading of their own.
  * Widgets that are not mapped are left out.
  *
  * @param container The scope to inspect.
