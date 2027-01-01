@@ -162,8 +162,29 @@ type VariantInput<S extends string, Flags = keyof FutureTypes> = InputValue<
     Flags
 >;
 
+/** Type of what `Value` holds under `Key`: an item of an array or a tuple, or a value of a dictionary. */
+type InputMember<Value, Key> = Value extends readonly unknown[]
+    ? Key extends keyof Value
+        ? Value[Key]
+        : Value[number]
+    : Value extends { readonly [key: string]: infer Member }
+      ? Member
+      : never;
+
+/**
+ * `Value`, for a parameter whose type depends on another argument of the same call. TypeScript checks a callback inside
+ * an array or object literal before it knows `Value`, and takes a tuple the callback returns for an array unless the
+ * parameter's type has members by then. The second part of the union gives it those members, and is `never` once `Value`
+ * is known.
+ */
+type ContextualInput<Value> =
+    | Value
+    | ([Value] extends [unknown]
+          ? never
+          : readonly [] | { readonly [Key in string | keyof Value]: ContextualInput<InputMember<Value, Key>> });
+
 /** What a call packs into a variant of type string `S`: a {@link VariantInput}, whose arrays may be `readonly`. */
-type PackedInput<S extends string> = VariantInput<S> | VariantInput<S, "v3WiderPropTypes">;
+type PackedInput<S extends string> = ContextualInput<VariantInput<S> | VariantInput<S, "v3WiderPropTypes">>;
 /**
  * JavaScript type a variant of type string `S` unpacks to when every nested variant is unwrapped as well, so a `v`
  * reads as `unknown`.
@@ -801,6 +822,7 @@ GeneratedVariant.prototype.recursiveUnpack = function <S extends string = string
 };
 
 export {
+    type ContextualInput,
     type VariantByteArray,
     type RecursiveVariantValue,
     type ShallowVariantValue,

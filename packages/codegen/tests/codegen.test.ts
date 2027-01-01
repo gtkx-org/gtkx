@@ -2688,6 +2688,82 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("takes mapped tuples inside the tuples, arrays and dictionaries of a variant", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { Variant, type VariantInput } from "@gtkx/gi/glib";
+            const patterns = ["*.png", "*.jpg"];
+            const groups = [{ name: "Images", patterns }];
+            declare const read: <T = string>(key: string) => T;
+            declare const count: <T = number>(key: string) => T;
+            const filter = new Variant("(sa(us))", ["Images", patterns.map((pattern) => [0, pattern])]);
+            const created = Variant.new("(sa(us))", ["Images", patterns.map((pattern) => [0, pattern])]);
+            const typed: Variant = new Variant("(sa(us))", ["Images", patterns.map((pattern) => [0, pattern])]);
+            const rows: [string, [number, string][]] = filter.deepUnpack();
+            export const packed = [
+                new Variant("aa(us)", [patterns.map((pattern) => [0, pattern])]),
+                new Variant("a{sa(us)}", { Images: patterns.map((pattern) => [0, pattern]) }),
+                new Variant("(ma(us))", [patterns.map((pattern) => [0, pattern])]),
+                new Variant("(a(sa(us)))", [groups.map((group) => [group.name, group.patterns.map((pattern) => [0, pattern])])]),
+                new Variant("(a{s(us)})", [Object.fromEntries(patterns.map((pattern) => [pattern, [0, pattern]]))]),
+                new Variant("(susssasa(us))", ["", 0, "", "", "", [], patterns.map((pattern) => [0, pattern])]),
+                new Variant("(a(sv))", [patterns.map((pattern) => [pattern, new Variant("s", pattern)])]),
+                new Variant("(saas)", ["Images", patterns.map((pattern) => [pattern])]),
+                new Variant("(su(us))", [read("name"), count("rows"), [count("kind"), read("pattern")]]),
+                new Variant("a{ss}", { name: read("name") }),
+            ];
+            export const pack = <S extends string>(type: S, value: VariantInput<S>): Variant<S> => new Variant(type, value);
+            // @ts-expect-error the first item is a number
+            new Variant("(sa(us))", ["Images", patterns.map((pattern) => [pattern, 0])]);
+            // @ts-expect-error the second item is missing
+            new Variant("a{sa(us)}", { Images: patterns.map(() => [0]) });
+            // @ts-expect-error a dictionary with boolean keys takes the keys true and false
+            new Variant("a{bs}", { true: "on", yes: "off" });
+            // @ts-expect-error the value has to fit the type string
+            export const packAny = <S extends string>(type: S, value: [[string]]): Variant<S> => new Variant(type, value);
+            export { created, rows, typed };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("takes mapped tuples inside the properties and signal arguments of a D-Bus object", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { createDBusProxy, type DBusConnection, exportDBusObject } from "@gtkx/gi/gio";
+            const XML = \`<node><interface name="org.example.Chooser">
+                <property name="Filter" type="(sa(us))" access="readwrite"/>
+                <property name="Title" type="s" access="readwrite"/>
+                <signal name="Filtered"><arg type="(sa(us))"/><arg type="u"/></signal>
+                <signal name="Renamed"><arg type="s"/></signal>
+            </interface></node>\`;
+            const patterns = ["*.png", "*.jpg"];
+            declare const read: <T = string>(key: string) => T;
+            declare const count: <T = number>(key: string) => T;
+            export const useBus = async (connection: DBusConnection): Promise<void> => {
+                const chooser = exportDBusObject(connection, "/org/example/Chooser", XML, "org.example.Chooser", {
+                    Filter: ["Images", patterns.map((pattern) => [0, pattern])],
+                    Title: read("title"),
+                });
+                chooser.emitSignal("Filtered", ["Images", patterns.map((pattern) => [0, pattern])], count("matches"));
+                chooser.emitSignal("Renamed", read("title"));
+                // @ts-expect-error the first item is a number
+                chooser.emitSignal("Filtered", ["Images", patterns.map((pattern) => [pattern, 0])], 1);
+                // @ts-expect-error the second argument is missing
+                chooser.emitSignal("Filtered", ["Images", []]);
+                const proxy = await createDBusProxy(connection, "org.example", "/org/example/Chooser", XML, "org.example.Chooser");
+                await proxy.setRemoteProperty("Filter", ["Images", patterns.map((pattern) => [0, pattern])]);
+                await proxy.setRemoteProperty("Title", read("title"));
+                // @ts-expect-error the first item is a number
+                await proxy.setRemoteProperty("Filter", ["Images", patterns.map((pattern) => [pattern, 0])]);
+            };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("takes a Map for a hash table argument", async () => {
         using directory = createProject();
 
