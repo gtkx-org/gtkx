@@ -3,7 +3,13 @@ import { documentedFromNode, type GirAnnotations } from "./annotations.js";
 import { CONSTRUCTOR_METHODS } from "./constructor-methods.js";
 import { EXTERNAL_RECORD_FREE_FUNCTIONS } from "./external-namespaces.js";
 import { collectFields, type GirField } from "./field.js";
-import { functionFromNode, type GirFunction, methodAsConstructor, methodFromNode } from "./function.js";
+import {
+    constructorFromNode,
+    functionFromNode,
+    type GirFunction,
+    methodAsConstructor,
+    methodFromNode,
+} from "./function.js";
 import { attr, getChildren, GIR_CONSTRUCTOR_TAG, isAttrTrue, type RawNode } from "./parse.js";
 
 type GirRecord = {
@@ -68,7 +74,7 @@ const recordFromNode = (node: RawNode, isVtable: boolean, isUnion: boolean, cont
         fields,
         methods,
         constructors: [
-            ...getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
+            ...getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => constructorFromNode(ctor, context)),
             ...methods.filter((method) => CONSTRUCTOR_METHODS.has(method.cIdentifier ?? "")).map(methodAsConstructor),
         ],
         functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),

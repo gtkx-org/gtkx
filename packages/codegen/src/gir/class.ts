@@ -1,7 +1,13 @@
 import type { ParseContext } from "./type-id.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
 import { collectFields, type GirField } from "./field.js";
-import { applyCallableOverrides, functionFromNode, type GirFunction, methodFromNode } from "./function.js";
+import {
+    applyHandlerOverrides,
+    constructorFromNode,
+    functionFromNode,
+    type GirFunction,
+    methodFromNode,
+} from "./function.js";
 import { type GirCallable, parseCallable } from "./parameter.js";
 import { attr, getChildren, GIR_CONSTRUCTOR_TAG, isAttrTrue, type RawNode } from "./parse.js";
 import { type GirProperty, propertyFromNode } from "./property.js";
@@ -51,7 +57,7 @@ const typeStructCType = (node: RawNode): string => {
 const virtualMethodsFromNode = (node: RawNode, context: ParseContext): GirVirtualMethod[] =>
     getChildren(node, "virtual-method").map((vfunc) => {
         const callable = parseCallable(vfunc, context);
-        applyCallableOverrides(`${typeStructCType(node)}.${callable.name}`, callable, vfunc, context);
+        applyHandlerOverrides(`${typeStructCType(node)}.${callable.name}`, callable, vfunc, context);
 
         return { ...callable, invoker: attr(vfunc, "invoker") };
     });
@@ -59,7 +65,7 @@ const virtualMethodsFromNode = (node: RawNode, context: ParseContext): GirVirtua
 const signalsFromNode = (node: RawNode, context: ParseContext): GirSignal[] =>
     getChildren(node, "glib:signal").map((signal) => {
         const callable = parseCallable(signal, context);
-        applyCallableOverrides(`${attr(node, "c:type") ?? ""}::${callable.name}`, callable, signal, context);
+        applyHandlerOverrides(`${attr(node, "c:type") ?? ""}::${callable.name}`, callable, signal, context);
 
         return { ...callable, isDetailed: isAttrTrue(signal, "detailed") };
     });
@@ -94,9 +100,11 @@ const classFromNode = (node: RawNode, isInterface: boolean, context: ParseContex
             .filter((name): name is string => name !== undefined),
         fields: instanceFieldsFromNode(node, context),
         methods,
-        constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => functionFromNode(ctor, context)),
+        constructors: getChildren(node, GIR_CONSTRUCTOR_TAG).map((ctor) => constructorFromNode(ctor, context)),
         functions: getChildren(node, "function").map((fn) => functionFromNode(fn, context)),
-        properties: getChildren(node, "property").map((property) => propertyFromNode(property, context, methods)),
+        properties: getChildren(node, "property").map((property) =>
+            propertyFromNode(property, attr(node, "c:type") ?? "", context, methods),
+        ),
         signals: signalsFromNode(node, context),
         vfuncs: virtualMethodsFromNode(node, context),
     };

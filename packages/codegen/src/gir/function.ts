@@ -18,7 +18,12 @@ import { FINISH_FUNC_OVERRIDES } from "./finish-func-overrides.js";
 import { FORKED_CHILD_CALLBACKS } from "./forked-child-callbacks.js";
 import { HIDDEN_SYMBOLS, LOOKED_UP_CALLBACKS, UNUSABLE_CALLBACK_SYMBOLS } from "./hidden-symbols.js";
 import { IGNORED_TRUST_PARAMETERS } from "./ignored-trust-parameters.js";
-import { NULLABILITY_OVERRIDES, V3_NULLABLE_HANDLER_VALUES, V3_NULLABLE_RESULTS } from "./nullability-overrides.js";
+import {
+    NULLABILITY_OVERRIDES,
+    V3_NEVER_NULL_RESULTS,
+    V3_NULLABLE_HANDLER_VALUES,
+    V3_NULLABLE_RESULTS,
+} from "./nullability-overrides.js";
 import { PARAMETER_OPAQUE_HANDLE_OVERRIDES, RETURN_OPAQUE_HANDLE_OVERRIDES } from "./opaque-handle-overrides.js";
 import {
     type GirCallable,
@@ -27,7 +32,7 @@ import {
     parameterFromNode,
     parseCallable,
 } from "./parameter.js";
-import { attr, getChild, getChildren, intAttr, type RawNode } from "./parse.js";
+import { attr, getChild, getChildren, intAttr, isAttrTrue, type RawNode } from "./parse.js";
 import { HANDED_OVER_PARAMETERS, RELEASED_ON_FAILURE_PARAMETERS, RELEASED_PARAMETERS } from "./released-parameters.js";
 import { SIZE_OR_ALL_PARAMETERS } from "./size-or-all-parameters.js";
 import { PARAMETER_STRING_LENGTH_OVERRIDES } from "./string-length-overrides.js";
@@ -62,6 +67,9 @@ const OVERRIDDEN_DIRECTIONS: Record<DirectionOverride, GirParameter["direction"]
     "in caller-allocates": "in",
 };
 
+const isNullResultDocumented = (callable: RawNode): boolean =>
+    !isAttrTrue(callable, "throws") && isNullDocumented(getChild(callable, "return-value"));
+
 const applyReturnOverrides = (
     owner: string,
     returnValue: GirReturnValue,
@@ -70,11 +78,12 @@ const applyReturnOverrides = (
 ): void => {
     const key = `${owner}:return`;
     returnValue.transferOwnership = RETURN_TRANSFER_OVERRIDES.get(owner) ?? returnValue.transferOwnership;
+    returnValue.isNeverNull = NULLABILITY_OVERRIDES.get(key) === false;
 
     returnValue.nullable =
         NULLABILITY_OVERRIDES.get(key) ??
-        (returnValue.nullable ||
-            (context.hasNullableReturns && (V3_NULLABLE_RESULTS.has(key) || isNullDocumented(node))) ||
+        ((returnValue.nullable && !(context.hasNullableReturns && V3_NEVER_NULL_RESULTS.has(key))) ||
+            (context.hasNullableReturns && (V3_NULLABLE_RESULTS.has(key) || isNullResultDocumented(node))) ||
             (context.hasExactHandlers && V3_NULLABLE_HANDLER_VALUES.has(key)));
 };
 
@@ -209,6 +218,23 @@ const applyCallableOverrides = (owner: string, callable: GirCallable, node: RawN
     applyReturnOverrides(owner, callable.returnValue, node, context);
 };
 
+const applyDocumentedNulls = (parameters: GirParameter[], node: RawNode): void => {
+    const rawParameters = getChildren(getChild(node, "parameters"), "parameter");
+
+    for (const [index, parameter] of parameters.entries()) {
+        parameter.nullable ||=
+            parameter.direction === "in" && !parameter.isNeverNull && isNullDocumented(rawParameters[index]);
+    }
+};
+
+const applyHandlerOverrides = (owner: string, handler: GirCallable, node: RawNode, context: ParseContext): void => {
+    applyCallableOverrides(owner, handler, node, context);
+
+    if (context.hasNullableReturns) {
+        applyDocumentedNulls(handler.parameters, node);
+    }
+};
+
 const applyReleasedParameters = (fn: GirFunction): void => {
     for (const parameter of [fn.instance, ...fn.parameters]) {
         if (parameter !== undefined) {
@@ -333,6 +359,13 @@ const functionFromNode = (node: RawNode, context: ParseContext): GirFunction => 
     return fn;
 };
 
+const constructorFromNode = (node: RawNode, context: ParseContext): GirFunction => {
+    const fn = functionFromNode(node, context);
+    fn.returnValue.nullable &&= !(context.hasNullableReturns && fn.throws);
+
+    return fn;
+};
+
 const methodFromNode = (node: RawNode, owner: string, context: ParseContext): GirFunction => {
     const fn = functionFromNode(node, context);
     fn.instance ??= parameterFromNode({ "@_name": "self", type: { "@_name": owner } }, context);
@@ -349,7 +382,8 @@ const methodAsConstructor = (method: GirFunction): GirFunction => ({
 const declaredFunctionName = (fn: GirFunction): string => DECLARED_FUNCTION_NAMES.get(fn) ?? fn.name;
 
 export {
-    applyCallableOverrides,
+    applyHandlerOverrides,
+    constructorFromNode,
     declaredFunctionName,
     functionFromNode,
     withPlainInstance,

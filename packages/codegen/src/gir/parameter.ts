@@ -59,6 +59,7 @@ type GirReturnValue = {
     doc: string | undefined;
     transferOwnership: ParameterTransfer;
     nullable: boolean;
+    isNeverNull: boolean;
     skip: boolean;
 };
 
@@ -158,6 +159,7 @@ const returnValueFromNode = (node: RawNode | undefined, context: ParseContext): 
             doc: undefined,
             transferOwnership: "none",
             nullable: false,
+            isNeverNull: false,
             skip: false,
         };
     }
@@ -168,6 +170,7 @@ const returnValueFromNode = (node: RawNode | undefined, context: ParseContext): 
         doc: getDoc(node),
         transferOwnership: transferOwnership(node),
         nullable: hasNullableAttr(node),
+        isNeverNull: false,
         skip: isAttrTrue(node, "skip"),
     };
 };

@@ -265,9 +265,10 @@ type TabViewNavigationConfig<ParamList extends ParamListBase = ParamListBase> = 
     ) => boolean;
     /**
      * Returns the view of a new window when a tab is dragged out of this one. The tab joins the navigator that renders
-     * the view, as after the `transferTab` of `useTabView`.
+     * the view, as after the `transferTab` of `useTabView`. libadwaita refuses `null`, which the type accepts without
+     * `future.v3NullableReturns`.
      */
-    onCreateWindow?: () => Adw.TabView | null;
+    onCreateWindow?: () => Exclude<ReturnType<Adw.TabViewSignals["create-window"]>, undefined>;
     /** Called with the tab whose context menu opens, or `null` when it closes, after the chosen menu action has run. */
     onSetupMenu?: (route: TabViewRoute<ParamList> | null) => void;
     /** Keyboard shortcuts the view handles. */
