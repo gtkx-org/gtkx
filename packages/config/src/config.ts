@@ -659,7 +659,8 @@ type FutureOptions = {
      * Whether the method that GIR names as a property's getter returns what the property reads, so both include
      * `null` when the property can hold NULL. `Gtk.AlertDialog.getMessage` then returns `string | null`, as the
      * `message` property does, because a new dialog has no message. A getter that GTKX knows never returns NULL, such
-     * as `Gtk.TextView.getBuffer`, returns a type without `null`, and so does its property.
+     * as `Gtk.TextView.getBuffer`, returns a type without `null`, and so does its property. The `name` of a
+     * `Gtk.Widget` is the exception: its getter never returns `null`, but an `Adw.PreferencesPage` can read it there.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.
