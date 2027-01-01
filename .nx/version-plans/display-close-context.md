@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-`Gdk.Display.close()` now clears the display's current OpenGL context before it closes. An OpenGL context of another display stays current.
+`close()` and `runDispose()` of a `Gdk.Display` now clear the display's current OpenGL context first. An OpenGL context of another display stays current.

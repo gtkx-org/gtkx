@@ -23,10 +23,10 @@ afterEach(() => {
 });
 
 describe("a display that closes", () => {
-    it("clears its current OpenGL context", () => {
+    it.each(["close", "runDispose"] as const)("clears its current OpenGL context in %s()", (method) => {
         const display = openDisplay();
         createContext(display).makeCurrent();
-        display.close();
+        display[method]();
         expect(Gdk.GLContext.getCurrent()).toBeNull();
     });
 
