@@ -67,9 +67,11 @@ const keepAllocated: KeepOwner = (owner, model) => {
 
 /* TODO: GTK 4.22 and libadwaita 1.9 end the app when a list still shows the model of a notebook, an assistant, a stack or
  * a similar widget that goes away. Keep the widget as long as something follows its model. Remove once GTKX requires
- * Glitter, or releases of both in which the model can outlive its widget.
+ * Glitter 50.48, or releases of both in which the model can outlive its widget.
  * https://github.com/gtkx-org/gtkx/issues/2658
  * https://github.com/gtkx-org/gtkx/issues/4217
+ * https://github.com/gtkx-org/gtkx/issues/4219
+ * https://github.com/gtkx-org/gtkx/issues/4220
  */
 const keepFollowed: KeepOwner = (owner, model) => {
     keepWrapper(owner);
