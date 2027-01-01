@@ -24,7 +24,8 @@ writeFileSync(
 
 writeFileSync(
     join(directory.path, "declaration-types.ts"),
-    'export type { SettingsKeyValues } from "@gtkx/react/internal";\n',
+    'export type { SettingsKeyValues } from "@gtkx/react/internal";\n' +
+        'export type { InterfaceImplSlot } from "@gtkx/runtime/internal";\n',
 );
 
 const generated = `${basename(directory.path)}/**/*.{js,ts}`;

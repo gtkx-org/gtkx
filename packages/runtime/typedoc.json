@@ -5,6 +5,7 @@
         "FinishResult",
         "GTypeValue",
         "InstalledNames",
+        "InterfaceImplSlot",
         "InterfaceWritableProperties",
         "MixinReceiver",
         "NativeIdentityKeys",

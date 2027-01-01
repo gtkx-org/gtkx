@@ -1,4 +1,6 @@
-const interfaceImpl: unique symbol = Symbol("gtkx.interfaceImpl");
-const classStruct: unique symbol = Symbol("gtkx.classStruct");
+type InterfaceImplSlot<TImpl, TInstance> = { [interfaceImpl]?: (impl: Partial<TImpl> & object) => TInstance };
 
-export { classStruct, interfaceImpl };
+const classStruct: unique symbol = Symbol("gtkx.classStruct");
+declare const interfaceImpl: unique symbol;
+
+export { classStruct, type interfaceImpl, type InterfaceImplSlot };

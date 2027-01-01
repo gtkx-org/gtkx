@@ -1,5 +1,5 @@
 import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
-import type { classStruct, interfaceImpl } from "./class-brand.js";
+import type { classStruct, interfaceImpl, InterfaceImplSlot } from "./class-brand.js";
 import type { DeclaredSignalEmitMap, DeclaredSignalMap } from "./declared-signal-types.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { FutureTypes } from "./future-types.js";
@@ -99,15 +99,14 @@ import {
 } from "./vfunc.js";
 
 /** A generated interface value, such as `Gio.ListModel`, accepted by {@link registerClass}. */
-type Interface<TImpl, TInstance = object> = AnyClass & {
-    /** Type-level slot holding the interface's `Impl` type; no value ever has it. */
-    [interfaceImpl]?: (impl: Partial<TImpl> & object) => TInstance;
-    /**
-     * @deprecated Since 2.19. Use the `Impl` type of the interface, such as `Gio.ListModelImpl`. It will be removed in
-     * 3.0.
-     */
-    __impl__: (impl: Partial<TImpl> & object) => TInstance;
-};
+type Interface<TImpl, TInstance = object> = AnyClass &
+    InterfaceImplSlot<TImpl, TInstance> & {
+        /**
+         * @deprecated Since 2.19. Use the `Impl` type of the interface, such as `Gio.ListModelImpl`. It will be removed
+         * in 3.0.
+         */
+        __impl__: (impl: Partial<TImpl> & object) => TInstance;
+    };
 
 /** The instance type of the interface value `TInterface`, such as `Gio.ListModel` for `typeof Gio.ListModel`. */
 type InterfaceInstance<TInterface extends Interface<never>> = TInterface extends {

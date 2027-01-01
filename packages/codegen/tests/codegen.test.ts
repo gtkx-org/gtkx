@@ -14423,9 +14423,9 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(
             diagnostics(
                 directory.path,
-                `import type { _ConnectFlags, ConnectFlags } from "@gtkx/gi/gobject";
+                `import type { _BindingFlags, BindingFlags } from "@gtkx/gi/gobject";
                 import { Geo, type _Geo, Priority, type _Priority } from "@gtkx/gi/underscored";
-                export const connectFlags = (flags: _ConnectFlags): ConnectFlags => flags;
+                export const bindingFlags = (flags: _BindingFlags): BindingFlags => flags;
                 export const geo: Geo = Geo.new();
                 export const priority: Priority = Priority.HIGH;
                 export type Instances = [_Geo, _Priority];`,

@@ -150,7 +150,7 @@ export { describeValueKind } from "./value-description.js";
 export { registerUnfillableSlots, unfillableSlots } from "./vfunc.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
-export { classStruct, interfaceImpl } from "./class-brand.js";
+export { classStruct, type InterfaceImplSlot } from "./class-brand.js";
 export { getSharedClass, type InterfaceInstance } from "./register-class.js";
 export {
     connectNativeSignal,
