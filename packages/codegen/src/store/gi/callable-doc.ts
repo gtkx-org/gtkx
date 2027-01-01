@@ -69,6 +69,12 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
             "until JavaScript collects its object, and the app that reads the data waits until then.",
     ],
     [
+        "gdk_event_get_event_sequence",
+        "Every event of one touch returns the same object, so the sequence can be a key of a `Map`. GDK can use the " +
+            "sequence again for a later touch, so remove its entry on `Gdk.EventType.TOUCH_END` and " +
+            "`Gdk.EventType.TOUCH_CANCEL`.",
+    ],
+    [
         "gst_buffer_foreach_meta",
         "The callback can use the buffer it receives only until it returns. To keep the buffer, keep the copy that " +
             "`buffer.copyDeep()` returns.",

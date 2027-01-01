@@ -2,7 +2,6 @@ import { type AnyClass, walkClassChain } from "@gtkx/utils";
 import { markAsUncloneable } from "node:worker_threads";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
-import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
 import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } from "./mixin.js";
 import {
     type ExternalObject,
@@ -30,6 +29,7 @@ import {
 } from "./type.js";
 import { describeValueKind, instanceClassName } from "./value-description.js";
 import { initializeWrapper } from "./wrapper-brand.js";
+import { createWrapperCache } from "./wrapper-cache.js";
 
 /**
  * Static side of `C` without members named `K`, preserving its abstract construct signature.
@@ -113,6 +113,8 @@ type InterfaceLayout = {
 
 const classRegistry: Map<bigint, AnyClass> = new Map();
 const requestedTypes: Set<bigint> = new Set();
+const fundamentalWrappers = createWrapperCache<number>();
+const sharedWrappers: Map<AnyClass, (handle: ExternalObject<Handle>) => object> = new Map();
 const walkedClasses: Map<bigint, AnyClass | null> = new Map();
 const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
@@ -277,6 +279,28 @@ function registerWrapperClass(cls: AnyClass, type: bigint, layout?: VfuncRegistr
 }
 
 const getRecordDescriptor = (type: bigint): RecordDescriptor | undefined => recordDescriptors.get(type);
+
+/**
+ * Gives all handles of a class that have the same native address one wrapper, for as long as JavaScript keeps that
+ * wrapper. The handles must stay valid without their native owner.
+ */
+function registerSharedWrapper(cls: AnyClass, readAddress: (handle: ExternalObject<Handle>) => bigint): void {
+    const wrappers = createWrapperCache<bigint>();
+
+    sharedWrappers.set(cls, (handle) => {
+        const address = readAddress(handle);
+        const existing = wrappers.get(address);
+
+        if (existing !== undefined) {
+            return existing;
+        }
+
+        const wrapper = createHandleWrapper(handle, cls);
+        wrappers.set(address, wrapper);
+
+        return wrapper;
+    });
+}
 
 function registerWrapperClassResolver(cls: AnyClass, resolver: WrapperClassResolver): void {
     if (!wrapperClasses.has(cls)) {
@@ -478,6 +502,10 @@ function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: Any
         return getOrCreateWrapper(handle);
     }
 
+    return sharedWrappers.get(cls)?.(handle) ?? createHandleWrapper(handle, cls);
+}
+
+function createHandleWrapper(handle: ExternalObject<Handle>, cls: AnyClass): object {
     const resolver = wrapperClassResolvers.get(cls);
     const wrapperClass = resolver === undefined ? cls : resolver(handle);
 
@@ -517,7 +545,7 @@ function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined
 }
 
 function findFundamentalWrapper(key: number): object | undefined {
-    const wrapper = getFundamentalWrapper(key);
+    const wrapper = fundamentalWrappers.get(key);
 
     if (wrapper === undefined) {
         return undefined;
@@ -529,7 +557,7 @@ function findFundamentalWrapper(key: number): object | undefined {
         return wrapper;
     }
 
-    forgetFundamentalWrapper(key);
+    fundamentalWrappers.forget(key);
 
     return undefined;
 }
@@ -554,7 +582,7 @@ function wrapFundamentalHandle(
     setHandle(instance, handle);
 
     if (ownedKey !== null) {
-        setFundamentalWrapper(ownedKey, instance);
+        fundamentalWrappers.set(ownedKey, instance);
     }
 
     return instance;
@@ -907,6 +935,7 @@ export {
     registerClassStruct,
     registerClassType,
     registerWrapperClass,
+    registerSharedWrapper,
     registerWrapperClassResolver,
     registerInterface,
     installInterfaces,

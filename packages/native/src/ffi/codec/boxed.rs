@@ -60,8 +60,9 @@ pub enum Lending {
     /// library lends it as `const`, so the callback only reads it.
     BorrowUniqueReadonly,
     /// The callback receives a copy of its own, which outlives the call. Copying a
-    /// reference-counted record takes another reference to the same instance, and a `GError`,
-    /// which callbacks read but never write through, is duplicated, as GJS does.
+    /// reference-counted record takes another reference to the same instance, a `GError`, which
+    /// callbacks read but never write through, is duplicated, as GJS does, and a
+    /// `GdkEventSequence`, which GDK never frees, stays the same pointer.
     Copy,
 }
 

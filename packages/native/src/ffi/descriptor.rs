@@ -103,8 +103,8 @@ fn boxed_giving(is_handed_over: Option<bool>) -> Giving {
     }
 }
 
-/// How a callback is lent a boxed record: a `GError` and a reference-counted record are copied,
-/// save one its descriptor marks writable only while unique, as bindings mark a mini object a
+/// How a callback is lent a boxed record: a `GError`, a `GdkEventSequence`, whose copy is the same
+/// pointer, and a reference-counted record are copied, save one its descriptor marks writable only while unique, as bindings mark a mini object a
 /// virtual method receives, a callback one its caller writes to meanwhile and any callback a
 /// `GstQuery`, which is borrowed while the callback holds its only reference, and any other record
 /// is borrowed.
@@ -114,7 +114,7 @@ fn boxed_lending(
     is_writable_when_unique: Option<bool>,
     is_const: Option<bool>,
 ) -> Lending {
-    if type_name == "GError" {
+    if matches!(type_name, "GError" | "GdkEventSequence") {
         Lending::Copy
     } else if !is_ref_counted.unwrap_or(false) {
         Lending::Borrow
