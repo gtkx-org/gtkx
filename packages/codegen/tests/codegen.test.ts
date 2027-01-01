@@ -7465,11 +7465,12 @@ describe("generated bindings", () => {
             const date = DateTime.new(0);
             const file = KeyFile.new();
             const year: string = date.toString("%Y");
-            const text: string = date.toString();
             const contents: [string, number] = file.toString();
             // @ts-expect-error the format is a string
             void (() => date.toString(1970));
-            console.log(JSON.stringify({ year, text, contents, texts: [\`\${date}\`, String(date), \`\${file}\`, "" + file] }));`;
+            // @ts-expect-error the function requires a format
+            void (() => date.toString());
+            console.log(JSON.stringify({ year, contents, texts: [\`\${date}\`, String(date), \`\${file}\`, "" + file] }));`;
 
         expect(diagnostics(directory.path, consumer)).toEqual([]);
         expect(sourceDiagnostics(gi.storeDir, "texts")).toEqual([]);
@@ -7485,7 +7486,6 @@ describe("generated bindings", () => {
 
         expect(JSON.parse(output)).toEqual({
             year: "1970",
-            text: objectText,
             contents: ["", 0],
             texts: [objectText, objectText, objectText, objectText],
         });

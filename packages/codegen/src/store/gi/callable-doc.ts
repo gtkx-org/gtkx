@@ -34,7 +34,8 @@ const UNTYPED_CALLBACK_NOTE =
     "its signature.";
 
 const TEXT_CONVERSION_NOTE =
-    "Without arguments, as when JavaScript turns the object into text, it returns `[object Object]`.";
+    "JavaScript calls it without arguments to turn the object into text, such as in a template literal, and then gets " +
+    "`[object Object]`.";
 
 const OWN_MAIN_LOOP_NOTE =
     "GLib's main loop runs until then: GTK still draws and calls signal handlers, but Node's event loop stands still, " +
