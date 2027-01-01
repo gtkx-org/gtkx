@@ -103,6 +103,19 @@ describe("a display that closes", () => {
         },
     );
 
+    it.concurrent.for([
+        { renderer: "gl", method: "close" },
+        { renderer: "vulkan", method: "close" },
+        { renderer: "gl", method: "runDispose" },
+        { renderer: "vulkan", method: "runDispose" },
+    ])(
+        "lets the app go on after $method() when a window drew on it with the $renderer renderer",
+        async ({ renderer, method }, { signal }) => {
+            const env = { GDK_DISABLE: "", GSK_RENDERER: renderer, GSK_CACHE_TIMEOUT: "1" };
+            expect(await runFixture("closed-display-cache.ts", [method], env, signal)).toBe("running");
+        },
+    );
+
     it("lets a surface be disposed after it", async ({ signal }) => {
         expect(await runFixture("closed-display-surface.ts", [], UNUSABLE_RELEASED_MEMORY, signal)).toBe("disposed");
     });

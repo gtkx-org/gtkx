@@ -2,11 +2,14 @@ import { clearContextAfterRenderers, type ExternalObject, getHandle, type Handle
 import { Display, GLContext } from "../gdk.js";
 
 const LIB = "libgtk-4.so.1";
+const GOBJECT = "libgobject-2.0.so.0";
 const getCurrentContext = t.bind(LIB, "gdk_gl_context_get_current", [], t.buffer);
 const getContextDisplay = t.bind(LIB, "gdk_gl_context_get_display", [t.buffer], t.object());
 const listWindows = t.bind(LIB, "gtk_window_list_toplevels", [], t.list(t.object(), "full"));
 const getWindowDisplay = t.bind(LIB, "gtk_widget_get_display", [t.object()], t.object());
 const destroyWindow = t.bind(LIB, "gtk_window_destroy", [t.object()], t.void);
+const getData = t.bind(GOBJECT, "g_object_get_data", [t.object(), t.string()], t.buffer);
+const disposeDevice = t.bind(GOBJECT, "g_object_run_dispose", [t.buffer], t.void);
 
 const methods: {
     close: Display["close"];
@@ -31,6 +34,22 @@ const clearContext = (display: Display): void => {
     }
 };
 
+/* TODO: GTK 4.22 keeps a timer that frees what its OpenGL or Vulkan renderers have cached for a display. The timer goes on
+ * after the display has closed, and then ends the process or frees the textures of another display. Disposing the device
+ * of those renderers stops it. Remove once every GTK release that GTKX supports stops the timer when its display closes,
+ * or GTKX requires a Glitter that does.
+ * https://github.com/gtkx-org/gtkx/issues/4263
+ */
+const stopCacheTimers = (display: Display): void => {
+    for (const key of ["-gsk-gl-device", "-gsk-vulkan-device"]) {
+        const device = getData(getHandle(display), key);
+
+        if (device !== null) {
+            disposeDevice(device);
+        }
+    }
+};
+
 /* TODO: GTK 4.22 closes a display with its windows still open and its OpenGL context still current. Destroy the windows
  * and clear the context after the `closed` handlers, which can open a window or make a context current. The context gets
  * no wrapper, which would keep it and its surface longer than the display. Remove once every GTK release that GTKX
@@ -40,6 +59,7 @@ const clearContext = (display: Display): void => {
  */
 const prepareClose = (display: Display): void => {
     destroyWindows(display);
+    stopCacheTimers(display);
     clearContext(display);
 };
 
