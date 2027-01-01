@@ -3,12 +3,12 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { sortStringsBy } from "@gtkx/utils";
 import { type Config, format, type NewPlugin, type PrettyFormatOptions } from "@vitest/pretty-format";
 import { future } from "virtual:gtkx-config";
-import { isPasswordWidget } from "./editable.js";
+import { isPasswordWidget, readMaskedText } from "./editable.js";
 import { formatRole } from "./role-helpers.js";
 import { type Container, descendants, isOnScreen, roots } from "./traversal.js";
 import {
-    computeAccessibleDescription,
-    computeAccessibleName,
+    getWidgetAccessibleDescription,
+    getWidgetAccessibleName,
     getWidgetStates,
     getWidgetText,
 } from "./widget-accessible-properties.js";
@@ -46,11 +46,11 @@ type FormatContext = {
 const DEFAULT_MAX_LENGTH = 7000;
 
 const accessibleAttrs = (widget: Gtk.Widget, text: string | null): [string, string][] => {
-    const name = computeAccessibleName(widget);
+    const name = getWidgetAccessibleName(widget, readMaskedText) ?? "";
 
     const attrs: [string, string][] = [
         ["accessible-name", name === text ? "" : name],
-        ["accessible-description", computeAccessibleDescription(widget)],
+        ["accessible-description", getWidgetAccessibleDescription(widget, readMaskedText) ?? ""],
         ...Object.entries(getWidgetStates(widget)).map(([state, isOn]): [string, string] => [
             `accessible-${state}`,
             isOn === true ? "true" : "",

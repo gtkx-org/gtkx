@@ -17,10 +17,12 @@ import {
 import {
     EDITABLE_ROLES,
     type EditableTarget,
+    findTextField,
     isEditable,
     isPasswordWidget,
     readEditableText,
     readMaskedText,
+    type TextReader,
 } from "./editable.js";
 import { getLinkText } from "./label-links.js";
 import { isNameFromAuthor, isNameFromContent, isNameProhibited } from "./role-naming.js";
@@ -51,6 +53,7 @@ type WidgetStates = {
 type HiddenCause = { widget: Gtk.Widget; cause: "hidden" | "unshown" | "transparent" };
 type TextProperty = Gtk.AccessibleProperty.LABEL | Gtk.AccessibleProperty.DESCRIPTION;
 type TextSource = "widget" | "reference" | "content";
+type TextRequest = { property: TextProperty; readText: TextReader; visited: Set<Gtk.Widget> };
 
 const EDITABLE_TEXT_PROPERTY = "text";
 const TEXT_PROPERTIES = ["label", EDITABLE_TEXT_PROPERTY, "title"];
@@ -183,6 +186,12 @@ const getWidgetText = (widget: Gtk.Accessible): string | null =>
     readPropertyText(widget) ?? readAccessibleTextContents(widget);
 
 const nonEmptyText = (text: string | null): string | null => (text === null || text === "" ? null : text);
+
+const readDisplayedText = (widget: Gtk.Editable): string => {
+    const field = findTextField(widget);
+
+    return field === null ? widget.getText() : (readAccessibleTextContents(field) ?? "");
+};
 
 const getWidgetMaskedText = (widget: Gtk.Accessible): string | null =>
     (isPasswordWidget(widget) ? nonEmptyText(readMaskedText(widget)) : null) ?? getWidgetText(widget);
@@ -374,8 +383,8 @@ const getInferredName = (widget: Gtk.Accessible, visited: Set<Gtk.Accessible> = 
     return nameFromAllowedSources(widget, role, visited);
 };
 
-const getWidgetAccessibleName = (widget: Gtk.Accessible): string | null =>
-    future.v3SpokenNames ? getSpokenName(widget) : getInferredName(widget);
+const getWidgetAccessibleName = (widget: Gtk.Accessible, readText: TextReader): string | null =>
+    future.v3SpokenNames ? getSpokenName(widget, readText) : getInferredName(widget);
 
 const getWidgetName = (widget: Gtk.Widget): string | null => widget.getName();
 
@@ -579,7 +588,9 @@ const getWidgetOwnLabel = (widget: Gtk.Widget): string | null =>
     readAccessibleString(widget, Gtk.AccessibleProperty.LABEL);
 
 const collectAccessibleNames = (targets: Gtk.Widget[]): string[] =>
-    targets.map(getTargetName).filter((text): text is string => text !== null && text !== "");
+    targets
+        .map((target) => getTargetName(target, readDisplayedText))
+        .filter((text): text is string => text !== null && text !== "");
 
 const isSelfLabelling = (widget: Gtk.Widget, targets: Gtk.Widget[]): boolean => {
     const own = new Set(descendants(widget));
@@ -634,22 +645,20 @@ const getWidgetExternalLabelText = (widget: Gtk.Widget): string | null => {
 
 const hasVisibleText = (text: string | null): text is string => text !== null && /\S/.test(text);
 
-const getReferencedParts = (target: Gtk.Widget, property: TextProperty, visited: Set<Gtk.Widget>): string[] => {
-    visited.add(target);
-    const parts = getTextParts(target, property, visited, "reference");
+const getReferencedParts = (target: Gtk.Widget, request: TextRequest): string[] => {
+    request.visited.add(target);
+    const parts = getTextParts(target, request, "reference");
 
     if (parts.length === 0) {
-        visited.delete(target);
+        request.visited.delete(target);
     }
 
     return parts;
 };
 
-const getRelatedParts = (
-    accessible: Gtk.Accessible,
-    property: TextProperty,
-    visited: Set<Gtk.Widget>,
-): string[] | null => {
+const getRelatedParts = (accessible: Gtk.Accessible, request: TextRequest): string[] | null => {
+    const { property, visited } = request;
+
     if (
         !Gtk.testAccessibleHasRelation(accessible, TEXT_RELATIONS[property]) ||
         (property === Gtk.AccessibleProperty.LABEL && isLabelPreferred(accessible))
@@ -664,16 +673,20 @@ const getRelatedParts = (
         if (visited.has(target)) {
             isTargetVisited = true;
         } else {
-            parts.push(...getReferencedParts(target, property, visited));
+            parts.push(...getReferencedParts(target, request));
         }
     }
 
     return parts.length === 0 && !isTargetVisited && future.v3UseGlitter ? null : parts;
 };
 
-const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRole): string[] | null => {
+const getControlValueParts = (
+    accessible: Gtk.Accessible,
+    role: Gtk.AccessibleRole,
+    readText: TextReader,
+): string[] | null => {
     if (role === Gtk.AccessibleRole.TEXT_BOX) {
-        const text = isEditable(accessible) ? readMaskedText(accessible) : null;
+        const text = accessible instanceof Gtk.Editable ? readText(accessible) : null;
 
         return hasVisibleText(text) ? [text] : [];
     }
@@ -691,24 +704,19 @@ const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRo
 
 const isTooltipText = (widget: Gtk.Widget, property: TextProperty, tooltip: string | null): tooltip is string =>
     hasVisibleText(tooltip) &&
-    (property === Gtk.AccessibleProperty.LABEL || tooltip !== getWidgetAccessibleName(widget));
+    (property === Gtk.AccessibleProperty.LABEL || tooltip !== getWidgetAccessibleName(widget, readDisplayedText));
 
 const isHiddenFrom = (source: TextSource, accessible: Gtk.Accessible): boolean =>
     source !== "reference" && readAccessibleFlag(accessible, Gtk.AccessibleState.HIDDEN) === true;
 
-const getAuthorParts = (
-    accessible: Gtk.Accessible,
-    property: TextProperty,
-    visited: Set<Gtk.Widget>,
-    source: TextSource,
-): string[] | null => {
-    const related = source === "reference" ? null : getRelatedParts(accessible, property, visited);
+const getAuthorParts = (accessible: Gtk.Accessible, request: TextRequest, source: TextSource): string[] | null => {
+    const related = source === "reference" ? null : getRelatedParts(accessible, request);
 
     if (related !== null) {
         return related;
     }
 
-    const text = readAccessibleString(accessible, property);
+    const text = readAccessibleString(accessible, request.property);
 
     return text ? [text] : null;
 };
@@ -725,18 +733,14 @@ const getTooltipParts = (widget: Gtk.Widget, property: TextProperty): string[] =
     return isTooltipText(widget, property, tooltip) ? [tooltip] : [];
 };
 
-const getTextParts = (
-    accessible: Gtk.Accessible,
-    property: TextProperty,
-    visited: Set<Gtk.Widget>,
-    source: TextSource,
-): string[] => {
+const getTextParts = (accessible: Gtk.Accessible, request: TextRequest, source: TextSource): string[] => {
     if (isHiddenFrom(source, accessible)) {
         return [];
     }
 
+    const { property, readText } = request;
     const role = accessible.getAccessibleRole();
-    const authorParts = isNameFromAuthor(role) ? getAuthorParts(accessible, property, visited, source) : null;
+    const authorParts = isNameFromAuthor(role) ? getAuthorParts(accessible, request, source) : null;
 
     if (authorParts !== null) {
         return authorParts;
@@ -744,7 +748,7 @@ const getTextParts = (
 
     const controlValue =
         property === Gtk.AccessibleProperty.LABEL && source !== "widget"
-            ? getControlValueParts(accessible, role)
+            ? getControlValueParts(accessible, role, readText)
             : null;
 
     if (controlValue !== null) {
@@ -757,7 +761,7 @@ const getTextParts = (
 
     const content =
         source !== "widget" || isNameFromContent(role)
-            ? contentChildren(accessible).flatMap((child) => getTextParts(child, property, visited, "content"))
+            ? contentChildren(accessible).flatMap((child) => getTextParts(child, request, "content"))
             : [];
 
     return content.length > 0 ? content : getTooltipParts(accessible, property);
@@ -779,24 +783,32 @@ const findButtonWrapper = (accessible: Gtk.Accessible): Gtk.Widget | null => {
     return parent !== null && isButtonWrapper(accessible, parent) ? parent : null;
 };
 
-const getComputedText = (accessible: Gtk.Accessible, property: TextProperty): string | null =>
+const getComputedText = (accessible: Gtk.Accessible, property: TextProperty, readText: TextReader): string | null =>
     isNameProhibited(accessible.getAccessibleRole())
         ? null
-        : joinTexts(getTextParts(findButtonWrapper(accessible) ?? accessible, property, new Set(), "widget"));
+        : joinTexts(
+              getTextParts(
+                  findButtonWrapper(accessible) ?? accessible,
+                  { property, readText, visited: new Set() },
+                  "widget",
+              ),
+          );
 
-const readTextContents = (widget: Gtk.Widget): string | null =>
-    readAccessibleTextContents(widget) ??
-    (widget instanceof Gtk.Editable ? nonEmptyText(readMaskedText(widget)) : null);
+const readTextContents = (widget: Gtk.Widget, readText: TextReader): string | null => {
+    const text = widget instanceof Gtk.Editable ? readText(widget) : readAccessibleTextContents(widget);
 
-const getOwnName = (widget: Gtk.Widget): string | null =>
-    future.v3SpokenNames ? getComputedText(widget, Gtk.AccessibleProperty.LABEL) : getInferredName(widget);
+    return hasVisibleText(text) ? text : null;
+};
 
-const getPresentedName = (target: Gtk.Widget): string | null =>
-    (readAccessibleFlag(target, Gtk.AccessibleState.HIDDEN) === true ? null : getOwnName(target)) ||
-    readTextContents(target);
+const getOwnName = (widget: Gtk.Widget, readText: TextReader): string | null =>
+    future.v3SpokenNames ? getComputedText(widget, Gtk.AccessibleProperty.LABEL, readText) : getInferredName(widget);
 
-const getTargetName = (target: Gtk.Widget): string | null =>
-    future.v3SpokenNames ? getPresentedName(target) : getInferredName(target);
+const getPresentedName = (target: Gtk.Widget, readText: TextReader): string | null =>
+    (readAccessibleFlag(target, Gtk.AccessibleState.HIDDEN) === true ? null : getOwnName(target, readText)) ||
+    readTextContents(target, readText);
+
+const getTargetName = (target: Gtk.Widget, readText: TextReader): string | null =>
+    future.v3SpokenNames ? getPresentedName(target, readText) : getInferredName(target);
 
 const isPresented = (accessible: Gtk.Accessible): boolean => {
     const role = accessible.getAccessibleRole();
@@ -808,28 +820,33 @@ const isPresented = (accessible: Gtk.Accessible): boolean => {
     );
 };
 
-const getRelationNames = (accessible: Gtk.Accessible, relation: Gtk.AccessibleRelation): string | null =>
+const getRelationNames = (
+    accessible: Gtk.Accessible,
+    relation: Gtk.AccessibleRelation,
+    readText: TextReader,
+): string | null =>
     joinTexts(
         (readAccessibleWidgets(accessible, relation) ?? [])
-            .map(getPresentedName)
+            .map((target) => getPresentedName(target, readText))
             .filter((text): text is string => text !== null),
     );
 
-const getSpokenName = (accessible: Gtk.Accessible): string | null =>
+const getSpokenName = (accessible: Gtk.Accessible, readText: TextReader): string | null =>
     isPresented(accessible)
-        ? (getComputedText(accessible, Gtk.AccessibleProperty.LABEL) ??
-          getRelationNames(accessible, Gtk.AccessibleRelation.LABELLED_BY))
+        ? (getComputedText(accessible, Gtk.AccessibleProperty.LABEL, readText) ??
+          getRelationNames(accessible, Gtk.AccessibleRelation.LABELLED_BY, readText))
         : null;
 
-const getDescribedByNames = (accessible: Gtk.Accessible): string | null => {
-    const text = getRelationNames(accessible, Gtk.AccessibleRelation.DESCRIBED_BY);
+const getDescribedByNames = (accessible: Gtk.Accessible, readText: TextReader): string | null => {
+    const text = getRelationNames(accessible, Gtk.AccessibleRelation.DESCRIBED_BY, readText);
 
-    return text === getWidgetAccessibleName(accessible) ? null : text;
+    return text === getWidgetAccessibleName(accessible, readText) ? null : text;
 };
 
-const getWidgetAccessibleDescription = (accessible: Gtk.Accessible): string | null =>
+const getWidgetAccessibleDescription = (accessible: Gtk.Accessible, readText: TextReader): string | null =>
     isPresented(accessible)
-        ? (getComputedText(accessible, Gtk.AccessibleProperty.DESCRIPTION) ?? getDescribedByNames(accessible))
+        ? (getComputedText(accessible, Gtk.AccessibleProperty.DESCRIPTION, readText) ??
+          getDescribedByNames(accessible, readText))
         : null;
 
 const isExcluded = (accessible: Gtk.Accessible): boolean =>
@@ -865,20 +882,24 @@ const buildInaccessibilityCheck = (): ((target: Gtk.Accessible) => boolean) => {
  * @param target The widget or accessible object to test.
  */
 const isInaccessible = (target: Gtk.Accessible): boolean => buildInaccessibilityCheck()(target);
+
 /**
  * Returns the accessible name of a widget or another accessible object, as `toHaveAccessibleName` compares it, or
  * an empty string when it has none.
  *
  * @param widget The widget or accessible object to name.
  */
-const computeAccessibleName = (widget: Gtk.Accessible): string => getWidgetAccessibleName(widget) ?? "";
+const computeAccessibleName = (widget: Gtk.Accessible): string =>
+    getWidgetAccessibleName(widget, readDisplayedText) ?? "";
+
 /**
  * Returns the accessible description of a widget or another accessible object, as `toHaveAccessibleDescription`
  * compares it, or an empty string when it has none.
  *
  * @param widget The widget or accessible object to describe.
  */
-const computeAccessibleDescription = (widget: Gtk.Accessible): string => getWidgetAccessibleDescription(widget) ?? "";
+const computeAccessibleDescription = (widget: Gtk.Accessible): string =>
+    getWidgetAccessibleDescription(widget, readDisplayedText) ?? "";
 
 export {
     buildInaccessibilityCheck,
@@ -886,6 +907,7 @@ export {
     computeAccessibleName,
     getShownText,
     isTextWidget,
+    readDisplayedText,
     getWidgetMaskedText,
     getWidgetText,
     getWidgetTextContent,

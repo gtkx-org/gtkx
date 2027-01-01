@@ -14,6 +14,7 @@ import {
     readAccessibleProperty,
     readAccessibleState,
 } from "./accessible-native.js";
+import { readMaskedText, type TextReader } from "./editable.js";
 import { getDefaultNormalizer } from "./normalize.js";
 import {
     queryAllByDisplayValue,
@@ -27,10 +28,9 @@ import { compareStyle } from "./style-rules.js";
 import { type Container, descendants } from "./traversal.js";
 import {
     type CheckedState,
-    computeAccessibleDescription,
-    computeAccessibleName,
     findHiddenCause,
     getTargetName,
+    getWidgetAccessibleDescription,
     getWidgetAccessibleName,
     getWidgetCheckedState,
     getWidgetDisplayValue,
@@ -45,6 +45,7 @@ import {
     isWidgetDisabled,
     isWidgetInvalid,
     isWidgetValueMatch,
+    readDisplayedText,
 } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
 import { isWidgetRooted, isWindowActivated } from "./window-state.js";
@@ -90,7 +91,14 @@ type RoleQueryArgs = [role: Gtk.AccessibleRole, options?: ByRoleOptions];
 type TextQueryArgs = [text: Matcher, options?: MatcherOptions];
 /** Counts the descendants a query family finds under the received widget. */
 type ContainmentMatcher<Args extends unknown[]> = (received: unknown, ...args: Args) => MatcherResult;
-type TextMatcherContext = { matcherName: string; widget: Gtk.Accessible; actual: string | null };
+
+type TextMatcherContext = {
+    matcherName: string;
+    widget: Gtk.Accessible;
+    actual: string | null;
+    readPrinted: () => string | null;
+};
+
 type MatcherSubject<S extends Gtk.Accessible> = (received: unknown, matcherName: string) => S;
 type ClassArguments = { expected: ClassExpectation[]; isExact: boolean };
 type QueryAll<Args extends unknown[]> = (container: Container, ...args: Args) => object[];
@@ -379,14 +387,14 @@ const displayValueMatcher: TextMatcher = textMatcher("toHaveDisplayValue", asWid
 const toHaveAccessibleName: TextMatcher = textMatcher(
     "toHaveAccessibleName",
     asAccessible,
-    computeAccessibleName,
+    (widget, readText) => getWidgetAccessibleName(widget, readText) ?? "",
     "exact",
 );
 
 const toHaveAccessibleDescription: TextMatcher = textMatcher(
     "toHaveAccessibleDescription",
     asAccessible,
-    computeAccessibleDescription,
+    (widget, readText) => getWidgetAccessibleDescription(widget, readText) ?? "",
     "exact",
 );
 
@@ -550,7 +558,7 @@ const asObject = (received: unknown, matcherName: string): GObject.Object => {
 
 const describeWidget = (widget: Gtk.Accessible): string => {
     const role = Gtk.AccessibleRole[widget.getAccessibleRole()];
-    const name = getWidgetAccessibleName(widget);
+    const name = getWidgetAccessibleName(widget, readMaskedText);
 
     return name === null ? `<${role}>` : `<${role} name=${JSON.stringify(name)}>`;
 };
@@ -590,14 +598,14 @@ const describeExpected = (expected: TextExpectation): string =>
 
 const negationPrefix = (isPass: boolean): string => (isPass ? "not " : "");
 
-const nonEmptyResult = ({ matcherName, widget, actual }: TextMatcherContext): MatcherResult => {
+const nonEmptyResult = ({ matcherName, widget, actual, readPrinted }: TextMatcherContext): MatcherResult => {
     const isPass = actual !== null && actual !== "";
 
     return {
         pass: isPass,
         message: () =>
             `expected widget ${negationPrefix(isPass)}to have a non-empty value for ${matcherName}, ` +
-            `but got ${JSON.stringify(actual)}\n${describeWidget(widget)}`,
+            `but got ${JSON.stringify(readPrinted())}\n${describeWidget(widget)}`,
     };
 };
 
@@ -605,7 +613,7 @@ const matchedResult = (context: TextMatcherContext, expected: TextExpectation, i
     pass: isPass,
     message: () =>
         `expected widget ${negationPrefix(isPass)}${context.matcherName} ${describeExpected(expected)}, ` +
-        `but received ${JSON.stringify(context.actual)}\n${describeWidget(context.widget)}`,
+        `but received ${JSON.stringify(context.readPrinted())}\n${describeWidget(context.widget)}`,
 });
 
 const stateResult = (widget: Gtk.Accessible, stateName: string, isPass: boolean): MatcherResult => ({
@@ -726,7 +734,7 @@ const globalExpect = (): ExpectExtend | null => {
     return null;
 };
 
-function readErrorMessageText(widget: Gtk.Accessible): string | null {
+function readErrorMessageText(widget: Gtk.Accessible, readText: TextReader): string | null {
     if (isWidgetInvalid(widget) !== true) {
         return null;
     }
@@ -737,7 +745,7 @@ function readErrorMessageText(widget: Gtk.Accessible): string | null {
         return null;
     }
 
-    const texts = targets.map(getTargetName).filter((text) => text !== null);
+    const texts = targets.map((target) => getTargetName(target, readText)).filter((text) => text !== null);
 
     return texts.length > 0 ? texts.join(" ") : null;
 }
@@ -783,13 +791,19 @@ function exactClassResult(widget: Gtk.Widget, actual: string[], expected: ClassE
 function textMatcher<S extends Gtk.Accessible>(
     matcherName: string,
     asSubject: MatcherSubject<S>,
-    read: (widget: S) => string | null,
+    read: (widget: S, readText: TextReader) => string | null,
     mode: "exact" | "substring",
 ): TextMatcher {
     return (received: unknown, expected?: TextExpectation): MatcherResult => {
         const widget = asSubject(received, matcherName);
-        const actual = read(widget);
-        const context: TextMatcherContext = { matcherName, widget, actual };
+        const actual = read(widget, readDisplayedText);
+
+        const context: TextMatcherContext = {
+            matcherName,
+            widget,
+            actual,
+            readPrinted: () => read(widget, readMaskedText),
+        };
 
         if (expected === undefined) {
             return nonEmptyResult(context);

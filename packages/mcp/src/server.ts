@@ -575,7 +575,8 @@ const widgetPropsTool = (appRouter: AppRouter): Tool =>
             "parent is hidden, its popover is closed or its stack shows another page; request the `visible` property " +
             "for the widget's own setting. `description`, the accessible description, and `checked`, `pressed`, " +
             "`selected`, `expanded`, `busy`, `invalid` and `required` each appear only on a widget that has them. " +
-            "The `text` of a field that hides what the user types is a dot for each character. Names, descriptions " +
+            "The `text` of a field that hides what the user types is a dot for each character, also in the " +
+            "`name` or `description` of another widget and while the field shows it. Names, descriptions " +
             `and texts end after ${String(DEFAULT_TEXT_LENGTH)} characters; \`maxTextLength\` changes that. ` +
             `Defaults to ${String(DEFAULT_SUBTREE_DEPTH)} levels; \`maxDepth\` changes ` +
             `the depth. Results contain at most ${String(MAX_SUBTREE_WIDGETS)} widgets, in breadth-first ` +

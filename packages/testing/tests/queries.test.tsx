@@ -40,6 +40,8 @@ import {
     GtkSpinButton,
     GtkStringList,
     GtkSwitch,
+    GtkTextBuffer,
+    GtkTextView,
     GtkToggleButton,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
@@ -47,6 +49,8 @@ import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import {
     cleanup,
+    computeAccessibleDescription,
+    computeAccessibleName,
     findAllByDisplayValue,
     findAllByLabelText,
     findAllByName,
@@ -747,9 +751,113 @@ describe("text that a password field gives to another widget", () => {
         expect(screen.getByName("cell")).toHaveAccessibleName(DOTS);
         expect(screen.getByName("copy")).toHaveAccessibleName(DOTS);
     });
+
+    it("is the text in an accessible description while the field shows it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="copy" label="Copy" accessibleDescribedBy={targets} />}
+                labeller={(ref) => <GtkPasswordEntry ref={ref} text="hunter2" showPeekIcon />}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByName("copy")).toHaveAccessibleDescription("hunter2");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Hide Text" }));
+        expect(screen.getByName("copy")).toHaveAccessibleDescription(DOTS);
+    });
+
+    it.runIf(future.v3SpokenNames)("is the text in an accessible name while the field shows it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="copy" accessibleLabelledBy={targets} />}
+                labeller={(ref) => (
+                    <GtkBox name="cell" accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                        <GtkPasswordEntry ref={ref} text="hunter2" showPeekIcon />
+                    </GtkBox>
+                )}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByName("cell")).toHaveAccessibleName("hunter2");
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "hunter2" })).toBe(screen.getByName("copy"));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Hide Text" }));
+        expect(screen.getByName("cell")).toHaveAccessibleName(DOTS);
+        expect(screen.getByName("copy")).toHaveAccessibleName(DOTS);
+    });
+
+    it("is nothing when the field has no character to show for it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => (
+                    <VBox>
+                        <GtkButton name="named" accessibleLabelledBy={targets} />
+                        <GtkButton name="described" label="Copy" accessibleDescribedBy={targets} />
+                    </VBox>
+                )}
+                labeller={(ref) => <GtkEntry ref={ref} text="hunter2" visibility={false} invisibleChar={0} />}
+            />,
+        );
+
+        expect(computeAccessibleName(screen.getByName("named"))).toBe("");
+        expect(computeAccessibleDescription(screen.getByName("described"))).toBe("");
+    });
+});
+
+describe.runIf(future.v3SpokenNames)("messages about widgets that take the text a password field shows", () => {
+    it.each<[string, () => unknown]>([
+        ["a failed name query", () => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Paste" })],
+        [
+            "toHaveAccessibleName",
+            () => {
+                expect(screen.getByName("copy")).toHaveAccessibleName("Paste");
+            },
+        ],
+        [
+            "toHaveAccessibleName without an argument",
+            () => {
+                expect(screen.getByName("copy")).not.toHaveAccessibleName();
+            },
+        ],
+        [
+            "toHaveAccessibleDescription",
+            () => {
+                expect(screen.getByName("note")).toHaveAccessibleDescription("Paste");
+            },
+        ],
+        ["a pointer helper", () => userEvent.click(screen.getByName("copy"))],
+    ])("keep the dots in %s", async (_source, fail) => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => (
+                    <VBox>
+                        <GtkButton name="copy" canTarget={false} accessibleLabelledBy={targets} />
+                        <GtkButton name="note" label="Note" accessibleDescribedBy={targets} />
+                    </VBox>
+                )}
+                labeller={(ref) => <GtkPasswordEntry ref={ref} text="hunter2" showPeekIcon />}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "hunter2" })).toBe(screen.getByName("copy"));
+        const error: unknown = await Promise.try(fail).catch((reason: unknown) => reason);
+        expect(String(error)).toMatch(/(\S)\1{6}/u);
+        expect(String(error)).not.toContain("hunter2");
+    });
 });
 
 describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenNames", () => {
+    it("leaves a cell that holds a text view without a name", async () => {
+        await render(
+            <GtkBox name="cell" accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                <GtkTextView buffer={<GtkTextBuffer text="Dear Ada" />} />
+            </GtkBox>,
+        );
+
+        expect(computeAccessibleName(screen.getByName("cell"))).toBe("");
+    });
+
     it("leaves a font button's font, a page title and an outer row naming nothing", async () => {
         await renderUnspokenNames();
         const font = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a font" });

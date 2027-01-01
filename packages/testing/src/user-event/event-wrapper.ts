@@ -3,6 +3,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { future } from "virtual:gtkx-config";
 import { runStepsInAct, runWithActEnvironment, type Step } from "../act.js";
 import { getConfig } from "../config.js";
+import { readMaskedText } from "../editable.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { formatRole } from "../role-helpers.js";
 import { delay, now } from "../timers.js";
@@ -93,7 +94,7 @@ const widgetNameAttribute = (widget: Gtk.Accessible): string => {
 };
 
 const describeWidget = (widget: Gtk.Accessible): string => {
-    const accessibleName = attribute("accessible-name", getWidgetAccessibleName(widget));
+    const accessibleName = attribute("accessible-name", getWidgetAccessibleName(widget, readMaskedText));
     const role = attribute("role", formatRole(widget.getAccessibleRole()));
 
     return `<${getTypeTag(widget)}${accessibleName}${widgetNameAttribute(widget)}${role}>`;

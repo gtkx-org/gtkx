@@ -1,6 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
 
 type EditableTarget = Gtk.Editable | Gtk.TextView;
+type TextReader = (widget: Gtk.Editable) => string;
 
 const EDITABLE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
     Gtk.AccessibleRole.TEXT_BOX,
@@ -56,15 +57,19 @@ const isPasswordWidget = (widget: Gtk.Accessible): widget is Gtk.Editable & Gtk.
 const readMaskedText = (widget: EditableTarget): string => {
     const field = findPasswordField(widget);
 
-    return field === null ? readEditableText(widget) : field.getInvisibleChar().repeat(field.getTextLength());
+    return field === null
+        ? readEditableText(widget)
+        : field.getInvisibleChar().replace("\0", " ").repeat(field.getTextLength());
 };
 
 export {
     EDITABLE_ROLES,
+    findTextField,
     isEditable,
     isPasswordWidget,
     getEditableDelegate,
     readEditableText,
     readMaskedText,
     type EditableTarget,
+    type TextReader,
 };

@@ -220,6 +220,7 @@ describe("gtkx mcp", () => {
                 <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                     <GtkPasswordEntry accessibleLabel="Password" text="secret-1" />
                     <GtkEntry accessibleLabel="Token" visibility={false} text="secret-2" />
+                    <GtkEntry accessibleLabel="Pin" visibility={false} invisibleChar={0} text="secret-4" />
                     <GtkEntry accessibleLabel="User" text="ada" />
                     <GtkListBox>
                         <AdwPasswordEntryRow
@@ -244,6 +245,7 @@ describe("gtkx mcp", () => {
                 expect(fields.map(({ name, text }) => [name, text])).toEqual([
                     ["Password", hidden],
                     ["Token", hidden],
+                    ["Pin", " ".repeat(8)],
                     ["User", "ada"],
                     ["Passphrase", hidden],
                 ]);
@@ -993,6 +995,42 @@ describe("gtkx mcp", () => {
                         options: { name: "Advanced Proxy settings" },
                     }),
                 ).toEqual([expect.objectContaining({ type: "Expander", name: "Advanced Proxy settings" })]);
+            });
+        });
+    });
+
+    it("answers MCP with dots for a password that a field shows in the name of another widget", async () => {
+        using project = createProject({ future: { v3SpokenNames: true } });
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkPasswordEntry } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                    <GtkPasswordEntry text="secret-1" showPeekIcon />
+                </GtkBox>
+            );`,
+        );
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const queryByRole = (value: string, name: string) =>
+                    queryWidgets(client, { by: "role", value, options: { name } });
+
+                const [icon] = await queryByRole("img", "Show Text");
+                await callTool(client, "gtkx_click", { widgetId: icon?.id });
+                const [cell] = await queryByRole("grid_cell", "secret-1");
+                expect(cell?.name).toMatch(/^(.)\1{7}$/u);
+                const { text: props } = await callTool(client, "gtkx_get_widget_props", { widgetId: cell?.id });
+                const { text: tree } = await callTool(client, "gtkx_get_widget_tree", {});
+                expect(tree).toContain(`accessible-name="${String(cell?.name)}"`);
+
+                for (const answer of [props, tree]) {
+                    expect(answer).not.toContain("secret-1");
+                }
             });
         });
     });
