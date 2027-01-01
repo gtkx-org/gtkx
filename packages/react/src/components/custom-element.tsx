@@ -57,7 +57,7 @@ type ElementComponentProps<P> = P extends { ref?: Ref<(infer Self) | null> | und
     : P;
 
 /** The component that {@link createElementComponent} creates for the props `P`. */
-type ElementComponent<P> = (props: ElementComponentProps<P>) => ReactNode;
+type ElementComponent<P> = (props: ElementComponentProps<NoInfer<P>>) => ReactNode;
 
 const componentFactories: Record<string, unknown> = internal;
 
