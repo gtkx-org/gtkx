@@ -3,6 +3,7 @@ import {
     connectSignalByName,
     disconnectSignal,
     findSignalListener,
+    holdReceiver,
     type SignalHandler,
     type TypedSignalHandler,
     type SignalHandlerId,
@@ -99,9 +100,12 @@ const acceptingHandler =
  * `undefined` does, such as `false` for a boolean. Answer such a signal with a handler connected through `connect` after
  * calling `once`, because a handler that ends the emission keeps the handlers connected after it from running.
  *
- * A pending promise keeps neither the object nor the process alive: when the object is finalized first, the promise
- * never settles and is collected with it, and a helper process must hold itself open with {@link keepAlive} while it
- * waits.
+ * A pending promise keeps the object alive until it settles or the `AbortSignal` aborts. Pass a `signal` when the wait
+ * can end without an emission, because the object then stays in memory otherwise. Disposing the object, as destroying a
+ * window does, disconnects the handlers, so the promise then never settles and no longer keeps the object.
+ *
+ * A pending promise does not keep the process alive: a helper process must hold itself open with {@link keepAlive}
+ * while it waits.
  *
  * @example
  * ```ts
@@ -157,7 +161,9 @@ function once<T extends object, K extends SignalName<NoInfer<T>>>(
 
     try {
         signal?.throwIfAborted();
-        handlerIds.push(connectSignalByName(instance, name, acceptingHandler(filter, accept, fail)));
+        const handlerId = connectSignalByName(instance, name, acceptingHandler(filter, accept, fail));
+        holdReceiver(instance, handlerId);
+        handlerIds.push(handlerId);
 
         if (rejectOn !== undefined) {
             handlerIds.push(
