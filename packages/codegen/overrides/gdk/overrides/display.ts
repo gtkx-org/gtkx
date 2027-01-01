@@ -1,4 +1,4 @@
-import { type ExternalObject, getHandle, type Handle, t } from "@gtkx/runtime/internal";
+import { clearContextAfterRenderers, type ExternalObject, getHandle, type Handle, t } from "@gtkx/runtime/internal";
 import { Display, GLContext } from "../gdk.js";
 
 const LIB = "libgtk-4.so.1";
@@ -61,3 +61,11 @@ methods.runDispose = function (this: Display): void {
     prepareClose(this);
     runDispose.call(this);
 };
+
+/* TODO: GTK 4.22 leaves an OpenGL context current when a renderer goes away. A display that closes lets go of the
+ * renderer with which it read its dmabuf formats after the `closed` handlers, so clear the context with the renderer.
+ * Remove once every GTK release that GTKX supports clears the context when its display closes, or GTKX requires Glitter,
+ * which does.
+ * https://github.com/gtkx-org/gtkx/issues/4202
+ */
+clearContextAfterRenderers();

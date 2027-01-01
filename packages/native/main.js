@@ -5,6 +5,7 @@ export {
     bindCall,
     bindFunction,
     clearBeforeDispose,
+    clearContextAfterRenderers,
     compileDescriptor,
     compileFields,
     createFunction,
