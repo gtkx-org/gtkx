@@ -1,34 +1,49 @@
 import { Object as GObject, Value } from "@gtkx/gi/gobject";
-import { deferFinalization, getHandle, propertyReadComplete } from "@gtkx/runtime/internal";
+import {
+    deferFinalization,
+    getHandle,
+    keepWhileFollowed,
+    keepWrapper,
+    propertyReadComplete,
+} from "@gtkx/runtime/internal";
 import { Assistant, Notebook, Stack } from "../gtk.js";
 
-type PagesOwner = {
-    getPages: () => GObject;
-    getProperty: GObject["getProperty"];
-    getv: GObject["getv"];
-};
+type ModelOwner<Getter extends string> = Record<Getter, () => GObject> & Pick<GObject, "getProperty" | "getv">;
+type KeepOwner = (owner: object, model: GObject) => void;
 
-function keepPagesOwner(prototype: PagesOwner): void {
-    const { getPages, getProperty, getv } = prototype;
+function keepModelOwner<Getter extends string>(
+    prototype: ModelOwner<Getter>,
+    getter: Getter,
+    property: string,
+    keepOwner: KeepOwner,
+): void {
+    const { [getter]: getModel, getProperty, getv } = prototype;
 
-    function completePropertyRead(this: PagesOwner, propertyName: string, value: unknown): void {
-        if (propertyName === "pages" && value instanceof GObject) {
-            deferFinalization(getHandle(this), getHandle(value));
+    function completePropertyRead(this: object, propertyName: string, value: unknown): void {
+        if (propertyName === property && value instanceof GObject) {
+            keepOwner(this, value);
         }
     }
 
-    function completeValueRead(owner: PagesOwner, propertyName: string, value: unknown): void {
-        if (propertyName === "pages") {
+    function completeValueRead(owner: object, propertyName: string, value: unknown): void {
+        if (propertyName === property) {
             completePropertyRead.call(owner, propertyName, value instanceof Value ? value.getObject() : value);
         }
     }
 
-    prototype.getPages = function (): GObject {
-        const pages = getPages.call(this);
-        completePropertyRead.call(this, "pages", pages);
+    Object.defineProperties(prototype, {
+        [getter]: {
+            value: function (this: ModelOwner<Getter>): GObject {
+                const model = getModel.call(this);
+                keepOwner(this, model);
 
-        return pages;
-    };
+                return model;
+            },
+            writable: true,
+            configurable: true,
+        },
+        [propertyReadComplete]: { value: completePropertyRead },
+    });
 
     prototype.getProperty = function (propertyName, value): void {
         getProperty.call(this, propertyName, value);
@@ -44,12 +59,34 @@ function keepPagesOwner(prototype: PagesOwner): void {
 
         return values;
     };
-
-    Object.defineProperty(prototype, propertyReadComplete, { value: completePropertyRead });
 }
 
-for (const { prototype } of [Assistant, Notebook, Stack]) {
-    keepPagesOwner(prototype);
+const keepAllocated: KeepOwner = (owner, model) => {
+    deferFinalization(getHandle(owner), getHandle(model));
+};
+
+/* TODO: GTK 4.22 and libadwaita 1.9 end the app when a list still shows the model of a notebook, an assistant, a stack or
+ * a similar widget that goes away. Keep the widget as long as something follows its model. Remove once GTKX requires
+ * Glitter 50.48, or releases of both in which the model can outlive its widget.
+ * https://github.com/gtkx-org/gtkx/issues/2658
+ * https://github.com/gtkx-org/gtkx/issues/4217
+ * https://github.com/gtkx-org/gtkx/issues/4219
+ * https://github.com/gtkx-org/gtkx/issues/4220
+ */
+const keepFollowed: KeepOwner = (owner, model) => {
+    keepWrapper(owner);
+    keepWhileFollowed(getHandle(owner), getHandle(model));
+};
+
+const keepPagesOwner: KeepOwner = (owner, pages) => {
+    keepAllocated(owner, pages);
+    keepFollowed(owner, pages);
+};
+
+keepModelOwner(Stack.prototype, "getPages", "pages", keepAllocated);
+
+for (const { prototype } of [Assistant, Notebook]) {
+    keepModelOwner(prototype, "getPages", "pages", keepPagesOwner);
 }
 
-export { keepPagesOwner };
+export { keepFollowed, keepModelOwner, keepPagesOwner };

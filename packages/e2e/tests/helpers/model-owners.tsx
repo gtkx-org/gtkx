@@ -151,4 +151,4 @@ const MODEL_OWNERS: Record<string, ComponentType<ModelOwnerProps>> = {
     ),
 };
 
-export { MODEL_OWNERS, type ModelOwnerProps };
+export { MODEL_OWNERS, type ModelOwnerProps, PagesList };

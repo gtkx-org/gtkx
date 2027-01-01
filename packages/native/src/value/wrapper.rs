@@ -13,6 +13,7 @@ use napi::{Env, sys};
 use petgraph::algo::kosaraju_scc;
 use petgraph::graphmap::DiGraphMap;
 
+use crate::api::keep_while_followed::pass_to_followed_model;
 use crate::handle::{Handle, surface};
 use crate::host::callback_error::CallbackErrorScope;
 use crate::host::panic_handler::guard_ffi_boundary;
@@ -633,8 +634,10 @@ unsafe fn remove_toggle_ref(
     handle: &Rc<WrapperHandle>,
     finalized: &AtomicBool,
 ) {
-    // SAFETY: the caller passes a live object that still has the toggle reference `install` added
-    // with the same callback and data.
+    // SAFETY: the caller passes a live object.
+    pass_to_followed_model(&*unsafe { borrow_object(gobject) });
+    // SAFETY: the object still has the toggle reference `install` added with the same callback and
+    // data.
     unsafe {
         glib::gobject_ffi::g_object_remove_toggle_ref(
             gobject,
@@ -758,6 +761,7 @@ unsafe fn detach_owned(
     } else {
         Vec::new()
     };
+    pass_to_followed_model(&object);
     unregister_toggle(gobject, &handle);
     apply_wrapper_level(&handle, handle.napi_ref.get(), true);
     handle.holds_toggle.set(false);

@@ -1,7 +1,8 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
 import { callParent, getClassType, onSignal, registerClass } from "@gtkx/runtime";
-import { keepInstances, resolveFunction } from "@gtkx/runtime/internal";
+import { getHandle, keepInstances, keepWhileFollowed, resolveFunction } from "@gtkx/runtime/internal";
 import { expect, test } from "vitest";
 import { runFixture } from "./helpers/fixture-process.js";
 import {
@@ -37,6 +38,24 @@ const endingInstances: LifetimeProbe[] = [];
 const finalizedTypes: (string | null)[] = [];
 
 const countOverrideRuns = (id: number): number => overrideRuns.filter((run) => run === id).length;
+
+const dropModelOwner = (model: Gio.ListStore): number => {
+    const owner = newProbe();
+    keepWhileFollowed(getHandle(owner), getHandle(model));
+
+    return getId(owner);
+};
+
+const followOwnedModel = async (): Promise<number> => {
+    const model = Gio.ListStore.new(GObject.Object);
+    onSignal(model, "items-changed", () => undefined);
+    const id = dropModelOwner(model);
+    expect(await isFinalized(id)).toBe(false);
+    expect(disposals(id)).toBe(0);
+    expect(model.getNItems()).toBe(0);
+
+    return id;
+};
 
 class HandlingProbe extends LifetimeProbe {
     value = 7;
@@ -367,6 +386,18 @@ test("an instance whose dispose override defers its finalization is finalized wh
     const run = await runFixture("deferred-finalization.ts", []);
     expect(run.code).toBe(0);
     expect(JSON.parse(run.stdout)).toEqual(["dispose", "finalize GtkxDeferring"]);
+});
+
+test("an object whose model is followed is kept until the model is finalized", async () => {
+    expect(await isFinalized(await followOwnedModel())).toBe(true);
+});
+
+test("an object whose model nothing follows is not kept", async () => {
+    const model = Gio.ListStore.new(GObject.Object);
+    const id = dropModelOwner(model);
+    expect(await isFinalized(id)).toBe(true);
+    expect(disposals(id)).toBe(1);
+    expect(model.getNItems()).toBe(0);
 });
 
 test("a type that keeps its instances empties one that lost its last reference and does not finalize it", async () => {
