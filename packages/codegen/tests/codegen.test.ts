@@ -2795,6 +2795,39 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("takes mapped tuples as the value of a controlled D-Bus property", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import type { DBusControlledProperties, DBusImplementation, DBusInterfaceName } from "@gtkx/gi/gio";
+            const XML = \`<node><interface name="org.example.Chooser">
+                <property name="Filter" type="(sa(us))" access="readwrite"/>
+                <property name="Rules" type="a(us)" access="readwrite"/>
+            </interface></node>\`;
+            const patterns = ["*.png", "*.jpg"];
+            declare const control: <Xml extends string, Name extends DBusInterfaceName<Xml>>(
+                xml: Xml,
+                name: Name,
+                properties:
+                    | DBusImplementation<Xml, Name>
+                    | DBusImplementation<Xml, Name, "v3WiderPropTypes">
+                    | DBusControlledProperties<Xml, Name>,
+            ) => void;
+            const onChange = (): undefined => undefined;
+            control(XML, "org.example.Chooser", {
+                Filter: { value: ["Images", patterns.map((pattern) => [0, pattern])], onChange },
+                Rules: { value: patterns.map((pattern) => [0, pattern]), onChange },
+            });
+            control(XML, "org.example.Chooser", {
+                Filter: { value: ["Images", []], onChange },
+                // @ts-expect-error the first item is a number
+                Rules: { value: patterns.map((pattern) => [pattern, 0]), onChange },
+            });`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("takes a Map for a hash table argument", async () => {
         using directory = createProject();
 

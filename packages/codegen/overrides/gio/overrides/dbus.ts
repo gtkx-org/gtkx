@@ -244,7 +244,7 @@ type ControlledProperties<Description extends InterfaceDescription> = {
               /** The value that clients read. */
               value: PropertyInput<Description, Name>;
           }
-        : unknown);
+        : NonNullable<unknown>);
 };
 
 /**

@@ -32,6 +32,15 @@ const PLAYER = "com.example.Player";
 const PATH = "/com/example/Player";
 const NAME = `com.example.Player${process.pid}`;
 
+const PLAYLIST_XML = `<node>
+  <interface name="com.example.Playlist">
+    <property name="Tracks" type="a(us)" access="readwrite"/>
+    <property name="Current" type="(sa(us))" access="readwrite"/>
+  </interface>
+</node>`;
+
+const PLAYLIST = "com.example.Playlist";
+
 const createImplementation = (values: Partial<Implementation> = {}): Implementation => ({
     Skip: (count) => count,
     Status: "Stopped",
@@ -98,6 +107,19 @@ const useMismatchedHandler = (service: Gio.DBusConnection) =>
         ...createImplementation(),
         // @ts-expect-error Volume is a number
         Volume: { value: 1, onChange: (volume: string) => volume },
+    });
+
+const useMismatchedRows = (service: Gio.DBusConnection, titles: string[]) =>
+    useDBusObject(service, PATH, PLAYLIST_XML, PLAYLIST, {
+        // @ts-expect-error the first item of a row is a number
+        Tracks: { value: titles.map((title) => [title, 0]), onChange: () => undefined },
+        Current: ["first", []],
+    });
+
+const useComputedVolume = (service: Gio.DBusConnection, compute: <T = number>(next: (previous: T) => T) => T) =>
+    useDBusObject(service, PATH, PLAYER_XML, PLAYER, {
+        ...createImplementation(),
+        Volume: { value: compute((previous) => previous / 2), onChange: () => undefined },
     });
 
 const emitMisspelledSignal = (player: ReturnType<typeof usePlayer>) => {
@@ -398,6 +420,42 @@ describe("useDBusObject (writable properties)", () => {
         expect(onSecretChange).toHaveBeenCalledExactlyOnceWith("hunter2");
     });
 
+    it("takes a value of mapped tuples", async () => {
+        const service = await connect();
+
+        const { result } = await renderHook(() => {
+            const [titles, setTitles] = useState(["first", "second"]);
+
+            useDBusObject(service, PATH, PLAYLIST_XML, PLAYLIST, {
+                Tracks: {
+                    value: titles.map((title, index) => [index, title]),
+                    onChange: (tracks) => {
+                        expectTypeOf(tracks).toEqualTypeOf<[number, string][]>();
+                        setTitles(tracks.map(([, title]) => title));
+                    },
+                },
+                Current: {
+                    value: ["Queue", titles.map((title, index) => [index, title])],
+                    onChange: () => undefined,
+                },
+            });
+
+            return titles;
+        });
+
+        const proxy = await Gio.createDBusProxy(await connect(), service.getUniqueName(), PATH, PLAYLIST_XML, PLAYLIST);
+
+        const rows = [
+            [0, "first"],
+            [1, "second"],
+        ];
+
+        expect(proxy.Tracks).toEqual(rows);
+        expect(proxy.Current).toEqual(["Queue", rows]);
+        await act(() => proxy.setRemoteProperty("Tracks", [[0, "third"]]));
+        expect(result.current).toEqual(["third"]);
+    });
+
     it("refuses a write whose handler throws", async () => {
         const service = await connect();
 
@@ -448,6 +506,8 @@ describe("useDBusObject (writable properties)", () => {
         expectTypeOf<Controlled["Secret"]>().toEqualTypeOf<{ onChange: (value: string) => void }>();
         expectTypeOf(useReadOnlyHandler).toBeFunction();
         expectTypeOf(useMismatchedHandler).toBeFunction();
+        expectTypeOf(useMismatchedRows).toBeFunction();
+        expectTypeOf(useComputedVolume).toBeFunction();
     });
 });
 
