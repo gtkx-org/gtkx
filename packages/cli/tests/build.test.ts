@@ -1175,14 +1175,14 @@ describe("gtkx build", () => {
         }
     });
 
-    it("bundles the GSettings schemas of component libraries and packages them in the application's own directory", async () => {
+    it("bundles the GSettings schemas of component libraries and packages them with the application's own", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
         const app = join(project.root, "workspace/apps/recipes");
 
-        const schema = (id: string, summary: string) =>
+        const schema = (id: string, summary: string, attributes = "") =>
             `<schemalist>
-                <schema id="${id}" path="/${id.replaceAll(".", "/")}/">
+                <schema id="${id}" path="/${id.replaceAll(".", "/")}/"${attributes}>
                     <key name="shown" type="b"><default>true</default><summary>${summary}</summary></key>
                 </schema>
             </schemalist>`;
@@ -1240,7 +1240,10 @@ describe("gtkx build", () => {
             '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64"/></svg>',
         );
 
-        project.write("workspace/apps/recipes/data/org.gtkx.example.gschema.xml", schema("org.gtkx.example", "App"));
+        project.write(
+            "workspace/apps/recipes/data/org.gtkx.example.gschema.xml",
+            schema("org.gtkx.example", "App", ' extends="org.example.density.page"'),
+        );
 
         project.write(
             "workspace/apps/recipes/src/index.ts",
@@ -1272,16 +1275,19 @@ describe("gtkx build", () => {
 
         project.write(
             "workspace/node_modules/example-density/src/density.gschema.xml",
-            schema("org.example.density", "Installed"),
+            schema("org.example.density", "Installed").replace(
+                "</schemalist>",
+                '<schema id="org.example.density.page"><key name="zoom" type="i"><default>1</default></key></schema></schemalist>',
+            ),
         );
 
         mkdirSync(join(project.root, "workspace/node_modules/@studio"), { recursive: true });
         symlinkSync("../../packages/ui", join(project.root, "workspace/node_modules/@studio/ui"), "dir");
         await invoke(["build", "--cwd", app]);
 
-        const summaries = async (bundle: string, environment: Record<string, string> = {}): Promise<unknown> => {
+        const summaries = async (bundle: string): Promise<unknown> => {
             const { stdout } = await promisify(execFile)(process.execPath, [bundle], {
-                env: { ...process.env, GSETTINGS_BACKEND: "memory", ...environment },
+                env: { ...process.env, GSETTINGS_BACKEND: "memory" },
                 timeout: 30_000,
             });
 
@@ -1297,7 +1303,13 @@ describe("gtkx build", () => {
 
         await deploy("appimage", "deb", "flatpak", "rpm");
         const build = join(app, "build", process.arch);
-        const libraryFiles = ["density.gschema.xml", "gschemas.compiled", "org.studio.ui.gschema.xml"];
+
+        const packagedFiles = [
+            "density.gschema.xml",
+            "gschemas.compiled",
+            "org.gtkx.example.gschema.xml",
+            "org.studio.ui.gschema.xml",
+        ];
 
         for (const packager of ["deb", "rpm"]) {
             const manifest = parse(readFileSync(join(build, "targets", packager, "nfpm.yaml"), "utf8")) as {
@@ -1308,20 +1320,10 @@ describe("gtkx build", () => {
                 .map((content) => content.dst)
                 .filter((path) => /\/gschemas\.compiled$|\.gschema\.xml$/.test(path));
 
-            expect(schemaFiles.toSorted()).toEqual([
-                ...libraryFiles.map((name) => `/usr/lib/recipes/${name}`),
-                "/usr/share/glib-2.0/schemas/org.gtkx.example.gschema.xml",
-            ]);
+            expect(schemaFiles.toSorted()).toEqual(packagedFiles.map((name) => `/usr/lib/recipes/${name}`));
         }
 
-        const share = join(build, "stage/share");
-        await promisify(execFile)("glib-compile-schemas", ["--strict", join(share, "glib-2.0/schemas")]);
-        const dataDirs = [share, process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share"].join(":");
-
-        expect(await summaries(join(build, "stage/lib/recipes/bundle.mjs"), { XDG_DATA_DIRS: dataDirs })).toEqual([
-            expected,
-            expected,
-        ]);
+        expect(await summaries(join(build, "stage/lib/recipes/bundle.mjs"))).toEqual([expected, expected]);
 
         writeConfig({
             mode: "source",
@@ -1339,13 +1341,17 @@ describe("gtkx build", () => {
             .at(-1)
             ?.["build-commands"].filter((command) => /\.gschema\.xml|glib-compile-schemas/.test(command));
 
-        expect(schemaCommands).toEqual([
-            "install -Dm644 data/org.gtkx.example.gschema.xml " +
-                "${FLATPAK_DEST}/share/glib-2.0/schemas/org.gtkx.example.gschema.xml",
-            "install -Dm644 dist/density.gschema.xml ${FLATPAK_DEST}/lib/recipes/density.gschema.xml",
-            "install -Dm644 dist/org.studio.ui.gschema.xml ${FLATPAK_DEST}/lib/recipes/org.studio.ui.gschema.xml",
-            "glib-compile-schemas --strict ${FLATPAK_DEST}/lib/recipes",
-        ]);
+        const installed = join(project.root, "installed");
+        mkdirSync(join(installed, "lib/recipes"), { recursive: true });
+
+        for (const command of schemaCommands ?? []) {
+            await promisify(execFile)("sh", ["-c", command], {
+                cwd: app,
+                env: { ...process.env, FLATPAK_DEST: installed },
+            });
+        }
+
+        expect(readdirSync(join(installed, "lib/recipes")).toSorted()).toEqual(packagedFiles);
     });
 
     it("names the program after the application when a library parses options while the app loads", async () => {

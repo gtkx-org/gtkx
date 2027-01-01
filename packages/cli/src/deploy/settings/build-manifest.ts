@@ -1,22 +1,14 @@
 import type { Config } from "@gtkx/config";
 import { toPosixPath } from "@gtkx/utils";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import type { DeploySettings } from "../types.js";
 import {
     BUILD_MANIFEST_FILENAME,
     type BuildManifest,
     buildManifestSchema,
     configDigest,
-    type RecordedPackage,
 } from "../../internal/build-manifest.js";
-import { projectRelativeSchemaPath, SCHEMA_SUFFIX, uniqueSchemaFiles } from "../../settings/schema.js";
-
-type ResolvedBuildManifest = {
-    packages: RecordedPackage[];
-    schemaFiles: string[];
-    librarySchemaFiles: string[];
-};
 
 type ExpectedBuildConfig = {
     config: Config;
@@ -35,26 +27,6 @@ const parseBuildManifest = (value: unknown, path: string): BuildManifest => {
     }
 
     return result.data;
-};
-
-const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
-
-const resolveRecordedSchema = (root: string, manifestPath: string, entry: string): string => {
-    if (isAbsolute(entry) || !entry.endsWith(SCHEMA_SUFFIX)) {
-        throw new Error(`Cannot deploy: ${manifestPath} records an invalid GSettings schema path.`);
-    }
-
-    const filePath = resolve(root, entry);
-
-    if (!isFile(filePath)) {
-        throw new Error(`Cannot deploy: the recorded GSettings schema ${filePath} is missing.`);
-    }
-
-    if (projectRelativeSchemaPath(root, filePath) === null) {
-        throw new Error(`Cannot deploy: ${manifestPath} records a GSettings schema outside the project.`);
-    }
-
-    return filePath;
 };
 
 const assertBuildConfig = (
@@ -88,7 +60,7 @@ const assertBuildEntry = (
     }
 };
 
-const readBuildManifest = (settings: DeploySettings, expected: ExpectedBuildConfig): ResolvedBuildManifest => {
+const readBuildManifest = (settings: DeploySettings, expected: ExpectedBuildConfig): BuildManifest => {
     const manifestPath = join(settings.paths.dist, BUILD_MANIFEST_FILENAME);
 
     if (!existsSync(manifestPath)) {
@@ -99,14 +71,8 @@ const readBuildManifest = (settings: DeploySettings, expected: ExpectedBuildConf
     const manifest = parseBuildManifest(parsed, manifestPath);
     assertBuildConfig(settings, manifestPath, manifest, expected);
     assertBuildEntry(settings, manifestPath, manifest, expected);
-    const { root, dist } = settings.paths;
-    const files = manifest.schemas.map((entry) => resolveRecordedSchema(root, manifestPath, entry));
 
-    return {
-        packages: manifest.packages,
-        schemaFiles: uniqueSchemaFiles(files),
-        librarySchemaFiles: manifest.librarySchemas.map((entry) => resolveRecordedSchema(dist, manifestPath, entry)),
-    };
+    return manifest;
 };
 
 export { readBuildManifest };

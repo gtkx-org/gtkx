@@ -101,6 +101,12 @@ type Config = {
      * an id that none declares. The import has the type of a project schema import; the build bundles only that
      * description, and the app reads the installed schema at runtime.
      *
+     * Debian and RPM packages depend on `gsettings-desktop-schemas`, which has the `org.gnome.desktop` and
+     * `org.gnome.system` schemas, and without {@link Config.glitter} on GTK, which has the `org.gtk.gtk4` ones. For a
+     * schema of another package, such as `gnome-settings-daemon`, list that package in {@link DeployOptions.depends}.
+     * `gtkx deploy` warns about such a schema until the list for the format has an entry, and about any schema that the
+     * runtime of a Flatpak lacks.
+     *
      * @defaultValue None: only the schemas the project ships are typed
      * @example
      * ```ts

@@ -2,6 +2,8 @@ import { warn } from "@gtkx/utils";
 import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DeployPayload, DeploySettings } from "../types.js";
+import { isSchemaDeclared, schemaFilesIn } from "../../settings/installed.js";
+import { SHARE_SCHEMAS, sharedSchemaFiles } from "../payload/schemas.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "../shared-libraries.js";
 import { findFlatpakRef } from "../tools.js";
 import { runtimeLabelFor } from "./flatpak-manifest.js";
@@ -12,7 +14,7 @@ const sharedLibrariesIn = (location: string, settings: DeploySettings): string[]
         .filter(existsSync)
         .flatMap((dir) => readdirSync(dir));
 
-const warnMissing = (runtime: string, provided: Set<string>, users: LibraryUser[], failure: string): void => {
+const warnMissingLibraries = (runtime: string, provided: Set<string>, users: LibraryUser[], failure: string): void => {
     for (const { name, sharedLibraries } of users) {
         for (const missing of sharedLibraries.filter((sharedLibrary) => !provided.has(sharedLibrary))) {
             warn(
@@ -23,7 +25,18 @@ const warnMissing = (runtime: string, provided: Set<string>, users: LibraryUser[
     }
 };
 
-const warnMissingLibraries = (payload: DeployPayload): void => {
+const warnMissingSchemas = (runtime: string, location: string, { settings, stage }: DeployPayload): void => {
+    const provided = [...schemaFilesIn(join(location, "files", SHARE_SCHEMAS)), ...sharedSchemaFiles(stage)];
+
+    for (const id of settings.settingsSchemas.filter((schema) => !isSchemaDeclared(provided, schema))) {
+        warn(
+            `${runtime} provides no GSettings schema ${id}, so ${settings.name} fails to read it in the flatpak. ` +
+                "Build the package that ships it in `deploy.flatpak.modules`.",
+        );
+    }
+};
+
+const warnMissingFromRuntime = (payload: DeployPayload): void => {
     const { settings, stage } = payload;
     const { base, modules = [] } = settings.deploy.flatpak ?? {};
     const runtime = runtimeLabelFor(settings);
@@ -34,8 +47,9 @@ const warnMissingLibraries = (payload: DeployPayload): void => {
     }
 
     const provided = new Set([...sharedLibrariesIn(location, settings), ...stage.map((file) => basename(file.rel))]);
-    warnMissing(runtime, provided, listedLibraries(settings), "the flatpak fails to start");
-    warnMissing(runtime, provided, stagedBinaries(settings, stage), "the flatpak cannot load that file");
+    warnMissingLibraries(runtime, provided, listedLibraries(settings), "the flatpak fails to start");
+    warnMissingLibraries(runtime, provided, stagedBinaries(settings, stage), "the flatpak cannot load that file");
+    warnMissingSchemas(runtime, location, payload);
 };
 
-export { warnMissingLibraries };
+export { warnMissingFromRuntime };

@@ -3,7 +3,6 @@ import type { Environment, ModuleNode, Plugin, ResolvedConfig, Rolldown, Rollup,
 import { error, errorMessage, info, sortStringsBy } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
 import type { ParsedSchemaFile } from "../settings/parser.js";
 import type { AssetEmitter } from "./asset-emitter.js";
@@ -20,7 +19,6 @@ import {
     type ImportedSchemas,
     importedSchemas,
     prependSchemaDir,
-    projectRelativeSchemaPath,
     readProjectSchema,
     requireStagedSchema,
     SCHEMA_SUFFIX,
@@ -35,7 +33,6 @@ import { stripQuery } from "./strip-query.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
 type SettingsPluginOptions = {
-    buildManifest: BuildManifestCollector | undefined;
     entryPath: string | undefined;
     schemaDir: RetainedStagingDir;
 };
@@ -255,31 +252,12 @@ const resolveSchemaId = async (
     return id;
 };
 
-const recordSchemas = (buildManifest: BuildManifestCollector, rootDir: string, schemaFiles: string[]): void => {
-    const paths = new Map(
-        schemaFiles.map((filePath) => [basename(filePath), projectRelativeSchemaPath(rootDir, filePath)]),
-    );
-
-    buildManifest.schemas = [...paths.values()].filter((path) => path !== null);
-    buildManifest.librarySchemas = [...paths].filter(([, path]) => path === null).map(([name]) => name);
-};
-
-const emitBuildSchemas = (
-    ctx: AssetEmitter,
-    state: PluginState,
-    buildManifest: BuildManifestCollector | undefined,
-): void => {
+const emitBuildSchemas = (ctx: AssetEmitter, state: PluginState): void => {
     if (!state.isBuild) {
         return;
     }
 
-    const schemaFiles = uniqueSchemaFiles([...state.loadedSchemas]);
-
-    if (buildManifest !== undefined) {
-        recordSchemas(buildManifest, state.rootDir, schemaFiles);
-    }
-
-    for (const filePath of schemaFiles) {
+    for (const filePath of uniqueSchemaFiles([...state.loadedSchemas])) {
         ctx.emitFile({ type: "asset", fileName: basename(filePath), source: readFileSync(filePath) });
     }
 };
@@ -421,7 +399,7 @@ function gtkxSettings(loadConfig: ConfigLoader, options: SettingsPluginOptions):
         },
 
         buildEnd() {
-            emitBuildSchemas(this, state, options.buildManifest);
+            emitBuildSchemas(this, state);
         },
 
         generateBundle(_options, bundle) {

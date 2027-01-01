@@ -1,8 +1,15 @@
 import { glibcMinimumForFiles, info, warn } from "@gtkx/utils";
 import { join } from "node:path";
 import { stringify } from "yaml";
-import type { DeployArtifact, DeployManifest, DeployPayload, DeploySettings, DeployTarget } from "../types.js";
-import { resolveDepends, resolveSystemLibraries, uncoveredLibraries } from "../depends.js";
+import type {
+    DeployArtifact,
+    DeployManifest,
+    DeployPayload,
+    DeploySettings,
+    DeployTarget,
+    StagedFile,
+} from "../types.js";
+import { resolveDepends, resolveSystemLibraries, uncoveredLibraries, uncoveredSchemas } from "../depends.js";
 import { type NfpmPackager, renderNfpmConfig, stagedFilesFor } from "../nfpm/config.js";
 import { packWithNfpm } from "../nfpm/pack.js";
 import { type LibraryUser, runnableBinaries } from "../shared-libraries.js";
@@ -34,6 +41,16 @@ const warnUncoveredLibraries = (
     );
 };
 
+const warnUncoveredSchemas = (settings: DeploySettings, staged: StagedFile[], packager: NfpmPackager): void => {
+    for (const id of uncoveredSchemas(settings, staged, packager)) {
+        warn(
+            `The ${packager} package depends on no package that is known to provide the GSettings schema ${id}, so ` +
+                `${settings.name} fails to read it where it is missing. List the package that ships it in ` +
+                `\`deploy.depends.${packager}\`.`,
+        );
+    }
+};
+
 const renderManifests = (payload: DeployPayload, packager: NfpmPackager): DeployManifest[] => {
     const { settings } = payload;
     const staged = stagedFilesFor(payload, packager);
@@ -46,6 +63,7 @@ const renderManifests = (payload: DeployPayload, packager: NfpmPackager): Deploy
     }
 
     warnUncoveredLibraries(settings, systemLibraries, packager);
+    warnUncoveredSchemas(settings, staged, packager);
 
     return [
         {

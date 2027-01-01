@@ -7,6 +7,8 @@ import { I18N_RUNTIME_CONFIG_FILENAME } from "../../i18n/runtime-config.js";
 import { BUILD_NOTICES_FILENAME } from "../../internal/build-manifest.js";
 import { FONTS_DIR } from "../../internal/font-path.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
+import { COMPILED_SCHEMAS_FILENAME } from "../../settings/compile.js";
+import { SCHEMA_SUFFIX } from "../../settings/schema.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { WORKER_DIR } from "../../vite-plugins/worker.js";
 import { renderDbusService } from "../freedesktop/dbus-service.js";
@@ -84,6 +86,8 @@ const runtimeInstallCommands = (settings: DeploySettings, nodeExtensionPath: str
         `test ! -f dist/${BINDING_FILENAME} || ` +
             installCommand(`dist/${BINDING_FILENAME}`, `${lib}/${BINDING_FILENAME}`, "m755"),
         "test ! -f dist/gtkx.gresource || " + installCommand("dist/gtkx.gresource", `${lib}/gtkx.gresource`, "m644"),
+        `test ! -f dist/${COMPILED_SCHEMAS_FILENAME} || ` +
+            `cp -a dist/${COMPILED_SCHEMAS_FILENAME} dist/*${SCHEMA_SUFFIX} ${lib}/`,
         `test ! -d dist/assets || cp -a dist/assets ${lib}/assets`,
         `test ! -d dist/${WORKER_DIR} || cp -a dist/${WORKER_DIR} ${lib}/${WORKER_DIR}`,
         `test ! -d dist/${FONTS_DIR} || cp -a dist/${FONTS_DIR} ${lib}/${FONTS_DIR}`,
@@ -168,28 +172,6 @@ const metadataInstallCommands = (settings: DeploySettings): string[] => [
     ...activationInstallCommands(settings),
     ...mimeInstallCommands(settings),
 ];
-
-const schemaInstallCommands = (settings: DeploySettings): string[] =>
-    settings.paths.schemaFiles.map((file) => {
-        const name = posix.basename(file);
-        const source = projectRelative(settings, file);
-        const destination = `${DESTINATION}/share/glib-2.0/schemas/${shellArgument(name)}`;
-        assertInsideProject(settings, { destination, source, resolved: file });
-
-        return installCommand(source, destination, "m644");
-    });
-
-const librarySchemaInstallCommands = (settings: DeploySettings): string[] => {
-    const lib = `${DESTINATION}/lib/${settings.binaryName}`;
-    const names = settings.paths.librarySchemaFiles.map((file) => posix.basename(file));
-
-    return names.length === 0
-        ? []
-        : [
-              ...names.map((name) => installCommand(`dist/${name}`, `${lib}/${shellArgument(name)}`, "m644")),
-              `glib-compile-schemas --strict ${lib}`,
-          ];
-};
 
 const iconInstallCommand = (settings: DeploySettings, source: string, rel: string): string =>
     installCommand(
@@ -373,8 +355,6 @@ const flatpakSourceModule = async (payload: DeployPayload): Promise<FlatpakModul
             ...runtimeInstallCommands(settings, nodeExtensionPath),
             ...extraFileInstallCommands(settings),
             ...metadataInstallCommands(settings),
-            ...schemaInstallCommands(settings),
-            ...librarySchemaInstallCommands(settings),
             ...iconInstallCommands(settings),
             ...licenseInstallCommands(settings),
             ...noticesInstallCommands(settings),

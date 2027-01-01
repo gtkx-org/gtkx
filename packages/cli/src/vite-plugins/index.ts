@@ -2,7 +2,6 @@ import type { ConfigLoader } from "@gtkx/config";
 import type { Plugin } from "vite";
 import { createConfigLoader } from "@gtkx/config/internal";
 import createConfigPlugin from "@gtkx/config/vite-plugin";
-import type { BuildManifestCollector } from "../internal/build-manifest.js";
 import { namespaceDomains, resolveCatalogProject } from "../i18n/catalogs.js";
 import { createProjectStaging, type ProjectStaging } from "../internal/project-staging.js";
 import { gtkxAssetImports } from "./asset-imports.js";
@@ -21,7 +20,6 @@ import { gtkxUndeclaredLibrary } from "./undeclared-library.js";
 
 type GtkxVitePluginOptions = {
     applicationId?: string | undefined;
-    buildManifest?: BuildManifestCollector | undefined;
     configFile?: string | undefined;
     entryPath?: string | undefined;
     loadConfig?: ConfigLoader | undefined;
@@ -46,7 +44,6 @@ const createPluginConfigLoader = (options: GtkxVitePluginOptions): ConfigLoader 
 const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
     const {
         applicationId,
-        buildManifest,
         entryPath,
         loadConfig = createPluginConfigLoader(options),
         mode,
@@ -79,7 +76,7 @@ const gtkxVitePlugins = (options: GtkxVitePluginOptions = {}): Plugin[] => {
         gtkxStoreLinks(),
         gtkxProjectLibraries(),
         gtkxUndeclaredLibrary(loadConfig),
-        gtkxSettings(loadConfig, { buildManifest, entryPath, schemaDir: staging.schemas }),
+        gtkxSettings(loadConfig, { entryPath, schemaDir: staging.schemas }),
         gtkxIcons(loadConfig, entryPath),
         gtkxAssetImports(),
         gtkxBuiltUrl(),

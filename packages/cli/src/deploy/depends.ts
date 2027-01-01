@@ -2,8 +2,10 @@ import { isPathWithin } from "@gtkx/utils";
 import { basename } from "node:path";
 import type { NfpmPackager } from "./nfpm/config.js";
 import type { DeploySettings, StagedFile } from "./types.js";
+import { isSchemaDeclared } from "../settings/installed.js";
 import { glitterCopies } from "./glitter.js";
 import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
+import { sharedSchemaFiles } from "./payload/schemas.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
 
 type Relations = {
@@ -19,6 +21,7 @@ type PackageNames = {
 type LibraryPackages = PackageNames & {
     extra: Relations;
     sharedLibraries: string[];
+    schemaPrefixes: string[];
 };
 
 const SONAME_SUFFIX = "()(64bit)";
@@ -29,6 +32,8 @@ const BASE_DEPENDS: Relations = {
     deb: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
     rpm: ["hicolor-icon-theme", "adwaita-icon-theme", "gsettings-desktop-schemas"],
 };
+
+const BASE_SCHEMA_PREFIXES = ["org.gnome.desktop.", "org.gnome.system."];
 
 const GTK_SHARED_LIBRARIES = [
     "libX11.so.6",
@@ -71,12 +76,14 @@ const DEPENDS_BY_LIBRARY: Record<string, LibraryPackages> = {
         rpm: "libadwaita",
         extra: NO_EXTRA,
         sharedLibraries: ["libadwaita-1.so.0"],
+        schemaPrefixes: [],
     },
     "Gtk-4.0": {
         deb: "libgtk-4-1",
         rpm: "gtk4",
         extra: { deb: [], rpm: [GLES_SONAME] },
         sharedLibraries: GTK_SHARED_LIBRARIES,
+        schemaPrefixes: ["org.gtk.gtk4."],
     },
 };
 
@@ -163,6 +170,21 @@ const uncoveredLibraries = (
         .filter((uncovered) => uncovered.sharedLibraries.length > 0);
 };
 
+const uncoveredSchemas = (settings: DeploySettings, staged: StagedFile[], packager: NfpmPackager): string[] => {
+    if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
+        return [];
+    }
+
+    const covered = [
+        ...BASE_SCHEMA_PREFIXES,
+        ...settings.libraries.flatMap((library) => DEPENDS_BY_LIBRARY[library]?.schemaPrefixes ?? []),
+    ];
+
+    return settings.settingsSchemas.filter(
+        (id) => !covered.some((prefix) => id.startsWith(prefix)) && !isSchemaDeclared(sharedSchemaFiles(staged), id),
+    );
+};
+
 const unwrittenMinimums = (settings: DeploySettings, packager: NfpmPackager): string[] => {
     if ((settings.deploy.depends?.[packager] ?? []).length > 0) {
         return [];
@@ -220,4 +242,11 @@ const resolveRecommends = (settings: DeploySettings, packager: NfpmPackager): st
         ...(settings.deploy.relations?.recommends?.[packager] ?? []),
     ]);
 
-export { resolveDepends, resolveRecommends, resolveSystemLibraries, uncoveredLibraries, unwrittenMinimums };
+export {
+    resolveDepends,
+    resolveRecommends,
+    resolveSystemLibraries,
+    uncoveredLibraries,
+    uncoveredSchemas,
+    unwrittenMinimums,
+};

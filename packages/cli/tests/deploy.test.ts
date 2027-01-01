@@ -84,10 +84,30 @@ const startSystemBus = async (): Promise<void> => {
     vi.stubEnv("DBUS_SYSTEM_BUS_ADDRESS", process.env.DBUS_SESSION_BUS_ADDRESS);
 };
 
+const renderSchema = (id: string, count = 3): string =>
+    `<schemalist>
+        <schema id="${id}" path="/${id.replaceAll(".", "/")}/">
+            <key name="count" type="i"><default>${String(count)}</default></key>
+        </schema>
+    </schemalist>`;
+
+const writeSchemas = (directory: string, schemas: Record<string, string>): void => {
+    mkdirSync(directory, { recursive: true });
+
+    for (const [id, schema] of Object.entries(schemas)) {
+        writeFileSync(join(directory, `${id}.gschema.xml`), schema);
+    }
+};
+
 const createFlatpakInstallationInMemory = () => mkdtempDisposableSync("/dev/shm/gtkx-flatpak-installation-");
 const flatpak = (...args: string[]) => promisify(execFile)("flatpak", args);
 
-const installRuntime = async (directory: string, name: string, sharedLibraries: string[]): Promise<void> => {
+const installRuntime = async (
+    directory: string,
+    name: string,
+    sharedLibraries: string[],
+    schemas: Record<string, string> = {},
+): Promise<void> => {
     const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
     const ref = `${name}/${arch}/1`;
     const build = join(directory, "runtime");
@@ -101,6 +121,7 @@ const installRuntime = async (directory: string, name: string, sharedLibraries: 
         writeFileSync(join(libraries, sharedLibrary), "");
     }
 
+    writeSchemas(join(build, "usr/share/glib-2.0/schemas"), schemas);
     await flatpak("build-export", "--runtime", "--disable-sandbox", repository, build, "1");
     await flatpak("install", "--user", "--noninteractive", "--no-related", repository, `runtime/${ref}`);
 };
@@ -316,6 +337,34 @@ const createHelperProject = (config: Record<string, unknown>, deploy: Record<str
     return project;
 };
 
+const createSettingsProject = (
+    deploy: Record<string, unknown> = {},
+    config: { settingsSchemas: string[]; glitter?: boolean } = { settingsSchemas: [] },
+) => {
+    const project = createHelperProject(config, { node: { source: "host", shouldStrip: false }, ...deploy });
+    linkWorkspaceBindings(project.root);
+    project.write("data/org.gtkx.example.gschema.xml", renderSchema("org.gtkx.example"));
+
+    for (const entry of ["src/index.ts", "src/report.ts"]) {
+        project.write(
+            entry,
+            `import { readSetting } from "@gtkx/react/settings";
+            import schema from "../data/org.gtkx.example.gschema.xml";
+            process.stdout.write(String(readSetting(schema, "count")));`,
+        );
+    }
+
+    const systemSchemas = join(project.root, "system-schemas");
+    writeSchemas(systemSchemas, Object.fromEntries(config.settingsSchemas.map((id) => [id, renderSchema(id)])));
+    vi.stubEnv("GSETTINGS_SCHEMA_DIR", systemSchemas);
+
+    onTestFinished(() => {
+        vi.unstubAllEnvs();
+    });
+
+    return project;
+};
+
 const deployHelperCommand = async (
     glitterLibraries: string[] = [],
 ): Promise<{ root: string; build: string; output: string }> => {
@@ -526,10 +575,7 @@ describe("gtkx deploy", () => {
 
         project.write(
             "src/index.ts",
-            `import { Settings } from "@gtkx/gi/gio";
-            import schema from "../data/org.gtkx.example.gschema.xml";
-            const font = new Settings({ schemaId: schema.id }).getString("font");
-            process.stdout.write(JSON.stringify([schema.source ?? null, font]));`,
+            'import schema from "../data/org.gtkx.example.gschema.xml";\nprocess.stdout.write(schema.id);',
         );
 
         await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage,deb,flatpak,rpm"]);
@@ -545,8 +591,10 @@ describe("gtkx deploy", () => {
         const packaged = (packager: string) => contents(packager).map((content) => content.dst);
 
         for (const packager of ["deb", "rpm"]) {
-            expect(packaged(packager)).toContain("/usr/share/glib-2.0/schemas/org.gtkx.example.gschema.xml");
-            expect(packaged(packager).filter((path) => path.endsWith("gschemas.compiled"))).toEqual([]);
+            expect(packaged(packager).filter((path) => /\/gschemas\.compiled$|\.gschema\.xml$/.test(path))).toEqual([
+                "/usr/lib/cli-example/gschemas.compiled",
+                "/usr/lib/cli-example/org.gtkx.example.gschema.xml",
+            ]);
         }
 
         expect(
@@ -583,12 +631,10 @@ describe("gtkx deploy", () => {
         );
 
         const flatpak = parse(readFileSync(join(build, "targets/flatpak/org.gtkx.example.yml"), "utf8")) as {
-            modules: { "post-install": string[] }[];
+            modules: { "post-install"?: string[] }[];
         };
 
-        expect(flatpak.modules.at(-1)?.["post-install"]).toEqual([
-            "glib-compile-schemas ${FLATPAK_DEST}/share/glib-2.0/schemas",
-        ]);
+        expect(flatpak.modules.at(-1)?.["post-install"]).toBeUndefined();
 
         expect(
             readFileSync(join(build, "stage/share/applications/org.gtkx.example.desktop"), "utf8").split("\n"),
@@ -598,26 +644,6 @@ describe("gtkx deploy", () => {
             "<translation",
         );
 
-        for (const schemaFile of ["gschemas.compiled", "org.gtkx.example.gschema.xml"]) {
-            expect(existsSync(join(build, "stage/lib/cli-example", schemaFile))).toBe(false);
-            expect(existsSync(join(build, "overlay/appimage/lib/cli-example", schemaFile))).toBe(true);
-        }
-
-        using installed = mkdtempDisposableSync(join(tmpdir(), "gtkx-installed-schemas-"));
-
-        copyFileSync(
-            join(project.root, "data/org.gtkx.example.gschema.xml"),
-            join(installed.path, "org.gtkx.example.gschema.xml"),
-        );
-
-        await promisify(execFile)("glib-compile-schemas", [installed.path]);
-
-        const staged = await promisify(execFile)(process.execPath, [join(build, "stage/lib/cli-example/bundle.mjs")], {
-            env: { ...process.env, GSETTINGS_SCHEMA_DIR: installed.path, GSETTINGS_BACKEND: "memory" },
-            timeout: 30_000,
-        });
-
-        expect(JSON.parse(staged.stdout)).toEqual([null, "Monospace 12"]);
         const files = readdirSync(join(project.root, "build"), { recursive: true }).map(String);
 
         expect(files).toEqual(
@@ -640,6 +666,141 @@ describe("gtkx deploy", () => {
         );
 
         expect(notices).toContain(nodeLicense);
+    });
+
+    it("packages a stable and a beta build with one settings schema, so that they install side by side", async () => {
+        const project = createSettingsProject();
+
+        project.write(
+            "gtkx.beta.config.ts",
+            `import { mergeConfig } from "@gtkx/config";
+            import base from "./gtkx.config.js";
+            export default mergeConfig(base, {
+                applicationId: "org.gtkx.example.Beta",
+                deploy: { binaryName: "cli-example-beta" },
+            });`,
+        );
+
+        const packagedFiles = async (config: string): Promise<string[]> => {
+            const args = ["--config", config, "--print-manifests", "--target", "deb"];
+            await invoke(["deploy", "--cwd", project.root, ...args]);
+            const path = join(project.root, "build", process.arch, "targets/deb/nfpm.yaml");
+
+            return (parse(readFileSync(path, "utf8")) as { contents: { dst: string }[] }).contents.map(
+                ({ dst }) => dst,
+            );
+        };
+
+        const stable = await packagedFiles("gtkx.config.ts");
+        const beta = await packagedFiles("gtkx.beta.config.ts");
+        expect(stable).toContain("/usr/lib/cli-example/org.gtkx.example.gschema.xml");
+        expect(beta).toContain("/usr/lib/cli-example-beta/org.gtkx.example.gschema.xml");
+        expect(beta.filter((file) => stable.includes(file))).toEqual([]);
+    });
+
+    it("reads the packaged defaults of a setting under any prefix, in the app and its helper command alike", async () => {
+        const project = createSettingsProject({ extraFiles: { "lib/cli-example-report": "dist-report" } });
+        await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "rpm"]);
+        const prefix = join(project.root, "opt/cli-example");
+        cpSync(join(project.root, "build", process.arch, "stage"), prefix, { recursive: true });
+        const share = join(project.root, "system");
+        const systemSchemas = join(share, "glib-2.0/schemas");
+        writeSchemas(systemSchemas, { "org.gtkx.example": renderSchema("org.gtkx.example") });
+        writeFileSync(join(systemSchemas, "50_site.gschema.override"), "[org.gtkx.example]\ncount=8\n");
+        await promisify(execFile)("glib-compile-schemas", ["--strict", systemSchemas]);
+
+        const read = async (command: string, dataDirs: string): Promise<string> => {
+            const { stdout } = await promisify(execFile)(
+                process.execPath,
+                [join(prefix, "lib", command, "bundle.mjs")],
+                {
+                    env: { ...process.env, GSETTINGS_BACKEND: "memory", XDG_DATA_DIRS: dataDirs },
+                    timeout: 30_000,
+                },
+            );
+
+            return stdout;
+        };
+
+        const systemDirs = process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share";
+
+        for (const dataDirs of [systemDirs, `${share}:${systemDirs}`]) {
+            expect(await read("cli-example", dataDirs)).toBe("3");
+            expect(await read("cli-example-report", dataDirs)).toBe("3");
+        }
+    });
+
+    it("warns about the settings schemas that no listed or known package provides", async () => {
+        const schemas = ["org.gnome.desktop.example", "org.gtk.gtk4.example", "org.gtkx.daemon", "org.gtkx.shipped"];
+        const project = createSettingsProject({}, { settingsSchemas: schemas, glitter: true });
+        const extraFiles = { "share/glib-2.0/schemas": "shipped" };
+        writeSchemas(join(project.root, "shipped"), { "org.gtkx.shipped": renderSchema("org.gtkx.shipped") });
+
+        const warnedPackages = async (config: Record<string, unknown>): Promise<Record<string, string[]>> => {
+            project.write(
+                "gtkx.warned.config.ts",
+                `import { mergeConfig } from "@gtkx/config";
+                import base from "./gtkx.config.js";
+                export default mergeConfig(base, ${JSON.stringify({ applicationId: "org.gtkx.example", ...config })});`,
+            );
+
+            const args = ["--config", "gtkx.warned.config.ts", "--print-manifests", "--target", "deb,rpm"];
+            const lines = (await invoke(["deploy", "--cwd", project.root, ...args])).split("\n");
+
+            return Object.fromEntries(
+                schemas.map((id) => [
+                    id,
+                    ["deb", "rpm"].filter((packager) =>
+                        lines.some((line) => line.includes(id) && line.includes(`deploy.depends.${packager}`)),
+                    ),
+                ]),
+            );
+        };
+
+        expect(await warnedPackages({ glitter: false })).toEqual({
+            "org.gnome.desktop.example": [],
+            "org.gtk.gtk4.example": [],
+            "org.gtkx.daemon": ["deb", "rpm"],
+            "org.gtkx.shipped": ["deb", "rpm"],
+        });
+
+        expect(await warnedPackages({ deploy: { depends: { deb: ["gtkx-daemon"] }, extraFiles } })).toEqual({
+            "org.gnome.desktop.example": [],
+            "org.gtk.gtk4.example": ["rpm"],
+            "org.gtkx.daemon": ["rpm"],
+            "org.gtkx.shipped": [],
+        });
+    });
+
+    it("warns about the settings schemas that the Flatpak's runtime lacks, and compiles those the app ships for others", async () => {
+        using installation = createFlatpakInstallationInMemory();
+        vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
+        const schemas = ["org.gtkx.runtime", "org.gtkx.daemon", "org.gtkx.shipped"];
+
+        const project = createSettingsProject(
+            {
+                extraFiles: { "share/glib-2.0/schemas": "shipped" },
+                flatpak: { runtime: "org.gtkx.Platform", runtimeVersion: "1" },
+            },
+            { settingsSchemas: schemas },
+        );
+
+        writeSchemas(join(project.root, "shipped"), { "org.gtkx.shipped": renderSchema("org.gtkx.shipped") });
+
+        await installRuntime(installation.path, "org.gtkx.Platform", [], {
+            "org.gtkx.runtime": renderSchema("org.gtkx.runtime"),
+        });
+
+        const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "flatpak"]);
+        const warnings = output.split("\n").filter((line) => line.includes("deploy.flatpak.modules"));
+        expect(schemas.filter((id) => warnings.some((line) => line.includes(id)))).toEqual(["org.gtkx.daemon"]);
+        const path = join(project.root, "build", process.arch, "targets/flatpak/org.gtkx.example.yml");
+        const manifest = parse(readFileSync(path, "utf8")) as { modules: { "post-install"?: string[] }[] };
+
+        expect(manifest.modules.at(-1)?.["post-install"]).toEqual([
+            "glib-compile-schemas ${FLATPAK_DEST}/share/glib-2.0/schemas",
+        ]);
     });
 
     it("sets the window class of an app that declares its translation domain", async () => {
@@ -2158,7 +2319,6 @@ export const cards = (count: number) =>
         );
 
         expect(JSON.stringify(module)).not.toContain("pnpm.cjs");
-        expect(JSON.stringify(module)).not.toContain("gschemas.compiled");
         const metainfo = module?.sources.find((source) => source["dest-filename"] === "org.gtkx.example.metainfo.xml");
         expect(String(metainfo?.contents)).toContain('<translation type="gettext">org.gtkx.example</translation>');
         const localeConfig = module?.sources.find((source) => source["dest-filename"] === "gtkx-i18n.json");

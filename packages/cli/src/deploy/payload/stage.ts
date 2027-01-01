@@ -1,5 +1,5 @@
 import { isPathWithin, readOptionalElfInfo, sortStringsBy, warn } from "@gtkx/utils";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { basename, join, posix, resolve } from "node:path";
 import type {
     DeployExtraFile,
@@ -13,8 +13,6 @@ import { LOCALE_DIRNAME } from "../../i18n/catalogs.js";
 import { I18N_RUNTIME_CONFIG_FILENAME, renderI18nRuntimeConfig } from "../../i18n/runtime-config.js";
 import { BUILD_METADATA_FILENAMES } from "../../internal/build-manifest.js";
 import { listFilesRecursive } from "../../internal/list-files.js";
-import { COMPILED_SCHEMAS_FILENAME } from "../../settings/compile.js";
-import { SCHEMA_SUFFIX, withCompiledSchemas } from "../../settings/schema.js";
 import { BUNDLE_FILENAME } from "../../vite-plugins/esm-extension.js";
 import { GLITTER_DIRNAME } from "../../vite-plugins/native.js";
 import { renderCopyright } from "../freedesktop/copyright.js";
@@ -26,7 +24,6 @@ import { elfMachineFor } from "../settings/arch.js";
 import { copyInto, EXECUTABLE_MODE, executableModeFor, linkInto, writeInto } from "./copy-tree.js";
 import { stageIcons } from "./icons.js";
 import { NODE_FILENAME, renderLauncher } from "./launcher.js";
-import { stageSchemas } from "./schemas.js";
 
 type StageRequest = {
     settings: DeploySettings;
@@ -70,9 +67,6 @@ const noticesDestination = (settings: DeploySettings): string => `${licenseDirFo
 const isIconAsset = (rel: string): boolean => rel === DIST_ICONS_DIR || rel.startsWith(`${DIST_ICONS_DIR}/`);
 const isLocaleAsset = (rel: string): boolean => rel === LOCALE_DIRNAME || rel.startsWith(`${LOCALE_DIRNAME}/`);
 
-const isSchemaAsset = (rel: string): boolean =>
-    rel === COMPILED_SCHEMAS_FILENAME || (!rel.includes("/") && rel.endsWith(SCHEMA_SUFFIX));
-
 const nodeLicenseDestination = (settings: DeploySettings): string =>
     `${licenseDirFor(settings)}/${NODE_FILENAME}/${NODE_LICENSE_FILENAME}`;
 
@@ -89,27 +83,9 @@ const stageRuntimeFiles = (settings: DeploySettings, root: string): StagedFile[]
                 !isIconAsset(file.rel) &&
                 !BUILD_METADATA_FILENAMES.has(file.rel) &&
                 !isGlitterIntrospection([GLITTER_DIRNAME], file.rel) &&
-                !isLocaleAsset(file.rel) &&
-                !isSchemaAsset(file.rel),
+                !isLocaleAsset(file.rel),
         )
         .map((file) => copyInto(root, join(libDirFor(settings), file.rel), file.absPath));
-};
-
-const stageBuiltSchemas = (settings: DeploySettings, root: string): StagedFile[] =>
-    listFilesRecursive(settings.paths.dist)
-        .filter((file) => isSchemaAsset(file.rel))
-        .map((file) => copyInto(root, join(libDirFor(settings), file.rel), file.absPath));
-
-const stageLibrarySchemas = (settings: DeploySettings, root: string): StagedFile[] => {
-    const schemaFiles = settings.paths.librarySchemaFiles;
-
-    if (schemaFiles.length === 0) {
-        return [];
-    }
-
-    return withCompiledSchemas(schemaFiles, new Map(schemaFiles.map((file) => [file, undefined])), (dir) =>
-        readdirSync(dir).map((name) => copyInto(root, join(libDirFor(settings), name), join(dir, name))),
-    );
 };
 
 const stageAddon = (settings: DeploySettings, root: string, addon: string | null): StagedFile[] =>
@@ -267,8 +243,6 @@ const stagePayload = ({ settings, node, addon, metadata }: StageRequest): Staged
         ...stageExtraFiles(settings, root, addon, settings.extraFiles),
         ...stageMetadata(settings, root, metadata),
         ...stageIcons(settings, root),
-        ...stageSchemas(settings, root),
-        ...stageLibrarySchemas(settings, root),
     ]);
 
     assertStagedArchitecture(settings, staged);
@@ -334,7 +308,6 @@ const stageOverlay = (
 
     return [
         ...activation,
-        ...(target === "appimage" ? stageBuiltSchemas(settings, root) : []),
         ...(target === "rpm" ? stageExtraFiles(settings, root, addon, settings.packageFiles.rpm) : []),
         ...(licenseFile === null ? [] : [copyInto(root, licenseDestination(settings), licenseFile)]),
         writeInto(root, noticesDestination(settings), renderNotices(settings, notices[target])),

@@ -14,7 +14,6 @@ import {
     BUILD_MANIFEST_GENERATOR,
     BUILD_NOTICES_FILENAME,
     type BuildManifest,
-    type BuildManifestCollector,
     type RecordedPackage,
 } from "../internal/build-manifest.js";
 import { BUNDLE_FILENAME } from "./esm-extension.js";
@@ -73,7 +72,7 @@ const packagesFor = (ids: string[]): RecordedPackage[] => {
 
 const renderManifest = (manifest: BuildManifest): string => `${JSON.stringify(manifest, null, JSON_INDENT)}\n`;
 
-function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildConfigIdentity): Plugin {
+function gtkxBuildManifest(identity: BuildConfigIdentity): Plugin {
     return {
         name: "gtkx:build-manifest",
         apply: "build",
@@ -94,8 +93,6 @@ function gtkxBuildManifest(collector: BuildManifestCollector, identity: BuildCon
                 generator: BUILD_MANIFEST_GENERATOR,
                 formatVersion: BUILD_MANIFEST_FORMAT_VERSION,
                 ...identity,
-                schemas: collector.schemas,
-                librarySchemas: collector.librarySchemas,
                 packages,
             };
 

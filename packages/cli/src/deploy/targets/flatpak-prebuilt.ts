@@ -1,5 +1,6 @@
 import type { DeployPayload, DeploySettings } from "../types.js";
 import { optional } from "../nfpm/optional.js";
+import { SHARE_SCHEMAS, sharedSchemaFiles } from "../payload/schemas.js";
 
 type FlatpakModule = Record<string, unknown>;
 
@@ -32,9 +33,7 @@ const overlayCommands = (payload: DeployPayload): string[] =>
     payload.overlays.flatpak.length === 0 ? [] : [`cp -a overlay/. ${DESTINATION}/`];
 
 const postInstallCommands = (payload: DeployPayload): string[] =>
-    payload.settings.paths.schemaFiles.length === 0
-        ? []
-        : [`glib-compile-schemas ${DESTINATION}/share/glib-2.0/schemas`];
+    sharedSchemaFiles(payload.stage).length === 0 ? [] : [`glib-compile-schemas ${DESTINATION}/${SHARE_SCHEMAS}`];
 
 const flatpakPrebuiltModule = (payload: DeployPayload): FlatpakModule => {
     const settings = payload.settings;
