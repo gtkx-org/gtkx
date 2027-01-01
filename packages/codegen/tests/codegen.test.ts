@@ -5717,7 +5717,7 @@ describe("generated bindings", () => {
         expect(page).not.toContain("### `traverseReachableRefs`");
     });
 
-    it("omits the Camel and libskk functions whose arguments GIR misdescribes and keeps those beside them", async () => {
+    it("omits the Camel, libgda and libskk functions that GIR misdescribes and keeps those beside them", async () => {
         using directory = createProject();
 
         const callable = (tag: string, name: string, identifier: string, ...parameters: string[]) => `
@@ -5776,6 +5776,22 @@ describe("generated bindings", () => {
              ${callable("function", "free_sqlized_string", "camel_db_free_sqlized_string", parameter("string", '<type name="utf8" c:type="gchar*"/>'))}`,
         );
 
+        const gdaFunctions = [
+            "sql_statement_insert_take_1_values_list",
+            "sql_statement_insert_take_extra_values_list",
+            "transaction_status_add_event_sql",
+            "transaction_status_add_event_sub",
+            "transaction_status_add_event_svp",
+            "transaction_status_free_events",
+        ];
+
+        repository(
+            "Gda",
+            "6.0",
+            "libgda-6.0.so.6",
+            gdaFunctions.map((name) => callable("function", name, `gda_${name}`)).join(""),
+        );
+
         repository(
             "Skk",
             "1.0",
@@ -5806,12 +5822,13 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
 
         await runCodegen({
-            libraries: ["Camel-1.2", "Skk-1.0"],
+            libraries: ["Camel-1.2", "Gda-6.0", "Skk-1.0"],
             girPath: resolveGirPath([directory.path], directory.path),
             gi,
         });
 
         const consumer = `import * as Camel from "@gtkx/gi/camel";
+            import * as Gda from "@gtkx/gi/gda";
             import * as Skk from "@gtkx/gi/skk";
             export const add = (group: Camel.HeaderAddress, member: Camel.HeaderAddress): void => group.addMember(member);
             export const name = (rule: Skk.Rule): string | null | undefined => rule.metadata?.name;
@@ -5819,6 +5836,17 @@ describe("generated bindings", () => {
             void Camel.HeaderAddress.prototype.setMembers;
             // @ts-expect-error listed as not generated
             void Camel.freeSqlizedString;
+            void Gda.sqlStatementInsertTake1ValuesList;
+            // @ts-expect-error sqlStatementInsertTake1ValuesList adds each list
+            void Gda.sqlStatementInsertTakeExtraValuesList;
+            // @ts-expect-error listed as not generated
+            void Gda.transactionStatusAddEventSql;
+            // @ts-expect-error listed as not generated
+            void Gda.transactionStatusAddEventSub;
+            // @ts-expect-error listed as not generated
+            void Gda.transactionStatusAddEventSvp;
+            // @ts-expect-error listed as not generated
+            void Gda.transactionStatusFreeEvents;
             // @ts-expect-error the metadata property gives the value
             void Skk.Rule.prototype.getMetadata;`;
 
