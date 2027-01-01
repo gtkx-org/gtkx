@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/gl",
-    "version": "2.17.0",
+    "version": "2.18.0",
     "description": "OpenGL and OpenGL ES bindings for GTK GL areas in GTKX.",
     "keywords": [
         "gtkx",

@@ -1,6 +1,6 @@
 {
     "name": "@gtkx/animated",
-    "version": "2.17.0",
+    "version": "2.18.0",
     "description": "React Spring animations for GTK widgets in GTKX.",
     "keywords": [
         "gtkx",
