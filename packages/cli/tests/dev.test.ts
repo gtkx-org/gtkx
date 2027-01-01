@@ -3187,6 +3187,7 @@ describe("gtkx dev", () => {
         vi.stubEnv("REACT_DEVTOOLS_PORT", String(frontend.port));
         const readyPath = join(project.root, "ready.txt");
         const quitPath = join(project.root, "quit");
+        const resourcesPath = join(project.root, "resources.json");
 
         const probe = (name: string) => `
             import { GtkLabel } from "@gtkx/jsx/gtk";
@@ -3201,7 +3202,12 @@ describe("gtkx dev", () => {
                     writeFileSync(${JSON.stringify(readyPath)}, String(process.pid));
                     if (process.env.NODE_ENV === "production") process.exit(0);
                     const timer = setInterval(() => {
-                        if (existsSync(${JSON.stringify(quitPath)})) quit();
+                        if (!existsSync(${JSON.stringify(quitPath)})) return;
+                        process.once("exit", () => {
+                            const resources = JSON.stringify(process.getActiveResourcesInfo());
+                            writeFileSync(${JSON.stringify(resourcesPath)}, resources);
+                        });
+                        quit();
                     }, 50);
                     return () => clearInterval(timer);
                 }, []);
@@ -3264,10 +3270,9 @@ describe("gtkx dev", () => {
             const beforeQuit = frontend.attempts();
             frontend.close();
             await expect.poll(() => frontend.attempts()).toBeGreaterThan(beforeQuit);
-            const attemptsAtQuit = frontend.attempts();
             project.write("quit", "");
             await expect.poll(() => isRunning(Number(readFileSync(readyPath, "utf8")))).toBe(false);
-            expect(frontend.attempts()).toBe(attemptsAtQuit);
+            expect(JSON.parse(readFileSync(resourcesPath, "utf8"))).not.toContain("Timeout");
         });
 
         rmSync(readyPath);
