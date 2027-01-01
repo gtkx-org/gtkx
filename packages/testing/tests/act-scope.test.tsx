@@ -10,10 +10,12 @@ import {
 } from "@gtkx/jsx/gtk";
 import { act, fireEvent, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, startTransition, Suspense, use, useEffect, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type Schedule = (update: () => void) => void;
+
+const MESSAGE_COUNT = 50;
 
 const SCHEDULES: [string, Schedule][] = [
     [
@@ -80,6 +82,45 @@ const Clock = (): ReactNode => {
     return <GtkLabel name="clock" label={String(ticks)} />;
 };
 
+const loadMessage = (id: number, loadingTime: number): Promise<string> =>
+    new Promise((resolve) => {
+        setTimeout(resolve, loadingTime, `Message ${String(id)}`);
+    });
+
+const Message = ({ text }: { text: Promise<string> }): ReactNode => <GtkLabel label={use(text)} />;
+
+const Inbox = ({
+    schedule,
+    getLoadingTime,
+}: {
+    schedule: Schedule;
+    getLoadingTime: (id: number) => number;
+}): ReactNode => {
+    const [messages, setMessages] = useState<Promise<string>[]>([]);
+
+    return (
+        <GtkBox>
+            <GtkButton
+                label="Open"
+                onClicked={() => {
+                    const loading = Array.from({ length: MESSAGE_COUNT }, (_, id) =>
+                        loadMessage(id, getLoadingTime(id)),
+                    );
+
+                    schedule(() => {
+                        setMessages(loading);
+                    });
+                }}
+            />
+            <Suspense fallback={<GtkLabel label="Loading" />}>
+                {messages.map((text, id) => (
+                    <Message key={id} text={text} />
+                ))}
+            </Suspense>
+        </GtkBox>
+    );
+};
+
 const readClock = (): number => Number(screen.getByName("clock", { as: Gtk.Label }).getLabel());
 
 const clickExport = (): Promise<void> =>
@@ -88,8 +129,44 @@ const clickExport = (): Promise<void> =>
 const fireExport = (): Promise<void> =>
     fireEvent(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Export" }), "clicked");
 
+const openInbox = (): Gtk.Accessible => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open" });
+
+const expectEveryMessage = async (): Promise<void> => {
+    expect(await screen.findByText("Message 0")).toBeVisible();
+    expect(screen.getByText(`Message ${String(MESSAGE_COUNT - 1)}`)).toBeVisible();
+    expect(screen.queryByText("Loading")).toBeNull();
+};
+
 afterEach(() => {
     vi.restoreAllMocks();
+});
+
+describe("many components that suspend at once", () => {
+    it.each([
+        ["userEvent", () => userEvent.click(openInbox())],
+        ["fireEvent", () => fireEvent(openInbox(), "clicked")],
+    ])("show their content after %s once their data arrives", async (_name, open) => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        await render(
+            <Inbox
+                getLoadingTime={() => 20}
+                schedule={(update) => {
+                    update();
+                }}
+            />,
+        );
+
+        await open();
+        await expectEveryMessage();
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it("show their content after a transition whose data arrives piece by piece", async () => {
+        await render(<Inbox getLoadingTime={(id) => 5 + id * 2} schedule={startTransition} />);
+        await userEvent.click(openInbox());
+        await expectEveryMessage();
+    });
 });
 
 describe("a handler that keeps setting state", () => {
