@@ -10949,7 +10949,7 @@ describe("generated bindings", () => {
         });
 
         expect(JSON.parse(output)).toEqual({
-            acquired: [true, false, [true, 26], [false, 0]],
+            acquired: [true, [false, 0], [true, 26], [false, 0]],
             stopped: ["AbortError", [true, 19], [true, 19], [true, 19]],
             aborts: ["slow", "slow"],
             unskippable: "throws",
