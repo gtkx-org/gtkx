@@ -1,3 +1,38 @@
+## 2.18.0 (2027-01-01)
+
+### Features
+
+- A `GtkSourceMark` without a `category` throws a `TypeError` instead of ending the app. So do GtkSourceView's file loader, file saver, region and search context without a property they need, and `future.v3RequiredConstructProps` makes the types require them. ([#4269](https://github.com/gtkx-org/gtkx/pull/4269))
+- The async methods of IBus, `Gtk.showUriFull`, `OSTree.checksumFileAsync`, `EDataServer.fileRecursiveDelete` and `EDataServer.webdavDiscoverSources` now return promises. Passing them a callback is deprecated and will stop working in 3.0. ([#4214](https://github.com/gtkx-org/gtkx/pull/4214))
+- `future.v3CancelledSearchErrors` makes a `GtkSource.SearchContext` search reject when another search or an edit cancels it. Without the flag, pass an `AbortSignal`, or the promise never settles. ([#4214](https://github.com/gtkx-org/gtkx/pull/4214))
+- A callback that a library calls later, such as one given to `GLib.timeoutAdd` or the progress callback of `Gio.File.copyAsync`, now reads the `AsyncLocalStorage` values of the call that passed it. Signal handlers read those of the emission. ([#4214](https://github.com/gtkx-org/gtkx/pull/4214))
+- `future.v3AsyncSerializers` ends a copy or paste with the promise of the function given to `Gdk.contentRegisterSerializer` or `Gdk.contentRegisterDeserializer`, so an error it throws rejects the operation instead of ending the app. ([#4214](https://github.com/gtkx-org/gtkx/pull/4214))
+
+### Fixes
+
+- Async functions that take an argument after their cancellable or callback, such as `Libosinfo.Media.createFromLocationWithFlagsAsync` and the methods of `Zeitgeist.RemoteLog`, no longer throw. ([#4214](https://github.com/gtkx-org/gtkx/pull/4214))
+- An app no longer crashes while a screen reader runs when a widget class overrides `vfuncGetAccessibleParent` and returns `null`. GTK then uses the parent widget. ([#4269](https://github.com/gtkx-org/gtkx/pull/4269))
+- The comments on the workarounds for closed displays, list rows, file choosers and constraint layouts now link the issues that track the GTK defects. ([#4212](https://github.com/gtkx-org/gtkx/pull/4212))
+- An app no longer ends when a tab of an `AdwTabView` closes or moves away after its pinned parent tab has left the view: the view selects another tab. ([#4265](https://github.com/gtkx-org/gtkx/pull/4265))
+- On GTK 4.22, a `GtkSvg` with external resources off no longer ends the app when its SVG links to a picture. It emits `error`, and shows the rest of the document. ([#4269](https://github.com/gtkx-org/gtkx/pull/4269))
+- `GstSdp.SDPMessage.addMedia()` adds a copy of the media, so reading the media afterward no longer ends the app. Using a message after its `uninit()` throws instead of ending the app. ([#4271](https://github.com/gtkx-org/gtkx/pull/4271))
+- A print preview no longer ends the app when GTK prints without the Print portal. ([#4269](https://github.com/gtkx-org/gtkx/pull/4269))
+- A pending `once` now keeps its object alive until it settles or its `signal` aborts, so waiting for a `Gio.FileMonitor` that nothing else references no longer hangs. ([#4214](https://github.com/gtkx-org/gtkx/pull/4214))
+- `onBind` and `onUnbind` of a `GtkSignalListItemFactory`, a `map` handler of a widget in a row and a `notify` handler connected to a list item can now change the list they belong to. The app ended before. ([#4275](https://github.com/gtkx-org/gtkx/pull/4275))
+- A `GtkSource.HoverProvider` that answers `false` no longer ends the app, and the popup still opens when another provider has something to show. ([#4269](https://github.com/gtkx-org/gtkx/pull/4269))
+- Appending a gradient without color stops to a `Gtk.Snapshot` now logs a critical and draws nothing. ([#4257](https://github.com/gtkx-org/gtkx/pull/4257))
+- Require `@gtkx/glitter` 50.50, with which screen readers say the accessible label of a button, Tab skips widgets that cannot take the focus and text keeps its top row of pixels with GL and Vulkan, and follow its accessible names in `@gtkx/testing`. ([#4255](https://github.com/gtkx-org/gtkx/pull/4255))
+- An app no longer crashes when a list still shows the pages of a stack, tab view, notebook or similar widget that goes away. ([#4253](https://github.com/gtkx-org/gtkx/pull/4253))
+- On Glitter, the `ByDisplayValue` queries of `@gtkx/testing` find a `GtkEditableLabel` once while it is edited, as on the system's GTK. ([#4254](https://github.com/gtkx-org/gtkx/pull/4254))
+- Closing a second `Gdk.Display` whose dmabuf formats were read no longer ends the app when it next uses OpenGL. ([#4262](https://github.com/gtkx-org/gtkx/pull/4262))
+- The types of D-Bus introspection XML now read tags whose attributes span several lines, and give signals their arguments in projects without `strictNullChecks`. An implementation that has a placeholder member for a signal in such a tag must now remove it. ([#4260](https://github.com/gtkx-org/gtkx/pull/4260))
+- `Gio.exportDBusObject` now accepts a property whose value comes from a generic call with a callback. As before 2.16.0, `new GLib.Variant()` accepts such a call inside an array or object when its type string is not a literal. ([#4259](https://github.com/gtkx-org/gtkx/pull/4259))
+- An app no longer crashes when a list still shows the sections of a sidebar that goes away. The list is emptied. ([#4261](https://github.com/gtkx-org/gtkx/pull/4261))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.17.0 (2027-01-01)
 
 ### Features
