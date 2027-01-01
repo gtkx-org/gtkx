@@ -112,10 +112,10 @@ const declareInstanceMember = (
     callable: GirFunction,
     { name, finishFn }: ResolvedInstanceMember,
 ): string => {
-    const overload = requiresTextArguments(context, callable) ? `${name}(): string;\n` : "";
     const signature = memberSignatureText(context, callable, name, { finishFn });
+    const overload = requiresTextArguments(context, callable) ? `\n${name}(): string;` : "";
 
-    return `${overload}${memberDoc(context, callable, finishFn)}${signature};`;
+    return `${memberDoc(context, callable, finishFn)}${signature};${overload}`;
 };
 
 const renderInstanceMethodSignature: InstanceMemberRenderer = instanceMemberRenderer(declareInstanceMember);
