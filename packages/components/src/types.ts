@@ -674,6 +674,15 @@ type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     Omit<ItemSizeProps, "estimatedItemWidth"> & {
         /** Columns to render, in order; each has its own cell renderer. */
         columns: readonly ColumnViewColumn<T>[];
+        /**
+         * Keeps the column headers of this view out of the keyboard focus. Up on the first row then stays on the row, Tab
+         * goes to the rows, and only a pointer sorts by a column or opens its `headerMenu`. By default, a header that can
+         * sort or has a menu takes the focus under `future.v3FocusableColumnHeaders`. Without that flag no header takes
+         * it, and this prop changes nothing.
+         *
+         * Since 2.19.
+         */
+        hasUnfocusableHeaders?: boolean | undefined;
     };
 
 /**

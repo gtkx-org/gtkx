@@ -260,6 +260,101 @@ describe.runIf(future.v3FocusableColumnHeaders)("column headers with future.v3Fo
     });
 });
 
+describe.runIf(future.v3FocusableColumnHeaders)("column headers of a view with hasUnfocusableHeaders", () => {
+    it("leave the focus to the rows", async () => {
+        const onActivate = vi.fn();
+        const onSortChanged = vi.fn();
+        await render(draw({ hasUnfocusableHeaders: true, onActivate, onSortChanged }));
+        await focusWidget(getButton("Before"));
+        await press("{Tab}");
+        expect(getRow("Oslo")).toHaveFocus();
+        await press("{ArrowUp}");
+        expect(getRow("Oslo")).toHaveFocus();
+        await press("{Enter}");
+        expect(onActivate).toHaveBeenCalledOnce();
+        expect(onSortChanged).not.toHaveBeenCalled();
+        await press("{Shift>}{Tab}{/Shift}");
+        expect(getButton("Before")).toHaveFocus();
+    });
+
+    it("sort and open their menu with the pointer", async () => {
+        const onSortChanged = vi.fn();
+        await render(draw({ hasUnfocusableHeaders: true, onSortChanged }));
+        await focusWidget(screen.getByLabelText("Cities"));
+        await press("{ArrowDown}");
+        await clickWithPointer(getHeader("City"));
+        expect(onSortChanged.mock.calls).toEqual([["city", ASCENDING]]);
+        expect(getRow("Rome")).toHaveFocus();
+        await clickWithPointer(getHeader("Land"), Gdk.BUTTON_SECONDARY);
+        expect(await screen.findByText("Hide")).toBeVisible();
+        await press("{Escape}");
+        await waitFor(() => expect(getShownMenus()).toEqual([]));
+        await waitFor(() => expect(getRow("Rome")).toHaveFocus());
+    });
+
+    it("leave the headers of another view in the window focusable", async () => {
+        const towns = [column("Town", { isSortable: true })];
+
+        await render(
+            <GtkBox>
+                {draw({ hasUnfocusableHeaders: true })}
+                <ScrollWrapper minContentWidth={500}>
+                    <ColumnView accessibleLabel="Towns" items={items} columns={towns} />
+                </ScrollWrapper>
+            </GtkBox>,
+        );
+
+        await focusWidget(screen.getByLabelText("Towns"));
+        await press("{ArrowUp}");
+        expect(getHeader("Town")).toHaveFocus();
+        await focusWidget(screen.getByLabelText("Cities"));
+        await press("{ArrowUp}");
+        expect(getRow("Oslo")).toHaveFocus();
+    });
+
+    it("pass the focus to the rows once the prop is set, and take it again without the prop", async () => {
+        const { rerender } = await render(draw());
+        await focusWidget(getButton("Before"));
+        await press("{Tab}");
+        expect(getHeader("City")).toHaveFocus();
+        await rerender(draw({ hasUnfocusableHeaders: true }));
+        expect(getRow("Oslo")).toHaveFocus();
+        await press("{Shift>}{Tab}{/Shift}");
+        expect(getButton("Before")).toHaveFocus();
+        await rerender(draw());
+        await press("{Tab}");
+        expect(getHeader("City")).toHaveFocus();
+    });
+
+    it("leave the focus to the rows when their own menu sets the prop", async () => {
+        const Opting = (): ReactNode => {
+            const [isOptedOut, setIsOptedOut] = useState(false);
+            const headerMenu = <GMenu items={[{ label: "Skip headers", action: "table.skip" }]} />;
+
+            return (
+                <GtkBox
+                    actionGroups={
+                        <GSimpleActionGroup
+                            prefix="table"
+                            actions={<GSimpleAction name="skip" onActivate={() => setIsOptedOut(true)} />}
+                        />
+                    }
+                >
+                    {draw({ columns: [column("City", { headerMenu })], hasUnfocusableHeaders: isOptedOut })}
+                </GtkBox>
+            );
+        };
+
+        await render(<Opting />);
+        await focusWidget(getButton("Before"));
+        await press("{Tab}{ContextMenu}");
+        await screen.findByText("Skip headers");
+        await press("{Enter}");
+        await waitFor(() => expect(getShownMenus()).toEqual([]));
+        await waitFor(() => expect(getRow("Oslo")).toHaveFocus());
+    });
+});
+
 describe.skipIf(future.v3FocusableColumnHeaders)("column headers without future.v3FocusableColumnHeaders", () => {
     it("never take the focus", async () => {
         await render(draw());

@@ -84,6 +84,7 @@ const COLUMN_VIEW_PROPS = [
     "onSortChanged",
     "onColumnOrderChanged",
     "onFocusedCellChanged",
+    "hasUnfocusableHeaders",
     "estimatedItemHeight",
     "ref",
 ] as const satisfies (keyof ColumnViewProps)[];
@@ -129,7 +130,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
                     <>
                         {props.controllers}
                         <RowMenu {...props} view={view} state={collection.state} />
-                        <HeaderMenus view={view} columns={columnList} />
+                        <HeaderMenus {...props} view={view} columns={columnList} />
                     </>
                 }
             >
