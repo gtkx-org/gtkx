@@ -85,7 +85,8 @@ type SettingsSchema<
     /**
      * Schema source the id is looked up in, or the default source when omitted; see {@link lookupSettingsSchema}. In a
      * production build, a project schema import has the source of the compiled schemas beside the bundle, whose
-     * parent is the default source, unless a package installed all of them system-wide.
+     * parent is the default source, unless a package installed all of them system-wide. In a project that uses Glitter,
+     * a `gsettings:` import has the source of the schemas that Glitter ships, with the same parent.
      */
     source?: Gio.SettingsSchemaSource | undefined;
 };
@@ -201,8 +202,8 @@ const getSettingKind = (schema: Pick<SettingsSchema, "id" | "keys">, key: string
 
 /**
  * Looks `schema` up in its `source`, or in the default schema source when it has none, as `SettingsProvider` does.
- * Code that creates `Gio.Settings` itself passes the result as `settingsSchema`, which finds the schemas a production
- * build bundles whether or not `future.v3UntouchedEnvironment` is on.
+ * Code that creates `Gio.Settings` itself passes the result as `settingsSchema`, which finds the schemas that Glitter
+ * ships, and those a production build bundles whether or not `future.v3UntouchedEnvironment` is on.
  *
  * The `hasKey(key)` of the result says whether the installed schema has a key. An older desktop can lack a key that the
  * types of a `gsettings:` import have, and the hooks, `readSetting` and `writeSetting` then throw for it.

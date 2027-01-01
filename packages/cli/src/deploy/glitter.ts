@@ -11,6 +11,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import type { DeployArchName, DeployExtraFile, DeploySettings } from "./types.js";
 import { listFilesRecursive } from "../internal/list-files.js";
+import { COMPILED_SCHEMAS_FILENAME } from "../settings/compile.js";
+import { glitterSchemaDir, schemaFilesIn } from "../settings/installed.js";
 import { GLITTER_DIRNAME, GLITTER_LOADER_PATH } from "../vite-plugins/native.js";
 import { downloadPlatformPackage } from "./platform-package.js";
 import { isHostArch } from "./settings/arch.js";
@@ -27,6 +29,7 @@ type GlitterRelease = {
 
 const PREFIX = "/usr";
 const INTROSPECTION_DIRS = ["share/gir-1.0", "lib/girepository-1.0"];
+const LINKED_FILES = [GLITTER_LOADER_FILENAME, join(glitterSchemaDir(""), COMPILED_SCHEMAS_FILENAME)];
 const relationsSchema = z.object({ depends: z.array(z.string()), recommends: z.array(z.string()) });
 const packageRelationsSchema = z.object({ deb: relationsSchema, rpm: relationsSchema });
 const sourcesSchema = z.object({ url: z.string() });
@@ -64,6 +67,9 @@ const resolveGlitterReleases = async (
     );
 };
 
+const glitterSchemaFiles = ({ glitter }: DeploySettings): string[] =>
+    glitter.flatMap(({ dir }) => schemaFilesIn(glitterSchemaDir(dir)));
+
 const findGlitterCopies = (paths: string[]): string[] =>
     paths.filter((path) => path.endsWith(`/${GLITTER_LOADER_PATH}`)).map(dirname);
 
@@ -91,10 +97,12 @@ const shareGlitter = ({ binaryName, glitter }: DeploySettings, files: DeployExtr
             return [file];
         }
 
-        const installed = resolve(PREFIX, copy);
+        const path = relative(copy, file.destination);
+        const installed = resolve(PREFIX, file.destination);
+        const shared = join(appCopy, path);
 
-        return installed !== appCopy && file.destination === join(copy, GLITTER_LOADER_FILENAME)
-            ? [{ ...file, linkTarget: join(relative(installed, appCopy), GLITTER_LOADER_FILENAME) }]
+        return installed !== shared && LINKED_FILES.includes(path)
+            ? [{ ...file, linkTarget: relative(dirname(installed), shared) }]
             : [];
     });
 };
@@ -103,6 +111,7 @@ export {
     findGlitterCopies,
     type GlitterRelease,
     glitterCopies,
+    glitterSchemaFiles,
     isGlitterIntrospection,
     resolveGlitterReleases,
     shareGlitter,

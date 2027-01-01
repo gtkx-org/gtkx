@@ -1,6 +1,7 @@
 import type { ConfigLoader } from "@gtkx/config";
 import type { Environment, ModuleNode, Plugin, ResolvedConfig, Rolldown, Rollup, ViteDevServer } from "vite";
-import { error, errorMessage, info, sortStringsBy } from "@gtkx/utils";
+import { resolveGlitterDirs } from "@gtkx/config/internal";
+import { error, errorMessage, info, sortStringsBy, sourceStringLiteral } from "@gtkx/utils";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { RetainedStagingDir } from "../internal/staging-dir.js";
@@ -10,7 +11,7 @@ import { prependBanner, searchPathBanner } from "../internal/banner.js";
 import { DEFAULT_ENTRY_BASE } from "../internal/entry-arg.js";
 import { SOURCE_ID_RE } from "../internal/source-imports.js";
 import { COMPILED_SCHEMAS_FILENAME } from "../settings/compile.js";
-import { INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
+import { glitterSchemaDir, INSTALLED_SCHEMA_PREFIX, readInstalledSchema } from "../settings/installed.js";
 import { renderRuntimeModule, renderSchemaSourceModule } from "../settings/render.js";
 import {
     compileSchemaFiles,
@@ -29,6 +30,7 @@ import {
     uniqueSchemaFiles,
     withCompiledSchemas,
 } from "../settings/schema.js";
+import { GLITTER_DIRNAME } from "./native.js";
 import { stripQuery } from "./strip-query.js";
 import { createVirtualNamespace } from "./virtual-module.js";
 
@@ -43,6 +45,7 @@ type PluginState = {
     entryPath: string | undefined;
     entrySchemas: Promise<string[]> | null;
     settingsSchemas: readonly string[];
+    glitterDirs: string[];
     isSchemaSourceOnly: boolean;
     isBuild: boolean;
     schemaEnv: SchemaEnv | null;
@@ -59,11 +62,12 @@ type SchemaResolveRequest = Parameters<typeof resolveToVirtual>[1];
 const VIRTUAL_PREFIX = "\0gtkx-settings:";
 const VIRTUAL_SOURCE = "\0gtkx-settings-source";
 const VIRTUAL_INSTALLED_PREFIX = "\0gtkx-settings-installed:";
+const VIRTUAL_GLITTER_SOURCE_PREFIX = `${VIRTUAL_SOURCE}:`;
 const SOURCE_MODULE_RE = /\.(?:[jt]sx?|m[jt]s)$/;
 const SCHEMA_ID_RE = /\.gschema\.xml$/;
 const SCHEMA_ENV_DEBOUNCE_MS = 50;
 const VIRTUAL_ID_RE = new RegExp(`^${VIRTUAL_PREFIX}`);
-const VIRTUAL_SOURCE_RE = new RegExp(`^${VIRTUAL_SOURCE}$`);
+const VIRTUAL_SOURCE_RE = new RegExp(`^${VIRTUAL_SOURCE}`);
 const VIRTUAL_INSTALLED_RE = new RegExp(`^${VIRTUAL_INSTALLED_PREFIX}`);
 const INSTALLED_SCHEMA_RE = new RegExp(`^${INSTALLED_SCHEMA_PREFIX}`);
 const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtualNamespace(VIRTUAL_PREFIX);
@@ -71,7 +75,7 @@ const { isVirtual, toVirtualId, fromVirtualId, resolveToVirtual } = createVirtua
 const schemaEnvBanner = (chunk: Rollup.RenderedChunk): string => searchPathBanner(chunk, "GSETTINGS_SCHEMA_DIR", "");
 
 const ensureSchemaEnv = (state: PluginState): SchemaEnv =>
-    (state.schemaEnv ??= createSchemaEnv(state.rootDir, state.settingsSchemas));
+    (state.schemaEnv ??= createSchemaEnv(state.rootDir, state.settingsSchemas, state.glitterDirs));
 
 const didUpdateImports = (state: PluginState, path: string): boolean => {
     const didChange = ensureSchemaEnv(state).scan.update(path);
@@ -116,7 +120,9 @@ const applyResolvedConfig = async (
 ): Promise<void> => {
     state.isBuild = config.command === "build";
     state.rootDir = config.root;
-    state.settingsSchemas = (await loadConfig.load(config.root)).config.settingsSchemas ?? [];
+    const loaded = await loadConfig.load(config.root);
+    state.settingsSchemas = loaded.config.settingsSchemas ?? [];
+    state.glitterDirs = await resolveGlitterDirs(loaded.config, config.root, process.arch);
     state.isSchemaSourceOnly = (await loadConfig.resolve(config.root)).future.v3UntouchedEnvironment;
     syncSchemaEnv(state);
 };
@@ -186,10 +192,38 @@ const readLoadedSchema = (state: PluginState, entrySchemas: string[], filePath: 
     }
 };
 
+const fileUrlExpression = (referenceId: string): string => `import.meta.ROLLUP_FILE_URL_${referenceId}`;
+
 const loadSchemaSourceModule = (ctx: Pick<Rolldown.PluginContext, "emitFile">, state: PluginState): string => {
     state.compiledReferenceId ??= ctx.emitFile({ type: "asset", fileName: COMPILED_SCHEMAS_FILENAME, source: "" });
 
-    return renderSchemaSourceModule(state.compiledReferenceId);
+    return renderSchemaSourceModule(fileUrlExpression(state.compiledReferenceId));
+};
+
+const loadGlitterSourceModule = (
+    ctx: Pick<Rolldown.PluginContext, "emitFile">,
+    state: PluginState,
+    glitterDir: string,
+): string => {
+    const compiled = join(glitterSchemaDir(glitterDir), COMPILED_SCHEMAS_FILENAME);
+
+    if (!state.isBuild) {
+        return renderSchemaSourceModule(sourceStringLiteral(compiled));
+    }
+
+    const referenceId = ctx.emitFile({
+        type: "asset",
+        fileName: join(glitterSchemaDir(GLITTER_DIRNAME), COMPILED_SCHEMAS_FILENAME),
+        source: readFileSync(compiled),
+    });
+
+    return renderSchemaSourceModule(fileUrlExpression(referenceId));
+};
+
+const loadInstalledSchemaModule = (state: PluginState, id: string): string => {
+    const [source] = state.glitterDirs.map((dir) => `${VIRTUAL_GLITTER_SOURCE_PREFIX}${dir}`);
+
+    return renderRuntimeModule(readInstalledSchema(id, state.glitterDirs), source);
 };
 
 const loadSchemaModule = async (
@@ -202,7 +236,11 @@ const loadSchemaModule = async (
     }
 
     if (id.startsWith(VIRTUAL_INSTALLED_PREFIX)) {
-        return renderRuntimeModule(readInstalledSchema(id.slice(VIRTUAL_INSTALLED_PREFIX.length)));
+        return loadInstalledSchemaModule(state, id.slice(VIRTUAL_INSTALLED_PREFIX.length));
+    }
+
+    if (id.startsWith(VIRTUAL_GLITTER_SOURCE_PREFIX)) {
+        return loadGlitterSourceModule(ctx, state, id.slice(VIRTUAL_GLITTER_SOURCE_PREFIX.length));
     }
 
     if (!isVirtual(id)) {
@@ -230,8 +268,8 @@ const resolveSchemaId = async (
     state: PluginState,
     request: SchemaResolveRequest,
 ): Promise<string | undefined> => {
-    if (request.source === VIRTUAL_SOURCE) {
-        return VIRTUAL_SOURCE;
+    if (VIRTUAL_SOURCE_RE.test(request.source)) {
+        return request.source;
     }
 
     if (request.source.startsWith(INSTALLED_SCHEMA_PREFIX)) {
@@ -341,6 +379,7 @@ const createPluginState = ({ entryPath, schemaDir }: SettingsPluginOptions): Plu
     entryPath,
     entrySchemas: null,
     settingsSchemas: [],
+    glitterDirs: [],
     isSchemaSourceOnly: false,
     isBuild: false,
     schemaEnv: null,

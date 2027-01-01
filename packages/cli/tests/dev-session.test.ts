@@ -559,11 +559,8 @@ describe("gtkx dev sessions", () => {
             writeFileSync(${JSON.stringify(readyPath)}, String(readSetting(fileChooser, "sort-directories-first")));`,
         );
 
-        await withSession("dev", project.root, readyPath, () => {
-            expect(readFileSync(readyPath, "utf8")).toBe("true");
-
-            return Promise.resolve();
-        });
+        await withSession("dev", project.root, readyPath, () => Promise.resolve());
+        expect(readFileSync(readyPath, "utf8")).toBe("true");
     });
 
     it("keeps the settings a headless session wrote when the application starts again, and drops them with the session", async () => {

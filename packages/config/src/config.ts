@@ -101,6 +101,10 @@ type Config = {
      * an id that none declares. The import has the type of a project schema import; the build bundles only that
      * description, and the app reads the installed schema at runtime.
      *
+     * With {@link Config.glitter}, codegen and the app read the `org.gtk.gtk4` schemas that Glitter ships instead, on
+     * any system. Code that creates `Gio.Settings` itself passes `settingsSchema: lookupSettingsSchema(schema)`, with
+     * the function from `@gtkx/react/settings`, because a `schemaId` finds only the system's.
+     *
      * Debian and RPM packages depend on `gsettings-desktop-schemas`, which has the `org.gnome.desktop` and
      * `org.gnome.system` schemas, and without {@link Config.glitter} on GTK, which has the `org.gtk.gtk4` ones. For a
      * schema of another package, such as `gnome-settings-daemon`, list that package in {@link DeployOptions.depends}.

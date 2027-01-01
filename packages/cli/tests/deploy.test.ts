@@ -2060,8 +2060,18 @@ describe("gtkx deploy", () => {
                 type: "symlink",
             },
             {
+                src: "../../../../../cli-example/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                dst: "/usr/lib/cli-example-report/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                type: "symlink",
+            },
+            {
                 src: "../../../usr/lib/cli-example/glitter/glitter.node",
                 dst: "/opt/cli-example-audit/glitter/glitter.node",
+                type: "symlink",
+            },
+            {
+                src: "../../../../../../usr/lib/cli-example/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                dst: "/opt/cli-example-audit/glitter/share/glib-2.0/schemas/gschemas.compiled",
                 type: "symlink",
             },
         ]);

@@ -400,10 +400,15 @@ const emitSchemaTypes = (root: string, imports: SourceImport[]): SchemaTypes => 
     return { schemaFiles, errors };
 };
 
-const emitEnvModule = (root: string, imports: SourceImport[], settingsSchemas: readonly string[]): void => {
+const emitEnvModule = (
+    root: string,
+    imports: SourceImport[],
+    settingsSchemas: readonly string[],
+    glitterDirs: string[],
+): void => {
     const installedSchemas = settingsSchemas.map((id) => ({
         specifier: installedSchemaSpecifier(id),
-        file: readInstalledSchema(id),
+        file: readInstalledSchema(id, glitterDirs),
     }));
 
     const references = existsSync(i18nTypesPath(root)) ? [`./${I18N_TYPES_FILENAME}`] : [];
@@ -414,7 +419,7 @@ const emitEnvModule = (root: string, imports: SourceImport[], settingsSchemas: r
     );
 };
 
-const createSchemaEnv = (rootDir: string, settingsSchemas: readonly string[]): SchemaEnv => {
+const createSchemaEnv = (rootDir: string, settingsSchemas: readonly string[], glitterDirs: string[]): SchemaEnv => {
     const scan = scanProjectImports(rootDir, projectImportDirs(rootDir));
     let typedSchemas = findTypedSchemaFiles(rootDir);
     let installedImports: SourceImport[] | null = null;
@@ -427,7 +432,7 @@ const createSchemaEnv = (rootDir: string, settingsSchemas: readonly string[]): S
             const types = emitSchemaTypes(rootDir, imports);
             removeSchemaTypes(typedSchemas.filter((path) => !types.schemaFiles.includes(path)));
             typedSchemas = types.schemaFiles;
-            emitEnvModule(rootDir, imports, settingsSchemas);
+            emitEnvModule(rootDir, imports, settingsSchemas, glitterDirs);
             scan.save();
 
             return types;

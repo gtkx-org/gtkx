@@ -13,6 +13,7 @@ import {
     isAgentReferenceEnabled,
     isAgentRulesEnabled,
     resolveGlitterArgs,
+    resolveGlitterDirs,
 } from "@gtkx/config/internal";
 import { errorMessage, info, warn } from "@gtkx/utils";
 import { existsSync, realpathSync, rmSync } from "node:fs";
@@ -102,8 +103,10 @@ const disabledCodegenResult = (configFile: string): RunCodegenResult => ({
     libraries: [],
 });
 
-const emitSchemaTypes = (cwd: string, config: Config): void => {
-    const { schemaFiles, errors } = createSchemaEnv(cwd, config.settingsSchemas ?? []).emit();
+const emitSchemaTypes = async (cwd: string, config: Config): Promise<void> => {
+    const { settingsSchemas = [] } = config;
+    const glitterDirs = settingsSchemas.length === 0 ? [] : await resolveGlitterDirs(config, cwd, process.arch);
+    const { schemaFiles, errors } = createSchemaEnv(cwd, settingsSchemas, glitterDirs).emit();
 
     for (const error of errors) {
         warn(errorMessage(error));
@@ -118,7 +121,7 @@ const runCodegen = async (options: RunCodegenOptions): Promise<RunCodegenResult>
     const { cwd } = options;
     const { config, configFile, isApplication, translationDomain } = options.resolved;
     await syncI18n(cwd, translationDomain, options);
-    emitSchemaTypes(cwd, config);
+    await emitSchemaTypes(cwd, config);
     removeShadowingStores(cwd, config);
 
     if (config.codegen === false) {

@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DeployPayload, DeploySettings } from "../types.js";
 import { isSchemaDeclared, schemaFilesIn } from "../../settings/installed.js";
+import { glitterSchemaFiles } from "../glitter.js";
 import { SHARE_SCHEMAS, sharedSchemaFiles } from "../payload/schemas.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "../shared-libraries.js";
 import { findFlatpakRef } from "../tools.js";
@@ -26,7 +27,11 @@ const warnMissingLibraries = (runtime: string, provided: Set<string>, users: Lib
 };
 
 const warnMissingSchemas = (runtime: string, location: string, { settings, stage }: DeployPayload): void => {
-    const provided = [...schemaFilesIn(join(location, "files", SHARE_SCHEMAS)), ...sharedSchemaFiles(stage)];
+    const provided = [
+        ...schemaFilesIn(join(location, "files", SHARE_SCHEMAS)),
+        ...glitterSchemaFiles(settings),
+        ...sharedSchemaFiles(stage),
+    ];
 
     for (const id of settings.settingsSchemas.filter((schema) => !isSchemaDeclared(provided, schema))) {
         warn(
