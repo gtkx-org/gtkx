@@ -193,7 +193,6 @@ const READY_CALLBACK_DEPRECATION =
 const memberName = (girName: string): string => escapeIdentifierStart(camelCase(girName));
 const methodExportName = (fn: GirFunction): string => memberName(fn.name);
 const isNullableInput = (parameter: GirParameter): boolean => parameter.nullable || parameter.optional;
-
 const isTextMethod = (fn: GirFunction): boolean => fn.instance !== undefined && methodExportName(fn) === "toString";
 
 const requiresTextArguments = (context: ModuleContext, fn: GirFunction): boolean =>

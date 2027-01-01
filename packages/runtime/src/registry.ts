@@ -280,10 +280,6 @@ function registerWrapperClass(cls: AnyClass, type: bigint, layout?: VfuncRegistr
 
 const getRecordDescriptor = (type: bigint): RecordDescriptor | undefined => recordDescriptors.get(type);
 
-/**
- * Gives all handles of a class that have the same native address one wrapper, for as long as JavaScript keeps that
- * wrapper. The handles must stay valid without their native owner.
- */
 function registerSharedWrapper(cls: AnyClass, readAddress: (handle: ExternalObject<Handle>) => bigint): void {
     const wrappers = createWrapperCache<bigint>();
 

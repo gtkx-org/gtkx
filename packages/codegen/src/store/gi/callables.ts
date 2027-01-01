@@ -105,7 +105,6 @@ const RUNTIME_OWNED_LIFETIME_METHODS: Set<string> = new Set([
 ]);
 
 const RUNTIME_OWNED_LIFETIME_SYMBOLS: Set<string> = new Set(["g_closure_sink", "g_param_spec_sink"]);
-
 const OBJECT_TEXT = "return globalThis.Object.prototype.toString.call(this) as string;";
 
 const declareInstanceMember = (

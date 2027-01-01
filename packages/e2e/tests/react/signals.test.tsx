@@ -633,8 +633,8 @@ describe("signal arguments - a touch's event sequence", () => {
     it("can be used after the handler returns", async () => {
         const { gesture, emit } = await renderDrag();
         const sequence = emit(0x122n);
-
         expect(gesture.current?.getSequenceState(sequence as Gdk.EventSequence)).toBe(Gtk.EventSequenceState.NONE);
+
         expect(gesture.current?.setSequenceState(sequence as Gdk.EventSequence, Gtk.EventSequenceState.CLAIMED)).toBe(
             false,
         );
@@ -644,7 +644,6 @@ describe("signal arguments - a touch's event sequence", () => {
         const { emit } = await renderDrag();
         const first = emit(0x122n);
         const strokes = new Map([[first, "first"]]);
-
         expect(strokes.get(emit(0x122n))).toBe("first");
         expect(strokes.get(emit(0x123n))).toBeUndefined();
         expect(emit(0x122n)).toBe(first);

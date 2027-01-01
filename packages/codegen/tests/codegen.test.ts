@@ -7481,7 +7481,7 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
 
-        const objectText = String({});
+        const objectText = Object.prototype.toString.call({});
 
         expect(JSON.parse(output)).toEqual({
             year: "1970",
