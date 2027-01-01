@@ -1,7 +1,9 @@
 import * as Gdk from "@gtkx/gi/gdk";
-import { GtkEventControllerLegacy, GtkLabel } from "@gtkx/jsx/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
+import { GtkEventControllerLegacy, GtkGestureClick, GtkLabel } from "@gtkx/jsx/gtk";
 import { render, screen, waitFor } from "@gtkx/testing";
-import { closeDisplayPointer, getAim, openDisplayPointer, reach } from "@gtkx/testing/internal";
+import { closeDisplayPointer, getAim, openDisplayPointer, reach, setButton } from "@gtkx/testing/internal";
+import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 
 describe("real input events", () => {
@@ -43,5 +45,34 @@ describe("real input events", () => {
             [0, 0],
             [10, 5],
         ]);
+    });
+
+    it("lets a gesture claim the null sequence of a pointer press", async () => {
+        const gesture = createRef<Gtk.GestureClick>();
+        const states: (Gtk.EventSequenceState | boolean | undefined)[] = [];
+
+        const onPressed = (): void => {
+            states.push(
+                gesture.current?.getSequenceState(null),
+                gesture.current?.setSequenceState(null, Gtk.EventSequenceState.CLAIMED),
+                gesture.current?.getSequenceState(null),
+            );
+        };
+
+        await render(
+            <GtkLabel label="Pointer" controllers={<GtkGestureClick ref={gesture} onPressed={onPressed} />} />,
+        );
+        const label = screen.getByText("Pointer");
+        const pointer = await openDisplayPointer();
+
+        try {
+            await reach(pointer, getAim(label, { x: label.getWidth() / 2, y: label.getHeight() / 2 }));
+            await setButton(pointer, label.getDisplay(), true);
+            await setButton(pointer, label.getDisplay(), false);
+        } finally {
+            await closeDisplayPointer(pointer, label.getDisplay());
+        }
+
+        expect(states).toEqual([Gtk.EventSequenceState.NONE, true, Gtk.EventSequenceState.CLAIMED]);
     });
 });
