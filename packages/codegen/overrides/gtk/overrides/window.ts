@@ -1,17 +1,22 @@
 import { Display, Seat } from "@gtkx/gi/gdk";
-import { signalLookup, SignalMatchType } from "@gtkx/gi/gobject";
+import { signalLookup, SignalMatchType, Value } from "@gtkx/gi/gobject";
 import {
     getHandle,
     initializeWrapper,
     propertyWriteComplete,
+    propertyWriteStart,
     resolveFunction,
     setWrapperBorrow,
     t,
 } from "@gtkx/runtime/internal";
 import { Window } from "../gtk.js";
 
-const methods: { setDefaultWidget: Window["setDefaultWidget"] } = Window.prototype;
-const { setDefaultWidget } = methods;
+const methods: {
+    setDefaultWidget: Window["setDefaultWidget"];
+    setStartupId: Window["setStartupId"];
+} = Window.prototype;
+
+const { setDefaultWidget, setStartupId } = methods;
 const GOBJECT = "libgobject-2.0.so.0";
 const setData = t.bind(GOBJECT, "g_object_set_data_full", [t.object(), t.string(), t.object("full"), t.buffer], t.void);
 const unref = resolveFunction(GOBJECT, "g_object_unref");
@@ -110,7 +115,25 @@ Window.prototype.setDefaultWidget = function (widget): void {
     retainCurrentDefault(this);
 };
 
+/* TODO: GTK 4.22 ends the app when the startup ID of a realized window is unset. Leave the ID then, which GTK drops by
+ * itself when it shows the window. Remove once every GTK release that GTKX supports accepts NULL there, or GTKX requires
+ * Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/4223
+ */
+const canWriteStartupId = (window: Window, startupId: unknown): boolean => startupId != null || !window.getRealized();
+
+function startPropertyWrite(this: Window, propertyName: string, value: unknown): boolean {
+    return propertyName !== "startup-id" || canWriteStartupId(this, value instanceof Value ? value.getString() : value);
+}
+
+methods.setStartupId = function (this: Window, startupId): void {
+    if (canWriteStartupId(this, startupId)) {
+        setStartupId.call(this, startupId);
+    }
+};
+
 Object.defineProperties(Window.prototype, {
+    [propertyWriteStart]: { value: startPropertyWrite },
     [propertyWriteComplete]: { value: completeDefaultWidgetProperty },
     [initializeWrapper]: { value: initializeWindow },
 });

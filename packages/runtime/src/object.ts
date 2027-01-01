@@ -351,10 +351,13 @@ function setObjectProperty(obj: object, propertyName: string, jsValue: unknown):
         throw nullRefusal(obj, property.name);
     }
 
-    (obj as { [propertyWriteStart]?: (name: string, value: unknown) => void })[propertyWriteStart]?.(
-        property.name,
-        jsValue,
-    );
+    const isAllowed = (obj as { [propertyWriteStart]?: (name: string, value: unknown) => unknown })[
+        propertyWriteStart
+    ]?.(property.name, jsValue);
+
+    if (isAllowed === false) {
+        return;
+    }
 
     writePropertyValue(obj, property.name, jsValue, property.value);
     (obj as { [propertyWriteComplete]?: (name: string) => void })[propertyWriteComplete]?.(property.name);
