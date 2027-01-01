@@ -118,6 +118,7 @@ const OVERRIDES: Record<string, Override[]> = {
             exports: ["treeCreateRowDragContent"],
             interfaces: { TreeDragSource: "extendTreeDragSource" },
         },
+        { module: "snapshot", exports: [], needsBootstrap: true },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
         { module: "text-view", exports: "*", needsBootstrap: true },
         { module: "window", exports: [], needsBootstrap: true },
