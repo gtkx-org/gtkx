@@ -66,6 +66,12 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
      */
     ["gst_analytics_mtd_type_get_name:type", true],
     ["gst_analytics_relation_meta_get_mtd:type", true],
+    /* TODO: Accept NULL, which is the sequence of a mouse, until GTK annotates these parameters as nullable.
+     * Remove once every GTK release GTKX supports has the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/3570
+     */
+    ["gtk_gesture_get_sequence_state:sequence", true],
+    ["gtk_gesture_set_sequence_state:sequence", true],
     ["polkit_agent_listener_unregister:registration_handle", false],
     ["adw_alert_dialog_set_default_response:response", false],
     ["adw_message_dialog_set_default_response:response", false],
@@ -197,6 +203,58 @@ const NULLABILITY_OVERRIDES: Map<string, boolean> = new Map([
     ["nm_device_wifi_get_access_points:return", false],
     ["nm_device_wifi_p2p_get_peers:return", false],
     ["udisks_client_get_object_manager:return", false],
+    ["GDBusObjectManagerClient:object-path", false],
+    ["GDBusObjectManagerServer:object-path", false],
+    ["adw_layout_slot_get_slot_id:return", false],
+    ["flatpak_ref_get_arch:return", false],
+    ["flatpak_ref_get_branch:return", false],
+    ["flatpak_ref_get_name:return", false],
+    ["g_binding_get_source_property:return", false],
+    ["g_binding_get_target_property:return", false],
+    ["gdk_content_provider_ref_formats:return", false],
+    ["gdk_content_provider_ref_storable_formats:return", false],
+    ["gdk_display_get_dmabuf_formats:return", false],
+    ["gdk_dmabuf_texture_builder_get_display:return", false],
+    ["gdk_drag_get_device:return", false],
+    ["gdk_drag_get_display:return", false],
+    ["gdk_drag_get_formats:return", false],
+    ["gdk_drag_get_surface:return", false],
+    ["gdk_drop_get_device:return", false],
+    ["gdk_drop_get_display:return", false],
+    ["gdk_drop_get_formats:return", false],
+    ["gdk_drop_get_surface:return", false],
+    ["gdk_gl_texture_builder_get_color_state:return", false],
+    ["gdk_memory_texture_builder_get_color_state:return", false],
+    ["gdk_texture_get_color_state:return", false],
+    ["ges_asset_get_id:return", false],
+    ["gst_base_sink_get_stats:return", false],
+    ["gst_play_get_pipeline:return", false],
+    ["gtk_builder_get_scope:return", false],
+    ["gtk_mount_operation_get_display:return", false],
+    ["gtk_scale_button_get_adjustment:return", false],
+    ["gtk_source_language_get_id:return", false],
+    ["gtk_source_language_get_name:return", false],
+    ["gtk_source_language_get_section:return", false],
+    ["gtk_source_language_manager_get_search_path:return", false],
+    ["gtk_source_print_compositor_get_body_font_name:return", false],
+    ["gtk_source_print_compositor_get_footer_font_name:return", false],
+    ["gtk_source_print_compositor_get_header_font_name:return", false],
+    ["gtk_source_print_compositor_get_line_numbers_font_name:return", false],
+    ["gtk_source_search_context_get_settings:return", false],
+    ["gtk_source_snippet_manager_get_search_path:return", false],
+    ["gtk_source_space_drawer_get_matrix:return", false],
+    ["gtk_source_style_scheme_get_id:return", false],
+    ["gtk_source_style_scheme_get_name:return", false],
+    ["gtk_source_style_scheme_manager_get_search_path:return", false],
+    ["gtk_source_view_get_annotations:return", false],
+    ["gtk_source_view_get_space_drawer:return", false],
+    ["gtk_widget_get_css_name:return", false],
+    ["gtk_widget_get_name:return", false],
+    ["soup_message_get_request_headers:return", false],
+    ["soup_message_get_response_headers:return", false],
+    ["webkit_navigation_policy_decision_get_navigation_action:return", false],
+    ["webkit_response_policy_decision_get_request:return", false],
+    ["webkit_response_policy_decision_get_response:return", false],
     ["AtkTextIface.get_bounded_ranges:return", false],
     ["atk_text_get_bounded_ranges:return", false],
     ["g_file_attribute_info_list_ref:return", false],
@@ -415,11 +473,84 @@ const V3_NULLABLE_RESULTS: ReadonlySet<string> = new Set([
     "webkit_web_view_get_tls_info:certificate",
     "VteTerminal::hyperlink-hover-uri-changed:object",
     "VteTerminal::hyperlink-hover-uri-changed:p0",
+    "GTlsDatabaseClass.lookup_certificate_for_handle_finish:return",
+    "GTlsDatabaseClass.lookup_certificate_issuer:return",
+    "GTlsDatabaseClass.lookup_certificate_issuer_finish:return",
+    "GcrPromptInterface.prompt_password_finish:return",
+    "SecretServiceClass.prompt_finish:return",
+    "SecretServiceClass.prompt_sync:return",
+    "as_artifact_get_filename:return",
+    "bd_fs_get_fstype:return",
+    "bd_fs_get_mountpoint:return",
+    "bd_loop_get_loop_name:return",
+    "bd_nvdimm_list_namespaces:return",
+    "bd_nvdimm_namespace_get_devname:return",
+    "bd_nvdimm_namespace_info:return",
+    "bd_part_get_best_free_region:return",
+    "bd_part_get_part_by_pos:return",
+    "g_mime_autocrypt_header_get_address:return",
+    "g_mime_autocrypt_header_get_address_as_string:return",
+    "g_mime_autocrypt_header_get_effective_date:return",
+    "g_mime_autocrypt_header_get_keydata:return",
+    "g_mime_autocrypt_header_list_get_header_at:return",
+    "g_mime_autocrypt_header_to_string:return",
+    "g_mime_object_get_content_id:return",
+    "g_mime_object_get_disposition:return",
+    "g_mime_part_get_content:return",
+    "g_mime_part_get_content_description:return",
+    "g_mime_part_get_content_id:return",
+    "g_mime_part_get_content_location:return",
+    "g_mime_part_get_content_md5:return",
+    "gtk_paper_size_get_ppd_name:return",
+    "gupnp_service_info_get_control_url:return",
+    "gupnp_service_info_get_event_subscription_url:return",
+    "gupnp_service_info_get_id:return",
+    "gupnp_service_info_get_scpd_url:return",
+    "gupnp_service_info_get_service_type:return",
+    "json_object_get_string_member_with_default:return",
+    "poppler_form_field_get_action:return",
+    "poppler_form_field_get_additional_action:return",
+    "rest_proxy_call_lookup_response_header:return",
+    "rest_xml_node_get_attr:return",
+    /* TODO: Type these results as nullable, since GTK returns NULL for a value the printer does not have, until GTK
+     * annotates them. Remove once every GTK release GTKX supports has the annotations.
+     * https://github.com/gtkx-org/gtkx/issues/3641
+     */
+    "gtk_printer_get_default_page_size:return",
+    "gtk_printer_get_description:return",
+    "gtk_printer_get_location:return",
+    "gtk_printer_get_state_message:return",
+    /* TODO: Type these results as nullable, since the copy of a key that a binding reads has lost its algorithm.
+     * Remove once every gcr release GTKX supports copies the algorithm.
+     * https://github.com/gtkx-org/gtkx/issues/3732
+     */
+    "gcr_subject_public_key_info_get_algorithm_description:return",
+    "gcr_subject_public_key_info_get_algorithm_oid:return",
+    /* TODO: Type these results as nullable until gcr annotates them.
+     * Remove once every gcr release GTKX supports has the annotations.
+     * https://github.com/gtkx-org/gtkx/issues/3733
+     */
+    "gcr_certificate_get_public_key_info:return",
+    "gcr_general_name_get_value:return",
+    /* TODO: Type the result as nullable until libdmapsharing annotates it.
+     * Remove once every libdmapsharing release GTKX supports has the annotation.
+     * https://github.com/gtkx-org/gtkx/issues/3793
+     */
+    "DmapDbInterface.lookup_by_id:return",
+    "dmap_db_lookup_by_id:return",
 ]);
+
+const V3_NEVER_NULL_RESULTS: ReadonlySet<string> = new Set(["AdwTabView::create-window:return"]);
 
 const CONSTRUCT_NULLABILITY_OVERRIDES: ReadonlyMap<string, boolean> = new Map([
     ["Gio.SimpleAction:state", true],
     ["Gtk.TextView:buffer", false],
 ]);
 
-export { CONSTRUCT_NULLABILITY_OVERRIDES, NULLABILITY_OVERRIDES, V3_NULLABLE_HANDLER_VALUES, V3_NULLABLE_RESULTS };
+export {
+    CONSTRUCT_NULLABILITY_OVERRIDES,
+    NULLABILITY_OVERRIDES,
+    V3_NEVER_NULL_RESULTS,
+    V3_NULLABLE_HANDLER_VALUES,
+    V3_NULLABLE_RESULTS,
+};
