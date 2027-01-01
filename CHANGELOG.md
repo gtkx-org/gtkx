@@ -1,3 +1,35 @@
+## 2.16.0 (2027-01-01)
+
+### Features
+
+- `future.v3RequiredVfuncs` makes TypeScript refuse a subclass, such as one of `Gio.FileEnumerator`, that lacks a virtual function whose absence ends the process. Functions of snapd-glib that report progress, and `Dmap.RecordFactory`, are now available. ([#4141](https://github.com/gtkx-org/gtkx/pull/4141))
+- Under `future.v3WiderPropTypes`, the element of a registered class takes an element for a property that holds an object, as the generated elements do. ([#4141](https://github.com/gtkx-org/gtkx/pull/4141))
+- Methods that only read a `GObject.Value` now accept plain JavaScript values, also in arrays and maps. With `future.v3ExactOutputTypes`, lists and properties give what each `GObject.Value` holds, and `Gcr.CertificateField.getValue` fills the value it is given. ([#4181](https://github.com/gtkx-org/gtkx/pull/4181))
+- Every event of one touch now gives the same `Gdk.EventSequence` object, so an app can use it as a `Map` key. A sequence kept from a gesture handler now stays usable after the handler returns. ([#4139](https://github.com/gtkx-org/gtkx/pull/4139))
+
+### Fixes
+
+- `close()` and `runDispose()` of a `Gdk.Display` now destroy the windows that are still open on the display and clear its current OpenGL context. An OpenGL context of another display stays current. ([#4157](https://github.com/gtkx-org/gtkx/pull/4157))
+- The reference now says that an `onAccept` handler of a drop target replaces GTK's check of types and actions, and that an override of `vfuncWriteMimeTypeAsync` must close its stream. ([#4137](https://github.com/gtkx-org/gtkx/pull/4137))
+- The comments on the remaining workarounds for GTK and libadwaita defects now link the issues that track these defects. ([#4163](https://github.com/gtkx-org/gtkx/pull/4163))
+- A `Gtk.Window` on another display no longer follows the devices of the default display's seat. ([#4179](https://github.com/gtkx-org/gtkx/pull/4179))
+- `new GLib.Variant()` now accepts mapped tuples inside a tuple, an array or a dictionary, and so do the properties and signals of a D-Bus object. ([#4176](https://github.com/gtkx-org/gtkx/pull/4176))
+- A window or surface that an app still references when its display closes can be released later, also while the app quits. ([#4174](https://github.com/gtkx-org/gtkx/pull/4174))
+- A `GLib.Error` that an app clones, posts to a worker or sends from a child process now arrives as an `Error` with its message. ([#4139](https://github.com/gtkx-org/gtkx/pull/4139))
+- A library built with registered classes keeps their exact types and the documentation of their props. Constructing a registered object with properties takes less time. ([#4141](https://github.com/gtkx-org/gtkx/pull/4141))
+- `future.v3NullableReturns` also types the arguments of handlers and callbacks, and more results, as their libraries document them. A gesture takes the `null` sequence of a mouse, and getters that always have a value lose their `null`. ([#4136](https://github.com/gtkx-org/gtkx/pull/4136))
+- `new GLib.Variant()` now accepts mapped tuples where a `Variant` is expected, and `useProperty` accepts list properties whose GIR names no element type, such as `addresses` of `NM.IPConfig`. ([#4139](https://github.com/gtkx-org/gtkx/pull/4139))
+- `GObject.Value.getBoxed()` and `setBoxed()` now take string arrays, and a native object whose `toString` needs arguments can be used in a template literal. A production build no longer warns about `Gdk.MemoryTexture` when the app reads a `Gdk.Texture`. ([#4139](https://github.com/gtkx-org/gtkx/pull/4139))
+- A `notify` handler that `useSignal` connects to a list row can now change the list, also with `flushSync`. It runs in a microtask after the notification. ([#4180](https://github.com/gtkx-org/gtkx/pull/4180))
+- `ListView`, `GridView`, `ColumnView` and `DropDown` now call a new `renderItem` only with the new items. `DropDown` and `ComboRow` mount their popup rows when the popup first opens, and a window with a list or drop-down is no longer built twice in a transition. ([#4134](https://github.com/gtkx-org/gtkx/pull/4134))
+- A virtual function written in JavaScript no longer keeps one more copy in memory after every call of a string, boxed value or parameter specification that it gives without transferring it. ([#4175](https://github.com/gtkx-org/gtkx/pull/4175))
+- GMime and Camel filters written in JavaScript can now return their output from `vfuncFilter` and `vfuncComplete`. The head room of a buffer is now always 0 for the library, and JavaScript gets the real count. ([#4175](https://github.com/gtkx-org/gtkx/pull/4175))
+- A file chooser or file dialog can be closed, or show another folder, while it still loads its files. ([#4182](https://github.com/gtkx-org/gtkx/pull/4182))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.15.0 (2027-01-01)
 
 ### Features
