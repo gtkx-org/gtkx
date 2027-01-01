@@ -1,4 +1,5 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
 import { CallToolResultSchema, type JSONRPCMessage, LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
@@ -127,6 +128,12 @@ describe("MCP server", () => {
             expect(await textResult(session.client, "gtkx_drag", { widgetId: "button", dx: 4, dy: 2 })).toBe("Dragged");
             expect(await textResult(session.client, "gtkx_scroll", { widgetId: "button", y: 40 })).toBe("Scrolled");
             expect(await textResult(session.client, "gtkx_zoom", { widgetId: "button", scale: 2 })).toBe("Zoomed");
+            expect(await textResult(session.client, "gtkx_rotate", { widgetId: "button", angle: 1 })).toBe("Rotated");
+            expect(await textResult(session.client, "gtkx_long_press", { widgetId: "button" })).toBe("Long-pressed");
+
+            expect(
+                await textResult(session.client, "gtkx_swipe", { widgetId: "button", velocityX: 9, velocityY: 0 }),
+            ).toBe("Swiped");
 
             expect(
                 await textResult(session.client, "gtkx_drag_and_drop", {
@@ -221,6 +228,55 @@ describe("MCP server", () => {
             expect(rounded).toContain("is now 40:");
         } finally {
             await connection.close();
+        }
+    });
+
+    it("keeps the connection of a stdio client whose answer exceeds the size it accepts", async () => {
+        using project = mkdtempDisposableSync(join(tmpdir(), "gtkx-mcp-test-"));
+        const socketPath = join(project.path, "app.sock");
+        const client = new Client({ name: "integration", version: "1.0.0" });
+
+        await client.connect(
+            new StdioClientTransport({
+                command: process.execPath,
+                args: ["--import", loader, serverFixture],
+                cwd: project.path,
+                env: { ...process.env, GTKX_MCP_SOCKET_PATH: socketPath },
+            }),
+        );
+
+        try {
+            await expect.poll(() => existsSync(socketPath)).toBe(true);
+            const socket = createConnection(socketPath);
+            await once(socket, "connect");
+
+            const connection = ProtocolConnection.fromSocket(socket, {
+                onClose: () => undefined,
+                onError: () => undefined,
+            });
+
+            connection.fallbackRequestHandler = (request) =>
+                Promise.resolve(
+                    request.method === "widget.screenshot"
+                        ? { data: "A".repeat(11 * 1024 * 1024), mimeType: "image/png" }
+                        : { tree: "Application > Button" },
+                );
+
+            await connection.send("app.register", {
+                applicationId: "org.gtkx.test",
+                pid: process.pid,
+                projectRoot: project.path,
+            });
+
+            const target = { applicationId: "org.gtkx.test" };
+
+            expect(await client.callTool({ name: "gtkx_take_screenshot", arguments: target })).toMatchObject({
+                isError: true,
+            });
+
+            expect(await textResult(client, "gtkx_get_widget_tree", target)).toBe("Application > Button");
+        } finally {
+            await client.close();
         }
     });
 

@@ -272,6 +272,112 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("says over MCP that a widget in a hidden parent, a closed popover or another stack page is not visible", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkBox, GtkLabel, GtkMenuButton, GtkPopover, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox name="content">
+                    <GtkLabel label="Shown" />
+                    <GtkMenuButton
+                        label="Account"
+                        popover={<GtkPopover><GtkLabel label="In a popover" /></GtkPopover>}
+                    />
+                    <GtkBox visible={false}><GtkLabel label="In a hidden box" /></GtkBox>
+                    <GtkStack>
+                        <GtkStackPage name="first"><GtkLabel label="On the first page" /></GtkStackPage>
+                        <GtkStackPage name="second"><GtkLabel label="On the second page" /></GtkStackPage>
+                    </GtkStack>
+                </GtkBox>
+            );`,
+        );
+
+        type Summary = { id: string; text: string | null; isVisible: boolean; children: Summary[] };
+        const flatten = (summary: Summary): Summary[] => [summary, ...summary.children.flatMap(flatten)];
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const [content] = await queryWidgets(client, { by: "name", value: "content" });
+                const answer = await callTool(client, "gtkx_get_widget_props", { widgetId: content?.id, maxDepth: 20 });
+                const labels = flatten(JSON.parse(answer.text) as Summary);
+                const labelWith = (text: string) => labels.find((label) => label.text === text);
+                expect(labelWith("Shown")?.isVisible).toBe(true);
+                expect(labelWith("On the first page")?.isVisible).toBe(true);
+
+                for (const text of ["In a popover", "In a hidden box", "On the second page"]) {
+                    const hidden = labelWith(text);
+                    expect(hidden?.isVisible).toBe(false);
+
+                    const own = await callTool(client, "gtkx_get_widget_props", {
+                        widgetId: hidden?.id,
+                        properties: ["visible"],
+                    });
+
+                    expect(JSON.parse(own.text)).toMatchObject({
+                        isVisible: false,
+                        properties: { visible: { value: true } },
+                    });
+                }
+            });
+        });
+    });
+
+    it("shortens long texts in MCP answers, and returns more of them when asked", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import { GtkBox, GtkLabel, GtkPasswordEntry, GtkScrolledWindow, GtkTextBuffer, GtkTextView } from "@gtkx/jsx/gtk";
+            const log = "a line of a log file\\n".repeat(600_000);
+            export const Content = () => (
+                <GtkBox>
+                    <GtkScrolledWindow>
+                        <GtkTextView name="log" buffer={<GtkTextBuffer text={log} />} />
+                    </GtkScrolledWindow>
+                    <GtkLabel name="paragraph" label={"word ".repeat(1000)} wrap />
+                    <GtkPasswordEntry name="password" text={"secret".repeat(500)} />
+                </GtkBox>
+            );`,
+        );
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const answer = await callTool(client, "gtkx_query_widgets", { by: "name", value: "log" });
+                expect(answer.text.length).toBeLessThan(5000);
+                const [log] = await queryWidgets(client, { by: "name", value: "log" });
+                expect(log?.text).toMatch(/^(a line of a log file\n){47}.*12599000/su);
+                const [paragraph] = await queryWidgets(client, { by: "name", value: "paragraph" });
+                expect(paragraph?.name?.length).toBeLessThan(1100);
+                expect(paragraph?.text?.length).toBeLessThan(1100);
+
+                const readText = async (widgetId: string | undefined, maxTextLength: number) =>
+                    (
+                        JSON.parse(
+                            (await callTool(client, "gtkx_get_widget_props", { widgetId, maxTextLength })).text,
+                        ) as { text: string }
+                    ).text;
+
+                expect(await readText(paragraph?.id, 5000)).toBe("word ".repeat(1000));
+                expect((await readText(log?.id, 50_000)).startsWith("a line of a log file\n".repeat(2000))).toBe(true);
+                const [password] = await queryWidgets(client, { by: "name", value: "password" });
+                expect(password?.text?.length).toBeLessThan(1100);
+                expect(password?.text).not.toContain("secret");
+
+                expect(
+                    await callTool(client, "gtkx_get_widget_props", { widgetId: log?.id, maxTextLength: 20_000_000 }),
+                ).toMatchObject({ isError: true });
+
+                expect(await readText(log?.id, 4)).toMatch(/^a li/u);
+            });
+        });
+    });
+
     it("reports accessible names, descriptions, invalid and required fields to MCP", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
@@ -1235,17 +1341,157 @@ describe("gtkx mcp", () => {
         });
     });
 
-    it("slides a scale with MCP and refuses a widget that is not a range, a value outside it and a disabled scale", async () => {
+    it("double-clicks, long-presses, swipes and rotates with MCP, and touches gestures that only take touch", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");
 
         writeWidgetApp(
             project,
             readyPath,
-            `import { GtkAdjustment, GtkBox, GtkButton, GtkLabel, GtkScale } from "@gtkx/jsx/gtk";
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import {
+                GtkBox, GtkDrawingArea, GtkGestureClick, GtkGestureDrag, GtkGestureLongPress, GtkGestureRotate,
+                GtkGestureSwipe, GtkLabel,
+            } from "@gtkx/jsx/gtk";
             import { useState } from "react";
             export const Content = () => {
+                const [presses, setPresses] = useState([]);
+                const [seen, setSeen] = useState("none");
+                const area = { contentWidth: 120, contentHeight: 60 };
+                return (
+                    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+                        <GtkLabel label={\`presses: \${presses.join(" ")}\`} />
+                        <GtkLabel label={seen} />
+                        <GtkDrawingArea
+                            name="photo"
+                            {...area}
+                            controllers={<GtkGestureClick onPressed={(count) => setPresses((all) => [...all, count])} />}
+                        />
+                        <GtkDrawingArea
+                            name="tile"
+                            {...area}
+                            controllers={<GtkGestureLongPress onPressed={(x, y) => setSeen(\`held at \${x},\${y}\`)} />}
+                        />
+                        <GtkDrawingArea
+                            name="page"
+                            {...area}
+                            controllers={<GtkGestureSwipe onSwipe={(x, y) => setSeen(\`swiped \${x},\${y}\`)} />}
+                        />
+                        <GtkDrawingArea
+                            name="map"
+                            {...area}
+                            controllers={
+                                <GtkGestureRotate onAngleChanged={(angle, delta) => setSeen(\`turned \${angle} by \${delta}\`)} />
+                            }
+                        />
+                        <GtkDrawingArea
+                            name="touch"
+                            {...area}
+                            controllers={
+                                <>
+                                    <GtkGestureClick touchOnly onPressed={(count) => setSeen(\`tapped \${count}\`)} />
+                                    <GtkGestureLongPress touchOnly onPressed={() => setSeen("held by touch")} />
+                                </>
+                            }
+                        />
+                        <GtkDrawingArea
+                            name="touch canvas"
+                            {...area}
+                            controllers={<GtkGestureDrag touchOnly onDragEnd={(x, y) => setSeen(\`dragged \${x},\${y}\`)} />}
+                        />
+                        <GtkDrawingArea
+                            name="touch page"
+                            {...area}
+                            controllers={<GtkGestureSwipe touchOnly onSwipe={(x) => setSeen(\`touch swiped \${x}\`)} />}
+                        />
+                    </GtkBox>
+                );
+            };`,
+        );
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const ids = new Map<string, string>();
+
+                for (const name of ["photo", "tile", "page", "map", "touch", "touch canvas", "touch page"]) {
+                    const [widget] = await queryWidgets(client, { by: "name", value: name });
+                    ids.set(name, widget?.id ?? "");
+                }
+
+                const act = (tool: string, name: string, args: Record<string, unknown> = {}) =>
+                    callTool(client, tool, { widgetId: ids.get(name), ...args });
+
+                const expectSeen = async (text: string) => {
+                    expect(await queryWidgets(client, { by: "text", value: text })).toHaveLength(1);
+                };
+
+                await act("gtkx_click", "photo", { count: 2 });
+                await expectSeen("presses: 1 2");
+                await act("gtkx_click", "photo", { count: 3 });
+                await expectSeen("presses: 1 2 1 2 3");
+                expect(await act("gtkx_click", "photo", { count: 4 })).toMatchObject({ isError: true });
+                expect(await act("gtkx_long_press", "tile", { x: 20, y: 30 })).toMatchObject({ isError: false });
+                await expectSeen("held at 20,30");
+
+                expect(await act("gtkx_swipe", "page", { velocityX: 500, velocityY: -20 })).toMatchObject({
+                    isError: false,
+                });
+
+                await expectSeen("swiped 500,-20");
+                expect(await act("gtkx_rotate", "map", { angle: 1.5 })).toMatchObject({ isError: false });
+                await expectSeen("turned 1.5 by 1.5");
+                await act("gtkx_rotate", "map", { angle: 2, deltaAngle: 0.5 });
+                await expectSeen("turned 2 by 0.5");
+
+                for (const [tool, args] of [
+                    ["gtkx_long_press", {}],
+                    ["gtkx_swipe", { velocityX: 1, velocityY: 0 }],
+                    ["gtkx_rotate", { angle: 1 }],
+                ] as const) {
+                    expect(await act(tool, "photo", args)).toMatchObject({ isError: true });
+                }
+
+                const touch = { pointerType: "touch" };
+                expect(await act("gtkx_long_press", "touch")).toMatchObject({ isError: true });
+                await act("gtkx_long_press", "touch", touch);
+                await expectSeen("held by touch");
+                await act("gtkx_click", "touch", { count: 2, ...touch });
+                await expectSeen("tapped 2");
+                await act("gtkx_drag", "touch canvas", { dx: 30, dy: 10, startX: 5, startY: 5, ...touch });
+                await expectSeen("dragged 30,10");
+                await act("gtkx_swipe", "touch page", { velocityX: 300, velocityY: 0, ...touch });
+                await expectSeen("touch swiped 300");
+            });
+        });
+    });
+
+    it("slides any range with MCP and refuses a widget without a value to set, a value outside it and a disabled scale", async () => {
+        using project = createProject();
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkAdjustment, GtkBox, GtkButton, GtkLabel, GtkProgressBar, GtkScale, GtkSpinButton } from "@gtkx/jsx/gtk";
+            import { createElementComponent } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            import { useState } from "react";
+            class SeekBarBase extends Gtk.Widget {
+                onSeek = () => {};
+                vfuncSetCurrentValue(value) {
+                    this.onSeek(value);
+                    return true;
+                }
+            }
+            const SeekBar = createElementComponent("ExampleSeekBar", registerClass(SeekBarBase, {
+                typeName: "ExampleSeekBar",
+                implements: [Gtk.AccessibleRange],
+                classInit: (klass) => klass.setAccessibleRole(Gtk.AccessibleRole.SLIDER),
+            }));
+            export const Content = () => {
                 const [volume, setVolume] = useState(0);
+                const [position, setPosition] = useState(0);
                 return (
                     <GtkBox>
                         <GtkScale
@@ -1255,8 +1501,23 @@ describe("gtkx mcp", () => {
                             onValueChanged={(self) => setVolume(self.getValue())}
                         />
                         <GtkScale name="locked" sensitive={false} adjustment={<GtkAdjustment upper={100} />} />
+                        <GtkSpinButton name="copies" adjustment={<GtkAdjustment lower={1} upper={9} stepIncrement={1} />} />
+                        <SeekBar
+                            name="seek"
+                            widthRequest={50}
+                            ref={(self) => {
+                                if (self) {
+                                    self.onSeek = (value) => setPosition(Math.round(value));
+                                }
+                            }}
+                            accessibleValueMin={0}
+                            accessibleValueMax={60}
+                            accessibleValueNow={position}
+                        />
+                        <GtkProgressBar name="progress" />
                         <GtkButton name="button" label="Button" />
                         <GtkLabel label={\`Volume \${volume}\`} />
+                        <GtkLabel label={\`Position \${position}\`} />
                     </GtkBox>
                 );
             };`,
@@ -1278,9 +1539,31 @@ describe("gtkx mcp", () => {
                 expect(rounded.isError).toBe(false);
                 expect(rounded.text).toContain("is now 57:");
                 expect(await queryWidgets(client, { by: "text", value: "Volume 57" })).toHaveLength(1);
+                const [copies] = await queryWidgets(client, { by: "name", value: "copies" });
+                const [seek] = await queryWidgets(client, { by: "name", value: "seek" });
+                const [progress] = await queryWidgets(client, { by: "name", value: "progress" });
+
+                expect(await callTool(client, "gtkx_slide", { widgetId: copies?.id, value: 4 })).toEqual({
+                    isError: false,
+                    text: "Slid to 4",
+                });
+
+                expect(await callTool(client, "gtkx_slide", { widgetId: seek?.id, value: 30 })).toEqual({
+                    isError: false,
+                    text: "Slid to 30",
+                });
+
+                expect(await queryWidgets(client, { by: "text", value: "Position 30" })).toHaveLength(1);
+
+                expect((await callTool(client, "gtkx_slide", { widgetId: seek?.id, value: 44.6 })).text).toContain(
+                    "is now 45:",
+                );
 
                 for (const [widgetId, value] of [
                     [button?.id, 10],
+                    [progress?.id, 0.5],
+                    [copies?.id, 10],
+                    [seek?.id, 61],
                     [volume?.id, 150],
                     [volume?.id, -1],
                     [locked?.id, 10],

@@ -7,6 +7,7 @@ export {
 } from "./protocol/errors.js";
 export {
     DEFAULT_SUBTREE_DEPTH,
+    DEFAULT_TEXT_LENGTH,
     MAX_SUBTREE_WIDGETS,
     type ParamsSchema,
     RECONNECT_DELAY_MS,

@@ -61,7 +61,30 @@ const widgetPointParams: z.ZodObject<{
     y: z.ZodOptional<z.ZodNumber>;
 }> = z.object({ widgetId: z.string(), x: z.number().optional(), y: z.number().optional() });
 
+const pointerTypeParam: z.ZodOptional<z.ZodEnum<{ mouse: "mouse"; touch: "touch" }>> = z
+    .enum(["mouse", "touch"])
+    .optional();
+
+const clickParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+    count: z.ZodOptional<z.ZodNumber>;
+    pointerType: typeof pointerTypeParam;
+}> = widgetPointParams.extend({
+    count: z.number().int().min(1).max(3).optional(),
+    pointerType: pointerTypeParam,
+});
+
+const longPressParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+    pointerType: typeof pointerTypeParam;
+}> = widgetPointParams.extend({ pointerType: pointerTypeParam });
+
 const DEFAULT_SUBTREE_DEPTH = 8;
+const DEFAULT_TEXT_LENGTH = 1000;
 const RECONNECT_DELAY_MS = 2000;
 const MAX_SUBTREE_WIDGETS = 30;
 
@@ -69,10 +92,12 @@ const widgetPropsParams: z.ZodObject<{
     widgetId: z.ZodString;
     properties: z.ZodOptional<z.ZodArray<z.ZodString>>;
     maxDepth: z.ZodOptional<z.ZodNumber>;
+    maxTextLength: z.ZodOptional<z.ZodNumber>;
 }> = z.object({
     widgetId: z.string(),
     properties: z.array(z.string()).optional(),
     maxDepth: z.number().int().nonnegative().optional(),
+    maxTextLength: z.number().int().nonnegative().optional(),
 });
 
 const treeParams: z.ZodObject<{ rootId: z.ZodOptional<z.ZodString>; maxDepth: z.ZodOptional<z.ZodNumber> }> = z.object({
@@ -175,6 +200,7 @@ const dragParams: z.ZodObject<{
     startY: z.ZodOptional<z.ZodNumber>;
     steps: z.ZodOptional<z.ZodNumber>;
     offsets: z.ZodOptional<z.ZodArray<typeof dragOffsetSchema>>;
+    pointerType: typeof pointerTypeParam;
 }> = z.object({
     widgetId: z.string(),
     dx: z.number(),
@@ -184,6 +210,19 @@ const dragParams: z.ZodObject<{
     startY: z.number().optional(),
     steps: z.number().int().positive().optional(),
     offsets: z.array(dragOffsetSchema).optional(),
+    pointerType: pointerTypeParam,
+});
+
+const swipeParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    velocityX: z.ZodNumber;
+    velocityY: z.ZodNumber;
+    pointerType: typeof pointerTypeParam;
+}> = z.object({
+    widgetId: z.string(),
+    velocityX: z.number(),
+    velocityY: z.number(),
+    pointerType: pointerTypeParam,
 });
 
 const scrollParams: z.ZodObject<{
@@ -208,6 +247,20 @@ const zoomParams: z.ZodObject<{
 }> = z.object({
     widgetId: z.string(),
     scale: z.number().positive(),
+    x: z.number().optional(),
+    y: z.number().optional(),
+});
+
+const rotateParams: z.ZodObject<{
+    widgetId: z.ZodString;
+    angle: z.ZodNumber;
+    deltaAngle: z.ZodOptional<z.ZodNumber>;
+    x: z.ZodOptional<z.ZodNumber>;
+    y: z.ZodOptional<z.ZodNumber>;
+}> = z.object({
+    widgetId: z.string(),
+    angle: z.number(),
+    deltaAngle: z.number().optional(),
     x: z.number().optional(),
     y: z.number().optional(),
 });
@@ -252,14 +305,17 @@ const ServerRequestParamsSchemas: {
     "widget.getTree": typeof treeParams;
     "widget.query": typeof queryParams;
     "widget.getProps": typeof widgetPropsParams;
-    "widget.click": typeof widgetPointParams;
+    "widget.click": typeof clickParams;
     "widget.hover": typeof widgetPointParams;
     "widget.type": typeof typeParams;
     "widget.pressKeys": typeof pressKeysParams;
     "widget.pointer": typeof pointerParams;
     "widget.drag": typeof dragParams;
+    "widget.longPress": typeof longPressParams;
+    "widget.swipe": typeof swipeParams;
     "widget.scroll": typeof scrollParams;
     "widget.zoom": typeof zoomParams;
+    "widget.rotate": typeof rotateParams;
     "widget.slide": typeof slideParams;
     "widget.dragAndDrop": typeof dragAndDropParams;
     "widget.fireEvent": typeof fireEventParams;
@@ -269,14 +325,17 @@ const ServerRequestParamsSchemas: {
     "widget.getTree": treeParams,
     "widget.query": queryParams,
     "widget.getProps": widgetPropsParams,
-    "widget.click": widgetPointParams,
+    "widget.click": clickParams,
     "widget.hover": widgetPointParams,
     "widget.type": typeParams,
     "widget.pressKeys": pressKeysParams,
     "widget.pointer": pointerParams,
     "widget.drag": dragParams,
+    "widget.longPress": longPressParams,
+    "widget.swipe": swipeParams,
     "widget.scroll": scrollParams,
     "widget.zoom": zoomParams,
+    "widget.rotate": rotateParams,
     "widget.slide": slideParams,
     "widget.dragAndDrop": dragAndDropParams,
     "widget.fireEvent": fireEventParams,
@@ -285,10 +344,13 @@ const ServerRequestParamsSchemas: {
 
 export {
     DEFAULT_SUBTREE_DEPTH,
+    DEFAULT_TEXT_LENGTH,
     RECONNECT_DELAY_MS,
     MAX_SUBTREE_WIDGETS,
     RegisterParamsSchema,
     widgetPointParams,
+    clickParams,
+    longPressParams,
     widgetPropsParams,
     treeParams,
     queryParams,
@@ -296,8 +358,10 @@ export {
     pressKeysParams,
     pointerParams,
     dragParams,
+    swipeParams,
     scrollParams,
     zoomParams,
+    rotateParams,
     slideParams,
     dragAndDropParams,
     fireEventParams,

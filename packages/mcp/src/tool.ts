@@ -1,6 +1,7 @@
 import type { McpServer, ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { errorMessage } from "@gtkx/utils";
+import { STDIO_DEFAULT_MAX_BUFFER_SIZE } from "@modelcontextprotocol/sdk/shared/stdio.js";
 import { z } from "zod";
 import { ProtocolError } from "./protocol/errors.js";
 
@@ -16,6 +17,9 @@ type Tool<Shape extends Record<string, z.ZodType> = Record<string, z.ZodType>> =
     isOpenWorld?: boolean;
     handler: (args: ToolArgs<Shape>) => Promise<CallToolResult>;
 };
+
+const READ_CHUNK_BYTES = 64 * 1024;
+const MAX_RESULT_BYTES = STDIO_DEFAULT_MAX_BUFFER_SIZE - READ_CHUNK_BYTES;
 
 const textContent = (text: string): CallToolResult => ({ content: [{ type: "text", text }] });
 
@@ -39,12 +43,24 @@ const errorToResult = (error: unknown): CallToolResult => {
     return textError(errorMessage(error));
 };
 
+const withinMessageSize = (result: CallToolResult): CallToolResult => {
+    const size = Buffer.byteLength(JSON.stringify(result));
+
+    return size <= MAX_RESULT_BYTES
+        ? result
+        : textError(
+              `The answer takes ${String(size)} bytes, and MCP clients end the connection on a message above ` +
+                  `${String(STDIO_DEFAULT_MAX_BUFFER_SIZE)}. Ask for less, with a lower \`maxTextLength\` or fewer ` +
+                  "`properties`, or save a screenshot with `path` and set `returnImage` to false.",
+          );
+};
+
 const runTool = async (
     handler: (args: ToolArgs<Record<string, z.ZodType>>) => Promise<CallToolResult>,
     args: ToolArgs<Record<string, z.ZodType>>,
 ): Promise<CallToolResult> => {
     try {
-        return await handler(args);
+        return withinMessageSize(await handler(args));
     } catch (error) {
         return errorToResult(error);
     }

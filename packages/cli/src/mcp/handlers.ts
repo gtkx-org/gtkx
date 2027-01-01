@@ -19,7 +19,7 @@ import type { TestingModule } from "./testing-loader.js";
 import type { WidgetRegistry } from "./widget-registry.js";
 import { captureDisplay } from "./display-capture.js";
 import { prepareDrag } from "./drag-and-drop.js";
-import { serializeObject, serializeWidget } from "./serialize-widget.js";
+import { serializeObject, type SerializeLimits, serializeWidget } from "./serialize-widget.js";
 import { readWidgetProperties } from "./widget-properties.js";
 
 type HandlerContext = {
@@ -38,6 +38,7 @@ type QueryParams = ServerRequestParams<"widget.query">;
 type ScreenshotParams = ServerRequestParams<"widget.screenshot">;
 type Screenshot = { data: string; mimeType: string };
 type QueryBy = QueryParams["by"];
+type RangeBounds = { lower: number; upper: number };
 type WindowQuery = (root: Gtk.Window) => Gtk.Accessible[];
 type QueryRunner = (testing: TestingModule, params: QueryParams) => WindowQuery;
 
@@ -73,14 +74,19 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
                 ...(params.properties !== undefined && {
                     properties: readWidgetProperties(target, params.properties, { registry, testing }),
                 }),
-                ...serializeTarget(registry, testing, target, params.maxDepth),
+                ...serializeTarget(registry, testing, target, params),
             }),
     ),
-    "widget.click": targeted(ServerRequestParamsSchemas["widget.click"], async (ctx, { testing, target }, { x, y }) => {
-        const { isHandled } = await interact(ctx, testing, () => testing.userEventReports.click(target, { x, y }));
+    "widget.click": targeted(
+        ServerRequestParamsSchemas["widget.click"],
+        async (ctx, { testing, target }, { x, y, count, pointerType }) => {
+            const { isHandled } = await interact(ctx, testing, () =>
+                testing.userEventReports.click(target, { x, y, count, pointerType }),
+            );
 
-        return { success: true, isHandled };
-    }),
+            return { success: true, isHandled };
+        },
+    ),
     "widget.hover": targeted(ServerRequestParamsSchemas["widget.hover"], async (ctx, { testing, target }, { x, y }) => {
         await interact(ctx, testing, () => testing.userEvent.hover(target, { x, y }));
 
@@ -140,10 +146,26 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
     ),
     "widget.drag": targeted(
         ServerRequestParamsSchemas["widget.drag"],
-        async (ctx, { testing, target }, { dx, dy, button, startX, startY, steps, offsets }) => {
+        async (ctx, { testing, target }, { dx, dy, button, startX, startY, steps, offsets, pointerType }) => {
             await interact(ctx, testing, () =>
-                testing.userEvent.drag(target, dx, dy, { button, startX, startY, steps, offsets }),
+                testing.userEvent.drag(target, dx, dy, { button, startX, startY, steps, offsets, pointerType }),
             );
+
+            return { success: true };
+        },
+    ),
+    "widget.longPress": targeted(
+        ServerRequestParamsSchemas["widget.longPress"],
+        async (ctx, { testing, target }, { x, y, pointerType }) => {
+            await interact(ctx, testing, () => testing.userEvent.longPress(target, x, y, { pointerType }));
+
+            return { success: true };
+        },
+    ),
+    "widget.swipe": targeted(
+        ServerRequestParamsSchemas["widget.swipe"],
+        async (ctx, { testing, target }, { velocityX, velocityY, pointerType }) => {
+            await interact(ctx, testing, () => testing.userEvent.swipe(target, velocityX, velocityY, { pointerType }));
 
             return { success: true };
         },
@@ -166,24 +188,29 @@ const HANDLERS: Record<ServerInitiatedMethod, ValidatedHandler> = {
             return { success: true };
         },
     ),
+    "widget.rotate": targeted(
+        ServerRequestParamsSchemas["widget.rotate"],
+        async (ctx, { testing, target }, { angle, deltaAngle, x, y }) => {
+            await interact(ctx, testing, () => testing.userEvent.rotate(target, angle, deltaAngle, { x, y }));
+
+            return { success: true };
+        },
+    ),
     "widget.slide": widgetTargeted(
         ServerRequestParamsSchemas["widget.slide"],
         async (ctx, { testing, widget }, { value }) => {
-            const range = requireRange(testing, widget);
-            const adjustment = range.getAdjustment();
-            const lower = adjustment.getLower();
-            const upper = adjustment.getUpper() - adjustment.getPageSize();
+            const { lower, upper } = getRangeBounds(testing, widget);
 
             if (value < lower || value > upper) {
                 throw new Error(
-                    `${String(value)} is outside the range of the ${testing.getTypeTag(range)}, which goes from ` +
+                    `${String(value)} is outside the range of the ${testing.getTypeTag(widget)}, which goes from ` +
                         `${String(lower)} to ${String(upper)}.`,
                 );
             }
 
-            await interact(ctx, testing, () => testing.userEvent.slide(range, value));
+            await interact(ctx, testing, () => testing.userEvent.slide(widget, value));
 
-            return { success: true, value: range.getValue() };
+            return { success: true, value: getSlidValue(testing, widget, value) };
         },
     ),
     "widget.dragAndDrop": validated(
@@ -315,12 +342,12 @@ const serializeTarget = (
     registry: WidgetRegistry,
     testing: TestingModule,
     target: Gtk.Accessible,
-    maxDepth?: number,
+    limits: SerializeLimits,
 ): SerializedObject | SerializedWidget => {
     const resolveId = (accessible: Gtk.Accessible): string => registry.getOrCreateId(accessible);
 
     if (target instanceof Gtk.Widget) {
-        return serializeWidget(target, resolveId, testing, maxDepth);
+        return serializeWidget(target, resolveId, testing, limits);
     }
 
     const widget = testing.owningWidget(target);
@@ -329,7 +356,7 @@ const serializeTarget = (
         registry.registerExposed({ object: target, widget });
     }
 
-    return serializeObject(target, resolveId, testing);
+    return serializeObject(target, resolveId, testing, limits);
 };
 
 const isFocusable = (widget: Gtk.Widget): boolean => widget.getFocusable() && widget.getCanFocus();
@@ -369,15 +396,27 @@ const withPointerTargetId = (registry: WidgetRegistry, testing: TestingModule, c
     return new Error(`${errorMessage(cause)}. Its widget ID is "${registry.getOrCreateId(target)}".`, { cause });
 };
 
-const requireRange = (testing: TestingModule, widget: Gtk.Widget): Gtk.Range => {
-    if (!(widget instanceof Gtk.Range)) {
-        throw new Error(
-            `The ${testing.getTypeTag(widget)} is not a range, so it has no value to slide to. gtkx_slide moves a ` +
-                "GtkScale, a GtkScrollbar or another GtkRange.",
-        );
+const getRangeBounds = (testing: TestingModule, widget: Gtk.Widget): RangeBounds => {
+    if (widget instanceof Gtk.Range) {
+        const adjustment = widget.getAdjustment();
+
+        return { lower: adjustment.getLower(), upper: adjustment.getUpper() - adjustment.getPageSize() };
     }
 
-    return widget;
+    return {
+        lower: testing.readAccessibleNumber(widget, Gtk.AccessibleProperty.VALUE_MIN) ?? -Infinity,
+        upper: testing.readAccessibleNumber(widget, Gtk.AccessibleProperty.VALUE_MAX) ?? Infinity,
+    };
+};
+
+const getSlidValue = (testing: TestingModule, widget: Gtk.Widget, requested: number): number => {
+    if (widget instanceof Gtk.Range) {
+        return widget.getValue();
+    }
+
+    return testing.isWidgetValueMatch(widget, "now", requested)
+        ? requested
+        : (testing.readAccessibleNumber(widget, Gtk.AccessibleProperty.VALUE_NOW) ?? requested);
 };
 
 const heldModifiersTypingError = (held: string[]): string =>
@@ -513,7 +552,7 @@ async function handleQuery({ registry, loadTesting }: HandlerContext, params: Qu
         .catch((): Gtk.Accessible[] => []);
 
     return {
-        widgets: matches.map((match) => serializeTarget(registry, testing, match, 0)),
+        widgets: matches.map((match) => serializeTarget(registry, testing, match, { maxDepth: 0 })),
         searched: SEARCHED_BY[params.by],
         ...(matches.length === 0 && { hint: emptyQueryHint(params) }),
     };
