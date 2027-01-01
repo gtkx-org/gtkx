@@ -46,8 +46,8 @@ const ABORTABLE_DOC =
     "library's own error, such as `Gio.IOErrorEnum.CANCELLED`, or with the `reason` of the signal";
 
 const SEARCH_CANCELLATION_NOTE =
-    "Another search of the same context, a new search text or an edit of the buffer cancels the search. Without a " +
-    "cancellable, the promise then never settles, so pass an `AbortSignal` to have it reject. Under " +
+    "Another search of the same context, a change of its settings or an edit of the buffer cancels the search. " +
+    "Without a cancellable, the promise then never settles, so pass an `AbortSignal` to have it reject. Under " +
     "`future.v3CancelledSearchErrors`, it always rejects, with `Gio.IOErrorEnum.CANCELLED`.";
 
 const OPERATION_CALLBACK_NOTE =
@@ -63,7 +63,6 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
             "Move such work to a Node worker instead.",
     ],
     ["gdk_content_register_deserializer", OPERATION_CALLBACK_NOTE],
-    ["gdk_content_register_serializer", OPERATION_CALLBACK_NOTE],
     [
         "g_main_loop_run",
         `The call returns when the loop quits. ${OWN_MAIN_LOOP_NOTE} GTKX already runs GLib's default main context ` +
@@ -78,7 +77,7 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
     [
         "gdk_content_register_serializer",
         "The serializer must close its output stream once it has written the data. The stream otherwise stays open " +
-            "until JavaScript collects its object, and the app that reads the data waits until then.",
+            `until JavaScript collects its object, and the app that reads the data waits until then. ${OPERATION_CALLBACK_NOTE}`,
     ],
     [
         "gdk_event_get_event_sequence",

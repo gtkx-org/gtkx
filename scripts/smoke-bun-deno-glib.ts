@@ -1,11 +1,18 @@
 import { quit } from "@gtkx/runtime";
 import { keepAlive, setLogWriter, t } from "@gtkx/runtime/internal";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const callback = t.callback([t.buffer], t.boolean, { hasUserData: true, hasDestroy: true, userDataIndex: 0 });
 const idle = t.bind("libglib-2.0.so.0", "g_idle_add_full", [t.int32, callback], t.uint32);
 const timeout = t.bind("libglib-2.0.so.0", "g_timeout_add_full", [t.int32, t.uint32, callback], t.uint32);
 const remove = t.bind("libglib-2.0.so.0", "g_source_remove", [t.uint32], t.boolean);
 const events: string[] = [];
+const storage = new AsyncLocalStorage<string>();
+
+const contextIdle = t.fn("libglib-2.0.so.0", "g_idle_add_full", () => ({
+    args: [{ type: t.int32 }, { type: callback }],
+    returns: t.uint32,
+}));
 
 const watchdog = setTimeout(() => {
     throw new Error(`GLib stopped dispatching after: ${events.join(", ")}`);
@@ -117,6 +124,14 @@ idle(0, () => {
 
     return false;
 });
+
+storage.run("async context", () =>
+    contextIdle(0, () => {
+        events.push(storage.getStore() ?? "lost context");
+
+        return false;
+    }),
+);
 
 timeout(0, 20, () => {
     events.push("timeout");

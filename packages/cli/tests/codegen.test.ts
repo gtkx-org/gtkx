@@ -549,13 +549,14 @@ describe("gtkx codegen", () => {
             import { expect, test } from "vitest";
             test("rejects the searches that a later one replaces", async () => {
                 const buffer = new GtkSource.Buffer();
-                buffer.setText("hay ".repeat(20_000) + "needle", -1);
+                const hay = "hay ".repeat(20_000);
+                buffer.setText(hay + "needle " + hay, -1);
                 const settings = new GtkSource.SearchSettings();
                 settings.setSearchText("needle");
                 const context = GtkSource.SearchContext.new(buffer, settings);
                 const searches = await Promise.allSettled([
                     context.forwardAsync(buffer.getStartIter()),
-                    context.backwardAsync(buffer.getStartIter(), null),
+                    context.backwardAsync(buffer.getEndIter(), null),
                     context.forwardAsync(buffer.getStartIter(), new Gio.Cancellable()),
                 ]);
                 const cancelled = {

@@ -1124,9 +1124,9 @@ type FutureOptions = {
     v3RequiredVfuncs?: boolean | undefined;
     /**
      * Whether a search that `forwardAsync` or `backwardAsync` of a `GtkSource.SearchContext` started without a
-     * cancellable rejects with `Gio.IOErrorEnum.CANCELLED` when another search of the same context, a new search text
-     * or an edit of the buffer cancels it. Catch the error where a newer search replaces an older one, as in a find bar
-     * that searches on each key press.
+     * cancellable rejects with `Gio.IOErrorEnum.CANCELLED` when another search of the same context, a change of its
+     * settings or an edit of the buffer cancels it. Catch the error where a newer search replaces an older one, as in a
+     * find bar that searches on each key press.
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
