@@ -1,3 +1,22 @@
+## 2.17.0 (2027-01-01)
+
+### Features
+
+- A drawer navigator with its own `drawerContent` now announces the title of a screen that opens while the focus is in the content, for example after a button there calls `navigation.navigate()`. With the default sidebar, a screen reader reads the selected row instead. ([#4187](https://github.com/gtkx-org/gtkx/pull/4187))
+
+### Fixes
+
+- `useDBusObject` again accepts a controlled `value` that comes from a generic call with a callback, which 2.16.0 rejected. ([#4195](https://github.com/gtkx-org/gtkx/pull/4195))
+- A widget can now lose its `GtkConstraintLayout`, and a window that has one can unmount, while the constraints are still set. The layout can lose a constraint afterward. ([#4191](https://github.com/gtkx-org/gtkx/pull/4191))
+- List rows now keep their state, focus and scroll position when GTK binds the widget of a removed row to another item, as GTK 4.25.1 and later do when a tree or a sorted list changes its order. ([#4190](https://github.com/gtkx-org/gtkx/pull/4190))
+- With `future.v3SpokenNames`, name queries of `@gtkx/testing` now match the password that a field shows, as GTK names widgets. Printed widget trees, MCP answers and failure messages keep the dots. ([#4192](https://github.com/gtkx-org/gtkx/pull/4192))
+- `StatefulAction` now accepts a `state` built with `map()` when its `stateType` holds tuples, and so does the `value` of a property that `useDBusObject` takes as `{ value, onChange }`. ([#4195](https://github.com/gtkx-org/gtkx/pull/4195))
+- A list box or flow box now keeps its selection, and reports no change, when it gets the keyboard focus because the focused widget unmounted. Before, the row that got the focus was selected. ([#4188](https://github.com/gtkx-org/gtkx/pull/4188))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.16.0 (2027-01-01)
 
 ### Features
