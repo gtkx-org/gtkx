@@ -10,6 +10,8 @@ type ViewMenuProps = Pick<GtkPopoverMenuProps, "ref" | "menuModel" | "customChil
     place: Gdk.Rectangle | null;
 };
 
+const MENU_KEYS = "Menu|<Shift>F10";
+
 function findChildAt(widget: Gtk.Widget, parent: Gtk.Widget | null, x: number, y: number): Gtk.Widget | null {
     let child = widget.pick(x, y, Gtk.PickFlags.DEFAULT);
 
@@ -22,6 +24,21 @@ function findChildAt(widget: Gtk.Widget, parent: Gtk.Widget | null, x: number, y
 
 const getPointArea = (x: number, y: number): Gdk.Rectangle =>
     new Gdk.Rectangle({ x: Math.round(x), y: Math.round(y), width: 1, height: 1 });
+
+function getShownArea(view: ItemView, child: Gtk.Widget): Gdk.Rectangle {
+    const [, bounds] = child.computeBounds(view);
+
+    const area = new Gdk.Rectangle({
+        x: Math.round(bounds.getX()),
+        y: Math.round(bounds.getY()),
+        width: Math.round(bounds.getWidth()),
+        height: Math.round(bounds.getHeight()),
+    });
+
+    const [, shown] = area.intersect(new Gdk.Rectangle({ width: view.getWidth(), height: view.getHeight() }));
+
+    return shown;
+}
 
 function ViewMenu({ view, place, ...menu }: ViewMenuProps): ReactNode {
     return createPortal(
@@ -37,4 +54,4 @@ function ViewMenu({ view, place, ...menu }: ViewMenuProps): ReactNode {
     );
 }
 
-export { findChildAt, getPointArea, ViewMenu };
+export { findChildAt, getPointArea, getShownArea, MENU_KEYS, ViewMenu };

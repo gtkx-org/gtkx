@@ -2877,3 +2877,5 @@ registerElements(BUILTIN_BEHAVIORS);
 if (process.env.NODE_ENV !== "production") {
     registerElements(DISMISSAL_BEHAVIORS);
 }
+
+export { orderColumns };

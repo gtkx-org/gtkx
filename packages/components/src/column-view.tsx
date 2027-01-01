@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkColumnView, GtkColumnViewColumn, GtkCustomSorter } from "@gtkx/jsx/gtk";
 import { useSignal } from "@gtkx/react";
@@ -7,6 +7,7 @@ import { omit } from "@gtkx/utils";
 import { useMemo } from "react";
 import type { CollectionState } from "./internal/collection.js";
 import type {
+    ColumnOrderProps,
     ColumnViewColumn,
     ColumnViewProps,
     ExpanderDescriptions,
@@ -14,9 +15,11 @@ import type {
     SortProps,
 } from "./types.js";
 import { useCollectionCells, useCollectionHeaders, useCollectionRows } from "./internal/collection-cells.js";
+import { findColumn, useColumnOrder } from "./internal/columns.js";
 import { useControlledSync } from "./internal/controlled-sync.js";
 import { useFirstHeader } from "./internal/first-header.js";
-import { getMenuModel, HeaderMenus } from "./internal/header-menu.js";
+import { FocusedCellReporter } from "./internal/focused-cell.js";
+import { getMenuModel, HeaderMenus, opensOwnMenu } from "./internal/header-menu.js";
 import { RowMenu } from "./internal/row-menu.js";
 import { useCollection } from "./internal/use-collection.js";
 import { useWidgetRef } from "./internal/use-widget-ref.js";
@@ -41,6 +44,8 @@ type ColumnListProps = Omit<ColumnCellsProps, "column" | "hasExpander"> & {
     columns: readonly ColumnViewColumn<never>[];
     expanderIndex: number;
 };
+
+type ReportersProps = ComponentProps<typeof ViewabilityReporters> & ComponentProps<typeof FocusedCellReporter>;
 
 /** Call signature of {@link ColumnView}, generic in the item value, section value and item id types. */
 type ColumnViewComponent = <T = unknown, S = unknown, I extends string = string>(
@@ -77,6 +82,8 @@ const COLUMN_VIEW_PROPS = [
     "sortColumn",
     "sortOrder",
     "onSortChanged",
+    "onColumnOrderChanged",
+    "onFocusedCellChanged",
     "estimatedItemHeight",
     "ref",
 ] as const satisfies (keyof ColumnViewProps)[];
@@ -107,7 +114,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
         hasExpander: expanderIndex !== -1,
     });
 
-    useColumnSorting(view, props, columnList);
+    useColumnsState(view, props, columnList);
     useWatchedRoot(view);
 
     return (
@@ -138,7 +145,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
             </GtkColumnView>
             {headers}
             {rows}
-            <ViewabilityReporters {...props} view={view} state={collection.state} />
+            <Reporters {...props} view={view} state={collection.state} />
         </>
     );
 } as ColumnViewComponent;
@@ -147,20 +154,6 @@ const expanderIndexFor = (columns: readonly ColumnViewColumn<never>[]): number =
     const marked = columns.findIndex((column) => column.hasExpander === true && column.visible !== false);
 
     return marked === -1 ? columns.findIndex((column) => column.visible !== false) : marked;
-};
-
-const columnById = (view: Gtk.ColumnView, id: string): Gtk.ColumnViewColumn | null => {
-    const columns = view.getColumns();
-
-    for (let index = 0; index < columns.getNItems(); index++) {
-        const column = columns.getItem(index);
-
-        if (column instanceof Gtk.ColumnViewColumn && column.getId() === id) {
-            return column;
-        }
-    }
-
-    return null;
 };
 
 const getSortTarget = (view: Gtk.ColumnView | null, sortColumn: string | null | undefined): SortTarget | null => {
@@ -172,7 +165,7 @@ const getSortTarget = (view: Gtk.ColumnView | null, sortColumn: string | null | 
         return { view, column: null };
     }
 
-    const column = columnById(view, sortColumn);
+    const column = findColumn(view, sortColumn);
 
     return column === null ? null : { view, column };
 };
@@ -231,6 +224,15 @@ const useColumnSorting = (
     });
 };
 
+const useColumnsState = (
+    view: Gtk.ColumnView | null,
+    props: SortProps & ColumnOrderProps,
+    columns: readonly ColumnViewColumn<never>[],
+): void => {
+    useColumnSorting(view, props, columns);
+    useColumnOrder(view, columns, props.onColumnOrderChanged);
+};
+
 const useWatchedRoot = (view: Gtk.ColumnView | null): void => {
     const watch = (): void => {
         if (view !== null) {
@@ -240,6 +242,13 @@ const useWatchedRoot = (view: Gtk.ColumnView | null): void => {
 
     useSignal(view, "realize", watch, { isImmediate: true });
 };
+
+const Reporters = (props: ReportersProps): ReactNode => (
+    <>
+        <ViewabilityReporters {...props} />
+        <FocusedCellReporter {...props} />
+    </>
+);
 
 const ColumnCells = ({
     column,
@@ -278,7 +287,7 @@ const ColumnCells = ({
                 factory={factory}
                 sorter={column.isSortable === true ? <GtkCustomSorter /> : null}
                 {...rest}
-                headerMenu={column.headerMenuCustomChildren == null ? getMenuModel(column) : null}
+                headerMenu={opensOwnMenu(column) ? null : getMenuModel(column)}
             />
             {cells}
         </>

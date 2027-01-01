@@ -338,6 +338,24 @@ type ScrollToItemOptions = {
     isAnimated?: boolean | undefined;
 };
 
+/** The options of `scrollToItem` for a {@link ColumnView}. */
+type ColumnScrollToItemOptions = ScrollToItemOptions & {
+    /**
+     * Id of the column whose cell in the row takes the keyboard focus, such as the cell that a closed editor belongs to.
+     * The view also scrolls sideways to that column. The row takes the focus instead when the cells of the column cannot,
+     * as without `isFocusable`. By default, the focus stays where it is.
+     */
+    focusColumn?: string | undefined;
+};
+
+/** A cell of a {@link ColumnView}, as `onFocusedCellChanged` reports it. */
+type FocusedCell<I extends string = string> = {
+    /** The id of the row's item. */
+    itemId: I;
+    /** The id of the cell's column. */
+    columnId: string;
+};
+
 /** A place in a list view, which `findFirstViewableItem` returns and `scrollToItem` goes back to. */
 type ItemPlace = {
     /** The id of the first item on screen. */
@@ -551,6 +569,30 @@ type SortProps = {
     onSortChanged?: ((column: string | null, order: Gtk.SortType) => void) | null | undefined;
 };
 
+/** The order of the columns that the user can drag. */
+type ColumnOrderProps = {
+    /**
+     * Called once with the ids of all columns in their new order when the user drags a header to another place. With this
+     * handler, the view follows `columns`: render them in the new order to keep it, or the view puts the column back.
+     * Without it, a column stays where the user drags it, and `columns` no longer matches the view.
+     *
+     * Set `reorderable` to `false` to keep the user from dragging the headers. On the system's GTK 4.22, dragging a
+     * header moves no column. It does with Glitter.
+     */
+    onColumnOrderChanged?: ((columnIds: string[]) => void) | null | undefined;
+};
+
+/** The cell that has the keyboard focus. */
+type FocusedCellProps<I extends string = string> = {
+    /**
+     * Called when another cell gets the keyboard focus, or a widget inside another cell does, such as with the cell that
+     * F2 should edit. Called with `null` once no cell has it: the focus is then on a row, on a header, in a menu or
+     * outside the view. The arrow keys reach the cells of the columns that set `isFocusable`. To move the focus to a
+     * cell, pass its column to {@link scrollToItem} as `focusColumn`.
+     */
+    onFocusedCellChanged?: ((cell: FocusedCell<I> | null) => void) | null | undefined;
+};
+
 /** The data of a collection view given as a plain item list. */
 type ItemsSourceProps<T, I extends string = string> = {
     /** Items to render, nesting through `ListItem.children` for a tree. */
@@ -580,7 +622,10 @@ type ColumnViewColumn<T = unknown> = Omit<
     title: string;
     /** Renders the contents of this column's cell for one item. */
     renderCell: ListItemRenderer<T>;
-    /** Makes the column header clickable, reporting the choice through `onSortChanged`. */
+    /**
+     * Makes the column header clickable, reporting the choice through `onSortChanged`. Under
+     * `future.v3FocusableColumnHeaders`, Enter and Space sort from the header too.
+     */
     isSortable?: boolean | undefined;
     /**
      * Lets the cells of this column take the keyboard focus: Left and Right then move it from cell to cell, and Up and
@@ -597,7 +642,8 @@ type ColumnViewColumn<T = unknown> = Omit<
     hasExpander?: boolean | undefined;
     /**
      * The menu that a right-click on the column's header opens: a `GMenu` element, or a menu model that the app has. A
-     * node that renders nothing leaves the header without a menu.
+     * node that renders nothing leaves the header without a menu. Under `future.v3FocusableColumnHeaders`, the Menu key
+     * and Shift+F10 also open it from the header.
      */
     headerMenu?: ReactNode | GtkColumnViewColumnProps["headerMenu"];
     /**
@@ -613,6 +659,8 @@ type ColumnViewColumn<T = unknown> = Omit<
 type ColumnViewOwnProps<T, S, I extends string = string> = SelectionProps<I> &
     ExpansionProps<I> &
     SortProps &
+    ColumnOrderProps &
+    FocusedCellProps<I> &
     SourceProps<T, S, I> &
     FlatnessProps &
     RowPropsProps<T> &
@@ -846,6 +894,8 @@ export {
     type ItemsSourceProps,
     type ScrollAlignment,
     type ScrollToItemOptions,
+    type ColumnScrollToItemOptions,
+    type FocusedCell,
     type ItemPlace,
     type SectionsSourceProps,
     type SourceProps,
@@ -858,6 +908,8 @@ export {
     type ExpanderDescriptions,
     type ExpansionProps,
     type SortProps,
+    type ColumnOrderProps,
+    type FocusedCellProps,
     type DropDownOwnProps,
     type ListItem,
     type ListSection,

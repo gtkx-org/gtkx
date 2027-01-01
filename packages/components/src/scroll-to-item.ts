@@ -2,8 +2,9 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import type { ItemView } from "./internal/item-view.js";
 import type { RowPlace } from "./internal/scrolling.js";
-import type { ScrollAlignment, ScrollToItemOptions } from "./types.js";
+import type { ColumnScrollToItemOptions, ScrollAlignment, ScrollToItemOptions } from "./types.js";
 import { type CollectionState, getViewState, positionFor } from "./internal/collection.js";
+import { findColumn } from "./internal/columns.js";
 import {
     estimateItemPlace,
     findItemPlace,
@@ -23,6 +24,7 @@ type Target = {
     align: ScrollAlignment;
     offset: number;
     direction: number;
+    focusColumn: string | undefined;
 };
 
 type ScrollHandlers = {
@@ -91,6 +93,10 @@ function startScroll({ view, state }: Target, { onLayout, onItemsChanged, onStop
     return stop;
 }
 
+function findFocusColumn({ view, focusColumn }: Target): Gtk.ColumnViewColumn | null {
+    return view instanceof Gtk.ColumnView && focusColumn !== undefined ? findColumn(view, focusColumn) : null;
+}
+
 function jumpToTarget(target: Target): void {
     const { view, state, id } = target;
     const viewport = findViewport(view);
@@ -133,7 +139,7 @@ function jumpToTarget(target: Target): void {
         },
     });
 
-    scrollToPosition(view, position, viewport.orientation);
+    scrollToPosition(view, position, viewport.orientation, findFocusColumn(target));
     clock.on("after-paint", stop);
 }
 
@@ -202,23 +208,32 @@ function animateToTarget(target: Target): void {
  * the top, in the middle or at the bottom of the viewport, or by the least that shows it. Unless `isAnimated` is set,
  * the row reaches its place within one frame, so the user never sees it elsewhere, also when the items change in that
  * frame. A view that GTK has not laid out yet, such as one that is just opening or hidden, scrolls once it has. The
- * keyboard focus and the selection stay where they are, and a view that `shouldStickToEnd` or `shouldStickToStart`
- * keeps at an edge stops following it, unless the row is at that edge.
+ * selection stays where it is, and so does the keyboard focus, unless `focusColumn` gives it to a cell of a
+ * `ColumnView`. A view that `shouldStickToEnd` or `shouldStickToStart` keeps at an edge stops following it, unless the
+ * row is at that edge.
  *
  * It does nothing when the view shows no row for the id, as for an item nested in a collapsed row; {@link findPosition}
  * tells whether it does. When several rows have the id, it scrolls to the first.
  *
  * @param view The view, from the component's `ref`.
  * @param id The id of the item.
- * @param options Where in the viewport to show the row, and whether to animate the scroll.
+ * @param options Where in the viewport to show the row, whether to animate the scroll, and in a `ColumnView`, the column
+ *     whose cell to focus.
  * @throws When no `ListView`, `GridView` or `ColumnView` rendered the view.
  */
+function scrollToItem(view: Gtk.ColumnView, id: string, options?: ColumnScrollToItemOptions): void;
 function scrollToItem(
     view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView,
     id: string,
-    { align = "nearest", offset = 0, isAnimated = false }: ScrollToItemOptions = {},
+    options?: ScrollToItemOptions,
+): void;
+function scrollToItem(
+    view: Gtk.ListView | Gtk.GridView | Gtk.ColumnView,
+    id: string,
+    { align = "nearest", offset = 0, isAnimated = false, focusColumn }: ColumnScrollToItemOptions = {},
 ): void {
-    const target: Target = { view, state: getViewState(view, "scrollToItem"), id, align, offset, direction: 0 };
+    const state = getViewState(view, "scrollToItem");
+    const target: Target = { view, state, id, align, offset, direction: 0, focusColumn };
 
     const scroll = (): void => {
         if (isAnimated) {

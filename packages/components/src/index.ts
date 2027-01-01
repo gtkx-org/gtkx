@@ -17,6 +17,8 @@ export { ToastOverlay, ToastProvider, useToast } from "./toast.js";
 export { useTreeListModel } from "./tree-list-model.js";
 export { useStickToEnd, useStickToStart } from "./use-stick-to-end.js";
 export type {
+    ColumnOrderProps,
+    ColumnScrollToItemOptions,
     ColumnViewColumn,
     ColumnViewOwnProps,
     ColumnViewProps,
@@ -29,6 +31,8 @@ export type {
     ExpansionProps,
     FlatnessProps,
     FlattenListModelOptions,
+    FocusedCell,
+    FocusedCellProps,
     FollowingProps,
     GridViewOwnProps,
     GridViewProps,

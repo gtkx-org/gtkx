@@ -131,6 +131,7 @@ const Cell = memo(CellImpl) as typeof CellImpl;
 const log: Logger = createLogger("components");
 const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
 const cellHeaders: WeakMap<Gtk.Widget, Gtk.ListHeader> = new WeakMap();
+const factoryRecords: WeakMap<Gtk.ListItemFactory, ReadonlyMap<CellHost, CellRecord<CellHost>>> = new WeakMap();
 const frame = { hasChangedCells: false };
 const latestSetup: { host: CellHost | null } = { host: null };
 const watchedRoots: WeakSet<Gtk.Root> = new WeakSet();
@@ -406,6 +407,13 @@ function trackRow(row: Gtk.Widget, findPosition: (object: GObject.Object) => num
     return object === null
         ? undefined
         : { isShownBy: (other) => findRowObject(other) === object, getPosition: () => findPosition(object) };
+}
+
+function findCell(factory: Gtk.ListItemFactory | null, item: GObject.Object): Gtk.ListItem | null {
+    const records = factory === null ? undefined : factoryRecords.get(factory);
+    const host = records?.values().find(({ bound }) => (bound?.row ?? bound?.object) === item)?.host;
+
+    return host instanceof Gtk.ListItem ? host : null;
 }
 
 function releaseRow(record: CellRecord<CellHost>): void {
@@ -987,6 +995,7 @@ function createCellFactory<H extends CellHost>(
     factory.connect("bind", store.handlers.onBind);
     factory.connect("unbind", store.handlers.onUnbind);
     factory.connect("teardown", store.handlers.onTeardown);
+    factoryRecords.set(factory, store.records);
 
     return { store, factory };
 }
@@ -1108,6 +1117,7 @@ function useHeaderFactory<T, S = undefined>(
 export {
     createCellFactory,
     createCellStore,
+    findCell,
     findRowPosition,
     findSectionStart,
     getPosition,
