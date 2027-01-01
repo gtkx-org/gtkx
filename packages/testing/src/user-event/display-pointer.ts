@@ -10,7 +10,8 @@ import { scheduleNextFrames } from "../frame-sync.js";
 import { now } from "../timers.js";
 import { usageError } from "../usage-error.js";
 
-type DisplayPointer = { client: WaylandClient; seat: number; device: number; pressed: number | null };
+type DisplaySeat = { client: WaylandClient; seat: number };
+type DisplayPointer = DisplaySeat & { device: number; pressed: number | null };
 type SurfacePoint = { surface: Gdk.Surface; point: Point };
 type Aim = SurfacePoint & { estimate: Point };
 
@@ -67,11 +68,16 @@ const compositorSocketPath = (): string => {
 
 const isHeadlessDisplay = (): boolean => process.env.WLR_BACKENDS === "headless";
 
-const openDisplayPointer = async (): Promise<DisplayPointer> => {
+const openDisplaySeat = async (): Promise<DisplaySeat> => {
     const client = await connectWayland(compositorSocketPath(), () => Promise.resolve(noHeadlessDisplay()));
 
+    return { client, seat: client.bind(SEAT_INTERFACE, 1) };
+};
+
+const openDisplayPointer = async (): Promise<DisplayPointer> => {
+    const { client, seat } = await openDisplaySeat();
+
     try {
-        const seat = client.bind(SEAT_INTERFACE, 1);
         const manager = client.bind(POINTER_MANAGER_INTERFACE, 1);
         const device = client.newId();
         client.request(manager, CREATE_VIRTUAL_POINTER, [seat, device]);
@@ -287,7 +293,7 @@ const pickUnderPointer = (display: Gdk.Display): Gtk.Widget | null => {
     return native?.pick(x - shadowX, y - shadowY, Gtk.PickFlags.DEFAULT) ?? null;
 };
 
-const listWindowHandles = async ({ client }: DisplayPointer): Promise<Map<string, number>> => {
+const listWindowHandles = async ({ client }: DisplaySeat): Promise<Map<string, number>> => {
     const handles: Map<string, number> = new Map();
 
     const listHandle = (handle: number): void => {
@@ -309,17 +315,30 @@ const listWindowHandles = async ({ client }: DisplayPointer): Promise<Map<string
     return handles;
 };
 
-const raise = async (pointer: DisplayPointer, toplevel: Gdk.Toplevel): Promise<void> => {
+const raise = async ({ client, seat }: DisplaySeat, toplevel: Gdk.Toplevel): Promise<void> => {
     const { title } = toplevel;
     const uniqueTitle = randomUUID();
     toplevel.setTitle(uniqueTitle);
     toplevel.getDisplay().sync();
-    const handle = (await listWindowHandles(pointer)).get(uniqueTitle);
+    const handle = (await listWindowHandles({ client, seat })).get(uniqueTitle);
     toplevel.setTitle(title ?? "");
 
     if (handle !== undefined) {
-        pointer.client.request(handle, ACTIVATE, [pointer.seat]);
+        client.request(handle, ACTIVATE, [seat]);
     }
+};
+
+const activateToplevel = async (toplevel: Gdk.Toplevel): Promise<void> => {
+    const displaySeat = await openDisplaySeat();
+
+    try {
+        await raise(displaySeat, toplevel);
+        await displaySeat.client.roundtrip();
+    } finally {
+        displaySeat.client.close();
+    }
+
+    toplevel.getDisplay().sync();
 };
 
 const isOnPoint = (reported: number, expected: number): boolean => Math.abs(reported - expected) < 0.5 / SUBPIXELS;
@@ -431,6 +450,7 @@ const closeDisplayPointer = async (pointer: DisplayPointer, display: Gdk.Display
 };
 
 export {
+    activateToplevel,
     clampToDisplay,
     clickButton,
     estimateDisplayPoint,

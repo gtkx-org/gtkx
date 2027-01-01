@@ -100,9 +100,10 @@ describe("userEvent - modal layers", () => {
         await userEvent.click(close);
         configure(initialConfig);
         await userEvent.click(remove);
-        await userEvent.type(entry, "!");
+        await userEvent.clear(entry);
+        await userEvent.type(entry, "after");
         expect(onDelete).toHaveBeenCalledOnce();
-        expect(entry.text).toBe("before!");
+        expect(entry.text).toBe("after");
     });
 
     it.each(modalLayers)("refuses to edit an entry without the focus behind %s", async (_name, Layer) => {

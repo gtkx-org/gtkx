@@ -47,6 +47,31 @@ export default defineConfig({
                 ],
                 "gtkx.real-key-events.config.ts",
             ),
+            project(
+                "testing-missed-press-errors",
+                [
+                    "tests/missed-presses.test.tsx",
+                    "tests/actionability.test.tsx",
+                    "tests/library-gestures.test.tsx",
+                    "tests/menu-items.test.tsx",
+                    "tests/pointer-presses.test.tsx",
+                    "tests/touch.test.tsx",
+                    "tests/user-event.test.tsx",
+                ],
+                "gtkx.missed-press-errors.config.ts",
+            ),
+            project(
+                "testing-window-activation",
+                [
+                    "tests/window-activation.test.tsx",
+                    "tests/actionability.test.tsx",
+                    "tests/drags.test.tsx",
+                    "tests/keyboard.test.tsx",
+                    "tests/render-windows.test.tsx",
+                    "tests/user-event.test.tsx",
+                ],
+                "gtkx.window-activation.config.ts",
+            ),
             project("testing-closed-window-errors", ["tests/async.test.tsx"], "gtkx.closed-window-errors.config.ts"),
             project(
                 "testing-spoken-names",

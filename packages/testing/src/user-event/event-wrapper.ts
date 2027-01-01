@@ -1,6 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { runStepsInAct, runWithActEnvironment, type Step } from "../act.js";
+import { future } from "virtual:gtkx-config";
 import { getConfig } from "../config.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { formatRole } from "../role-helpers.js";
@@ -12,7 +13,8 @@ import { getTypeTag, isDefaultWidgetName } from "../widget-getters.js";
 import { isAllocated, isWindowBlockedByModal } from "../window-state.js";
 import { isPointerTarget } from "./display-pointer.js";
 import { waitForMenuItemRest } from "./menu-item.js";
-import { pointerPoint, type PointerOptions } from "./pointer-sequence.js";
+import { getNativeWidget, pointerPoint, type PointerOptions, pointInWidget } from "./pointer-sequence.js";
+import { activateWindow, waitForActivation } from "./window-activation.js";
 
 type Failure = { reason: string; pointerTarget: Gtk.Widget | null };
 type FailureFinder = (widget: Gtk.Widget) => Failure | null;
@@ -29,6 +31,7 @@ const NOT_TARGETABLE = "it cannot receive pointer input (its can-target property
 const NOT_UNDER_POINT =
     "a pointer at that point lands on another widget, as when the widget is scrolled out of view or covered";
 
+const OUTSIDE_INPUT_AREA = "the point is outside the area in which it takes the pointer";
 const ACTIONABLE_HOP_MS = 1;
 const pointerTargets: WeakMap<Error, Gtk.Widget> = new WeakMap();
 
@@ -125,10 +128,8 @@ const describePointerBlocker = (widget: Gtk.Widget, blocker: Gtk.Widget): string
     return `it is inside ${describeWidget(blocker)}, which cannot receive pointer input (its can-target property is off)`;
 };
 
-const describePointerTarget = (target: Gtk.Widget | null): string =>
-    target === null
-        ? ""
-        : `; a pointer there lands on ${describeWidget(target)}, its nearest ancestor that can receive pointer input`;
+const describeLanding = (target: Gtk.Widget | null): string =>
+    target === null ? "" : `; a pointer there lands on ${describeWidget(target)}`;
 
 const blocked = (reason: string | null): Failure | null => (reason === null ? null : { reason, pointerTarget: null });
 
@@ -178,8 +179,10 @@ const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
 
     const pointerTarget = chain[chain.findLastIndex(isUntargetable) + 1] ?? null;
 
+    const ancestry = pointerTarget === null ? "" : ", its nearest ancestor that can receive pointer input";
+
     return {
-        reason: describePointerBlocker(widget, blocker) + describePointerTarget(pointerTarget),
+        reason: describePointerBlocker(widget, blocker) + describeLanding(pointerTarget) + ancestry,
         pointerTarget,
     };
 };
@@ -197,6 +200,30 @@ const createAimFailureFinder =
     (widget) =>
         findPointerActionabilityFailure(widget) ??
         blocked(isPointerTarget(widget, pointerPoint(widget, at)) ? null : NOT_UNDER_POINT);
+
+const findMissFailure = (widget: Gtk.Widget, at: PointerOptions): Failure | null => {
+    const point = pointerPoint(widget, at);
+    const native = getNativeWidget(widget);
+
+    if (
+        native === null ||
+        widget.getWidth() === 0 ||
+        widget.getHeight() === 0 ||
+        widget.pick(point.x, point.y, Gtk.PickFlags.DEFAULT) !== null
+    ) {
+        return null;
+    }
+
+    const { x, y } = pointInWidget(widget, point, native);
+    const pointerTarget = native.pick(x, y, Gtk.PickFlags.DEFAULT);
+
+    return { reason: OUTSIDE_INPUT_AREA + describeLanding(pointerTarget), pointerTarget };
+};
+
+const createPressFailureFinder =
+    (at: PointerOptions): FailureFinder =>
+    (widget) =>
+        findPointerActionabilityFailure(widget) ?? (future.v3MissedPressErrors ? findMissFailure(widget, at) : null);
 
 const actionabilityError = (widget: Gtk.Widget, timeout: number, failure: Failure): Error => {
     const error = usageError(
@@ -249,18 +276,34 @@ const waitForPointer = (
 const waitForKeys = (findWidget: () => Gtk.Widget): Promise<Gtk.Widget> =>
     runWithActEnvironment(false, async () => {
         await waitForMenuItemRest();
+        await waitForActivation();
 
         return waitForActionable(findWidget, findKeyActionabilityFailure);
     });
 
+const settlingActivation = function* (steps: Iterable<Step>): Generator<Step> {
+    yield* steps;
+    yield waitForActivation;
+};
+
+const inActiveWindow = function* (widget: Gtk.Widget, steps: Iterable<Step>): Generator<Step> {
+    const window = widget.getRoot();
+
+    if (future.v3WindowActivation && window instanceof Gtk.Window && !window.isActive()) {
+        yield () => activateWindow(window);
+    }
+
+    yield* steps;
+};
+
 const dispatchAfter = (wait: () => Promise<Gtk.Widget>, steps: Iterable<Step>): Promise<void> =>
     runWithActEnvironment(false, async () => {
         await wait();
-        await runStepsInAct(steps);
+        await runStepsInAct(future.v3WindowActivation ? settlingActivation(steps) : steps);
     });
 
 const wrapEvent = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
-    dispatchAfter(() => waitForKeys(() => widget), steps);
+    dispatchAfter(() => waitForKeys(() => widget), inActiveWindow(widget, steps));
 
 const wrapPointerEvent = (widget: Gtk.Widget, ...steps: Step[]): Promise<void> => wrapPointerSteps(widget, steps);
 
@@ -269,6 +312,9 @@ const wrapAimedEvent = (widget: Gtk.Widget, at: PointerOptions, ...steps: Step[]
 
 const wrapPointerSteps = (widget: Gtk.Widget, steps: Iterable<Step>): Promise<void> =>
     dispatchAfter(() => waitForPointer(widget), steps);
+
+const wrapPress = (widget: Gtk.Widget, at: PointerOptions | undefined, steps: Iterable<Step>): Promise<void> =>
+    dispatchAfter(() => waitForPointer(widget, createPressFailureFinder(at ?? {})), inActiveWindow(widget, steps));
 
 const joinSteps =
     (...steps: Step[]): Step =>
@@ -290,4 +336,5 @@ export {
     wrapEvent,
     wrapPointerEvent,
     wrapPointerSteps,
+    wrapPress,
 };

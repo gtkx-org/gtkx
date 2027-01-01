@@ -32,7 +32,7 @@ import {
     setButton,
 } from "./display-pointer.js";
 import { canUseDisplayPointer, createPressReset } from "./display-press.js";
-import { waitForPointer, wrapAimedEvent, wrapPointerEvent } from "./event-wrapper.js";
+import { waitForPointer, wrapAimedEvent, wrapPointerEvent, wrapPress } from "./event-wrapper.js";
 import {
     approachPointer,
     approachPress,
@@ -352,15 +352,14 @@ const runPointerSequence = async (
     ];
 
     try {
-        await wrapPointerEvent(
-            widget,
+        await wrapPress(widget, sequence.point, [
             ...crossingSteps(() => {
                 requireHandler();
                 approachPress(sequence);
             }),
             ...[press, ...steps].flatMap((step) => [step, () => scheduleNextFrame(widget)]),
             ...(whileHeld === undefined ? release : []),
-        );
+        ]);
 
         if (whileHeld !== undefined) {
             try {
@@ -401,8 +400,7 @@ const pinch = async (
     ];
 
     try {
-        await wrapPointerEvent(
-            widget,
+        await wrapPress(widget, at, [
             ...steps.flatMap((step) => [step, () => scheduleNextFrame(widget)]),
             () => {
                 releasePointer(second);
@@ -412,7 +410,7 @@ const pinch = async (
                 restPointer(second);
                 restPointer(first);
             },
-        );
+        ]);
     } finally {
         dropPointer(second);
         dropPointer(first);

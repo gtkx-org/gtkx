@@ -1048,6 +1048,35 @@ type FutureOptions = {
      * @defaultValue `false`: the call resolves for such a window or dialog
      */
     v3ClosedWindowErrors?: boolean | undefined;
+    /**
+     * Whether the helpers of `@gtkx/testing` that press, such as `userEvent.click`, `pointer`, `drag` and `longPress`,
+     * reject when the point is outside the area in which the widget takes the pointer, where a user presses what is
+     * behind it. The point is outside when the widget's `contains` refuses it, as in the hole of a ring or beyond a
+     * rounded corner, or when it is outside the widget's bounds. The error gives the widget a pointer lands on there.
+     * Pass a point that the widget takes when its middle is not one. A widget that its layout gives no size still takes
+     * the press, and so does one that is covered or scrolled out of view. `hover` and `scroll` take any point. The
+     * pointer tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the widget takes the press at every point
+     */
+    v3MissedPressErrors?: boolean | undefined;
+    /**
+     * Whether the window that a test acts in becomes the active one, as on a user's desktop. Helpers of
+     * `@gtkx/testing` that press a pointer or type activate the window of their widget first, and `present()` activates
+     * a window that is already open, so `userEvent.keyboard` without a widget types there, and `isActive()` and
+     * `toHaveFocus()` report it. `hover`, `scroll`, `slide` and the selection helpers leave the active window as it is.
+     * The next helper waits until a presented window is active; after your own call to `present()`, wait for
+     * `isActive()` with `waitFor`. It works on the headless display that `@gtkx/vitest` and `gtkx dev --headless`
+     * start, and the tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: an open window stays inactive when a helper acts in it or the app presents it, and keys
+     * without a widget go to the window that was active
+     */
+    v3WindowActivation?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1107,6 +1136,8 @@ type ResolvedConfig = {
         v3DrawerToggleButton: boolean;
         v3FocusableColumnHeaders: boolean;
         v3ClosedWindowErrors: boolean;
+        v3MissedPressErrors: boolean;
+        v3WindowActivation: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1294,6 +1325,8 @@ const futureSchema = z.strictObject({
     v3DrawerToggleButton: z.boolean({ error: "must be a boolean" }).optional(),
     v3FocusableColumnHeaders: z.boolean({ error: "must be a boolean" }).optional(),
     v3ClosedWindowErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3MissedPressErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3WindowActivation: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1512,6 +1545,8 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3DrawerToggleButton: config.future?.v3DrawerToggleButton === true,
         v3FocusableColumnHeaders: config.future?.v3FocusableColumnHeaders === true,
         v3ClosedWindowErrors: config.future?.v3ClosedWindowErrors === true,
+        v3MissedPressErrors: config.future?.v3MissedPressErrors === true,
+        v3WindowActivation: config.future?.v3WindowActivation === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),
