@@ -111,6 +111,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "list-anchor", exports: [], needsBootstrap: true },
         { module: "menu-section-box", exports: [], needsBootstrap: true },
         { module: "pages", exports: [], needsBootstrap: true },
+        { module: "print-operation", exports: [], needsBootstrap: true },
         { module: "recent-manager", exports: ["type RecentDataObj"], needsBootstrap: true },
         { module: "request-owner", exports: [], needsBootstrap: true },
         {
