@@ -53,6 +53,7 @@ const PUBLIC_VALUES = [
     "onceSignal",
     "promisify",
     "quit",
+    "readThirdPartyNotices",
     "registerClass",
     "signalForHandlerName",
     "trimFinish",

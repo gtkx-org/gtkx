@@ -67,3 +67,4 @@ export {
     type SettingsSchemaOf,
     type TypedSettingsSchema,
 } from "./utils/settings.js";
+export { readThirdPartyNotices } from "@gtkx/runtime";

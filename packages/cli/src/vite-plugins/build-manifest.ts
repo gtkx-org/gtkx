@@ -33,6 +33,7 @@ type BuildConfigIdentity = {
 
 const JSON_INDENT = 4;
 const NODE_MODULES = "node_modules";
+const INSTALLED_PACKAGE = /^.*\/node_modules\/(?:@[^/]+\/)?[^/@.][^/]*/;
 
 const packageIn = (dir: string): PackageSource | null => {
     const manifest = readPackageManifest(dir);
@@ -49,7 +50,7 @@ const packageIn = (dir: string): PackageSource | null => {
 const packageForModule = (id: string): PackageSource | null => {
     const path = stripQuery(id);
 
-    return path.startsWith("/") ? packageIn(dirname(path)) : null;
+    return path.startsWith("/") ? packageIn(INSTALLED_PACKAGE.exec(path)?.[0] ?? dirname(path)) : null;
 };
 
 const packageKey = ({ manifest }: PackageSource): string => `${manifest.name}@${manifest.version ?? ""}`;

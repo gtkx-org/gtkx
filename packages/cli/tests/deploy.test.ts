@@ -1256,6 +1256,37 @@ describe("gtkx deploy", () => {
         expect(await startInstalled(launcher, project.root)).toBe(updated);
     });
 
+    it("lets an app read its third-party notices in dist/ and wherever its package keeps them", async () => {
+        using project = createCompileCacheProject();
+        using cacheHome = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-notices-"));
+
+        project.write(
+            "src/index.ts",
+            `import { readThirdPartyNotices } from "@gtkx/runtime";
+            process.stdout.write(JSON.stringify(readThirdPartyNotices()));`,
+        );
+
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "appimage,deb,flatpak,rpm"]);
+        const built = await promisify(execFile)(process.execPath, [join(project.root, "dist/bundle.mjs")]);
+        expect(JSON.parse(built.stdout)).toBe(readFileSync(join(project.root, "dist/BUNDLED-NOTICES"), "utf8"));
+        const build = join(project.root, "build", process.arch);
+        const prefix = join(build, "stage");
+
+        const noticesFiles = {
+            appimage: "share/licenses/cli-example/THIRD-PARTY-NOTICES",
+            deb: "share/doc/cli-example/copyright",
+            flatpak: "share/licenses/cli-example/THIRD-PARTY-NOTICES",
+            rpm: "share/licenses/cli-example/THIRD-PARTY-NOTICES",
+        };
+
+        for (const [target, file] of Object.entries(noticesFiles)) {
+            cpSync(join(build, "overlay", target), prefix, { recursive: true });
+            const installed = await startInstalled(join(prefix, "bin/cli-example"), cacheHome.path);
+            expect(JSON.parse(installed)).toBe(readFileSync(join(prefix, file), "utf8"));
+            rmSync(join(prefix, dirname(file)), { recursive: true });
+        }
+    });
+
     it("starts an updated app through its new launcher when it relaunches, with the variables that the app changed", async () => {
         const createVersion = (deploy: Record<string, unknown>) => {
             const project = createHelperProject({}, { node: { source: "host", shouldStrip: false }, ...deploy });

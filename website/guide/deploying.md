@@ -128,6 +128,7 @@ GTKX does not infer them from your code.
 ## Third-party notices
 
 Packages include license notices for Node.js, GTKX, Glitter and the bundled JavaScript dependencies.
+[`readThirdPartyNotices`](/reference/@gtkx/runtime/functions/readThirdPartyNotices) returns them to the app.
 
 ## Customize a package
 
