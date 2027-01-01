@@ -14,7 +14,7 @@ import { usageError } from "../usage-error.js";
 import { getWidgetTypeName } from "../widget-getters.js";
 import { activeToplevel, mappedToplevels } from "../window-state.js";
 import { controllersOn, queryAllControllers, receivesEventsFor } from "./controller.js";
-import { getVisibleDialog, wrapEvent } from "./event-wrapper.js";
+import { getVisibleDialog, holdsFocus, wrapEvent } from "./event-wrapper.js";
 import { type EmulatedObject, patchMethods, runWithEventState } from "./pointer-sequence.js";
 
 /** Options for `userEvent.tab`. */
@@ -546,12 +546,6 @@ const forwardedKeyStops = (target: Gtk.Widget): KeyStop[] =>
     [Gtk.PropagationPhase.CAPTURE, Gtk.PropagationPhase.TARGET, Gtk.PropagationPhase.BUBBLE].flatMap((phase) =>
         keyStopsInPhase(target, phase, target),
     );
-
-const holdsFocus = (widget: Gtk.Widget): boolean => {
-    const focus = widget.getRoot()?.getFocus();
-
-    return focus?.getMapped() === true && (focus === widget || focus.isAncestor(widget));
-};
 
 const isGrabbingPopover = (widget: Gtk.Widget): boolean =>
     widget instanceof Gtk.Popover && widget.getAutohide() && widget.getMapped();

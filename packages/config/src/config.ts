@@ -1048,6 +1048,34 @@ type FutureOptions = {
      * @defaultValue `false`: the call resolves for such a window or dialog
      */
     v3ClosedWindowErrors?: boolean | undefined;
+    /**
+     * Whether the helpers of `@gtkx/testing` that press, such as `userEvent.click`, `pointer`, `longPress` and `drag`,
+     * reject at a point that the widget does not take, where a user presses what is behind the widget. A widget does
+     * not take a point that its `contains` refuses, such as the hole of a ring or the corner that a border radius cuts
+     * off, or one outside its bounds. The error names the widget that a pointer lands on there. Pass another point to
+     * press a widget that does not take its middle, or to `drag` one that does not take its top-left corner. A widget
+     * that is covered, scrolled out of view or without a size takes the press as before, and `hover` and `scroll` take
+     * any point. The pointer tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the widget takes a press at any point
+     */
+    v3MissedPressErrors?: boolean | undefined;
+    /**
+     * Whether a window that is open becomes active when a test acts in it or the app presents it, as on a user's
+     * desktop. The helpers of `@gtkx/testing` that press, send keys or edit text activate the window of their widget
+     * first, and `present()` activates the window it is called on. `isActive()` and `toHaveFocus()` then report it, and
+     * `userEvent.keyboard` without a widget sends its keys there. Helpers wait for the activation, so a test only has
+     * to wait for `isActive()` itself after it calls `present()`. `hover`, `scroll`, `slide` and the selection helpers
+     * activate no window. The flag works on the headless display that `@gtkx/vitest` and `gtkx dev --headless` start,
+     * and the tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the window that was active stays active, and keys sent without a widget go there
+     */
+    v3WindowActivation?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1107,6 +1135,8 @@ type ResolvedConfig = {
         v3DrawerToggleButton: boolean;
         v3FocusableColumnHeaders: boolean;
         v3ClosedWindowErrors: boolean;
+        v3MissedPressErrors: boolean;
+        v3WindowActivation: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1294,6 +1324,8 @@ const futureSchema = z.strictObject({
     v3DrawerToggleButton: z.boolean({ error: "must be a boolean" }).optional(),
     v3FocusableColumnHeaders: z.boolean({ error: "must be a boolean" }).optional(),
     v3ClosedWindowErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3MissedPressErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3WindowActivation: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1464,6 +1496,48 @@ const resolveFuture = (config: Pick<Config, "future" | "glitter">): FutureOption
     v3UseGlitter: isGlitterEnabled(config),
 });
 
+const resolveFutureFlags = (config: Config): ResolvedConfig["future"] => ({
+    v3ControlledRestore: config.future?.v3ControlledRestore === true,
+    v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
+    v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
+    v3StyleManagerElementErrors: config.future?.v3StyleManagerElementErrors === true,
+    v3ChildPlacementErrors: config.future?.v3ChildPlacementErrors === true,
+    v3CollectWrappers: config.future?.v3CollectWrappers === true,
+    v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
+    v3PointerCrossings: config.future?.v3PointerCrossings === true,
+    v3RealKeyEvents: config.future?.v3RealKeyEvents === true,
+    v3SpokenNames: config.future?.v3SpokenNames === true,
+    v3AccessibleTreeAttributes: config.future?.v3AccessibleTreeAttributes === true,
+    v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
+    v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
+    v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
+    v3NullableGetters: config.future?.v3NullableGetters === true,
+    v3UseGlitter: isGlitterEnabled(config),
+    v3KeptSplitViewContent: config.future?.v3KeptSplitViewContent === true,
+    v3WiderPropTypes: config.future?.v3WiderPropTypes === true,
+    v3NullableReturns: config.future?.v3NullableReturns === true,
+    v3KeptExpandedIds: config.future?.v3KeptExpandedIds === true,
+    v3ExactNavigationTypes: config.future?.v3ExactNavigationTypes === true,
+    v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
+    v3ClosedReplyDescriptors: config.future?.v3ClosedReplyDescriptors === true,
+    v3IgnoredViteConfig: config.future?.v3IgnoredViteConfig === true,
+    v3ExactOutputTypes: config.future?.v3ExactOutputTypes === true,
+    v3OptionalSchemaPath: config.future?.v3OptionalSchemaPath === true,
+    v3ExactItemIds: config.future?.v3ExactItemIds === true,
+    v3ExactPropTypes: config.future?.v3ExactPropTypes === true,
+    v3InvalidTextErrors: config.future?.v3InvalidTextErrors === true,
+    v3AsyncVfuncs: config.future?.v3AsyncVfuncs === true,
+    v3ExactHandlerTypes: config.future?.v3ExactHandlerTypes === true,
+    v3ProvidedObjectErrors: config.future?.v3ProvidedObjectErrors === true,
+    v3LocalSymbols: config.future?.v3LocalSymbols === true,
+    v3ProjectModulePaths: config.future?.v3ProjectModulePaths === true,
+    v3DrawerToggleButton: config.future?.v3DrawerToggleButton === true,
+    v3FocusableColumnHeaders: config.future?.v3FocusableColumnHeaders === true,
+    v3ClosedWindowErrors: config.future?.v3ClosedWindowErrors === true,
+    v3MissedPressErrors: config.future?.v3MissedPressErrors === true,
+    v3WindowActivation: config.future?.v3WindowActivation === true,
+});
+
 const resolveMcpSettings = (config: Config): McpSettings => ({
     tools: config.mcp?.tools ?? [],
     isReadOnly: config.mcp?.readOnly === true,
@@ -1474,45 +1548,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
     translationDomain,
     reactCompiler: resolveReactCompilerOptions(config.reactCompiler),
     userEventSignals: resolveUserEventSignals(config.userEventSignals),
-    future: {
-        v3ControlledRestore: config.future?.v3ControlledRestore === true,
-        v3SettingWriteErrors: config.future?.v3SettingWriteErrors === true,
-        v3ToastShowErrors: config.future?.v3ToastShowErrors === true,
-        v3StyleManagerElementErrors: config.future?.v3StyleManagerElementErrors === true,
-        v3ChildPlacementErrors: config.future?.v3ChildPlacementErrors === true,
-        v3CollectWrappers: config.future?.v3CollectWrappers === true,
-        v3UntouchedEnvironment: config.future?.v3UntouchedEnvironment === true,
-        v3PointerCrossings: config.future?.v3PointerCrossings === true,
-        v3RealKeyEvents: config.future?.v3RealKeyEvents === true,
-        v3SpokenNames: config.future?.v3SpokenNames === true,
-        v3AccessibleTreeAttributes: config.future?.v3AccessibleTreeAttributes === true,
-        v3SignalHandlerArguments: config.future?.v3SignalHandlerArguments === true,
-        v3InterfaceMethodPrecedence: config.future?.v3InterfaceMethodPrecedence === true,
-        v3NullArrayReturns: config.future?.v3NullArrayReturns === true,
-        v3NullableGetters: config.future?.v3NullableGetters === true,
-        v3UseGlitter: isGlitterEnabled(config),
-        v3KeptSplitViewContent: config.future?.v3KeptSplitViewContent === true,
-        v3WiderPropTypes: config.future?.v3WiderPropTypes === true,
-        v3NullableReturns: config.future?.v3NullableReturns === true,
-        v3KeptExpandedIds: config.future?.v3KeptExpandedIds === true,
-        v3ExactNavigationTypes: config.future?.v3ExactNavigationTypes === true,
-        v3TypedFormChoices: config.future?.v3TypedFormChoices === true,
-        v3ClosedReplyDescriptors: config.future?.v3ClosedReplyDescriptors === true,
-        v3IgnoredViteConfig: config.future?.v3IgnoredViteConfig === true,
-        v3ExactOutputTypes: config.future?.v3ExactOutputTypes === true,
-        v3OptionalSchemaPath: config.future?.v3OptionalSchemaPath === true,
-        v3ExactItemIds: config.future?.v3ExactItemIds === true,
-        v3ExactPropTypes: config.future?.v3ExactPropTypes === true,
-        v3InvalidTextErrors: config.future?.v3InvalidTextErrors === true,
-        v3AsyncVfuncs: config.future?.v3AsyncVfuncs === true,
-        v3ExactHandlerTypes: config.future?.v3ExactHandlerTypes === true,
-        v3ProvidedObjectErrors: config.future?.v3ProvidedObjectErrors === true,
-        v3LocalSymbols: config.future?.v3LocalSymbols === true,
-        v3ProjectModulePaths: config.future?.v3ProjectModulePaths === true,
-        v3DrawerToggleButton: config.future?.v3DrawerToggleButton === true,
-        v3FocusableColumnHeaders: config.future?.v3FocusableColumnHeaders === true,
-        v3ClosedWindowErrors: config.future?.v3ClosedWindowErrors === true,
-    },
+    future: resolveFutureFlags(config),
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),
     lazyElements: resolveLazyElements(config.elements),

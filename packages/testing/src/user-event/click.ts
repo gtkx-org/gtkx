@@ -12,7 +12,7 @@ import { queryAllControllers, receivesEventsFor, runsFor } from "./controller.js
 import { clickButton } from "./display-pointer.js";
 import { canUseDisplayPointer, createPressReset, useDisplayPointer } from "./display-press.js";
 import { editableLabelClickGesture, isEditableLabelText } from "./editable-label-click.js";
-import { joinSteps, wrapPointerSteps } from "./event-wrapper.js";
+import { joinSteps, wrapPress } from "./event-wrapper.js";
 import { labelClickGesture } from "./label-click.js";
 import { listRowClickGesture } from "./list-row-click.js";
 import { isMenuItem } from "./menu-item.js";
@@ -620,7 +620,7 @@ const deliverClick = async (
 ): Promise<boolean> => {
     const { widget, at } = await locateTarget(target, options);
     const sequence = createClickSequence(state, widget, { point: at, isTouch: pointerType === "touch" });
-    await wrapPointerSteps(widget, clickSteps(sequence, nPress));
+    await wrapPress(widget, at, clickSteps(sequence, nPress));
 
     return isPointerHandled(sequence);
 };

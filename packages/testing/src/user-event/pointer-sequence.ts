@@ -1647,6 +1647,7 @@ export {
     crossingSteps,
     dropPointer,
     forgetPointer,
+    getNativeWidget,
     handOverPointer,
     holdPointer,
     hoverPointer,

@@ -31,12 +31,6 @@ const DrawerScreen = ({ text }: { text: string }): ReactNode => {
         <GtkBox orientation={Gtk.Orientation.VERTICAL}>
             <GtkLabel>{text}</GtkLabel>
             <GtkButton
-                label="Go to settings"
-                onClicked={() => {
-                    navigation.navigate("Settings");
-                }}
-            />
-            <GtkButton
                 label="Go back"
                 onClicked={() => {
                     navigation.goBack();

@@ -65,5 +65,7 @@ export default defineConfig({
         v3ExactHandlerTypes: true,
         v3ProvidedObjectErrors: true,
         v3ClosedWindowErrors: true,
+        v3MissedPressErrors: true,
+        v3WindowActivation: true,
     },
 });

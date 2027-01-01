@@ -4,7 +4,7 @@ import type { Step } from "../act.js";
 import type { UserEventState } from "./state.js";
 import { usageError } from "../usage-error.js";
 import { clickSteps, createClickSequence } from "./click.js";
-import { wrapPointerSteps } from "./event-wrapper.js";
+import { wrapPointerSteps, wrapPress } from "./event-wrapper.js";
 import {
     approachPress,
     crossingSteps,
@@ -141,7 +141,8 @@ const pointer = async (
 ): Promise<void> => {
     const token = parsePointerInput(input);
     const { widget, at } = await locateTarget(target, options);
-    await wrapPointerSteps(widget, pointerSteps(state, widget, token, at));
+    const steps = pointerSteps(state, widget, token, at);
+    await (token.action === "release" ? wrapPointerSteps(widget, steps) : wrapPress(widget, at, steps));
 };
 
 export { pointer, type PointerInput };

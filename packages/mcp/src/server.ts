@@ -693,7 +693,7 @@ const hoverTool = (appRouter: AppRouter): Tool =>
             "of its ancestors receive enter and motion, so a chart, map or canvas that tracks the pointer shows " +
             "what it shows under a user's pointer there. The widget's tooltip, if it has one, shows at once and " +
             "stays until the next pointer or key input, so `gtkx_query_widgets` finds its text. A widget behind " +
-            "an open dialog is refused with an error identifying the dialog.",
+            "an open dialog, a modal bottom sheet or an overlay sidebar is refused with an error naming it.",
         inputSchema: widgetPointShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
             await appRouter.sendToApp({ applicationId, pid }, "widget.hover", params, { appTimeout });
@@ -712,8 +712,8 @@ const typeTool = (appRouter: AppRouter): Tool =>
             "not submit; use `gtkx_press_keys` with {Enter} to activate an entry. Typing replaces text that " +
             "is already selected, as it does for a user: GTK selects an entry's whole text when focus moves " +
             "into it, such as when a dialog opens on it. Pass `clear` with the full text to set a value. A " +
-            "widget behind an open dialog is refused with an error identifying the dialog, and typing while " +
-            "`gtkx_press_keys` holds a modifier is refused with an error listing it.",
+            "widget behind an open dialog, a modal bottom sheet or an overlay sidebar is refused with an error " +
+            "naming it, and typing while `gtkx_press_keys` holds a modifier is refused with an error listing it.",
         inputSchema: typeShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
             await appRouter.sendToApp({ applicationId, pid }, "widget.type", params, { appTimeout });
@@ -764,7 +764,8 @@ const pointerTool = (appRouter: AppRouter): Tool =>
             "middle button, and `[MouseLeft]` clicks like `gtkx_click`. In a session started with --headless, a " +
             "click also opens the menus of text fields, terminals and other widgets that handle it themselves. Hold a button with `[MouseRight>]` " +
             "and release it with `[/MouseRight]`. The button is pressed at `x` and `y` in the widget, or at " +
-            "its center. A widget behind an open dialog is refused with an error identifying the dialog.",
+            "its center. A widget behind an open dialog, a modal bottom sheet or an overlay sidebar is refused " +
+            "with an error naming it.",
         inputSchema: pointerShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
             await appRouter.sendToApp({ applicationId, pid }, "widget.pointer", params, { appTimeout });
