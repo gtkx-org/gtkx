@@ -1,5 +1,6 @@
 import type { GirFunction } from "./function.js";
 import type { ParseContext, TypeId } from "./type-id.js";
+import type { GirType } from "./type.js";
 import { documentedFromNode, type GirAnnotations } from "./annotations.js";
 import { NULLABILITY_OVERRIDES } from "./nullability-overrides.js";
 import { type ParameterTransfer, transferOwnership } from "./parameter.js";
@@ -55,13 +56,29 @@ const findGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefi
     );
 };
 
-const findTypingGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefined => {
-    const typeNode = getChild(node, "type");
+const isPointer = (ref: TypeId, context: ParseContext): boolean => {
+    const type = context.typeFor(ref);
 
-    if (typeNode === undefined || attr(typeNode, "name") !== undefined) {
-        return undefined;
-    }
+    return type?.kind === "primitive" && type.category === "pointer";
+};
 
+const findUntypedContainer = (ref: TypeId | undefined, context: ParseContext): GirType | undefined => {
+    const type = ref === undefined ? undefined : context.typeFor(ref);
+
+    const isUntyped =
+        (type?.kind === "list" && isPointer(type.element, context)) ||
+        (type?.kind === "hashtable" && isPointer(type.key, context) && isPointer(type.value, context));
+
+    return isUntyped ? type : undefined;
+};
+
+const isSameContainer = (type: GirType, ref: TypeId | undefined, context: ParseContext): boolean => {
+    const other = ref === undefined ? undefined : context.typeFor(ref);
+
+    return type.kind === "list" ? other?.kind === "list" && other.flavor === type.flavor : other?.kind === type.kind;
+};
+
+const findNamedGetter = (methods: GirFunction[], node: RawNode): GirFunction | undefined => {
     const attribute = getChildren(node, "attribute").find((candidate) => attr(candidate, "name") === GETTER_ATTRIBUTE);
     const cIdentifier = attr(attribute, "value");
 
@@ -73,14 +90,38 @@ const findTypingGetter = (methods: GirFunction[], node: RawNode): GirFunction | 
     return getter?.introspectable === true && getter.parameters.length === 0 ? getter : undefined;
 };
 
+const findTypingGetter = (
+    methods: GirFunction[],
+    node: RawNode,
+    ref: TypeId | undefined,
+    context: ParseContext,
+): GirFunction | undefined => {
+    const typeNode = getChild(node, "type");
+
+    if (typeNode !== undefined && attr(typeNode, "name") === undefined) {
+        return findNamedGetter(methods, node);
+    }
+
+    const container = findUntypedContainer(ref, context);
+
+    if (container === undefined) {
+        return undefined;
+    }
+
+    const getter = findNamedGetter(methods, node);
+
+    return isSameContainer(container, getter?.returnValue.type, context) ? getter : undefined;
+};
+
 const propertyFromNode = (node: RawNode, owner: string, context: ParseContext, methods: GirFunction[]): GirProperty => {
-    const typingGetter = findTypingGetter(methods, node);
+    const type = typeRefFromNode(node, context);
+    const typingGetter = findTypingGetter(methods, node, type, context);
     const getter = typingGetter ?? findGetter(methods, node);
     const canReadNull = NULLABILITY_OVERRIDES.get(`${owner}:${attr(node, "name") ?? ""}`);
 
     return {
         ...documentedFromNode(node),
-        type: typingGetter?.returnValue.type ?? typeRefFromNode(node, context),
+        type: typingGetter?.returnValue.type ?? type,
         readable: isAttrTrue(node, "readable", true),
         writable: isAttrTrue(node, "writable"),
         construct: isAttrTrue(node, "construct"),

@@ -10,7 +10,13 @@ import { renderJsDoc } from "../../writer/doc.js";
 import { promiseDoc } from "../../writer/promise-doc.js";
 import { externalFinishOwner, keptReadyCallback } from "./async.js";
 import { annotationSpec, returnsDoc, THROWS_TEXT } from "./doc-spec.js";
-import { isCallbackParameter, isCancellable, returnedOutParameters, shouldTrimFinishBoolean } from "./method.js";
+import {
+    isCallbackParameter,
+    isCancellable,
+    requiresTextArguments,
+    returnedOutParameters,
+    shouldTrimFinishBoolean,
+} from "./method.js";
 
 type CallableDocOptions = {
     excludedParameters?: ReadonlySet<GirParameter>;
@@ -26,6 +32,10 @@ const PERMANENT_CALLBACK_NOTE =
 const UNTYPED_CALLBACK_NOTE =
     "GTKX calls a `GObject.Callback` with no arguments and discards its result, because the library does not declare " +
     "its signature.";
+
+const TEXT_CONVERSION_NOTE =
+    "JavaScript calls it without arguments to turn the object into text, such as in a template literal, and then gets " +
+    "`[object Object]`.";
 
 const OWN_MAIN_LOOP_NOTE =
     "GLib's main loop runs until then: GTK still draws and calls signal handlers, but Node's event loop stands still, " +
@@ -58,6 +68,12 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
         "gdk_content_register_serializer",
         "The serializer must close its output stream once it has written the data. The stream otherwise stays open " +
             "until JavaScript collects its object, and the app that reads the data waits until then.",
+    ],
+    [
+        "gdk_event_get_event_sequence",
+        "Every event of one touch returns the same object, so the sequence can be a key of a `Map`. GDK can use the " +
+            "sequence again for a later touch, so remove its entry on `Gdk.EventType.TOUCH_END` and " +
+            "`Gdk.EventType.TOUCH_CANCEL`.",
     ],
     [
         "gst_buffer_foreach_meta",
@@ -171,6 +187,7 @@ const callableNote = (
         untypedCallbackNote(context, callable),
         callbackFinishNote(context, callable, finishFn),
         readyCallbackNote(context, callable, finishFn),
+        requiresTextArguments(context, callable) ? TEXT_CONVERSION_NOTE : undefined,
     ].filter((note): note is string => note !== undefined);
 
     return notes.length === 0 ? undefined : notes.join("\n\n");

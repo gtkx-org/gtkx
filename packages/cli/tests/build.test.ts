@@ -2074,6 +2074,50 @@ msgstr[1] "حذف الملف"
         }
     });
 
+    it("does not warn that a production bundle dropped a subclass of the class an app reads a value as", async () => {
+        using project = createProject();
+        linkWorkspaceBindings(project.root);
+
+        const pixel =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+        project.write(
+            "src/index.ts",
+            `import * as Gdk from "@gtkx/gi/gdk";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as Gtk from "@gtkx/gi/gtk";
+            Gtk.init();
+            const png = new GLib.Bytes(Buffer.from("${pixel}", "base64"));
+            const clipboard = Gdk.Display.getDefault()?.getClipboard();
+            clipboard?.setContent(Gdk.ContentProvider.newForBytes("image/png", png));
+            const type = process.argv[2] === "class" ? Gdk.Texture : Gdk.Texture.prototype.__type__;
+            const texture = await clipboard?.readValueAsync(type, GLib.PRIORITY_DEFAULT) as Gdk.Texture;
+            process.stdout.write(String(texture.getWidth()));
+            process.exit(0);`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+
+        const read = async (type: string) => {
+            const { stdout, stderr } = await promisify(execFile)(
+                process.execPath,
+                [join(project.root, "dist/bundle.mjs"), type],
+                { timeout: 30_000 },
+            );
+
+            return { width: stdout, hasWarning: stderr.includes("Gdk.MemoryTexture") };
+        };
+
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            expect(await read("class")).toEqual({ width: "1", hasWarning: false });
+            expect(await read("gtype")).toEqual({ width: "1", hasWarning: false });
+        } finally {
+            stopDisplay();
+        }
+    });
+
     it("keeps the classes and interfaces a production bundle's interfaces require", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

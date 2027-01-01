@@ -2665,6 +2665,29 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ icon: ["a", "b"], unpacked: ["a", ["a", "b", "c"]], bytes: [1, 2] });
     });
 
+    it("checks a variant's value against its type string wherever a variant is expected", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { Variant } from "@gtkx/gi/glib";
+            const ids = ["a", "b"];
+            const typed: Variant = new Variant("a(ss)", ids.map((id) => [id, "x"]));
+            const created: Variant = Variant.new("a(ss)", ids.map((id) => [id, "x"]));
+            const exact: Variant<"a(ss)"> = new Variant("a(ss)", ids.map((id) => [id, "x"]));
+            const results: Record<string, Variant> = {
+                choices: new Variant("a(ss)", ids.map((id) => [id, "x"])),
+                nested: new Variant("a{sv}", { ids: new Variant("as", ids) }),
+            };
+            const pack = (): Variant => new Variant("a(si)", ids.map((id, index) => [id, index]));
+            const pairs: [string, string][] = new Variant("a(ss)", ids.map((id) => [id, "x"])).deepUnpack();
+            // @ts-expect-error the second item is a string
+            const wrong: Variant = new Variant("a(ss)", ids.map((id, index) => [id, index]));
+            export { created, exact, pack, pairs, results, typed, wrong };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("takes a Map for a hash table argument", async () => {
         using directory = createProject();
 
@@ -7267,10 +7290,19 @@ describe("generated bindings", () => {
             ...flags.trim().split(/\s+/),
         ]);
 
-        const property = (name: string, type: string) =>
-            `<property name="${name}" writable="0" transfer-ownership="none">${type}</property>`;
+        const property = (name: string, type: string, getter?: string) =>
+            `<property name="${name}" writable="0" transfer-ownership="none" ${getter === undefined ? "" : `getter="${getter}"`}>
+               ${type}
+             </property>`;
 
+        const pointer = '<type name="gpointer" c:type="gpointer"/>';
         const shelf = '<instance-parameter name="self"><type name="Shelf" c:type="GtkxShelf*"/></instance-parameter>';
+
+        const getter = (property: string, type: string) =>
+            `<method name="get_${property}" c:identifier="gtkx_shelf_get_${property}">
+               <return-value transfer-ownership="none">${type}</return-value>
+               <parameters>${shelf}</parameters>
+             </method>`;
 
         writeFileSync(
             join(directory.path, "Shelf-1.0.gir"),
@@ -7300,6 +7332,9 @@ describe("generated bindings", () => {
                        </parameter>
                      </parameters>
                    </method>
+                   ${getter("boxes", '<array name="GLib.PtrArray"><type name="GLib.Bytes"/></array>')}
+                   ${getter("contents", '<type name="GLib.HashTable"><type name="utf8"/><type name="utf8"/></type>')}
+                   ${getter("loans", '<type name="GLib.List" c:type="GList*"><type name="GObject.Object"/></type>')}
                    <property name="volumes" introspectable="0" transfer-ownership="none">
                      <attribute name="org.gtk.Property.get" value="gtkx_shelf_get_volumes"/>
                      <type/>
@@ -7307,6 +7342,9 @@ describe("generated bindings", () => {
                    ${property("items", '<array name="GLib.PtrArray"><type name="GObject.Object"/></array>')}
                    ${property("names", '<type name="GLib.List"><type name="utf8"/></type>')}
                    ${property("labels", '<type name="GLib.HashTable"><type name="utf8"/><type name="utf8"/></type>')}
+                   ${property("boxes", `<array name="GLib.PtrArray">${pointer}</array>`, "get_boxes")}
+                   ${property("contents", `<type name="GLib.HashTable">${pointer}${pointer}</type>`, "get_contents")}
+                   ${property("loans", `<array name="GLib.PtrArray">${pointer}</array>`, "get_loans")}
                  </class>
                </namespace>
              </repository>`,
@@ -7315,7 +7353,8 @@ describe("generated bindings", () => {
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["Shelf-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
 
-        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+        const consumer = `import type * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
             import { Shelf } from "@gtkx/gi/shelf";
             const shelf = Shelf.new();
             const items: GObject.Object[] | null = GObject.getProperty(shelf, "items");
@@ -7326,7 +7365,13 @@ describe("generated bindings", () => {
             const volume = new GObject.Object({});
             shelf.addVolume(volume);
             const volumes: GObject.Object[] = shelf.volumes;
+            const boxes: GLib.Bytes[] = GObject.getProperty(shelf, "boxes");
+            const contents: Map<string, string> = GObject.getProperty(shelf, "contents");
+            // @ts-expect-error the GIR declares another kind of list for the getter
+            shelf.loans;
             console.log(JSON.stringify({
+                boxes: [boxes, shelf.boxes].map((read) => read.map((box) => box.getSize())),
+                contents: [contents, shelf.contents].map((read) => Object.fromEntries(read)),
                 noVolumes,
                 volumes: [readVolumes(), volumes].map((read) => read.map((item) => item === volume)),
                 items: items?.map((item) => item instanceof GObject.Object),
@@ -7346,9 +7391,103 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({
             noVolumes: [],
             volumes: [[true], [true]],
+            boxes: [[3], [3]],
+            contents: [{ mode: "shuffle" }, { mode: "shuffle" }],
             items: [true, true],
             names: ["first", "second"],
             labels: { mode: "shuffle" },
+        });
+    });
+
+    it("turns an object into text when its to_string function takes arguments or returns several values", async () => {
+        using directory = createProject();
+
+        const record = (name: string, getType: string, members: string) =>
+            `<record name="${name}" c:type="G${name}" glib:type-name="G${name}" glib:get-type="${getType}">${members}</record>`;
+
+        const instance = (name: string) =>
+            `<instance-parameter name="self" transfer-ownership="none"><type name="${name}" c:type="G${name}*"/></instance-parameter>`;
+
+        const text = '<return-value transfer-ownership="full"><type name="utf8" c:type="gchar*"/></return-value>';
+
+        writeFileSync(
+            join(directory.path, "Texts-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Texts" version="1.0" shared-library="libglib-2.0.so.0,libgobject-2.0.so.0"
+                 c:identifier-prefixes="G" c:symbol-prefixes="g">
+                 ${record(
+                     "DateTime",
+                     "g_date_time_get_type",
+                     `<constructor name="new" c:identifier="g_date_time_new_from_unix_utc">
+                        <return-value transfer-ownership="full"><type name="DateTime" c:type="GDateTime*"/></return-value>
+                        <parameters>
+                          <parameter name="t" transfer-ownership="none"><type name="gint64" c:type="gint64"/></parameter>
+                        </parameters>
+                      </constructor>
+                      <method name="to_string" c:identifier="g_date_time_format">
+                        ${text}
+                        <parameters>
+                          ${instance("DateTime")}
+                          <parameter name="args" transfer-ownership="none">
+                            <type name="utf8" c:type="const gchar*"/>
+                          </parameter>
+                        </parameters>
+                      </method>`,
+                 )}
+                 ${record(
+                     "KeyFile",
+                     "g_key_file_get_type",
+                     `<constructor name="new" c:identifier="g_key_file_new">
+                        <return-value transfer-ownership="full"><type name="KeyFile" c:type="GKeyFile*"/></return-value>
+                      </constructor>
+                      <method name="to_string" c:identifier="g_key_file_to_data" throws="1">
+                        ${text}
+                        <parameters>
+                          ${instance("KeyFile")}
+                          <parameter name="length" direction="out" caller-allocates="0" transfer-ownership="full"
+                            optional="1">
+                            <type name="gsize" c:type="gsize*"/>
+                          </parameter>
+                        </parameters>
+                      </method>`,
+                 )}
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Texts-1.0"], girPath: resolveGirPath([directory.path], directory.path), gi });
+
+        const consumer = `import { DateTime, KeyFile } from "@gtkx/gi/texts";
+            const date = DateTime.new(0);
+            const file = KeyFile.new();
+            const year: string = date.toString("%Y");
+            const contents: [string, number] = file.toString();
+            // @ts-expect-error the format is a string
+            void (() => date.toString(1970));
+            // @ts-expect-error the function requires a format
+            void (() => date.toString());
+            console.log(JSON.stringify({ year, contents, texts: [\`\${date}\`, String(date), \`\${file}\`, "" + file] }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(sourceDiagnostics(gi.storeDir, "texts")).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        const objectText = Object.prototype.toString.call({});
+
+        expect(JSON.parse(output)).toEqual({
+            year: "1970",
+            contents: ["", 0],
+            texts: [objectText, objectText, objectText, objectText],
         });
     });
 

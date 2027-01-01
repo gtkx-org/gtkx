@@ -104,6 +104,7 @@ export {
     registerClassStruct,
     registerInterface,
     registerWrapperClass,
+    registerSharedWrapper,
     registerWrapperClassResolver,
     reportDroppedInstanceClass,
     resolveWrapperClass,

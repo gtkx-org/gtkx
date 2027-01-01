@@ -17,6 +17,7 @@ import {
     GtkEntry,
     GtkEntryBuffer,
     GtkEventControllerFocus,
+    GtkGestureDrag,
     GtkGLArea,
     GtkLabel,
     GtkListView,
@@ -40,6 +41,7 @@ import {
 import { GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, createPortal, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
+import { t } from "@gtkx/runtime/internal";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useLayoutEffect, useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -594,6 +596,57 @@ describe("handler props - signals a commit's writes emit", () => {
         const { rerender } = await render(label(true, before));
         await rerender(label(false, after));
         expect(calls).toEqual(expected);
+    });
+});
+
+describe("signal arguments - a touch's event sequence", () => {
+    const sequenceAt = t.fn("libgobject-2.0.so.0", "g_boxed_copy", () => ({
+        args: [{ type: t.gtype }, { type: t.biguint64 }],
+        returns: t.boxed("GdkEventSequence", {
+            ownership: "full",
+            sharedLibrary: "libgtk-4.so.1",
+            getTypeFnName: "gdk_event_sequence_get_type",
+            fallbackClass: () => Gdk.EventSequence,
+        }),
+    }));
+
+    const renderDrag = async () => {
+        const gesture = createRef<Gtk.GestureDrag>();
+        const sequences: (Gdk.EventSequence | null)[] = [];
+
+        await render(
+            <GtkLabel
+                label="Canvas"
+                controllers={<GtkGestureDrag ref={gesture} onBegin={(sequence) => sequences.push(sequence)} />}
+            />,
+        );
+
+        const emit = (address: bigint) => {
+            gesture.current?.emit("begin", sequenceAt(Gdk.EventSequence, address) as Gdk.EventSequence);
+
+            return sequences.at(-1);
+        };
+
+        return { gesture, emit };
+    };
+
+    it("can be used after the handler returns", async () => {
+        const { gesture, emit } = await renderDrag();
+        const sequence = emit(0x122n);
+        expect(gesture.current?.getSequenceState(sequence as Gdk.EventSequence)).toBe(Gtk.EventSequenceState.NONE);
+
+        expect(gesture.current?.setSequenceState(sequence as Gdk.EventSequence, Gtk.EventSequenceState.CLAIMED)).toBe(
+            false,
+        );
+    });
+
+    it("is the same object for every event of the touch", async () => {
+        const { emit } = await renderDrag();
+        const first = emit(0x122n);
+        const strokes = new Map([[first, "first"]]);
+        expect(strokes.get(emit(0x122n))).toBe("first");
+        expect(strokes.get(emit(0x123n))).toBeUndefined();
+        expect(emit(0x122n)).toBe(first);
     });
 });
 

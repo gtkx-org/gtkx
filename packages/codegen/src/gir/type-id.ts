@@ -1,5 +1,6 @@
 import type { RawNode } from "./parse.js";
 import type { PrimitiveCategory } from "./primitives.js";
+import type { GirType } from "./type.js";
 
 type TypeId = {
     nsId: number;
@@ -52,6 +53,7 @@ type ParseContext = {
     addVarargs(): TypeId;
     addContainer(type: CArrayType | ListType | HashTableType): TypeId;
     addAnonymousCallback(node: RawNode, owner?: string): TypeId;
+    typeFor(ref: TypeId): GirType | undefined;
 };
 
 const LIST_FLAVOR_BY_NAME = {

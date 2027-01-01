@@ -263,6 +263,7 @@ class Library {
                     namespace: this.namespaceFor(nsId),
                     value: callbackFromNode(node, context, owner),
                 }),
+            typeFor: (ref) => this.typeFor(ref),
         };
 
         return context;

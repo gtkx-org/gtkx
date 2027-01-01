@@ -2,7 +2,6 @@ import { type AnyClass, walkClassChain } from "@gtkx/utils";
 import { markAsUncloneable } from "node:worker_threads";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
-import { forgetFundamentalWrapper, getFundamentalWrapper, setFundamentalWrapper } from "./fundamental-cache.js";
 import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } from "./mixin.js";
 import {
     type ExternalObject,
@@ -30,6 +29,7 @@ import {
 } from "./type.js";
 import { describeValueKind, instanceClassName } from "./value-description.js";
 import { initializeWrapper } from "./wrapper-brand.js";
+import { createWrapperCache } from "./wrapper-cache.js";
 
 /**
  * Static side of `C` without members named `K`, preserving its abstract construct signature.
@@ -112,6 +112,9 @@ type InterfaceLayout = {
 };
 
 const classRegistry: Map<bigint, AnyClass> = new Map();
+const requestedTypes: Set<bigint> = new Set();
+const fundamentalWrappers = createWrapperCache<number>();
+const sharedWrappers: Map<AnyClass, (handle: ExternalObject<Handle>) => object> = new Map();
 const walkedClasses: Map<bigint, AnyClass | null> = new Map();
 const classStructRegistry: Map<bigint, AnyClass> = new Map();
 const composedClassStructRegistry: Map<bigint, AnyClass> = new Map();
@@ -201,6 +204,22 @@ const isUnregisteredClass = (value: unknown): value is AnyClass =>
     typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID && isTypedClass(value.prototype);
 
 function coerceGType(value: unknown): unknown {
+    const type = resolveGType(value);
+
+    if (typeof type === "bigint") {
+        requestedTypes.add(type);
+    }
+
+    return type;
+}
+
+function findRequestedClass(type: bigint): (() => AnyClass) | undefined {
+    const cls = type === TYPE_OBJECT || !requestedTypes.has(type) ? undefined : classRegistry.get(type);
+
+    return cls && ((): AnyClass => cls);
+}
+
+function resolveGType(value: unknown): unknown {
     if (isTypedEnum(value)) {
         return value.__type__;
     }
@@ -260,6 +279,24 @@ function registerWrapperClass(cls: AnyClass, type: bigint, layout?: VfuncRegistr
 }
 
 const getRecordDescriptor = (type: bigint): RecordDescriptor | undefined => recordDescriptors.get(type);
+
+function registerSharedWrapper(cls: AnyClass, readAddress: (handle: ExternalObject<Handle>) => bigint): void {
+    const wrappers = createWrapperCache<bigint>();
+
+    sharedWrappers.set(cls, (handle) => {
+        const address = readAddress(handle);
+        const existing = wrappers.get(address);
+
+        if (existing !== undefined) {
+            return existing;
+        }
+
+        const wrapper = createHandleWrapper(handle, cls);
+        wrappers.set(address, wrapper);
+
+        return wrapper;
+    });
+}
 
 function registerWrapperClassResolver(cls: AnyClass, resolver: WrapperClassResolver): void {
     if (!wrapperClasses.has(cls)) {
@@ -461,13 +498,30 @@ function wrapHandle(handle: ExternalObject<Handle> | null | undefined, cls?: Any
         return getOrCreateWrapper(handle);
     }
 
+    return sharedWrappers.get(cls)?.(handle) ?? createHandleWrapper(handle, cls);
+}
+
+function createHandleWrapper(handle: ExternalObject<Handle>, cls: AnyClass): object {
     const resolver = wrapperClassResolvers.get(cls);
-    const prototype = (resolver === undefined ? cls : resolver(handle)).prototype;
-    const instance = Object.create(prototype) as object;
+    const wrapperClass = resolver === undefined ? cls : resolver(handle);
+
+    if (wrapperClass.prototype instanceof Error) {
+        return createErrorWrapper(handle, wrapperClass);
+    }
+
+    const instance = Object.create(wrapperClass.prototype) as object;
     setHandle(instance, handle);
     initialize(instance);
 
     return instance;
+}
+
+function createErrorWrapper(handle: ExternalObject<Handle>, cls: AnyClass): Error {
+    const error = Reflect.construct(Error, [], cls) as Error;
+    setHandle(error, handle);
+    Object.defineProperty(error, "message", { value: error.message });
+
+    return error;
 }
 
 function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined {
@@ -487,7 +541,7 @@ function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined
 }
 
 function findFundamentalWrapper(key: number): object | undefined {
-    const wrapper = getFundamentalWrapper(key);
+    const wrapper = fundamentalWrappers.get(key);
 
     if (wrapper === undefined) {
         return undefined;
@@ -499,7 +553,7 @@ function findFundamentalWrapper(key: number): object | undefined {
         return wrapper;
     }
 
-    forgetFundamentalWrapper(key);
+    fundamentalWrappers.forget(key);
 
     return undefined;
 }
@@ -524,7 +578,7 @@ function wrapFundamentalHandle(
     setHandle(instance, handle);
 
     if (ownedKey !== null) {
-        setFundamentalWrapper(ownedKey, instance);
+        fundamentalWrappers.set(ownedKey, instance);
     }
 
     return instance;
@@ -855,7 +909,10 @@ class WrapperHandle extends ExistingObject {
             return;
         }
 
-        markAsUncloneable(instance);
+        if (!(instance instanceof Error)) {
+            markAsUncloneable(instance);
+        }
+
         new WrapperHandle(instance, handle);
     }
 }
@@ -864,6 +921,7 @@ export {
     classLabel,
     coerceGType,
     collectWrappers,
+    findRequestedClass,
     getClassStructClass,
     getClassType,
     getInstanceType,
@@ -873,6 +931,7 @@ export {
     registerClassStruct,
     registerClassType,
     registerWrapperClass,
+    registerSharedWrapper,
     registerWrapperClassResolver,
     registerInterface,
     installInterfaces,

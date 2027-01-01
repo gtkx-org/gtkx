@@ -57,6 +57,7 @@ import {
 } from "./param-spec.js";
 import {
     coerceGType,
+    findRequestedClass,
     getHandle,
     getRecordDescriptor,
     getWrapperClass,
@@ -451,6 +452,10 @@ function getBoxedValue(value: ExternalObject<Handle>): object | null {
         return byteArrayValueGetterFor(true)(value) as Uint8Array | null;
     }
 
+    if (type === getStrvType()) {
+        return getNullableStrvBoxed(value) as string[] | null;
+    }
+
     const boxed = dupBoxedBind(type)(value) as ExternalObject<Handle> | null;
 
     if (boxed === null) {
@@ -471,6 +476,12 @@ function setBoxedValue(value: ExternalObject<Handle>, boxed: JsValue | object): 
 
     if (type === getByteArrayType() && isByteArraySource(boxed)) {
         setByteArrayBoxed(value, boxed);
+
+        return;
+    }
+
+    if (type === getStrvType()) {
+        setStrvBoxed(value, boxed);
 
         return;
     }
@@ -612,14 +623,14 @@ const resolveValueType = (descriptor: Descriptor): ValueType => {
     }
 };
 
-const wrappedValueGetter = (fundamental: bigint): ValueGetter | undefined => {
-    switch (fundamental) {
+const wrappedValueGetter = (type: bigint): ValueGetter | undefined => {
+    switch (typeFundamental(type)) {
         case TYPE_STRING: {
             return (value) => stringValueType.get(value) ?? null;
         }
         case TYPE_INTERFACE:
         case TYPE_OBJECT: {
-            return (value) => wrapObject(objectValueType.get(value));
+            return (value) => wrapObject(objectValueType.get(value), findRequestedClass(type));
         }
         case TYPE_PARAM: {
             return (value) =>
@@ -712,8 +723,8 @@ const customFundamentalSetter = (type: bigint): ValueType["set"] | undefined => 
     return valueType === undefined ? undefined : handleSetter(valueType);
 };
 
-const builtInValueGetter = (fundamental: bigint): ValueGetter | undefined =>
-    PLAIN_VALUE_GETTERS.get(fundamental) ?? wrappedValueGetter(fundamental);
+const builtInValueGetter = (type: bigint): ValueGetter | undefined =>
+    PLAIN_VALUE_GETTERS.get(typeFundamental(type)) ?? wrappedValueGetter(type);
 
 const builtInValueSetter = (fundamental: bigint): ValueType["set"] | undefined =>
     PLAIN_VALUE_SETTERS.get(fundamental) ?? WRAPPED_VALUE_SETTERS.get(fundamental);
@@ -742,7 +753,7 @@ const stringTransformGetter = (type: bigint): ValueGetter | undefined =>
 
 const resolveValueGetter = (type: bigint): ValueGetter | undefined =>
     exactValueType(type)?.get ??
-    builtInValueGetter(typeFundamental(type)) ??
+    builtInValueGetter(type) ??
     customFundamentalGetter(type) ??
     stringTransformGetter(type);
 

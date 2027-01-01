@@ -4,7 +4,9 @@ import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { isHiddenByInheritedProperty } from "../../analysis/hidden-methods.js";
 import { hasUnmarshalableParam } from "../../analysis/param-capability.js";
+import { inputParameters, parameterIdentifier } from "../../analysis/param-structure.js";
 import { takesUnobtainableArgument } from "../../analysis/record-admission.js";
+import { primitiveCategoryThroughAliases } from "../../analysis/type-shape.js";
 import { getSharedLibrary } from "../../gir/namespace.js";
 import { renderBlock } from "../../writer/emit.js";
 import { matchAsyncFinish } from "./async.js";
@@ -13,6 +15,7 @@ import { appendNativeBindings, nativeBindingName } from "./function.js";
 import { gtypeMemberDeclaration } from "./gtype-binding.js";
 import {
     finishCallExpression,
+    isTextMethod,
     memberName,
     methodExportName,
     renderMethodBody,
@@ -21,7 +24,9 @@ import {
     READY_CALLBACK_DEPRECATION,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
+    requiresTextArguments,
     resultClassTypeParameters,
+    returnedOutParameters,
 } from "./method.js";
 import {
     importRuntimeOverride,
@@ -100,6 +105,7 @@ const RUNTIME_OWNED_LIFETIME_METHODS: Set<string> = new Set([
 ]);
 
 const RUNTIME_OWNED_LIFETIME_SYMBOLS: Set<string> = new Set(["g_closure_sink", "g_param_spec_sink"]);
+const OBJECT_TEXT = "return globalThis.Object.prototype.toString.call(this) as string;";
 
 const renderInstanceMethodSignature: InstanceMemberRenderer = instanceMemberRenderer(
     (context, callable, { name, finishFn }) =>
@@ -136,6 +142,28 @@ const renderShadowingClassInstanceMember: InstanceMemberRenderer = instanceMembe
         return `${memberDoc(context, callable, finishFn)}${signature};\n${name}(this: never, ...args: never[]): any;\n${implementation}`;
     },
 );
+
+const hasTextResult = (context: ModuleContext, callable: GirFunction): boolean =>
+    returnedOutParameters(context, callable).length === 0 &&
+    primitiveCategoryThroughAliases(context.library, callable.returnValue.type) === "string";
+
+const renderTextMethod = (
+    context: ModuleContext,
+    callable: GirFunction,
+    { signature, returnType }: Pick<MemberSignature, "signature" | "returnType">,
+    body: string,
+): string => {
+    const names = inputParameters(context.library, callable).map(({ parameter, index }) =>
+        parameterIdentifier(parameter, index),
+    );
+
+    const implementation = renderBlock(
+        `toString(...__args: [] | [${signature}]): string | ${returnType}`,
+        `${renderBlock("if (__args.length === 0)", OBJECT_TEXT)}\n\nconst [${names.join(", ")}] = __args;\n${body}`,
+    );
+
+    return `toString(${signature}): ${returnType};\n${implementation}`;
+};
 
 const memberDoc = (context: ModuleContext, callable: GirFunction, finishFn: GirFunction | undefined): string =>
     callableDoc(context, callable, { finishFn });
@@ -243,10 +271,17 @@ const renderCallableMember = (
         returnTypeOverride: options.returnTypeOverride,
     });
 
+    if (requiresTextArguments(context, callable)) {
+        return `${doc}${renderTextMethod(context, callable, { signature, returnType }, body)}`;
+    }
+
     const prefix = options.isStatic ? "static " : "";
     const header = `${prefix}${name}${resultClassTypeParameters(context, callable)}(${signature}): ${returnType}`;
+    const member = `${doc}${renderBlock(header, body)}`;
 
-    return `${doc}${renderBlock(header, body)}`;
+    return isTextMethod(callable) && !hasTextResult(context, callable)
+        ? `${member}\n\n${renderBlock("[globalThis.Symbol.toPrimitive](): string", OBJECT_TEXT)}`
+        : member;
 };
 
 const constructorReturnOverride = (
