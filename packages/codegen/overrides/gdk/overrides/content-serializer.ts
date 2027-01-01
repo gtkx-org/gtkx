@@ -5,6 +5,8 @@ import { TYPE_OBJECT, typeCheckValueHolds, Value } from "@gtkx/gi/gobject";
 import { registerVfuncGuard } from "@gtkx/runtime/internal";
 import { Clipboard, ContentProvider, FileList, contentSerializeAsync as serializeAsync, Texture } from "../gdk.js";
 
+type ValueGetter = (this: object, value: Value) => [boolean, Value];
+
 const clipboardMethods: { set: Clipboard["set"] } = Clipboard.prototype;
 const providerStatics: { newForValue: typeof ContentProvider.newForValue } = ContentProvider;
 const { set } = clipboardMethods;
@@ -39,25 +41,20 @@ const replaceEmptyValue = (value: Value | JsValue): Value | JsValue => {
     return replacement;
 };
 
-registerVfuncGuard(
-    "ContentProviderClass.get_value",
-    (getValue) =>
-        function (this: object, ...args): unknown {
-            const [target] = args as [Value];
-            const result = getValue.apply(this, args) as [boolean, Value];
-            const [isProvided, value] = result;
-            const substituteType = getSubstituteType(value);
+const replaceProvidedValue = (getValue: ValueGetter): ValueGetter =>
+    function (value) {
+        const [isProvided, provided] = getValue.call(this, value);
+        const substituteType = getSubstituteType(provided);
 
-            if (substituteType === null) {
-                return result;
-            }
+        if (substituteType === null) {
+            return [isProvided, provided];
+        }
 
-            target.unset();
-            target.init(substituteType);
+        value.unset();
+        value.init(substituteType);
 
-            return [isProvided, target];
-        },
-);
+        return [isProvided, value];
+    };
 
 /**
  * Serialize content and write it to the given output stream, asynchronously.
@@ -88,5 +85,6 @@ clipboardMethods.set = function (this: Clipboard, value): void {
 };
 
 providerStatics.newForValue = (value): ContentProvider => newForValue(replaceEmptyValue(value));
+registerVfuncGuard("ContentProviderClass.get_value", (getValue) => replaceProvidedValue(getValue as ValueGetter));
 
 export { contentSerializeAsync };

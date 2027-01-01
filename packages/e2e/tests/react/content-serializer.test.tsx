@@ -8,24 +8,10 @@ import { registerClass } from "@gtkx/runtime";
 import { render } from "@gtkx/testing";
 import { assert, describe, expect, it } from "vitest";
 
-const TEXT = "text/plain;charset=utf-8";
-const URIS = "text/uri-list";
-
 type ContentType = typeof Gdk.Texture | typeof GdkPixbuf.Pixbuf | typeof Gio.File;
 
-class EmptyProvider extends Gdk.ContentProvider {
-    contentType: ContentType = Gdk.Texture;
-
-    protected override vfuncRefFormats(): Gdk.ContentFormats {
-        return Gdk.ContentFormats.newForGtype(this.contentType);
-    }
-
-    protected override vfuncGetValue(value: GObject.Value): [boolean, GObject.Value] {
-        return [true, value];
-    }
-}
-
-registerClass(EmptyProvider);
+const TEXT = "text/plain;charset=utf-8";
+const URIS = "text/uri-list";
 
 const createEmpty = (type: ContentType): GObject.Value => {
     const value = new GObject.Value();
@@ -49,6 +35,20 @@ const getClipboard = async (): Promise<Gdk.Clipboard> => {
 
     return clipboard;
 };
+
+class EmptyProvider extends Gdk.ContentProvider {
+    contentType: ContentType = Gdk.Texture;
+
+    protected override vfuncRefFormats(): Gdk.ContentFormats {
+        return Gdk.ContentFormats.newForGtype(this.contentType);
+    }
+
+    protected override vfuncGetValue(value: GObject.Value): [boolean, GObject.Value] {
+        return [true, value];
+    }
+}
+
+registerClass(EmptyProvider);
 
 describe("serializing a value that holds nothing", () => {
     it.each([
