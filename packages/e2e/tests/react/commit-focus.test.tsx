@@ -8,6 +8,9 @@ import {
     AdwExpanderRow,
     AdwPreferencesGroup,
     AdwPreferencesPage,
+    AdwSidebar,
+    AdwSidebarItem,
+    AdwSidebarSection,
     AdwSpinRow,
     AdwTabBar,
     AdwTabPage,
@@ -73,6 +76,13 @@ const Rows = ({ names, hidden = [], insensitive = [], ...props }: RowsProps) => 
             </GtkListBoxRow>
         ))}
     </GtkListBox>
+);
+
+const Dismissible = ({ hasTip = false, children }: { hasTip?: boolean; children: ReactNode }) => (
+    <GtkBox orientation={Gtk.Orientation.VERTICAL}>
+        {hasTip && <GtkButton name="Dismiss" label="Dismiss" />}
+        {children}
+    </GtkBox>
 );
 
 const Tabs = ({ names, hasBar = false, children }: TabsProps) => {
@@ -236,6 +246,24 @@ describe("the focus in a list row that a commit removes", () => {
         expect(onRowSelected).not.toHaveBeenCalled();
     });
 
+    it("keeps the row that Shift and the arrow keys extend the selection from", async () => {
+        const listRef = createRef<Gtk.ListBox>();
+        const props = { ref: listRef, selectionMode: Gtk.SelectionMode.MULTIPLE };
+        const { rerender } = await render(<Rows names={FIVE} {...props} />);
+
+        await act(() => {
+            for (const name of ["Four", "Two"]) {
+                listRef.current?.selectRow(screen.getByName(name, { as: Gtk.ListBoxRow }));
+            }
+        });
+
+        await focus(screen.getByName("Three"));
+        await rerender(<Rows names={["One", "Two", "Four", "Five"]} {...props} />);
+        expect(screen.getByName("Four")).toHaveFocus();
+        await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+        expect(listRef.current?.getSelectedRows().map((row) => row.getName())).toEqual(["Two", "Four", "Five"]);
+    });
+
     it("moves to the next row when GTK made the row around the child", async () => {
         const list = (names: string[]) => (
             <GtkListBox>
@@ -313,6 +341,123 @@ describe("the focus in a list row that a commit removes", () => {
         await rerender(scrolled(names.filter((name) => name !== "Row 40")));
         expect(screen.getByName("Row 41")).toHaveFocus();
         expect(scrolledRef.current?.getVadjustment().getValue()).toBe(position);
+    });
+});
+
+describe("the selection of the list that gets the focus from a widget that a commit removes", () => {
+    const modes = [
+        { mode: Gtk.SelectionMode.SINGLE, selected: [] },
+        { mode: Gtk.SelectionMode.SINGLE, selected: ["Two"] },
+        { mode: Gtk.SelectionMode.BROWSE, selected: [] },
+        { mode: Gtk.SelectionMode.MULTIPLE, selected: [] },
+        { mode: Gtk.SelectionMode.MULTIPLE, selected: ["Four", "Two"] },
+    ].map((options) => ({ ...options, name: `${Gtk.SelectionMode[options.mode]} with [${options.selected.join()}]` }));
+
+    const removeTip = async (children: ReactNode, select: () => void = () => undefined): Promise<void> => {
+        const { rerender } = await render(<Dismissible hasTip>{children}</Dismissible>);
+        await act(select);
+        await focus(screen.getByName("Dismiss"));
+        vi.clearAllMocks();
+        await rerender(<Dismissible>{children}</Dismissible>);
+    };
+
+    it.each(modes)("stays in a GtkListBox in mode $name", async ({ mode, selected }) => {
+        const onRowSelected = vi.fn();
+        const onSelectedRowsChanged = vi.fn();
+        const listRef = createRef<Gtk.ListBox>();
+        const props = { ref: listRef, selectionMode: mode, onRowSelected, onSelectedRowsChanged };
+
+        await removeTip(<Rows names={FIVE} {...props} />, () => {
+            for (const name of selected) {
+                listRef.current?.selectRow(screen.getByName(name, { as: Gtk.ListBoxRow }));
+            }
+        });
+
+        expect(screen.getByName(selected.at(-1) ?? "One")).toHaveFocus();
+        expect(listRef.current?.getSelectedRow()?.getName()).toBe(selected.at(-1));
+        expect(listRef.current?.getSelectedRows().map((row) => row.getName())).toEqual(selected.toReversed());
+        expect(onRowSelected).not.toHaveBeenCalled();
+        expect(onSelectedRowsChanged).not.toHaveBeenCalled();
+    });
+
+    it.each(modes)("stays in a GtkFlowBox in mode $name", async ({ mode, selected }) => {
+        const onSelectedChildrenChanged = vi.fn();
+        const flowRef = createRef<Gtk.FlowBox>();
+
+        await removeTip(
+            <GtkFlowBox ref={flowRef} selectionMode={mode} onSelectedChildrenChanged={onSelectedChildrenChanged}>
+                {FIVE.map((name) => (
+                    <GtkFlowBoxChild key={name} name={name} />
+                ))}
+            </GtkFlowBox>,
+            () => {
+                for (const name of selected) {
+                    flowRef.current?.selectChild(screen.getByName(name, { as: Gtk.FlowBoxChild }));
+                }
+            },
+        );
+
+        expect(screen.getByName(selected.at(-1) ?? "One")).toHaveFocus();
+        expect(flowRef.current?.getSelectedChildren().map((child) => child.getName())).toEqual(selected.toReversed());
+        expect(onSelectedChildrenChanged).not.toHaveBeenCalled();
+    });
+
+    it("stays empty in an AdwSidebar", async () => {
+        const onNotifySelected = vi.fn();
+        const sidebarRef = createRef<Adw.Sidebar>();
+
+        await removeTip(
+            <AdwSidebar ref={sidebarRef} onNotifySelected={onNotifySelected}>
+                <AdwSidebarSection>
+                    <AdwSidebarItem title="Inbox" />
+                    <AdwSidebarItem title="Sent" />
+                </AdwSidebarSection>
+            </AdwSidebar>,
+            () => sidebarRef.current?.setSelected(Gtk.INVALID_LIST_POSITION),
+        );
+
+        expect(sidebarRef.current?.getSelected()).toBe(Gtk.INVALID_LIST_POSITION);
+        expect(onNotifySelected).not.toHaveBeenCalled();
+    });
+
+    it("extends from the focused row with Shift and the arrow keys", async () => {
+        const listRef = createRef<Gtk.ListBox>();
+
+        await removeTip(<Rows names={FIVE} ref={listRef} selectionMode={Gtk.SelectionMode.MULTIPLE} />, () => {
+            for (const name of ["Five", "Two"]) {
+                listRef.current?.selectRow(screen.getByName(name, { as: Gtk.ListBoxRow }));
+            }
+        });
+
+        await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+        expect(listRef.current?.getSelectedRows().map((row) => row.getName())).toEqual(["Two", "Three"]);
+    });
+
+    it.each([
+        { when: "after the removed row", steps: [["Two"]] },
+        { when: "that later fills an emptied list", steps: [[], ["Two"]] },
+    ])("stays empty in a GtkFlowBox inside the row $when", async ({ steps }) => {
+        const list = (names: string[]) => (
+            <GtkListBox>
+                {names.map((name) => (
+                    <GtkListBoxRow key={name} focusable={false}>
+                        <GtkFlowBox name={name}>
+                            <GtkFlowBoxChild name={`Tag ${name}`} />
+                        </GtkFlowBox>
+                    </GtkListBoxRow>
+                ))}
+            </GtkListBox>
+        );
+
+        const { rerender } = await render(list(["One"]));
+        await focus(screen.getByName("Tag One"));
+
+        for (const names of steps) {
+            await rerender(list(names));
+        }
+
+        expect(screen.getByName("Tag Two")).toHaveFocus();
+        expect(screen.getByName("Two", { as: Gtk.FlowBox }).getSelectedChildren()).toEqual([]);
     });
 });
 
