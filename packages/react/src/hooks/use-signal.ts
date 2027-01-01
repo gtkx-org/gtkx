@@ -1,6 +1,7 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { SignalName, TypedSignalHandler } from "@gtkx/runtime/internal";
-import { offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
+import * as Gtk from "@gtkx/gi/gtk";
+import { getSignalBaseName, offSignal, onSignal, type SignalHandler } from "@gtkx/runtime";
 import { useCallback } from "react";
 import { dispatchEvent, isMutatingTree } from "../reconciler/host-config.js";
 import { useConnection } from "./use-connection.js";
@@ -21,6 +22,10 @@ type UseSignalOptions = {
 /** @inline */
 type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: Partial<A>) => R : never;
 
+const isRowNotification = (object: object, signal: string): boolean =>
+    getSignalBaseName(signal) === "notify" &&
+    (object instanceof Gtk.ListItem || object instanceof Gtk.ListHeader || object instanceof Gtk.ColumnViewRow);
+
 /**
  * Connects a handler to a GObject signal for the lifetime of the component, reconnecting when the object changes.
  *
@@ -28,6 +33,9 @@ type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: P
  * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
  * object is not a subscription target. The signal stays connected while a `Suspense` boundary around the component shows
  * its fallback, and a hidden `Activity` disconnects it until it is shown again.
+ *
+ * A `notify` handler on a `Gtk.ListItem`, `Gtk.ColumnViewCell`, `Gtk.ColumnViewRow` or `Gtk.ListHeader` runs in a
+ * microtask after the notification, so it can change the list.
  *
  * A registered class's declared signals are accepted by name; the handler's parameters are typed under
  * `future.v3ExactHandlerTypes`, so annotate them without it. A signal no generated type declares, such as `source-setup`
@@ -53,6 +61,9 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
  * object is not a subscription target. The signal stays connected while a `Suspense` boundary around the component shows
  * its fallback, and a hidden `Activity` disconnects it until it is shown again.
  *
+ * A `notify` handler on a `Gtk.ListItem`, `Gtk.ColumnViewCell`, `Gtk.ColumnViewRow` or `Gtk.ListHeader` runs in a
+ * microtask after the notification, so it can change the list.
+ *
  * @param signal The signal name, optionally with a `::detail` suffix.
  * @param options `isAfter` runs the handler after the default handler; `isImmediate` also invokes it on connect.
  */
@@ -76,23 +87,42 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
                 return;
             }
 
-            const listener: SignalHandler = (...args) =>
+            let isConnected = true;
+
+            const callHandler: SignalHandler = (...args) =>
                 dispatchEvent(() => (isMutatingTree() ? emit(...args) : handlerRef.current(...args)));
+
+            const callHandlerLater: SignalHandler = (...args) => {
+                queueMicrotask(() => {
+                    if (isConnected) {
+                        callHandler(...args);
+                    }
+                });
+            };
+
+            /* TODO: Call the handler of a list row's notification later, so that it can change the list. Connect
+             * `callHandler` itself once GTKX requires a GTK release in which such a handler can change the list, or
+             * requires Glitter.
+             */
+            const listener = isRowNotification(object, signal) ? callHandlerLater : callHandler;
+
+            const disconnect = (): void => {
+                isConnected = false;
+                offSignal(object, signal, listener);
+            };
 
             onSignal(object, signal, listener, isAfter);
 
             try {
                 if (isImmediate) {
-                    listener();
+                    callHandler();
                 }
             } catch (error) {
-                offSignal(object, signal, listener);
+                disconnect();
                 throw error;
             }
 
-            return () => {
-                offSignal(object, signal, listener);
-            };
+            return disconnect;
         },
         [object, signal, isAfter, isImmediate, handlerRef],
     );
