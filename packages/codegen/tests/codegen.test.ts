@@ -2852,6 +2852,23 @@ describe("generated bindings", () => {
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
+    it("takes generic calls with callbacks inside a variant whose type string is not a literal", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GLib-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { Variant } from "@gtkx/gi/glib";
+            declare const type: string;
+            declare const compute: <T = string>(next: (previous: T) => T) => T;
+            export const packed = [
+                new Variant(type, compute((previous) => \`\${previous}\`)),
+                new Variant(type, [compute((previous) => \`\${previous}\`)]),
+                new Variant(type, { name: [compute((previous) => \`\${previous}\`)] }),
+            ];`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
     it("takes mapped tuples inside the properties and signal arguments of a D-Bus object", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
@@ -2884,6 +2901,44 @@ describe("generated bindings", () => {
                 // @ts-expect-error the first item is a number
                 await proxy.setRemoteProperty("Filter", ["Images", patterns.map((pattern) => [pattern, 0])]);
             };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
+
+    it("takes a D-Bus property from a generic call with a callback", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { type DBusConnection, exportDBusObject } from "@gtkx/gi/gio";
+            const XML = \`<node><interface name="org.example.Chooser">
+                <method name="Choose"><arg type="u" direction="in"/><arg type="a(us)" direction="out"/></method>
+                <property name="Title" type="s" access="read"/>
+                <property name="Names" type="as" access="readwrite"/>
+                <property name="Rules" type="a(us)" access="write"/>
+            </interface></node>\`;
+            declare const connection: DBusConnection;
+            declare const xml: string;
+            declare const compute: <T = string>(next: (previous: T) => T) => T;
+            declare const keep: <T>(value: T) => T;
+            exportDBusObject(connection, "/org/example/Chooser", XML, "org.example.Chooser", {
+                Choose: keep((index) => [[index + 1, "*.png"]]),
+                Title: compute((previous) => previous.trim()),
+                Names: compute((previous) => [...previous, "Images"]),
+                Rules: compute((previous) => [...previous, [0, "*.png"]]),
+            });
+            exportDBusObject(connection, "/org/example/Chooser", XML, "org.example.Chooser", {
+                Choose: () => [],
+                // @ts-expect-error the property is a string
+                Title: compute((previous) => previous.length),
+                Names: [compute((previous) => previous.trim())],
+                Rules: [],
+            });
+            exportDBusObject(connection, "/org/example/Chooser", xml, "org.example.Chooser", {
+                Choose: keep((index) => [[index, "*.png"]]),
+                Title: compute((previous) => \`\${previous}\`),
+                Names: [compute((previous) => \`\${previous}\`)],
+            });`;
 
         expect(diagnostics(directory.path, consumer)).toEqual([]);
     });

@@ -183,12 +183,26 @@ type PropertyInput<
     Flags = "v3WiderPropTypes",
 > = ContextualInput<VariantInput<Description["properties"][Name]["type"], Flags>>;
 
+/**
+ * The function that implements a method. TypeScript resolves a generic call in the implementation before it knows the
+ * XML, and reads this type for a property too, so the name of a property gives `unknown`. XML that is not a string
+ * literal does not tell methods from properties, so any value fits then.
+ */
+type MethodInput<
+    Description extends InterfaceDescription,
+    Name extends keyof Description["methods"],
+    Flags,
+> = Name extends keyof Description["methods"]
+    ? | ((
+            ...args: [...Unpacked<Description["methods"][Name]["in"]>, invocation: DBusMethodInvocation]
+        ) =>
+            | MethodResult<Description["methods"][Name]["out"], Flags>
+            | PromiseLike<MethodResult<Description["methods"][Name]["out"], Flags>>)
+      | (string extends keyof Description["methods"] ? NonNullable<unknown> : never)
+    : unknown;
+
 type ImplementationMembers<Description extends InterfaceDescription, Flags> = {
-    [Name in keyof Description["methods"]]: (
-        ...args: [...Unpacked<Description["methods"][Name]["in"]>, invocation: DBusMethodInvocation]
-    ) =>
-        | MethodResult<Description["methods"][Name]["out"], Flags>
-        | PromiseLike<MethodResult<Description["methods"][Name]["out"], Flags>>;
+    [Name in keyof Description["methods"]]: MethodInput<Description, Name, Flags>;
 } & {
     readonly [Name in Readable<Description>]: PropertyInput<Description, Name, Flags>;
 } & {

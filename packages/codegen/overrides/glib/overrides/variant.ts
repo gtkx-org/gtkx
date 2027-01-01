@@ -164,7 +164,7 @@ type VariantInput<S extends string, Flags = keyof FutureTypes> = InputValue<
 
 /**
  * Type of what `Value` holds under `Key`: an item of an array or a tuple, or a value of a dictionary. An array holds
- * nothing under a name.
+ * nothing under a name, and an `unknown` value holds `unknown`.
  */
 type InputMember<Value, Key> = Value extends readonly unknown[]
     ? Key extends keyof Value
@@ -174,7 +174,9 @@ type InputMember<Value, Key> = Value extends readonly unknown[]
           : never
     : Value extends { readonly [key: string]: infer Member }
       ? Member
-      : never;
+      : unknown extends Value
+        ? unknown
+        : never;
 
 /**
  * `Value`, for a parameter whose type depends on another argument of the same call. TypeScript checks a callback inside

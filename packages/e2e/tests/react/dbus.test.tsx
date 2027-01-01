@@ -1103,6 +1103,30 @@ describe("exportDBusObject and createDBusProxy", () => {
         expect(JSON.parse(stdout)).toEqual({ value: 4, cached: 4 });
     });
 
+    it("serves a property and a method that come from generic calls with callbacks", async () => {
+        const service = await connect();
+        const derive = <T,>(previous: unknown, next: (previous: T) => T): T => next(previous as T);
+        const keep = <T,>(value: T): T => value;
+
+        disposeAfterTest(
+            Gio.exportDBusObject(service, COUNTER_PATH, COUNTER_XML, COUNTER, {
+                Increment: keep((step) => step + 1),
+                Value: derive(2, (previous) => previous * 2),
+            }),
+        );
+
+        const proxy = await Gio.createDBusProxy(
+            await connect(),
+            service.getUniqueName(),
+            COUNTER_PATH,
+            COUNTER_XML,
+            COUNTER,
+        );
+
+        await expect(proxy.Increment(3)).resolves.toBe(4);
+        expect(proxy.Value).toBe(4);
+    });
+
     it("types the members of non-literal XML loosely", async () => {
         const service = await connect();
         const xml: string = COUNTER_XML;
