@@ -5,9 +5,12 @@ import { isShown, moveCursorTo } from "../utils/list-box-cursor.js";
 import { type AnyNode, elementNodes, nodeObject, PROP_KIND, TEXT_KIND } from "./node.js";
 import { isWithinHiddenActivity } from "./on-screen.js";
 
+type ReleasedPath = { path: readonly Gtk.Widget[]; next: Gtk.Widget };
+
 const startedOffScreen: Set<Gtk.EditableLabel> = new Set();
 const emptiedLists: Set<Gtk.ListBox> = new Set();
 const releasedFocuses: WeakMap<Gtk.Widget, Gtk.Widget> = new WeakMap();
+const releasedPaths: Map<Gtk.Root, ReleasedPath> = new Map();
 
 const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
     if (node.kind === TEXT_KIND) {
@@ -24,6 +27,27 @@ const removedWidgets = (node: AnyNode): Gtk.Widget[] => {
 };
 
 const holdsFocus = (widget: Gtk.Widget, focus: Gtk.Widget): boolean => focus === widget || focus.isAncestor(widget);
+
+const getAncestry = (widget: Gtk.Widget): Gtk.Widget[] => {
+    const ancestry: Gtk.Widget[] = [];
+
+    for (let current: Gtk.Widget | null = widget; current !== null; current = current.getParent()) {
+        ancestry.push(current);
+    }
+
+    return ancestry;
+};
+
+const getFocusPath = (root: Gtk.Root): readonly Gtk.Widget[] => {
+    const focus = root.getFocus();
+    const released = releasedPaths.get(root);
+
+    if (focus === null) {
+        return [];
+    }
+
+    return released?.next === focus ? released.path : getAncestry(focus);
+};
 
 const focusWithin = (widget: Gtk.Widget): Gtk.Widget | null => {
     const focus = widget.getRoot()?.getFocus() ?? null;
@@ -172,12 +196,18 @@ const noteEmptiedList = (parent: Gtk.Widget | null): void => {
     }
 };
 
-const noteReleasedFocus = (focus: Gtk.Widget, root: Gtk.Root): void => {
+const forgetReleasedPaths = (): void => {
+    releasedPaths.clear();
+};
+
+const noteReleasedFocus = (focus: Gtk.Widget, path: readonly Gtk.Widget[], root: Gtk.Root): void => {
     const next = root.getFocus();
 
     if (next !== null) {
         releasedFocuses.delete(next);
         releasedFocuses.set(focus, next);
+        releasedPaths.set(root, { path, next });
+        queueMicrotask(forgetReleasedPaths);
     }
 };
 
@@ -192,9 +222,10 @@ const releaseFocus = (node: AnyNode): Adw.TabView | null => {
             const view = findViewPassingFocus(widget);
 
             if (view === null) {
+                const path = getFocusPath(root);
                 moveFocusOutside(widget, root);
                 noteEmptiedList(widget.getParent());
-                noteReleasedFocus(focus, root);
+                noteReleasedFocus(focus, path, root);
             } else {
                 closingView = view;
             }
@@ -292,6 +323,8 @@ export {
     flushEmptiedLists,
     focusEditing,
     focusWithin,
+    getAncestry,
+    getFocusPath,
     keepingFocus,
     recoverFocus,
     regrabFocus,

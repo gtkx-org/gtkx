@@ -7,6 +7,7 @@ import type { ListItemFactoryProps, ListItemRenderArgs } from "./types.js";
 import { createRowPropsResolver, resolveRowProps, RowProps, RowWidgets } from "./internal/row-props.js";
 import { useSizedCells } from "./internal/sized-cells.js";
 import {
+    BOUND_VALUES,
     type BoundItem,
     type CellRecord,
     type CellStore,
@@ -37,7 +38,7 @@ function listItemArgs<T extends GObject.Object>(
 /**
  * Creates a Gtk.SignalListItemFactory that renders objects from an existing native model with React. It is the element
  * form of {@link useItemFactory}, for a place where a hook cannot be called, such as one column for each entry of an
- * array.
+ * array. Like the hook's factory, it renders list items only, and not the `rowFactory` of a `GtkColumnView`.
  */
 function ListItemFactory<T extends GObject.Object>({
     itemClass,
@@ -67,8 +68,14 @@ function ListItemFactory<T extends GObject.Object>({
 
     const resolveRow = useMemo(
         () =>
-            createRowPropsResolver((record: CellRecord<Gtk.ListItem>, bound) =>
-                resolveRowProps(record.host, rowProps?.(listItemArgs(store, record, bound, itemClass)) ?? {}, false),
+            createRowPropsResolver(
+                (record: CellRecord<Gtk.ListItem>, bound) =>
+                    resolveRowProps(
+                        record.host,
+                        rowProps?.(listItemArgs(store, record, bound, itemClass)) ?? {},
+                        false,
+                    ),
+                BOUND_VALUES.isSameValue,
             ),
         [store, itemClass, rowProps],
     );
@@ -76,11 +83,11 @@ function ListItemFactory<T extends GObject.Object>({
     return (
         <>
             <GtkSignalListItemFactory {...store.handlers} />
-            <ItemCells store={store} render={render} shouldRecycle={shouldRecycle} />
+            <ItemCells store={store} values={BOUND_VALUES} render={render} shouldRecycle={shouldRecycle} />
             {rowProps != null && (
                 <>
-                    <RowProps store={store} resolve={resolveRow} />
-                    <RowWidgets store={store} resolve={resolveRow} />
+                    <RowProps store={store} values={BOUND_VALUES} resolve={resolveRow} />
+                    <RowWidgets store={store} values={BOUND_VALUES} resolve={resolveRow} />
                 </>
             )}
         </>

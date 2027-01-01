@@ -26,7 +26,12 @@ type CollectionResult = {
 
 function useCollectionData(options: CollectionDataOptions): Collection {
     const { componentName, items, sections, isFlat } = options;
-    const source = useMemo(() => ({ items, sections, isFlat: isFlat === true }), [items, sections, isFlat]);
+
+    const source = useMemo(
+        () => ({ items, sections, isFlat: isFlat === true, isApplied: false }),
+        [items, sections, isFlat],
+    );
+
     const [state] = useState(() => createCollectionState(componentName));
 
     useLayoutEffect(() => {

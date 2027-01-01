@@ -55,7 +55,7 @@ const GridView: GridViewComponent = function GridView(props: GridViewProps): Rea
     const { collection, selection } = useCollection({ ...props, componentName: "GridView", view, isFlat: true });
 
     const [factory, cells] = useCollectionCells({
-        state: collection.state,
+        collection,
         render: renderItem,
         hasExpander: false,
         width: props.estimatedItemWidth ?? -1,

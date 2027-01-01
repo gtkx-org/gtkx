@@ -245,7 +245,13 @@ function insertRows<T>(leaving: readonly LeavingRow[], previous: readonly T[], n
 }
 
 function indexKeys(keys: readonly ItemKey[]): KeyedRows {
-    return { keys, positions: new Map(keys.map((key, position) => [key, position])) };
+    const positions: Map<ItemKey, number> = new Map();
+
+    for (const [position, key] of keys.entries()) {
+        positions.set(key, position);
+    }
+
+    return { keys, positions };
 }
 
 export {

@@ -5,7 +5,7 @@ import { useSignal } from "@gtkx/react";
 import { applyWrite, isApplyingWrite } from "@gtkx/react/internal";
 import { omit } from "@gtkx/utils";
 import { useMemo } from "react";
-import type { CollectionState } from "./internal/collection.js";
+import type { Collection } from "./internal/collection.js";
 import type {
     ColumnOrderProps,
     ColumnViewColumn,
@@ -33,7 +33,7 @@ type SortRequest = Pick<SortProps, "sortColumn" | "sortOrder">;
 type ColumnCellsProps = {
     column: ColumnViewColumn<never>;
     hasExpander: boolean;
-    state: CollectionState;
+    collection: Collection;
     expanderDescriptions: ExpanderDescriptions | null | undefined;
     rowProps: ListRowPropsResolver<never> | null | undefined;
     height: number;
@@ -106,10 +106,10 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
     const { collection, selection } = useCollection({ ...props, componentName: "ColumnView", view });
     const columnList = columns as readonly ColumnViewColumn<never>[];
     const expanderIndex = expanderIndexFor(columnList);
-    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height });
+    const [headerFactory, headers] = useCollectionHeaders({ collection, render: renderHeader, width: -1, height });
 
     const [rowFactory, rows] = useCollectionRows({
-        state: collection.state,
+        collection,
         rowProps,
         hasExpander: expanderIndex !== -1,
     });
@@ -136,7 +136,7 @@ const ColumnView: ColumnViewComponent = function ColumnView(props: ColumnViewPro
                 <ColumnList
                     columns={columnList}
                     expanderIndex={expanderIndex}
-                    state={collection.state}
+                    collection={collection}
                     expanderDescriptions={expanderDescriptions}
                     rowProps={rowProps}
                     height={height}
@@ -253,14 +253,14 @@ const Reporters = (props: ReportersProps): ReactNode => (
 const ColumnCells = ({
     column,
     hasExpander,
-    state,
+    collection,
     expanderDescriptions,
     rowProps,
     height,
     shouldRecycle,
 }: ColumnCellsProps): ReactNode => {
     const [factory, cells] = useCollectionCells({
-        state,
+        collection,
         render: column.renderCell,
         hasExpander,
         expanderDescriptions,

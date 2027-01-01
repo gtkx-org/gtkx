@@ -4,8 +4,8 @@ import type { ElementType, ReactNode, Ref, RefObject } from "react";
 import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkBox, GtkImage, GtkLabel } from "@gtkx/jsx/gtk";
-import { useProperty } from "@gtkx/react";
-import { applyWrite, useLatestRef } from "@gtkx/react/internal";
+import { useProperty, useSignal } from "@gtkx/react";
+import { applyWrite, commitSync, useLatestRef } from "@gtkx/react/internal";
 import { omit } from "@gtkx/utils";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DropDownOwnProps, ListItem, ListItemRenderer } from "../types.js";
@@ -13,7 +13,7 @@ import { ItemObjectClass } from "../list-model.js";
 import { useCollectionCells, useCollectionHeaders } from "./collection-cells.js";
 import { type Collection, idAt, isIdle, positionFor } from "./collection.js";
 import { useControlledSync } from "./controlled-sync.js";
-import { useFirstHeader } from "./first-header.js";
+import { findPopup, useFirstHeader } from "./first-header.js";
 import { useCollectionData } from "./use-collection.js";
 import { useWidgetRef } from "./use-widget-ref.js";
 
@@ -183,7 +183,7 @@ const useKeptFactories = (
     widget: SelectableWidget | null,
     expression: unknown,
     factory: Gtk.ListItemFactory,
-    listFactory: Gtk.ListItemFactory | null,
+    listFactory: Gtk.ListItemFactory,
 ): void => {
     useLayoutEffect(() => {
         if (widget instanceof Gtk.DropDown) {
@@ -191,6 +191,23 @@ const useKeptFactories = (
             widget.setListFactory(listFactory);
         }
     }, [widget, expression, factory, listFactory]);
+};
+
+const usePopupOpened = (widget: SelectableWidget | null): boolean => {
+    const [isOpened, setIsOpened] = useState(false);
+    const popup = useMemo(() => (widget === null ? null : findPopup(widget)), [widget]);
+
+    const mountRows = (): void => {
+        if (popup?.getRealized() === true) {
+            commitSync(() => {
+                setIsOpened(true);
+            });
+        }
+    };
+
+    useSignal(popup, "realize", mountRows, { isImmediate: true });
+
+    return isOpened;
 };
 
 const resolvePosition = (widget: SelectableWidget, collection: Collection, selectedId: string | undefined): number => {
@@ -329,18 +346,17 @@ function DropDownBase(props: DropDownBaseProps & DropDownComponentProps): ReactN
     const textExpression = useItemTextExpression(widget, itemText, props.expression !== undefined);
     const { expression = textExpression } = props;
     const renderLabel = useMemo(() => defaultRenderer(itemText, itemLabel), [itemText, itemLabel]);
-    const renderFace = renderItem ?? renderLabel;
 
     const renderPopup = useMemo(
-        () => renderListItem ?? (renderItem == null ? selectionMarkedRenderer(selected, renderLabel) : null),
+        () => renderListItem ?? renderItem ?? selectionMarkedRenderer(selected, renderLabel),
         [renderListItem, renderItem, selected, renderLabel],
     );
 
-    const cells = { state: collection.state, hasExpander: false, width: -1, height: -1, isFiltered: true };
-    const [factory, faceCells] = useCollectionCells({ ...cells, render: renderFace });
-    const [popupFactory, listCells] = useCollectionCells({ ...cells, render: renderPopup ?? renderFace });
-    const listFactory = renderPopup === null ? null : popupFactory;
-    const [headerFactory, headers] = useCollectionHeaders({ render: renderHeader, width: -1, height: -1 });
+    const cells = { collection, hasExpander: false, width: -1, height: -1, isFiltered: true };
+    const [factory, faceCells] = useCollectionCells({ ...cells, render: renderItem ?? renderLabel });
+    const [listFactory, listCells] = useCollectionCells({ ...cells, render: renderPopup });
+    const [headerFactory, headers] = useCollectionHeaders({ collection, render: renderHeader, width: -1, height: -1 });
+    const isPopupOpened = usePopupOpened(widget);
     useKeptFactories(widget, expression, factory, listFactory);
     useAccessibleValueText(widget, props.accessibleValueText);
 
@@ -357,8 +373,8 @@ function DropDownBase(props: DropDownBaseProps & DropDownComponentProps): ReactN
                 onNotifySelected={handleNotifySelected}
             />
             {faceCells}
-            {renderPopup !== null && listCells}
-            {headers}
+            {isPopupOpened && listCells}
+            {isPopupOpened && headers}
         </>
     );
 }

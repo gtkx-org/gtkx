@@ -1,5 +1,5 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import { findReleasedFocus, regrabFocus } from "@gtkx/react/internal";
+import { findReleasedFocus, getAncestry, getFocusPath, regrabFocus } from "@gtkx/react/internal";
 import { afterLayout } from "./layout.js";
 
 type FocusedRow = {
@@ -36,16 +36,12 @@ let isKeepingFocus = false;
 
 const isKeepingListFocus = (): boolean => isKeepingFocus;
 
-function findFocusedRows(focus: Gtk.Widget): FocusedRow[] {
-    const rows: FocusedRow[] = [];
+function findFocusedRows(path: readonly Gtk.Widget[]): FocusedRow[] {
+    return path.flatMap((list, index) => {
+        const row = path[index - 1];
 
-    for (let row = focus, list = row.getParent(); list !== null; row = list, list = row.getParent()) {
-        if (list instanceof Gtk.ListBase) {
-            rows.push({ list, row });
-        }
-    }
-
-    return rows;
+        return row !== undefined && list instanceof Gtk.ListBase ? [{ list, row }] : [];
+    });
 }
 
 function findWaitingRow(list: Gtk.ListBase): WaitingRow | null {
@@ -64,13 +60,14 @@ function findTracker({ list, row }: FocusedRow, keeper?: RowKeeper): RowTracker 
 
 function findListFocus(toplevel: Gtk.Widget, keeper?: RowKeeper): ListFocus | null {
     const root = toplevel.getRoot();
-    const focus = root?.getFocus() ?? null;
+    const path = root === null ? [] : getFocusPath(root);
+    const [focus] = path;
 
-    if (root === null || focus === null || keptWidgets.has(focus)) {
+    if (root === null || focus === undefined || keptWidgets.has(focus)) {
         return null;
     }
 
-    const rows = findFocusedRows(focus);
+    const rows = findFocusedRows(path);
     const children = new Map(rows.map(({ list }) => [list, list.getFocusChild()]));
     const trackers = new Map(rows.map((entry) => [entry.list, findTracker(entry, keeper)]));
 
@@ -140,7 +137,7 @@ function enterRow(list: Gtk.ListBase): boolean {
     }
 
     const { focus, tracker } = waiting;
-    const row = findFocusedRows(focus).find((entry) => entry.list === list)?.row;
+    const row = findFocusedRows(getAncestry(focus)).find((entry) => entry.list === list)?.row;
 
     movingFocus(list, () => {
         if (row !== undefined && tracker?.isShownBy(row) !== false) {
@@ -200,8 +197,9 @@ function replaceFocus({ root, focus, children, trackers }: ListFocus): void {
 
 function restoreFocus(entry: ListFocus): void {
     const { root, focus, children, trackers } = entry;
+    const current = root.getFocus();
 
-    if (root.getFocus() !== focus) {
+    if (current !== focus && current !== findReleasedFocus(focus)) {
         return;
     }
 
@@ -211,7 +209,7 @@ function restoreFocus(entry: ListFocus): void {
         return;
     }
 
-    for (const { list, row } of findFocusedRows(focus)) {
+    for (const { list, row } of findFocusedRows(getAncestry(focus))) {
         if (children.get(list) === row) {
             list.setFocusChild(row);
         } else {

@@ -22,16 +22,18 @@ import {
     IMMEDIATELY,
     type RenewedRow,
 } from "./announcer.js";
+import { indexKeys, type KeyedRows } from "./keyed-splice.js";
 import { isSameList, occurrenceKey, pairKeys } from "./keys.js";
 import { keepingListFocus, type RowTracker } from "./list-focus.js";
 import { announceWholeSections } from "./section-end.js";
 import { findSection, spliceSections } from "./section-store.js";
-import { assignValue, notifyValues } from "./shown-rows.js";
+import { assignValue, notifyValues, sectionFor } from "./shown-rows.js";
 
 type CollectionSource = {
     items: readonly ListItem[] | undefined;
     sections: readonly ListSection[] | undefined;
     isFlat: boolean;
+    isApplied: boolean;
 };
 
 type Group = {
@@ -105,16 +107,32 @@ type Level = {
 type Identified = { id: string };
 
 const NO_ITEMS: readonly ListItem[] = [];
+const NO_SECTIONS: readonly ListSection[] = [];
 const NO_ROWS: MatchedRows = { positions: [], ids: [] };
-const EMPTY_SOURCE: CollectionSource = { items: undefined, sections: undefined, isFlat: false };
+const EMPTY_SOURCE: CollectionSource = { items: undefined, sections: undefined, isFlat: false, isApplied: true };
 const log: Logger = createLogger("components");
 const pairedKeys: WeakMap<readonly Identified[], ItemKey[]> = new WeakMap();
+const pairedRows: WeakMap<readonly Identified[], KeyedRows> = new WeakMap();
 const states: WeakMap<Gtk.FlattenListModel, CollectionState> = new WeakMap();
 
 const pairIds = (entries: readonly Identified[]): ItemKey[] => pairKeys(entries.map(({ id }) => id));
 
 function keyFor(_entry: Identified, index: number, entries: readonly Identified[]): ItemKey {
     return pairedKeys.getOrInsertComputed(entries, pairIds)[index] as ItemKey;
+}
+
+function findIndex(entries: readonly Identified[], key: ItemKey): number | undefined {
+    const rows = pairedRows.getOrInsertComputed(entries, () =>
+        indexKeys(pairedKeys.getOrInsertComputed(entries, pairIds)),
+    );
+
+    return rows.positions.get(key);
+}
+
+function findEntry<T extends Identified>(entries: readonly T[], key: ItemKey): T | null {
+    const index = findIndex(entries, key);
+
+    return index === undefined ? null : (entries[index] ?? null);
 }
 
 const isExpandable = (item: ListItem): boolean =>
@@ -296,6 +314,7 @@ function syncCollection(state: CollectionState, source: CollectionSource): void 
             }
 
             state.source = source;
+            source.isApplied = true;
             state.isTree = isTree;
             state.version += 1;
 
@@ -573,11 +592,7 @@ function idAt(state: CollectionState, position: number): string | null {
     return position < 0 ? null : (idsAt(state, [position])[0] ?? null);
 }
 
-function indexOf(state: CollectionState, object: ItemObject, position: number): number {
-    if (state.isTree) {
-        return position;
-    }
-
+function indexInGroups(state: CollectionState, object: ItemObject): number | null {
     let offset = 0;
 
     for (const group of state.groups) {
@@ -590,8 +605,61 @@ function indexOf(state: CollectionState, object: ItemObject, position: number): 
         offset += groupSize(group);
     }
 
-    return position;
+    return null;
 }
+
+function indexInSource(source: CollectionSource, object: ItemObject): number | null {
+    const sectionKey = sectionFor(object)?.key ?? "";
+    let offset = 0;
+
+    for (const { key, items } of groupSources(source)) {
+        if (key === sectionKey) {
+            const index = findIndex(items, object.key);
+
+            return index === undefined ? null : offset + index;
+        }
+
+        offset += items.length;
+    }
+
+    return null;
+}
+
+function indexFor({ state, source }: Collection, object: ItemObject, position: number): number {
+    if (state.isTree) {
+        return position;
+    }
+
+    return (source.isApplied ? indexInGroups(state, object) : indexInSource(source, object)) ?? position;
+}
+
+function findSectionItems({ items, sections }: CollectionSource, section: ItemObject | null): readonly ListItem[] {
+    if (section === null) {
+        return sections === undefined ? (items ?? NO_ITEMS) : NO_ITEMS;
+    }
+
+    return findEntry(sections ?? NO_SECTIONS, section.key)?.data ?? NO_ITEMS;
+}
+
+function findItem(source: CollectionSource, object: GObject.Object, row: Gtk.TreeListRow | null): ListItem | null {
+    if (!(object instanceof ItemObjectClass)) {
+        return null;
+    }
+
+    const parent = row?.getParent() ?? null;
+    const parentObject = parent?.getItem() ?? null;
+
+    if (parentObject === null) {
+        return findEntry(findSectionItems(source, sectionFor(object)), object.key);
+    }
+
+    const parentItem = findItem(source, parentObject, parent);
+
+    return parentItem === null ? null : findEntry(getChildren(parentItem) ?? NO_ITEMS, object.key);
+}
+
+const findListSection = ({ sections }: CollectionSource, { key }: ItemObject): ListSection | null =>
+    findEntry(sections ?? NO_SECTIONS, key);
 
 function expandRow(row: Gtk.TreeListRow, children: ListModelStore<ListItem>, { announce }: Change): void {
     if (!row.getExpanded()) {
@@ -729,11 +797,14 @@ export {
     applyExpansion,
     createCollectionState,
     expandedIds,
+    findItem,
+    findListSection,
     getViewState,
     idAt,
     idsAt,
-    indexOf,
+    indexFor,
     isIdle,
+    isSameItem,
     positionFor,
     rowsAt,
     rowsFor,
