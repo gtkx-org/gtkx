@@ -1,11 +1,12 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import { FLAGGED_PROVIDED_OBJECTS, PROVIDED_OBJECTS } from "@gtkx/config/elements";
 import * as Gtk from "@gtkx/gi/gtk";
-import { typeFromName } from "@gtkx/runtime";
+import { getClassType, typeFromName, typeIsA } from "@gtkx/runtime";
 import { constructFitted, getExactWrapperClass } from "@gtkx/runtime/internal";
 import { createLogger, type Logger, pickBy } from "@gtkx/utils";
 import { future } from "virtual:gtkx-config";
 import type { Props } from "./registry.js";
+import { watchRowModel } from "./list-changes.js";
 import { type TypeInfo, typeInfoFor } from "./metadata.js";
 import { createElementNode, createLazyNode, type Dispatch, type ElementNode, type LazyNode } from "./node.js";
 import { ELEMENTS } from "./registry.js";
@@ -110,6 +111,11 @@ const resolveElementNode = (
     refuseProvidedObject(typeName);
     const input = constructInput(info, { ...props, ...routedObjects });
     const type = typeFromName(typeName);
+
+    if (input.model !== undefined && typeIsA(type, getClassType(Gtk.Widget))) {
+        watchRowModel(input.model);
+    }
+
     const { object, initialized } = createObject(typeName, type, input);
 
     if (process.env.NODE_ENV !== "production") {
