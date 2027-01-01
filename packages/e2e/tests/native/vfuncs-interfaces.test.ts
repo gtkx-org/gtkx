@@ -484,6 +484,21 @@ test("a converter that reports an error without throwing raises one from the C c
     expect(() => converter.convert(new Uint8Array(1), new Uint8Array(1), Gio.ConverterFlags.NONE)).toThrow();
 });
 
+test("an icon that returns no stream without throwing raises an error from the C caller", () => {
+    class Streamless extends GObject.Object {
+        vfuncLoad(): [null, null] {
+            return [null, null];
+        }
+    }
+
+    const Registered = registerClass(Streamless, {
+        typeName: uniqueName("GtkxStreamlessIcon"),
+        implements: [Gio.Icon, Gio.LoadableIcon],
+    });
+
+    expect(() => new Registered().load(16, null)).toThrow();
+});
+
 test("a vfunc that can throw still returns a null that its type allows", () => {
     class Empty extends Gio.FileEnumerator {
         protected override vfuncNextFile(): null {
