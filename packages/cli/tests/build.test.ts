@@ -4097,8 +4097,9 @@ export const Counter = ({ count }: CounterProps) => <GtkLabel label={String(coun
         { declarationDir: "types" },
         { incremental: true, tsBuildInfoFile: "node_modules/.cache/library.tsbuildinfo" },
         { composite: true, tsBuildInfoFile: "node_modules/.cache/library.tsbuildinfo" },
-    ])("writes each module and its declaration in every build when tsconfig.json sets %o", async (compilerOptions) => {
+    ])("writes each module and its declaration, only to dist, in every build with %o", async (compilerOptions) => {
         using project = createLibrary(compilerOptions);
+        const entries = readdirSync(project.root);
         await invoke(["build", "--cwd", project.root]);
         const files = outputFiles(project.root);
 
@@ -4108,6 +4109,56 @@ export const Counter = ({ count }: CounterProps) => <GtkLabel label={String(coun
 
         await invoke(["build", "--cwd", project.root]);
         expect(outputFiles(project.root)).toEqual(files);
+        expect(readdirSync(project.root).toSorted()).toEqual([...entries, ".gtkx", "dist"].toSorted());
+        expect(readdirSync(join(project.root, ".gtkx"))).toEqual([]);
+    });
+
+    it.each([
+        {
+            option: "files",
+            settings: { files: ["${configDir}/types/tones.d.ts"] },
+            sources: {
+                "types/tones.d.ts": 'declare const defaultTone: "warm";',
+                "src/tone.ts": "export const tone: string = defaultTone;",
+            },
+        },
+        {
+            option: "paths",
+            settings: { compilerOptions: { paths: { "#tones": ["${configDir}/types/tones.d.ts"] } } },
+            sources: {
+                "types/tones.d.ts": 'export type Tone = "warm" | "cold";',
+                "src/tone.ts": 'import type { Tone } from "#tones";\nexport const tone: Tone = "warm";',
+            },
+        },
+        {
+            option: "typeRoots",
+            settings: { compilerOptions: { typeRoots: ["${configDir}/types"], types: ["tones"] } },
+            sources: {
+                "types/tones/index.d.ts": 'declare const defaultTone: "warm";',
+                "src/tone.ts": "export const tone: string = defaultTone;",
+            },
+        },
+        {
+            option: "exclude",
+            settings: { exclude: ["${configDir}/src/draft.ts"] },
+            sources: {
+                "src/draft.ts": 'export const draft: number = "draft";',
+                "src/tone.ts": 'export const tone = "warm";',
+            },
+        },
+    ])("takes ${configDir} in $option of a shared configuration as the library", async ({ settings, sources }) => {
+        using project = createProject({ applicationId: undefined });
+        installTypeScript(project, {});
+        renameSync(join(project.root, "tsconfig.json"), join(project.root, "tsconfig.base.json"));
+        project.write("shared/tsconfig.json", JSON.stringify({ extends: "../tsconfig.base.json", ...settings }));
+        project.write("tsconfig.json", JSON.stringify({ extends: "./shared/tsconfig.json", include: ["src"] }));
+
+        for (const [path, content] of Object.entries(sources)) {
+            project.write(path, content);
+        }
+
+        await invoke(["build", "--cwd", project.root]);
+        expect(outputFiles(project.root)).toEqual(["index.d.ts", "index.js", "tone.d.ts", "tone.js"]);
     });
 
     it("fails when tsconfig.json leaves JSX in the modules", async () => {
