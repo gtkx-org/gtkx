@@ -485,7 +485,7 @@ Otherwise, call `usePreventRemove` before the effect that leaves the screen, so 
 
 ### The app restarts instead of refreshing
 
-`gtkx dev` applies most edits to the open window with [Fast Refresh](/guide/getting-started#the-dev-loop). These changes restart the app and reset its state. The terminal prints the cause first, such as `Module imports changed: <path>`:
+`gtkx dev` applies most edits to the open window with [Fast Refresh](/guide/getting-started#the-dev-loop). These changes restart the app and reset its state. The terminal prints the cause first, such as `Module imports changed: <path>`, or only the saved file, as in `File changed: <path>`:
 
 - an edit to `gtkx.config.ts`, a `tsconfig.json`, an [environment file](/guide/configuration-and-codegen#environment-files) or a GIR file, and the end of a package install
 - a saved PO file, `LINGUAS` or settings schema
