@@ -9,7 +9,7 @@ import {
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { setGlobalProxyFromEnv } from "node:http";
+import http from "node:http";
 import { basename, join } from "node:path";
 import { cacheRoot } from "./cache-root.ts";
 import { errorMessage, normalizeError } from "./error/index.ts";
@@ -58,7 +58,7 @@ const assertDigest = (url: string, contents: Buffer, expected: string, algorithm
 };
 
 const fetchThroughProxy = (url: string, init?: RequestInit): Promise<Response> => {
-    const restore = setGlobalProxyFromEnv();
+    const restore = http.setGlobalProxyFromEnv();
 
     try {
         return fetch(url, init);
