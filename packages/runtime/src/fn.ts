@@ -8,7 +8,6 @@ import {
     isMissingArg,
     isOutputArg,
     isRefArg,
-    isUnpackedArg,
     requiresInputArg,
 } from "./arg.js";
 import { callLayout } from "./call-layout.js";
@@ -19,7 +18,14 @@ import { toHashTableEntries } from "./collections.js";
 import { bufferT, isGtypeDescriptor, refT } from "./descriptors.js";
 import { checkError } from "./error.js";
 import { ERROR_T } from "./library.js";
-import { fromNative, instanceToNative, isBytesDescriptor, isInstanceDescriptor, toNative } from "./native-value.js";
+import {
+    fromNative,
+    instanceToNative,
+    isBytesDescriptor,
+    isInstanceDescriptor,
+    isUnpackedDescriptor,
+    toNative,
+} from "./native-value.js";
 import {
     bind as nativeBind,
     createFunction,
@@ -30,7 +36,7 @@ import {
 import { getHandle, keepWrapper } from "./registry.js";
 import { compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
-import { toValueHandle, tryToValueHandle, unpackValueHandle } from "./value.js";
+import { toValueHandle, tryToValueHandle } from "./value.js";
 
 type FnSpec = {
     args: Arg[];
@@ -38,7 +44,6 @@ type FnSpec = {
     isReturnSkipped?: boolean;
     canThrow?: boolean;
     fixedArgCount?: number;
-    isReturnUnpacked?: boolean;
     isReturnRequired?: boolean;
     returnsCallbackOwner?: boolean;
     runsWaitingCallbacks?: boolean;
@@ -49,7 +54,6 @@ type ArgSpec = {
     index: number;
     isRef: boolean;
     isCallerAllocated: boolean;
-    isUnpacked: boolean;
     requiresInput: boolean;
     inputIndex: number;
     isCount: boolean;
@@ -154,7 +158,6 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
             index,
             isRef,
             isCallerAllocated: isCallerAllocatedArg(arg),
-            isUnpacked: isUnpackedArg(arg),
             requiresInput,
             inputIndex: requiresInput ? inputCursor++ : -1,
             isCount,
@@ -260,11 +263,7 @@ const fillCapacities = (plans: ArgSpec[], sizedArrays: SizedArrayPlan[], values:
 const readCallerAllocated = (plan: ArgSpec, inputs: unknown[]): unknown => {
     const wrapper = inputs[plan.inputIndex];
 
-    if (!plan.isUnpacked) {
-        return wrapper;
-    }
-
-    return unpackValueHandle(wrapper == null ? null : getHandle(wrapper));
+    return isUnpackedDescriptor(plan.arg.type) ? fromNative(plan.arg.type, instanceToNative(wrapper)) : wrapper;
 };
 
 const readOutParams = (outPlans: ArgSpec[], inputs: unknown[], nativeValues: unknown[]): unknown[] => {
@@ -329,10 +328,7 @@ const callRejections = (label: string, args: Arg[], entry: (...inputs: never[]) 
 });
 
 const returnReader = (spec: FnSpec, rejectNullReturn: () => Error): ReturnReader => {
-    const read =
-        spec.isReturnUnpacked === true
-            ? (nativeResult: unknown) => unpackValueHandle((nativeResult ?? null) as ExternalObject<Handle> | null)
-            : (nativeResult: unknown) => fromNative(spec.returns, nativeResult);
+    const read: ReturnReader = (nativeResult) => fromNative(spec.returns, nativeResult);
 
     if (spec.isReturnRequired !== true) {
         return read;

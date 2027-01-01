@@ -72,7 +72,7 @@ import {
 import { inoutHandleIndirection } from "./inout-handle.js";
 import { byValueRecordAbi } from "./record-value-abi.js";
 import { declaresPointerType, isPointerValueParameter } from "./scalar-pointer.js";
-import { isByteSequence, isScalarRef, primitiveCategoryFor, underlyingType } from "./type-shape.js";
+import { isByteSequence, isScalarRef, isValueRecord, primitiveCategoryFor, underlyingType } from "./type-shape.js";
 
 type PrimaryReturnKind = "surfaced" | "void" | "skipped";
 
@@ -81,6 +81,7 @@ type ArgIndexOptions = {
     argIndexMap: Map<number, number> | undefined;
     hasOutIndirection: boolean;
     isReceived: boolean;
+    isValueUnpacked: boolean;
 };
 
 type CArrayExpressionOptions = ArgIndexOptions & { isCallerAllocated: boolean; hasCallerAllocatedElements: boolean };
@@ -213,6 +214,7 @@ const argIndexOptions = (options: RenderDescriptorOptions): ArgIndexOptions => (
     argIndexMap: options.argIndexMap,
     hasOutIndirection: options.hasOutIndirection === true,
     isReceived: options.isReceived === true,
+    isValueUnpacked: options.isValueUnpacked === true,
 });
 
 const callScopedCallback = (
@@ -1141,13 +1143,17 @@ const expressionForResolved = (
             return transfer === "floating" ? `{ ...${expression}, isFloating: true }` : expression;
         }
         case "record": {
-            return recordExpression(context, resolved, ownership, {
+            const expression = recordExpression(context, resolved, ownership, {
                 isCallerAllocated: options.isCallerAllocated ?? false,
                 isInline: options.isInline ?? false,
                 isReceived: options.isReceived === true,
                 isConst: options.isConst === true,
                 isWritableWhenUnique: options.isWritableWhenUnique === true,
             });
+
+            return options.isValueUnpacked === true && isValueRecord(resolved)
+                ? `{ ...${expression}, isUnpacked: true }`
+                : expression;
         }
         case "enum": {
             return enumExpression(resolved);

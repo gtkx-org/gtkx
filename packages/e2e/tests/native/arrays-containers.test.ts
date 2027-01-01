@@ -80,14 +80,18 @@ test("GPtrArray slots take boxed values", () => {
     const values = [intValue(42), intValue(43)];
 
     expect(() => {
-        Reflect.apply(Regress.annotationPtrArray, Regress, [[new Regress.TestObj({})]]);
-    }).toThrow();
-
-    expect(() => {
-        Reflect.apply(Regress.annotationPtrArray, Regress, [[new GIMarshallingTests.BoxedStruct({ long: 42n })]]);
+        Reflect.apply(Regress.annotationPtrArray, Regress, [[Symbol("value")]]);
     }).toThrow();
 
     Regress.annotationPtrArray(values);
+
+    Regress.annotationPtrArray([
+        42,
+        "text",
+        new Regress.TestObj({}),
+        new GIMarshallingTests.BoxedStruct({ long: 42n }),
+    ]);
+
     Regress.annotationPtrArray([]);
     expect(values.map((value) => value.getInt())).toEqual([42, 43]);
 });

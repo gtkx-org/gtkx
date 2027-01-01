@@ -35,7 +35,7 @@ import {
 import { readPointerField, writePointerField } from "./field.js";
 import { isJsObjectType, type JsObject, newJsObject } from "./js-object.js";
 import { CONST_VALUE_T, LIB, PARAM_T, VALUE_SIZE, VALUE_T, VARIANT_T } from "./library.js";
-import { fromNative, toNative } from "./native-value.js";
+import { fromNative, instanceToNative, isUnpackedDescriptor, toNative } from "./native-value.js";
 import {
     alloc,
     type ExternalObject,
@@ -1092,7 +1092,9 @@ const fromValueForDescriptor = (descriptor: Descriptor, value: ExternalObject<Ha
         }
     }
 
-    return fromValue(value);
+    const content = fromValue(value);
+
+    return isUnpackedDescriptor(descriptor) ? unpackValueHandle(instanceToNative(content)) : content;
 };
 
 const inferredValueGuard: ValueGuard = (jsValue) => inferValueGType(jsValue, wrapperGType(jsValue)) !== TYPE_INVALID;

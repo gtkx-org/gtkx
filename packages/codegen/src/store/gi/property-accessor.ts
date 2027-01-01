@@ -5,9 +5,10 @@ import type { GirType } from "../../gir/type.js";
 import type { LibraryContext, ModuleContext } from "../../writer/context.js";
 import { isEmptyWhenNull, renderDescriptor } from "../../analysis/descriptor-render.js";
 import { hasPropertyAccessor, isWritableProperty } from "../../analysis/property-admission.js";
-import { renderParameterTsType, renderTsType } from "../../analysis/ts-type.js";
+import { renderParameterTsType, renderResultTsType } from "../../analysis/ts-type.js";
 import { typeKey } from "../../analysis/type-key.js";
 import {
+    hasUnpackedValues,
     isUnboundedArray,
     primitiveCategoryFor,
     primitiveCategoryThroughAliases,
@@ -112,7 +113,10 @@ const isNullablePropertyRead = (context: LibraryContext, property: GirProperty):
 };
 
 const declaredReadType = (context: ModuleContext, property: GirProperty): string =>
-    renderTsType(context, property.type, isNullablePropertyRead(context, property));
+    renderResultTsType(context, property.type, {
+        isNullable: isNullablePropertyRead(context, property),
+        isReadonly: false,
+    });
 
 const declaredWriteType = (context: ModuleContext, property: GirProperty): string =>
     renderParameterTsType(context, property.type, {
@@ -204,7 +208,10 @@ const resolvePropertyMetadata = (
         isWritable,
         hasInheritedTypes: inheritedTypes !== undefined,
         canAccessWithoutDescriptor,
-        registersReadDescriptor: hasGetter && !isDescriptorFreeType && isContainerType(context, property.type),
+        registersReadDescriptor:
+            hasGetter &&
+            ((!isDescriptorFreeType && isContainerType(context, property.type)) ||
+                hasUnpackedValues(context.library, property.type)),
     };
 };
 
@@ -298,7 +305,11 @@ const renderPropertyAccessorSignature = (args: PropertyAccessorArgs): string | u
     );
 
 const renderPropertyDescriptor = (context: ModuleContext, property: GirProperty): string => {
-    const descriptor = renderDescriptor(context, property.type, property.transferOwnership, { isReceived: true });
+    const descriptor = renderDescriptor(context, property.type, property.transferOwnership, {
+        isReceived: true,
+        isValueUnpacked: context.library.future.v3ExactOutputTypes,
+    });
+
     const type = getUnderlyingType(context, property);
     const isArray = type?.kind === "carray" || type?.kind === "list";
 

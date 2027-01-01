@@ -857,12 +857,19 @@ type FutureOptions = {
      * its native caller refuses. `GLibUnix.openPipe` takes only the flags, and returns the descriptors of the pipe
      * after the boolean.
      *
+     * Since 2.16, what a `GObject.Value` holds replaces the value object, typed `unknown`, in an array or a `Map` that
+     * a call returns, as `Gda.DataProxy.getValues` does, and wherever a property is read: `value` of a
+     * `Gtk.DropTarget` is then the dropped content in `onNotifyValue`, `useProperty` and `GObject.getProperty` too. A
+     * function that needs an initialized `GObject.Value` to write to takes it as an argument, so
+     * `Gcr.CertificateField.getValue(value)` fills `value` and returns a boolean.
+     *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
      *
      * @defaultValue `false`: the types follow the GIR annotations, which leave out the `null` of a failed call and let
      * a virtual method return `null` for a number, and `GLibUnix.openPipe` writes the descriptors to the `Int32Array`
-     * passed as its first argument, unless `v3UseGlitter` is on
+     * passed as its first argument, unless `v3UseGlitter` is on. Arrays, `Map`s and notified properties hold
+     * `GObject.Value` objects, and `Gcr.CertificateField.getValue` always fails.
      */
     v3ExactOutputTypes?: boolean | undefined;
     /**

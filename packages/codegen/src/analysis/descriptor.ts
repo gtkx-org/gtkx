@@ -57,12 +57,7 @@ type FnSpecParts = {
 } & Required<
     Pick<
         RuntimeFnSpec,
-        | "isReturnSkipped"
-        | "isReturnUnpacked"
-        | "isReturnRequired"
-        | "canThrow"
-        | "returnsCallbackOwner"
-        | "runsWaitingCallbacks"
+        "isReturnSkipped" | "isReturnRequired" | "canThrow" | "returnsCallbackOwner" | "runsWaitingCallbacks"
     >
 >;
 
@@ -73,7 +68,6 @@ type CallbackSpecParts = {
 };
 
 const SKIPPED_RETURN_ENTRY = "isReturnSkipped: true";
-const UNPACKED_RETURN_ENTRY = "isReturnUnpacked: true";
 const ARRAY_LAYOUT_FLAGS = ["isBytes", "isCallerAllocated", "isZeroTerminated"] as const;
 
 const descriptorName = (name: DescriptorName): string => `${privateName("t")}.${name}`;
@@ -269,7 +263,6 @@ const tBind = (args: BindArgs): string => call("bind", [args.libExpr, args.symbo
 
 const tFn = (lib: string, cIdentifier: string, spec: FnSpecParts): string => {
     const skipEntry = spec.isReturnSkipped ? `, ${SKIPPED_RETURN_ENTRY}` : "";
-    const unpackEntry = spec.isReturnUnpacked ? `, ${UNPACKED_RETURN_ENTRY}` : "";
     const requiredEntry = spec.isReturnRequired ? ", isReturnRequired: true" : "";
     const throwsEntry = spec.canThrow ? ", canThrow: true" : "";
     const ownerEntry = spec.returnsCallbackOwner ? ", returnsCallbackOwner: true" : "";
@@ -279,7 +272,7 @@ const tFn = (lib: string, cIdentifier: string, spec: FnSpecParts): string => {
         call("fn", [
             sourceStringLiteral(lib),
             sourceStringLiteral(cIdentifier),
-            `() => ({ args: ${spec.args}, returns: ${spec.returns}${skipEntry}${unpackEntry}${requiredEntry}${throwsEntry}${ownerEntry}${waitingEntry} })`,
+            `() => ({ args: ${spec.args}, returns: ${spec.returns}${skipEntry}${requiredEntry}${throwsEntry}${ownerEntry}${waitingEntry} })`,
         ]),
     );
 };
