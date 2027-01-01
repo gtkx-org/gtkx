@@ -1,3 +1,31 @@
+## 2.19.0 (2027-01-01)
+
+### Features
+
+- `ColumnView` takes `hasUnfocusableHeaders`, which keeps the headers of that table out of the keyboard focus under `future.v3FocusableColumnHeaders`. ([#4293](https://github.com/gtkx-org/gtkx/pull/4293))
+- The type-only members `__impl__`, `__classStruct__`, `__remoteProperties__`, `__value__` and `__values__`, and the `_` type exports of enumerations such as `Gtk._Align`, are deprecated and will be removed in 3.0. ([#4285](https://github.com/gtkx-org/gtkx/pull/4285))
+
+### Fixes
+
+- On Wayland with GTK 4.22, the app no longer ends when its first window with a text field is closed, or loses the field, as soon as it opens. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- Setting the `startupId` of a shown `Gtk.Window` to `null` no longer ends the app on GTK 4.22. `setStartupId()` and the `startupId` property now accept `null` in their types too. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- On GTK 4.22, a `Gtk.TreeView` whose search entry is a `Gtk.SearchEntry` no longer ends the app when the entry is replaced or removed. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- On Wayland with GTK 4.22, calling `getSurroundingWithSelection()` or `getSurrounding()` on a `Gtk.IMMulticontext` no longer ends the app. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- `Gio.DBusError.stripRemoteError()` removes the D-Bus error name from `error.message` again. An object exported with `Gio.exportDBusObject` or `useDBusObject` sends the name of a thrown D-Bus error once. ([#4286](https://github.com/gtkx-org/gtkx/pull/4286))
+- An element read from a `GstSdp` message or media keeps its values when the message or media changes. Reading an element that does not exist gives `null`, and removing or replacing one returns `SDPResult.EINVAL`. ([#4287](https://github.com/gtkx-org/gtkx/pull/4287))
+- On GTK 4.22, removing a `Gtk.FileFilter` from a file chooser no longer ends the app. The filter still works afterwards and can be added again. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- `gtkx build` now builds a component library whose `tsconfig.json`, or a configuration that it extends, uses `${configDir}` in `files`, `paths`, `typeRoots` or `exclude`. Builds of an incremental or composite library no longer add files to `.gtkx`. ([#4278](https://github.com/gtkx-org/gtkx/pull/4278))
+- Require `@gtkx/glitter` 50.51, with which the Cairo renderer no longer cuts off text, blurs shadows evenly and keeps the color of gradients that fade to `transparent`, and PDF output keeps the weights of variable fonts. ([#4280](https://github.com/gtkx-org/gtkx/pull/4280))
+- The documentation of each generated flags type, such as `Gtk.InputHints`, now says that its members combine with `|`, so an editor's hover tells it from an enumeration. ([#4281](https://github.com/gtkx-org/gtkx/pull/4281))
+- On GTK 4.22, serializing or copying a `GObject.Value` for a texture, a pixbuf or a file that holds `null`, or supplying one from a `Gdk.ContentProvider` subclass, no longer ends the app. A picture rejects with `Gio.IOErrorEnum.NOT_FOUND`, and a file is written as an empty text. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- On GTK 4.22, reading from a widget after it was destroyed, or in its `destroy` handler, no longer ends the app. `Gtk.Popover`, `Gtk.MenuButton`, `Gtk.ActionBar`, `Gtk.FlowBox`, `Gtk.InfoBar` and the app chooser and print dialogs answer `null`, or that nothing is selected or shown. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- On GTK 4.22, calling `runDispose()` on a `Gtk.FlowBox`, `Gtk.MenuButton` or `Gtk.CustomFilter` with a function no longer ends the app. ([#4291](https://github.com/gtkx-org/gtkx/pull/4291))
+- An app no longer ends, or draws its text as blocks, some time after it closes a second `Gdk.Display` on which a window drew with OpenGL or Vulkan. ([#4289](https://github.com/gtkx-org/gtkx/pull/4289))
+
+### Thank You
+
+- Eugenio Depalo @eugeniodepalo
+
 ## 2.18.0 (2027-01-01)
 
 ### Features
