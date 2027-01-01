@@ -1107,7 +1107,7 @@ type FutureOptions = {
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
      *
-     * Since 2.15.
+     * Since 2.16.
      *
      * @defaultValue `false`: the types accept a class without these functions, and the process ends when the library
      * calls the missing one
