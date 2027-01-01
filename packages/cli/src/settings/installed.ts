@@ -18,6 +18,8 @@ const schemaDirs = (): string[] => [
     ...dataDirs().map((dir) => join(dir, SCHEMA_DIR)),
 ];
 
+const glitterSchemaDir = (glitterDir: string): string => join(glitterDir, "share", SCHEMA_DIR);
+
 const schemaFilesIn = (dir: string): string[] =>
     existsSync(dir)
         ? readdirSync(dir)
@@ -70,8 +72,8 @@ const declares = (file: RawSchemaFile, id: string): boolean => file.schemas.some
 const isSchemaDeclared = (paths: string[], id: string): boolean =>
     parseDeclarations(paths, id).some((file) => declares(file, id));
 
-const readInstalledSchema = (id: string): ParsedSchemaFile => {
-    for (const dir of schemaDirs()) {
+const readInstalledSchema = (id: string, glitterDirs: string[]): ParsedSchemaFile => {
+    for (const dir of [...glitterDirs.map(glitterSchemaDir), ...schemaDirs()]) {
         const files = parseDeclarations(schemaFilesIn(dir), id);
         const file = files.find((candidate) => declares(candidate, id));
 
@@ -85,4 +87,11 @@ const readInstalledSchema = (id: string): ParsedSchemaFile => {
 
 const installedSchemaSpecifier = (id: string): string => `${INSTALLED_SCHEMA_PREFIX}${id}`;
 
-export { INSTALLED_SCHEMA_PREFIX, installedSchemaSpecifier, isSchemaDeclared, readInstalledSchema, schemaFilesIn };
+export {
+    glitterSchemaDir,
+    INSTALLED_SCHEMA_PREFIX,
+    installedSchemaSpecifier,
+    isSchemaDeclared,
+    readInstalledSchema,
+    schemaFilesIn,
+};

@@ -3562,6 +3562,25 @@ msgstr[1] "حذف الملف"
         await expect(invoke(["codegen", "--cwd", project.root])).rejects.toThrow();
     });
 
+    it("builds and runs an app that reads GTK's settings schemas from Glitter on a system without them", async () => {
+        using project = createProject({ glitter: true, settingsSchemas: ["org.gtk.gtk4.Settings.FileChooser"] });
+        linkWorkspaceBindings(project.root);
+        vi.stubEnv("XDG_DATA_DIRS", join(project.root, "share"));
+
+        project.write(
+            "src/index.ts",
+            `import { Settings } from "@gtkx/gi/gio";
+            import { lookupSettingsSchema, readSetting } from "@gtkx/react/settings";
+            import fileChooser from "gsettings:org.gtk.gtk4.Settings.FileChooser";
+            const settings = new Settings({ settingsSchema: lookupSettingsSchema(fileChooser) });
+            const key = "sort-directories-first";
+            process.stdout.write(JSON.stringify([readSetting(fileChooser, key), settings.getBoolean(key)]));`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        expect(JSON.parse(await runBundle(project.root))).toEqual([true, true]);
+    });
+
     it("types copies of a GSettings schema and rejects only a build that bundles differing ones", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);

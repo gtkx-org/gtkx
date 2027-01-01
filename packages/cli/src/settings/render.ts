@@ -142,14 +142,14 @@ const renderRuntimeModule = (file: ParsedSchemaFile, sourceModule?: string): str
     return lines.join("\n");
 };
 
-const renderSchemaSourceModule = (compiledReferenceId: string): string =>
+const renderSchemaSourceModule = (locationExpression: string): string =>
     [
         'import { existsSync } from "node:fs";',
         'import { dirname } from "node:path";',
         'import { fileURLToPath } from "node:url";',
         'import { SettingsSchemaSource } from "@gtkx/gi/gio";',
         "",
-        `const location = import.meta.ROLLUP_FILE_URL_${compiledReferenceId};`,
+        `const location = ${locationExpression};`,
         'const compiled = location.startsWith("file:") ? fileURLToPath(location) : location;',
         "export default existsSync(compiled)",
         "    ? SettingsSchemaSource.newFromDirectory(dirname(compiled), SettingsSchemaSource.getDefault())",

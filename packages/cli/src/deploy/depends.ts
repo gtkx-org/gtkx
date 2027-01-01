@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import type { NfpmPackager } from "./nfpm/config.js";
 import type { DeploySettings, StagedFile } from "./types.js";
 import { isSchemaDeclared } from "../settings/installed.js";
-import { glitterCopies } from "./glitter.js";
+import { glitterCopies, glitterSchemaFiles } from "./glitter.js";
 import { PACKAGED_SONAMES, type PackagedSoname, RUNTIME_SONAMES } from "./node-runtime/sonames.js";
 import { sharedSchemaFiles } from "./payload/schemas.js";
 import { type LibraryUser, listedLibraries, stagedBinaries } from "./shared-libraries.js";
@@ -180,8 +180,10 @@ const uncoveredSchemas = (settings: DeploySettings, staged: StagedFile[], packag
         ...settings.libraries.flatMap((library) => DEPENDS_BY_LIBRARY[library]?.schemaPrefixes ?? []),
     ];
 
+    const shipped = [...glitterSchemaFiles(settings), ...sharedSchemaFiles(staged)];
+
     return settings.settingsSchemas.filter(
-        (id) => !covered.some((prefix) => id.startsWith(prefix)) && !isSchemaDeclared(sharedSchemaFiles(staged), id),
+        (id) => !covered.some((prefix) => id.startsWith(prefix)) && !isSchemaDeclared(shipped, id),
     );
 };
 

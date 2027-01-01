@@ -776,17 +776,18 @@ describe("gtkx deploy", () => {
         });
     });
 
-    it("warns about the settings schemas that the Flatpak's runtime lacks, and compiles those the app ships for others", async () => {
+    it("warns about the settings schemas that the Flatpak's runtime and Glitter lack, and compiles those the app ships for others", async () => {
         using installation = createFlatpakInstallationInMemory();
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
-        const schemas = ["org.gtkx.runtime", "org.gtkx.daemon", "org.gtkx.shipped"];
+        const glitterSchema = "org.gtk.gtk4.Settings.FileChooser";
+        const schemas = ["org.gtkx.runtime", "org.gtkx.daemon", "org.gtkx.shipped", glitterSchema];
 
         const project = createSettingsProject(
             {
                 extraFiles: { "share/glib-2.0/schemas": "shipped" },
                 flatpak: { runtime: "org.gtkx.Platform", runtimeVersion: "1" },
             },
-            { settingsSchemas: schemas },
+            { settingsSchemas: schemas, glitter: true },
         );
 
         writeSchemas(join(project.root, "shipped"), { "org.gtkx.shipped": renderSchema("org.gtkx.shipped") });
@@ -2060,11 +2061,56 @@ describe("gtkx deploy", () => {
                 type: "symlink",
             },
             {
+                src: "../../../../../cli-example/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                dst: "/usr/lib/cli-example-report/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                type: "symlink",
+            },
+            {
                 src: "../../../usr/lib/cli-example/glitter/glitter.node",
                 dst: "/opt/cli-example-audit/glitter/glitter.node",
                 type: "symlink",
             },
+            {
+                src: "../../../../../../usr/lib/cli-example/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                dst: "/opt/cli-example-audit/glitter/share/glib-2.0/schemas/gschemas.compiled",
+                type: "symlink",
+            },
         ]);
+    });
+
+    it("reads the settings schemas of the app's Glitter in the app and its helper command, and warns about none", async () => {
+        const id = "org.gtk.gtk4.Settings.FileChooser";
+
+        const project = createHelperProject(
+            { glitter: true, settingsSchemas: [id] },
+            { node: { source: "host", shouldStrip: false }, extraFiles: { "lib/cli-example-report": "dist-report" } },
+        );
+
+        linkWorkspaceBindings(project.root);
+
+        for (const entry of ["src/index.ts", "src/report.ts"]) {
+            project.write(
+                entry,
+                `import { readSetting } from "@gtkx/react/settings";
+                import fileChooser from "gsettings:${id}";
+                process.stdout.write(String(readSetting(fileChooser, "sort-directories-first")));`,
+            );
+        }
+
+        await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
+        const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+        expect(output).not.toContain(id);
+
+        for (const command of ["cli-example", "cli-example-report"]) {
+            const bundle = join(project.root, "build", process.arch, "stage/lib", command, "bundle.mjs");
+
+            const { stdout } = await promisify(execFile)(process.execPath, [bundle], {
+                env: { ...process.env, GSETTINGS_BACKEND: "memory", XDG_DATA_DIRS: join(project.root, "share") },
+                timeout: 30_000,
+            });
+
+            expect(stdout).toBe("true");
+        }
     });
 
     it("keeps the app's own copy of Glitter where a helper command's is installed over it", async () => {
