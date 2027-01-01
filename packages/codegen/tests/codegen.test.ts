@@ -2332,6 +2332,25 @@ describe("generated bindings", () => {
         expect(propBlock("preferences-page.md", "title")).not.toContain("markupEscapeText");
     });
 
+    it("documents the playing prop of a GtkSvg without the null that the element refuses", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+
+        writeDocs({
+            ...(await resolveElementOptions({}, directory.path)),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+
+        const block = readFileSync(join(outDir, "gtk", "svg.md"), "utf8")
+            .split("### `playing`")[1]
+            ?.split("### ")[0];
+
+        expect(block).toContain("`boolean | undefined`");
+    });
+
     it("constructs records with new through their new constructor like GJS", async () => {
         using directory = createProject();
 

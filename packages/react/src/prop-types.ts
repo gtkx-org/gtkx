@@ -612,7 +612,7 @@ type GtkSvgElementProps = {
      * widget gets as an object, such as the one in the element's `ref`, give it the widget's frame clock with
      * `setFrameClock`.
      */
-    playing?: boolean | null | undefined;
+    playing?: boolean | undefined;
 };
 
 /** Props of a `Gtk.Overlay` element, whose `children` is the widget the overlays sit above. */
