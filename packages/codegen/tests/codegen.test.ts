@@ -1670,6 +1670,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3AsyncVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ProvidedObjectErrors: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3RequiredVfuncs: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3RequiredConstructProps: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -3921,6 +3922,50 @@ describe("generated bindings", () => {
             expect(diagnostics(directory.path, consumer)).toEqual([]);
         },
     );
+
+    it.each([
+        { mode: "accepts an object without by default", v3RequiredConstructProps: false },
+        { mode: "requires under future.v3RequiredConstructProps", v3RequiredConstructProps: true },
+    ])("lists the properties of GtkSourceView objects that it $mode", async ({ v3RequiredConstructProps }) => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["GtkSource-5"], girPath, gi, jsx, future: { v3RequiredConstructProps } });
+
+        const incomplete = [
+            "export const mark = new GtkSource.Mark();",
+            'export const named = new GtkSource.Mark({ name: "line" });',
+            "export const empty = new GtkSource.Mark({ category: null });",
+            "export const loader = new GtkSource.FileLoader({ buffer });",
+            "export const saver = new GtkSource.FileSaver({ file });",
+            "export const region = new GtkSource.Region({});",
+            "export const search = new GtkSource.SearchContext({ highlight: true });",
+            "export const element = createElement(GtkSourceMark);",
+            "export const nullElement = createElement(GtkSourceMark, { category: null });",
+        ];
+
+        const consumer = `import * as GtkSource from "@gtkx/gi/gtksource";
+            import { GtkSourceMark } from "@gtkx/jsx/gtksource";
+            import { createElement } from "react";
+            const buffer = new GtkSource.Buffer();
+            const file = new GtkSource.File();
+            export const complete = [
+                new GtkSource.Mark({ category: "bookmark" }),
+                new GtkSource.FileLoader({ buffer, file }),
+                new GtkSource.FileSaver({ buffer, file }),
+                new GtkSource.Region({ buffer }),
+                new GtkSource.SearchContext({ buffer }),
+                createElement(GtkSourceMark, { category: "bookmark" }),
+            ];
+            ${expectedLines(incomplete, !v3RequiredConstructProps).join("\n")}`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+    });
 
     it("leaves pointers that nothing uses out of what callbacks and virtual functions receive", async () => {
         using directory = createProject();

@@ -40,13 +40,16 @@ import type {
     GtkPrintJobProps,
     GtkSignalActionProps,
 } from "@gtkx/jsx/gtk";
+import type { GtkSourceMarkProps } from "@gtkx/jsx/gtksource";
 import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
+import * as GtkSource from "@gtkx/gi/gtksource";
 import { AdwCarousel, AdwSwipeTracker, AdwTimedAnimation } from "@gtkx/jsx/adw";
 import { GBufferedInputStream, GMemoryInputStream, GThemedIcon } from "@gtkx/jsx/gio";
 import { GskGLShader } from "@gtkx/jsx/gsk";
+import { GtkSourceBuffer, GtkSourceMark, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createPortal, rootElement } from "@gtkx/react";
 import { render } from "@gtkx/testing";
 import { createRef } from "react";
@@ -157,5 +160,41 @@ describe("props an object must be constructed with", () => {
         const stream = createRef<Gio.BufferedInputStream>();
         await render(asRoot(<GBufferedInputStream ref={stream} baseStream={<GMemoryInputStream />} />));
         expect(stream.current?.baseStream).not.toBeNull();
+    });
+
+    it("refuses a GtkSourceView object without the properties it cannot work without", () => {
+        const buffer = new GtkSource.Buffer();
+        const file = new GtkSource.File();
+
+        for (const construct of [
+            () => new GtkSource.Mark(),
+            () => new GtkSource.Mark({ category: null }),
+            () => new GtkSource.FileLoader({ file }),
+            () => new GtkSource.FileLoader({ buffer }),
+            () => new GtkSource.FileSaver({ file }),
+            () => new GtkSource.FileSaver({ buffer }),
+            () => new GtkSource.Region(),
+            () => new GtkSource.SearchContext(),
+        ]) {
+            expect(construct).toThrow(TypeError);
+        }
+
+        expectTypeOf<RequiredProps<GtkSourceMarkProps>>().toBeNever();
+        expect(new GtkSource.Mark({ category: "bookmark" }).getCategory()).toBe("bookmark");
+        expect(new GtkSource.FileLoader({ buffer, file }).getBuffer()).toBe(buffer);
+        expect(new GtkSource.FileSaver({ buffer, file }).getFile()).toBe(file);
+        expect(new GtkSource.Region({ buffer }).getBuffer()).toBe(buffer);
+        expect(new GtkSource.SearchContext({ buffer }).getBuffer()).toBe(buffer);
+    });
+
+    it("refuses a mark element without a category", async () => {
+        const text = (
+            <GtkSourceBuffer>
+                <GtkSourceMark />
+                one
+            </GtkSourceBuffer>
+        );
+
+        await expect(render(<GtkSourceView buffer={text} />)).rejects.toThrow(TypeError);
     });
 });
