@@ -30,6 +30,7 @@ typeClassRef(DropTargetAsync);
  * drag has ended. Keep the pressed widget and its parents, which follow it, when GTK shows the icon of a drag, whose data
  * lasts as long as the drag. The icon gets no wrapper, which would keep it longer. Remove once GTKX requires a GTK release
  * in which such a widget leaves its drag when it goes away.
+ * https://github.com/gtkx-org/gtkx/issues/4144
  */
 signalAddEmissionHook(signalLookup("show", Widget), 0, (_hint, [shown]) => {
     if (shown !== undefined && typeCheckValueHolds(shown, DragIcon)) {
@@ -45,6 +46,7 @@ signalAddEmissionHook(signalLookup("show", Widget), 0, (_hint, [shown]) => {
 
 /* TODO: A tree view or icon view of GTK 4.22 stays part of the drop it reads a row from until it has the row. Keep the
  * view as long as the drop. Remove once GTKX requires a GTK release that keeps such a view.
+ * https://github.com/gtkx-org/gtkx/issues/4145
  */
 for (const signal of ["drag-motion", "drop"]) {
     signalAddEmissionHook(signalLookup(signal, DropTargetAsync), 0, (_hint, [target, dropped]) => {

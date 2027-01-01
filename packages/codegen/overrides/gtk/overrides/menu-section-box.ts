@@ -33,6 +33,7 @@ const disposeBoxes = (box: Box): void => {
 /* TODO: A box that shows a menu or one of its sections follows its menu model until it is disposed, so one that
  * JavaScript still references goes on adding entries after it left its menu. Dispose it when it leaves, together with
  * the boxes of its sections. Remove once a GTK release stops following the model there and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/4160
  */
 Object.defineProperty(Box.prototype, initializeWrapper, {
     value: function (this: Box): void {

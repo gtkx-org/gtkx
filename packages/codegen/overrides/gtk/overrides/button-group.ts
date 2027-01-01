@@ -28,6 +28,8 @@ function leaveGroupBeforeJoining<T extends CheckButton | ToggleButton>(cls: Grou
     });
 }
 
-/* TODO: Leave the old group first until supported GTK does so when a button joins another one. */
+/* TODO: Leave the old group first until supported GTK does so when a button joins another one.
+ * https://github.com/gtkx-org/gtkx/issues/4159
+ */
 leaveGroupBeforeJoining(CheckButton);
 leaveGroupBeforeJoining(ToggleButton);
