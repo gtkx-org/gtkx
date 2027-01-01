@@ -8,6 +8,7 @@ import {
     getWidgetName,
     getWidgetOwnLabel,
     getWidgetPlaceholderText,
+    readDisplayedText,
 } from "./widget-accessible-properties.js";
 import { requireWidget } from "./widget-target.js";
 
@@ -50,7 +51,7 @@ const roleSuggestion = (widget: Gtk.Widget, variant: Variant): Suggestion | unde
     }
 
     const roleText = `Gtk.AccessibleRole.${formatRole(role).toUpperCase()}`;
-    const name = getWidgetAccessibleName(widget);
+    const name = getWidgetAccessibleName(widget, readDisplayedText);
 
     if (name === null) {
         return makeSuggestion("Role", variant, roleText);

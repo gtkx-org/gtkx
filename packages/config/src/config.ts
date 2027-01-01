@@ -576,9 +576,10 @@ type FutureOptions = {
      * server that `gtkx dev` runs all follow it. A button is then named by all of its content, so an expanded
      * `GtkExpander` is named by its title and its content. The button inside a menu, scale or dialog button has the
      * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value, with a dot for
-     * each character of a password while the entry hides it. A font dialog button's font, an `AdwPreferencesPage`
-     * title, the outer row of an `AdwExpanderRow` and presentation labels name nothing, and a widget that is unmapped
-     * or hidden from the accessibility tree has no name.
+     * each character of a password while the entry hides it. Printed trees, MCP answers and failure messages keep the
+     * dots while the entry shows the password. A font dialog button's font, an `AdwPreferencesPage` title, the outer
+     * row of an `AdwExpanderRow` and presentation labels name nothing, and a widget that is unmapped or hidden from
+     * the accessibility tree has no name.
      *
      * Role queries skip a widget whose role is `NONE` or `PRESENTATION` together with everything inside it, because
      * GTK leaves both out of the accessibility tree, and `isInaccessible` returns `true` for them. The button of an
@@ -603,7 +604,8 @@ type FutureOptions = {
      * queries and snapshots print these trees, so stored snapshots of widgets must be updated once.
      *
      * The names follow `v3SpokenNames`. The widget tree of the MCP server that `gtkx dev` runs has these attributes
-     * with or without the flag.
+     * with or without the flag. A name or description that holds a password has a dot for each of its characters, also
+     * while the field shows the password.
      *
      * @defaultValue `false`: of the states, the trees show only that a widget is disabled or hidden
      */

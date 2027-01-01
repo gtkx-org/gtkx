@@ -999,6 +999,42 @@ describe("gtkx mcp", () => {
         });
     });
 
+    it("answers MCP with dots for a password that a field shows in the name of another widget", async () => {
+        using project = createProject({ future: { v3SpokenNames: true } });
+        const readyPath = join(project.root, "ready.txt");
+
+        writeWidgetApp(
+            project,
+            readyPath,
+            `import * as Gtk from "@gtkx/gi/gtk";
+            import { GtkBox, GtkPasswordEntry } from "@gtkx/jsx/gtk";
+            export const Content = () => (
+                <GtkBox accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                    <GtkPasswordEntry text="secret-1" showPeekIcon />
+                </GtkBox>
+            );`,
+        );
+
+        await withMcpClient(project.root, async (client) => {
+            await withSession("dev", project.root, readyPath, async () => {
+                const queryByRole = (value: string, name: string) =>
+                    queryWidgets(client, { by: "role", value, options: { name } });
+
+                const [icon] = await queryByRole("img", "Show Text");
+                await callTool(client, "gtkx_click", { widgetId: icon?.id });
+                const [cell] = await queryByRole("grid_cell", "secret-1");
+                expect(cell?.name).toMatch(/^(.)\1{7}$/u);
+                const { text: props } = await callTool(client, "gtkx_get_widget_props", { widgetId: cell?.id });
+                const { text: tree } = await callTool(client, "gtkx_get_widget_tree", {});
+                expect(tree).toContain(`accessible-name="${String(cell?.name)}"`);
+
+                for (const answer of [props, tree]) {
+                    expect(answer).not.toContain("secret-1");
+                }
+            });
+        });
+    });
+
     it("says an MCP click on the label of a check button or menu item was handled", async () => {
         using project = createProject();
         const readyPath = join(project.root, "ready.txt");

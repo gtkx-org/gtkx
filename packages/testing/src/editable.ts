@@ -1,6 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
 
 type EditableTarget = Gtk.Editable | Gtk.TextView;
+type TextReader = (widget: Gtk.Editable) => string;
 
 const EDITABLE_ROLES: Set<Gtk.AccessibleRole> = new Set<Gtk.AccessibleRole>([
     Gtk.AccessibleRole.TEXT_BOX,
@@ -70,4 +71,5 @@ export {
     readEditableText,
     readMaskedText,
     type EditableTarget,
+    type TextReader,
 };

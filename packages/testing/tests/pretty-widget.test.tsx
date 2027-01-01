@@ -1,5 +1,6 @@
 import type * as GObject from "@gtkx/gi/gobject";
 import type { AnyClass } from "@gtkx/utils";
+import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwActionRow, AdwPasswordEntryRow } from "@gtkx/jsx/adw";
 import { GMenu } from "@gtkx/jsx/gio";
@@ -18,6 +19,7 @@ import {
 import { registerClass } from "@gtkx/runtime";
 import { getHandle, wrapHandle } from "@gtkx/runtime/internal";
 import { prettyRoles, prettyWidget, render, screen, userEvent } from "@gtkx/testing";
+import { useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import { VBox } from "./widget-fixtures.js";
@@ -180,6 +182,27 @@ describe("accessible attributes in the widget tree", () => {
         expect(printTag("follow")).toBe('<CheckButton accessible-checked="true" name="follow" role="checkbox">');
         expect(printTag("pause")).toBe('<ToggleButton name="pause" role="toggle_button">');
         expect(printTag("advanced")).toContain('accessible-expanded="true"');
+    });
+
+    it.runIf(future.v3AccessibleTreeAttributes)("print dots for a password that a field shows", async () => {
+        const Account = (): ReactNode => {
+            const [field, setField] = useState<Gtk.PasswordEntry | null>(null);
+
+            return (
+                <VBox>
+                    <GtkPasswordEntry ref={setField} text={SECRET} showPeekIcon />
+                    <GtkButton name="copy" label="Copy" accessibleDescribedBy={field ? [field] : undefined} />
+                </VBox>
+            );
+        };
+
+        const { container } = await render(<Account />);
+        const hidden = printTag("copy");
+        expect(hidden).toContain("accessible-description");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByName("copy")).toHaveAccessibleDescription(SECRET);
+        expect(printTag("copy")).toBe(hidden);
+        expect(printTree(container)).not.toContain(SECRET);
     });
 
     it.runIf(future.v3AccessibleTreeAttributes)("print a name once when it is the text of the widget", async () => {

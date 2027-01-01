@@ -1,4 +1,4 @@
-import type { WidgetStates } from "@gtkx/testing/internal";
+import type { TextReader, WidgetStates } from "@gtkx/testing/internal";
 import * as Gtk from "@gtkx/gi/gtk";
 import {
     DEFAULT_SUBTREE_DEPTH,
@@ -14,10 +14,11 @@ type IdResolver = (target: Gtk.Accessible) => string;
 type WidgetFormatting = {
     formatRole(role: Gtk.AccessibleRole): string;
     getTypeTag(widget: Gtk.Accessible): string;
-    getWidgetAccessibleDescription(widget: Gtk.Accessible): string | null;
-    getWidgetAccessibleName(widget: Gtk.Accessible): string | null;
+    getWidgetAccessibleDescription(widget: Gtk.Accessible, readText: TextReader): string | null;
+    getWidgetAccessibleName(widget: Gtk.Accessible, readText: TextReader): string | null;
     getWidgetMaskedText(widget: Gtk.Accessible): string | null;
     getWidgetStates(widget: Gtk.Accessible): WidgetStates;
+    readMaskedText: TextReader;
 };
 
 type PendingWidget = {
@@ -69,8 +70,9 @@ const serializeObject = (
     id: resolveId(object),
     type: testing.getTypeTag(object),
     role: testing.formatRole(object.getAccessibleRole()),
-    name: shorten(testing.getWidgetAccessibleName(object), maxTextLength),
-    description: shorten(testing.getWidgetAccessibleDescription(object), maxTextLength) ?? undefined,
+    name: shorten(testing.getWidgetAccessibleName(object, testing.readMaskedText), maxTextLength),
+    description:
+        shorten(testing.getWidgetAccessibleDescription(object, testing.readMaskedText), maxTextLength) ?? undefined,
     text: shorten(readWidgetText(object, testing), maxTextLength),
     ...testing.getWidgetStates(object),
 });

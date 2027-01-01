@@ -804,6 +804,49 @@ describe("text that a password field gives to another widget", () => {
     });
 });
 
+describe.runIf(future.v3SpokenNames)("messages about widgets that take the text a password field shows", () => {
+    it.each<[string, () => unknown]>([
+        ["a failed name query", () => screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Paste" })],
+        [
+            "toHaveAccessibleName",
+            () => {
+                expect(screen.getByName("copy")).toHaveAccessibleName("Paste");
+            },
+        ],
+        [
+            "toHaveAccessibleName without an argument",
+            () => {
+                expect(screen.getByName("copy")).not.toHaveAccessibleName();
+            },
+        ],
+        [
+            "toHaveAccessibleDescription",
+            () => {
+                expect(screen.getByName("note")).toHaveAccessibleDescription("Paste");
+            },
+        ],
+        ["a pointer helper", () => userEvent.click(screen.getByName("copy"))],
+    ])("keep the dots in %s", async (_source, fail) => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => (
+                    <VBox>
+                        <GtkButton name="copy" canTarget={false} accessibleLabelledBy={targets} />
+                        <GtkButton name="note" label="Note" accessibleDescribedBy={targets} />
+                    </VBox>
+                )}
+                labeller={(ref) => <GtkPasswordEntry ref={ref} text="hunter2" showPeekIcon />}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "hunter2" })).toBe(screen.getByName("copy"));
+        const error: unknown = await Promise.try(fail).catch((reason: unknown) => reason);
+        expect(String(error)).toMatch(/(\S)\1{6}/u);
+        expect(String(error)).not.toContain("hunter2");
+    });
+});
+
 describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenNames", () => {
     it("leaves a cell that holds a text view without a name", async () => {
         await render(

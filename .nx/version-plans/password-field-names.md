@@ -2,4 +2,4 @@
 __default__: patch
 ---
 
-In `@gtkx/testing`, a description taken from a password field, and a name with `future.v3SpokenNames`, now holds what the field displays, as in GTK: dots while it hides the password, and the password while it shows it.
+With `future.v3SpokenNames`, name queries of `@gtkx/testing` now match the password that a field shows, as GTK names widgets. Printed widget trees, MCP answers and failure messages keep the dots.

@@ -16,8 +16,8 @@ import { roleCandidates } from "./role-helpers.js";
 import { type Container, findAll, traverse } from "./traversal.js";
 import {
     buildInaccessibilityCheck,
+    computeAccessibleName,
     getShownText,
-    getWidgetAccessibleName,
     getWidgetBusyState,
     getWidgetDescription,
     getWidgetDisplayValue,
@@ -279,7 +279,7 @@ const hasMatchingAccessibleName = <T extends Gtk.Accessible>(widget: T, options:
         return true;
     }
 
-    const text = getWidgetAccessibleName(widget) ?? "";
+    const text = computeAccessibleName(widget);
 
     return isTextMatch(text, options.name, widget, options);
 };

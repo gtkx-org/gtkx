@@ -2,6 +2,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { getClassType, typeIsA } from "@gtkx/runtime";
 import { sortStringsBy } from "@gtkx/utils";
 import type { WidgetType } from "./types.js";
+import { readMaskedText } from "./editable.js";
 import { type Container, traverse, traverseAccessibles } from "./traversal.js";
 import { buildInaccessibilityCheck, getWidgetAccessibleName, getWidgetLevel } from "./widget-accessible-properties.js";
 import { getTypeTag } from "./widget-getters.js";
@@ -68,7 +69,7 @@ const groupByRole = <T extends Gtk.Accessible>(accessibles: Iterable<T>): Map<st
 const getRoles = (container: Container): Map<string, Gtk.Widget[]> => groupByRole(traverse(container));
 
 const formatAccessiblePreview = (accessible: Gtk.Accessible): string => {
-    const name = getWidgetAccessibleName(accessible);
+    const name = getWidgetAccessibleName(accessible, readMaskedText);
     const tagName = getTypeTag(accessible);
     const roleAttr = formatRole(accessible.getAccessibleRole());
     const nameDisplay = name ? `Name "${name}"` : 'Name ""';
