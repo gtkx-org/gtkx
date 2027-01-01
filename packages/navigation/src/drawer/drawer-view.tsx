@@ -18,6 +18,7 @@ import { ScenePage } from "../shared/scene-page.js";
 import { usePopToTopOnBlur } from "../shared/use-pop-to-top-on-blur.js";
 import { DrawerCollapsedContext } from "./drawer-collapsed-context.js";
 import { DrawerItemList } from "./drawer-item-list.js";
+import { DrawerPane } from "./drawer-pane.js";
 import { DrawerStatusContext, getDrawerStatus } from "./drawer-status.js";
 import { DrawerToggle } from "./drawer-toggle.js";
 
@@ -139,8 +140,10 @@ const DrawerView = ({ state, navigation, descriptors, drawerContent, ...config }
                     onNotifyShowSidebar={onShowSidebarChanged}
                     sidebar={<>{sidebar}</>}
                 >
-                    <AdwToolbarView
-                        accessibleLabel={descriptor.options.title ?? descriptor.route.name}
+                    <DrawerPane
+                        screenKey={focused.key}
+                        title={descriptor.options.title ?? descriptor.route.name}
+                        isAnnounced={drawerContent !== undefined}
                         top={<DrawerHeader descriptor={descriptor} navigation={navigation} />}
                     >
                         <AdwViewStack visibleChildName={focused.key}>
@@ -153,7 +156,7 @@ const DrawerView = ({ state, navigation, descriptors, drawerContent, ...config }
                                 />
                             ))}
                         </AdwViewStack>
-                    </AdwToolbarView>
+                    </DrawerPane>
                 </AdwOverlaySplitView>
             </DrawerStatusContext>
         </DrawerCollapsedContext>
