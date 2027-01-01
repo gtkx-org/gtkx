@@ -1,7 +1,8 @@
 import type { ResolvedReactCompilerOptions } from "@gtkx/config/internal";
 import type { SourceMapPayload } from "node:module";
 import { errorMessage, isPathInside, warn } from "@gtkx/utils";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, matchesGlob, relative, resolve } from "node:path";
 import { transformWithOxc } from "vite";
@@ -15,6 +16,7 @@ import { compileSource, isMemoizable } from "../vite-plugins/react-compiler.js";
 import { locatedFiles, locatedMessage } from "../vite-plugins/self-contained.js";
 import { stripQuery } from "../vite-plugins/strip-query.js";
 import { addonLibraries } from "./addon-libraries.js";
+import { cleanUpByExit } from "./exit-cleanup.js";
 import { listFilesRecursive } from "./list-files.js";
 import { createStagingDirectory } from "./output-directory.js";
 import { readFileIfExists } from "./read-file.js";
@@ -34,6 +36,10 @@ type AssetImport = {
 };
 
 type TypeScriptOptions = Record<string, boolean | string | null>;
+
+type TypeScriptProject = Disposable & {
+    path: string;
+};
 
 const SOURCE_DIR = "src";
 const VITEST_DEFAULT_INCLUDE = "**/*.{test,spec}.?(c|m)[jt]s?(x)";
@@ -56,6 +62,8 @@ const PRESERVED_JSX_MESSAGE =
 const EMIT_OPTIONS: TypeScriptOptions = {
     noEmit: false,
     emitDeclarationOnly: false,
+    composite: false,
+    incremental: false,
     declaration: true,
     declarationDir: null,
     tsBuildInfoFile: null,
@@ -98,26 +106,29 @@ const libraryModules = async (root: string): Promise<string[]> => {
     );
 };
 
+const createTypeScriptProject = (root: string, configuration: object): TypeScriptProject => {
+    const path = join(root, `tsconfig.gtkx-${randomUUID()}.json`);
+    const remove = cleanUpByExit(() => rmSync(path, { force: true }));
+    writeFileSync(path, JSON.stringify(configuration));
+
+    return { path, [Symbol.dispose]: remove };
+};
+
 const compileModules = async (
     root: string,
     modules: string[],
     outDir: string,
     options: TypeScriptOptions = {},
 ): Promise<void> => {
-    using staging = createStagingDirectory(root, "library-");
-    const project = join(staging.path, "tsconfig.json");
     const sourceDir = join(root, SOURCE_DIR);
 
-    writeFileSync(
-        project,
-        JSON.stringify({
-            extends: join(root, "tsconfig.json"),
-            compilerOptions: { ...EMIT_OPTIONS, rootDir: sourceDir, outDir, ...options },
-            include: [...modules, join(sourceDir, "**/*.d.ts")],
-        }),
-    );
+    using project = createTypeScriptProject(root, {
+        extends: join(root, "tsconfig.json"),
+        compilerOptions: { ...EMIT_OPTIONS, rootDir: sourceDir, outDir, ...options },
+        include: [...modules, join(sourceDir, "**/*.d.ts")],
+    });
 
-    await runLongCliTool({ tool: typescriptCompiler(root), args: ["--project", project], options: { cwd: root } });
+    await runLongCliTool({ tool: typescriptCompiler(root), args: ["--project", project.path], options: { cwd: root } });
 };
 
 const writeComponent = async (source: string, output: string, { code, map }: CompilerOutput): Promise<void> => {
