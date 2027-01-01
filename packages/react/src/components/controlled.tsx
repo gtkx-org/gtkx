@@ -3,6 +3,7 @@ import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { kebabCase } from "@gtkx/utils";
 import { type ReactNode, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import type { Props } from "../reconciler/registry.js";
 import { applyControlledValue, type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
@@ -18,6 +19,7 @@ type ControlOptions<P extends GObject.Object, V> = ControlledValue<P, V> & {
     parse?: (value: unknown) => V | undefined;
     adoptedChildType?: string;
     dismissedThrough?: string;
+    isWrittenOnMount?: boolean;
 };
 
 const createControlledComponent = <P extends GObject.Object, V>(
@@ -25,7 +27,7 @@ const createControlledComponent = <P extends GObject.Object, V>(
     prop: string,
     operations: ControlOptions<P, V>,
 ): NamedComponent<object> => {
-    const { dismissedThrough } = operations;
+    const { dismissedThrough, isWrittenOnMount = true } = operations;
 
     const ControlledElement = (props: object): ReactNode => {
         const nativeProps: Props = { ...props };
@@ -48,12 +50,14 @@ const createControlledComponent = <P extends GObject.Object, V>(
             [notify],
         );
 
-        const runOuter = nativeProps.runOnMount as ((object: P) => void) | undefined;
+        if (isWrittenOnMount) {
+            const runOuter = nativeProps.runOnMount as ((object: P) => void) | undefined;
 
-        nativeProps.runOnMount = (object: P): void => {
-            runOuter?.(object);
-            applyControlledValue(object, value, prop, operations);
-        };
+            nativeProps.runOnMount = (object: P): void => {
+                runOuter?.(object);
+                applyControlledValue(object, value, prop, operations);
+            };
+        }
 
         nativeProps.ref = mergedRef;
         Reflect.deleteProperty(nativeProps, prop);
@@ -257,7 +261,7 @@ const createToggleGroupComponent = (Component: NamedComponent<Props>): NamedComp
 const createOpenStateComponent = <P extends GObject.Object>(
     Component: NamedComponent<Props>,
     prop: string,
-    operations: Omit<ControlledValue<P, boolean>, "signal">,
+    operations: Omit<ControlOptions<P, boolean>, "signal">,
 ): NamedComponent<object> =>
     createControlledComponent<P, boolean>(Component, prop, {
         signal: `notify::${kebabCase(prop)}`,
@@ -267,12 +271,20 @@ const createOpenStateComponent = <P extends GObject.Object>(
             : { dismissedThrough: `onNotify${prop.charAt(0).toUpperCase()}${prop.slice(1)}` }),
     });
 
+/**
+ * TODO: An overlay split view of libadwaita 1.9 gives its content a negative width when its sidebar starts closed and
+ * opens before the first frame. Without Glitter, `showSidebar` is therefore first written in the layout effect, where a
+ * sidebar that an effect opens is open from the first frame. Write it on mount, as for the other views, once GTKX 3
+ * requires Glitter.
+ * https://github.com/gtkx-org/gtkx/issues/3591
+ */
 const createOverlaySplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.OverlaySplitView>(Component, "showSidebar", {
         read: (view) => view.getShowSidebar(),
         write: (view, isShown) => {
             view.setShowSidebar(isShown);
         },
+        isWrittenOnMount: future.v3UseGlitter,
     });
 
 const createNavigationSplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>

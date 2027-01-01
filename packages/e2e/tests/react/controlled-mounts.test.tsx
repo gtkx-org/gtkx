@@ -12,9 +12,11 @@ import {
 } from "@gtkx/jsx/adw";
 import { GtkBox, GtkButton, GtkLabel, GtkSearchBar, GtkSearchEntry, GtkStack, GtkStackPage } from "@gtkx/jsx/gtk";
 import { rootElement } from "@gtkx/react";
-import { render } from "@gtkx/testing";
-import { createRef } from "react";
+import { render, waitFor } from "@gtkx/testing";
+import { createRef, useEffect, useReducer } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type MountCase = {
     name: string;
@@ -133,7 +135,7 @@ const MOUNT_CASES = [
             return revealer instanceof Gtk.Revealer && revealer.getChildRevealed();
         },
     }),
-];
+].filter(({ name }) => future.v3UseGlitter || name !== "AdwOverlaySplitView showSidebar");
 
 const OPENINGS: { place: string; open: (view: ReactNode) => Promise<void> }[] = [
     {
@@ -186,6 +188,17 @@ const sampleFrames = <V,>(widget: Gtk.Widget, sample: () => V): Promise<V[]> =>
         });
     });
 
+const OpeningSidebar = ({ ref }: { ref: Ref<Adw.OverlaySplitView> }): ReactNode => {
+    const [isShown, show] = useReducer(() => true, false);
+    useEffect(show, [show]);
+
+    return (
+        <AdwOverlaySplitView ref={ref} showSidebar={isShown} sidebar={<GtkLabel label="Sidebar" />}>
+            <GtkLabel label="Content" />
+        </AdwOverlaySplitView>
+    );
+};
+
 describe.each(OPENINGS)("a view mounted $place", ({ open }) => {
     it.each(MOUNT_CASES)("shows the rendered $name from its first frame", async ({ view, isAtRest }) => {
         const sampled = Promise.withResolvers<boolean[]>();
@@ -212,6 +225,20 @@ describe.each(OPENINGS)("a view mounted $place", ({ open }) => {
         );
 
         expect(values.mock.calls).toEqual([[rendered]]);
+    });
+
+    it("opens a sidebar that an effect shows without logging criticals", async () => {
+        const viewRef = createRef<Adw.OverlaySplitView>();
+
+        const criticals = await collectCriticals(async () => {
+            await open(<OpeningSidebar ref={viewRef} />);
+
+            await waitFor(() => {
+                expect(viewRef.current?.getProgress()).toBe(1);
+            });
+        });
+
+        expect(criticals).toEqual([]);
     });
 
     it("focuses the entry of a search bar that is open", async () => {
