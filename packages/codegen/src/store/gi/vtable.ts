@@ -83,6 +83,7 @@ type VtableSlot = {
     vfunc: GirVirtualMethod | undefined;
     byteOffset: number;
     canCall: boolean;
+    note: string | undefined;
     hasInstanceArg: boolean;
     pair?: AsyncPair;
 };
@@ -115,7 +116,7 @@ type VfuncCallable = {
 type VfuncEntry = {
     name: string;
     signature: string;
-    doc: string | undefined;
+    doc: string;
     note: string | undefined;
     tags: JsDocSpec;
 };
@@ -153,6 +154,18 @@ const PROTECTED_SLOT_NOTE = "It is `protected`, so only a subclass chaining up r
 const PUBLIC_SLOT_NOTE = "Calling it from anywhere else re-enters the slot on a live instance.";
 const ASYNC_SLOT_NOTE = "When the promise rejects, the operation fails with the reason as its error.";
 const SIGNAL_DOC = "a signal that aborts when the caller cancels the operation";
+
+const UNCALLABLE_SLOT_NOTE =
+    "Calling the native implementation through this member, `super`, `callVfunc` or `callParent` throws. " +
+    "Overriding it remains supported.";
+
+const SLOT_NOTES: Map<string, string> = new Map([
+    [
+        "Gdk.ContentProviderClass.write_mime_type_async",
+        "An override must close `stream` once it has written the data. The stream otherwise stays open until JavaScript " +
+            "collects its object, and the app that reads the data waits until then.",
+    ],
+]);
 
 const vfuncMemberName = (fieldName: string): string => `vfunc${pascalCase(fieldName)}`;
 
@@ -326,7 +339,9 @@ const collectVtableSlots = (
     const claimedNames: Set<string> = new Set();
 
     for (const { field, slot } of slots) {
-        if (HIDDEN_VTABLE_SLOTS.has(`${namespaceName}.${record.name}.${field.name}`)) {
+        const name = `${namespaceName}.${record.name}.${field.name}`;
+
+        if (HIDDEN_VTABLE_SLOTS.has(name)) {
             continue;
         }
 
@@ -345,8 +360,8 @@ const collectVtableSlots = (
                         underlyingType(context.library, entry.callback.parameters[0]?.type)?.kind ?? "",
                     ),
                 byteOffset: slot.byteOffset,
-                canCall:
-                    `${namespaceName}.${record.name}.${field.name}` !== "OSTree.RepoFinderInterface.resolve_finish",
+                canCall: name !== "OSTree.RepoFinderInterface.resolve_finish",
+                note: SLOT_NOTES.get(name),
             });
         }
     }
@@ -720,19 +735,11 @@ const vfuncMemberKey = (
 const hasCallableVfuncSlots = (context: ModuleContext, namespaceName: string, klass: GirClass): boolean =>
     callableVfuncSlots(context, namespaceName, klass).length > 0;
 
-const slotDoc = (slot: VtableSlot): string | undefined => {
+const slotDoc = (slot: VtableSlot): string => {
     const cDoc = slot.vfunc?.doc ?? slot.field.doc ?? slot.callback.doc;
     const doc = slot.pair === undefined || cDoc === undefined ? cDoc : promiseDoc(cDoc);
 
-    return slot.canCall
-        ? doc
-        : [
-              doc,
-              "Calling the native implementation through this member, `super`, `callVfunc` or `callParent` throws. " +
-                  "Overriding it remains supported.",
-          ]
-              .filter(Boolean)
-              .join("\n\n");
+    return [doc, slot.note, slot.canCall ? undefined : UNCALLABLE_SLOT_NOTE].filter(Boolean).join("\n\n");
 };
 
 const slotDocParameters = (context: ModuleContext, slot: VtableSlot): GirParameter[] => {

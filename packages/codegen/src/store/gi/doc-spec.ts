@@ -1,6 +1,7 @@
 import { SETUP_PROPS, UNRESETTABLE_PROPS } from "@gtkx/config/elements";
 import { toCamelIdentifier } from "@gtkx/utils";
 import type { GirAnnotations } from "../../gir/annotations.js";
+import type { GirClass } from "../../gir/class.js";
 import type { Library } from "../../gir/library.js";
 import type { GirCallable, GirParameter, GirReturnValue } from "../../gir/parameter.js";
 import type { GirProperty } from "../../gir/property.js";
@@ -48,6 +49,10 @@ const MAIN_THREAD_DECODE_NOTE =
 const MARKUP_TEXT_NOTE =
     "The text is Pango markup, so a `&` or a `<` in it can leave the label blank. Pass text that can contain one, such as " +
     "a name the user entered, through `markupEscapeText(text, -1)` from `@gtkx/gi/glib`.";
+
+const ACCEPT_HANDLER_NOTE =
+    "A handler replaces GTK's check that the drop offers one of the target's types and actions, so it must make the " +
+    "check that the target needs, such as `drop.getFormats().containGtype(Gdk.FileList)`.";
 
 const SETUP_NOTES: Record<string, string> = {
     GApplication:
@@ -109,6 +114,14 @@ const PROP_NOTES: Map<string, string> = new Map([
         "An `AdwAboutWindow` and an `AdwPreferencesWindow` keep their last title when it is removed or set to `null`.",
     ],
 ]);
+
+const SIGNAL_NOTES: Map<string, string> = new Map([
+    ["GtkDropTarget:accept", ACCEPT_HANDLER_NOTE],
+    ["GtkDropTargetAsync:accept", ACCEPT_HANDLER_NOTE],
+]);
+
+const signalNoteFor = (klass: GirClass, signal: GirCallable): string | undefined =>
+    SIGNAL_NOTES.get(`${String(klass.glibTypeName)}:${signal.name}`);
 
 const propNoteFor = (glibName: string | undefined, property: GirProperty, isKept: boolean): string | undefined => {
     if (glibName === undefined) {
@@ -214,5 +227,6 @@ export {
     returnsDoc,
     selfHandlerSpec,
     signalHandlerSpec,
+    signalNoteFor,
     THROWS_TEXT,
 };

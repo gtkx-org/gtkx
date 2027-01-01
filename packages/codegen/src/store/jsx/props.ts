@@ -27,7 +27,7 @@ import { ancestorChain, isSameType, isSubtype, supertypes } from "../../gir/ance
 import { type GirProperty, isConstructableProperty } from "../../gir/property.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { elementDocLinksFor } from "../gi/doc-links.js";
-import { annotationSpec, notifySpec, propNoteFor, selfHandlerSpec } from "../gi/doc-spec.js";
+import { annotationSpec, notifySpec, propNoteFor, selfHandlerSpec, signalNoteFor } from "../gi/doc-spec.js";
 import { isKeptWhenRemoved } from "../gi/element-metadata.js";
 import { isBytesTypeName, isClosureTypeName } from "../gi/param-marshal.js";
 import { isNullablePropertyRead, isNullablePropertyWrite } from "../gi/property-accessor.js";
@@ -82,7 +82,7 @@ type PropEntryCollector = {
     imports: Map<string, string>;
     objectPropNames: string[];
     acceptProperty: (property: GirProperty, declaring: DeclaringType) => void;
-    acceptSignal: (signal: GirCallable) => void;
+    acceptSignal: (signal: GirCallable, declaring: DeclaringType) => void;
     acceptDefaultProp: (property: GirProperty, jsName: string) => void;
 };
 
@@ -111,7 +111,7 @@ type InterfacePropsOptions = {
 type IntrinsicElementMemberWalk = IntrinsicElementScope & {
     isIntrinsicElementAncestor: (candidate: GirClass) => boolean;
     acceptProperty: (property: GirProperty, declaring: DeclaringType) => void;
-    acceptSignal: (signal: GirCallable) => void;
+    acceptSignal: (signal: GirCallable, declaring: DeclaringType) => void;
 };
 
 const controlledPropNames: Map<string, Set<string>> = new Map();
@@ -373,7 +373,7 @@ const acceptCollectorProperty = (state: PropCollectorState, property: GirPropert
     }
 };
 
-const acceptCollectorSignal = (state: PropCollectorState, signal: GirCallable): void => {
+const acceptCollectorSignal = (state: PropCollectorState, signal: GirCallable, { klass }: DeclaringType): void => {
     const handlerName = signalHandlerName(signal.name);
 
     if (state.seen.has(handlerName)) {
@@ -389,7 +389,8 @@ const acceptCollectorSignal = (state: PropCollectorState, signal: GirCallable): 
     const handler = signalHandlerCallable(state.owner.library, signal);
     const signature = renderSignalHandler({ types: state.types, signal: handler, selfType: "Self" });
     const links = elementDocLinksFor(state.owner.library, state.owner.namespace);
-    const doc = renderJsDoc(signal.doc, undefined, selfHandlerSpec(links, state.owner.library, signal));
+    const spec = selfHandlerSpec(links, state.owner.library, signal);
+    const doc = renderJsDoc(signal.doc, signalNoteFor(klass, signal), spec);
     state.propLines.push(`${doc}${handlerName}?: (${signature}) | undefined;`);
 };
 
@@ -414,8 +415,8 @@ const createPropEntryCollector = (owner: IntrinsicElementScope): PropEntryCollec
         acceptProperty: (property, declaring) => {
             acceptCollectorProperty(state, property, declaring);
         },
-        acceptSignal: (signal) => {
-            acceptCollectorSignal(state, signal);
+        acceptSignal: (signal, declaring) => {
+            acceptCollectorSignal(state, signal, declaring);
         },
         acceptDefaultProp: (property, jsName) => {
             appendDefaultPropLine(state, property, jsName);
@@ -452,7 +453,7 @@ const buildInterfacePropsEntries = (options: InterfacePropsOptions): IntrinsicEl
     }
 
     for (const signal of iface.signals) {
-        collector.acceptSignal(signal);
+        collector.acceptSignal(signal, { klass: iface, namespace });
     }
 
     return { propLines: collector.propLines, imports: collector.imports, objectPropNames: collector.objectPropNames };
@@ -467,7 +468,7 @@ const walkIntrinsicElementMembers = (walk: IntrinsicElementMemberWalk): void => 
         }
 
         for (const signal of declaring.klass.signals) {
-            acceptSignal(signal);
+            acceptSignal(signal, declaring);
         }
     };
 

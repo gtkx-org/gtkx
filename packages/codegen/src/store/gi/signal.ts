@@ -37,7 +37,7 @@ import { isCallerAllocatedOut, isOutParameter } from "../../gir/parameter.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { indent, renderBlock, renderBracedOrEmpty } from "../../writer/emit.js";
 import { parentCompanionRef } from "./companion.js";
-import { notifySpec, signalHandlerSpec } from "./doc-spec.js";
+import { notifySpec, signalHandlerSpec, signalNoteFor } from "./doc-spec.js";
 import { isNullableInput, isRequiredParameter } from "./method.js";
 import { isAllocatableCallerOut, isRecordInout, renderCallerOutInstance } from "./param-marshal.js";
 
@@ -248,7 +248,8 @@ const renderSignalMap = (spec: SignalMapSpec): string => {
             return [];
         }
 
-        const doc = renderJsDoc(signal.doc, undefined, signalHandlerSpec(context.docLinks, context.library, signal));
+        const handlerSpec = signalHandlerSpec(context.docLinks, context.library, signal);
+        const doc = renderJsDoc(signal.doc, signalNoteFor(klass, signal), handlerSpec);
         const entry = `${doc}${sourceStringLiteral(signal.name)}: ${value};`;
 
         if (!signal.isDetailed || hasDeclaredDetails(context, klass, signal)) {

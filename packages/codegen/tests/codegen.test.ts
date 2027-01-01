@@ -12171,6 +12171,61 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(markdown).not.toContain("gdk_texture_download()");
     });
 
+    it("says what an accept handler and an override of vfuncWriteMimeTypeAsync must do beyond GTK's text", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
+        const libraries = ["Gtk-4.0"];
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries, girPath, gi, jsx });
+
+        const { shown: [provider, target, asyncTarget, signals, asyncSignals] = [] } = propDocumentation(
+            directory.path,
+            `import type { ContentProvider } from "@gtkx/gi/gdk";
+            import type { DropTargetAsyncSignals, DropTargetSignals } from "@gtkx/gi/gtk";
+            import type { GtkDropTargetAsyncProps, GtkDropTargetProps } from "@gtkx/jsx/gtk";
+            export declare const shown: (
+                provider: ContentProvider,
+                target: GtkDropTargetProps,
+                asyncTarget: GtkDropTargetAsyncProps,
+                signals: DropTargetSignals,
+                asyncSignals: DropTargetAsyncSignals,
+            ) => void;`,
+        );
+
+        const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
+
+        const page = (symbol: string) => {
+            const result = reference.lookup(symbol);
+
+            return result.outcome === "page" ? result.markdown : "";
+        };
+
+        for (const documentation of [
+            provider?.vfuncWriteMimeTypeAsync,
+            page("Gdk.ContentProvider.vfuncWriteMimeTypeAsync"),
+        ]) {
+            expect(documentation).toMatch(/The given `stream` will not be closed[^]*must close `stream`/);
+        }
+
+        for (const documentation of [
+            target?.onAccept,
+            asyncTarget?.onAccept,
+            signals?.accept,
+            asyncSignals?.accept,
+            page("GtkDropTarget"),
+            page("GtkDropTargetAsync"),
+            page("Gtk.DropTarget"),
+            page("Gtk.DropTargetAsync"),
+        ]) {
+            expect(documentation).toContain("replaces GTK's check");
+        }
+    });
+
     it("indexes upstream class, function and documentation contracts", () => {
         const reference = loadApiReference({
             libraries: ["Gio-2.0"],
