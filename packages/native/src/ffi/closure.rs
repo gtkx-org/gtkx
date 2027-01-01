@@ -958,28 +958,42 @@ impl ClosureData {
             returned.map(drop)
         })();
 
-        if let Err(error) = outcome {
-            let error = match error {
-                CallbackError::Thrown(error) => error,
-                CallbackError::Infrastructure(error) => napi::Error::new(
-                    Status::GenericFailure,
-                    format!("callback: {error:#} (return type: {})", self.return_codec),
-                ),
-            };
-            // SAFETY: as above.
-            unsafe {
-                self.deliver_thrown(&env, error, args);
-                self.fail(&env, args, result);
+        // SAFETY: as above, and a call that succeeded has written its result.
+        unsafe {
+            match outcome {
+                Ok(()) => self.explain_failure(args, result.cast()),
+                Err(error) => {
+                    self.deliver_thrown(&env, self.thrown_error(error), args);
+                    self.fail(&env, args, result);
+                }
             }
-        } else if let Some(word) = self.failure_return
-            // SAFETY: as above, and the result was just written for the C caller.
-            && unsafe { result.cast::<u64>().read() } == word
-        {
-            // SAFETY: as above.
-            unsafe { self.ensure_error(args, "failed without throwing an error") };
         }
 
         state_ptr
+    }
+
+    fn thrown_error(&self, error: CallbackError) -> napi::Error {
+        match error {
+            CallbackError::Thrown(error) => error,
+            CallbackError::Infrastructure(error) => napi::Error::new(
+                Status::GenericFailure,
+                format!("callback: {error:#} (return type: {})", self.return_codec),
+            ),
+        }
+    }
+
+    /// Gives the C caller an error when the callback returned a failure without throwing.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Self::report_failure`], and `result` must hold what the call returned.
+    unsafe fn explain_failure(&self, args: *const *const c_void, result: *const u64) {
+        // SAFETY: the caller passes the argument array and the return word of a running call.
+        unsafe {
+            if self.failure_return == Some(result.read()) {
+                self.ensure_error(args, "failed without throwing an error");
+            }
+        }
     }
 
     /// Empties the outputs that the callback writes through a reference, so that one it does not

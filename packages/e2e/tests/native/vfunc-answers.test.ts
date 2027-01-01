@@ -1,4 +1,5 @@
 import type * as GObjectNamespace from "@gtkx/gi/gobject";
+import type { AnyClass } from "@gtkx/utils";
 import { registerClass } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable } from "@gtkx/utils";
@@ -8,6 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
+
+type SubjectInterface = AnyClass & { __impl__: (impl: object) => { existsSync: () => boolean } };
 
 const directory = mkdtempSync(join(tmpdir(), "gtkx-vfunc-answers-"));
 const library = join(directory, "libgtkx-subject-exists.so");
@@ -78,7 +81,7 @@ await runCodegen({
 const GObject = (await import(join(linkDir, "gobject", "index.js"))) as typeof GObjectNamespace;
 
 const { Subject } = (await import(join(linkDir, "polkit", "index.js"))) as {
-    Subject: { new (): object; prototype: { existsSync: () => boolean } };
+    Subject: SubjectInterface;
 };
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -90,6 +93,6 @@ test("a vfunc that answers a question returns false to the C caller without an e
         }
     }
 
-    registerClass(Missing, { typeName: "GtkxMissingSubject", implements: [Subject] });
-    expect(Subject.prototype.existsSync.call(new Missing())).toBe(false);
+    const Registered = registerClass(Missing, { typeName: "GtkxMissingSubject", implements: [Subject] });
+    expect(new Registered().existsSync()).toBe(false);
 });

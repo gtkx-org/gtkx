@@ -88,7 +88,7 @@ type VtableSlot = {
     canCall: boolean;
     note: string | undefined;
     isRequired: boolean;
-    isFalseAnswer: boolean;
+    canAnswerNegatively: boolean;
     hasInstanceArg: boolean;
     pair?: AsyncPair;
 };
@@ -179,20 +179,24 @@ const SLOT_NOTES: Map<string, string> = new Map([
     ],
 ]);
 
-const FALSE_ANSWERS: Set<string> = new Set([
+const NEGATIVE_ANSWERS: Set<string> = new Set([
     "Camel.SaslClass.try_empty_password_sync",
     "Camel.SessionClass.addressbook_contains_sync",
     "Camel.StoreClass.can_refresh_folder",
     "EDataBook.BookBackendSyncClass.contains_email_sync",
     "GUPnP.AclInterface.is_allowed_finish",
+    "Gcr.PromptInterface.prompt_password_finish",
+    "Gio.TlsDatabaseClass.lookup_certificate_issuer",
+    "Gio.TlsDatabaseClass.lookup_certificate_issuer_finish",
     "NM.VpnPluginOldClass.need_secrets",
     "NM.VpnServicePluginClass.need_secrets",
     "Polkit.SubjectIface.exists_finish",
     "Polkit.SubjectIface.exists_sync",
     "Secret.BackendInterface.clear_finish",
+    "Secret.BackendInterface.lookup_finish",
+    "Secret.ServiceClass.prompt_finish",
+    "Secret.ServiceClass.prompt_sync",
 ]);
-
-const POINTER_KINDS: Set<string> = new Set(["class", "interface", "record", "carray"]);
 
 const vfuncMemberName = (fieldName: string): string => `vfunc${pascalCase(fieldName)}`;
 
@@ -405,7 +409,7 @@ const collectVtableSlots = (
                 canCall: name !== "OSTree.RepoFinderInterface.resolve_finish",
                 note: SLOT_NOTES.get(name),
                 isRequired: REQUIRED_VFUNCS.has(name),
-                isFalseAnswer: FALSE_ANSWERS.has(name),
+                canAnswerNegatively: NEGATIVE_ANSWERS.has(name),
             });
         }
     }
@@ -1070,21 +1074,29 @@ const renderAsyncPair = (context: ModuleContext, vtable: Vtable, slot: VtableSlo
 const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot: VtableSlot): string =>
     `${slot.key}: ${renderBraced(slotDescriptorLines(context, vtable, slot).join("\n"))},`;
 
-const isPointerReturn = (type: GirType | undefined): boolean =>
-    type?.kind === "primitive" ? type.category === "string" : type !== undefined && POINTER_KINDS.has(type.kind);
+const failsWithZero = (type: GirType | undefined, isNullable: boolean): boolean => {
+    switch (type?.kind) {
+        case "primitive":
+            return type.category === "boolean" || (type.category === "string" && !isNullable);
+        case "carray":
+            return type.isZeroTerminated && !isNullable;
+        case "class":
+        case "interface":
+        case "record":
+            return !isNullable;
+        default:
+            return false;
+    }
+};
 
-const failureReturn = (context: ModuleContext, { callback, isFalseAnswer }: VtableSlot): string | undefined => {
+const failureReturn = (context: ModuleContext, { callback, canAnswerNegatively }: VtableSlot): string | undefined => {
     const type = underlyingType(context.library, callback.returnValue.type);
 
-    if (type?.kind === "primitive" && type.category === "boolean") {
-        return isFalseAnswer ? undefined : "0";
+    if (canAnswerNegatively || (type?.kind === "enum" && type.value.kind === "bitfield")) {
+        return undefined;
     }
 
-    if (isPointerReturn(type)) {
-        return callback.returnValue.nullable ? undefined : "0";
-    }
-
-    return type?.kind === "enum" && type.value.kind === "bitfield" ? undefined : callbackErrorReturn(context, callback);
+    return failsWithZero(type, callback.returnValue.nullable) ? "0" : callbackErrorReturn(context, callback);
 };
 
 const slotErrorLines = (context: ModuleContext, slot: VtableSlot): string[] => {

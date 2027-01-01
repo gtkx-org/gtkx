@@ -46,7 +46,7 @@ pub struct FunctionPlan {
     pub(crate) fallback_arg_index: Option<usize>,
     /// The argument that holds the values of the signal emission a call is for.
     pub(crate) emission_values_index: Option<usize>,
-    /// The return word a callback that can throw reports failure with, when not zero.
+    /// The return word a callback that can throw reports a thrown error with, zero when absent.
     pub(crate) error_return: Option<u64>,
     /// The return word that tells the C caller of a callback that the call failed.
     pub(crate) failure_return: Option<u64>,
@@ -240,9 +240,30 @@ fn completion_index(layout: &CallLayout, arg_codecs: &[Codec]) -> Result<Option<
     Ok(Some(index))
 }
 
-/// The return word for an integer that a callback's options give, when they do. Zero also stands for
-/// `false` and null.
-fn option_return_word(value: Option<i32>, return_codec: &Codec) -> Result<Option<u64>> {
+/// The return word a callback reports a thrown error with, when its options give one.
+fn error_return_word(
+    callback: Option<&CallbackOptions>,
+    return_codec: &Codec,
+) -> Result<Option<u64>> {
+    return_word(
+        callback.and_then(|options| options.error_return),
+        return_codec,
+    )
+}
+
+/// The return word a callback reports a failure with, when its options give one.
+fn failure_return_word(
+    callback: Option<&CallbackOptions>,
+    return_codec: &Codec,
+) -> Result<Option<u64>> {
+    return_word(
+        callback.and_then(|options| options.failure_return),
+        return_codec,
+    )
+}
+
+/// The word that returns an integer, where zero also stands for `false` and null.
+fn return_word(value: Option<i32>, return_codec: &Codec) -> Result<Option<u64>> {
     match (value, return_codec) {
         (None, _) => Ok(None),
         (Some(0), _) => Ok(Some(0)),
@@ -352,14 +373,8 @@ pub(crate) fn prepare(
     let fallback_return = fallback_return_word(callback.as_ref(), &return_codec)?;
     let fallback_arg_index = fallback_arg_index(callback.as_ref(), &arg_codecs, &return_codec)?;
     let emission_values_index = emission_values_index(callback.as_ref(), &arg_codecs)?;
-    let error_return = option_return_word(
-        callback.as_ref().and_then(|options| options.error_return),
-        &return_codec,
-    )?;
-    let failure_return = option_return_word(
-        callback.as_ref().and_then(|options| options.failure_return),
-        &return_codec,
-    )?;
+    let error_return = error_return_word(callback.as_ref(), &return_codec)?;
+    let failure_return = failure_return_word(callback.as_ref(), &return_codec)?;
     let is_return_required = is_return_required(callback.as_ref(), &arg_codecs, &return_codec)?;
     if user_data_index.is_some_and(|index| index >= arg_codecs.len()) {
         return Err(Error::from_reason(
