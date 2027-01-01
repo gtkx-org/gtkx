@@ -1,4 +1,4 @@
-import type { Error as GLibError } from "@gtkx/gi/glib";
+import type * as GLib from "@gtkx/gi/glib";
 import { defineStatics, updateErrorMessage } from "@gtkx/runtime/internal";
 import { DBusError as GeneratedDBusError, dbusErrorStripRemoteError as generatedStripRemoteError } from "../gio.js";
 
@@ -19,7 +19,7 @@ const DBusError: typeof GeneratedDBusError = /* @__PURE__ */ defineStatics(Gener
  * @returns true if information was stripped; false otherwise
  * @since 2.26
  */
-function dbusErrorStripRemoteError(error: GLibError): boolean {
+function dbusErrorStripRemoteError(error: GLib.Error): boolean {
     const isStripped = generatedStripRemoteError(error);
     updateErrorMessage(error);
 
