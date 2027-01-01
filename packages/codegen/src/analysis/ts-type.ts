@@ -83,6 +83,16 @@ const TYPED_ARRAY_INPUT_TYPES: Partial<Record<PrimitiveCategory, string>> = {
 
 const NUMBER_INPUT_CATEGORIES: Set<PrimitiveCategory> = new Set(["bigint64", "biguint64", "unichar"]);
 
+const OUTPUT_TYPE_OPTIONS: ModuleTypeOptions = {
+    isValueWidened: false,
+    isBytesWidened: false,
+    isClosureWidened: false,
+    isGtypeWidened: false,
+    isInput: false,
+    canAcceptReadonlyArrays: false,
+    canAcceptTypedArrayViews: false,
+};
+
 const willEmitEntity = (library: Library, type: EntityType): boolean =>
     isEmittableEntity(type.value) && (type.kind !== "record" || isAdmittedRecord(library, type.value));
 
@@ -312,16 +322,6 @@ const renderModuleType = (
     const base = renderBaseType(context.library, moduleTarget(context, options), ref);
 
     return isNullable ? `${base} | null` : base;
-};
-
-const OUTPUT_TYPE_OPTIONS: ModuleTypeOptions = {
-    isValueWidened: false,
-    isBytesWidened: false,
-    isClosureWidened: false,
-    isGtypeWidened: false,
-    isInput: false,
-    canAcceptReadonlyArrays: false,
-    canAcceptTypedArrayViews: false,
 };
 
 const renderTsType = (context: ModuleContext, ref: TypeId | undefined, isNullable = false): string =>
