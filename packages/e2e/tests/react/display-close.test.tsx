@@ -1,8 +1,11 @@
 import * as Gdk from "@gtkx/gi/gdk";
+import * as Gtk from "@gtkx/gi/gtk";
+import { isNativeHandleAlive } from "@gtkx/runtime/internal";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
+import { finalizationWitness, gcUntil } from "../helpers/native-utils.js";
 
 const loader = new URL("../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
 const UNUSABLE_RELEASED_MEMORY = { GLIBC_TUNABLES: "glibc.malloc.tcache_count=0:glibc.malloc.perturb=128" };
@@ -89,5 +92,25 @@ describe("a display that closes", () => {
 
     it("lets a surface be disposed after it", async ({ signal }) => {
         expect(await runFixture("closed-display-surface.ts", [], UNUSABLE_RELEASED_MEMORY, signal)).toBe("disposed");
+    });
+
+    it("lives as long as a window that was shown on it", async () => {
+        const windows: Gtk.Window[] = [];
+
+        const witness = (() => {
+            const display = openDisplay();
+            const window = new Gtk.Window({ display });
+            windows.push(window);
+            window.destroy();
+            display.close();
+
+            return finalizationWitness(display);
+        })();
+
+        await gcUntil(() => !isNativeHandleAlive(witness), 10);
+        expect(isNativeHandleAlive(witness)).toBe(true);
+        windows.length = 0;
+        await gcUntil(() => !isNativeHandleAlive(witness));
+        expect(isNativeHandleAlive(witness)).toBe(false);
     });
 });
