@@ -13,6 +13,7 @@ type ProjectFile = {
 
 type SourceModule = ProjectFile & {
     source: string;
+    declarationSource?: string | undefined;
 };
 
 type ProjectContext = {
@@ -306,7 +307,7 @@ const transpileOptions = (compilerOptions: ts.CompilerOptions, fileName: string)
 
 const transpileDeclaration = (module: SourceModule, shouldRemoveComments = false): ts.TranspileOutput =>
     ts.transpileDeclaration(
-        module.source,
+        module.declarationSource ?? module.source,
         transpileOptions({ ...DECLARATION_OPTIONS, removeComments: shouldRemoveComments }, module.fileName),
     );
 

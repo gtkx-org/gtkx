@@ -35,7 +35,8 @@ type TypedEnum = {
      * `GObject.typeFromName` finds the type afterwards.
      */
     readonly __type__: bigint;
-    readonly [enumTypeTag]: true;
+    /** Name of the enumeration or flags member that has a value. An error domain has no names by value. */
+    readonly [value: number]: string | undefined;
 };
 
 /**

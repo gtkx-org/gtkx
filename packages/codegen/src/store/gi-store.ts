@@ -23,6 +23,7 @@ import {
 type GiNamespaceInput = {
     directory: string;
     rawSource: string;
+    rawDeclarationSource: string;
     rawBootstrapSource: string;
     rawRegistrationSource: string;
     girFile: string;
@@ -76,10 +77,15 @@ const collectStoreSources = (
     const collected: SourceModule[] = [];
 
     for (const namespace of namespaces) {
-        const { directory, rawSource, rawBootstrapSource, girFile } = namespace;
+        const { directory, rawSource, rawDeclarationSource, rawBootstrapSource, girFile } = namespace;
 
         collected.push(
-            { fileName: `${directory}/${directory}.ts`, source: rawSource, origin: girFile },
+            {
+                fileName: `${directory}/${directory}.ts`,
+                source: rawSource,
+                declarationSource: rawDeclarationSource,
+                origin: girFile,
+            },
             ...overrideFiles(directory),
             barrelFile(namespace),
             { fileName: `${directory}/bootstrap.ts`, source: rawBootstrapSource, origin: girFile },

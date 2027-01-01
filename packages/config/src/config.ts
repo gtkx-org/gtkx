@@ -1192,6 +1192,23 @@ type FutureOptions = {
      * @defaultValue `false`: the types accept a call without these properties, and the constructor throws
      */
     v3RequiredConstructProps?: boolean | undefined;
+    /**
+     * Whether type errors, editors and the declarations of a library show enumerations under their public names, such
+     * as `Gtk.Orientation` instead of `Gtk.$Orientation`. A type inferred from a member of a flags type that has no
+     * member for 0, such as `Gtk.ApplicationInhibitFlags`, keeps the private name.
+     *
+     * TypeScript then knows the value of each member in an enumeration of your own, such as
+     * `enum Direction { Row = Gtk.Orientation.HORIZONTAL }`. It refuses a number that none of its members has, and with
+     * `isolatedDeclarations` it refuses to export such an enumeration. Write the numbers there instead.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * Since 2.20.
+     *
+     * @defaultValue `false`: they show the private names, such as `Gtk.$Orientation`
+     */
+    v3PublicEnumNames?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1257,6 +1274,7 @@ type ResolvedConfig = {
         v3CancelledSearchErrors: boolean;
         v3AsyncSerializers: boolean;
         v3RequiredConstructProps: boolean;
+        v3PublicEnumNames: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1455,6 +1473,7 @@ const futureSchema = z.strictObject({
     v3CancelledSearchErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3AsyncSerializers: z.boolean({ error: "must be a boolean" }).optional(),
     v3RequiredConstructProps: z.boolean({ error: "must be a boolean" }).optional(),
+    v3PublicEnumNames: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1669,6 +1688,7 @@ const resolveFutureFlags = (config: Config): ResolvedConfig["future"] => ({
     v3CancelledSearchErrors: config.future?.v3CancelledSearchErrors === true,
     v3AsyncSerializers: config.future?.v3AsyncSerializers === true,
     v3RequiredConstructProps: config.future?.v3RequiredConstructProps === true,
+    v3PublicEnumNames: config.future?.v3PublicEnumNames === true,
 });
 
 const resolveMcpSettings = (config: Config): McpSettings => ({

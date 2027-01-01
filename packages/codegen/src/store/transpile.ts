@@ -1,12 +1,16 @@
 import type { parseSync } from "oxc-parser";
-import type { OxcError, transformSync } from "oxc-transform";
+import type { isolatedDeclarationSync, OxcError, transformSync } from "oxc-transform";
 import { errorMessage } from "@gtkx/utils";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { DiagnosedFile, SourceModule } from "../compile.js";
 
-type NativeTranspiler = { transform: typeof transformSync; parse: typeof parseSync };
+type NativeTranspiler = {
+    transform: typeof transformSync;
+    declare: typeof isolatedDeclarationSync;
+    parse: typeof parseSync;
+};
 
 const require = createRequire(import.meta.url);
 let nativeTranspiler: NativeTranspiler | null | undefined;
@@ -16,7 +20,12 @@ const loadNativeTranspiler = (): NativeTranspiler | undefined => {
         try {
             const transformer = require("oxc-transform") as typeof import("oxc-transform");
             const parser = require("oxc-parser") as typeof import("oxc-parser");
-            nativeTranspiler = { transform: transformer.transformSync, parse: parser.parseSync };
+
+            nativeTranspiler = {
+                transform: transformer.transformSync,
+                declare: transformer.isolatedDeclarationSync,
+                parse: parser.parseSync,
+            };
         } catch (error) {
             if (!errorMessage(error).startsWith("Cannot find native binding.")) {
                 throw error;
@@ -86,7 +95,7 @@ const transpileModules = (params: { projectDir: string; files: SourceModule[] })
             target: "esnext",
             sourceType: "module",
             jsx: { runtime: "automatic", importSource: "react" },
-            typescript: { rewriteImportExtensions: "rewrite", declaration: { stripInternal: false } },
+            typescript: { rewriteImportExtensions: "rewrite" },
         });
 
         if (transformed.errors.length > 0) {
@@ -94,8 +103,13 @@ const transpileModules = (params: { projectDir: string; files: SourceModule[] })
             continue;
         }
 
-        if (transformed.declaration === undefined) {
-            throw new Error(`No declaration was emitted for ${module.fileName}`);
+        const declarations = { ...module, source: module.declarationSource ?? module.source };
+        const declared = transpiler.declare(module.fileName, declarations.source, { stripInternal: false });
+
+        if (declared.errors.length > 0) {
+            writeFileSync(join(params.projectDir, module.fileName), declarations.source);
+            diagnosed.push(...declared.errors.map((error) => diagnose(declarations, error, "utf8")));
+            continue;
         }
 
         const javascript = { fileName: extension(module.fileName, ".js"), source: transformed.code };
@@ -114,7 +128,7 @@ const transpileModules = (params: { projectDir: string; files: SourceModule[] })
             continue;
         }
 
-        writeFileSync(join(params.projectDir, extension(module.fileName, ".d.ts")), transformed.declaration);
+        writeFileSync(join(params.projectDir, extension(module.fileName, ".d.ts")), declared.code);
 
         writeFileSync(
             join(params.projectDir, javascript.fileName),
