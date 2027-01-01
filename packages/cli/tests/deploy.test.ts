@@ -2715,6 +2715,7 @@ export const cards = (count: number) =>
             expect.objectContaining({ name: "cli-example", "build-options": buildOptions }),
         ]);
 
+        expect(JSON.stringify(manifest.modules)).toContain("lib/libcairo*.so*");
         expect(JSON.stringify(manifest.modules)).toContain("lib/libgtksourceview-5.so.0*");
         expect(JSON.stringify(manifest.modules)).toContain("Files: lib/cli-example-report/glitter/*");
         expect(JSON.stringify(manifest.modules)).toContain("dist-report/glitter/lib/libgtk-4.so.1");

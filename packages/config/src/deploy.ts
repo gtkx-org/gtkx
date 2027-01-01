@@ -422,8 +422,8 @@ type DeployFlatpakSourceOptions = {
 type DeployFlatpakOptions = {
     /**
      * Package local build output or build from a pinned Git source inside the SDK. A source build of an app that uses
-     * Glitter also builds its GTK, libadwaita and Pango from source, and GtkSourceView, VTE and libshumate if the app
-     * uses them.
+     * Glitter also builds its GTK, libadwaita, Cairo and Pango from source, and GtkSourceView, VTE and libshumate if the
+     * app uses them.
      *
      * @defaultValue `"prebuilt"`
      */
