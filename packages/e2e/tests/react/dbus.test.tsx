@@ -467,6 +467,18 @@ describe("exportDBusObject and createDBusProxy", () => {
         );
     });
 
+    it("replies with the message of a thrown GLib.Error and its D-Bus name once", async () => {
+        const { service } = await exportShapes();
+        const proxy = await shapesProxy(service);
+
+        for (const name of ["com.example.Error.Denied", "org.freedesktop.DBus.Error.AccessDenied"]) {
+            await expect(proxy.Fail(name)).rejects.toHaveProperty(
+                "message",
+                Gio.DBusError.newForDbusError(name, "custom").message,
+            );
+        }
+    });
+
     it("replies Failed when a promise rejects or a result does not fit the signature", async () => {
         const service = await connect();
         const xml: string = SHAPES_XML;

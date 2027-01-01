@@ -112,6 +112,7 @@ export {
     resolveWrapperClass,
     setHandle,
     unregisteredLabel,
+    updateErrorMessage,
     wrapHandle,
     type WrapperClassResolver,
 } from "./registry.js";

@@ -520,9 +520,14 @@ function createHandleWrapper(handle: ExternalObject<Handle>, cls: AnyClass): obj
 function createErrorWrapper(handle: ExternalObject<Handle>, cls: AnyClass): Error {
     const error = Reflect.construct(Error, [], cls) as Error;
     setHandle(error, handle);
-    Object.defineProperty(error, "message", { value: error.message });
+    updateErrorMessage(error);
 
     return error;
+}
+
+function updateErrorMessage(error: Error): void {
+    Reflect.deleteProperty(error, "message");
+    Object.defineProperty(error, "message", { value: error.message, configurable: true });
 }
 
 function ownedFundamentalKey(handle: ExternalObject<Handle>): number | undefined {
@@ -958,6 +963,7 @@ export {
     reportDroppedInstanceClass,
     resolveWrapperType,
     unregisteredLabel,
+    updateErrorMessage,
     wrapCallScopedObject,
     wrapObject,
     type InterfaceClass,
