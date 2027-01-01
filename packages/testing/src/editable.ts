@@ -56,11 +56,14 @@ const isPasswordWidget = (widget: Gtk.Accessible): widget is Gtk.Editable & Gtk.
 const readMaskedText = (widget: EditableTarget): string => {
     const field = findPasswordField(widget);
 
-    return field === null ? readEditableText(widget) : field.getInvisibleChar().repeat(field.getTextLength());
+    return field === null
+        ? readEditableText(widget)
+        : field.getInvisibleChar().replace("\0", " ").repeat(field.getTextLength());
 };
 
 export {
     EDITABLE_ROLES,
+    findTextField,
     isEditable,
     isPasswordWidget,
     getEditableDelegate,

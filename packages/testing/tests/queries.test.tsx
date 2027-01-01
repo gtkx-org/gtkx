@@ -47,6 +47,8 @@ import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import {
     cleanup,
+    computeAccessibleDescription,
+    computeAccessibleName,
     findAllByDisplayValue,
     findAllByLabelText,
     findAllByName,
@@ -746,6 +748,57 @@ describe("text that a password field gives to another widget", () => {
 
         expect(screen.getByName("cell")).toHaveAccessibleName(DOTS);
         expect(screen.getByName("copy")).toHaveAccessibleName(DOTS);
+    });
+
+    it("is the text in an accessible description while the field shows it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="copy" label="Copy" accessibleDescribedBy={targets} />}
+                labeller={(ref) => <GtkPasswordEntry ref={ref} text="hunter2" showPeekIcon />}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByName("copy")).toHaveAccessibleDescription("hunter2");
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Hide Text" }));
+        expect(screen.getByName("copy")).toHaveAccessibleDescription(DOTS);
+    });
+
+    it.runIf(future.v3SpokenNames)("is the text in an accessible name while the field shows it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => <GtkButton name="copy" accessibleLabelledBy={targets} />}
+                labeller={(ref) => (
+                    <GtkBox name="cell" accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                        <GtkPasswordEntry ref={ref} text="hunter2" showPeekIcon />
+                    </GtkBox>
+                )}
+            />,
+        );
+
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Show Text" }));
+        expect(screen.getByName("cell")).toHaveAccessibleName("hunter2");
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "hunter2" })).toBe(screen.getByName("copy"));
+        await userEvent.click(screen.getByRole(Gtk.AccessibleRole.IMG, { name: "Hide Text" }));
+        expect(screen.getByName("cell")).toHaveAccessibleName(DOTS);
+        expect(screen.getByName("copy")).toHaveAccessibleName(DOTS);
+    });
+
+    it("is nothing when the field has no character to show for it", async () => {
+        await render(
+            <LabelledBy
+                labelled={(targets) => (
+                    <VBox>
+                        <GtkButton name="named" accessibleLabelledBy={targets} />
+                        <GtkButton name="described" label="Copy" accessibleDescribedBy={targets} />
+                    </VBox>
+                )}
+                labeller={(ref) => <GtkEntry ref={ref} text="hunter2" visibility={false} invisibleChar={0} />}
+            />,
+        );
+
+        expect(computeAccessibleName(screen.getByName("named"))).toBe("");
+        expect(computeAccessibleDescription(screen.getByName("described"))).toBe("");
     });
 });
 

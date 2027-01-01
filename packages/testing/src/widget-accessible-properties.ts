@@ -17,6 +17,7 @@ import {
 import {
     EDITABLE_ROLES,
     type EditableTarget,
+    findTextField,
     isEditable,
     isPasswordWidget,
     readEditableText,
@@ -183,6 +184,12 @@ const getWidgetText = (widget: Gtk.Accessible): string | null =>
     readPropertyText(widget) ?? readAccessibleTextContents(widget);
 
 const nonEmptyText = (text: string | null): string | null => (text === null || text === "" ? null : text);
+
+const readDisplayedText = (widget: EditableTarget): string => {
+    const field = findTextField(widget);
+
+    return field === null ? readEditableText(widget) : (readAccessibleTextContents(field) ?? "");
+};
 
 const getWidgetMaskedText = (widget: Gtk.Accessible): string | null =>
     (isPasswordWidget(widget) ? nonEmptyText(readMaskedText(widget)) : null) ?? getWidgetText(widget);
@@ -673,7 +680,7 @@ const getRelatedParts = (
 
 const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRole): string[] | null => {
     if (role === Gtk.AccessibleRole.TEXT_BOX) {
-        const text = isEditable(accessible) ? readMaskedText(accessible) : null;
+        const text = isEditable(accessible) ? readDisplayedText(accessible) : null;
 
         return hasVisibleText(text) ? [text] : [];
     }
@@ -784,9 +791,11 @@ const getComputedText = (accessible: Gtk.Accessible, property: TextProperty): st
         ? null
         : joinTexts(getTextParts(findButtonWrapper(accessible) ?? accessible, property, new Set(), "widget"));
 
-const readTextContents = (widget: Gtk.Widget): string | null =>
-    readAccessibleTextContents(widget) ??
-    (widget instanceof Gtk.Editable ? nonEmptyText(readMaskedText(widget)) : null);
+const readTextContents = (widget: Gtk.Widget): string | null => {
+    const text = widget instanceof Gtk.Editable ? readDisplayedText(widget) : readAccessibleTextContents(widget);
+
+    return hasVisibleText(text) ? text : null;
+};
 
 const getOwnName = (widget: Gtk.Widget): string | null =>
     future.v3SpokenNames ? getComputedText(widget, Gtk.AccessibleProperty.LABEL) : getInferredName(widget);
