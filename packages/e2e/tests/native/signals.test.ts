@@ -38,6 +38,12 @@ const connectedHandler = (
         null,
     );
 
+const startWaiting = (options?: OnceOptions<Regress.TestObj, "test">) => {
+    const obj = new Regress.TestObj({});
+
+    return { object: new WeakRef(obj), waiting: once(obj, "test", options) };
+};
+
 class Shouter extends Regress.TestObj {}
 class Answerer extends Regress.TestObj {}
 class Quiet extends Regress.TestObj {}
@@ -997,12 +1003,6 @@ test("once stops listening to its signal when the emission settles it", async ()
 test("once rejects for a signal the object does not have", async () => {
     await expect(once(new Regress.TestObj({}), GObject.undeclared("no-such-signal"))).rejects.toThrow(TypeError);
 });
-
-const startWaiting = (options?: OnceOptions<Regress.TestObj, "test">) => {
-    const obj = new Regress.TestObj({});
-
-    return { object: new WeakRef(obj), waiting: once(obj, "test", options) };
-};
 
 test("a pending once keeps its object alive until an emission or an abort settles it", async () => {
     const controller = new AbortController();

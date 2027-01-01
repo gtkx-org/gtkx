@@ -116,15 +116,15 @@ const closureWrapperFor = ({ isRequired, closureSignature }: Arg): ((input: unkn
         ? (input) => toClosure(input, closureSignature)
         : (input) => tryToClosure(input, closureSignature);
 
-const inputWrapperFor = (arg: Arg, connectsHandler: boolean): ((input: unknown) => unknown) | undefined => {
+const inputWrapperFor = (arg: Arg, isHandler: boolean): ((input: unknown) => unknown) | undefined => {
     if (arg.isClosureInvoked === true) {
         const wrapClosure = closureWrapperFor(arg);
 
-        return connectsHandler ? wrapClosure : (input) => wrapClosure(keepAsyncContext(input));
+        return isHandler ? wrapClosure : (input) => wrapClosure(keepAsyncContext(input));
     }
 
     if (arg.type.kind === "callback") {
-        return connectsHandler || callbackScope(arg.type) === "call" ? undefined : keepAsyncContext;
+        return isHandler || callbackScope(arg.type) === "call" ? undefined : keepAsyncContext;
     }
 
     if (arg.isValueRead === true) {

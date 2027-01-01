@@ -55,6 +55,10 @@ const TYPE_ONLY_MEMBERS = new Set([
 const postOffice = `<type name="Office" c:type="PostOffice*"/>`;
 const sent = `<parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>`;
 const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+const FILE = '<type name="Gio.File" c:type="GFile*"/>';
+const TEXT = '<type name="utf8" c:type="const gchar*"/>';
+const NUMBER = '<type name="gint" c:type="int"/>';
+const NULLABLE = 'nullable="1" allow-none="1"';
 const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
 const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
 
@@ -354,14 +358,9 @@ const consumerOutput = (root: string): unknown =>
 const tasksParameter = (name: string, type: string, attributes = ""): string =>
     `<parameter name="${name}" transfer-ownership="none" ${attributes}>${type}</parameter>`;
 
-const FILE = '<type name="Gio.File" c:type="GFile*"/>';
-const TEXT = '<type name="utf8" c:type="const gchar*"/>';
-const NUMBER = '<type name="gint" c:type="int"/>';
-const NULLABLE = 'nullable="1" allow-none="1"';
-
 const tasksStart = (name: string, identifier: string, before: string[], after: string[] = []): string => `
     <function name="${name}" c:identifier="${identifier}">
-      <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+      ${nothing}
       <parameters>
         ${before.join("")}
         ${tasksParameter(
@@ -379,19 +378,20 @@ const tasksFinish = (name: string, identifier: string, source: string, returned:
       <return-value transfer-ownership="full">${returned}</return-value>
       <parameters>
         ${source}
-        ${tasksParameter("result", '<type name="Gio.AsyncResult" c:type="GAsyncResult*"/>')}
+        ${sent}
       </parameters>
     </function>`;
 
 const writeTasksGir = (root: string): string[] => {
     const file = tasksParameter("file", FILE);
     const priority = tasksParameter("io_priority", NUMBER);
+    const isDone = '<type name="gboolean" c:type="gboolean"/>';
+
     const cancellable = tasksParameter(
         "cancellable",
         '<type name="Gio.Cancellable" c:type="GCancellable*"/>',
         NULLABLE,
     );
-    const isDone = '<type name="gboolean" c:type="gboolean"/>';
 
     writeFileSync(
         join(root, "Tasks-1.gir"),
