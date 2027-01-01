@@ -1,10 +1,10 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
-import { useDBusObject, useProperty } from "@gtkx/react";
+import { useBusName, useDBusObject, useProperty } from "@gtkx/react";
 import { act, renderHook, waitFor } from "@gtkx/testing";
-import { useRef, useState } from "react";
+import { StrictMode, useRef, useState } from "react";
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
-import { openConnection } from "../helpers/dbus.js";
+import { hasNameOwner, openConnection } from "../helpers/dbus.js";
 
 type Player = Gio.DBusInterfaceProxy<typeof PLAYER_XML, typeof PLAYER>;
 type Implementation = Gio.DBusImplementation<typeof PLAYER_XML, typeof PLAYER>;
@@ -30,6 +30,7 @@ const PLAYER_XML = `<node>
 
 const PLAYER = "com.example.Player";
 const PATH = "/com/example/Player";
+const NAME = `com.example.Player${process.pid}`;
 
 const createImplementation = (values: Partial<Implementation> = {}): Implementation => ({
     Skip: (count) => count,
@@ -501,5 +502,114 @@ describe("useDBusObject (reports)", () => {
         >();
 
         expectTypeOf(emitMisspelledSignal).toBeFunction();
+    });
+});
+
+describe("useBusName", () => {
+    const ownName = (connection: Gio.DBusConnection, flags?: Gio.BusNameOwnerFlags) =>
+        renderHook(() => useBusName(connection, NAME, flags), { wrapper: StrictMode });
+
+    it("returns null until the bus answers, and then whether the app has the name", async () => {
+        const [first, second] = await Promise.all([connect(), connect()]);
+        const answers: (boolean | null)[] = [];
+
+        const owner = await renderHook(() => {
+            const isOwner = useBusName(first, NAME);
+            answers.push(isOwner);
+
+            return isOwner;
+        });
+
+        await waitFor(() => expect(owner.result.current).toBe(true));
+        expect([...new Set(answers)]).toEqual([null, true]);
+        const waiting = await ownName(second);
+        await waitFor(() => expect(waiting.result.current).toBe(false));
+        await owner.unmount();
+        await waitFor(() => expect(waiting.result.current).toBe(true));
+    });
+
+    it("lets a client call the object as soon as the name appears", async () => {
+        const [service, client] = await Promise.all([connect(), connect()]);
+        const statuses: Promise<string>[] = [];
+
+        const readStatus = async () =>
+            (await Gio.createDBusProxy(client, NAME, PATH, PLAYER_XML, PLAYER)).getRemoteProperty("Status");
+
+        const watch = Gio.busWatchNameOnConnection(
+            client,
+            NAME,
+            Gio.BusNameWatcherFlags.NONE,
+            () => {
+                statuses.push(readStatus());
+            },
+            null,
+        );
+
+        const { result } = await renderHook(() => {
+            const isOwner = useBusName(service, NAME);
+            usePlayer(service);
+
+            return isOwner;
+        });
+
+        await waitFor(() => expect(result.current).toBe(true));
+        await waitFor(() => expect(statuses).toHaveLength(1));
+        await expect(Promise.all(statuses)).resolves.toEqual(["Stopped"]);
+        Gio.busUnwatchName(watch);
+    });
+
+    it("owns the name and the connection it is given last until it unmounts", async () => {
+        const [service, client] = await Promise.all([connect(), connect()]);
+        const other = `${NAME}.Other`;
+        const initialProps: { connection: Gio.DBusConnection | null; name: string } = { connection: null, name: NAME };
+
+        const { result, rerender, unmount } = await renderHook(
+            ({ connection, name }: typeof initialProps) => useBusName(connection, name),
+            { initialProps },
+        );
+
+        const readOwned = () => Promise.all([hasNameOwner(client, NAME), hasNameOwner(client, other)]);
+        expect(result.current).toBeNull();
+        await expect(readOwned()).resolves.toEqual([false, false]);
+        await rerender({ connection: service, name: NAME });
+        await waitFor(() => expect(result.current).toBe(true));
+        await expect(readOwned()).resolves.toEqual([true, false]);
+        await rerender({ connection: service, name: other });
+        await waitFor(() => expect(result.current).toBe(true));
+        await expect(readOwned()).resolves.toEqual([false, true]);
+        await rerender({ connection: null, name: other });
+        expect(result.current).toBeNull();
+        await expect(readOwned()).resolves.toEqual([false, false]);
+        await rerender({ connection: service, name: NAME });
+        await waitFor(() => expect(result.current).toBe(true));
+        await unmount();
+        await expect(readOwned()).resolves.toEqual([false, false]);
+    });
+
+    it("takes the name from an app that allows it", async () => {
+        const [first, second] = await Promise.all([connect(), connect()]);
+        const owner = await ownName(first, Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT);
+        await waitFor(() => expect(owner.result.current).toBe(true));
+        const next = await ownName(second, Gio.BusNameOwnerFlags.REPLACE);
+        await waitFor(() => expect(next.result.current).toBe(true));
+        await waitFor(() => expect(owner.result.current).toBe(false));
+    });
+
+    it("says that the app lost the name when the connection closes", async () => {
+        const service = await connect();
+        const { result } = await ownName(service);
+        await waitFor(() => expect(result.current).toBe(true));
+        service.closeSync(null);
+        await waitFor(() => expect(result.current).toBe(false));
+    });
+
+    it("throws for a name that no app can own", async () => {
+        const service = await connect();
+
+        await Promise.all(
+            ["not a name", service.getUniqueName() ?? ""].map((name) =>
+                expect(renderHook(() => useBusName(service, name))).rejects.toThrow(TypeError),
+            ),
+        );
     });
 });

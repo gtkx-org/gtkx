@@ -119,8 +119,11 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
  * but not a float property from a double one; for a float property, read the key with `useSetting` and pass the value
  * as the prop. It rejects a number key for an enum property only under `future.v3ExactPropTypes`.
  *
- * @throws When no `SettingsProvider` for the schema is rendered above, the object has no such property, or GSettings
- * cannot bind the key to the property's type.
+ * The types of a `gsettings:` import come from the machine that builds the app, and an older desktop can lack a key they
+ * have. Render the component that binds such a key only when `lookupSettingsSchema(schema).hasKey(key)` returns `true`.
+ *
+ * @throws When no `SettingsProvider` for the schema is rendered above, the installed schema lacks the key, the object has
+ * no such property, or GSettings cannot bind the key to the property's type.
  */
 function useBindSetting<
     K extends SettingsSchemaKeys,

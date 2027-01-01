@@ -24,7 +24,7 @@ import {
  * setter throws instead.
  *
  * @returns The current value, and a setter that writes a new one back to GSettings.
- * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
+ * @throws When no `SettingsProvider` for the schema is rendered above, or the installed schema lacks the key.
  */
 function useSetting<T extends object, P extends keyof T & string>(
     schema: TypedSettingsSchema<T> | Omit<TypedSettingsSchema<T>, "path">,
@@ -44,8 +44,14 @@ function useSetting<T extends object, P extends keyof T & string>(
  * range, the key keeps its value and GTKX logs a warning in development; under `future.v3SettingWriteErrors` the
  * setter throws instead.
  *
+ * The types of a `gsettings:` import come from the machine that builds the app, and an older desktop can lack a key they
+ * have. Render the component that reads such a key only when `lookupSettingsSchema(schema).hasKey(key)` returns `true`.
+ *
+ * An administrator can lock a key, and every write to it is then refused; {@link useSettingWritable} says whether a key
+ * can be written.
+ *
  * @returns The current value, and a setter that writes a new one back to GSettings.
- * @throws When no `SettingsProvider` for the schema is rendered above, or the key is not declared in the schema.
+ * @throws When no `SettingsProvider` for the schema is rendered above, or the installed schema lacks the key.
  */
 function useSetting<
     K extends SettingsSchemaKeys,

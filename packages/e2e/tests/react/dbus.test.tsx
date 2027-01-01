@@ -566,6 +566,48 @@ describe("exportDBusObject and createDBusProxy", () => {
         expect(proxy.Title).toBe("second");
     });
 
+    it("reads the current value of a property that the service has not reported", async () => {
+        const { service, state } = await exportShapes();
+        const proxy = await shapesProxy(service);
+        state.count = 8;
+        expect(proxy.Count).toBe(3);
+        const count = await proxy.getRemoteProperty("Count");
+        expect(count).toBe(8);
+        expectTypeOf(count).toEqualTypeOf<number>();
+        expect(proxy.Count).toBe(3);
+        state.failRead = true;
+        await expect(getRemoteError(proxy.getRemoteProperty("Count"))).resolves.toBe(FAILED);
+
+        // @ts-expect-error a client can only write Secret
+        await expect(getRemoteError(proxy.getRemoteProperty("Secret"))).resolves.toBe(
+            "org.freedesktop.DBus.Error.InvalidArgs",
+        );
+
+        // @ts-expect-error the interface declares no property Missing
+        await expect(proxy.getRemoteProperty("Missing")).rejects.toThrow();
+    });
+
+    it("rejects a property value of another type than the XML declares", async () => {
+        const { service } = await exportShapes();
+        const xml = `<node><interface name="${SHAPES}"><property name="Count" type="s" access="read"/></interface></node>`;
+        const options = { flags: Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES };
+
+        const proxy = await Gio.createDBusProxy(
+            await connect(),
+            service.getUniqueName(),
+            SHAPES_PATH,
+            xml,
+            SHAPES,
+            options,
+        );
+
+        const error = await rejection(proxy.getRemoteProperty("Count"));
+
+        expect(error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.INVALID_ARGUMENT)).toBe(
+            true,
+        );
+    });
+
     it("replies Failed when a property getter throws", async () => {
         const { service } = await exportShapes({ count: 1, title: "", secret: "", failRead: true });
         const client = await connect();
@@ -1013,6 +1055,7 @@ describe("exportDBusObject and createDBusProxy", () => {
 
         const calls = [
             counter.Increment(1, { timeoutMsec: -2 }),
+            shapes.getRemoteProperty("Title", { timeoutMsec: -2 }),
             shapes.setRemoteProperty("Title", "second", { timeoutMsec: -2 }),
             invalid["not-a-method"](),
         ];

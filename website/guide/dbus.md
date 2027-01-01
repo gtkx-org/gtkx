@@ -138,7 +138,7 @@ export const CounterService = ({
 };
 ```
 
-Render the component inside the [application element](/guide/application-lifecycle#the-application-element), which registers the app on the session bus under its application ID before it renders its children. To export under another name, own it with `Gio.busOwnName` and export from its bus-acquired handler, which receives the connection.
+Render the component inside the [application element](/guide/application-lifecycle#the-application-element), which registers the app on the session bus under its application ID before it renders its children. To give the object another name, such as `org.mpris.MediaPlayer2.<app>`, call [`useBusName`](/reference/@gtkx/react/index/functions/useBusName) with the same connection: it owns the name once the object is exported.
 
 ### Without a component
 

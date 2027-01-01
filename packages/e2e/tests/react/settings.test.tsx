@@ -11,6 +11,7 @@ import {
     type TypedSettingsSchema,
     useBindSetting,
     useSetting,
+    useSettingWritable,
 } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render, renderHook, screen, userEvent, waitFor } from "@gtkx/testing";
@@ -25,6 +26,7 @@ import schema, {
     com_gtkx_test_useSetting_profile as profile,
     com_gtkx_test_useSetting_ranges as ranged,
 } from "../fixtures/com.gtkx.test.useSetting.gschema.xml";
+import { TextBackend } from "../helpers/settings-backend.js";
 import {
     expectSettingRoundTrip,
     renderHookWithSettings,
@@ -39,6 +41,12 @@ type Value<P extends keyof TestSchemaKeys> = SettingValue<TestSchemaKeys, P, typ
 type Input<P extends keyof TestSchemaKeys> = SettingInput<TestSchemaKeys, P, typeof schema.values>;
 
 const SCHEMA_ID = schema.id;
+const SCHEMA_PATH = "/com/gtkx/test/useSetting/";
+
+const lock = (backend: InstanceType<typeof TextBackend>, key: string): void => {
+    backend.locked.add(SCHEMA_PATH + key);
+    backend.writableChanged(SCHEMA_PATH + key);
+};
 
 const renderCountSetting = async () => {
     await resetSettingsKey(SCHEMA_ID, "count");
@@ -117,6 +125,74 @@ describe("useSetting", () => {
                 wrapper: settingsWrapper(profile.at("/com/gtkx/test/useSetting/profiles/b/")),
             }),
         ).rejects.toThrow();
+    });
+});
+
+describe("useSettingWritable", () => {
+    const Lock = <P extends string>({
+        schema: lockSchema,
+        settingKey,
+    }: {
+        schema: TypedSettingsSchema<Record<P, boolean>>;
+        settingKey: P;
+    }) => <GtkLabel label={`${settingKey}: ${useSettingWritable(lockSchema, settingKey)}`} />;
+
+    const useMisspelledKey = () =>
+        // @ts-expect-error the schema declares no key enabledd
+        useSettingWritable(schema, "enabledd");
+
+    it("follows the locks of the provider's backend", async () => {
+        const backend = new TextBackend();
+        lock(backend, "enabled");
+
+        const { result } = await renderHook(
+            () => [useSettingWritable(schema, "enabled"), useSettingWritable(schema, "count")],
+            {
+                wrapper: ({ children }) => (
+                    <SettingsProvider schema={schema} backend={backend}>
+                        {children}
+                    </SettingsProvider>
+                ),
+            },
+        );
+
+        expect(result.current).toEqual([false, true]);
+        await act(() => lock(backend, "count"));
+        await waitFor(() => expect(result.current).toEqual([false, false]));
+
+        await act(() => {
+            backend.locked.clear();
+            backend.pathWritableChanged(SCHEMA_PATH);
+        });
+
+        await waitFor(() => expect(result.current).toEqual([true, true]));
+    });
+
+    it("reads another backend and a key a component receives with its schema", async () => {
+        const locked = new TextBackend();
+        lock(locked, "enabled");
+
+        const App = ({ backend }: { backend: Gio.SettingsBackend }) => (
+            <SettingsProvider schema={schema} backend={backend}>
+                <Lock schema={schema} settingKey="enabled" />
+            </SettingsProvider>
+        );
+
+        const { rerender } = await render(<App backend={locked} />);
+        expect(screen.getByText("enabled: false")).toBeVisible();
+        await rerender(<App backend={new TextBackend()} />);
+        expect(screen.getByText("enabled: true")).toBeVisible();
+    });
+
+    it("throws without a provider and for a key that the installed schema lacks", async () => {
+        const newer = { id: SCHEMA_ID, path: null, keys: { "newer-key": "b" } } as const satisfies SettingsSchema;
+        await expect(renderHook(() => useSettingWritable(schema, "enabled"))).rejects.toThrow();
+
+        await expect(
+            renderHook(() => useSettingWritable(newer, "newer-key"), { wrapper: settingsWrapper(newer) }),
+        ).rejects.toThrow();
+
+        await expect(renderHook(useMisspelledKey, { wrapper: settingsWrapper(schema) })).rejects.toThrow();
     });
 });
 

@@ -140,4 +140,4 @@ To read a schema installed on the system, such as `org.gnome.desktop.interface` 
 
 [`SettingsSchema`](/reference/@gtkx/react/index/type-aliases/SettingsSchema) says where to find the types and values of an installed schema. Keep `as const satisfies SettingsSchema`, so that the hooks see literal types.
 
-The app reads the schema installed on the user's machine. The provider throws when that machine lacks the schema, so wrap it in an [error boundary](/guide/error-handling#react-error-boundaries) if the app can run without it.
+The app reads the schema installed on the user's machine. The provider throws when that machine lacks the schema, so wrap it in an [error boundary](/guide/error-handling#react-error-boundaries) if the app can run without it. An older desktop can also lack a key that the import has, and the hooks then throw for it: check for the key with [`lookupSettingsSchema(schema).hasKey(key)`](/reference/@gtkx/react/index/functions/lookupSettingsSchema) before you render a component that uses it.

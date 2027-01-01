@@ -6,6 +6,7 @@ import {
     SettingsProvider,
     type SettingsSchema,
     useBindSetting,
+    useBusName,
     useDBusObject,
     useParentWindow,
     useSignal,
@@ -14,7 +15,7 @@ import {
 import { act, render, screen, waitFor } from "@gtkx/testing";
 import { Activity, createRef, StrictMode, Suspense, use, useState } from "react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { openConnection } from "../helpers/dbus.js";
+import { hasNameOwner, openConnection } from "../helpers/dbus.js";
 import { resetSettingsKey } from "../helpers/settings.js";
 
 type BoundaryProps = { isHidden: boolean; children?: ReactNode };
@@ -34,6 +35,7 @@ const PLAYER_XML = `<node>
 
 const PLAYER = "com.example.Player";
 const PATH = "/com/example/Player";
+const NAME = `com.example.Suspended${process.pid}`;
 const pending = new Promise<never>(() => undefined);
 
 const Pending = ({ isPending }: { isPending: boolean }) => {
@@ -87,6 +89,10 @@ const Player = ({
 
     return null;
 };
+
+const NameOwner = ({ connection }: { connection: Gio.DBusConnection }) => (
+    <GtkLabel label={`Owner: ${useBusName(connection, NAME)}`} />
+);
 
 const BoundSwitch = ({ target }: { target: Gtk.Switch | null }) => {
     useBindSetting({ schema: SCHEMA, key: "enabled", object: target, property: "active" });
@@ -187,6 +193,23 @@ describe("hooks while their Suspense boundary shows its fallback", () => {
         });
     });
 
+    it("keeps the bus name until the component unmounts", async () => {
+        const { service, client } = await connect();
+
+        const App = ({ isHidden }: { isHidden: boolean }) => (
+            <SuspenseBoundary isHidden={isHidden}>
+                <NameOwner connection={service} />
+            </SuspenseBoundary>
+        );
+
+        const { rerender, unmount } = await render(<App isHidden={false} />);
+        await screen.findByText("Owner: true");
+        await rerender(<App isHidden />);
+        await expect(hasNameOwner(client, NAME)).resolves.toBe(true);
+        await unmount();
+        await expect(hasNameOwner(client, NAME)).resolves.toBe(false);
+    });
+
     it.each([
         { target: "of the boundary's content", isOwn: true },
         { target: "outside the boundary", isOwn: false },
@@ -237,6 +260,24 @@ describe("hooks in a hidden Activity", () => {
         await act(() => action.activate(null));
         expect(onActivate).toHaveBeenCalledOnce();
         await expect(readTitle(setup)).resolves.toBe("Song");
+    });
+
+    it("releases the bus name until the content is shown", async () => {
+        const { service, client } = await connect();
+
+        const App = ({ isHidden }: { isHidden: boolean }) => (
+            <ActivityBoundary isHidden={isHidden}>
+                <NameOwner connection={service} />
+            </ActivityBoundary>
+        );
+
+        const { rerender } = await render(<App isHidden={false} />);
+        await screen.findByText("Owner: true");
+        await rerender(<App isHidden />);
+        await expect(hasNameOwner(client, NAME)).resolves.toBe(false);
+        await rerender(<App isHidden={false} />);
+        await screen.findByText("Owner: true");
+        await expect(hasNameOwner(client, NAME)).resolves.toBe(true);
     });
 });
 

@@ -17,6 +17,7 @@ import {
     dbusIsInterfaceName,
     dbusIsMemberName,
     dbusIsName,
+    IOErrorEnum,
     UnixFDList,
 } from "../gio.js";
 
@@ -330,6 +331,23 @@ type CachedProperties<Description extends InterfaceDescription> = {
 type RemoteProperties<Description extends InterfaceDescription, Cached> = {
     /** Maps each D-Bus property that `useProperty` follows to the type it returns. */
     __remoteProperties__: Cached;
+    /**
+     * Reads the current value of a readable property of the remote object through `org.freedesktop.DBus.Properties.Get`.
+     * Use it for a property whose changes the service does not report, such as the `Position` of an MPRIS player: the
+     * cached value of such a property is out of date, and this call leaves it as it is. Since GTKX 2.15.
+     *
+     * @param name the property's name
+     * @param options the call's options
+     * @returns a promise of the value, unpacked as the cached value is
+     * @throws A `GLib.Error` when the service refuses the call or replies with a value of another type than the XML
+     * declares, and an `Error` when the interface declares no such property.
+     * @example
+     * const position = await player.getRemoteProperty("Position");
+     */
+    getRemoteProperty<Property extends Readable<Description>>(
+        name: Property,
+        options?: DBusCallOptions,
+    ): Promise<VariantValue<Description["properties"][Property]["type"]>>;
     /**
      * Sets a writable property of the remote object through `org.freedesktop.DBus.Properties.Set`. The cached value
      * changes when the service reports the change.
@@ -860,6 +878,23 @@ const defineMethods = (proxy: DBusProxy, iface: Introspected): void => {
     }
 };
 
+const callProperties = (
+    proxy: DBusProxy,
+    method: "Get" | "Set",
+    parameters: Variant,
+    { flags, timeoutMsec = -1, cancellable }: DBusCallOptions = {},
+): Promise<Variant> => {
+    checkTimeout(timeoutMsec);
+
+    return proxy.call(
+        `${PROPERTIES_INTERFACE}.${method}`,
+        parameters,
+        flags ?? DBusCallFlags.NONE,
+        timeoutMsec,
+        cancellable,
+    );
+};
+
 const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
     for (const { name, flags } of iface.properties) {
         if (hasFlag(flags, DBusPropertyInfoFlags.READABLE)) {
@@ -867,22 +902,30 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
         }
     }
 
-    defineMember(proxy, "setRemoteProperty", {
-        value: async (
-            name: string,
-            value: unknown,
-            { flags, timeoutMsec = -1, cancellable }: DBusCallOptions = {},
-        ): Promise<void> => {
+    defineMember(proxy, "getRemoteProperty", {
+        value: async (name: string, options?: DBusCallOptions): Promise<unknown> => {
             const { signature } = declared(iface, iface.properties, "property", name);
-            checkTimeout(timeoutMsec);
+            const reply = await callProperties(proxy, "Get", new Variant("(ss)", [iface.name, name]), options);
+            const value = reply.getChildValue(0).getVariant();
+            const type = value.getTypeString();
 
-            await proxy.call(
-                `${PROPERTIES_INTERFACE}.Set`,
-                new Variant("(ssv)", [iface.name, name, new Variant(signature, value)]),
-                flags ?? DBusCallFlags.NONE,
-                timeoutMsec,
-                cancellable,
-            );
+            if (type !== signature) {
+                throw new GLibError(
+                    IOErrorEnum,
+                    IOErrorEnum.INVALID_ARGUMENT,
+                    `Property "${name}" has a value of type "${type}", but the XML declares "${signature}"`,
+                );
+            }
+
+            return value.deepUnpack();
+        },
+    });
+
+    defineMember(proxy, "setRemoteProperty", {
+        value: async (name: string, value: unknown, options?: DBusCallOptions): Promise<void> => {
+            const { signature } = declared(iface, iface.properties, "property", name);
+            const parameters = new Variant("(ssv)", [iface.name, name, new Variant(signature, value)]);
+            await callProperties(proxy, "Set", parameters, options);
         },
     });
 };
@@ -904,10 +947,10 @@ const defineProperties = (proxy: DBusProxy, iface: Introspected): void => {
  * Each readable property reads the proxy's cached value, unpacked, or `null` while the cache holds none, as when the
  * name has no owner or the service reported the property as invalidated; `g-properties-changed` reports changes, and
  * the flag `Gio.DBusProxyFlags.GET_INVALIDATED_PROPERTIES` loads an invalidated property again. In a component,
- * `useProperty` follows a property. `setRemoteProperty` writes a property. Each D-Bus signal is emitted as the detailed
- * `g-signal::<name>`, so `connect`, `on`, `once` and `useSignal` subscribe to it, and its parameters unpack with the
- * signal's signature in parentheses. Keep the proxy where running code can reach it for as long as its handlers should
- * run.
+ * `useProperty` follows a property. `getRemoteProperty` asks the service for the current value of a property, and
+ * `setRemoteProperty` writes one. Each D-Bus signal is emitted as the detailed `g-signal::<name>`, so `connect`, `on`,
+ * `once` and `useSignal` subscribe to it, and its parameters unpack with the signal's signature in parentheses. Keep
+ * the proxy where running code can reach it for as long as its handlers should run.
  *
  * @param connection the connection to the bus or peer
  * @param busName the bus name owning the remote object, unique or well-known, or `null` on a peer-to-peer connection

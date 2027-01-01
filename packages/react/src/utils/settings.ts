@@ -204,9 +204,16 @@ const getSettingKind = (schema: Pick<SettingsSchema, "id" | "keys">, key: string
  * Code that creates `Gio.Settings` itself passes the result as `settingsSchema`, which finds the schemas a production
  * build bundles whether or not `future.v3UntouchedEnvironment` is on.
  *
+ * The `hasKey(key)` of the result says whether the installed schema has a key. An older desktop can lack a key that the
+ * types of a `gsettings:` import have, and the hooks, `readSetting` and `writeSetting` then throw for it.
+ *
  * @example
  * ```ts
  * const settings = new Gio.Settings({ settingsSchema: lookupSettingsSchema(schema) });
+ * ```
+ * @example
+ * ```tsx
+ * {lookupSettingsSchema(a11y).hasKey("reduced-motion") && <ReducedMotionRow />}
  * ```
  * @throws When no schema source declares the schema's id.
  */
@@ -269,7 +276,7 @@ const resolveSettingAccessor = (
  *
  * @param backend The settings backend that holds the values; the default one when omitted.
  * @returns The stored value, or the key's default when none is stored.
- * @throws When no schema source declares the schema's id, or the key is not declared in the schema.
+ * @throws When no schema source declares the schema's id, or the installed schema lacks the key.
  */
 function readSetting<T extends object, P extends keyof T & string>(
     schema: TypedSettingsSchema<T> & Pick<SettingsSchema, "path">,
@@ -288,7 +295,7 @@ function readSetting<T extends object, P extends keyof T & string>(
  * @param backend The settings backend that holds the values; the default one when omitted. Pass the `backend` of the
  * schema's `SettingsProvider`, if it has one, to read what the components read.
  * @returns The stored value, or the key's default when none is stored.
- * @throws When no schema source declares the schema's id, or the key is not declared in the schema.
+ * @throws When no schema source declares the schema's id, or the installed schema lacks the key.
  */
 function readSetting<
     K extends SettingsSchemaKeys,
@@ -304,8 +311,8 @@ function readSetting(schema: SettingsSchema, key: string, backend?: Gio.Settings
  * key.
  *
  * @param backend The settings backend that holds the values; the default one when omitted.
- * @throws When GSettings refuses the write, no schema source declares the schema's id, or the key is not declared in the
- * schema.
+ * @throws When GSettings refuses the write, no schema source declares the schema's id, or the installed schema lacks the
+ * key.
  */
 function writeSetting<T extends object, P extends keyof T & string>(
     schema: TypedSettingsSchema<T> & Pick<SettingsSchema, "path">,
@@ -327,7 +334,7 @@ function writeSetting<T extends object, P extends keyof T & string>(
  * @param backend The settings backend that holds the values; the default one when omitted. Pass the `backend` of the
  * schema's `SettingsProvider`, if it has one, to write what the components read.
  * @throws When GSettings refuses the write, such as a value outside the key's range, no schema source declares the
- * schema's id, or the key is not declared in the schema.
+ * schema's id, or the installed schema lacks the key.
  */
 function writeSetting<
     K extends SettingsSchemaKeys,
