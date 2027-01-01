@@ -28,16 +28,18 @@ import {
     approachPress,
     createPointerSequence,
     crossingSteps,
+    dropPointer,
     isPointerHandled,
     listensFor,
     mappedPath,
     type NativeGesture,
     type NativeStop,
     pointerGesturesFor,
-    type PointerOptions,
     type PointerSequence,
     type PointerSequenceOptions,
+    type PressOptions,
     pressPointer,
+    type PressScope,
     pressTargetFor,
     releasePointer,
     restPointer,
@@ -45,7 +47,8 @@ import {
 import { locateTarget } from "./pointer-target.js";
 import { textClickGesture, textViewClickGesture } from "./text-click.js";
 
-type ClickScope = { target: Gtk.Widget; clicked: Gtk.Widget; isInternalAllowed: boolean };
+type ButtonScope = PressScope & { button: number };
+type ClickScope = ButtonScope & { clicked: Gtk.Widget; isInternalAllowed: boolean };
 
 type ClickTarget = {
     widget: Gtk.Widget;
@@ -55,6 +58,7 @@ type ClickTarget = {
     native: NativeClick | null;
 };
 
+type SequenceOptions = Omit<PointerSequenceOptions, "modifiers" | "stopsFor">;
 type GestureModel = (gesture: Gtk.GestureClick) => NativeGesture;
 type SpinTypes = { step: Gtk.SpinType; page: Gtk.SpinType; limit: Gtk.SpinType };
 
@@ -225,7 +229,10 @@ const headerPressGesture = (gesture: Gtk.GestureClick): NativeGesture => ({
     released: () => undefined,
 });
 
-const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick): NativeGesture => {
+const boxModifiers = (gesture: Gtk.GestureClick, isTouch: boolean): Gdk.ModifierType =>
+    isTouch ? gesture.getCurrentEventState() ^ Gdk.ModifierType.CONTROL_MASK : gesture.getCurrentEventState();
+
+const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick, isTouch: boolean): NativeGesture => {
     let isActive = true;
 
     return {
@@ -240,7 +247,7 @@ const listBoxClickGesture = (pressed: RowInListBox, gesture: Gtk.GestureClick): 
             if (nPress === 1 && pressed.listBox.getActivateOnSingleClick()) {
                 gesture.emit("released", nPress, x, y);
             } else if (isActive && pressed.listBox.getRowAtY(Math.trunc(y)) === pressed.row) {
-                selectListBoxRow(pressed, gesture.getCurrentEventState());
+                selectListBoxRow(pressed, boxModifiers(gesture, isTouch));
             }
         },
     };
@@ -252,7 +259,7 @@ const listBoxRowFor = (widget: Gtk.Widget): RowInListBox | null => {
     return widget instanceof Gtk.ListBoxRow && parent instanceof Gtk.ListBox ? { row: widget, listBox: parent } : null;
 };
 
-const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick): NativeGesture => {
+const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick, isTouch: boolean): NativeGesture => {
     let isActive = true;
 
     return {
@@ -277,7 +284,7 @@ const flowBoxClickGesture = (pressed: ChildInFlowBox, gesture: Gtk.GestureClick)
             if (pressed.flowBox.getActivateOnSingleClick()) {
                 gesture.emit("released", nPress, x, y);
             } else {
-                selectFlowBoxChild(pressed, gesture.getCurrentEventState());
+                selectFlowBoxChild(pressed, boxModifiers(gesture, isTouch));
             }
         },
     };
@@ -365,21 +372,23 @@ const ownClickGestures = (
         (gesture) => listensFor(gesture, button) && !hasSignalListener(gesture) && runsFor(gesture, widget, target),
     );
 
-const boxClickGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget): NativeGesture[] => {
+const boxClickGesturesFor = (widget: Gtk.Widget, { target, isTouch }: PressScope): NativeGesture[] => {
     const row = listBoxRowFor(widget);
 
     if (row !== null) {
-        return ownClickGestures(row.listBox, target).map((gesture) => listBoxClickGesture(row, gesture));
+        return ownClickGestures(row.listBox, target).map((gesture) => listBoxClickGesture(row, gesture, isTouch));
     }
 
     const child = flowBoxChildFor(widget);
 
     return child === null
         ? []
-        : ownClickGestures(child.flowBox, target).map((gesture) => flowBoxClickGesture(child, gesture));
+        : ownClickGestures(child.flowBox, target).map((gesture) => flowBoxClickGesture(child, gesture, isTouch));
 };
 
-const knownGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget, button: number): NativeGesture[] => {
+const knownGesturesFor = (widget: Gtk.Widget, scope: ButtonScope): NativeGesture[] => {
+    const { target, button } = scope;
+
     if (button !== Gdk.BUTTON_PRIMARY && !isSpinStep(widget)) {
         return [];
     }
@@ -387,7 +396,7 @@ const knownGesturesFor = (widget: Gtk.Widget, target: Gtk.Widget, button: number
     const model = knownGestureFor(widget);
 
     return [
-        ...boxClickGesturesFor(widget, target),
+        ...boxClickGesturesFor(widget, scope),
         ...(model === null ? [] : ownClickGestures(widget, target, button).map(model)),
     ];
 };
@@ -400,8 +409,8 @@ const gestureTarget = (widget: Gtk.Widget, gestures: NativeGesture[], isHandling
     native: null,
 });
 
-const authoredTargetFor = (widget: Gtk.Widget, target: Gtk.Widget): ClickTarget | null =>
-    pointerGesturesFor(widget, target).some((gesture) => listensFor(gesture, Gdk.BUTTON_PRIMARY))
+const authoredTargetFor = (widget: Gtk.Widget, scope: PressScope): ClickTarget | null =>
+    pointerGesturesFor(widget, scope).some((gesture) => listensFor(gesture, Gdk.BUTTON_PRIMARY))
         ? gestureTarget(widget, [], false)
         : null;
 
@@ -410,13 +419,13 @@ const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | 
         return { widget, gestures: [], isClaiming: true, isHandling: false, native: null };
     }
 
-    const known = knownGesturesFor(widget, scope.target, Gdk.BUTTON_PRIMARY);
+    const known = knownGesturesFor(widget, scope);
 
     if (known.length > 0) {
         return gestureTarget(widget, known, true);
     }
 
-    const authored = authoredTargetFor(widget, scope.target);
+    const authored = authoredTargetFor(widget, scope);
     const model = scope.isInternalAllowed ? internalGestureFor(widget) : null;
 
     if (authored !== null || model === null) {
@@ -430,7 +439,7 @@ const gestureTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | 
 
 const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | null => {
     if (isClickTransparent(widget) || !receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, scope.target)) {
-        return authoredTargetFor(widget, scope.target);
+        return authoredTargetFor(widget, scope);
     }
 
     const native = nativeClickFor(widget, widget === scope.clicked);
@@ -445,12 +454,13 @@ const clickTargetFor = (widget: Gtk.Widget, scope: ClickScope): ClickTarget | nu
 const nextClickWidget = (current: Gtk.Widget, target: ClickTarget | null): Gtk.Widget | null =>
     target?.isClaiming === true ? null : current.getParent();
 
-const collectClickTargets = (target: Gtk.Widget, clicked: Gtk.Widget): ClickTarget[] => {
+const collectClickTargets = (press: ButtonScope, clicked: Gtk.Widget): ClickTarget[] => {
+    const { target } = press;
     const targets: ClickTarget[] = [];
     let current: Gtk.Widget | null = target;
 
     while (current !== null) {
-        const scope = { target, clicked, isInternalAllowed: clicked.isAncestor(current) && targets.length === 0 };
+        const scope = { ...press, clicked, isInternalAllowed: clicked.isAncestor(current) && targets.length === 0 };
         const clickTarget = clickTargetFor(current, scope);
         const next = nextClickWidget(current, clickTarget);
 
@@ -464,18 +474,21 @@ const collectClickTargets = (target: Gtk.Widget, clicked: Gtk.Widget): ClickTarg
     return targets;
 };
 
-const collectHeldTargets = (target: Gtk.Widget, button: number): ClickTarget[] =>
-    [target, ...ancestors(target)]
+const collectHeldTargets = (press: ButtonScope): ClickTarget[] => {
+    const { target, button } = press;
+
+    return [target, ...ancestors(target)]
         .filter((widget) => receivesEventsFor(widget, Gtk.PropagationLimit.SAME_NATIVE, target))
         .map((widget) =>
             gestureTarget(
                 widget,
                 isColumnHeader(widget) && button === Gdk.BUTTON_PRIMARY
                     ? ownClickGestures(widget, target).map(headerPressGesture)
-                    : knownGesturesFor(widget, target, button),
+                    : knownGesturesFor(widget, press),
                 true,
             ),
         );
+};
 
 const isPressedThrough = (widget: Gtk.Widget, target: Gtk.Widget): boolean =>
     widget instanceof Gtk.Window ||
@@ -487,7 +500,8 @@ const isPressedThrough = (widget: Gtk.Widget, target: Gtk.Widget): boolean =>
 const isClickedThrough = (widget: Gtk.Widget, target: Gtk.Widget, button: number): boolean =>
     isPressedThrough(widget, target) || (button === Gdk.BUTTON_PRIMARY && isClickTransparent(widget));
 
-const reachesLibraryGesture = (target: Gtk.Widget, clicked: Gtk.Widget, button: number): boolean => {
+const reachesLibraryGesture = (press: ButtonScope, clicked: Gtk.Widget): boolean => {
+    const { target, button } = press;
     const isPrimary = button === Gdk.BUTTON_PRIMARY;
 
     for (const owner of mappedPath(target)) {
@@ -497,7 +511,7 @@ const reachesLibraryGesture = (target: Gtk.Widget, clicked: Gtk.Widget, button: 
 
         if (
             (isPrimary && nativeClickFor(owner, owner === clicked) !== null) ||
-            knownGesturesFor(owner, target, button).length > 0
+            knownGesturesFor(owner, press).length > 0
         ) {
             return false;
         }
@@ -520,36 +534,31 @@ const toNativeStop = (target: ClickTarget): NativeStop => ({
     },
 });
 
-const createClickSequence = (
+const createSequence = (
     state: UserEventState,
     widget: Gtk.Widget,
-    button: number,
-    point: PointerOptions,
-): PointerSequence =>
-    createPointerSequence(state, widget, {
-        button,
-        modifiers: state.modifierState,
-        point,
-        stopsFor: (target) =>
-            (button === Gdk.BUTTON_PRIMARY
-                ? collectClickTargets(target, widget)
-                : collectHeldTargets(target, button)
-            ).map(toNativeStop),
-    });
+    options: SequenceOptions,
+    collectTargets: (press: ButtonScope) => ClickTarget[],
+): PointerSequence => {
+    const { button = Gdk.BUTTON_PRIMARY, isTouch = false } = options;
 
-const createHeldSequence = (
-    state: UserEventState,
-    widget: Gtk.Widget,
-    options: Omit<PointerSequenceOptions, "modifiers" | "stopsFor">,
-): PointerSequence =>
-    createPointerSequence(state, widget, {
+    return createPointerSequence(state, widget, {
         ...options,
         modifiers: state.modifierState,
-        stopsFor: (target) => collectHeldTargets(target, options.button ?? Gdk.BUTTON_PRIMARY).map(toNativeStop),
+        stopsFor: (target) => collectTargets({ target, button, isTouch }).map(toNativeStop),
     });
+};
 
-const clickSteps = function* (sequence: PointerSequence, nPress: number): Generator<Step> {
-    const { state, widget, button, point } = sequence;
+const createClickSequence = (state: UserEventState, widget: Gtk.Widget, options: SequenceOptions): PointerSequence =>
+    createSequence(state, widget, options, (press) =>
+        press.button === Gdk.BUTTON_PRIMARY ? collectClickTargets(press, widget) : collectHeldTargets(press),
+    );
+
+const createHeldSequence = (state: UserEventState, widget: Gtk.Widget, options: SequenceOptions): PointerSequence =>
+    createSequence(state, widget, options, collectHeldTargets);
+
+const pressSteps = function* (sequence: PointerSequence, nPress: number): Generator<Step> {
+    const { state, widget, button, isTouch, point } = sequence;
 
     yield* crossingSteps(() => {
         approachPress(sequence);
@@ -557,7 +566,11 @@ const clickSteps = function* (sequence: PointerSequence, nPress: number): Genera
 
     const target = pressTargetFor(widget, point);
 
-    if (reachesLibraryGesture(target, widget, button) && canUseDisplayPointer(state, widget, point)) {
+    if (
+        !isTouch &&
+        reachesLibraryGesture({ target, button, isTouch }, widget) &&
+        canUseDisplayPointer(state, widget, point)
+    ) {
         const resetPresses = createPressReset(widget, point);
         sequence.isOnDisplay = true;
 
@@ -591,26 +604,34 @@ const clickSteps = function* (sequence: PointerSequence, nPress: number): Genera
     };
 };
 
+const clickSteps = function* (sequence: PointerSequence, nPress: number): Generator<Step> {
+    try {
+        yield* pressSteps(sequence, nPress);
+    } finally {
+        dropPointer(sequence);
+    }
+};
+
 const deliverClick = async (
     state: UserEventState,
     target: Gtk.Accessible,
     nPress: number,
-    options: PointerOptions,
+    { pointerType, ...options }: PressOptions,
 ): Promise<boolean> => {
     const { widget, at } = await locateTarget(target, options);
-    const sequence = createClickSequence(state, widget, Gdk.BUTTON_PRIMARY, at);
+    const sequence = createClickSequence(state, widget, { point: at, isTouch: pointerType === "touch" });
     await wrapPointerSteps(widget, clickSteps(sequence, nPress));
 
     return isPointerHandled(sequence);
 };
 
-const click = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
+const click = (state: UserEventState, target: Gtk.Accessible, options: PressOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 1, options);
 
-const dblClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
+const dblClick = (state: UserEventState, target: Gtk.Accessible, options: PressOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 2, options);
 
-const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PointerOptions = {}): Promise<boolean> =>
+const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PressOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 3, options);
 
 export { clickSteps, createClickSequence, createHeldSequence, click, dblClick, isSpinStep, tripleClick };

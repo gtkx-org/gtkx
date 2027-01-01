@@ -219,18 +219,10 @@ describe("userEvent.slide", () => {
         expect(scale.getValue()).toBe(100);
     });
 
-    it("throws when the target is not a range, and when a drag is used on one instead", async () => {
-        await render(
-            <GtkBox>
-                <GtkButton label="nope" />
-                <GtkScale adjustment={<GtkAdjustment value={0} lower={0} upper={100} />} />
-            </GtkBox>,
-        );
-
+    it("throws when the target is not a range", async () => {
+        await render(<GtkButton label="nope" />);
         const button = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "nope" });
-        const scale = await screen.findByRole(Gtk.AccessibleRole.SLIDER, { as: Gtk.Scale });
         await expect(userEvent.slide(button, 5)).rejects.toThrow();
-        await expect(userEvent.drag(scale, 50, 0)).rejects.toThrow();
     });
 });
 

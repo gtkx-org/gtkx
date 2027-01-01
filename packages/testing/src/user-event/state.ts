@@ -5,6 +5,8 @@ type UserEventState = {
     modifierState: number;
     shiftedKeys: Set<number>;
     heldButtons: Map<number, PointerSequence>;
+    presses: Set<PointerSequence>;
+    active: Gtk.Widget[];
     hovered: Gtk.Widget[];
     pointerFocus: Map<Gtk.EventControllerMotion, () => void>;
     position: { native: Gtk.Native & Gtk.Widget; point: Point } | null;
@@ -16,6 +18,8 @@ const createInitialState = (): UserEventState => ({
     modifierState: 0,
     shiftedKeys: new Set(),
     heldButtons: new Map(),
+    presses: new Set(),
+    active: [],
     hovered: [],
     pointerFocus: new Map(),
     position: null,

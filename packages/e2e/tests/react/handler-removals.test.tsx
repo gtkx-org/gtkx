@@ -229,6 +229,39 @@ describe("a signal handler that removes elements", () => {
         expect(onEnd).not.toHaveBeenCalled();
     });
 
+    it("hears nothing more from a gesture it removes", async () => {
+        const area = createRef<Gtk.DrawingArea>();
+        const onPressed = vi.fn();
+        const onEnd = vi.fn();
+
+        const App = () => {
+            const [isShown, setShown] = useState(true);
+
+            const remove = (): void => {
+                onPressed();
+                flushSync(() => setShown(false));
+            };
+
+            return (
+                <GtkDrawingArea
+                    ref={area}
+                    contentWidth={100}
+                    contentHeight={100}
+                    controllers={isShown && <GtkGestureClick onPressed={remove} onCancel={onEnd} onEnd={onEnd} />}
+                />
+            );
+        };
+
+        await render(<App />);
+
+        if (area.current !== null) {
+            await userEvent.click(area.current);
+        }
+
+        expect(onPressed).toHaveBeenCalledOnce();
+        expect(onEnd).not.toHaveBeenCalled();
+    });
+
     it("keeps the controllers it moves, adds and removes in their order", async () => {
         const area = createRef<Gtk.DrawingArea>();
 

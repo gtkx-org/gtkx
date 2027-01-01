@@ -591,11 +591,8 @@ const releaseTextResources = (node: AnyNode): void => {
     }
 };
 
-const nestedNodes = (node: AnyNode): AnyNode[] =>
-    node.kind === ELEMENT_KIND ? removedChildren(node).flatMap(removedNodes) : childNodes(node).flatMap(nestedNodes);
-
-const disconnectNestedControllers = (child: AnyNode): void => {
-    for (const target of nestedNodes(child).flatMap(signalTargets)) {
+const disconnectControllers = (targets: readonly SignalTarget[]): void => {
+    for (const target of targets) {
         if (target.object instanceof Gtk.EventController) {
             disconnectAllHandlers(target, pendingEndSignals(target.object));
         }
@@ -679,7 +676,7 @@ const takeOut = (removal: Removal, detach: () => void): void => {
     }
 
     releaseTextResources(child);
-    disconnectNestedControllers(child);
+    disconnectControllers(targets);
     detach();
 
     for (const target of targets) {

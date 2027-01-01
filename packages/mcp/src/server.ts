@@ -779,17 +779,16 @@ const dragTool = (appRouter: AppRouter): Tool =>
         title: "Drag on widget",
         kind: "action",
         description:
-            "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view " +
-            "or move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved " +
-            "through each offset and released at `dx` and `dy` from the start, so the drag gestures on the " +
-            "widget and its ancestors that listen for the button emit `drag-begin`, a `drag-update` for each " +
-            "move and `drag-end`. GTK's own gestures take the press first, as for a user, so a drag that " +
-            "starts on an entry reaches no gesture around it. In a session started with --headless, a drag also " +
-            "does what GTK's own widgets do with it: it selects text, moves the handle of a `GtkPaned`, selects " +
-            "under a rubber band, swipes a carousel, and on the title of a `GtkColumnView`'s column resizes the " +
-            "column at its edge and reorders it elsewhere. " +
-            "It fails when neither the widget nor an ancestor has a drag gesture, and on a slider such as a " +
-            "`GtkScale`, whose value `gtkx_slide` sets. To drag one widget onto another, use " +
+            "Drag the pointer across a widget through userEvent.drag, to draw a stroke on a canvas, pan a view or " +
+            "move a node in an editor. The button is pressed at `startX` and `startY` in the widget, moved through " +
+            "each offset and released at `dx` and `dy` from the start, so the drag gestures on the widget and its " +
+            "ancestors that listen for the button emit `drag-begin`, a `drag-update` for each move and `drag-end`. " +
+            "GTK's own gestures take the press first, as for a user, so a drag that starts on an entry reaches no " +
+            "gesture around it. In a session started with --headless, a drag also does what GTK's own widgets do " +
+            "with it: it selects text, moves the handle of a `GtkPaned` or a slider, selects under a rubber band, " +
+            "swipes a carousel, and on the title of a `GtkColumnView`'s column resizes the column at its edge and " +
+            "reorders it elsewhere. It fails when neither the widget nor an ancestor has a drag gesture. " +
+            "`gtkx_slide` sets a slider such as a `GtkScale` to a value. To drag one widget onto another, use " +
             "`gtkx_drag_and_drop`.",
         inputSchema: dragShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
@@ -853,10 +852,10 @@ const zoomTool = (appRouter: AppRouter): Tool =>
         title: "Zoom widget",
         kind: "action",
         description:
-            "Pinch to zoom through userEvent.zoom, with the fingers around `x` and `y` in the widget or its " +
-            "center: the zoom gestures of the widget, or of its nearest ancestor that has one, emit `begin`, " +
-            "then `update` and `scale-changed` with `scale`, then `end`. It fails when neither the widget nor an " +
-            "ancestor has a zoom gesture.",
+            "Pinch to zoom through userEvent.zoom, with the fingers around `x` and `y` in the widget or its center: " +
+            "the zoom gestures of the widget and its ancestors emit `begin`, then `update` and `scale-changed` with " +
+            "`scale`, then `end`, unless another gesture claims the fingers. It fails when neither the widget nor " +
+            "an ancestor has a zoom gesture.",
         inputSchema: zoomShape,
         handler: async ({ applicationId, pid, appTimeout, ...params }) => {
             await appRouter.sendToApp({ applicationId, pid }, "widget.zoom", params, { appTimeout });

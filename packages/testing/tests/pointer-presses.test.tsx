@@ -9,6 +9,7 @@ import {
     GtkGestureClick,
     GtkGestureDrag,
     GtkGestureLongPress,
+    GtkGesturePan,
     GtkLabel,
     GtkListBox,
     GtkListBoxRow,
@@ -17,7 +18,7 @@ import {
     GtkSpinButton,
 } from "@gtkx/jsx/gtk";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
-import { createRef, type ReactElement, useState } from "react";
+import { createRef, type ReactElement, type ReactNode, useState } from "react";
 import { describe, expect, it } from "vitest";
 import { spinButtonPart } from "./event-render-setup.js";
 
@@ -350,7 +351,7 @@ describe("a press on a spin button's step buttons", () => {
 
     it("rejects a long press on its text, which has no long-press gesture around it", async () => {
         const spinButton = await renderSpinButton();
-        await expect(userEvent.longPress(spinButton)).rejects.toThrow();
+        await expect(userEvent.longPress(spinButton, 5, 5)).rejects.toThrow();
     });
 });
 
@@ -450,4 +451,289 @@ it("reports the row a click with a modifier held leaves selected in a list box",
     await clickWith(["Control"], "C");
     await clickWith(["Shift"], "D");
     expect(rows).toEqual(["C", null]);
+});
+
+describe("a gesture during a press", () => {
+    const renderPlot = async (controllers: ReactNode): Promise<Gtk.Widget> => {
+        await render(<GtkBox name="plot" widthRequest={300} heightRequest={200} controllers={controllers} />);
+
+        return screen.getByName("plot");
+    };
+
+    const getStatus = (gesture: Gtk.Gesture): string =>
+        [gesture.isActive(), gesture.isRecognized(), gesture.getPoint(null)].join(" ");
+
+    it("cancels a drag that the app resets", async () => {
+        const log: string[] = [];
+
+        const plot = await renderPlot(
+            <GtkGestureDrag
+                onDragUpdate={(_x, _y, gesture) => {
+                    log.push(`update ${getStatus(gesture)}`);
+                    gesture.reset();
+                }}
+                onCancel={(_sequence, gesture) => log.push(`cancel ${getStatus(gesture)}`)}
+                onDragEnd={(x, _y, gesture) => log.push(`end ${String(x)} ${getStatus(gesture)}`)}
+            />,
+        );
+
+        await userEvent.drag(plot, 90, 0, { startX: 100, startY: 100, steps: 3 });
+
+        expect(log).toEqual([
+            "update true true true,130,100",
+            "cancel true true true,130,100",
+            "end 30 false false false,0,0",
+        ]);
+    });
+
+    it("cancels a click that the app resets, which still counts", async () => {
+        const log: string[] = [];
+
+        const plot = await renderPlot(
+            <GtkGestureClick
+                onPressed={(nPress, _x, _y, gesture) => {
+                    log.push(`pressed ${String(nPress)} ${getStatus(gesture)}`);
+                    gesture.reset();
+                }}
+                onCancel={() => log.push("cancel")}
+                onEnd={() => log.push("end")}
+                onReleased={() => log.push("released")}
+                onStopped={() => log.push("stopped")}
+            />,
+        );
+
+        await userEvent.dblClick(plot, { x: 10, y: 20 });
+
+        expect(log).toEqual([
+            "pressed 1 true true true,10,20",
+            "cancel",
+            "end",
+            "pressed 2 true true true,10,20",
+            "stopped",
+            "cancel",
+            "end",
+            "stopped",
+        ]);
+    });
+
+    it("cancels a long press that the app resets", async () => {
+        const log: string[] = [];
+
+        const plot = await renderPlot(
+            <GtkGestureLongPress
+                onPressed={(_x, _y, gesture) => {
+                    log.push(`pressed ${getStatus(gesture)}`);
+                    gesture.reset();
+                }}
+                onCancel={() => log.push("cancel")}
+                onEnd={(_sequence, gesture) => log.push(`end ${getStatus(gesture)}`)}
+            />,
+        );
+
+        await userEvent.longPress(plot, 10, 20);
+        expect(log).toEqual(["pressed true true true,10,20", "cancel", "end false false false,0,0"]);
+    });
+
+    it("reports the held press until the release, also to code that no pointer event runs", async () => {
+        const log: string[] = [];
+        const gesture = createRef<Gtk.GestureDrag>();
+
+        const plot = await renderPlot(
+            <GtkGestureDrag
+                ref={gesture}
+                onCancel={() => log.push("cancel")}
+                onDragEnd={(_x, _y, self) => log.push(`end ${getStatus(self)}`)}
+            />,
+        );
+
+        const drag = gesture.current as Gtk.GestureDrag;
+        await userEvent.pointer(plot, "[MouseLeft>]", { x: 10, y: 20 });
+        expect(getStatus(drag)).toBe("true true true,10,20");
+        expect(drag.getCurrentEventState()).toBe(0);
+        await userEvent.pointer(plot, "[/MouseLeft]", { x: 10, y: 20 });
+        expect(log).toEqual(["end false false true,10,20"]);
+        expect(getStatus(drag)).toBe("false false false,0,0");
+        await userEvent.pointer(plot, "[MouseLeft>]");
+        drag.reset();
+        await userEvent.pointer(plot, "[/MouseLeft]");
+        expect(log.slice(1)).toEqual(["cancel", "end false false false,0,0"]);
+    });
+
+    it("is denied a pan across its orientation", async () => {
+        const log: string[] = [];
+
+        const plot = await renderPlot(
+            <GtkGesturePan
+                orientation={Gtk.Orientation.HORIZONTAL}
+                onPan={(direction, offset) => log.push(`pan ${String(direction)} ${String(offset)}`)}
+                onDragUpdate={(x, y) => log.push(`update ${String(x)},${String(y)}`)}
+                onDragEnd={(x, y) => log.push(`end ${String(x)},${String(y)}`)}
+            />,
+        );
+
+        await userEvent.drag(plot, 40, 60, { offsets: [{ x: 0, y: 30 }] });
+        expect(log).toEqual(["update 0,30", "end 0,30"]);
+        log.length = 0;
+        await userEvent.drag(plot, 40, 60, { offsets: [{ x: 30, y: 0 }] });
+        const right = String(Gtk.PanDirection.RIGHT);
+        expect(log).toEqual(["update 30,0", `pan ${right} 30`, "update 40,60", `pan ${right} 40`, "end 40,60"]);
+    });
+
+    it("is cancelled by the press of another button", async () => {
+        const log: string[] = [];
+        const plot = await renderPlot([loggingClick(log, "any")]);
+        await userEvent.pointer(plot, "[MouseLeft>]");
+        await userEvent.pointer(plot, "[MouseRight>]");
+        await userEvent.pointer(plot, "[/MouseLeft]");
+        await userEvent.pointer(plot, "[/MouseRight]");
+        expect(log).toEqual(["any pressed", "any cancel"]);
+    });
+});
+
+describe("a long press that moves before the release", () => {
+    it.each(["mouse", "touch"] as const)("lifts, moves and drops a card with the %s", async (pointerType) => {
+        const events: string[] = [];
+
+        await render(
+            <GtkBox
+                name="card"
+                widthRequest={200}
+                heightRequest={200}
+                controllers={
+                    <>
+                        <GtkGestureLongPress onPressed={() => events.push("lifted")} />
+                        <GtkGestureDrag
+                            onDragBegin={() => events.push("begin")}
+                            onDragUpdate={(x) => events.push(`moved ${String(x)}`)}
+                            onDragEnd={() => events.push("dropped")}
+                        />
+                    </>
+                }
+            />,
+        );
+
+        const card = screen.getByName("card");
+
+        await userEvent.longPress(card, 100, 100, {
+            pointerType,
+            whileHeld: async (press) => {
+                await press.moveTo(card, { x: 104, y: 100 });
+                await press.moveTo(card, { x: 150, y: 100 });
+                events.push("held");
+            },
+        });
+
+        expect(events).toEqual(["begin", "lifted", "moved 4", "moved 50", "held", "dropped"]);
+    });
+
+    it("releases the press when whileHeld rejects", async () => {
+        const events: string[] = [];
+
+        await render(
+            <GtkLabel
+                controllers={
+                    <>
+                        <GtkGestureLongPress onPressed={() => events.push("lifted")} />
+                        <GtkGestureDrag onDragEnd={() => events.push("dropped")} />
+                    </>
+                }
+            >
+                Card
+            </GtkLabel>,
+        );
+
+        const reason = new Error("The list is not there");
+
+        await expect(
+            userEvent.longPress(screen.getByText("Card"), undefined, undefined, {
+                whileHeld: () => Promise.reject(reason),
+            }),
+        ).rejects.toBe(reason);
+
+        expect(events).toEqual(["lifted", "dropped"]);
+    });
+});
+
+describe("the active state", () => {
+    const isWidgetActive = (widget: Gtk.Widget): boolean => (widget.getStateFlags() & Gtk.StateFlags.ACTIVE) !== 0;
+
+    const renderPressed = async (log: string[]) => {
+        const board = createRef<Gtk.Box>();
+
+        const record = (name: string): void => {
+            const widgets = [screen.getByText("Photo"), board.current as Gtk.Box];
+            log.push(`${name} ${widgets.map(isWidgetActive).join(" ")}`);
+        };
+
+        await render(
+            <GtkBox ref={board}>
+                <GtkLabel
+                    controllers={
+                        <GtkGestureClick
+                            onPressed={() => {
+                                record("pressed");
+                            }}
+                            onReleased={() => {
+                                record("released");
+                            }}
+                        />
+                    }
+                >
+                    Photo
+                </GtkLabel>
+            </GtkBox>,
+        );
+
+        return { photo: screen.getByText("Photo"), record };
+    };
+
+    it("is set on the pressed widget and its ancestors until the release", async () => {
+        const log: string[] = [];
+        const { photo, record } = await renderPressed(log);
+        await userEvent.click(photo);
+        await userEvent.click(photo, { pointerType: "touch" });
+        await userEvent.pointer(photo, "[MouseLeft>]");
+        record("held");
+        await userEvent.pointer(photo, "[/MouseLeft]");
+
+        expect(log).toEqual([
+            "pressed true true",
+            "released false false",
+            "pressed true true",
+            "released false false",
+            "pressed true true",
+            "held true true",
+            "released false false",
+        ]);
+    });
+
+    it("lasts until the last button is released", async () => {
+        const log: string[] = [];
+        const { photo, record } = await renderPressed(log);
+        await userEvent.pointer(photo, "[MouseLeft>]");
+        await userEvent.pointer(photo, "[MouseRight>]");
+        await userEvent.pointer(photo, "[/MouseLeft]");
+        record("right held");
+        await userEvent.pointer(photo, "[/MouseRight]");
+        record("none held");
+        expect(log).toEqual(["pressed true true", "right held true true", "none held false false"]);
+    });
+
+    it("ends when a popover that opens takes the press", async () => {
+        const popover = createRef<Gtk.Popover>();
+
+        await render(
+            <GtkBox controllers={<GtkGestureClick onPressed={() => popover.current?.popup()} />}>
+                <GtkLabel label="Target" />
+                <GtkPopover ref={popover}>
+                    <GtkButton label="Copy" />
+                </GtkPopover>
+            </GtkBox>,
+        );
+
+        const target = screen.getByText("Target");
+        await userEvent.pointer(target, "[MouseLeft>]");
+        expect(popover.current?.getMapped()).toBe(true);
+        expect(isWidgetActive(target)).toBe(false);
+    });
 });
