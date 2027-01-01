@@ -62,6 +62,7 @@ describe("real input events", () => {
         await render(
             <GtkLabel label="Pointer" controllers={<GtkGestureClick ref={gesture} onPressed={onPressed} />} />,
         );
+
         const label = screen.getByText("Pointer");
         const pointer = await openDisplayPointer();
 
