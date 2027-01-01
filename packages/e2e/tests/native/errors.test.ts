@@ -214,6 +214,19 @@ test("a native error is an Error that keeps its message when it is cloned or pos
     }
 });
 
+test.each([
+    ["Gio.DBusError.stripRemoteError", Gio.DBusError.stripRemoteError],
+    ["Gio.dbusErrorStripRemoteError", Gio.dbusErrorStripRemoteError],
+])("%s removes the D-Bus error name from the message of an error", (_name, strip) => {
+    const error = Gio.DBusError.newForDbusError("org.freedesktop.DBus.Error.InvalidArgs", "Invalid name");
+    expect(error.message).not.toBe("Invalid name");
+    expect(strip(error)).toBe(true);
+    expect(error.message).toBe("Invalid name");
+    expect(structuredClone(error).message).toBe("Invalid name");
+    expect(strip(error)).toBe(false);
+    expect(error.message).toBe("Invalid name");
+});
+
 test("a native error a child process sends arrives as an Error with its message", async () => {
     const child = fork(new URL("fixtures/sent-error.ts", import.meta.url), {
         execArgv: ["--import", workspaceLoader],

@@ -8,7 +8,6 @@ import {
     type DBusArgInfo,
     DBusCallFlags,
     type DBusConnection,
-    DBusError,
     type DBusInterfaceInfo,
     DBusMethodInvocation,
     DBusNodeInfo,
@@ -21,6 +20,7 @@ import {
     IOErrorEnum,
     UnixFDList,
 } from "../gio.js";
+import { DBusError } from "./dbus-error.js";
 
 type Whitespace = " " | "\n" | "\t" | "\r";
 
