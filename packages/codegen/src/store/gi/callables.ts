@@ -14,6 +14,7 @@ import { callableDescription, callableDoc, callableNote, callableSpec } from "./
 import { appendNativeBindings, nativeBindingName } from "./function.js";
 import { gtypeMemberDeclaration } from "./gtype-binding.js";
 import {
+    type CallbackOverload,
     finishCallExpression,
     isTextMethod,
     memberName,
@@ -21,7 +22,6 @@ import {
     renderMethodBody,
     renderMethodReturnType,
     renderMethodSignature,
-    READY_CALLBACK_DEPRECATION,
     renderPromisifiedDefinition,
     renderPromisifiedSignature,
     requiresTextArguments,
@@ -73,7 +73,7 @@ type StaticMember = {
 };
 
 type MemberSignature = Pick<RuntimeOverride, "signature" | "returnType" | "generics"> & {
-    callbackSignature?: string | undefined;
+    callbackOverload?: CallbackOverload | undefined;
 };
 
 type MemberSignatureOptions = {
@@ -207,7 +207,7 @@ const generateBindings = (context: ModuleContext, callables: Callables, scope?: 
         if (getEmittableCIdentifier(context, callable) !== undefined && runtimeOverrideFor(callable) === undefined) {
             appendNativeBindings(context, callable, {
                 isConstructor: constructors.has(callable),
-                isPromisified: finishFn !== undefined,
+                finishFn,
             });
         }
     };
@@ -403,7 +403,7 @@ const memberSignature = (
         signature,
         returnType,
         generics: resultClassTypeParameters(context, callable, options.finishFn),
-        callbackSignature: promisified?.callbackSignature,
+        callbackOverload: promisified?.callbackOverload,
     };
 };
 
@@ -413,12 +413,12 @@ const memberSignatureText = (
     name: string,
     options: MemberSignatureOptions,
 ): string => {
-    const { signature, returnType, generics = "", callbackSignature } = memberSignature(context, callable, options);
+    const { signature, returnType, generics = "", callbackOverload } = memberSignature(context, callable, options);
     const text = `${name}${generics}(${signature}): ${returnType}`;
 
-    return callbackSignature === undefined
+    return callbackOverload === undefined
         ? text
-        : `${text};\n${READY_CALLBACK_DEPRECATION}${name}${generics}(${callbackSignature}): void`;
+        : `${text};\n${callbackOverload.deprecation}${name}${generics}(${callbackOverload.signature}): void`;
 };
 
 const renderInstanceMethodReturnType = (context: ModuleContext, callable: GirFunction, scope: InstanceScope): string =>

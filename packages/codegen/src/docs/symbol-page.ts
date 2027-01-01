@@ -35,7 +35,6 @@ import {
     LOOKED_UP_CALLBACK_DEPRECATION,
     lookedUpCallbackSignature,
     methodExportName,
-    READY_CALLBACK_DEPRECATION,
     renderMethodReturnType,
     renderMethodSignature,
     renderPromisifiedSignature,
@@ -990,13 +989,13 @@ const functionSignature = ({ context, name, fn, siblings, keyword }: FunctionSig
     const finishFn = matchStaticFinishFunction(context, fn, siblings);
 
     if (finishFn !== undefined) {
-        const promisified = renderPromisifiedSignature(context, fn, finishFn);
+        const { signature, returnType, callbackOverload } = renderPromisifiedSignature(context, fn, finishFn);
         const generic = `${keyword}${name}${resultClassTypeParameters(context, fn, finishFn)}`;
-        const promised = `${generic}(${promisified.signature}): ${promisified.returnType}`;
+        const promised = `${generic}(${signature}): ${returnType}`;
 
-        return promisified.callbackSignature === undefined
+        return callbackOverload === undefined
             ? promised
-            : `${promised}\n${READY_CALLBACK_DEPRECATION}${generic}(${promisified.callbackSignature}): void`;
+            : `${promised}\n${callbackOverload.deprecation}${generic}(${callbackOverload.signature}): void`;
     }
 
     const generic = `${keyword}${name}${resultClassTypeParameters(context, fn)}`;

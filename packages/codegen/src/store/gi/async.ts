@@ -1,16 +1,21 @@
+import type { GirCallback } from "../../gir/callback.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
 import type { GirNamespace } from "../../gir/namespace.js";
 import type { GirParameter } from "../../gir/parameter.js";
 import type { TypeId } from "../../gir/type-id.js";
 import { type InputParameter, inputParameters } from "../../analysis/param-structure.js";
+import { typeKey } from "../../analysis/type-key.js";
 import { primitiveCategoryFor } from "../../analysis/type-shape.js";
 import { FINISH_FUNC_OVERRIDES } from "../../gir/finish-func-overrides.js";
 
 type ExternalFinishOwner = { member: GirFunction; namespaceName: string; typeName: string };
+type FinishSource = InputParameter & { isNullable: boolean };
+type KeptReadyCallback = InputParameter & { deprecatedSince: string };
 
 const ASYNC_SUFFIX = "_async";
 const FINISH_SUFFIX = "_finish";
+const OPERATION_CALLBACKS: Set<string | undefined> = new Set(["GdkContentDeserializeFunc", "GdkContentSerializeFunc"]);
 
 const matchAsyncFinish = (library: Library, fn: GirFunction, siblings: GirFunction[]): GirFunction | undefined => {
     if (!hasPromisifiableCallbacks(library, fn)) {
@@ -19,7 +24,7 @@ const matchAsyncFinish = (library: Library, fn: GirFunction, siblings: GirFuncti
 
     const finishFn = findFinishSibling(library, fn, siblings);
 
-    if (finishFn === undefined || !isPromisifiableFinish(library, finishFn)) {
+    if (finishFn === undefined || !isPromisifiableFinish(library, fn, finishFn)) {
         return undefined;
     }
 
@@ -54,9 +59,11 @@ const derivedFinishSibling = (fn: GirFunction, siblings: GirFunction[]): GirFunc
     }
 
     const root = fn.name.endsWith(ASYNC_SUFFIX) ? fn.name.slice(0, -ASYNC_SUFFIX.length) : fn.name;
-    const finishName = `${root}${FINISH_SUFFIX}`;
 
-    return siblings.find((sibling) => sibling.name === finishName);
+    return (
+        siblings.find((sibling) => sibling.name === `${root}${FINISH_SUFFIX}`) ??
+        siblings.find((sibling) => sibling.name === `${fn.name}${FINISH_SUFFIX}`)
+    );
 };
 
 const claimedFinishSiblings = (fn: GirFunction, siblings: GirFunction[]): Set<GirFunction> => {
@@ -81,7 +88,7 @@ const genericFinishSibling = (library: Library, fn: GirFunction, siblings: GirFu
 
     const candidates = siblings.filter(
         (sibling) =>
-            sibling.name.endsWith(FINISH_SUFFIX) && !claimed.has(sibling) && isPromisifiableFinish(library, sibling),
+            sibling.name.endsWith(FINISH_SUFFIX) && !claimed.has(sibling) && isPromisifiableFinish(library, fn, sibling),
     );
 
     return candidates.length === 1 ? candidates[0] : undefined;
@@ -95,6 +102,9 @@ const isAsyncReadyCallback = (library: Library, ref: TypeId | undefined): boolea
 
     return isCallbackParameter(library, ref) && name?.namespaceName === "Gio" && name.typeName === "AsyncReadyCallback";
 };
+
+const isCompletedFromPromise = (library: Library, callback: GirCallback): boolean =>
+    library.future.v3AsyncSerializers && OPERATION_CALLBACKS.has(callback.cType);
 
 const isVoidCallback = (library: Library, ref: TypeId | undefined): boolean => {
     const resolved = ref === undefined ? undefined : library.typeFor(ref);
@@ -117,29 +127,68 @@ const hasPromisifiableCallbacks = (library: Library, fn: GirFunction): boolean =
         (parameter) => parameter.nullable || isVoidCallback(library, getCallbackType(parameter)),
     );
 
-const keptReadyCallback = (library: Library, fn: GirFunction): InputParameter | undefined => {
-    const last = inputParameters(library, fn).at(-1);
+const isAsyncResult = (library: Library, { parameter }: InputParameter): boolean =>
+    parameter.type !== undefined && library.nameFor(parameter.type)?.typeName === "AsyncResult";
 
-    const isKept =
-        last !== undefined &&
-        isAsyncReadyCallback(library, getCallbackType(last.parameter)) &&
-        (FINISH_FUNC_OVERRIDES.has(fn.cIdentifier ?? "") ||
-            last.parameter.closureSignature !== undefined ||
-            sideCallbacks(library, fn).some((parameter) => !isVoidCallback(library, getCallbackType(parameter))));
+const findFinishSource = (library: Library, fn: GirFunction, finishFn: GirFunction): FinishSource | undefined => {
+    const [source, result, ...rest] = inputParameters(library, finishFn);
 
-    return isKept ? last : undefined;
-};
-
-const isPromisifiableFinish = (library: Library, finishFn: GirFunction): boolean => {
-    const inputs = inputParameters(library, finishFn);
-
-    if (inputs.length !== 1) {
-        return false;
+    if (source === undefined || result === undefined || rest.length > 0 || !isAsyncResult(library, result)) {
+        return undefined;
     }
 
-    const only = inputs[0];
+    const { name, type, nullable } = source.parameter;
 
-    return only?.parameter.type !== undefined && library.nameFor(only.parameter.type)?.typeName === "AsyncResult";
+    const passed = inputParameters(library, fn).find(
+        ({ parameter }) => parameter.name === name && typeKey(library, parameter.type) === typeKey(library, type),
+    );
+
+    return passed === undefined ? undefined : { ...passed, isNullable: nullable };
+};
+
+const isPromisifiableFinish = (library: Library, fn: GirFunction, finishFn: GirFunction): boolean => {
+    const [only, ...rest] = inputParameters(library, finishFn);
+
+    return only !== undefined && rest.length === 0
+        ? isAsyncResult(library, only)
+        : findFinishSource(library, fn, finishFn) !== undefined;
+};
+
+const callbackDeprecationRelease = (
+    library: Library,
+    fn: GirFunction,
+    finishFn: GirFunction,
+    callback: GirParameter,
+): string | undefined => {
+    const isNamedAfterAsync =
+        fn.finishFunc === undefined && finishFn.name.endsWith(`${ASYNC_SUFFIX}${FINISH_SUFFIX}`);
+
+    if (isNamedAfterAsync || findFinishSource(library, fn, finishFn) !== undefined) {
+        return "2.17";
+    }
+
+    const isKept =
+        FINISH_FUNC_OVERRIDES.has(fn.cIdentifier ?? "") ||
+        callback.closureSignature !== undefined ||
+        sideCallbacks(library, fn).some((parameter) => !isVoidCallback(library, getCallbackType(parameter)));
+
+    return isKept ? "2.3" : undefined;
+};
+
+const keptReadyCallback = (
+    library: Library,
+    fn: GirFunction,
+    finishFn: GirFunction,
+): KeptReadyCallback | undefined => {
+    const last = inputParameters(library, fn).at(-1);
+
+    if (last === undefined || !isAsyncReadyCallback(library, getCallbackType(last.parameter))) {
+        return undefined;
+    }
+
+    const deprecatedSince = callbackDeprecationRelease(library, fn, finishFn, last.parameter);
+
+    return deprecatedSince === undefined ? undefined : { ...last, deprecatedSince };
 };
 
 const externalFinishOwnerIn = (namespace: GirNamespace, finishFunc: string): ExternalFinishOwner | undefined => {
@@ -174,4 +223,11 @@ const externalFinishOwner = (library: Library, fn: GirFunction): ExternalFinishO
     return undefined;
 };
 
-export { getCallbackType, externalFinishOwner, keptReadyCallback, matchAsyncFinish };
+export {
+    getCallbackType,
+    externalFinishOwner,
+    findFinishSource,
+    isCompletedFromPromise,
+    keptReadyCallback,
+    matchAsyncFinish,
+};

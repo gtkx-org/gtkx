@@ -535,6 +535,59 @@ describe("gtkx codegen", () => {
         }
     });
 
+    it("rejects a search that another one cancels under future.v3CancelledSearchErrors", async () => {
+        using project = createProject({
+            codegen: true,
+            libraries: ["GtkSource-5"],
+            future: { v3CancelledSearchErrors: true },
+        });
+
+        project.write(
+            "tests/search.test.ts",
+            `import * as Gio from "@gtkx/gi/gio";
+            import * as GtkSource from "@gtkx/gi/gtksource";
+            import { expect, test } from "vitest";
+            test("rejects the searches that a later one replaces", async () => {
+                const buffer = new GtkSource.Buffer();
+                buffer.setText("hay ".repeat(20_000) + "needle", -1);
+                const settings = new GtkSource.SearchSettings();
+                settings.setSearchText("needle");
+                const context = GtkSource.SearchContext.new(buffer, settings);
+                const searches = await Promise.allSettled([
+                    context.forwardAsync(buffer.getStartIter()),
+                    context.backwardAsync(buffer.getStartIter(), null),
+                    context.forwardAsync(buffer.getStartIter(), new Gio.Cancellable()),
+                ]);
+                const cancelled = {
+                    status: "rejected",
+                    reason: expect.objectContaining({ domain: Gio.ioErrorQuark(), code: Gio.IOErrorEnum.CANCELLED }),
+                };
+                expect(searches.slice(0, 2)).toEqual([cancelled, cancelled]);
+                expect(searches[2]).toMatchObject({ status: "fulfilled", value: expect.arrayContaining([true]) });
+            });`,
+        );
+
+        project.write(
+            "vitest.config.mjs",
+            `import gtkx from "@gtkx/cli/vitest-plugin";
+            export default { plugins: [gtkx()], test: { include: ["tests/*.test.ts"] } };`,
+        );
+
+        const runner = await createVitest({
+            root: project.root,
+            config: join(project.root, "vitest.config.mjs"),
+            watch: false,
+            reporters: [],
+        });
+
+        try {
+            const results = await runner.start();
+            expect(results.testModules.map((module) => module.state())).toEqual(["passed"]);
+        } finally {
+            await runner.close();
+        }
+    });
+
     it("lets interface methods meant for callers take inherited names and keeps null pointer arrays under their flags", async () => {
         using project = createProject({
             codegen: true,

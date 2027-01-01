@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Descriptor } from "./descriptor-types.js";
 import type { BoundCall, ExternalObject, Handle, Ref } from "./native.js";
 import type { RefSeeds } from "./vfunc-seeds.js";
@@ -34,7 +35,7 @@ import {
     runWaitingCallbacks,
 } from "./native.js";
 import { getHandle, keepWrapper } from "./registry.js";
-import { compileCallbackDescriptor } from "./scalar-plan.js";
+import { callbackScope, compileCallbackDescriptor } from "./scalar-plan.js";
 import { hasSurfacedPrimary, packTupleResult } from "./tuple.js";
 import { toValueHandle, tryToValueHandle } from "./value.js";
 
@@ -47,6 +48,7 @@ type FnSpec = {
     isReturnRequired?: boolean;
     returnsCallbackOwner?: boolean;
     runsWaitingCallbacks?: boolean;
+    connectsHandler?: boolean;
 };
 
 type ArgSpec = {
@@ -106,13 +108,23 @@ const isByteArrayDescriptor = (descriptor: Descriptor): boolean =>
 
 const encodeBytes = (input: unknown): unknown => (typeof input === "string" ? encoder.encode(input) : input);
 
-const inputWrapperFor = (arg: Arg): ((input: unknown) => unknown) | undefined => {
-    if (arg.isClosureInvoked === true) {
-        const { closureSignature } = arg;
+const keepAsyncContext = (input: unknown): unknown =>
+    typeof input === "function" ? AsyncLocalStorage.bind(input as (...args: unknown[]) => unknown) : input;
 
-        return arg.isRequired === true
-            ? (input) => toClosure(input, closureSignature)
-            : (input) => tryToClosure(input, closureSignature);
+const closureWrapperFor = ({ isRequired, closureSignature }: Arg): ((input: unknown) => unknown) =>
+    isRequired === true
+        ? (input) => toClosure(input, closureSignature)
+        : (input) => tryToClosure(input, closureSignature);
+
+const inputWrapperFor = (arg: Arg, connectsHandler: boolean): ((input: unknown) => unknown) | undefined => {
+    if (arg.isClosureInvoked === true) {
+        const wrapClosure = closureWrapperFor(arg);
+
+        return connectsHandler ? wrapClosure : (input) => wrapClosure(keepAsyncContext(input));
+    }
+
+    if (arg.type.kind === "callback") {
+        return connectsHandler || callbackScope(arg.type) === "call" ? undefined : keepAsyncContext;
     }
 
     if (arg.isValueRead === true) {
@@ -143,7 +155,7 @@ const buildNativeArgTypes = (args: Arg[], canThrow: boolean): Descriptor[] => {
     return nativeArgTypes;
 };
 
-const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[] => {
+const buildArgSpecs = ({ args, connectsHandler = false }: FnSpec, countIndices: ReadonlySet<number>): ArgSpec[] => {
     let inputCursor = 0;
 
     return args.map((arg, index) => {
@@ -151,7 +163,7 @@ const buildArgSpecs = (args: Arg[], countIndices: ReadonlySet<number>): ArgSpec[
         const isCount = countIndices.has(index);
         const requiresInput = requiresInputArg(arg) && !isCount;
         const isOutParam = isOutputArg(arg) && arg.isConsumed !== true;
-        const wrapInput = inputWrapperFor(arg);
+        const wrapInput = inputWrapperFor(arg, connectsHandler);
 
         return {
             arg,
@@ -395,9 +407,9 @@ function fromNativeCallable(
     { argument: rejectArgument, nullReturn: rejectNullReturn }: CallRejections,
     getRefSeeds?: () => RefSeeds | undefined,
 ): (...inputs: unknown[]) => unknown {
-    const { args, returns: returnDescriptor, canThrow = false } = spec;
+    const { returns: returnDescriptor, canThrow = false } = spec;
     const hasPrimary = hasSurfacedPrimary(returnDescriptor, spec.isReturnSkipped);
-    const plans = buildArgSpecs(args, callPlan.countIndices);
+    const plans = buildArgSpecs(spec, callPlan.countIndices);
     const outPlans = plans.filter((plan) => plan.isOutParam);
     const arePassThrough = plans.every(isPassThroughPlan);
     const readReturn = returnReader(spec, rejectNullReturn);
@@ -518,7 +530,7 @@ const bindNativeCallable = (
 
     const callable = releasingCallable(
         fromNativeCallable({ descriptor, plans }, spec, rejections),
-        buildArgSpecs(spec.args, plans.countIndices),
+        buildArgSpecs(spec, plans.countIndices),
         rejections.argument,
     );
 
@@ -570,9 +582,11 @@ const bindCallbackOwner = (
                 continue;
             }
 
-            const handle = createFunction(plan.abi.signature, plan.encode(wrapCallbackValue(descriptor, callback)), {
-                kind: "pointer",
-            });
+            const handle = createFunction(
+                plan.abi.signature,
+                plan.encode(wrapCallbackValue(descriptor, keepAsyncContext(callback))),
+                { kind: "pointer" },
+            );
 
             inputs[index] = handle;
             handles.push(handle);

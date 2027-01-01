@@ -45,6 +45,15 @@ const ABORTABLE_DOC =
     "a `Gio.Cancellable`, or an `AbortSignal`, that cancels the operation; the promise then rejects with the " +
     "library's own error, such as `Gio.IOErrorEnum.CANCELLED`, or with the `reason` of the signal";
 
+const SEARCH_CANCELLATION_NOTE =
+    "Another search of the same context, a new search text or an edit of the buffer cancels the search. Without a " +
+    "cancellable, the promise then never settles, so pass an `AbortSignal` to have it reject. Under " +
+    "`future.v3CancelledSearchErrors`, it always rejects, with `Gio.IOErrorEnum.CANCELLED`.";
+
+const OPERATION_CALLBACK_NOTE =
+    "The function must end the operation with `returnSuccess()` or `returnError()`, also when it is an `async` " +
+    "function. Under `future.v3AsyncSerializers`, it returns a promise that ends the operation, and calls neither.";
+
 const FUNCTION_NOTES: Map<string, string> = new Map([
     ["atspi_device_listener_add_callback", PERMANENT_CALLBACK_NOTE],
     ["atspi_event_listener_register_from_callback", PERMANENT_CALLBACK_NOTE],
@@ -53,6 +62,8 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
         "Idle work gives way to Node's I/O and timers, so a long job split into idle steps slows down while Node is busy. " +
             "Move such work to a Node worker instead.",
     ],
+    ["gdk_content_register_deserializer", OPERATION_CALLBACK_NOTE],
+    ["gdk_content_register_serializer", OPERATION_CALLBACK_NOTE],
     [
         "g_main_loop_run",
         `The call returns when the loop quits. ${OWN_MAIN_LOOP_NOTE} GTKX already runs GLib's default main context ` +
@@ -101,6 +112,8 @@ const FUNCTION_NOTES: Map<string, string> = new Map([
         `Without \`allowAsync\`, the call returns when the dialog closes. ${OWN_MAIN_LOOP_NOTE} Set \`allowAsync\`, or ` +
             "use `Gtk.PrintDialog`.",
     ],
+    ["gtk_source_search_context_backward_async", SEARCH_CANCELLATION_NOTE],
+    ["gtk_source_search_context_forward_async", SEARCH_CANCELLATION_NOTE],
     ["gupnp_service_proxy_add_notify_full", PERMANENT_CALLBACK_NOTE],
     ["gupnp_service_proxy_add_raw_notify", PERMANENT_CALLBACK_NOTE],
     [
@@ -161,18 +174,22 @@ const readyCallbackNote = (
     callable: GirFunction,
     finishFn: GirFunction | undefined,
 ): string | undefined => {
-    const ready = keptReadyCallback(context.library, callable);
+    if (finishFn === undefined) {
+        return undefined;
+    }
 
-    if (finishFn === undefined || ready === undefined) {
+    const ready = keptReadyCallback(context.library, callable, finishFn);
+
+    if (ready === undefined) {
         return undefined;
     }
 
     const name = parameterIdentifier(ready.parameter, ready.index);
 
     return (
-        `Passing \`${name}\` as the last argument is deprecated since 2.3 and will stop working in 3.0. The call ` +
-        `then returns nothing and calls \`${name}\` when the operation finishes, with the result to pass to ` +
-        `\`${toCamelIdentifier(finishFn.name)}\`.`
+        `Passing \`${name}\` as the last argument is deprecated since ${ready.deprecatedSince} and will stop working in ` +
+        `3.0. The call then returns nothing and calls \`${name}\` when the operation finishes, with the result to pass ` +
+        `to \`${toCamelIdentifier(finishFn.name)}\`.`
     );
 };
 

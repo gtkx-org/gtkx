@@ -83,6 +83,7 @@ export {
     registerInterfacePropertyTarget,
 } from "./properties.js";
 export { trimFinish } from "./promisify.js";
+export { completeFromPromise } from "./async-operation.js";
 export {
     emulatedProperties,
     propertyReadComplete,

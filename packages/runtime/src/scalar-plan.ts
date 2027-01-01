@@ -836,6 +836,7 @@ const compileDescriptors = (args: Descriptor[], returns: Descriptor): Descriptor
 
 export {
     callbackAdapter,
+    callbackScope,
     compileCallbackDescriptor,
     compileDescriptor,
     compileDescriptors,

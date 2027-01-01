@@ -70,6 +70,16 @@ const DESCRIPTOR_FREE_PROPERTY_SPEC_FACTORIES: Set<string> = new Set([
 
 const CALLBACK_OWNER_FACTORIES: Set<string> = new Set(["gtk_custom_layout_new"]);
 
+const HANDLER_CONNECTORS: Set<string> = new Set([
+    "g_signal_connect_closure",
+    "g_signal_connect_closure_by_id",
+    "g_signal_group_connect_closure",
+    "g_signal_group_connect_data",
+    "g_signal_group_connect_swapped",
+    "g_signal_override_class_closure",
+    "g_signal_override_class_handler",
+]);
+
 const STREAM_LOCKING_CALLS: Set<string> = new Set([
     "gst_element_seek",
     "gst_element_seek_simple",
@@ -109,21 +119,22 @@ const renderFnExpression = (
         canThrow: fn.throws,
         returnsCallbackOwner: CALLBACK_OWNER_FACTORIES.has(fn.cIdentifier),
         runsWaitingCallbacks: STREAM_LOCKING_CALLS.has(fn.cIdentifier),
+        connectsHandler: HANDLER_CONNECTORS.has(fn.cIdentifier),
     });
 };
 
 const appendNativeBindings = (
     context: ModuleContext,
     fn: GirFunction,
-    options: { isConstructor?: boolean; isPromisified: boolean },
+    options: { isConstructor?: boolean; finishFn: GirFunction | undefined },
 ): string | undefined => {
     if (fn.cIdentifier === undefined) {
         return undefined;
     }
 
-    const { isConstructor = false, isPromisified } = options;
+    const { isConstructor = false, finishFn } = options;
     const bindingName = nativeBindingName(fn.cIdentifier);
-    const promiseBinding = isPromisified ? promiseBindingName(context, fn, bindingName) : undefined;
+    const promiseBinding = finishFn && promiseBindingName(context, fn, finishFn, bindingName);
 
     for (const name of new Set([bindingName, promiseBinding ?? bindingName])) {
         const expression = renderFnExpression(context, fn, { isConstructor, isForPromise: name === promiseBinding });
@@ -192,7 +203,7 @@ const generateNamespaceFunction = (context: ModuleContext, fn: GirFunction): voi
     }
 
     const finish = matchNamespaceFinish(context, fn);
-    const bindingName = appendNativeBindings(context, fn, { isPromisified: finish !== undefined });
+    const bindingName = appendNativeBindings(context, fn, { finishFn: finish?.fn });
 
     if (bindingName === undefined) {
         return;
