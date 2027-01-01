@@ -269,7 +269,11 @@ describe("drags that the widgets of GTK handle", () => {
         const [gesture, log] = recordDrag();
         await renderFlowBox(MULTIPLE, gesture);
         await userEvent.drag(screen.getByText("A"), 20, 0, { startX: 5, startY: 5, steps: 10 });
-        expect(log.offsets).toEqual([2, 4, 6, 8, 10, 12, 14, 16, 18, 20].map((offset) => expect.closeTo(offset)));
+
+        expect(log.offsets.map((offset) => Math.round(offset * 100) / 100)).toEqual([
+            2, 4, 6, 8, 10, 12, 14, 16, 18, 20,
+        ]);
+
         expect(log.signals).toEqual(["drag-begin", "drag-end"]);
     });
 
