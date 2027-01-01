@@ -9,7 +9,7 @@ import { indent, privateName, pure } from "../../writer/emit.js";
 import { callableDoc } from "./callable-doc.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
 import { type EnumStaticFunction, enumStaticFunctions } from "./function.js";
-import { renderSourceGtype } from "./gtype-binding.js";
+import { enumGtypeDeclaration, renderSourceGtype } from "./gtype-binding.js";
 
 type KeyedMember = EnumMember & { key: string };
 type ErrorDomainEnum = GirEnum & { errorDomain: string };
@@ -71,14 +71,15 @@ const generateEnum = (context: ModuleContext, enumeration: GirEnum): void => {
     appendEnumDeclaration(context, enumeration, members);
 };
 
+const staticsFields = (context: ModuleContext, statics: EnumStaticFunction[], keyword = ""): string[] =>
+    statics.map(({ name, exportName, fn }) => `${callableDoc(context, fn)}${keyword}${name}: typeof ${exportName};`);
+
 const staticsType = (context: ModuleContext, base: string, statics: EnumStaticFunction[]): string => {
     if (statics.length === 0) {
         return base;
     }
 
-    const fields = statics.map(
-        ({ name, exportName, fn }) => `${callableDoc(context, fn)}${name}: typeof ${exportName};`,
-    );
+    const fields = staticsFields(context, statics);
 
     return `${base} & {\n${indent(fields.join("\n"), 1)}\n}`;
 };
@@ -198,6 +199,21 @@ const deprecatedTypeExport = (context: ModuleContext, name: string): string =>
         : `\n\nexport type {\n    /** @deprecated Since 2.19. Use \`${name}\`. It will be removed in 3.0. */\n` +
           `    ${privateName(name)} as _${name},\n};`;
 
+const companionNamespace = (context: ModuleContext, name: string, { statics, gtype }: EnumCompanion): string => {
+    const members = [
+        ...(gtype === undefined ? [] : [enumGtypeDeclaration(context)]),
+        ...staticsFields(context, statics, "const "),
+    ];
+
+    return `export declare namespace ${name} {\n${indent(members.join("\n"), 1)}\n}`;
+};
+
+const memberTypes = (name: string, target: string, members: KeyedMember[]): string => {
+    const types = members.map(({ key }) => `type ${key} = ${target}.${key};`);
+
+    return `declare namespace ${name} {\n${indent(types.join("\n"), 1)}\n}`;
+};
+
 const appendEnumWithCompanion = (
     context: ModuleContext,
     enumeration: GirEnum,
@@ -209,25 +225,31 @@ const appendEnumWithCompanion = (
     const localName = privateName(name);
     const keyword = hasUnknownValue(members) ? "declare enum" : "enum";
     const body = indent(memberDeclarations(context, members).join("\n"), 1);
-    const memberTypes = members.map((member) => `type ${member.key} = ${localName}.${member.key};`);
-    const type = isFlagsWithoutZero(enumeration, members) ? `${localName} | 0` : localName;
+    const typeExport = `export type { ${localName} };${deprecatedTypeExport(context, name)}`;
+    const isZeroAdded = isFlagsWithoutZero(enumeration, members);
+    const type = isZeroAdded ? `${localName} | 0` : localName;
+    const isPublic = context.library.future.v3PublicEnumNames && !isZeroAdded;
 
     context.module.appendDeclaration({
         name: localName,
-        code: `${doc}${keyword} ${localName} {\n${body}\n}\n\nexport type { ${localName} };${deprecatedTypeExport(context, name)}`,
+        code: `${doc}${keyword} ${localName} {\n${body}\n}\n\n${typeExport}`,
+        types: isPublic ? `${doc}export declare enum ${name} {\n${body}\n}` : undefined,
         isLocal: true,
     });
 
     context.declare({
         name,
         code: `${doc}export const ${name}: ${companionType(context, `typeof ${localName}`, companion)} = ${companionValue(context, enumObject(context, localName, members, companion), companion)};`,
+        types: isPublic ? companionNamespace(context, name, companion) : undefined,
     });
 
     context.declare({
         name,
-        code:
-            `${doc}export type ${name} = ${type};\n\n` +
-            `export declare namespace ${name} {\n${indent(memberTypes.join("\n"), 1)}\n}`,
+        code: `${doc}export type ${name} = ${type};\n\nexport ${memberTypes(name, localName, members)}`,
+        types: isPublic
+            ? `declare const ${localName}: typeof ${name};\n\ntype ${localName} = ${name};\n\n` +
+              `${memberTypes(localName, name, members)}\n\n${typeExport}`
+            : undefined,
         owner: enumeration.name,
     });
 };

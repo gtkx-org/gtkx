@@ -60,6 +60,7 @@ const BINDING_FLAGS = [
     "v3CancelledSearchErrors",
     "v3AsyncSerializers",
     "v3RequiredConstructProps",
+    "v3PublicEnumNames",
 ] as const;
 
 const INTERNAL_NS_ID = 0;
@@ -88,6 +89,7 @@ const resolveBindingFlags = (future: FutureOptions | undefined): BindingFlags =>
     v3CancelledSearchErrors: future?.v3CancelledSearchErrors === true,
     v3AsyncSerializers: future?.v3AsyncSerializers === true,
     v3RequiredConstructProps: future?.v3RequiredConstructProps === true,
+    v3PublicEnumNames: future?.v3PublicEnumNames === true,
 });
 
 const readRepository = (path: string): { node: RawNode; isVala: boolean } => {

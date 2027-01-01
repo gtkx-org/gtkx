@@ -26,6 +26,7 @@ type TopologicalState = {
 
 type NamespaceModule = {
     source: string;
+    declarationSource: string;
     bootstrapSource: string;
     registrationSource: string;
 };
@@ -37,6 +38,7 @@ const generateNamespaceModule = (namespace: GirNamespace, library: Library): Nam
 
     return {
         source: context.module.toSource(),
+        declarationSource: context.module.toDeclarationSource(),
         bootstrapSource: renderBootstrapModule(context),
         registrationSource: renderGeneratedClasses(context),
     };

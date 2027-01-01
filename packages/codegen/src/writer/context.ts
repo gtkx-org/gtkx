@@ -117,11 +117,12 @@ class ModuleContext {
     }
 
     declare(declaration: Declaration): void {
-        const { name, code, owner, isLocal } = declaration;
+        const { name, code, types, owner, isLocal } = declaration;
 
         this.module.appendDeclaration({
             name,
             code,
+            types,
             owner: owner === undefined ? undefined : `${this.namespace.name}.${owner}`,
             isLocal,
         });

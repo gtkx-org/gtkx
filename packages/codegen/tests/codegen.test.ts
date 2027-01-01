@@ -1688,6 +1688,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3ProvidedObjectErrors: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3RequiredVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3RequiredConstructProps: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3PublicEnumNames: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -14830,6 +14831,105 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             export const defaults = { fileType: FileType.DIRECTORY, flags: ApplicationFlags.NON_UNIQUE };`;
 
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("shows enumerations under their public names under future.v3PublicEnumNames", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3PublicEnumNames: true } });
+
+        const invalid = `import type { ApplicationFlags, FileType } from "@gtkx/gi/gio";
+            export const fileType: FileType | undefined = "regular";
+            export const flags: ApplicationFlags | undefined = "open";`;
+
+        expect(diagnostics(directory.path, invalid)).toEqual([
+            "Type '\"regular\"' is not assignable to type 'FileType | undefined'.",
+            "Type '\"open\"' is not assignable to type 'ApplicationFlags | undefined'.",
+        ]);
+
+        emitLibrary(
+            directory.path,
+            `import { ApplicationFlags, FileType } from "@gtkx/gi/gio";
+            export const fileType = (isFolder: boolean) => (isFolder ? FileType.DIRECTORY : FileType.REGULAR);
+            export const folder = FileType.DIRECTORY;
+            export const types = { fileType: FileType, flags: ApplicationFlags };`,
+        );
+
+        const declarations = readFileSync(join(directory.path, "library.d.ts"), "utf8");
+        expect(declarations).toContain("(isFolder: boolean) => FileType.REGULAR | FileType.DIRECTORY;");
+        expect(declarations).toContain("fileType: typeof FileType;");
+        expect(declarations).toContain("flags: typeof ApplicationFlags;");
+
+        const consumer = `import { FileType } from "@gtkx/gi/gio";
+            import { folder } from "./library.js";
+            export const directory: FileType.DIRECTORY = folder;
+            // @ts-expect-error a file type is no string
+            export const name: string = folder;`;
+
+        expect(diagnostics(directory.path, consumer, { skipLibCheck: false, types: ["node"] })).toEqual([]);
+    });
+
+    it.each([
+        { mode: "by default", v3PublicEnumNames: false },
+        { mode: "under future.v3PublicEnumNames", v3PublicEnumNames: true },
+    ])("resolves the private enumeration names of published declarations $mode", async ({ v3PublicEnumNames }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3PublicEnumNames } });
+
+        writeFileSync(
+            join(directory.path, "library.d.ts"),
+            `import * as Gio from "@gtkx/gi/gio";
+            export declare const fileType: (isFolder: boolean) => Gio._FileType;
+            export declare const folder: Gio.$FileType.DIRECTORY;
+            export declare const open: (flags: Gio._ApplicationFlags, types: typeof Gio._FileType & import("@gtkx/runtime").TypedEnum) => void;`,
+        );
+
+        const consumer = `import { ApplicationFlags, FileType } from "@gtkx/gi/gio";
+            import { fileType, folder, open } from "./library.js";
+            export const types: FileType[] = [fileType(true), folder];
+            open(ApplicationFlags.HANDLES_OPEN, FileType);
+            // @ts-expect-error a file type is no flags type
+            open(FileType.REGULAR, FileType);`;
+
+        expect(diagnostics(directory.path, consumer, { skipLibCheck: false, types: ["node"] })).toEqual([]);
+    });
+
+    it("accepts an enumeration of an app that takes its values from generated members by default", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import { FileType } from "@gtkx/gi/gio";
+            export enum Kind { File = FileType.REGULAR, Folder = FileType.DIRECTORY }
+            export const other: Kind = 7;
+            export const isOther = (kind: Kind): boolean => kind === 7;`;
+
+        expect(diagnostics(directory.path, consumer, { declaration: true, isolatedDeclarations: true })).toEqual([]);
+    });
+
+    it.each([
+        { mode: "by default", v3PublicEnumNames: false },
+        { mode: "under future.v3PublicEnumNames", v3PublicEnumNames: true },
+    ])("takes an enumeration where it takes a type, and no instance, $mode", async ({ v3PublicEnumNames }) => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3PublicEnumNames } });
+
+        const consumer = `import { ApplicationFlags, AskPasswordFlags, type Cancellable, FileType, IOErrorEnum } from "@gtkx/gi/gio";
+            import { Value } from "@gtkx/gi/gobject";
+            import type { TypedEnum } from "@gtkx/runtime";
+            export const types: TypedEnum[] = [ApplicationFlags, AskPasswordFlags, FileType, IOErrorEnum];
+            export const value = new Value().init(FileType);
+            export const init = (cancellable: Cancellable) => {
+                // @ts-expect-error an instance is no type
+                new Value().init(cancellable);
+            };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("says in the documentation of flags types that their members combine", async () => {

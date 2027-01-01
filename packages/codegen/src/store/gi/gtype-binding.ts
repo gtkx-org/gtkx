@@ -13,6 +13,10 @@ type GtypeSource = { typeName: string } | { library: string; typeFnName: string 
 
 const GTYPE_MEMBER_NOTE = "GType the instance's class is registered under, stored on the prototype.";
 
+const ENUM_GTYPE_NOTE =
+    "GType the enumeration or flags type is registered under. Reading it registers the type, so " +
+    "`GObject.typeFromName` finds the type afterwards.";
+
 const gtypeTsType = (context: ModuleContext): string =>
     context.namespace.name === "GObject" ? context.qualify("GObject", "Type") : PRIMITIVE_TS_TYPE.gtype;
 
@@ -28,6 +32,9 @@ const gtypeParamTsType = (
 
 const gtypeMemberDeclaration = (context: ModuleContext): string =>
     `${renderJsDoc(undefined, GTYPE_MEMBER_NOTE, { links: context.docLinks })}declare __type__: ${gtypeTsType(context)};`;
+
+const enumGtypeDeclaration = (context: ModuleContext): string =>
+    `${renderJsDoc(undefined, ENUM_GTYPE_NOTE, { links: context.docLinks })}const __type__: ${gtypeTsType(context)};`;
 
 const renderInternGtype = (context: ModuleContext, typeName: string): string =>
     `${context.addRuntimeImport("typeFromName")}(${sourceStringLiteral(typeName)})`;
@@ -71,4 +78,11 @@ const renderSourceGtype = (context: ModuleContext, source: TypeSource): string |
     return `${resolveType}(${sourceStringLiteral(gtype.library)}, ${sourceStringLiteral(gtype.typeFnName)})`;
 };
 
-export { gtypeTsType, gtypeParamTsType, gtypeMemberDeclaration, hasSourceGtype, renderSourceGtype };
+export {
+    enumGtypeDeclaration,
+    gtypeTsType,
+    gtypeParamTsType,
+    gtypeMemberDeclaration,
+    hasSourceGtype,
+    renderSourceGtype,
+};

@@ -25,6 +25,7 @@ const generateGiNamespace = (namespace: GirNamespace, library: Library): GiNames
     return {
         directory: namespaceDirectory(namespace),
         rawSource: generated.source,
+        rawDeclarationSource: generated.declarationSource,
         rawBootstrapSource: generated.bootstrapSource,
         rawRegistrationSource: generated.registrationSource,
         girFile: namespace.girFile,

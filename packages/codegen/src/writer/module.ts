@@ -4,6 +4,7 @@ import { ImportsBuilder } from "./imports.js";
 type Declaration = {
     name: string;
     code: string;
+    types?: string | undefined;
     owner?: string | undefined;
     isLocal?: boolean | undefined;
 };
@@ -42,7 +43,7 @@ class ModuleBuilder {
     private bindingNames: Set<string> = new Set();
     private hoistedDescriptors: Map<string, string> = new Map();
     private claimedSpaces: Map<string, string> = new Map();
-    private declarations: string[] = [];
+    private declarations: Declaration[] = [];
     private declaredNames: Set<string> = new Set();
     private declaredTypes: Map<string, string> = new Map();
     public imports: ImportsBuilder = new ImportsBuilder();
@@ -131,10 +132,10 @@ class ModuleBuilder {
             this.declaredNames.add(declaration.name);
         }
 
-        this.declarations.push(declaration.code);
+        this.declarations.push(declaration);
     }
 
-    toSource(): string {
+    private render(declarations: string[]): string {
         const sections: string[] = [];
         const importsBlock = this.imports.toSource();
 
@@ -142,8 +143,8 @@ class ModuleBuilder {
             sections.push(importsBlock.trimEnd());
         }
 
-        if (this.declarations.length > 0) {
-            sections.push(this.declarations.join("\n\n"));
+        if (declarations.length > 0) {
+            sections.push(declarations.join("\n\n"));
         }
 
         if (this.bindings.length > 0) {
@@ -155,6 +156,14 @@ class ModuleBuilder {
         }
 
         return `${sections.join("\n\n")}\n`;
+    }
+
+    toSource(): string {
+        return this.render(this.declarations.map(({ code }) => code));
+    }
+
+    toDeclarationSource(): string {
+        return this.render(this.declarations.map(({ code, types }) => types ?? code));
     }
 }
 
