@@ -3945,7 +3945,7 @@ describe("generated bindings", () => {
             "export const saver = new GtkSource.FileSaver({ file });",
             "export const region = new GtkSource.Region({});",
             "export const search = new GtkSource.SearchContext({ highlight: true });",
-            "export const element = createElement(GtkSourceMark);",
+            "export const element = createElement(GtkSourceMark, {});",
             "export const nullElement = createElement(GtkSourceMark, { category: null });",
         ];
 

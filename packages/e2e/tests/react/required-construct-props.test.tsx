@@ -164,7 +164,7 @@ describe("props an object must be constructed with", () => {
 
     it("refuses a GtkSourceView object without the properties it cannot work without", () => {
         const buffer = new GtkSource.Buffer();
-        const file = new GtkSource.File();
+        const file = new GtkSource.File({ location: Gio.File.newForPath("/notes.txt") });
 
         for (const construct of [
             () => new GtkSource.Mark(),
