@@ -20,6 +20,7 @@ pub mod get_type;
 pub mod get_wrapper;
 pub mod init;
 pub mod keep_instances;
+pub mod keep_while_followed;
 pub mod log_writer;
 pub mod new_object;
 pub mod quit;

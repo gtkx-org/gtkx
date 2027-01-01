@@ -19,6 +19,7 @@ export {
     isHandleAlive,
     isHandleReleasable,
     keepInstances,
+    keepWhileFollowed,
     letSurfacesOutliveDisplays,
     newObject,
     openLibrary,

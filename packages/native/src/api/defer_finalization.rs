@@ -23,7 +23,7 @@ fn deferred_key() -> glib::Quark {
     glib::Quark::from_static_str(glib::gstr!("gtkx-deferred-finalization"))
 }
 
-fn retain_until_finalized(dependent: &glib::Object, object: glib::Object) {
+pub(crate) fn retain_until_finalized(dependent: &glib::Object, object: glib::Object) {
     let key = deferred_key();
 
     match unsafe { dependent.qdata::<Deferred>(key) } {
@@ -59,11 +59,11 @@ unsafe extern "C" fn on_dispose(
     });
 }
 
-fn live_object(handle: &Handle) -> Result<Borrowed<glib::Object>> {
+pub(crate) fn live_object(caller: &str, handle: &Handle) -> Result<Borrowed<glib::Object>> {
     let Some(gobject) = handle.as_gobject_ptr() else {
         return Err(Error::new(
             Status::InvalidArg,
-            "deferFinalization: the handle does not reference a live GObject",
+            format!("{caller}: the handle does not reference a live GObject"),
         ));
     };
 
@@ -100,8 +100,8 @@ fn dependents(object: &glib::Object) -> &Dependents {
 pub fn defer_finalization(object: &External<Handle>, dependent: &External<Handle>) -> Result<()> {
     let _object_lease = native_result("deferFinalization", object.acquire_lease())?;
     let _dependent_lease = native_result("deferFinalization", dependent.acquire_lease())?;
-    let object = live_object(object)?;
-    let dependent = live_object(dependent)?;
+    let object = live_object("deferFinalization", object)?;
+    let dependent = live_object("deferFinalization", dependent)?;
     let mut registered = dependents(&object).0.borrow_mut();
 
     registered.retain(|weak| weak.upgrade().is_some());

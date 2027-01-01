@@ -20,6 +20,7 @@ import { promisify } from "node:util";
 import { createRef } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
+import { CREATED_OWNERS } from "../helpers/created-owners.js";
 import { ItemFactory } from "../helpers/list-view-render.js";
 import { MODEL_OWNERS, type ModelOwnerProps } from "../helpers/model-owners.js";
 import { gcUntil } from "../helpers/native-utils.js";
@@ -39,6 +40,8 @@ const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = fileURLToPath(new URL("../../../cli/bin/gtkx.js", import.meta.url));
 const QUIT_FIXTURE = "tests/fixtures/list-owner-quit.tsx";
 const QUIT_OUTPUT = "out-tsc/list-owner-quit";
+const CREATED_QUIT_FIXTURE = "tests/fixtures/created-owner-quit.tsx";
+const CREATED_QUIT_OUTPUT = "out-tsc/created-owner-quit";
 const run = promisify(execFile);
 
 const LIST_CASES: ListCase[] = [
@@ -196,4 +199,28 @@ describe("an application whose lists show the model of a widget beside them", ()
             expect(stderr).not.toContain("CRITICAL");
         },
     );
+});
+
+describe("an application that creates a list and the widget whose model it shows", () => {
+    beforeAll(async () => {
+        await run(process.execPath, [CLI, "build", CREATED_QUIT_FIXTURE, "--out", CREATED_QUIT_OUTPUT], {
+            cwd: PACKAGE_ROOT,
+        });
+    }, 120_000);
+
+    describe.each(["owner", "parent"])("and removes the %s", (removed) => {
+        it.concurrent.each(Object.keys(CREATED_OWNERS))(
+            "exits with status 0 with an %s",
+            { timeout: 60_000 },
+            async (name) => {
+                const { stdout, stderr } = await run(process.execPath, [`${CREATED_QUIT_OUTPUT}/bundle.mjs`], {
+                    cwd: PACKAGE_ROOT,
+                    env: { ...process.env, MODEL_OWNER: name, REMOVED: removed },
+                });
+
+                expect(stdout).toBe("rows shown\nexit 0\n");
+                expect(stderr).not.toContain("CRITICAL");
+            },
+        );
+    });
 });
