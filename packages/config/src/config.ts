@@ -1049,32 +1049,31 @@ type FutureOptions = {
      */
     v3ClosedWindowErrors?: boolean | undefined;
     /**
-     * Whether the helpers of `@gtkx/testing` that press, such as `userEvent.click`, `pointer`, `drag` and `longPress`,
-     * reject when the point is outside the area in which the widget takes the pointer, where a user presses what is
-     * behind it. The point is outside when the widget's `contains` refuses it, as in the hole of a ring or beyond a
-     * rounded corner, or when it is outside the widget's bounds. The error gives the widget a pointer lands on there.
-     * Pass a point that the widget takes when its middle is not one. A widget that its layout gives no size still takes
-     * the press, and so does one that is covered or scrolled out of view. `hover` and `scroll` take any point. The
-     * pointer tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     * Whether the helpers of `@gtkx/testing` that press, such as `userEvent.click`, `pointer`, `longPress` and `drag`,
+     * reject at a point that the widget does not take, where a user presses what is behind the widget. A widget does
+     * not take a point that its `contains` refuses, such as the hole of a ring or the corner that a border radius cuts
+     * off, or one outside its bounds. The error names the widget that a pointer lands on there. Pass another point to
+     * press a widget that does not take its middle, or to `drag` one that does not take its top-left corner. A widget
+     * that is covered, scrolled out of view or without a size takes the press as before, and `hover` and `scroll` take
+     * any point. The pointer tools of the MCP server that `gtkx dev` runs follow the app's flag.
      *
      * Since 2.15.
      *
-     * @defaultValue `false`: the widget takes the press at every point
+     * @defaultValue `false`: the widget takes a press at any point
      */
     v3MissedPressErrors?: boolean | undefined;
     /**
-     * Whether the window that a test acts in becomes the active one, as on a user's desktop. Helpers of
-     * `@gtkx/testing` that press a pointer or type activate the window of their widget first, and `present()` activates
-     * a window that is already open, so `userEvent.keyboard` without a widget types there, and `isActive()` and
-     * `toHaveFocus()` report it. `hover`, `scroll`, `slide` and the selection helpers leave the active window as it is.
-     * The next helper waits until a presented window is active; after your own call to `present()`, wait for
-     * `isActive()` with `waitFor`. It works on the headless display that `@gtkx/vitest` and `gtkx dev --headless`
-     * start, and the tools of the MCP server that `gtkx dev` runs follow the app's flag.
+     * Whether a window that is open becomes active when a test acts in it or the app presents it, as on a user's
+     * desktop. The helpers of `@gtkx/testing` that press or send keys activate the window of their widget first, and
+     * `present()` activates the window it is called on. `isActive()` and `toHaveFocus()` then report it, and
+     * `userEvent.keyboard` without a widget sends its keys there. Helpers wait for the activation, so a test only has
+     * to wait for `isActive()` itself after it calls `present()`. `hover`, `scroll`, `slide` and the selection helpers
+     * activate no window. The flag works on the headless display that `@gtkx/vitest` and `gtkx dev --headless` start,
+     * and the tools of the MCP server that `gtkx dev` runs follow the app's flag.
      *
      * Since 2.15.
      *
-     * @defaultValue `false`: an open window stays inactive when a helper acts in it or the app presents it, and keys
-     * without a widget go to the window that was active
+     * @defaultValue `false`: the window that was active stays active, and keys sent without a widget go there
      */
     v3WindowActivation?: boolean | undefined;
 };

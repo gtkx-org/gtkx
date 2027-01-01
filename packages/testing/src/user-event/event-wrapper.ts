@@ -1,7 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { runStepsInAct, runWithActEnvironment, type Step } from "../act.js";
 import { future } from "virtual:gtkx-config";
+import { runStepsInAct, runWithActEnvironment, type Step } from "../act.js";
 import { getConfig } from "../config.js";
 import { scheduleNextFrame } from "../frame-sync.js";
 import { formatRole } from "../role-helpers.js";

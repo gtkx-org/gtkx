@@ -1,3 +1,4 @@
+/// <reference types="@gtkx/react/env" />
 import type { ReactNode } from "react";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as GObject from "@gtkx/gi/gobject";
@@ -31,6 +32,7 @@ import {
 import { rootElement } from "@gtkx/react";
 import { act, configure, getConfig, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
     callCounter,
@@ -487,14 +489,14 @@ describe("userEvent actionability - targets outside a mapped toplevel", () => {
 });
 
 describe("userEvent actionability - background toplevels", () => {
-    it("clicks and types into a mapped window without taking activation", async () => {
+    it("clicks and types into a mapped window, which becomes active under the flag", async () => {
         const { clicks, main, mainButton } = await renderBackgroundedMainWindow();
         await userEvent.click(mainButton);
         const entry = await screen.findByRole(Gtk.AccessibleRole.TEXT_BOX, { as: Gtk.Entry });
         await userEvent.type(entry, "typed");
         expect(clicks.count).toBe(1);
         expect(entry.getText()).toBe("beforetyped");
-        expect(main.isActive()).toBe(false);
+        expect(main.isActive()).toBe(future.v3WindowActivation);
     });
 });
 

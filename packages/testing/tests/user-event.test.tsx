@@ -2662,8 +2662,8 @@ describe("userEvent gestures", () => {
             />,
         );
 
-        await userEvent.longPress(label, 50, 75);
-        expect(presses[0]).toEqual(approximately(50, 75));
+        await userEvent.longPress(label, 20, 5);
+        expect(presses[0]).toEqual(approximately(20, 5));
         await userEvent.longPress(label);
         expect(presses[1]).toEqual(approximately(label.getWidth() / 2, label.getHeight() / 2));
     });
@@ -3064,8 +3064,8 @@ describe("userEvent.drag", () => {
 
     it("reports a realistic start point and offset to the handlers", async () => {
         const started = await renderDragSelfCapture((self) => self.getStartPoint());
-        await userEvent.drag(started.label, 30, -15, { startX: 50, startY: 25 });
-        expect(started.values[0]).toEqual(approximately(true, 50, 25));
+        await userEvent.drag(started.label, 30, -15, { startX: 20, startY: 5 });
+        expect(started.values[0]).toEqual(approximately(true, 20, 5));
         const offset = await renderDragSelfCapture((self) => self.getOffset());
         await userEvent.drag(offset.label, 40, -20);
         expect(offset.values).toEqual([approximately(true, 20, -10), approximately(true, 40, -20)]);

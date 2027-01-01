@@ -59,16 +59,17 @@ type UserEvent = {
     setup: (options?: UserEventOptions) => UserEvent;
     /**
      * Presses and releases a widget at a point in it, or at its center, landing on the deepest widget there that can be
-     * targeted, as GTK picks it. A widget that is scrolled out of view or covered takes the click as if it were in
-     * view. Gestures on the widget get the point exactly as given. `@gtkx/testing` runs GTK's own handling of buttons,
-     * switches, spin buttons, text fields, label links, menu items, rows and tabs. Where a user's click does nothing,
-     * neither does this one: an expander toggles only from its title, so click the text of its label. A click outside
-     * an open autohide popover, such as a menu, closes it and reaches no widget, except that a click on a menu item
-     * beside an open submenu still chooses the item. A click on a column view header replaces the sort with that
-     * column, where a real click keeps the columns sorted before as tie-breakers, because the system's GTK offers no
-     * public way to add a column to the sort. As in Testing Library, a click that nothing handles is not an error. Under
-     * `future.v3PointerCrossings`, the pointer first moves onto the point as `hover` moves it, unless it is there
-     * already, and stays there.
+     * targeted, as GTK picks it. A widget that is scrolled out of view or covered, other than by a layer that
+     * {@link userEvent} refuses, takes the click as if it were in view. Under `future.v3MissedPressErrors`, the click
+     * rejects at a point that the widget does not take, such as one outside its bounds. Gestures on the widget get the
+     * point exactly as given. `@gtkx/testing` runs GTK's own handling of buttons, switches, spin buttons, text fields,
+     * label links, menu items, rows and tabs. Where a user's click does nothing, neither does this one: an expander
+     * toggles only from its title, so click the text of its label. A click outside an open autohide popover, such as a
+     * menu, closes it and reaches no widget, except that a click on a menu item beside an open submenu still chooses the
+     * item. A click on a column view header replaces the sort with that column, where a real click keeps the columns
+     * sorted before as tie-breakers, because the system's GTK offers no public way to add a column to the sort. As in
+     * Testing Library, a click that nothing handles is not an error. Under `future.v3PointerCrossings`, the pointer
+     * first moves onto the point as `hover` moves it, unless it is there already, and stays there.
      *
      * In a list box or a flow box that does not activate its children on a single click, Control held with `keyboard`
      * adds the clicked child to the selection or removes it, and Shift extends the selection to it, as the selection
@@ -328,9 +329,10 @@ type UserEvent = {
      * or contains the focus, as a user would before typing; a menu button passes the focus to its button, and a
      * `GtkEditableLabel` that is not being edited keeps it, so `{Enter}` starts editing. A widget that cannot take
      * focus and passes it to no child leaves it where it is, so its own key controllers do not receive the keys.
-     * Without a widget, the keys go to the focus widget of the active window, as in Testing Library. A key pressed while
-     * a dialog opens waits until the dialog has the focus. A key pressed after the pointer moved over an item of a
-     * popover menu waits until the pointer has rested on it, when GTK gives the item the focus.
+     * Without a widget, the keys go to the focus widget of the active window, as in Testing Library. Only under
+     * `future.v3WindowActivation` does a click in another open window, or its `present()`, make that window the active
+     * one. A key pressed while a dialog opens waits until the dialog has the focus. A key pressed after the pointer
+     * moved over an item of a popover menu waits until the pointer has rested on it, when GTK gives the item the focus.
      *
      * A plain character presses its key. Name any other key in braces, by its DOM name such as `{Enter}`,
      * `{ArrowUp}` or `{PrintScreen}`, or by its GDK name such as `{Print}` or `{XF86AudioMute}`. Hold a key with a
@@ -508,6 +510,10 @@ const createGestureHelpers = (state: UserEventState, after: HelperWrapper) => ({
  * the target, and until GTK's next layout, so they act where the target is after a state change; when the target or an
  * ancestor inside its window or popover has `canTarget` off, they reject with the nearest ancestor a pointer would land
  * on.
+ *
+ * Helpers refuse a widget that a user cannot reach because of an open dialog, the open sheet of a modal
+ * `AdwBottomSheet` or the overlay sidebar of a collapsed `AdwOverlaySplitView`, with an error that says which. Keys
+ * still reach a widget that has kept the focus behind such a sheet, as they do for a user.
  *
  * Helpers send one key, click or pointer motion after another, and React commits the state its handlers set, also from
  * a promise or a timer without a delay, before the next one. A helper resolves while work that a handler started goes on
