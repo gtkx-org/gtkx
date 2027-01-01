@@ -162,11 +162,16 @@ type VariantInput<S extends string, Flags = keyof FutureTypes> = InputValue<
     Flags
 >;
 
-/** Type of what `Value` holds under `Key`: an item of an array or a tuple, or a value of a dictionary. */
+/**
+ * Type of what `Value` holds under `Key`: an item of an array or a tuple, or a value of a dictionary. An array holds
+ * nothing under a name.
+ */
 type InputMember<Value, Key> = Value extends readonly unknown[]
     ? Key extends keyof Value
         ? Value[Key]
-        : Value[number]
+        : Key extends `${number}`
+          ? Value[number]
+          : never
     : Value extends { readonly [key: string]: infer Member }
       ? Member
       : never;

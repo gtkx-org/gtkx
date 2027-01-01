@@ -1,6 +1,6 @@
 import type * as Gio from "@gtkx/gi/gio";
-import type { ReactNode } from "react";
-import { StatefulAction } from "@gtkx/components";
+import type { ComponentProps, ReactNode } from "react";
+import { StatefulAction, type TypedStatefulActionProps } from "@gtkx/components";
 import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GSimpleActionGroup } from "@gtkx/jsx/gio";
@@ -10,6 +10,12 @@ import { createRef, useState } from "react";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 type Scheme = "light" | "dark";
+
+const PATTERNS = ["*.png", "*.jpg"];
+const SETTINGS: Record<string, unknown> = { preview: true, scheme: "dark", title: "Images" };
+
+const readSetting = <T = string,>(key: string): T => SETTINGS[key] as T;
+const transform = <T = string,>(next: (previous: T) => T): T => next(SETTINGS["title"] as T);
 
 const renderActions = async (actions: ReactNode): Promise<Gio.SimpleActionGroup> => {
     const group = createRef<Gio.SimpleActionGroup>();
@@ -38,6 +44,26 @@ const PreviewToggle = ({ buttonRef }: { buttonRef: React.Ref<Gtk.ToggleButton> }
         </GtkBox>
     );
 };
+
+const MismatchedItems = (): ReactNode => (
+    // @ts-expect-error the first item of a row is a number
+    <StatefulAction name="rows" stateType="a(us)" state={PATTERNS.map((pattern) => [pattern, 0])} />
+);
+
+const MissingItem = (): ReactNode => (
+    // @ts-expect-error the second item of a row is missing
+    <StatefulAction name="rows" stateType="a(us)" state={PATTERNS.map(() => [0])} />
+);
+
+const MismatchedNestedItems = (): ReactNode => (
+    // @ts-expect-error the first item of a row is a number
+    <StatefulAction name="filter" stateType="(sa(us))" state={["Images", PATTERNS.map((pattern) => [pattern, 0])]} />
+);
+
+const RowsWithoutStateType = (): ReactNode => (
+    // @ts-expect-error only a boolean or a string has an inferred type
+    <StatefulAction name="rows" state={PATTERNS.map((pattern) => [0, pattern])} />
+);
 
 describe("StatefulAction", () => {
     it("toggles a boolean state from a widget bound to the action", async () => {
@@ -115,6 +141,92 @@ describe("StatefulAction", () => {
         });
 
         expect(requests).toEqual([3]);
+    });
+
+    it("packs a state of mapped tuples", async () => {
+        const requests: [number, string][][] = [];
+
+        const group = await renderActions(
+            <StatefulAction
+                name="rows"
+                stateType="a(us)"
+                state={PATTERNS.map((pattern, index) => [index, pattern])}
+                onStateChange={(state) => {
+                    expectTypeOf(state).toEqualTypeOf<[number, string][]>();
+                    requests.push(state);
+                }}
+            />,
+        );
+
+        expect(group.getActionState("rows")?.deepUnpack()).toEqual([
+            [0, "*.png"],
+            [1, "*.jpg"],
+        ]);
+
+        await act(() => {
+            group.activateAction("rows", new GLib.Variant("a(us)", [[2, "*.gif"]]));
+        });
+
+        expect(requests).toEqual([[[2, "*.gif"]]]);
+    });
+
+    it("packs mapped tuples inside a tuple, an array or a dictionary", async () => {
+        const group = await renderActions(
+            <>
+                <StatefulAction
+                    name="filter"
+                    stateType="(sa(us))"
+                    state={["Images", PATTERNS.map((pattern) => [0, pattern])]}
+                />
+                <StatefulAction
+                    name="groups"
+                    stateType="a(sa(us))"
+                    state={[["Images", PATTERNS.map((pattern) => [0, pattern])]]}
+                />
+                <StatefulAction
+                    name="filters"
+                    stateType="a{sa(us)}"
+                    state={{ Images: PATTERNS.map((pattern) => [0, pattern]) }}
+                />
+            </>,
+        );
+
+        const rows = [
+            [0, "*.png"],
+            [0, "*.jpg"],
+        ];
+
+        expect(group.getActionState("filter")?.deepUnpack()).toEqual(["Images", rows]);
+        expect(group.getActionState("groups")?.deepUnpack()).toEqual([["Images", rows]]);
+        expect(group.getActionState("filters")?.deepUnpack()).toEqual({ Images: rows });
+    });
+
+    it("takes a state from calls whose type only the state gives", async () => {
+        const group = await renderActions(
+            <>
+                <StatefulAction name="preview" state={readSetting("preview")} />
+                <StatefulAction<Scheme> name="scheme" state={readSetting("scheme")} />
+                <StatefulAction
+                    name="titles"
+                    stateType="(ss)"
+                    state={[readSetting("title"), transform((title) => title.toUpperCase())]}
+                />
+                <StatefulAction name="rows" stateType="aas" state={["title"].map((key) => [readSetting(key)])} />
+            </>,
+        );
+
+        expect(group.getActionState("preview")?.deepUnpack()).toBe(true);
+        expect(group.getActionState("scheme")?.deepUnpack()).toBe("dark");
+        expect(group.getActionState("titles")?.deepUnpack()).toEqual(["Images", "IMAGES"]);
+        expect(group.getActionState("rows")?.deepUnpack()).toEqual([["Images"]]);
+    });
+
+    it("types the state from stateType", () => {
+        expectTypeOf<ComponentProps<typeof StatefulAction>>().toEqualTypeOf<TypedStatefulActionProps<string>>();
+        expectTypeOf(MismatchedItems).toBeFunction();
+        expectTypeOf(MissingItem).toBeFunction();
+        expectTypeOf(MismatchedNestedItems).toBeFunction();
+        expectTypeOf(RowsWithoutStateType).toBeFunction();
     });
 
     it("follows the state the app renders", async () => {

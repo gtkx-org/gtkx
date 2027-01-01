@@ -10,15 +10,21 @@ type WideImplementation<Xml extends string, Name extends string> = Gio.DBusImple
     "v3WiderPropTypes"
 >;
 
-type ControlledImplementation<Xml extends string, Name extends string> = string extends Xml
-    ? object
-    : {
-          [Member in keyof WideImplementation<Xml, Name>]:
-              | WideImplementation<Xml, Name>[Member]
-              | (Member extends keyof Gio.DBusControlledProperties<Xml, Name>
-                    ? Gio.DBusControlledProperties<Xml, Name>[Member]
-                    : never);
-      } & ThisType<Gio.DBusImplementation<Xml, Name, never>>;
+/**
+ * An implementation whose writable properties may be `{ value, onChange }`. The second part of the union gives a callback
+ * inside `value` its type while TypeScript does not know the interface, and is `never` once it does.
+ */
+type ControlledImplementation<Xml extends string, Name extends string> =
+    | (string extends Xml
+          ? object
+          : {
+                [Member in keyof WideImplementation<Xml, Name>]:
+                    | WideImplementation<Xml, Name>[Member]
+                    | (Member extends keyof Gio.DBusControlledProperties<Xml, Name>
+                          ? Gio.DBusControlledProperties<Xml, Name>[Member]
+                          : never);
+            } & ThisType<Gio.DBusImplementation<Xml, Name, never>>)
+    | ([Name] extends [string] ? never : Gio.DBusControlledProperties<Xml, Name>);
 
 type ControlledProperty = { value?: unknown; onChange: (value: unknown) => void };
 
