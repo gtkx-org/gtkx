@@ -1131,7 +1131,7 @@ type FutureOptions = {
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
      *
-     * Since 2.17.
+     * Since 2.18.
      *
      * @defaultValue `false`: the promise of such a search never settles, and it keeps Node.js running. Pass an
      * `AbortSignal` to have it reject
@@ -1148,7 +1148,7 @@ type FutureOptions = {
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
      * set it alike.
      *
-     * Since 2.17.
+     * Since 2.18.
      *
      * @defaultValue `false`: the function must call `returnSuccess()` or `returnError()` itself. Without the call, the
      * copy or paste never finishes, and an `async` function that throws ends the app

@@ -165,7 +165,7 @@ const callbackDeprecationRelease = (
     const isNamedAfterAsync = fn.finishFunc === undefined && finishFn.name.endsWith(`${ASYNC_SUFFIX}${FINISH_SUFFIX}`);
 
     if (isNamedAfterAsync || findFinishSource(library, fn, finishFn) !== undefined) {
-        return "2.17";
+        return "2.18";
     }
 
     const isKept =
