@@ -17,6 +17,7 @@ const listConstraints = (layout: ConstraintLayout): Constraint[] => {
 
 /* TODO: Let a widget lose its constraint layout, and a window that has one be destroyed, while the constraints are still
  * set. The layout can still lose a constraint afterward. Remove once GTKX requires a GTK release that supports this.
+ * https://github.com/gtkx-org/gtkx/issues/4246
  */
 widgetMethods.setLayoutManager = function (this: Widget, manager): void {
     const previous = this.getLayoutManager();
