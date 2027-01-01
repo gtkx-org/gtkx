@@ -101,6 +101,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "accessible", exports: [], needsBootstrap: true, interfaces: { Accessible: "extendAccessible" } },
         { module: "application", exports: ["Application"], needsBootstrap: true },
         { module: "button-group", exports: [], needsBootstrap: true },
+        { module: "constraint-layout", exports: [], needsBootstrap: true },
         { module: "dialog-error", exports: ["DialogError"] },
         { module: "directory-list", exports: [], needsBootstrap: true },
         { module: "dragged-widget", exports: [], needsBootstrap: true },
