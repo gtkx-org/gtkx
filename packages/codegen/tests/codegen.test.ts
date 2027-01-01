@@ -5474,7 +5474,7 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ added: [true, true, true], media: [1, "96", "96 opus/48000/2"] });
     });
 
-    it("refuses an SDP message and its media after the message is uninitialized", async () => {
+    it("refuses an SDP message after it is uninitialized, and keeps the media read from it", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
@@ -5505,7 +5505,131 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
 
-        expect(JSON.parse(output)).toEqual({ before: [1, 1], ended: [true, true] });
+        expect(JSON.parse(output)).toEqual({ before: [1, 1], ended: [true, false] });
+    });
+
+    it("keeps the values of SDP elements when their message or media changes", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
+            const refuses = (use: () => unknown): boolean => {
+                try {
+                    use();
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            const [, message] = GstSdp.SDPMessage.new();
+            const [, media] = GstSdp.SDPMedia.init();
+            const payload = GstSdp.MIKEYPayload.new(GstSdp.MIKEYPayloadType.SP);
+            if (payload === null) throw new Error("no payload");
+            payload.spSet(0, GstSdp.MIKEYSecProto.MIKEY_SEC_PROTO_SRTP);
+            const fill = (name: string) => {
+                message.addAttribute(name, name);
+                message.addBandwidth(name, 1);
+                message.addTime(name, name, ["7d"]);
+                message.addZone(name, name);
+                media.addAttribute(name, name);
+                media.addBandwidth(name, 1);
+                media.addConnection("IN", "IP4", name, 1, 1);
+                payload.spAddParam(name.length, name);
+                const [, added] = GstSdp.SDPMedia.init();
+                added.setMedia(name);
+                added.addFormat(name);
+                message.addMedia(added);
+            };
+            fill("first");
+            fill("second item");
+            const element = message.getMedia(0);
+            const attribute = message.getAttribute(0);
+            const bandwidth = message.getBandwidth(0);
+            const time = message.getTime(0);
+            const zone = message.getZone(0);
+            const mediaAttribute = media.getAttribute(0);
+            const mediaBandwidth = media.getBandwidth(0);
+            const connection = media.getConnection(0);
+            const parameter = payload.spGetParam(0);
+            const read = () => [
+                element.getMedia(), element.getFormat(0), attribute.key, attribute.value, bandwidth.bwtype, time.start,
+                time.stop, zone.time, zone.typedTime, mediaAttribute.key, mediaBandwidth.bwtype, connection.address,
+                parameter?.len,
+            ];
+            const before = read();
+            message.removeMedia(0);
+            message.removeAttribute(0);
+            message.removeBandwidth(0);
+            message.removeTime(0);
+            message.removeZone(0);
+            media.removeAttribute(0);
+            media.removeBandwidth(0);
+            media.removeConnection(0);
+            payload.spRemoveParam(0);
+            const removed = read();
+            for (let index = 0; index < 50; index++) fill("another " + index);
+            const added = read();
+            console.log(JSON.stringify({
+                before,
+                isKept: [removed, added].map((values) => JSON.stringify(values) === JSON.stringify(before)),
+                left: [message.getMedia(0).getMedia(), message.getAttribute(0).key, media.getConnection(0).address],
+                isReadOnly: refuses(() => (attribute as GstSdp.SDPAttribute).set("key", "value")),
+            }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({
+            before: [...Array.from({ length: 12 }, () => "first"), 5],
+            isKept: [true, true],
+            left: ["second item", "second item", "second item"],
+            isReadOnly: true,
+        });
+    });
+
+    it("finds no SDP element past the end of a message, and changes none", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
+            const text = "v=0\\r\\ns=Call\\r\\nt=0 0\\r\\nm=audio 0 RTP/AVP 96\\r\\n";
+            const [, message] = GstSdp.SDPMessage.newFromText(text);
+            const media = message.getMedia(0);
+            const before = message.asText();
+            const found = [
+                message.getMedia(1), message.getAttribute(0), message.getBandwidth(0), message.getTime(1),
+                message.getZone(0), message.getEmail(0), message.getPhone(0), media.getAttribute(0),
+                media.getBandwidth(0), media.getConnection(0),
+            ];
+            const results = [
+                message.removeMedia(1), message.removeAttribute(0), message.removeBandwidth(0), message.removeTime(1),
+                message.removeZone(0), message.removeEmail(0), message.removePhone(0), message.replaceEmail(0, "a"),
+                message.replacePhone(0, "1"),
+            ];
+            console.log(JSON.stringify({
+                isMissing: found.every((element) => element === null),
+                isRefused: results.every((result) => result === GstSdp.SDPResult.EINVAL),
+                isUnchanged: message.asText() === before,
+            }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({ isMissing: true, isRefused: true, isUnchanged: true });
     });
 
     it("binds the functions whose undirected pointers the override tables give a direction or a length", async () => {
