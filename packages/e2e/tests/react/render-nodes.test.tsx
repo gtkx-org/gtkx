@@ -145,6 +145,47 @@ describe.runIf(future.v3UseGlitter)("a node with a perspective transform", () =>
     });
 });
 
+describe.runIf(future.v3UseGlitter)("a gradient node", () => {
+    it("keeps its color in the Cairo renderer where it fades to transparent", () => {
+        const node = parseNode(
+            `linear-gradient {
+                bounds: 0 0 200 1;
+                start: 0 0;
+                end: 200 0;
+                stops: 0 rgb(40,110,200), 1 transparent;
+            }`,
+        );
+
+        const { bytes } = draw(realize(Gsk.CairoRenderer.new()), node, createRect(0, 0, 200, 1));
+        const [red, green, blue] = bytes.subarray(400);
+        expect(red).toBeCloseTo(40, -1);
+        expect(green).toBeCloseTo(110, -1);
+        expect(blue).toBeCloseTo(200, -1);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("an outset shadow node", () => {
+    it("is blurred as much at its corners as at its sides in the Cairo renderer", () => {
+        const node = parseNode("outset-shadow { outline: 10 10 80 60; color: black; dx: 0; dy: 0; blur: 3; }");
+        const { bytes, stride } = draw(realize(Gsk.CairoRenderer.new()), node, createRect(0, 0, 100, 80));
+        const [corner, side] = [13, 50].map((x) => bytes[9 * stride + x * 4 + 3]);
+        expect(side).toBeCloseTo(94, -1);
+        expect(corner).toBeCloseTo(94, -1);
+    });
+
+    it("is drawn in the Cairo renderer where a clip leaves out its box", () => {
+        const node = parseNode(
+            `clip {
+                clip: 0 0 50 10;
+                child: outset-shadow { outline: 10 20 30 20; color: black; blur: 20; }
+            }`,
+        );
+
+        const { bytes } = draw(realize(Gsk.CairoRenderer.new()), node, createRect(0, 0, 50, 10));
+        expect(bytes.some((value) => value > 0)).toBe(true);
+    });
+});
+
 describe.runIf(future.v3UseGlitter)("a displacement node", () => {
     it("keeps its bounds when it is saved as text", () => {
         const errors: unknown[] = [];
@@ -208,12 +249,40 @@ describe.runIf(future.v3UseGlitter)("a text node", () => {
         expect(clipped).toEqual([]);
     });
 
+    it("has all of its rows of pixels with Cairo", () => {
+        const renderer = realize(Gsk.CairoRenderer.new());
+        const sizes = Array.from({ length: 33 }, (_, index) => index + 8);
+
+        const countRows = (text: string, size: number): number => {
+            const node = parseNode(`text { font: "Monospace ${String(size)}px"; glyphs: "${text}"; }`);
+
+            return measureInk(draw(renderer, node, createRect(0, -40, 200, 60))).height;
+        };
+
+        expect(sizes.filter((size) => countRows("Here", size) < countRows("H", size))).toEqual([]);
+    });
+
     it("is drawn up to the edges of an embedded bitmap that is larger than the outline", () => {
         const node = parseNode(
             `text { font: "Larger Bitmap 16px" url("data:font/ttf;base64,${LARGER_BITMAP_FONT}"); glyphs: "x"; }`,
         );
 
         const pixels = draw(realize(Gsk.GLRenderer.new()), node, createRect(-4, -20, 24, 24));
+        expect(measureInk(pixels)).toEqual({ width: 12, height: 14 });
+    });
+
+    it("is drawn up to the edges of an embedded bitmap that is as wide as the clip", () => {
+        const node = parseNode(
+            `clip {
+                clip: 0 -20 12 24;
+                child: text {
+                    font: "Larger Bitmap 16px" url("data:font/ttf;base64,${LARGER_BITMAP_FONT}");
+                    glyphs: "x";
+                }
+            }`,
+        );
+
+        const pixels = draw(realize(Gsk.CairoRenderer.new()), node, createRect(-4, -20, 24, 24));
         expect(measureInk(pixels)).toEqual({ width: 12, height: 14 });
     });
 
