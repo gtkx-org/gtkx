@@ -194,7 +194,7 @@ describe("a widget given to a widget prop", () => {
         expect(held.getRoot()).not.toBeNull();
     });
 
-    it("stays in a removed page that is still on screen until another element takes it", async () => {
+    it("stays in the element of a removed page until another element takes it", async () => {
         const view = createRef<Adw.NavigationView>();
         const held = label("held");
 
@@ -218,7 +218,7 @@ describe("a widget given to a widget prop", () => {
         const parent = held.getParent();
         view.current?.pushByTag("open");
         await rerender(ui(false, null));
-        expect(view.current?.visiblePage?.title).toBe("open");
+        expect(view.current?.visiblePage?.title).toBe("home");
         expect(held.getParent()).toBe(parent);
         await rerender(ui(false, held));
         expect(held.getParent()).not.toBe(parent);

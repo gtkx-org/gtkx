@@ -7,7 +7,7 @@ import { type PresentedProps, usePresentedInstance } from "../hooks/use-presente
 import { useProperty } from "../hooks/use-property.js";
 import { useSignal } from "../hooks/use-signal.js";
 import { isApplyingWrite } from "../reconciler/signals.js";
-import { closeSubpage, isClosedSubpage, openSubpage } from "../reconciler/subpages.js";
+import { closePage, isClosedSubpage, openSubpage } from "../reconciler/subpages.js";
 import { describeElement, getTypeName } from "../utils/dismissal.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
 
@@ -15,7 +15,7 @@ const presentSubpage = (page: Adw.NavigationPage): (() => void) => {
     openSubpage(page);
 
     return () => {
-        closeSubpage(page);
+        closePage(page);
     };
 };
 

@@ -1,7 +1,7 @@
 import * as Adw from "@gtkx/gi/adw";
 import { closeWidget, finishClosing, isClosing } from "./closing-dialogs.js";
 import { keepingFocus } from "./focus.js";
-import { getPageStack } from "./removed-pages.js";
+import { dismissPage, getPageStack } from "./removed-pages.js";
 
 type PreferencesHost = Adw.PreferencesDialog | Adw.PreferencesWindow;
 
@@ -75,10 +75,16 @@ const openSubpage = (page: Adw.NavigationPage): void => {
     }
 };
 
-const closeSubpage = (page: Adw.NavigationPage): void => {
+const closePage = (page: Adw.NavigationPage): void => {
     const host = subpageHosts.get(page);
 
-    if (host === undefined || isClosing(host)) {
+    if (host === undefined) {
+        dismissPage(page);
+
+        return;
+    }
+
+    if (isClosing(host)) {
         return;
     }
 
@@ -93,4 +99,4 @@ const closeSubpage = (page: Adw.NavigationPage): void => {
     });
 };
 
-export { closeSubpage, isClosedSubpage, openSubpage, type PreferencesHost, recordSubpages, reorderSubpages };
+export { closePage, isClosedSubpage, openSubpage, type PreferencesHost, recordSubpages, reorderSubpages };

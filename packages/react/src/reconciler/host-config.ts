@@ -31,12 +31,12 @@ import {
     keepAnimatedProps,
     refuseUnknownLazyProps,
     leaveHeldValues,
-    releaseFunctions,
+    releaseProps,
     releaseHandovers,
     restorePageNames,
     restoreControlledProps,
     rewriteProps,
-    writeModelAfterHandlers,
+    writeProperty,
 } from "./apply-props.js";
 import { attachChild, detachChild, hideNode, revealNode, syncVisibility } from "./child-routing.js";
 import { findOwnWindow, removeOnceClosed, settleClosingWidgets } from "./closing-dialogs.js";
@@ -99,6 +99,7 @@ import {
     recordConstructedSlots,
     teardownPlacements,
 } from "./placement.js";
+import { flushRemovedPages, isDismissedPage } from "./removed-pages.js";
 import {
     type Container,
     destroyDiscardedWindows,
@@ -138,6 +139,15 @@ type InspectionConfig = {
     getInstanceForObject: (object: GObject.Object) => AnyNode | null;
 };
 
+type Removal = {
+    child: AnyNode;
+    nodes: readonly AnyNode[];
+    adopted: ReadonlyMap<LazyNode, GObject.Object>;
+    container: HostContainer | null;
+    isTakenOut: boolean;
+    isCleanedUp: boolean;
+};
+
 type PriorityTracker = {
     get: () => number;
     set: (priority: number) => void;
@@ -151,7 +161,8 @@ const PARENT_OWNED_CONTEXT: HostContext = { isParentOwned: true, refusesText: tr
 const propNodes: WeakMap<Props, PropNode> = new WeakMap();
 const priority = createPriorityTracker();
 const controlledRestore = { isScheduled: false };
-const treeMutation = { isRunning: false };
+const treeMutation: { container: HostContainer | null } = { container: null };
+const removals: WeakMap<AnyNode, Removal> = new WeakMap();
 
 const inspectionConfig: InspectionConfig = {
     getWidgetsForInstance: (instance) => {
@@ -246,13 +257,13 @@ const hostConfig = {
         return takesText(parent, type) ? TEXT_CONTEXT : HOST_CONTEXT;
     },
     getPublicInstance,
-    prepareForCommit: (): null => {
-        treeMutation.isRunning = true;
+    prepareForCommit: (containerInfo: HostContainer): null => {
+        treeMutation.container = containerInfo;
 
         return null;
     },
     resetAfterCommit: (containerInfo: HostContainer): void => {
-        treeMutation.isRunning = false;
+        treeMutation.container = null;
         settleClosingWidgets();
 
         settleCommit(containerInfo, () => {
@@ -272,6 +283,7 @@ const hostConfig = {
             }
 
             restorePageNames();
+            flushRemovedPages();
             flushMenus();
             forgetPlaces();
             flushLayoutChildren();
@@ -365,7 +377,14 @@ const hostConfig = {
     unhideTextInstance: (textInstance: TextNode): void => {
         revealNode(textInstance);
     },
-    detachDeletedInstance: (): void => undefined,
+    detachDeletedInstance: (instance: Instance): void => {
+        const removal = removals.get(instance);
+
+        if (removal !== undefined) {
+            removal.isCleanedUp = true;
+            settleRemoval(removal);
+        }
+    },
     getInstanceFromNode: (): null => null,
     beforeActiveInstanceBlur: (): void => undefined,
     afterActiveInstanceBlur: (): void => undefined,
@@ -469,7 +488,7 @@ const restoreAfterEvent = (): void => {
     settleHistory();
 };
 
-const isMutatingTree = (): boolean => treeMutation.isRunning;
+const isMutatingTree = (): boolean => treeMutation.container !== null;
 
 const dispatchEvent: Dispatch = (fn) => {
     const result = priority.withDiscrete(fn);
@@ -486,7 +505,6 @@ const removedChildren = (instance: ElementNode): AnyNode[] =>
     childNodes(instance).filter((child) => !instance.externalChildren.has(child));
 
 const detachElement = (instance: ElementNode): void => {
-    discardAccessible(instance);
     releaseTextResource(instance);
 
     for (const child of removedChildren(instance)) {
@@ -532,17 +550,19 @@ const signalTargets = (node: AnyNode): SignalTarget[] => {
 };
 
 const releaseListModel = (object: GObject.Object): void => {
-    if (isChoice(object)) {
-        writeModelAfterHandlers(object, null);
-    } else if (object instanceof Gtk.ListView || object instanceof Gtk.GridView || object instanceof Gtk.ColumnView) {
-        object.setModel(null);
+    if (
+        isChoice(object) ||
+        object instanceof Gtk.ListView ||
+        object instanceof Gtk.GridView ||
+        object instanceof Gtk.ColumnView
+    ) {
+        writeProperty(object, "model", null);
     }
 };
 
 const releaseColumn = (object: GObject.Object): void => {
     if (object instanceof Gtk.ColumnViewColumn) {
         object.setFactory(null);
-        elementNodes.delete(object);
     }
 };
 
@@ -552,73 +572,178 @@ const releaseTabs = (object: GObject.Object): void => {
     }
 };
 
-const discardedTargets = (node: AnyNode): SignalTarget[] =>
-    node.kind === ELEMENT_KIND ? removedNodes(node).flatMap(signalTargets) : childNodes(node).flatMap(discardedTargets);
+const discardedNodes = (node: AnyNode): AnyNode[] =>
+    node.kind === ELEMENT_KIND ? removedNodes(node) : childNodes(node).flatMap(discardedNodes);
 
-const takeOut = (child: AnyNode, nodes: readonly AnyNode[], detach: () => void): void => {
-    const removed = nodes.flatMap(signalTargets);
-    const discarded = discardedTargets(child);
+const isListItemFactory = ({ object }: SignalTarget): boolean => object instanceof Gtk.ListItemFactory;
 
-    whileSilenced(removed, () => {
-        for (const { object } of discarded) {
-            releaseTabs(object);
-        }
-    });
-
-    detachSubtree(child);
-    detach();
-
-    whileSilenced(
-        removed.filter(({ object }) => !(object instanceof Gtk.ListItemFactory)),
-        () => {
-            for (const { object } of discarded) {
-                releaseListModel(object);
-                releaseColumn(object);
-                releaseMenus(object);
-            }
-        },
-    );
-
-    for (const target of removed) {
-        const window = findOwnWindow(target.object);
-
-        if (window === null) {
-            disconnectAllHandlers(target, pendingEndSignals(target.object));
-        } else {
-            destroyWindow(window, target);
-        }
+const releaseTextResources = (node: AnyNode): void => {
+    if (node.kind !== ELEMENT_KIND) {
+        return;
     }
 
-    for (const node of nodes) {
-        node.parent = null;
-    }
+    releaseTextResource(node);
 
-    for (const node of nodes.filter(isElement)) {
-        releaseFunctions(node);
+    if (node.contentKind === "tag") {
+        for (const child of node.content) {
+            releaseTextResources(child);
+        }
     }
 };
 
-const removeSubtree = (child: AnyNode, detach: () => void): void => {
-    const nodes = removedNodes(child);
-    const removed = nodes.flatMap(signalTargets);
-    const closingView = whileSilenced(removed, () => releaseFocus(child));
+const nestedNodes = (node: AnyNode): AnyNode[] =>
+    node.kind === ELEMENT_KIND ? removedChildren(node).flatMap(removedNodes) : childNodes(node).flatMap(nestedNodes);
 
-    const disconnectRemoved = (): void => {
-        for (const target of removed) {
-            disconnectHandlersExcept(target, REMOVAL_SIGNALS);
+const disconnectNestedControllers = (child: AnyNode): void => {
+    for (const target of nestedNodes(child).flatMap(signalTargets)) {
+        if (target.object instanceof Gtk.EventController) {
+            disconnectAllHandlers(target, pendingEndSignals(target.object));
         }
-    };
+    }
+};
 
-    if (closingView !== null) {
-        disconnectRemoved();
+const disconnectRemoved = (target: SignalTarget): void => {
+    const window = findOwnWindow(target.object);
+
+    if (window !== null) {
+        destroyWindow(window, target);
+    } else if (!isListItemFactory(target)) {
+        disconnectAllHandlers(target, pendingEndSignals(target.object));
+    }
+};
+
+const releaseSubtree = (child: AnyNode): void => {
+    const objects = discardedNodes(child)
+        .flatMap(signalTargets)
+        .map(({ object }) => object);
+
+    for (const object of objects) {
+        releaseTabs(object);
     }
 
+    detachSubtree(child);
+
+    for (const object of objects) {
+        releaseListModel(object);
+        releaseColumn(object);
+        releaseMenus(object);
+    }
+};
+
+const releaseNode = (node: AnyNode, adopted: Removal["adopted"]): void => {
+    if (node.kind === ELEMENT_KIND) {
+        disconnectAllHandlers(node);
+        releaseProps(node, node.object);
+    } else if (node.kind === LAZY_KIND) {
+        releaseProps(node, adopted.get(node) ?? null);
+    }
+};
+
+const tearDown = ({ child, nodes, adopted, container }: Removal): void => {
+    settleCommit(container, () => {
+        runCommitWork(child, releaseSubtree);
+
+        for (const node of nodes) {
+            runCommitWork(node, () => {
+                releaseNode(node, adopted);
+            });
+
+            node.parent = null;
+        }
+
+        flushRemovedPages();
+        flushMenus();
+        forgetPlaces();
+        flushTextHosts(rewriteProps);
+    });
+};
+
+const settleRemoval = (removal: Removal): void => {
+    if (!removal.isTakenOut || !removal.isCleanedUp) {
+        return;
+    }
+
+    removals.delete(removal.child);
+
+    queueMicrotask(() => {
+        tearDown(removal);
+    });
+};
+
+const takeOut = (removal: Removal, detach: () => void): void => {
+    const { child, nodes } = removal;
+    const targets = nodes.flatMap(signalTargets);
+
     for (const node of nodes.filter(isElement)) {
+        discardAccessible(node);
+    }
+
+    releaseTextResources(child);
+    disconnectNestedControllers(child);
+    detach();
+
+    for (const target of targets) {
+        disconnectRemoved(target);
+    }
+
+    child.parent = null;
+    removal.isTakenOut = true;
+    settleRemoval(removal);
+};
+
+const adoptedObjects = (nodes: readonly AnyNode[]): ReadonlyMap<LazyNode, GObject.Object> =>
+    new Map(nodes.flatMap((node) => (node.kind === LAZY_KIND && node.adopted !== null ? [[node, node.adopted]] : [])));
+
+const createRemoval = (child: AnyNode): Removal => {
+    const nodes = removedNodes(child);
+
+    const removal: Removal = {
+        child,
+        nodes,
+        adopted: adoptedObjects(nodes),
+        container: treeMutation.container,
+        isTakenOut: false,
+        isCleanedUp: false,
+    };
+
+    removals.set(child, removal);
+
+    return removal;
+};
+
+const disconnectForRemoval = (targets: readonly SignalTarget[]): void => {
+    for (const target of targets) {
+        disconnectHandlersExcept(target, REMOVAL_SIGNALS);
+    }
+};
+
+const passFocus = (child: AnyNode, targets: readonly SignalTarget[]): Adw.TabView | null => {
+    const closingView = whileSilenced(targets, () => releaseFocus(child));
+
+    if (closingView !== null) {
+        disconnectForRemoval(targets);
+    }
+
+    return closingView;
+};
+
+const removeSubtree = (child: AnyNode, detach: () => void): void => {
+    const removal = createRemoval(child);
+    const targets = removal.nodes.flatMap(signalTargets);
+    const isLeaving = child.kind === ELEMENT_KIND && isDismissedPage(child.object);
+
+    for (const node of removal.nodes.filter(isElement)) {
         leaveHeldValues(node);
     }
 
+    if (isLeaving) {
+        detach();
+    }
+
+    const closingView = isLeaving ? null : passFocus(child, targets);
+
     const remove = (): void => {
-        takeOut(child, nodes, detach);
+        takeOut(removal, isLeaving ? () => undefined : detach);
 
         if (closingView !== null) {
             recoverFocus(closingView);
@@ -626,7 +751,7 @@ const removeSubtree = (child: AnyNode, detach: () => void): void => {
     };
 
     if (removeOnceClosed(child, remove)) {
-        disconnectRemoved();
+        disconnectForRemoval(targets);
     } else {
         remove();
     }

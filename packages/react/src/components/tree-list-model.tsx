@@ -1,5 +1,5 @@
 import type * as Gtk from "@gtkx/gi/gtk";
-import { isValidElement, type ReactNode, type Ref, useCallback } from "react";
+import { isValidElement, type ReactNode, type Ref, useCallback, useInsertionEffect } from "react";
 import type { GtkTreeListModelElementProps } from "../prop-types.js";
 import type { Props } from "../reconciler/registry.js";
 import { useLatestRef } from "../hooks/use-latest-ref.js";
@@ -14,6 +14,13 @@ const createTreeListModelComponent = (Component: NamedComponent<Props>): NamedCo
 
         const createModel = useCallback<Gtk.TreeListModelCreateModelFunc>(
             (item) => latest.current?.(item) ?? null,
+            [latest],
+        );
+
+        useInsertionEffect(
+            () => () => {
+                latest.current = null;
+            },
             [latest],
         );
 

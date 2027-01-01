@@ -1294,7 +1294,13 @@ type AdwDialogProps = {
     parent?: Gtk.Widget | null | undefined;
 } & AdwBreakpointsProps;
 
-/** Props of an `Adw.NavigationPage` element. */
+/**
+ * Props of an `Adw.NavigationPage` element.
+ *
+ * When the app stops rendering the visible page of an `AdwNavigationView`, the view goes back to the page below it, or to
+ * the first page that is still rendered when there is none below. The content stays until the page has slid out. A page
+ * below the visible one leaves the navigation stack at once. `onPopped` is not called for either.
+ */
 type AdwNavigationPageProps = {
     /**
      * Called when the user goes back from the page, or code pops it from the navigation view that holds it, such as

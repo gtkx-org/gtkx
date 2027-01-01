@@ -1,4 +1,5 @@
 import * as GLib from "@gtkx/gi/glib";
+import { type AnyClass, getClassType, TYPE_INVALID } from "@gtkx/runtime";
 import { isUint8Array } from "node:util/types";
 
 type EquatableValue = { equal: (other: EquatableValue) => boolean };
@@ -25,4 +26,7 @@ const isSameNativeValue = (prev: unknown, next: unknown): boolean =>
         prev.equal(next) &&
         isSameLocalTime(prev, next));
 
-export { isSameNativeValue };
+const isCallback = (value: unknown): boolean =>
+    typeof value === "function" && getClassType(value as AnyClass) === TYPE_INVALID;
+
+export { isCallback, isSameNativeValue };

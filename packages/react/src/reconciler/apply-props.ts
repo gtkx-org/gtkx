@@ -30,6 +30,7 @@ import {
     kebabCase,
     type Logger,
     lowerFirst,
+    pickBy,
     refuseChange,
     toCamelIdentifier,
     unsanitizeIdentifier,
@@ -58,7 +59,7 @@ import {
     type TypeInfo,
     typeInfoFor,
 } from "./metadata.js";
-import { isSameNativeValue } from "./native-values.js";
+import { isCallback, isSameNativeValue } from "./native-values.js";
 import {
     type AnyNode,
     childNodes,
@@ -949,18 +950,6 @@ const leaveHeldValues = (node: ElementNode): void => {
     }
 };
 
-const releaseFunctions = (node: ElementNode): void => {
-    for (const behavior of typeInfoFor(node.typeName).behaviors) {
-        const prop = valuePropFor(behavior);
-
-        if (prop !== undefined && typeof node.props[prop] === "function") {
-            queueMicrotask(() => {
-                behavior.update?.(node.object, node.props, {});
-            });
-        }
-    }
-};
-
 const takeLeftValue = (value: Gtk.Widget | Gtk.LayoutManager): void => {
     for (const { holder, name } of leftHolders.get(value) ?? []) {
         const object = holder.deref();
@@ -1497,6 +1486,7 @@ const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, n
     const { object } = target;
     const info = typeInfoFor(node.typeName);
     const consumed = runBehaviorUpdates(target, info, prev, next);
+    node.behaviorProps = consumed;
 
     eachChangedName(prev, next, (name) => {
         if (
@@ -1518,6 +1508,23 @@ const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, n
 
         if (isRemoved(info, name, next[name])) {
             releaseSetProp(object, info, name, next);
+        }
+    });
+};
+
+const releaseProps = (node: ElementNode | LazyNode, object: GObject.Object | null): void => {
+    const { props, behaviorProps } = node;
+    node.props = {};
+
+    if (object === null || !behaviorProps.values().some((name) => isCallback(props[name]))) {
+        return;
+    }
+
+    const next: Props = pickBy(props, (value) => !isCallback(value));
+
+    applyMutation(() => {
+        for (const behavior of typeInfoFor(node.typeName).behaviors) {
+            behavior.update?.(object, props, next);
         }
     });
 };
@@ -2130,8 +2137,7 @@ export {
     restorePageNames,
     returningProps,
     leaveHeldValues,
-    releaseFunctions,
-    writeModelAfterHandlers,
+    releaseProps,
     writeNamedChild,
     writeProperty,
     yieldNames,

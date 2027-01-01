@@ -79,6 +79,7 @@ import {
     keepingPlaces,
     linkedMenuModels,
     MENU_LINKS,
+    queueRefill,
     removeMenuEntry,
 } from "./reconciler/menu-places.js";
 import { typeInfoFor } from "./reconciler/metadata.js";
@@ -1572,11 +1573,14 @@ const isCustomChildHost = (object: GObject.Object | null): object is CustomChild
 const removeEntry = (menu: Gio.Menu, index: number): void => {
     const menuHost = findMenuHost(menu);
     const { host } = menuHost;
-    removeMenuEntry(menu, index, menuHost, hasCustomItem(menu, index, 1));
+    const hasCustom = hasCustomItem(menu, index, 1);
+    removeMenuEntry(menu, index, menuHost, hasCustom);
     const state = isCustomChildHost(host) ? customChildren.get(host) : undefined;
 
     if (isCustomChildHost(host) && state !== undefined) {
-        didQueueRefill(host, () => {
+        const queue = hasCustom ? queueRefill : didQueueRefill;
+
+        queue(host, () => {
             syncCustomChildren(host, state);
         });
     }
@@ -1588,7 +1592,9 @@ const layoutManagerSlot = holdingOneChild(
             placeLayoutManager(widget, manager);
         },
         detach: (widget, _manager, { isParentRemoved, remaining }) => {
-            if (!isParentRemoved) {
+            if (isParentRemoved) {
+                widget.setLayoutManager(null);
+            } else {
                 placeLayoutManager(widget, remaining.at(-1));
             }
         },
@@ -2216,12 +2222,17 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
     },
     GtkConstraintLayout: {
         behaviors: [
-            unorderedSlot<Gtk.ConstraintLayout, Gtk.Constraint>(
-                "constraints",
-                Gtk.Constraint,
-                "addConstraint",
-                "removeConstraint",
-            ),
+            slot<Gtk.ConstraintLayout, Gtk.Constraint>("constraints", Gtk.Constraint, {
+                attach: (layout, constraint) => {
+                    layout.addConstraint(constraint);
+                },
+                reorder: () => undefined,
+                detach: (layout, constraint, info) => {
+                    if (!info.isParentRemoved) {
+                        layout.removeConstraint(constraint);
+                    }
+                },
+            }),
             unorderedSlot<Gtk.ConstraintLayout, Gtk.ConstraintGuide>(
                 "guides",
                 Gtk.ConstraintGuide,
@@ -2658,10 +2669,11 @@ const BUILTIN_BEHAVIORS: Record<string, ElementConfig<never>> = {
             slot<Adw.TabView, Gtk.Widget>("children", Gtk.Widget, {
                 attach: attachTabPage,
                 ...orderingOnce(orderTabPages),
-                detach: (_view, child, info) => {
+                detach: (view, child, info) => {
                     const owner = tabViewParent(child);
+                    const isClosed = owner === null || (info.isParentRemoved && owner === view);
 
-                    if (info.adopted instanceof Adw.TabPage && owner !== null) {
+                    if (info.adopted instanceof Adw.TabPage && !isClosed) {
                         closeTabPage(owner, info.adopted, info.props);
                     }
                 },
