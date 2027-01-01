@@ -35,6 +35,8 @@ const clearContext = (display: Display): void => {
  * and clear the context after the `closed` handlers, which can open a window or make a context current. The context gets
  * no wrapper, which would keep it and its surface longer than the display. Remove once every GTK release that GTKX
  * supports does both, or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/4202
+ * https://github.com/gtkx-org/gtkx/issues/4204
  */
 const prepareClose = (display: Display): void => {
     destroyWindows(display);

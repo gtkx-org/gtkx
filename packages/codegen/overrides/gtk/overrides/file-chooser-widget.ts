@@ -59,6 +59,7 @@ const keepWhileLoading = (list: ListModel): void => {
  * list of recent or found files for a minute after the chooser last showed it, so that the list can finish loading. The
  * list of a folder has to go with its chooser, which stays connected to it. The chooser inside a file dialog gets its
  * wrapper when it appears. Remove once GTKX requires Glitter, or a GTK release that lets a chooser go at any time.
+ * https://github.com/gtkx-org/gtkx/issues/4208
  */
 const keepShownLists = (chooser: FileChooserWidget, files: FilterListModel): void => {
     const receiver = new WeakRef(chooser);
