@@ -2067,6 +2067,41 @@ describe("gtkx deploy", () => {
         ]);
     });
 
+    it("reads the settings schemas of the app's Glitter in the app and its helper command, and warns about none", async () => {
+        const id = "org.gtk.gtk4.Settings.FileChooser";
+
+        const project = createHelperProject(
+            { glitter: true, settingsSchemas: [id] },
+            { node: { source: "host", shouldStrip: false }, extraFiles: { "lib/cli-example-report": "dist-report" } },
+        );
+
+        linkWorkspaceBindings(project.root);
+
+        for (const entry of ["src/index.ts", "src/report.ts"]) {
+            project.write(
+                entry,
+                `import { readSetting } from "@gtkx/react/settings";
+                import fileChooser from "gsettings:${id}";
+                process.stdout.write(String(readSetting(fileChooser, "sort-directories-first")));`,
+            );
+        }
+
+        await invoke(["build", "src/report.ts", "--cwd", project.root, "--out", "dist-report"]);
+        const output = await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb,rpm"]);
+        expect(output).not.toContain(id);
+
+        for (const command of ["cli-example", "cli-example-report"]) {
+            const bundle = join(project.root, "build", process.arch, "stage/lib", command, "bundle.mjs");
+
+            const { stdout } = await promisify(execFile)(process.execPath, [bundle], {
+                env: { ...process.env, GSETTINGS_BACKEND: "memory", XDG_DATA_DIRS: join(project.root, "share") },
+                timeout: 30_000,
+            });
+
+            expect(stdout).toBe("true");
+        }
+    });
+
     it("keeps the app's own copy of Glitter where a helper command's is installed over it", async () => {
         const project = createHelperProject(
             { glitter: true },

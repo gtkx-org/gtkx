@@ -545,6 +545,27 @@ describe("gtkx dev sessions", () => {
         });
     });
 
+    it("reads GTK's settings schemas from Glitter on a system without them", async () => {
+        using project = createProject({ glitter: true, settingsSchemas: ["org.gtk.gtk4.Settings.FileChooser"] });
+        linkWorkspaceBindings(project.root);
+        vi.stubEnv("XDG_DATA_DIRS", join(project.root, "share"));
+        const readyPath = join(project.root, "ready.txt");
+
+        project.write(
+            "src/index.ts",
+            `import { readSetting } from "@gtkx/react/settings";
+            import fileChooser from "gsettings:org.gtk.gtk4.Settings.FileChooser";
+            import { writeFileSync } from "node:fs";
+            writeFileSync(${JSON.stringify(readyPath)}, String(readSetting(fileChooser, "sort-directories-first")));`,
+        );
+
+        await withSession("dev", project.root, readyPath, () => {
+            expect(readFileSync(readyPath, "utf8")).toBe("true");
+
+            return Promise.resolve();
+        });
+    });
+
     it("keeps the settings a headless session wrote when the application starts again, and drops them with the session", async () => {
         using project = createProject();
         linkWorkspaceBindings(project.root);
