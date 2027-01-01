@@ -52,7 +52,7 @@ const MARKUP_TEXT_NOTE =
 
 const ACCEPT_HANDLER_NOTE =
     "A handler replaces GTK's check that the drop offers one of the target's types and actions, so it must make the " +
-    "check that the target needs, such as `drop.getFormats().containGtype(Gdk.FileList)`.";
+    "check that the target needs, such as `drop.getFormats()?.containGtype(Gdk.FileList) === true`.";
 
 const SETUP_NOTES: Record<string, string> = {
     GApplication:

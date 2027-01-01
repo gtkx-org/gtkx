@@ -238,6 +238,8 @@ Pass `renderTexture` a viewport: without one, it crops the picture to what the w
 
 Keep the paintable with the component, as here. One that you create only when you need the picture is empty while the widget waits to be drawn again, such as after a prop changed.
 
+A widget that mounts only for its picture, such as an invoice, has none until GTK has drawn it, which is after `useAfterLayout` runs. Draw the picture when the paintable emits `invalidate-contents` and its snapshot has a node, because the first of these signals come before the widget is drawn.
+
 Without [Glitter](/guide/configuration-and-codegen#gtk-from-glitter), pass the clipboard [a value declared as `Gdk.Texture`](/guide/calling-native-apis#passing-a-gvalue). To save the picture instead, call the texture's `saveToPng(path)`, or `saveToPngBytes()` for the bytes of the PNG.
 
 GTK draws only what an open window shows, so a hidden widget has no picture.
