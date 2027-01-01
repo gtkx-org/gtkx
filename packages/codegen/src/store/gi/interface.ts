@@ -72,7 +72,7 @@ type InterfaceClassOptions = {
 };
 
 const IMPL_DEPRECATION =
-    "/** @deprecated Since 2.18. Use the interface's `Impl` type, such as `Gio.ListModelImpl`. It will be removed in " +
+    "/** @deprecated Since 2.19. Use the interface's `Impl` type, such as `Gio.ListModelImpl`. It will be removed in " +
     "3.0. */\n";
 
 const MIXIN_RECEIVER_MEMBERS: Set<string> = new Set(["connect", "emit"]);

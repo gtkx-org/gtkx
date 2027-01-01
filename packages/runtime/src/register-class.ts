@@ -103,7 +103,7 @@ type Interface<TImpl, TInstance = object> = AnyClass & {
     /** Type-level slot holding the interface's `Impl` type; no value ever has it. */
     [interfaceImpl]?: (impl: Partial<TImpl> & object) => TInstance;
     /**
-     * @deprecated Since 2.18. Use the `Impl` type of the interface, such as `Gio.ListModelImpl`. It will be removed in
+     * @deprecated Since 2.19. Use the `Impl` type of the interface, such as `Gio.ListModelImpl`. It will be removed in
      * 3.0.
      */
     __impl__: (impl: Partial<TImpl> & object) => TInstance;
@@ -457,8 +457,8 @@ type LowerCaseSignals<TSignals> = {
  * class-struct wrapper of that class, such as `GstTag.TagDemuxClass`, with the members of its ancestors' class
  * structs, or `object` for a class whose ancestors register none.
  */
-type ClassStruct<TInstance> = TInstance extends { [classStruct]?: infer TStruct; __classStruct__?: infer TStruct }
-    ? NonNullable<TStruct> & object
+type ClassStruct<TInstance> = TInstance extends { [classStruct]?: infer TStruct; __classStruct__?: infer TDeclared }
+    ? NonNullable<TStruct> & NonNullable<TDeclared> & object
     : object;
 
 /** What {@link registerClass} adds to the new GType beyond the vtable slots it discovers on the class. */

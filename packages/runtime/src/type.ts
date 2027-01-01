@@ -46,7 +46,7 @@ type TypedGType<TValue> = "v3ExactHandlerTypes" extends keyof FutureTypes ? bigi
 
 type GTypeValue<TValue> = {
     readonly [gTypeValue]?: TValue;
-    /** @deprecated Since 2.18. Use {@link TypedGType}. It will be removed in 3.0. */
+    /** @deprecated Since 2.19. Use {@link TypedGType}. It will be removed in 3.0. */
     readonly __value__?: TValue;
 };
 

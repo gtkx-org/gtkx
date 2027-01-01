@@ -130,7 +130,7 @@ type ExtendsClauseOptions = {
 };
 
 const CLASS_STRUCT_DEPRECATION =
-    "/** @deprecated Since 2.18. Use the type of the class struct, such as `Gtk.WidgetClass`. It will be removed in " +
+    "/** @deprecated Since 2.19. Use the type of the class struct, such as `Gtk.WidgetClass`. It will be removed in " +
     "3.0. */";
 
 const SIGNAL_MEMBER_NAMES = ["connect", "disconnect", "emit", "off", "on", "once"];

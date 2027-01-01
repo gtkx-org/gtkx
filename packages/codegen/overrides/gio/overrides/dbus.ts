@@ -370,7 +370,7 @@ type CachedProperties<Description extends InterfaceDescription> = {
 };
 
 type RemoteProperties<Description extends InterfaceDescription, Cached> = RemotePropertyMap<Cached> & {
-    /** @deprecated Since 2.18. Only `useProperty` reads it, and it has no replacement. It will be removed in 3.0. */
+    /** @deprecated Since 2.19. Only `useProperty` reads it, and it has no replacement. It will be removed in 3.0. */
     __remoteProperties__: Cached;
     /**
      * Reads the current value of a readable property of the remote object through `org.freedesktop.DBus.Properties.Get`.
