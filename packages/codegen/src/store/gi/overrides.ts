@@ -98,6 +98,7 @@ const OVERRIDES: Record<string, Override[]> = {
         { module: "child-proxy", exports: [], interfaces: { ChildProxy: "extendChildProxy" } },
         { module: "device-monitor", exports: [], needsBootstrap: true },
     ],
+    gstsdp: [{ module: "sdp-message", exports: [], needsBootstrap: true }],
     gtk: [
         { module: "accessible", exports: [], needsBootstrap: true, interfaces: { Accessible: "extendAccessible" } },
         { module: "application", exports: ["Application"], needsBootstrap: true },

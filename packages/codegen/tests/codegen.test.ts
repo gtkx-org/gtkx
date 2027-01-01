@@ -5413,7 +5413,7 @@ describe("generated bindings", () => {
         });
     });
 
-    it("releases an SDP media a call fills, also once a message has taken its contents", async () => {
+    it("keeps an SDP media and its attributes readable after a message adds it, and releases them", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
         await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
@@ -5428,20 +5428,21 @@ describe("generated bindings", () => {
                 media.addAttribute("rtpmap", "96 opus/48000/2");
                 return media;
             };
-            const kept = fill();
-            const [, message] = GstSdp.SDPMessage.new();
-            message.addMedia(fill());
-            const result = {
-                kept: [kept.getFormat(0), kept.getAttributeVal("rtpmap")],
-                added: message.asText().includes("m=audio 0 RTP/AVP 96"),
+            const add = (media: GstSdp.SDPMedia) => {
+                const [, message] = GstSdp.SDPMessage.new();
+                message.addMedia(media);
+                return message.asText().includes("m=audio 0 RTP/AVP 96");
             };
+            const media = fill();
+            const attribute = media.getAttribute(0);
+            const added = [add(media), add(media), add(fill())];
             let rounds = 0;
             const collect = setInterval(() => {
                 collectGarbage?.();
                 rounds += 1;
                 if (rounds < 10) return;
                 clearInterval(collect);
-                console.log(JSON.stringify(result));
+                console.log(JSON.stringify({ added, media: [media.formatsLen(), media.getFormat(0), attribute.value] }));
             }, 10);`;
 
         expect(diagnostics(directory.path, consumer)).toEqual([]);
@@ -5453,7 +5454,41 @@ describe("generated bindings", () => {
             timeout: 20_000,
         });
 
-        expect(JSON.parse(output)).toEqual({ kept: ["96", "96 opus/48000/2"], added: true });
+        expect(JSON.parse(output)).toEqual({ added: [true, true, true], media: [1, "96", "96 opus/48000/2"] });
+    });
+
+    it("refuses an SDP message and its media after the message is uninitialized", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
+            const refuses = (read: () => unknown): boolean => {
+                try {
+                    read();
+                    return false;
+                } catch {
+                    return true;
+                }
+            };
+            const text = "v=0\\r\\ns=Call\\r\\nm=audio 0 RTP/AVP 96\\r\\n";
+            const [, message] = GstSdp.SDPMessage.newFromText(text);
+            const media = message.getMedia(0);
+            const before = [message.mediasLen(), media.formatsLen()];
+            message.uninit();
+            const ended = [refuses(() => message.mediasLen()), refuses(() => media.formatsLen())];
+            console.log(JSON.stringify({ before, ended }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({ before: [1, 1], ended: [true, true] });
     });
 
     it("binds the functions whose undirected pointers the override tables give a direction or a length", async () => {
