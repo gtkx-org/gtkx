@@ -99,6 +99,7 @@ type CellStore<H extends CellHost> = CellStoreOptions<H> & {
     hasCommittedHook: boolean;
     hasWarnedHost: boolean;
     hasLostFocus: boolean;
+    shouldRecycle: boolean;
     isHost: (object: GObject.Object) => object is H;
     announce: () => void;
     subscribe: (listener: () => void) => () => void;
@@ -137,6 +138,11 @@ type CellExpanderProps<H extends CellHost> = {
     children: ReactNode;
 };
 
+type RowFinder = {
+    hasItem: (item: GObject.Object) => boolean;
+    findPosition: (object: GObject.Object) => number;
+};
+
 type CellFactory<H extends CellHost> = {
     store: CellStore<H>;
     factory: Gtk.SignalListItemFactory;
@@ -146,6 +152,7 @@ const Cell = memo(CellImpl, isSameCell) as typeof CellImpl;
 const log: Logger = createLogger("components");
 const cellItems: WeakMap<Gtk.Widget, Gtk.ListItem> = new WeakMap();
 const cellHeaders: WeakMap<Gtk.Widget, Gtk.ListHeader> = new WeakMap();
+const cellReleases: WeakMap<Gtk.Widget, () => void> = new WeakMap();
 const factoryRecords: WeakMap<Gtk.ListItemFactory, ReadonlyMap<CellHost, CellRecord<CellHost>>> = new WeakMap();
 const frame = { hasChangedCells: false };
 const latestSetup: { host: CellHost | null } = { host: null };
@@ -426,6 +433,27 @@ function leaveRow<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>
     setAside(store, record);
 }
 
+function renewCell<H extends CellHost>(
+    store: CellStore<H>,
+    record: CellRecord<H>,
+    content: CellContent,
+): CellRecord<H> {
+    leaveRow(store, record, content);
+    const renewed = createRecord(store, record.host);
+    store.records.set(record.host, renewed);
+
+    return renewed;
+}
+
+function releaseCell<H extends CellHost>(store: CellStore<H>, record: CellRecord<H>): void {
+    const { host, content } = record;
+
+    if (content !== null && hasContent(host)) {
+        renewCell(store, record, content);
+        leaveHost(host, content);
+    }
+}
+
 function watchRow<H extends CellHost>(store: CellStore<H>, host: H, row: Gtk.Widget): void {
     if (watchedHosts.has(host)) {
         return;
@@ -433,6 +461,10 @@ function watchRow<H extends CellHost>(store: CellStore<H>, host: H, row: Gtk.Wid
 
     watchedHosts.add(host);
     keepWrapper(row);
+
+    cellReleases.set(row, () => {
+        withRecord(store, host, releaseCell);
+    });
 
     onNotify(row, "root", () => {
         const record = store.records.get(host);
@@ -494,19 +526,39 @@ function findHost<H extends ContentHost>(row: Gtk.Widget, hosts: WeakMap<Gtk.Wid
 
 const findRowPosition = (row: Gtk.Widget): number | null => findHost(row, cellItems)?.getPosition() ?? null;
 const findSectionStart = (header: Gtk.Widget): number | null => findHost(header, cellHeaders)?.getStart() ?? null;
+const findRowItem = (row: Gtk.Widget): GObject.Object | null => findHost(row, cellItems)?.getItem() ?? null;
 
 function findRowObject(row: Gtk.Widget): GObject.Object | null {
-    const item = findHost(row, cellItems)?.getItem() ?? null;
+    const item = findRowItem(row);
 
     return item instanceof Gtk.TreeListRow ? item.getItem() : item;
 }
 
-function trackRow(row: Gtk.Widget, findPosition: (object: GObject.Object) => number): RowTracker | undefined {
+function releaseFocusedCell(row: Gtk.Widget, focus: Gtk.Widget): void {
+    for (let widget = focus.getParent(); widget !== null; widget = widget.getParent()) {
+        if (widget === row || widget.getParent() === row) {
+            cellReleases.get(widget)?.();
+        }
+    }
+}
+
+function trackRow(row: Gtk.Widget, { hasItem, findPosition }: RowFinder): RowTracker | undefined {
     const object = findRowObject(row);
 
-    return object === null
+    const isRemoved = (other: Gtk.Widget): boolean => {
+        const item = findRowItem(other);
+
+        return item === null || !hasItem(item);
+    };
+
+    return object === null || isRemoved(row)
         ? undefined
-        : { isShownBy: (other) => findRowObject(other) === object, getPosition: () => findPosition(object) };
+        : {
+              isShownBy: (other) => findRowObject(other) === object,
+              isRemoved,
+              releaseCell: releaseFocusedCell,
+              getPosition: () => findPosition(object),
+          };
 }
 
 function findCell(factory: Gtk.ListItemFactory | null, item: GObject.Object): Gtk.ListItem | null {
@@ -613,27 +665,25 @@ function bindRecord<H extends CellHost>(store: CellStore<H>, record: CellRecord<
 }
 
 function cellFor<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>, bound: BoundItem): CellRecord<H> {
+    const { content, keyedObject, unbound } = own;
     const object = keyFor(bound);
 
-    if (own.keyedObject === object) {
+    if (content === null || keyedObject === object) {
         return own;
     }
 
     const kept = store.aside.get(object);
-    const isRearranged = own.unbound !== null && (own.unbound.bound.row === null) !== (bound.row === null);
 
-    if (kept !== undefined || isRearranged) {
-        setAside(store, own);
+    if (kept !== undefined) {
+        leaveRow(store, own, content);
+
+        return kept;
     }
 
-    if (kept !== undefined || !isRearranged) {
-        return kept ?? own;
-    }
+    const isRenewed =
+        unbound !== null && (!store.shouldRecycle || (unbound.bound.row === null) !== (bound.row === null));
 
-    const record = createRecord(store, own.host);
-    store.records.set(own.host, record);
-
-    return record;
+    return isRenewed ? renewCell(store, own, content) : own;
 }
 
 function bindCell<H extends CellHost>(store: CellStore<H>, own: CellRecord<H>): void {
@@ -881,6 +931,10 @@ function commitOutlet<H extends CellHost>(store: CellStore<H>): void {
     store.hasCommittedOutlet = true;
 }
 
+function commitRecycling<H extends CellHost>(store: CellStore<H>, shouldRecycle: boolean): void {
+    store.shouldRecycle = shouldRecycle;
+}
+
 function commitHook<H extends CellHost>(store: CellStore<H>): void {
     store.hasCommittedHook = true;
     checkOutlet(store);
@@ -986,6 +1040,7 @@ function createCellStore<H extends CellHost>(
         hasCommittedHook: false,
         hasWarnedHost: false,
         hasLostFocus: false,
+        shouldRecycle: false,
         isHost,
         announce: () => {
             announceChange(store);
@@ -1102,6 +1157,10 @@ function ItemCells<H extends CellHost, V>({
         },
         [store],
     );
+
+    useInsertionEffect(() => {
+        commitRecycling(store, shouldRecycle);
+    }, [store, shouldRecycle]);
 
     useLayoutEffect(() => {
         if (store.getSnapshot() === version) {

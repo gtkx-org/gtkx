@@ -336,6 +336,20 @@ describe("a list whose focused row a change removes", () => {
         expect(adjustment.getValue()).toBe(value);
     });
 
+    it.each(views.slice(0, 3))(
+        "moves the focus to the next row of a long %s, and not far away",
+        async (_name, View) => {
+            const ids = Array.from({ length: 1000 }, (_, index) => `note ${String(index)}`);
+            const { window, view, adjustment, change } = await renderNotes(View);
+            await change(ids);
+            await focusRow(window, view, 15);
+            const value = adjustment.getValue();
+            await change(ids.toSpliced(15, 1));
+            expect(getFocusedText(window)).toBe("note 16");
+            expect(adjustment.getValue()).toBe(value);
+        },
+    );
+
     it("moves the focus to the new last row when the focused last row is removed, and stays at the end", async () => {
         const { window, view, adjustment, change } = await renderNotes(ListOfNotes);
         await focusRow(window, view, 29);
@@ -762,6 +776,60 @@ describe("a tree whose focused row a change moves", () => {
         await userEvent.keyboard("?");
         expect(window.getRoot()?.getFocus()?.isAncestor(entry)).toBe(true);
         expect(entry.getText()).toBe("note 2!?");
+    });
+
+    it("follows a row that loses its focused button as it moves", async () => {
+        const Dismissable: View = ({ ids }) => (
+            <ListView
+                items={toFolders(ids)}
+                renderItem={({ item }) => (
+                    <GtkBox heightRequest={40}>
+                        <GtkLabel label={item} />
+                        {item === "note 1" && ids[1] === item && <GtkCheckButton name="dismiss" />}
+                    </GtkBox>
+                )}
+            />
+        );
+
+        const { window, change } = await renderNotes(Dismissable);
+
+        await act(() => {
+            screen.getByName("dismiss").grabFocus();
+        });
+
+        await change(moveNote(1, 3));
+        expect(getFocusedText(window)).toBe("note 1");
+    });
+
+    it("stays in a row that moves in a tree inside a row of another tree", async () => {
+        const NestedTree: View = ({ ids }) => (
+            <ListView
+                items={[{ id: "folder", value: "folder", children: toNotes(["page"]) }]}
+                expandedIds={["folder"]}
+                renderItem={({ item }) =>
+                    item === "page" ? (
+                        <ListView
+                            items={toFolders(ids)}
+                            renderItem={({ item: note }) => <GtkEntry name={note} text={note} />}
+                        />
+                    ) : (
+                        <GtkLabel label={item} />
+                    )
+                }
+            />
+        );
+
+        const { change } = await renderNotes(NestedTree);
+        const entry = screen.getByName("note 1", { as: Gtk.Entry });
+
+        await act(() => {
+            entry.grabFocus();
+        });
+
+        await change(moveNote(1, 3));
+        await userEvent.keyboard("{End}!");
+        expect(entry).toBeRooted();
+        expect(entry.getText()).toBe("note 1!");
     });
 
     it("starts from the moved row when a key is pressed before the next frame", async () => {

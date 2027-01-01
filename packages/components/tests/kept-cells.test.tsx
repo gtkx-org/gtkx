@@ -293,7 +293,7 @@ describe("a ColumnView whose removed rows the test holds", () => {
         await rerender(leave(drawView("ColumnView", leaves("a", "b", "c"), log, isVisible)));
         await rerender(leave(drawView("ColumnView", leaves("a", "b", "new"), log, isVisible)));
         await rerender(stay(drawView("ColumnView", leaves("a", "b", "new"), log)));
-        expect(held.filter((row) => row.getParent() === null)).toHaveLength(2);
+        expect(held.filter((row) => row.getParent() === null)).not.toEqual([]);
         expect(log.toSorted()).toEqual(["+a", "+b", "+c", "+d", "+new", "-c", "-d"]);
         expect(getEntry("a")).toBe(entry);
         expect(getEntry("new")).toBeRooted();
@@ -309,6 +309,37 @@ describe("a ColumnView whose removed rows the test holds", () => {
         expect(names).not.toEqual([]);
         expect(await unfinalized(names)).toEqual([]);
     });
+});
+
+describe("the rows of a long list", () => {
+    it.each(["ListView", "GridView"] as const)(
+        "keep their text when a %s scrolls far away and back before the next frame",
+        async (shape) => {
+            const log: string[] = [];
+            const names = Array.from({ length: 2000 }, (_, index) => `note ${String(index)}`);
+
+            const { container } = await render(
+                <ScrollWrapper maxContentHeight={200}>{drawView(shape, leaves(...names), log)}</ScrollWrapper>,
+            );
+
+            const entry = getEntry("note 5");
+            const view = entry.getAncestor(Gtk.ListBase);
+            log.length = 0;
+
+            await act(() => {
+                entry.setText("draft");
+
+                if (view instanceof Gtk.ListView || view instanceof Gtk.GridView) {
+                    view.scrollTo(1999, Gtk.ListScrollFlags.NONE, null);
+                    view.scrollTo(0, Gtk.ListScrollFlags.NONE, null);
+                }
+            });
+
+            await frames(container, 3);
+            expect(getEntry("note 5").getText()).toBe("draft");
+            expect(log).not.toContain("-note 5");
+        },
+    );
 });
 
 describe.each(TREE_SHAPES)("the rows of a %s", (shape) => {

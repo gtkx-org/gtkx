@@ -9,11 +9,12 @@ import {
     applyItems,
     createListModel,
     type ItemObject,
+    hasObject,
     ItemObjectClass,
     type ListModelStore,
     toKeyedRows,
 } from "../list-model.js";
-import { createTree, syncRoots, type Tree } from "../tree-list-model.js";
+import { createTree, hasTreeRow, syncRoots, type Tree } from "../tree-list-model.js";
 import {
     type Announcer,
     announcingSplices,
@@ -285,15 +286,26 @@ function applyGroups(state: CollectionState, sources: GroupSource[], isTree: boo
     notifyValues(renamed);
 }
 
-function trackTreeRow(state: CollectionState, row: Gtk.Widget): RowTracker | undefined {
-    if (!state.isTree) {
-        return undefined;
+function hasRow({ store }: CollectionState, item: GObject.Object): boolean {
+    for (let index = 0; index < store.getNItems(); index++) {
+        const model = store.getItem(index);
+
+        if (model instanceof Gtk.TreeListModel ? hasTreeRow(model, item) : hasObject(model, item)) {
+            return true;
+        }
     }
 
-    return trackRow(row, (object) => {
-        const item = getListItem(object);
+    return false;
+}
 
-        return item === null ? -1 : positionFor(state, item.id);
+function trackTreeRow(state: CollectionState, row: Gtk.Widget): RowTracker | undefined {
+    return trackRow(row, {
+        hasItem: (item) => hasRow(state, item),
+        findPosition: (object) => {
+            const item = getListItem(object);
+
+            return item === null ? -1 : positionFor(state, item.id);
+        },
     });
 }
 
@@ -323,7 +335,7 @@ function syncCollection(state: CollectionState, source: CollectionSource): void 
             }
         },
         {
-            trackRow: (row) => trackTreeRow(state, row),
+            trackRow: (row) => (isTree || state.isTree ? trackTreeRow(state, row) : undefined),
             restoreRows: () => {
                 applyExpansion(state, state.keptIds);
             },

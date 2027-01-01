@@ -3,7 +3,7 @@ import * as GObject from "@gtkx/gi/gobject";
 import { isDeepEqual } from "@gtkx/utils";
 import type { ItemObject } from "../list-model.js";
 import { canJoin, joinSplices, type Splice, spanSplices } from "./keyed-splice.js";
-import { keepingListFocus, type RowKeeper } from "./list-focus.js";
+import { keepingListFocus, leaveRemovedRows, type RowKeeper } from "./list-focus.js";
 import { assignValue, findShownObjects, notifyValues } from "./shown-rows.js";
 
 type Announce = (rows: Splice, splice: () => void) => void;
@@ -96,6 +96,8 @@ function createAnnouncer(model: Gio.ListModel): Announcer {
             const splice = { start, removed, added };
             GObject.signalStopEmissionByName(joined, "items-changed");
             announcer.pending = announcer.pending === null ? splice : spanSplices(announcer.pending, splice);
+        } else {
+            leaveRemovedRows();
         }
     });
 
