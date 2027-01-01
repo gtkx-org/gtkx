@@ -764,12 +764,20 @@ type FutureOptions = {
      * no such action. So do results that GTKX knows to be `NULL` without their documentation saying it, such as
      * `ICalGLib.Component.getLocation`. Report a result that is never `NULL`, so that GTKX types it without `null`.
      *
-     * A constructor that returns `NULL`, such as `Poppler.IndexIter.new` for a document without an outline, returns
-     * `null` instead of throwing. The flag changes the generated bindings, so projects that share them, such as the
-     * apps of a pnpm workspace, must set it alike.
+     * The same holds for the arguments that a signal handler, a callback or a virtual function receives, such as the
+     * error given to the callback of `Gtk.PrintJob.send`, which is `null` for a job that was sent.
      *
-     * @defaultValue `false`: a result has the type its GIR annotation gives, which can leave out a `null` that the call
-     * returns, and a constructor typed without `null` throws when its library returns `NULL`
+     * A constructor that returns `NULL`, such as `Poppler.IndexIter.new` for a document without an outline, returns
+     * `null` instead of throwing. One that throws when it fails, such as `GLib.Regex.new`, is typed without `null`. So
+     * is the view that a handler of the `create-window` signal of `Adw.TabView` returns, because libadwaita refuses
+     * `null`.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * @defaultValue `false`: a result or an argument has the type its GIR annotation gives, which can leave out a `null`
+     * that it has at run time or include one that it never has, and a constructor typed without `null` throws when its
+     * library returns `NULL`
      */
     v3NullableReturns?: boolean | undefined;
     /**

@@ -73,17 +73,10 @@ const findTypingGetter = (methods: GirFunction[], node: RawNode): GirFunction | 
     return getter?.introspectable === true && getter.parameters.length === 0 ? getter : undefined;
 };
 
-const isGetterOverriddenNonNullable = (getter: GirFunction | undefined): boolean =>
-    getter?.cIdentifier !== undefined && NULLABILITY_OVERRIDES.get(`${getter.cIdentifier}:return`) === false;
-
-const propertyFromNode = (
-    node: RawNode,
-    owner: string,
-    context: ParseContext,
-    methods: GirFunction[],
-): GirProperty => {
+const propertyFromNode = (node: RawNode, owner: string, context: ParseContext, methods: GirFunction[]): GirProperty => {
     const typingGetter = findTypingGetter(methods, node);
     const getter = typingGetter ?? findGetter(methods, node);
+    const readsNull = NULLABILITY_OVERRIDES.get(`${owner}:${attr(node, "name") ?? ""}`);
 
     return {
         ...documentedFromNode(node),
@@ -100,9 +93,7 @@ const propertyFromNode = (
         refusesNull: isSetterOverriddenNonNullable(methods, attr(node, "setter")),
         isSetterNullable: isSetterNullable(methods, attr(node, "setter")),
         isGetterNullable: getter?.returnValue.nullable,
-        neverReadsNull:
-            isGetterOverriddenNonNullable(getter) ||
-            NULLABILITY_OVERRIDES.get(`${owner}:${attr(node, "name") ?? ""}`) === false,
+        neverReadsNull: readsNull === undefined ? getter?.returnValue.isNeverNull === true : !readsNull,
         isTypedByGetter: typingGetter !== undefined,
     };
 };

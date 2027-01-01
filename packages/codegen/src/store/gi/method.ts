@@ -464,7 +464,10 @@ const isNullableResult = (context: ModuleContext, value: { type?: TypeId | undef
     value.nullable && !isEmptyWhenNull(underlyingType(context.library, value.type));
 
 const getReturnValue = (context: ModuleContext, fn: GirFunction): GirReturnValue => {
-    const property = context.library.future.v3NullableGetters ? findGetterProperty(context, fn) : undefined;
+    const property =
+        context.library.future.v3NullableGetters && !fn.returnValue.isNeverNull
+            ? findGetterProperty(context, fn)
+            : undefined;
 
     return property === undefined
         ? fn.returnValue

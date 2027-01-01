@@ -78,6 +78,7 @@ const applyReturnOverrides = (
 ): void => {
     const key = `${owner}:return`;
     returnValue.transferOwnership = RETURN_TRANSFER_OVERRIDES.get(owner) ?? returnValue.transferOwnership;
+    returnValue.isNeverNull = NULLABILITY_OVERRIDES.get(key) === false;
 
     returnValue.nullable =
         NULLABILITY_OVERRIDES.get(key) ??
