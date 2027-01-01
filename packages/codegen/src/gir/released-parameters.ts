@@ -6,6 +6,7 @@ const RELEASED_PARAMETERS: ReadonlySet<string> = new Set([
     "gst_rtcp_buffer_unmap:rtcp",
     "gst_rtp_buffer_unmap:rtp",
     "gst_sdp_media_uninit:media",
+    "gst_sdp_message_uninit:msg",
     "gst_video_frame_unmap:frame",
 ]);
 
