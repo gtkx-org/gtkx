@@ -3,7 +3,7 @@ import { delay } from "../timers.js";
 import { usageError } from "../usage-error.js";
 import { requireWidget } from "../widget-target.js";
 import { slide } from "./adjustment.js";
-import { click, dblClick, tripleClick } from "./click.js";
+import { click, dblClick, deliverClick, tripleClick } from "./click.js";
 import { waitForKeys } from "./event-wrapper.js";
 import {
     type DragAndDropOptions,
@@ -293,7 +293,12 @@ type UserEvent = {
         content?: DropContent,
         options?: DragAndDropOptions,
     ) => Promise<void>;
-    /** Emits a jump `change-value` on a Gtk.Range so it moves to the given value. */
+    /**
+     * Sets the value of a widget that implements `Gtk.AccessibleRange`, such as a `Gtk.Scale`, a `Gtk.SpinButton`, a
+     * `Gtk.Paned` or a slider of your own. A `Gtk.Range` emits a jump `change-value`, as when a user drags its slider,
+     * and any other widget gets the value through `vfuncSetCurrentValue`, as from an assistive technology. Rejects
+     * when that returns false, and for a progress bar or a level bar, whose value a user cannot set.
+     */
     slide: (widget: Gtk.Accessible, value: number) => Promise<void>;
     /**
      * Turns the mouse wheel over a point in the widget, or its center. The scroll lands on the widget GTK picks there and reaches the
@@ -417,6 +422,7 @@ type UserEvent = {
 
 type KeyboardArgs = [input: string] | [widget: Gtk.Accessible, input: string];
 type ClickReport = { isHandled: boolean };
+type ClickReportOptions = PressOptions & { count?: number | undefined };
 type DragAndDropReport = { isDropped: boolean };
 type ScrollReport = { isHandled: boolean };
 
@@ -425,8 +431,11 @@ type HelperWrapper = <Args extends unknown[]>(
 ) => (...args: Args) => Promise<void>;
 
 const userEventReports = {
-    click: async (target: Gtk.Accessible, options?: PointerOptions): Promise<ClickReport> => ({
-        isHandled: await click(defaultState, target, options),
+    click: async (
+        target: Gtk.Accessible,
+        { count = 1, ...options }: ClickReportOptions = {},
+    ): Promise<ClickReport> => ({
+        isHandled: await deliverClick(defaultState, target, count, options),
     }),
     dragAndDrop: async (
         source: Gtk.Accessible,

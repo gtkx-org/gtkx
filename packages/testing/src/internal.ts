@@ -19,6 +19,7 @@ export {
     getWidgetAccessibleName,
     getWidgetMaskedText,
     getWidgetStates,
+    isWidgetValueMatch,
     type WidgetStates,
 } from "./widget-accessible-properties.js";
 export { exposedAccessibles, owningWidget } from "./traversal.js";

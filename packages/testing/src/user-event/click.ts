@@ -634,4 +634,4 @@ const dblClick = (state: UserEventState, target: Gtk.Accessible, options: PressO
 const tripleClick = (state: UserEventState, target: Gtk.Accessible, options: PressOptions = {}): Promise<boolean> =>
     deliverClick(state, target, 3, options);
 
-export { clickSteps, createClickSequence, createHeldSequence, click, dblClick, isSpinStep, tripleClick };
+export { clickSteps, createClickSequence, createHeldSequence, click, dblClick, deliverClick, isSpinStep, tripleClick };
