@@ -32,6 +32,7 @@ pub mod run_waiting_callbacks;
 pub mod set_wrapper;
 pub mod set_wrapper_borrow;
 pub mod signal;
+pub mod surfaces_outlive_displays;
 pub mod type_class;
 pub mod value_pointer;
 pub mod vtable;

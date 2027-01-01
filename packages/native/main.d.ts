@@ -43,6 +43,7 @@ export {
     isHandleAlive,
     isHandleReleasable,
     keepInstances,
+    letSurfacesOutliveDisplays,
     newObject,
     openLibrary,
     quit,

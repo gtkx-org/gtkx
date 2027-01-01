@@ -165,6 +165,7 @@ export {
     type ExternalObject,
     type Handle,
     keepInstances,
+    letSurfacesOutliveDisplays,
     readCountedArray,
     releaseHandle,
     reportExternalMemory,

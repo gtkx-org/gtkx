@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 
 const loader = new URL("../../../../scripts/register-workspace-loader.ts", import.meta.url).href;
+const UNUSABLE_RELEASED_MEMORY = { GLIBC_TUNABLES: "glibc.malloc.tcache_count=0:glibc.malloc.perturb=128" };
 
 const runFixture = async (
     name: string,
@@ -85,4 +86,8 @@ describe("a display that closes", () => {
             expect(await runFixture("closed-display-window.ts", [method, content], env, signal)).toBe("destroyed");
         },
     );
+
+    it("lets a surface be disposed after it", async ({ signal }) => {
+        expect(await runFixture("closed-display-surface.ts", [], UNUSABLE_RELEASED_MEMORY, signal)).toBe("disposed");
+    });
 });
