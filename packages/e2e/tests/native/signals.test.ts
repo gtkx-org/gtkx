@@ -1015,9 +1015,9 @@ test("a pending once keeps its object alive until an emission or an abort settle
     controller.abort();
     await expect(aborted.waiting).rejects.toBe(controller.signal.reason);
 
-    expect(
-        await didSettle(() => emitted.object.deref() === undefined && aborted.object.deref() === undefined),
-    ).toBe(true);
+    expect(await didSettle(() => emitted.object.deref() === undefined && aborted.object.deref() === undefined)).toBe(
+        true,
+    );
 });
 
 test("disposing the object of a pending once releases it", async () => {

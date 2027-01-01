@@ -386,7 +386,11 @@ const tasksFinish = (name: string, identifier: string, source: string, returned:
 const writeTasksGir = (root: string): string[] => {
     const file = tasksParameter("file", FILE);
     const priority = tasksParameter("io_priority", NUMBER);
-    const cancellable = tasksParameter("cancellable", '<type name="Gio.Cancellable" c:type="GCancellable*"/>', NULLABLE);
+    const cancellable = tasksParameter(
+        "cancellable",
+        '<type name="Gio.Cancellable" c:type="GCancellable*"/>',
+        NULLABLE,
+    );
     const isDone = '<type name="gboolean" c:type="gboolean"/>';
 
     writeFileSync(

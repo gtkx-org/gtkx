@@ -35,7 +35,8 @@ type OnceOptions<T, K extends string> = {
 
 /**
  * Connects a handler to a signal and tracks it so it can later be removed with
- * {@link offSignal}. The handler is disconnected once the object's JavaScript object is garbage-collected.
+ * {@link offSignal}. The handler is disconnected once the object's JavaScript object is garbage-collected. It reads the
+ * `AsyncLocalStorage` values of each emission, while a callback passed to a library function reads those of that call.
  *
  * @param instance The object emitting the signal.
  * @param signal The signal name to connect to.

@@ -88,7 +88,9 @@ const genericFinishSibling = (library: Library, fn: GirFunction, siblings: GirFu
 
     const candidates = siblings.filter(
         (sibling) =>
-            sibling.name.endsWith(FINISH_SUFFIX) && !claimed.has(sibling) && isPromisifiableFinish(library, fn, sibling),
+            sibling.name.endsWith(FINISH_SUFFIX) &&
+            !claimed.has(sibling) &&
+            isPromisifiableFinish(library, fn, sibling),
     );
 
     return candidates.length === 1 ? candidates[0] : undefined;
@@ -160,8 +162,7 @@ const callbackDeprecationRelease = (
     finishFn: GirFunction,
     callback: GirParameter,
 ): string | undefined => {
-    const isNamedAfterAsync =
-        fn.finishFunc === undefined && finishFn.name.endsWith(`${ASYNC_SUFFIX}${FINISH_SUFFIX}`);
+    const isNamedAfterAsync = fn.finishFunc === undefined && finishFn.name.endsWith(`${ASYNC_SUFFIX}${FINISH_SUFFIX}`);
 
     if (isNamedAfterAsync || findFinishSource(library, fn, finishFn) !== undefined) {
         return "2.17";
@@ -175,11 +176,7 @@ const callbackDeprecationRelease = (
     return isKept ? "2.3" : undefined;
 };
 
-const keptReadyCallback = (
-    library: Library,
-    fn: GirFunction,
-    finishFn: GirFunction,
-): KeptReadyCallback | undefined => {
+const keptReadyCallback = (library: Library, fn: GirFunction, finishFn: GirFunction): KeptReadyCallback | undefined => {
     const last = inputParameters(library, fn).at(-1);
 
     if (last === undefined || !isAsyncReadyCallback(library, getCallbackType(last.parameter))) {
