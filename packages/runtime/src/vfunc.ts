@@ -83,6 +83,7 @@ function vfuncArgs(descriptor: VfuncDescriptor): Arg[] {
         ...vfuncArg(argDescriptor, lengths.has(index)),
         isRequired:
             (index === 0 && descriptor.hasInstanceArg !== false) || descriptor.requiredArgs?.includes(index) === true,
+        isHidden: descriptor.hiddenArgs?.includes(index) === true,
     }));
 }
 

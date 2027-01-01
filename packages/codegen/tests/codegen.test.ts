@@ -320,6 +320,23 @@ const diagnostics = (root: string, source: string, options: ts.CompilerOptions =
         .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
 };
 
+const emitLibrary = (root: string, source: string): void => {
+    const file = join(root, "library.ts");
+    writeFileSync(file, source);
+
+    ts.createProgram([file], {
+        strict: true,
+        declaration: true,
+        emitDeclarationOnly: true,
+        skipLibCheck: true,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.NodeNext,
+        moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    }).emit();
+
+    rmSync(file);
+};
+
 const expectedLines = (lines: string[], isAccepted: boolean): string[] =>
     isAccepted ? lines : lines.flatMap((line) => ["// @ts-expect-error", line]);
 
@@ -452,27 +469,40 @@ const signatureHelp = (root: string, source: string): { documentation: string; p
     });
 };
 
-const isCallbackUserData = (descriptor: ts.PropertyAccessExpression): boolean => {
-    const { parent } = descriptor;
-    const call = parent.parent;
+const receiverOptions = (descriptors: ts.ArrayLiteralExpression): ts.Expression | undefined => {
+    const { parent } = descriptors;
 
-    if (!ts.isArrayLiteralExpression(parent) || !ts.isCallExpression(call) || call.arguments[0] !== parent) {
+    if (ts.isCallExpression(parent)) {
+        const isCallback = parent.expression.getText() === "$t.callback" && parent.arguments[0] === descriptors;
+
+        return isCallback ? parent.arguments[2] : undefined;
+    }
+
+    return ts.isPropertyAssignment(parent) && parent.name.getText() === "argDescriptors" ? parent.parent : undefined;
+};
+
+const isKeptFromReceiver = (descriptor: ts.PropertyAccessExpression): boolean => {
+    const { parent } = descriptor;
+
+    if (!ts.isArrayLiteralExpression(parent)) {
         return false;
     }
 
-    const options = call.arguments[2];
+    const options = receiverOptions(parent);
 
-    const userDataIndex =
-        options !== undefined && ts.isObjectLiteralExpression(options)
-            ? options.properties.find((property) => property.name?.getText() === "userDataIndex")
-            : undefined;
+    if (options === undefined || !ts.isObjectLiteralExpression(options)) {
+        return false;
+    }
 
-    return (
-        call.expression.getText() === "$t.callback" &&
-        userDataIndex !== undefined &&
-        ts.isPropertyAssignment(userDataIndex) &&
-        userDataIndex.initializer.getText() === String(parent.elements.indexOf(descriptor))
-    );
+    const index = String(parent.elements.indexOf(descriptor));
+
+    return options.properties.filter(ts.isPropertyAssignment).some(({ name, initializer }) => {
+        if (name.getText() === "hiddenArgs" && ts.isArrayLiteralExpression(initializer)) {
+            return initializer.elements.some((element) => element.getText() === index);
+        }
+
+        return name.getText() === "userDataIndex" && initializer.getText() === index;
+    });
 };
 
 const addressDescriptors = (giStoreDir: string): string[] =>
@@ -481,7 +511,7 @@ const addressDescriptors = (giStoreDir: string): string[] =>
         const found: string[] = [];
 
         const visit = (node: ts.Node): void => {
-            if (ts.isPropertyAccessExpression(node) && node.getText() === "$t.buffer" && !isCallbackUserData(node)) {
+            if (ts.isPropertyAccessExpression(node) && node.getText() === "$t.buffer" && !isKeptFromReceiver(node)) {
                 const { line } = source.getLineAndCharacterOfPosition(node.getStart());
                 found.push(`${file}:${String(line + 1)}`);
             }
@@ -1546,6 +1576,7 @@ describe("generated bindings", () => {
         await expect(runCodegen({ ...sharedOptions, future: { v3ExactPropTypes: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3AsyncVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, future: { v3ProvidedObjectErrors: true } })).rejects.toThrow();
+        await expect(runCodegen({ ...sharedOptions, future: { v3RequiredVfuncs: true } })).rejects.toThrow();
         await expect(runCodegen({ ...sharedOptions, libraries: ["Gio-3.0"] })).rejects.toThrow();
         expect(readGeneratedElements(jsx.linkDir).length).toBeGreaterThan(0);
         await runCodegen({ ...sharedOptions, jsx: { ...shared.jsx, version: "0.0.0" } });
@@ -3666,6 +3697,156 @@ describe("generated bindings", () => {
         const reference = loadApiReference({ libraries, girPath, resolveFrom: directory.path });
         expect(reference.lookup("Slots.pop").outcome).toBe("notFound");
         expect(reference.lookup("Slots.use").outcome).toBe("page");
+    });
+
+    it.each([
+        { mode: "leaves out by default", v3RequiredVfuncs: false },
+        { mode: "must implement under future.v3RequiredVfuncs", v3RequiredVfuncs: true },
+    ])(
+        "lists the virtual functions the library calls unchecked that a subclass $mode",
+        async ({ v3RequiredVfuncs }) => {
+            using directory = createProject();
+            const { gi } = resolveStore(directory.path);
+            const girPath = resolveGirPath(undefined, directory.path);
+            await runCodegen({ libraries: ["Gio-2.0"], girPath, gi, future: { v3RequiredVfuncs } });
+
+            const incomplete = [
+                "export class Enumerator extends Gio.FileEnumerator {}",
+                "export class Monitor extends Gio.FileMonitor {}",
+                "export class Model extends Gio.MenuModel { protected override vfuncIsMutable() { return true; } }",
+                "export class FixedModel extends Gio.MenuModel { protected override vfuncGetNItems() { return 0; } }",
+                "export class SignalModel extends withSignals(Gio.MenuModel, { done: {} }) {}",
+                "export class Stream extends Gio.OutputStream {}",
+            ];
+
+            const consumer = `import * as Gio from "@gtkx/gi/gio";
+            import { registerClass, withSignals } from "@gtkx/runtime";
+            class ShelfBase extends Gio.FileEnumerator {
+                protected override vfuncCloseFn(): boolean {
+                    return true;
+                }
+            }
+            const Shelf = registerClass(ShelfBase, { typeName: "ConsumerShelf" });
+            export class LabelledShelf extends Shelf {}
+            export const shelf = new Shelf({ container: Gio.fileNewForPath("/") });
+            export class Memory extends Gio.MemoryOutputStream {}
+            export class Menu extends Gio.Menu {
+                protected override vfuncGetNItems(): number {
+                    return super.vfuncGetNItems() + 1;
+                }
+            }
+            ${expectedLines(incomplete, !v3RequiredVfuncs).join("\n")}`;
+
+            expect(diagnostics(directory.path, consumer)).toEqual([]);
+        },
+    );
+
+    it("leaves pointers that nothing uses out of what callbacks and virtual functions receive", async () => {
+        using directory = createProject();
+        const type = (name: string, cType: string) => `<type name="${name}" c:type="${cType}"/>`;
+        const none = `<return-value transfer-ownership="none">${type("none", "void")}</return-value>`;
+        const isTrue = `<return-value transfer-ownership="none">${type("gboolean", "gboolean")}</return-value>`;
+
+        const pointer = (name: string, attributes = "") =>
+            `<parameter name="${name}" transfer-ownership="none" nullable="1" ${attributes}>
+               ${type("gpointer", "gpointer")}
+             </parameter>`;
+
+        writeFileSync(
+            join(directory.path, "Progress-1.0.gir"),
+            `<?xml version="1.0"?>
+             <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+               xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+               <include name="GObject" version="2.0"/>
+               <namespace name="Progress" version="1.0" shared-library="libglib-2.0.so.0,libgio-2.0.so.0"
+                 c:identifier-prefixes="G" c:symbol-prefixes="g">
+                 <callback name="StepCallback" c:type="SnapdProgressCallback">
+                   ${none}
+                   <parameters>
+                     <parameter name="step" transfer-ownership="none">${type("guint", "guint")}</parameter>
+                     ${pointer("deprecated")}
+                     ${pointer("user_data", 'closure="2"')}
+                   </parameters>
+                 </callback>
+                 <function name="each_step" c:identifier="g_hash_table_foreach">
+                   ${none}
+                   <parameters>
+                     <parameter name="steps" transfer-ownership="none">
+                       <type name="GLib.HashTable" c:type="GHashTable*">
+                         ${type("guint", "guint")}${type("guint", "guint")}
+                       </type>
+                     </parameter>
+                     <parameter name="func" transfer-ownership="none" scope="call" closure="2">
+                       ${type("StepCallback", "SnapdProgressCallback")}
+                     </parameter>
+                     ${pointer("user_data")}
+                   </parameters>
+                 </function>
+                 <interface name="Result" c:type="GAsyncResult" glib:type-name="GAsyncResult"
+                   glib:get-type="g_async_result_get_type" glib:type-struct="ResultIface">
+                   <method name="is_tagged" c:identifier="g_async_result_is_tagged">
+                     ${isTrue}
+                     <parameters>
+                       <instance-parameter name="result" transfer-ownership="none">
+                         ${type("Result", "GAsyncResult*")}
+                       </instance-parameter>
+                       <parameter name="tag" transfer-ownership="none">${type("utf8", "const char*")}</parameter>
+                     </parameters>
+                   </method>
+                 </interface>
+                 <record name="ResultIface" c:type="GAsyncResultIface" glib:is-gtype-struct-for="Result">
+                   <field name="g_iface">${type("GObject.TypeInterface", "GTypeInterface")}</field>
+                   <field name="get_user_data">${type("gpointer", "gpointer")}</field>
+                   <field name="get_source_object">${type("gpointer", "gpointer")}</field>
+                   <field name="is_tagged">
+                     <callback name="is_tagged">
+                       ${isTrue}
+                       <parameters>
+                         <parameter name="result" transfer-ownership="none">${type("Result", "GAsyncResult*")}</parameter>
+                         ${pointer("user_data", 'closure="1"')}
+                       </parameters>
+                     </callback>
+                   </field>
+                 </record>
+                 <class name="Task" c:type="GTask" parent="GObject.Object" glib:type-name="GTask"
+                   glib:get-type="g_task_get_type">
+                   <implements name="Result"/>
+                 </class>
+               </namespace>
+             </repository>`,
+        );
+
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath([directory.path], directory.path);
+        await runCodegen({ libraries: ["Progress-1.0"], girPath, gi });
+
+        const consumer = `import * as GObject from "@gtkx/gi/gobject";
+            import * as Progress from "@gtkx/gi/progress";
+            import { registerClass } from "@gtkx/runtime";
+            const received: Record<string, unknown[]> = {};
+            Progress.eachStep(new Map([[1, 2]]), (...args: [step: number]) => {
+                received.callback = args;
+            });
+            class ResultBase extends GObject.Object {
+                vfuncIsTagged(...args: []): boolean {
+                    received.vfunc = args;
+                    return true;
+                }
+            }
+            const Result = registerClass(ResultBase, { typeName: "ProgressResult", implements: [Progress.Result] });
+            const results = [new Result().isTagged("tag"), new Progress.Task().vfuncIsTagged()];
+            console.log(JSON.stringify({ received, results }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        expect(JSON.parse(output)).toEqual({ received: { callback: [1], vfunc: [] }, results: [true, true] });
     });
 
     it("types the result of a call from the class it is given, as a tag name types querySelector", async () => {
@@ -14265,6 +14446,120 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             export const service = new Service({ applicationId: "org.example.Service" });`;
 
         expect(diagnostics(directory.path, consumer, { declaration: true })).toEqual([]);
+    });
+
+    it("keeps the types and documentation of a registered class in the declarations of a library", async () => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
+        await runCodegen({ libraries: ["Gio-2.0"], girPath: resolveGirPath(undefined, directory.path), gi, jsx });
+
+        emitLibrary(
+            directory.path,
+            `import { Application } from "@gtkx/gi/gio";
+            import { paramSpecInt, ParamFlags } from "@gtkx/gi/gobject";
+            import type { GApplicationProps } from "@gtkx/jsx/gio";
+            import { createElementComponent } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            export class ServiceBase extends Application {
+                /** Requests served at once. */
+                declare capacity: number;
+                fallback: Service | null = null;
+            }
+            export const Service = registerClass(ServiceBase, {
+                typeName: "LibraryService",
+                properties: { capacity: paramSpecInt("capacity", null, null, 0, 100, 0, ParamFlags.READWRITE) },
+                signals: { served: {} },
+            });
+            export type Service = InstanceType<typeof Service>;
+            export const ServiceElement = createElementComponent<GApplicationProps<Service>>("LibraryService", Service);`,
+        );
+
+        const consumer = `import { Service, ServiceElement } from "./library.js";
+            export { ServiceElement };
+            const service = new Service({ capacity: 2 });
+            service.fallback = new Service();
+            service.fallback.connect("served", () => {});
+            // @ts-expect-error the property holds a number
+            service.capacity = "two";
+            // @ts-expect-error the field holds a service
+            service.fallback = "none";
+            // @ts-expect-error the class declares no such signal
+            service.fallback.connect("refused", () => {});`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        expect(propDocumentation(directory.path, consumer).ServiceElement?.[0]).toHaveProperty(
+            "capacity",
+            "Requests served at once.",
+        );
+    });
+
+    it.each([
+        { mode: "the object only by default", v3WiderPropTypes: false },
+        { mode: "the element that creates it under future.v3WiderPropTypes", v3WiderPropTypes: true },
+    ])("takes, for an object property of a registered class, $mode", async ({ v3WiderPropTypes }) => {
+        using directory = createProject();
+        const { gi, jsx } = resolveStore(directory.path);
+
+        if (jsx === null) {
+            throw new Error("JSX store was not resolved");
+        }
+
+        await runCodegen({
+            libraries: ["Gtk-4.0"],
+            girPath: resolveGirPath(undefined, directory.path),
+            gi,
+            jsx,
+            future: { v3WiderPropTypes },
+        });
+
+        const elements = [
+            "export const paintable = createElement(FrameElement, { paintable: createElement(GtkWidgetPaintable) });",
+            "export const adjustment = createElement(FrameElement, { adjustment: createElement(GtkAdjustment) });",
+        ];
+
+        const consumer = `import { createElement } from "react";
+            import { Paintable, RGBA } from "@gtkx/gi/gdk";
+            import { ParamFlags, paramSpecBoxed, paramSpecObject } from "@gtkx/gi/gobject";
+            import { Adjustment, Widget, Window } from "@gtkx/gi/gtk";
+            import { GtkAdjustment, GtkWidgetPaintable, type GtkWidgetProps, GtkWindow } from "@gtkx/jsx/gtk";
+            import { createElementComponent } from "@gtkx/react";
+            import { registerClass } from "@gtkx/runtime";
+            class FrameBase extends Widget {
+                declare paintable: Paintable | null;
+                declare adjustment: Adjustment;
+                declare owner: Window | null;
+                declare color: RGBA | null;
+            }
+            const Frame = registerClass(FrameBase, {
+                typeName: "ConsumerObjectFrame",
+                properties: {
+                    paintable: paramSpecObject("paintable", null, null, Paintable, ParamFlags.READWRITE),
+                    adjustment: paramSpecObject("adjustment", null, null, Adjustment, ParamFlags.READWRITE),
+                    owner: paramSpecObject("owner", null, null, Window, ParamFlags.READWRITE),
+                    color: paramSpecBoxed("color", null, null, RGBA, ParamFlags.READWRITE),
+                },
+            });
+            const FrameElement = createElementComponent<GtkWidgetProps<InstanceType<typeof Frame>>>("ConsumerObjectFrame", Frame);
+            export const objects = createElement(FrameElement, {
+                paintable: null,
+                adjustment: new Adjustment(),
+                onNotifyAdjustment: (adjustment) => adjustment.getValue(),
+            });
+            // @ts-expect-error the property never holds null
+            export const missing = createElement(FrameElement, { adjustment: null });
+            // @ts-expect-error a window is not created for another element
+            export const owner = createElement(FrameElement, { owner: createElement(GtkWindow) });
+            // @ts-expect-error no element creates a color
+            export const color = createElement(FrameElement, { color: createElement(GtkAdjustment) });
+            ${expectedLines(elements, v3WiderPropTypes).join("\n")}`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
     });
 
     it("documents an element's props from the fields of its registered class", async () => {

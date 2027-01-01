@@ -575,6 +575,12 @@ const errorReturnOption = (context: ModuleContext, callback: GirCallback): strin
     return type?.kind === "primitive" && SIGNED_INTEGER_CATEGORIES.has(type.category) ? ["errorReturn: -1"] : [];
 };
 
+const hiddenArgsOption = (parameters: GirParameter[]): string[] => {
+    const indices = parameters.flatMap((parameter, index) => (parameter.isHidden ? [index] : []));
+
+    return indices.length === 0 ? [] : [`hiddenArgs: [${indices.join(", ")}]`];
+};
+
 const callbackDescriptor = (
     context: ModuleContext,
     callback: GirCallback,
@@ -593,7 +599,11 @@ const callbackDescriptor = (
     return tCallback({
         argTypes,
         returns,
-        options: [...options, ...fallbackReturnOption(context, returnValue.type)],
+        options: [
+            ...options,
+            ...hiddenArgsOption(callback.parameters),
+            ...fallbackReturnOption(context, returnValue.type),
+        ],
     });
 };
 

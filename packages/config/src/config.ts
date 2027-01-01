@@ -758,15 +758,16 @@ type FutureOptions = {
      * a frozen array fits, also as the `children` of a `ListItem` or the `data` of a `ListSection` of
      * `@gtkx/components`, and a JSX prop that holds a GType also takes a class or an enumeration, as in
      * `<GListStore itemType={Gtk.StringObject}>`. A prop or constructor property that holds a `GLib.Bytes` also takes a
-     * `Uint8Array`, and the `icon` and `verbIcon` of a menu item also take a `Gio.Icon`. Code that reads such a value
-     * out of its type, as in `const own: string[] = props.cssClasses ?? []`, must copy the array before it changes it,
-     * or type it as `readonly`.
+     * `Uint8Array`, the `icon` and `verbIcon` of a menu item also take a `Gio.Icon`, and the element of a class that
+     * `registerClass` returned takes an element for a property that holds an object. Code that reads such a value out of
+     * its type, as in `const own: string[] = props.cssClasses ?? []`, must copy the array before it changes it, or type
+     * it as `readonly`.
      *
      * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
      * a pnpm workspace, must set it alike.
      *
-     * @defaultValue `false`: the arrays are mutable, a GType prop takes only a `GObject.Type`, and the icon of a menu
-     * item is a name
+     * @defaultValue `false`: the arrays are mutable, a GType prop takes only a `GObject.Type`, the icon of a menu item
+     * is a name, and the element of a registered class takes only the object itself
      */
     v3WiderPropTypes?: boolean | undefined;
     /**
@@ -1102,6 +1103,23 @@ type FutureOptions = {
      * @defaultValue `false`: the window that was active stays active, and keys sent without a widget go there
      */
     v3WindowActivation?: boolean | undefined;
+    /**
+     * Whether the types require a subclass to implement the virtual functions that the library calls without checking
+     * that they exist: `vfuncCloseFn` of `Gio.FileEnumerator`, `vfuncCancel` of `Gio.FileMonitor`, `vfuncGetNItems` and
+     * `vfuncIsMutable` of `Gio.MenuModel`, and `vfuncWriteFn` of `Gio.OutputStream`. They are then `abstract`, so
+     * TypeScript refuses a class that lacks one and a call to one through `super`. A stream that writes only
+     * asynchronously implements `vfuncWriteFn` too, and throws from it. A subclass of a class that has these functions,
+     * such as `Gio.Menu` or `Gio.FileOutputStream`, still inherits them.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * Since 2.16.
+     *
+     * @defaultValue `false`: the types accept a class without these functions, and the process ends when the library
+     * calls the missing one
+     */
+    v3RequiredVfuncs?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1163,6 +1181,7 @@ type ResolvedConfig = {
         v3ClosedWindowErrors: boolean;
         v3MissedPressErrors: boolean;
         v3WindowActivation: boolean;
+        v3RequiredVfuncs: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1352,6 +1371,7 @@ const futureSchema = z.strictObject({
     v3ClosedWindowErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3MissedPressErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3WindowActivation: z.boolean({ error: "must be a boolean" }).optional(),
+    v3RequiredVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1562,6 +1582,7 @@ const resolveFutureFlags = (config: Config): ResolvedConfig["future"] => ({
     v3ClosedWindowErrors: config.future?.v3ClosedWindowErrors === true,
     v3MissedPressErrors: config.future?.v3MissedPressErrors === true,
     v3WindowActivation: config.future?.v3WindowActivation === true,
+    v3RequiredVfuncs: config.future?.v3RequiredVfuncs === true,
 });
 
 const resolveMcpSettings = (config: Config): McpSettings => ({

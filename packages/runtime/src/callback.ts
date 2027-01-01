@@ -1,7 +1,7 @@
 import type { Descriptor } from "./descriptor-types.js";
 import type { CallbackDescriptor, RefDescriptor } from "./descriptors.js";
 import { type ClosureCallback, newClosure } from "./closure.js";
-import { foldedLengthArgIndices, foldedOutputLengthIndices } from "./folded-lengths.js";
+import { foldedOutputLengthIndices, omittedArgIndices } from "./folded-lengths.js";
 import { fromNative, toNative } from "./native-value.js";
 import { type CompiledDescriptor, compileDescriptor, type ExternalObject, type Handle, writeField } from "./native.js";
 import { getHandle } from "./registry.js";
@@ -31,13 +31,14 @@ type CallbackTraits = {
 };
 
 type OutParam = { value: unknown; descriptor: Descriptor; argIndex: number };
-type CollectedArgs = { params: OutParam[]; argIndex: number; isFolded: boolean };
+type CollectedArgs = { params: OutParam[]; argIndex: number; isOmitted: boolean };
 type PartitionedArgs = { inputs: unknown[]; outParams: OutParam[] };
 
 type CallbackSpec = {
     argDescriptors: Descriptor[];
     returnDescriptor: Descriptor;
     userDataIndex?: number;
+    hiddenArgs?: number[] | undefined;
 };
 
 type CallbackPlan = {
@@ -50,7 +51,7 @@ type CallbackPlan = {
     hasOutParams: boolean;
     hasRefOutParams: boolean;
     isSignal: boolean;
-    foldedInputIndices: ReadonlySet<number>;
+    omittedInputIndices: ReadonlySet<number>;
     unpackedValueIndices: ReadonlySet<number>;
 };
 
@@ -152,7 +153,7 @@ const collectRefArg = (
     inputs: unknown[],
     out: CollectedArgs,
 ): void => {
-    if (descriptor.inout === true && !out.isFolded) {
+    if (descriptor.inout === true && !out.isOmitted) {
         inputs.push(fromNative(descriptor.innerDescriptor, (wrappedValue as { value: unknown }).value));
     }
 
@@ -171,7 +172,7 @@ const collectCallbackArg = (
         return;
     }
 
-    if (!out.isFolded) {
+    if (!out.isOmitted) {
         inputs.push(wrappedValue);
     }
 
@@ -183,11 +184,11 @@ const collectCallbackArg = (
 const partitionCallbackArgs = (plan: CallbackPlan, wrapped: unknown[]): PartitionedArgs => {
     const inputs: unknown[] = [];
     const params: OutParam[] = [];
-    const collected: CollectedArgs = { params, argIndex: plan.start, isFolded: false };
+    const collected: CollectedArgs = { params, argIndex: plan.start, isOmitted: false };
 
     for (let i = plan.start; i < plan.effectiveTypes.length; i++) {
         collected.argIndex = i;
-        collected.isFolded = plan.foldedInputIndices.has(i);
+        collected.isOmitted = plan.omittedInputIndices.has(i);
         collectCallbackArg(plan.effectiveTypes[i], wrapped[i], inputs, collected);
     }
 
@@ -276,7 +277,7 @@ const trimCallbackInputs = (plan: CallbackPlan, wrapped: unknown[]): unknown[] =
     const inputs: unknown[] = [];
 
     for (let index = plan.start; index < plan.effectiveTypes.length; index++) {
-        if (!plan.foldedInputIndices.has(index)) {
+        if (!plan.omittedInputIndices.has(index)) {
             inputs.push(wrapped[index]);
         }
     }
@@ -341,8 +342,8 @@ const wrapCallbackValue = (spec: CallbackDescriptor, callback: unknown): unknown
     return wrapCallback(callback as Callback, spec, "callback");
 };
 
-const planFoldedInputIndices = (spec: CallbackSpec, hasFoldedInputs: boolean): ReadonlySet<number> =>
-    hasFoldedInputs ? foldedLengthArgIndices(spec) : new Set<number>();
+const planOmittedInputIndices = (spec: CallbackSpec, hasFoldedInputs: boolean): ReadonlySet<number> =>
+    hasFoldedInputs ? omittedArgIndices(spec) : new Set<number>();
 
 const isValueInput = (descriptor: Descriptor): boolean =>
     descriptor.kind === "boxed" && descriptor.typeName === "GValue" && !isCallerAllocatedOut(descriptor);
@@ -375,7 +376,7 @@ const compileCallbackPlan = (spec: CallbackSpec, kind: CallbackKind): CallbackPl
         hasOutParams: haveOutParamArgs(effectiveTypes, start),
         hasRefOutParams: haveRefOutParamArgs(effectiveTypes, start),
         isSignal,
-        foldedInputIndices: planFoldedInputIndices(spec, hasFoldedInputs),
+        omittedInputIndices: planOmittedInputIndices(spec, hasFoldedInputs),
         unpackedValueIndices: planUnpackedValueIndices(effectiveTypes, hasUnpackedValues),
     };
 };

@@ -6,7 +6,7 @@
  */
 import "./bootstrap.js";
 
-export { createElementComponent } from "./components/custom-element.js";
+export { createElementComponent, type ElementComponent } from "./components/custom-element.js";
 export {
     InPortal,
     type InPortalProps,

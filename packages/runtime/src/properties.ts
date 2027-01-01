@@ -678,14 +678,9 @@ function constructPropertyFor(
     name: string,
     value: unknown,
 ): ConstructProperty | undefined {
-    const klass = getTypeClass(gtype);
-    const pspec = findPropertySpec(klass, name);
+    const check = declaredPropertyCheckFor(gtype, name);
 
-    if (pspec === null) {
-        throw new TypeError(`No property ${name} on ${typeLabel(gtype)}`);
-    }
-
-    return value === undefined ? undefined : constructValueFor(wrapper, checkFor(pspec, name), value, isFitting);
+    return value === undefined ? undefined : constructValueFor(wrapper, check, value, isFitting);
 }
 
 function readStored(instance: Record<symbol, unknown>, accessor: PropertyAccessor): unknown {

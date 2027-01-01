@@ -80,6 +80,7 @@ type VfuncDescriptor = {
     hasInstanceArg?: boolean;
     argDescriptors: Descriptor[];
     requiredArgs?: number[];
+    hiddenArgs?: number[];
     returnDescriptor: Descriptor;
     isReturnSkipped?: boolean;
     canThrow?: boolean;

@@ -126,6 +126,7 @@ type Descriptor =
               returnDescriptor: Descriptor;
               name?: string;
               userDataIndex?: number;
+              hiddenArgs?: number[];
               canThrow?: boolean;
               fallbackReturn?: number;
               fallbackArgIndex?: number;

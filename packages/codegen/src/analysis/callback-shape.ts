@@ -38,10 +38,9 @@ const callbackUserDataIndex = (library: Library, parameters: GirParameter[]): nu
 };
 
 const callbackIgnoredParameters = (library: Library, callback: GirCallback): ReadonlySet<GirParameter> => {
-    const index = callbackUserDataIndex(library, callback.parameters);
-    const parameter = index === undefined ? undefined : callback.parameters[index];
+    const userDataIndex = callbackUserDataIndex(library, callback.parameters);
 
-    return new Set(parameter === undefined ? [] : [parameter]);
+    return new Set(callback.parameters.filter((parameter, index) => index === userDataIndex || parameter.isHidden));
 };
 
 const hasCallbackType = (library: Library, ref: TypeId | undefined): boolean =>

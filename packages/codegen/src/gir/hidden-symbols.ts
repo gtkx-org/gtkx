@@ -239,6 +239,7 @@ const HIDDEN_SYMBOLS: Set<string> = new Set([
 ]);
 
 const HIDDEN_VTABLE_SLOTS: Set<string> = new Set([
+    "GES.UriClipAssetClass.discovered",
     "Gio.DBusInterfaceSkeletonClass.get_vtable",
     "GstAudio.AudioRingBufferClass.commit",
     "PangoXft.RendererClass.composite_glyphs",
@@ -257,6 +258,14 @@ const REQUIRED_VTABLE_SLOTS: ReadonlyMap<string, Record<string, readonly string[
     ["Soup.AuthClass", { update: [] }],
 ]);
 
+const REQUIRED_VFUNCS: ReadonlySet<string> = new Set([
+    "Gio.FileEnumeratorClass.close_fn",
+    "Gio.FileMonitorClass.cancel",
+    "Gio.MenuModelClass.get_n_items",
+    "Gio.MenuModelClass.is_mutable",
+    "Gio.OutputStreamClass.write_fn",
+]);
+
 const HIDDEN_FIELDS: Set<string> = new Set([
     "GFileAttributeInfoList.infos",
     "GOutputMessage.vectors",
@@ -269,6 +278,7 @@ const HIDDEN_FIELDS: Set<string> = new Set([
     "PangoOTRulesetDescription.static_gsub_features",
 ]);
 
+const HIDDEN_CALLBACK_PARAMETERS: ReadonlySet<string> = new Set(["SnapdProgressCallback:deprecated"]);
 const DEFINE_CLASS_IN_SCRIPT = "No instance of a registered class can exist. Define the class in a script instead.";
 
 const KEEP_CALLBACK_INSTALLED =
@@ -294,10 +304,12 @@ const UNUSABLE_CALLBACK_SYMBOLS: Map<string, string> = new Map([
 const LOOKED_UP_CALLBACKS: ReadonlySet<string> = new Set(["gst_debug_remove_log_function:func"]);
 
 export {
+    HIDDEN_CALLBACK_PARAMETERS,
     HIDDEN_FIELDS,
     HIDDEN_SYMBOLS,
     HIDDEN_VTABLE_SLOTS,
     LOOKED_UP_CALLBACKS,
+    REQUIRED_VFUNCS,
     REQUIRED_VTABLE_SLOTS,
     UNUSABLE_CALLBACK_SYMBOLS,
 };

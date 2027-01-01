@@ -92,4 +92,4 @@ const inferNamespaceClosures = (library: Library, namespace: GirNamespace): void
     }
 };
 
-export { inferNamespaceClosures };
+export { inferNamespaceClosures, isUntypedPointer };

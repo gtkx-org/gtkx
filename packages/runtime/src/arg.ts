@@ -10,6 +10,7 @@ type Arg = {
     isReleased?: boolean;
     isReleasedOnFailure?: boolean;
     isRequired?: boolean;
+    isHidden?: boolean;
     isValueRead?: boolean;
     isClosureInvoked?: boolean;
     closureSignature?: CallbackDescriptor;
@@ -45,7 +46,7 @@ const isOutputArg = (arg: Arg): boolean => arg.direction !== undefined;
 const isInoutArg = (arg: Arg): boolean => arg.direction === "inout";
 const isCallerAllocatedArg = (arg: Arg): boolean => arg.isCallerAllocated === true;
 const isRefArg = (arg: Arg): boolean => arg.direction !== undefined && arg.isCallerAllocated !== true;
-const requiresInputArg = (arg: Arg): boolean => !isRefArg(arg) || isInoutArg(arg);
+const requiresInputArg = (arg: Arg): boolean => arg.isHidden !== true && (!isRefArg(arg) || isInoutArg(arg));
 
 export {
     argumentRejection,
