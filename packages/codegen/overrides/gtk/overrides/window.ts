@@ -34,6 +34,7 @@ function retainCurrentDefault(window: Window): void {
 
 /* TODO: A window of GTK 4.22 uses its display until it is finalized. Keep the display that long. Remove once every GTK
  * release that GTKX supports keeps it, or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/4205
  */
 function retainDisplay(window: Window): void {
     setData(getHandle(window), "gtkx-display", getHandle(window.getDisplay()), unref);
@@ -43,6 +44,7 @@ function retainDisplay(window: Window): void {
  * after it is gone. Block its handler while it is on another display. The handler is not disconnected, because GTK does
  * not connect it again when the window returns. Remove once every GTK release that GTKX supports moves the handler with
  * the window, or GTKX requires Glitter, which does.
+ * https://github.com/gtkx-org/gtkx/issues/4206
  */
 function followDefaultSeat(window: Window): void {
     const display = Display.getDefault();

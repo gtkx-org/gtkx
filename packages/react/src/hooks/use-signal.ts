@@ -103,6 +103,7 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
             /* TODO: Call the handler of a list row's notification later, so that it can change the list. Connect
              * `callHandler` itself once GTKX requires a GTK release in which such a handler can change the list, or
              * requires Glitter.
+             * https://github.com/gtkx-org/gtkx/issues/4207
              */
             const listener = isRowNotification(object, signal) ? callHandlerLater : callHandler;
 
