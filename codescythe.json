@@ -49,6 +49,7 @@
         "packages/components/gtkx.kept-expanded-ids.config.ts",
         "packages/components/gtkx.real-key-events.config.ts",
         "packages/components/gtkx.toast-show-errors.config.ts",
+        "packages/navigation/gtkx.drawer-toggle-button.config.ts",
         "packages/navigation/gtkx.kept-split-view-content.config.ts",
         "packages/testing/gtkx.pointer-crossings.config.ts",
         "packages/testing/gtkx.real-key-events.config.ts",

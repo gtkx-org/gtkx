@@ -1006,6 +1006,17 @@ type FutureOptions = {
      * and `gtkx deploy` logs a warning about them
      */
     v3ProjectModulePaths?: boolean | undefined;
+    /**
+     * Whether the sidebar button in the default header of a drawer navigator of `@gtkx/navigation` is a
+     * `GtkToggleButton` that is pressed while the sidebar shows, so that a screen reader says whether the sidebar is
+     * open. The button's accessible role is then `TOGGLE_BUTTON` instead of `BUTTON`. Change the tests that find it by
+     * its role.
+     *
+     * Since 2.15.
+     *
+     * @defaultValue `false`: the button is a `GtkButton` without a state, and GTKX logs a warning in development
+     */
+    v3DrawerToggleButton?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1062,6 +1073,7 @@ type ResolvedConfig = {
         v3ProvidedObjectErrors: boolean;
         v3LocalSymbols: boolean;
         v3ProjectModulePaths: boolean;
+        v3DrawerToggleButton: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1246,6 +1258,7 @@ const futureSchema = z.strictObject({
     v3ProvidedObjectErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3LocalSymbols: z.boolean({ error: "must be a boolean" }).optional(),
     v3ProjectModulePaths: z.boolean({ error: "must be a boolean" }).optional(),
+    v3DrawerToggleButton: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1461,6 +1474,7 @@ const resolveConfig = (config: ApplicationConfig, translationDomain: string, roo
         v3ProvidedObjectErrors: config.future?.v3ProvidedObjectErrors === true,
         v3LocalSymbols: config.future?.v3LocalSymbols === true,
         v3ProjectModulePaths: config.future?.v3ProjectModulePaths === true,
+        v3DrawerToggleButton: config.future?.v3DrawerToggleButton === true,
     },
     elements: resolveElementsModule(config.elements?.behaviors, root),
     elementComponents: resolveAppComponents(config.elements, root),

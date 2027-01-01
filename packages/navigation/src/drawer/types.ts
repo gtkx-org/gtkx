@@ -30,6 +30,11 @@ type DrawerNavigationOptions = HeaderOptions & {
     /** Label shown in the sidebar; defaults to `title`, then to the route name. */
     drawerLabel?: string;
     /**
+     * Name of the sidebar button in the default header while the screen has the focus: its tooltip and what a screen
+     * reader says. A translated app should set it in `screenOptions`; defaults to `"Toggle Sidebar"`. Since 2.15.
+     */
+    drawerToggleLabel?: string;
+    /**
      * Whether underscores in the sidebar label indicate mnemonics, so `drawerLabel: "_Settings"` selects the screen
      * with Alt+S while the sidebar is visible; defaults to `false`. Only {@link DrawerItemList} reads it.
      */

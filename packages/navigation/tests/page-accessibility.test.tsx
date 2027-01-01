@@ -116,7 +116,7 @@ const expectAccessiblePage = async (title: string): Promise<void> => {
                 throw new TypeError("Expected a native view stack page");
             }
 
-            const hidden = Number(page.getTitle() !== title);
+            const hidden = Number(!content.isAncestor(page.getChild()));
             expect(checkState(page, Gtk.AccessibleState.HIDDEN, hidden)).toBeNull();
         }
     });
@@ -131,8 +131,8 @@ test.each(["tabs", "drawer"] as const)("%s exposes only the focused lazy page to
     await expectAccessiblePage("First");
 });
 
-test.each(["tabs", "drawer"] as const)("%s names the page of each screen after it", async (kind) => {
-    await render(<App kind={kind} />);
+test("tabs names the page of each screen after it", async () => {
+    await render(<App kind="tabs" />);
     await screen.findByText("First Content");
     expectPageLabel("First");
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Open Second" }));

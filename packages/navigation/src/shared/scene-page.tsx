@@ -4,7 +4,7 @@ import { useHasLoaded } from "./use-has-loaded.js";
 
 type ScenePageProps = {
     name: string;
-    title: string;
+    title?: string;
     iconName?: string;
     badgeNumber?: number;
     needsAttention?: boolean;
