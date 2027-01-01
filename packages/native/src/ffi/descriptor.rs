@@ -104,10 +104,10 @@ fn boxed_giving(is_handed_over: Option<bool>) -> Giving {
 }
 
 /// How a callback is lent a boxed record: a `GError`, a `GdkEventSequence`, whose copy is the same
-/// pointer, and a reference-counted record are copied, save one its descriptor marks writable only while unique, as bindings mark a mini object a
-/// virtual method receives, a callback one its caller writes to meanwhile and any callback a
-/// `GstQuery`, which is borrowed while the callback holds its only reference, and any other record
-/// is borrowed.
+/// pointer, and a reference-counted record are copied, save one its descriptor marks writable only
+/// while unique, as bindings mark a mini object a virtual method receives, a callback one its
+/// caller writes to meanwhile and any callback a `GstQuery`, which is borrowed while the callback
+/// holds its only reference, and any other record is borrowed.
 fn boxed_lending(
     type_name: &str,
     is_ref_counted: Option<bool>,
