@@ -18,7 +18,7 @@ const runFixture = async (
 ): Promise<string> => {
     const { stdout } = await promisify(execFile)(
         process.execPath,
-        ["--import", loader, join(import.meta.dirname, "../fixtures", name), ...args],
+        ["--expose-gc", "--import", loader, join(import.meta.dirname, "../fixtures", name), ...args],
         { env: { ...process.env, ...env }, signal, killSignal: "SIGKILL" },
     );
 
@@ -113,4 +113,8 @@ describe("a display that closes", () => {
         await gcUntil(() => !isNativeHandleAlive(witness));
         expect(isNativeHandleAlive(witness)).toBe(false);
     });
+});
+
+it("lets a device leave the default seat after a window on another display is gone", async ({ signal }) => {
+    expect(await runFixture("removed-device.ts", [], UNUSABLE_RELEASED_MEMORY, signal)).toBe("removed");
 });

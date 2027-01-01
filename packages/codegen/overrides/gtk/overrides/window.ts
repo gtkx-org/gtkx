@@ -1,3 +1,5 @@
+import { Display, Seat } from "@gtkx/gi/gdk";
+import { signalLookup, SignalMatchType } from "@gtkx/gi/gobject";
 import {
     getHandle,
     initializeWrapper,
@@ -13,6 +15,10 @@ const { setDefaultWidget } = methods;
 const GOBJECT = "libgobject-2.0.so.0";
 const setData = t.bind(GOBJECT, "g_object_set_data_full", [t.object(), t.string(), t.object("full"), t.buffer], t.void);
 const unref = resolveFunction(GOBJECT, "g_object_unref");
+const matchArgs = [t.object(), t.uint32, t.uint32, t.uint32, t.buffer, t.buffer, t.object()];
+const findHandler = t.bind(GOBJECT, "g_signal_handler_find", matchArgs, t.biguint64);
+const blockHandlers = t.bind(GOBJECT, "g_signal_handlers_block_matched", matchArgs, t.uint32);
+const unblockHandlers = t.bind(GOBJECT, "g_signal_handlers_unblock_matched", matchArgs, t.uint32);
 const clearNativeDefault = resolveFunction("libgtk-4.so.1", "gtk_window_set_default_widget");
 
 function retainCurrentDefault(window: Window): void {
@@ -33,6 +39,37 @@ function retainDisplay(window: Window): void {
     setData(getHandle(window), "gtkx-display", getHandle(window.getDisplay()), unref);
 }
 
+/* TODO: A window of GTK 4.22 follows the devices of the default display's seat, also when it is on another display and
+ * after it is gone. Block its handler while it is on another display. The handler is not disconnected, because GTK does
+ * not connect it again when the window returns. Remove once every GTK release that GTKX supports moves the handler with
+ * the window, or GTKX requires Glitter, which does.
+ */
+function followDefaultSeat(window: Window): void {
+    const display = Display.getDefault();
+    const seat = display?.getDefaultSeat();
+
+    if (seat === null || seat === undefined) {
+        return;
+    }
+
+    const run = (action: typeof findHandler, flags: number): unknown =>
+        action(
+            getHandle(seat),
+            SignalMatchType.ID | SignalMatchType.DATA | flags,
+            signalLookup("device-removed", Seat),
+            0,
+            null,
+            null,
+            getHandle(window),
+        );
+
+    if (window.getDisplay() !== display) {
+        run(blockHandlers, SignalMatchType.UNBLOCKED);
+    } else if (run(findHandler, SignalMatchType.UNBLOCKED) === 0n) {
+        run(unblockHandlers, 0);
+    }
+}
+
 function completeDefaultWidgetProperty(this: Window, propertyName: string): void {
     if (propertyName === "default-widget") {
         retainCurrentDefault(this);
@@ -42,6 +79,7 @@ function completeDefaultWidgetProperty(this: Window, propertyName: string): void
 function initializeWindow(this: Window): void {
     retainCurrentDefault(this);
     retainDisplay(this);
+    followDefaultSeat(this);
     const receiver = new WeakRef(this);
 
     this.on("notify::default-widget", () => {
@@ -57,6 +95,7 @@ function initializeWindow(this: Window): void {
 
         if (window !== undefined) {
             retainDisplay(window);
+            followDefaultSeat(window);
         }
     });
 }
