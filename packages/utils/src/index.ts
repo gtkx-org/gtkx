@@ -8,6 +8,7 @@ export {
     cacheDir,
     type DigestRequest,
     downloadFile,
+    fetchText,
     fillAtomically,
     publishedDigest,
     readCachedDigest,

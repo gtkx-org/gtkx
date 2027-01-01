@@ -9,9 +9,10 @@ import {
     rmSync,
     writeFileSync,
 } from "node:fs";
+import { setGlobalProxyFromEnv } from "node:http";
 import { basename, join } from "node:path";
 import { cacheRoot } from "./cache-root.ts";
-import { errorMessage } from "./error/index.ts";
+import { errorMessage, normalizeError } from "./error/index.ts";
 import { info, warn } from "./log/index.ts";
 
 type DigestRequest = {
@@ -56,9 +57,29 @@ const assertDigest = (url: string, contents: Buffer, expected: string, algorithm
     }
 };
 
-const fetchBytes = async (url: string): Promise<Buffer> => {
+const fetchThroughProxy = (url: string, init?: RequestInit): Promise<Response> => {
+    const restore = setGlobalProxyFromEnv();
+
     try {
-        const response = await fetch(url);
+        return fetch(url, init);
+    } finally {
+        restore();
+    }
+};
+
+const failureReason = ({ cause, message }: Error): string => {
+    if (cause === undefined) {
+        return message;
+    }
+
+    const causes: unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
+
+    return `${message}: ${causes.map(errorMessage).join(", ")}`;
+};
+
+const fetchBytes = async (url: string, init?: RequestInit): Promise<Buffer> => {
+    try {
+        const response = await fetchThroughProxy(url, init);
 
         if (!response.ok) {
             throw new Error(`HTTP ${String(response.status)} ${response.statusText}`);
@@ -66,12 +87,12 @@ const fetchBytes = async (url: string): Promise<Buffer> => {
 
         return Buffer.from(await response.arrayBuffer());
     } catch (error) {
-        throw new Error(`Cannot download ${url}: ${errorMessage(error)}`, { cause: error });
+        throw new Error(`Cannot download ${url}: ${failureReason(normalizeError(error))}`, { cause: error });
     }
 };
 
-const fetchText = async (url: string): Promise<string> => {
-    const bytes = await fetchBytes(url);
+const fetchText = async (url: string, init?: RequestInit): Promise<string> => {
+    const bytes = await fetchBytes(url, init);
 
     return bytes.toString("utf8");
 };
@@ -186,6 +207,7 @@ export {
     cachedDigest,
     type DigestRequest,
     downloadFile,
+    fetchText,
     fillAtomically,
     publishedDigest,
     readCachedDigest,

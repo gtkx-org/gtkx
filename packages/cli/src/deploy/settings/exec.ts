@@ -7,6 +7,7 @@ const resolveFileAssociations = (deploy: DeployConfig): DeployFileAssociation[] 
         extension: entry.extension,
         mimeType: entry.mimeType,
         description: entry.description ?? null,
+        icon: entry.icon ?? null,
     }));
 
 const resolveMimeTypes = (deploy: DeployConfig): string[] => {

@@ -6,6 +6,7 @@ const MIME_INFO_NAMESPACE = "http://www.freedesktop.org/standards/shared-mime-in
 const mimeTypeNode = (association: DeployFileAssociation): XmlNode =>
     element("mime-type", { type: association.mimeType }, [
         ...(association.description === null ? [] : [text("comment", association.description)]),
+        ...(association.icon === null ? [] : [{ tag: "icon", attributes: { name: association.icon } }]),
         { tag: "glob", attributes: { pattern: `*.${association.extension}` } },
     ]);
 

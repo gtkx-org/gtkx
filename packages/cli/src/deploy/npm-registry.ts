@@ -1,3 +1,5 @@
+import { errorMessage, fetchText } from "@gtkx/utils";
+
 type Tarball = { url: string; digest: string };
 
 type TarballRequest = {
@@ -20,13 +22,11 @@ const hexFromIntegrity = (integrity: unknown, subject: string): string => {
 };
 
 const fetchVersionDocument = async (url: string, subject: string, remedy: string): Promise<Record<string, unknown>> => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
+    const contents = await fetchText(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) }).catch((error: unknown) => {
+        throw new Error(`${errorMessage(error)}\n  ${remedy}`, { cause: error });
+    });
 
-    if (!response.ok) {
-        throw new Error(`Cannot fetch ${subject}: HTTP ${String(response.status)} ${response.statusText}. ${remedy}`);
-    }
-
-    const document: unknown = await response.json();
+    const document: unknown = JSON.parse(contents);
 
     if (typeof document !== "object" || document === null) {
         throw new Error(`The npm registry returned no metadata for ${subject}`);

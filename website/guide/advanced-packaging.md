@@ -152,15 +152,18 @@ application's launcher menu:
 ```ts
 deploy: {
     isDbusActivatable: true,
-    desktopActions: { today: { name: "Today" } },
+    desktopActions: { today: { name: "Today", args: ["--today"] } },
 },
 ```
 
 With `isDbusActivatable: true`, choosing an entry starts the application if needed and activates its `app.<id>`
-action, so register an application action under each ID. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front:
+action, so register an application action under each ID. An action launch does not emit `activate`, so the handler calls `activate()`, which renders the windows, or brings the open one to the front.
+
+An AppImage has no D-Bus activation: choosing an entry runs the application with the `args` of the action instead. Read them in a [`command-line` handler](/guide/command-line#reading-arguments) that does the same as the action:
 
 ```tsx
 import type * as Adw from "@gtkx/gi/adw";
+import * as Gio from "@gtkx/gi/gio";
 import { AdwApplication } from "@gtkx/jsx/adw";
 import { GSimpleAction } from "@gtkx/jsx/gio";
 import { useRef, useState } from "react";
@@ -175,9 +178,22 @@ export const App = () => {
         application.current?.activate();
     };
 
+    const handleCommandLine = (
+        commandLine: Gio.ApplicationCommandLine,
+        app: Gio.Application,
+    ): number => {
+        if (commandLine.getArguments().includes("--today")) setView("today");
+        app.activate();
+        commandLine.setExitStatus(0);
+        commandLine.done();
+        return 0;
+    };
+
     return (
         <AdwApplication
             ref={application}
+            flags={Gio.ApplicationFlags.HANDLES_COMMAND_LINE}
+            onCommandLine={handleCommandLine}
             onActivate={(app) => app.getActiveWindow()?.present()}
             actions={<GSimpleAction name="today" onActivate={showToday} />}
         >

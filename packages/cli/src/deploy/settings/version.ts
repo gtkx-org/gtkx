@@ -32,8 +32,8 @@ const stripBuildMetadata = (version: string): string => {
     return stripped;
 };
 
-const packageVersionFor = (upstream: string, prerelease: string | undefined): string =>
-    prerelease === undefined ? upstream : `${upstream}~${prerelease.replaceAll("-", ".")}`;
+const toPackageVersion = (version: string): string =>
+    version.trim().replace(LEADING_V, "").replace(PRERELEASE_SEPARATOR, "~").replaceAll(PRERELEASE_SEPARATOR, ".");
 
 const assertMatches = (value: string, pattern: RegExp, subject: string, key: string): void => {
     if (!pattern.test(value)) {
@@ -45,10 +45,9 @@ const assertMatches = (value: string, pattern: RegExp, subject: string, key: str
 
 const resolveVersions = ({ version, release, epoch }: VersionRequest): DeployVersions => {
     const normalized = stripBuildMetadata(version.trim().replace(LEADING_V, ""));
-    const [upstream = "", ...rest] = normalized.split(PRERELEASE_SEPARATOR);
-    const prerelease = rest.length > 0 ? rest.join(PRERELEASE_SEPARATOR) : undefined;
+    const [upstream = ""] = normalized.split(PRERELEASE_SEPARATOR, 1);
     assertMatches(upstream, UPSTREAM_PATTERN, "an upstream version", "deploy.version");
-    const packageVersion = packageVersionFor(upstream, prerelease);
+    const packageVersion = toPackageVersion(normalized);
     assertMatches(packageVersion, PACKAGE_VERSION_PATTERN, "a package version", "deploy.version");
     const revision = release ?? DEFAULT_RELEASE;
     assertMatches(revision, RELEASE_PATTERN, "a packaging revision", "deploy.release");
@@ -63,4 +62,4 @@ const resolveVersions = ({ version, release, epoch }: VersionRequest): DeployVer
     };
 };
 
-export { resolveVersions };
+export { resolveVersions, toPackageVersion };
