@@ -80,6 +80,27 @@ const watchTransition = (): (() => boolean) => {
     return () => isSeen;
 };
 
+const waitForFrames = (isReached: () => boolean, frames: number): Promise<void> =>
+    new Promise((resolve) => {
+        let remaining = frames;
+
+        getCarousel().addTickCallback(() => {
+            if (!isReached()) {
+                return true;
+            }
+
+            if (remaining === 0) {
+                resolve();
+
+                return false;
+            }
+
+            remaining -= 1;
+
+            return true;
+        });
+    });
+
 const turnPage = async (direction: "Down" | "Up"): Promise<void> => {
     await userEvent.keyboard(getCarousel(), `{Page${direction}}`);
 };
@@ -130,6 +151,17 @@ describe("carousel page", () => {
         await rerender(<SlidesWindow page={1} />);
         await rerender(<SlidesWindow page={2} />);
         await expectShown("c");
+    });
+
+    it.each([0, 1, 2, 3, 4, 5, 6])("goes on to a page rendered %i frames before a transition ends", async (frames) => {
+        const onPageChanged = vi.fn();
+        const { rerender } = await render(<SlidesWindow page={0} onPageChanged={onPageChanged} />, ANIMATED);
+        await expectShown("a");
+        await rerender(<SlidesWindow page={1} onPageChanged={onPageChanged} />);
+        await waitForFrames(() => getCarousel().getPosition() > 0.99, frames);
+        await rerender(<SlidesWindow page={2} onPageChanged={onPageChanged} />);
+        await expectShown("c");
+        expect(onPageChanged).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -2,14 +2,15 @@ import type * as Adw from "@gtkx/gi/adw";
 import type * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { kebabCase } from "@gtkx/utils";
-import { type ReactNode, type Ref, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import type { Props } from "../reconciler/registry.js";
-import { type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
+import { applyControlledValue, type ControlledValue, useControlledValue } from "../hooks/use-controlled-value.js";
 import { useRefusedCloseWarning } from "../hooks/use-dismissal.js";
 import { useMergedRef } from "../hooks/use-merged-refs.js";
 import { applyWrite } from "../reconciler/signals.js";
 import { afterLayout } from "../utils/after-layout.js";
-import { formerIndices, getCarouselPages, shownPages } from "../utils/carousel.js";
+import { formerIndices, getCarouselPages, pendingPages, shownPages } from "../utils/carousel.js";
 import { appHandlerNameFor } from "../utils/dismissal.js";
 import { ControlledChildrenContext } from "./controlled-context.js";
 import { nameComponent, type NamedComponent } from "./named-component.js";
@@ -18,6 +19,7 @@ type ControlOptions<P extends GObject.Object, V> = ControlledValue<P, V> & {
     parse?: (value: unknown) => V | undefined;
     adoptedChildType?: string;
     dismissedThrough?: string;
+    isWrittenOnMount?: boolean;
 };
 
 const createControlledComponent = <P extends GObject.Object, V>(
@@ -25,7 +27,7 @@ const createControlledComponent = <P extends GObject.Object, V>(
     prop: string,
     operations: ControlOptions<P, V>,
 ): NamedComponent<object> => {
-    const { dismissedThrough } = operations;
+    const { dismissedThrough, isWrittenOnMount = true } = operations;
 
     const ControlledElement = (props: object): ReactNode => {
         const nativeProps: Props = { ...props };
@@ -47,6 +49,15 @@ const createControlledComponent = <P extends GObject.Object, V>(
                 operations.adoptedChildType === undefined ? null : { typeName: operations.adoptedChildType, notify },
             [notify],
         );
+
+        if (isWrittenOnMount) {
+            const runOuter = nativeProps.runOnMount as ((object: P) => void) | undefined;
+
+            nativeProps.runOnMount = (object: P): void => {
+                runOuter?.(object);
+                applyControlledValue(object, value, prop, operations);
+            };
+        }
 
         nativeProps.ref = mergedRef;
         Reflect.deleteProperty(nativeProps, prop);
@@ -146,8 +157,16 @@ const createViewStackComponent = (Component: NamedComponent<Props>): NamedCompon
     });
 
 const scrollAfterLayout = (carousel: Adw.Carousel, page: Gtk.Widget, isAnimated: boolean): void => {
+    pendingPages.set(carousel, page);
+
     afterLayout(carousel, () => {
-        if (shownPages.get(carousel) === page && page.getParent() === carousel) {
+        if (pendingPages.get(carousel) !== page) {
+            return;
+        }
+
+        pendingPages.delete(carousel);
+
+        if (page.getParent() === carousel) {
             applyWrite("page", () => {
                 carousel.scrollTo(page, isAnimated);
             });
@@ -166,6 +185,10 @@ const scrollToPage = (carousel: Adw.Carousel, index: number): void => {
 const followShownPage = (props: Props): Props => ({
     ...props,
     onPageChanged: (index: number, carousel: Adw.Carousel): void => {
+        if (pendingPages.has(carousel)) {
+            return;
+        }
+
         const page = getCarouselPages(carousel)[index];
         const report = props.onPageChanged as ((index: number, carousel: Adw.Carousel) => void) | null | undefined;
 
@@ -238,7 +261,7 @@ const createToggleGroupComponent = (Component: NamedComponent<Props>): NamedComp
 const createOpenStateComponent = <P extends GObject.Object>(
     Component: NamedComponent<Props>,
     prop: string,
-    operations: Omit<ControlledValue<P, boolean>, "signal">,
+    operations: Omit<ControlOptions<P, boolean>, "signal">,
 ): NamedComponent<object> =>
     createControlledComponent<P, boolean>(Component, prop, {
         signal: `notify::${kebabCase(prop)}`,
@@ -248,12 +271,20 @@ const createOpenStateComponent = <P extends GObject.Object>(
             : { dismissedThrough: `onNotify${prop.charAt(0).toUpperCase()}${prop.slice(1)}` }),
     });
 
+/**
+ * TODO: An overlay split view of libadwaita 1.9 gives its content a negative width when its sidebar starts closed and
+ * opens before the first frame. Without Glitter, `showSidebar` is therefore first written in the layout effect, where a
+ * sidebar that an effect opens is open from the first frame. Write it on mount, as for the other views, once GTKX 3
+ * requires Glitter.
+ * https://github.com/gtkx-org/gtkx/issues/3591
+ */
 const createOverlaySplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
     createOpenStateComponent<Adw.OverlaySplitView>(Component, "showSidebar", {
         read: (view) => view.getShowSidebar(),
         write: (view, isShown) => {
             view.setShowSidebar(isShown);
         },
+        isWrittenOnMount: future.v3UseGlitter,
     });
 
 const createNavigationSplitViewComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
@@ -274,13 +305,46 @@ const createTabOverviewComponent = (Component: NamedComponent<Props>): NamedComp
         observe: (overview) => overview.getView()?.getPages() ?? null,
     });
 
-const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> =>
-    createOpenStateComponent<Gtk.SearchBar>(Component, "searchModeEnabled", {
+const focusSearch = (entry: unknown): void => {
+    if (entry instanceof Gtk.Entry) {
+        entry.grabFocusWithoutSelecting();
+    } else if (entry instanceof Gtk.SearchEntry) {
+        entry.grabFocus();
+    }
+};
+
+const useSearchFocus = (props: Props): Props => {
+    const mountedRef = useRef<Gtk.SearchBar | null>(null);
+
+    useLayoutEffect(() => {
+        const bar = mountedRef.current;
+        mountedRef.current = null;
+
+        if (bar?.getSearchMode() === true) {
+            focusSearch(props.entry === undefined ? bar.getChild() : props.entry);
+        }
+    });
+
+    return {
+        ...props,
+        runOnMount: (bar: Gtk.SearchBar): void => {
+            mountedRef.current = bar;
+        },
+    };
+};
+
+const createSearchBarComponent = (Component: NamedComponent<Props>): NamedComponent<object> => {
+    const ControlledSearchBar = createOpenStateComponent<Gtk.SearchBar>(Component, "searchModeEnabled", {
         read: (bar) => bar.getSearchMode(),
         write: (bar, isEnabled) => {
             bar.setSearchMode(isEnabled);
         },
     });
+
+    const SearchBar = (props: object): ReactNode => ControlledSearchBar(useSearchFocus({ ...props }));
+
+    return nameComponent(SearchBar, Component.displayName);
+};
 
 const isSheetClosing = (props: Props): boolean => props.open === undefined || typeof props.onNotifyOpen === "function";
 

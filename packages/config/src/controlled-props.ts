@@ -17,11 +17,12 @@ type ControlledProp = {
      */
     enabledBy?: string | undefined;
     /**
-     * Props holding the lowest and highest value the widget currently accepts. GTKX writes the rendered value clamped
-     * to them, and checks it again whenever they change, so a value out of reach settles on the nearest one the widget
-     * accepts and returns once it comes into reach.
+     * Props holding the lowest and highest value the widget currently accepts. A third one, such as the `pageSize` of
+     * an adjustment, holds a length to subtract from the highest. GTKX writes the rendered value clamped to them, and
+     * checks it again whenever they change, so a value out of reach settles on the nearest one the widget accepts and
+     * returns once it comes into reach.
      */
-    range?: [min: string, max: string] | undefined;
+    range?: [min: string, max: string, length?: string | undefined] | undefined;
     /**
      * Whether the value is the `name` of one of the element's children, or of the page the element creates for one,
      * such as the page a preferences dialog shows. GTKX then leaves it out of construction, writes it only while a
@@ -94,7 +95,7 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     },
     AdwSpinRow: { value: { signal: "notify::value", reportedBy: ["changed"] } },
     AdwSwitchRow: { active: { signal: "notify::active" } },
-    GtkAdjustment: { value: { signal: "value-changed" } },
+    GtkAdjustment: { value: { signal: "value-changed", range: ["lower", "upper", "pageSize"] } },
     GtkCalendar: { date: { signal: "notify::date" } },
     GtkCheckButton: { active: { signal: "toggled" } },
     GtkColorDialogButton: { rgba: { signal: "notify::rgba" } },
