@@ -553,6 +553,7 @@ const notebookActionWidget = (slotName: string, packType: Gtk.PackType): Element
  * label or an icon name replaces it, until the container is finalized, which a JavaScript wrapper of the container
  * delays. Remove once a GTK release unparents the child itself and GTKX requires it.
  * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.5/gtk/gtkmenubutton.c#L1493
+ * https://github.com/gtkx-org/gtkx/issues/1976
  */
 const setMenuButtonChild = (button: Gtk.MenuButton, child: Gtk.Widget | null): void => {
     const shown = menuButtonChildren.get(button);
@@ -1489,6 +1490,7 @@ const watchMenuModel = (host: CustomChildHost, state: CustomChildren, model: Gio
  * handlers connected here run before GTK's own, so a change that adds custom items rebuilds the menu with a new
  * table before GTK applies it. Remove once a GTK release prunes the table and GTKX requires it.
  * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.4/gtk/gtkmenusectionbox.c#L210
+ * https://github.com/gtkx-org/gtkx/issues/4161
  */
 const syncCustomChildren = (host: CustomChildHost, state: CustomChildren): void => {
     if (
@@ -2854,6 +2856,7 @@ function keepingDefaultWidget(root: Gtk.Root | null, rebuild: () => void): void 
  * that the view uses. Remove this and `shownLayouts` once a libadwaita release follows the slots of the shown layout
  * and GTKX requires it.
  * https://gitlab.gnome.org/GNOME/libadwaita/-/blob/1.9.4/src/adw-multi-layout-view.c#L684
+ * https://github.com/gtkx-org/gtkx/issues/4162
  */
 function fillLayoutSlot(layoutSlot: Adw.LayoutSlot): void {
     const view = findLayoutView(layoutSlot);

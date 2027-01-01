@@ -9,6 +9,7 @@ const rowModels: WeakMap<ContentProvider, object> = new WeakMap();
 
 /* TODO: The content that GTK 4.22 creates for a tree row does not keep the model of the row. Keep the model as long as the
  * content. Remove once GTKX requires a GTK release whose row content keeps its model.
+ * https://github.com/gtkx-org/gtkx/issues/4146
  */
 const keepModel = <T extends ContentProvider | null>(content: T, model: object): T => {
     if (content !== null) {

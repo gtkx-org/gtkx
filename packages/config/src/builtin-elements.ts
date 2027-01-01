@@ -125,6 +125,7 @@ const UNSUPPORTED_PROPS: Record<string, string[]> = {
      * in its place, logging criticals and leaving the first cell view beside the new child. Remove once a GTK release
      * replaces the child cleanly and GTKX requires it.
      * https://gitlab.gnome.org/GNOME/gtk/-/blob/4.22.5/gtk/gtkcombobox.c#L1150
+     * https://github.com/gtkx-org/gtkx/issues/1977
      */
     GtkComboBox: ["child"],
     GtkEmojiChooser: ["child", "children"],

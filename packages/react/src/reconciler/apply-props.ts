@@ -412,6 +412,9 @@ const keepsModel = (object: GObject.Object): object is Choice =>
 /**
  * TODO: GTK 4.22 logs criticals when one of these props is set to `null`, so clear it another way. Set the `null` once a
  * GTK release takes it and GTKX requires it.
+ * https://github.com/gtkx-org/gtkx/issues/1893
+ * https://github.com/gtkx-org/gtkx/issues/1931
+ * https://github.com/gtkx-org/gtkx/issues/1971
  */
 const writeProperty = (object: GObject.Object, name: string, value: unknown): void => {
     if (value === null && name === "extraMenu" && object instanceof Gtk.Entry) {
