@@ -6,6 +6,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import * as Pango from "@gtkx/gi/pango";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { collectCriticals } from "../../../testing/tests/criticals.js";
 
 type Pixels = { bytes: Uint8Array; stride: number };
 
@@ -230,5 +231,41 @@ describe.runIf(future.v3UseGlitter)("a text node", () => {
 
         const pixels = draw(realize(Gsk.CairoRenderer.new()), node, node.getBounds());
         expect(measureInk(pixels)).toEqual({ width: 24, height: 28 });
+    });
+});
+
+describe("a gradient without color stops", () => {
+    const bounds = createRect(0, 0, 20, 20);
+    const start = new Graphene.Point().init(0, 0);
+    const end = new Graphene.Point().init(20, 20);
+
+    const appendGradient: Record<string, (snapshot: Gtk.Snapshot, stops: Gsk.ColorStop[]) => void> = {
+        linear: (snapshot, stops) => {
+            snapshot.appendLinearGradient(bounds, start, end, stops);
+        },
+        "repeating linear": (snapshot, stops) => {
+            snapshot.appendRepeatingLinearGradient(bounds, start, end, stops);
+        },
+        radial: (snapshot, stops) => {
+            snapshot.appendRadialGradient(bounds, start, 20, 20, 0, 1, stops);
+        },
+        "repeating radial": (snapshot, stops) => {
+            snapshot.appendRepeatingRadialGradient(bounds, start, 20, 20, 0, 1, stops);
+        },
+        conic: (snapshot, stops) => {
+            snapshot.appendConicGradient(bounds, start, 0, stops);
+        },
+    };
+
+    it.each(Object.entries(appendGradient))("adds nothing to a snapshot when it is %s", async (_kind, append) => {
+        const snapshot = Gtk.Snapshot.new();
+        snapshot.appendColor(new Gdk.RGBA({ red: 1, green: 0, blue: 0, alpha: 1 }), bounds);
+
+        const criticals = await collectCriticals(() => {
+            append(snapshot, []);
+        });
+
+        expect(snapshot.toNode()).toBeInstanceOf(Gsk.ColorNode);
+        expect(criticals).toHaveLength(1);
     });
 });
