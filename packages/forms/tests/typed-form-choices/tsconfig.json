@@ -1,8 +1,8 @@
 {
     "extends": "../../tsconfig.test.json",
     "compilerOptions": {
-        "outDir": "../../out-tsc/typed-form-choices",
-        "tsBuildInfoFile": "../../out-tsc/typed-form-choices.tsbuildinfo"
+        "outDir": "../../out-tsc/test/typed-form-choices",
+        "tsBuildInfoFile": "../../out-tsc/test/typed-form-choices/tsconfig.tsbuildinfo"
     },
     "include": ["**/*.tsx"],
     "exclude": [],

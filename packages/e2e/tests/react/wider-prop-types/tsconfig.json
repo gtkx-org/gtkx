@@ -1,8 +1,8 @@
 {
     "extends": "../../../tsconfig.test.json",
     "compilerOptions": {
-        "outDir": "../../../out-tsc/wider-prop-types",
-        "tsBuildInfoFile": "../../../out-tsc/wider-prop-types.tsbuildinfo"
+        "outDir": "../../../out-tsc/test/wider-prop-types",
+        "tsBuildInfoFile": "../../../out-tsc/test/wider-prop-types/tsconfig.tsbuildinfo"
     },
     "include": ["**/*.tsx"],
     "exclude": [],

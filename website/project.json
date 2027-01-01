@@ -188,7 +188,7 @@
             "cache": true,
             "dependsOn": ["^build", "gtkx:bindings", "codegen-figures"],
             "inputs": ["figureSources", "sharedGlobals", "^production"],
-            "outputs": ["{projectRoot}/figures/out-tsc", "{projectRoot}/figures/tsconfig.tsbuildinfo"],
+            "outputs": ["{projectRoot}/figures/out-tsc"],
             "options": {
                 "cwd": "{projectRoot}"
             }

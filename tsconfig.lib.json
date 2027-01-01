@@ -4,7 +4,7 @@
         "isolatedDeclarations": true,
         "rootDir": "${configDir}/src",
         "outDir": "${configDir}/dist",
-        "tsBuildInfoFile": "${configDir}/tsconfig.lib.tsbuildinfo"
+        "tsBuildInfoFile": "${configDir}/dist/tsconfig.lib.tsbuildinfo"
     },
     "include": ["${configDir}/src/**/*"]
 }

@@ -45,7 +45,8 @@
         "bin",
         "dependency-ranges.json",
         "dist",
-        "src"
+        "src",
+        "!**/*.tsbuildinfo"
     ],
     "scripts": {
         "_build:ranges": "node scripts/dependency-ranges.ts",

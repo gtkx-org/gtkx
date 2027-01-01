@@ -1,8 +1,8 @@
 {
     "extends": "../../tsconfig.test.json",
     "compilerOptions": {
-        "outDir": "../../out-tsc/exact-item-ids",
-        "tsBuildInfoFile": "../../out-tsc/exact-item-ids.tsbuildinfo"
+        "outDir": "../../out-tsc/test/exact-item-ids",
+        "tsBuildInfoFile": "../../out-tsc/test/exact-item-ids/tsconfig.tsbuildinfo"
     },
     "include": ["**/*.tsx"],
     "exclude": [],

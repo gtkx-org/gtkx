@@ -2,7 +2,7 @@
     "extends": "../../tsconfig.base.json",
     "compilerOptions": {
         "outDir": "${configDir}/out-tsc",
-        "tsBuildInfoFile": "${configDir}/tsconfig.tsbuildinfo",
+        "tsBuildInfoFile": "${configDir}/out-tsc/tsconfig.tsbuildinfo",
         "emitDeclarationOnly": true,
         "allowArbitraryExtensions": true
     },

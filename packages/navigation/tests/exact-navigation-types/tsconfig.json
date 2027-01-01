@@ -2,8 +2,8 @@
     "extends": "../../tsconfig.test.json",
     "compilerOptions": {
         "exactOptionalPropertyTypes": false,
-        "outDir": "../../out-tsc/exact-navigation-types",
-        "tsBuildInfoFile": "../../out-tsc/exact-navigation-types.tsbuildinfo"
+        "outDir": "../../out-tsc/test/exact-navigation-types",
+        "tsBuildInfoFile": "../../out-tsc/test/exact-navigation-types/tsconfig.tsbuildinfo"
     },
     "include": ["**/*.tsx"],
     "exclude": [],
