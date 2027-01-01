@@ -1,10 +1,10 @@
 import type { RuntimeFuture } from "@gtkx/utils";
 import type { Library } from "./gir/library.js";
+import type { GirNamespace } from "./gir/namespace.js";
 import type { PreparedStore, StoreOptions } from "./store/store-fs.js";
 import { computeGiFingerprint } from "./fingerprint.js";
 import { externalPackageFor } from "./gir/external-namespaces.js";
 import { getNamespace, listedLibraries, resolveBoundLibraries } from "./gir/libraries.js";
-import { type GirNamespace, namespaceDirectory } from "./gir/namespace.js";
 import { type GiNamespaceInput, type SplitNamespaces, writeGiStore } from "./store/gi-store.js";
 import { collectGeneratedLibraries } from "./store/gi/generated-libraries.js";
 import { collectNamespaceIncludes } from "./store/gi/namespace-includes.js";
@@ -23,12 +23,11 @@ const generateGiNamespace = (namespace: GirNamespace, library: Library): GiNames
     const generated = generateNamespaceModule(namespace, library);
 
     return {
-        directory: namespaceDirectory(namespace),
+        namespace,
         rawSource: generated.source,
         rawDeclarationSource: generated.declarationSource,
         rawBootstrapSource: generated.bootstrapSource,
         rawRegistrationSource: generated.registrationSource,
-        girFile: namespace.girFile,
     };
 };
 

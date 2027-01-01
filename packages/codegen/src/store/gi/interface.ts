@@ -8,7 +8,7 @@ import { omittedTypeRef, prerequisiteConflicts } from "../../analysis/interface-
 import { isEmittableProperty } from "../../analysis/property-admission.js";
 import { resolveClassOrInterface, resolveInterfaces } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
-import { declaredNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
+import { declaredNames, type GirNamespace } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
 import { privateName, renderBraced, renderBracedOrEmpty } from "../../writer/emit.js";
 import {
@@ -525,7 +525,7 @@ const renderInterfaceMaker = (
 };
 
 const renderInterfaceExtension = (context: ModuleContext, className: string, classExpression: string): string => {
-    const extension = interfaceExtension(namespaceDirectory(context.namespace), className);
+    const extension = interfaceExtension(context.namespace, className);
 
     if (extension === undefined) {
         return classExpression;

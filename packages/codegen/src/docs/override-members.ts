@@ -161,14 +161,17 @@ const augmentedMembers = (source: ts.SourceFile, directory: string): DeclaredMem
         )
         .flatMap((declaration) => declaration.members.flatMap((node) => instanceMember(declaration.name.text, node)));
 
-const namespaceMembers = (directory: string): DeclaredMember[] =>
-    namespaceOverrides(directory).flatMap((override) => {
+const namespaceMembers = (namespace: GirNamespace): DeclaredMember[] => {
+    const directory = namespaceDirectory(namespace);
+
+    return namespaceOverrides(namespace).flatMap((override) => {
         const path = overrideModulePath(directory, override.module);
         const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.ESNext, true);
         const published = override.exports === "*" ? exportedNames(source) : override.exports;
 
         return [...augmentedMembers(source, directory), ...exportedStatics(source, published)];
     });
+};
 
 const mergeOverloads = (members: PageMember[]): PageMember[] => {
     const merged: Map<string, PageMember> = new Map();
@@ -196,7 +199,7 @@ const overrideMembers = (namespaces: GirNamespace[]): OverrideMembers => {
     const byOwner: Map<string, PageMember[]> = new Map();
 
     for (const namespace of namespaces) {
-        for (const { owner, member } of namespaceMembers(namespaceDirectory(namespace))) {
+        for (const { owner, member } of namespaceMembers(namespace)) {
             const key = `${namespace.name}.${owner}`;
             byOwner.set(key, [...(byOwner.get(key) ?? []), member]);
         }

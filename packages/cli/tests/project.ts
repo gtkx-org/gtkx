@@ -19,6 +19,7 @@ type Manifest = { name: string; private?: boolean; files?: string[] };
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
 
 const PROJECT_PACKAGES = [
+    "animated",
     "cairo",
     "cli",
     "components",

@@ -138,10 +138,12 @@ class ModuleContext {
 
     qualifyType(namespaceName: string, name: string): string {
         const directory = namespaceName.toLowerCase();
+        const namespace = this.library.namespaces.get(namespaceName);
 
-        const override = namespaceOverrides(directory).find(
-            (entry) => entry.exports !== "*" && entry.exports.includes(name),
-        );
+        const override =
+            namespace === undefined
+                ? undefined
+                : namespaceOverrides(namespace).find((entry) => entry.exports !== "*" && entry.exports.includes(name));
 
         if (override === undefined) {
             return this.qualify(namespaceName, name);

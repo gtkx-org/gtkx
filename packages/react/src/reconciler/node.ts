@@ -1,7 +1,6 @@
 import type * as GObject from "@gtkx/gi/gobject";
-import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
-import { getClassType, type SignalHandler, typeFromName, typeIsA } from "@gtkx/runtime";
+import { getClassType, getInstanceType, type SignalHandler, typeFromName, typeIsA } from "@gtkx/runtime";
 import type { ElementBehavior, Props } from "./registry.js";
 
 type ContentKind = "label" | "buffer" | "tag" | "anchor";
@@ -209,7 +208,10 @@ const hidesThroughChildren = (node: AnyNode): node is LazyNode | ElementNode => 
         return !node.isParentOwned;
     }
 
-    return node.kind === ELEMENT_KIND && (isTextContent(node) || node.object instanceof Adw.SidebarSection);
+    return (
+        node.kind === ELEMENT_KIND &&
+        (isTextContent(node) || typeIsA(getInstanceType(node.object), typeFromName("AdwSidebarSection")))
+    );
 };
 
 const isBoundaryHidden = (node: AnyNode): boolean =>

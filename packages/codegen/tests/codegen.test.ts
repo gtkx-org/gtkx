@@ -15482,6 +15482,41 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         writeFileSync(metadata, "<repository><namespace>");
         await expect(runCodegen({ libraries: ["Broken-1.0"], girPath: [directory.path], gi })).rejects.toThrow();
     });
+
+    it("loads the bindings of a libadwaita with sidebars where the library has none", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const hiddenSidebar = join(directory.path, "hidden-sidebar.so");
+
+        execFileSync(resolveExecutable("gcc"), [
+            "-shared",
+            "-fPIC",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            join(import.meta.dirname, "fixtures/hidden-sidebar.c"),
+            "-o",
+            hiddenSidebar,
+        ]);
+
+        await runCodegen({ libraries: ["Adw-1"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        writeFileSync(
+            join(directory.path, "consumer.ts"),
+            `import { Sidebar, TabView } from "@gtkx/gi/adw";
+            console.log(JSON.stringify([Sidebar.name, TabView.name]));`,
+        );
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+            env: { ...process.env, LD_PRELOAD: hiddenSidebar },
+        });
+
+        expect(JSON.parse(output)).toEqual(["Sidebar", "TabView"]);
+    });
 });
 
 describe("documentation of asynchronous methods, virtual methods and ownership", () => {

@@ -102,7 +102,7 @@ const renderBootstrapModule = (context: ModuleContext): string => {
 
     const lines = [
         ...renderDependencyImports(context),
-        ...renderOverrideImports(directory),
+        ...renderOverrideImports(context.namespace),
         ...renderModuleImports(context, directory, coreWrappers),
         "",
         ...retention,

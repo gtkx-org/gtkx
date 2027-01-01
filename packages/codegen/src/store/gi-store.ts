@@ -2,6 +2,7 @@ import { sortStrings } from "@gtkx/utils";
 import { existsSync, readFileSync } from "node:fs";
 import type { SourceModule } from "../compile.js";
 import { FINGERPRINT_FILENAME, type GiFingerprint } from "../fingerprint.js";
+import { type GirNamespace, namespaceDirectory } from "../gir/namespace.js";
 import {
     renderFutureModule,
     renderSharedLibrariesModule,
@@ -21,12 +22,11 @@ import {
 } from "./store-fs.js";
 
 type GiNamespaceInput = {
-    directory: string;
+    namespace: GirNamespace;
     rawSource: string;
     rawDeclarationSource: string;
     rawBootstrapSource: string;
     rawRegistrationSource: string;
-    girFile: string;
 };
 
 type SplitNamespaces = {
@@ -42,10 +42,13 @@ type GiStoreRecords = {
 
 const STORE_SIDE_EFFECTS = ["**/bootstrap.js", "**/overrides/*.js", "**/index.js"];
 
-const overrideFiles = (directory: string): SourceModule[] =>
-    namespaceOverrides(directory).map(({ module }) =>
+const overrideFiles = (namespace: GirNamespace): SourceModule[] => {
+    const directory = namespaceDirectory(namespace);
+
+    return namespaceOverrides(namespace).map(({ module }) =>
         overrideModule(`${directory}/overrides/${module}.ts`, overrideModulePath(directory, module)),
     );
+};
 
 const overrideModule = (fileName: string, overridePath: string): SourceModule => ({
     fileName,
@@ -53,20 +56,22 @@ const overrideModule = (fileName: string, overridePath: string): SourceModule =>
     origin: overridePath,
 });
 
-const barrelSource = (directory: string): string => {
+const barrelSource = (namespace: GirNamespace): string => {
+    const directory = namespaceDirectory(namespace);
     const overrideIndex = overrideIndexPath(directory);
     const index = existsSync(overrideIndex) ? readFileSync(overrideIndex, "utf8") : namespaceBarrel(directory).source;
 
-    return `import "./bootstrap.js";\n${index}${renderOverrideExports(directory).join("\n")}\n`;
+    return `import "./bootstrap.js";\n${index}${renderOverrideExports(namespace).join("\n")}\n`;
 };
 
-const barrelFile = ({ directory, rawRegistrationSource, girFile }: GiNamespaceInput): SourceModule => {
+const barrelFile = ({ namespace, rawRegistrationSource }: GiNamespaceInput): SourceModule => {
+    const directory = namespaceDirectory(namespace);
     const overrideIndex = overrideIndexPath(directory);
 
     return {
         fileName: namespaceBarrel(directory).fileName,
-        source: barrelSource(directory) + rawRegistrationSource,
-        origin: existsSync(overrideIndex) ? overrideIndex : girFile,
+        source: barrelSource(namespace) + rawRegistrationSource,
+        origin: existsSync(overrideIndex) ? overrideIndex : namespace.girFile,
     };
 };
 
@@ -76,8 +81,10 @@ const collectStoreSources = (
     const exportsMap: Record<string, unknown> = {};
     const collected: SourceModule[] = [];
 
-    for (const namespace of namespaces) {
-        const { directory, rawSource, rawDeclarationSource, rawBootstrapSource, girFile } = namespace;
+    for (const input of namespaces) {
+        const { namespace, rawSource, rawDeclarationSource, rawBootstrapSource } = input;
+        const { girFile } = namespace;
+        const directory = namespaceDirectory(namespace);
 
         collected.push(
             {
@@ -86,8 +93,8 @@ const collectStoreSources = (
                 declarationSource: rawDeclarationSource,
                 origin: girFile,
             },
-            ...overrideFiles(directory),
-            barrelFile(namespace),
+            ...overrideFiles(namespace),
+            barrelFile(input),
             { fileName: `${directory}/bootstrap.ts`, source: rawBootstrapSource, origin: girFile },
         );
 
@@ -117,7 +124,7 @@ const writeGiStore = (
             {
                 fileName: "bootstrap.ts",
                 source: renderStoreBootstrapModule(
-                    namespaces.map(({ directory }) => directory),
+                    namespaces.map(({ namespace }) => namespaceDirectory(namespace)),
                     future,
                 ),
             },
