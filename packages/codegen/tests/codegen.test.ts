@@ -2333,6 +2333,25 @@ describe("generated bindings", () => {
         expect(propBlock("preferences-page.md", "title")).not.toContain("markupEscapeText");
     });
 
+    it("documents the playing prop of a GtkSvg without the null that the element refuses", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+
+        writeDocs({
+            ...(await resolveElementOptions({}, directory.path)),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+
+        const block = readFileSync(join(outDir, "gtk", "svg.md"), "utf8")
+            .split("### `playing`")[1]
+            ?.split("### ")[0];
+
+        expect(block).toContain("`boolean | undefined`");
+    });
+
     it("constructs records with new through their new constructor like GJS", async () => {
         using directory = createProject();
 
@@ -11930,6 +11949,7 @@ describe("generated bindings", () => {
             "export const added = (item: DBusImplementation<typeof XML, 'a.B'>) => item.Names.reverse();",
             "export const iconBytes = (props: GBytesIconProps): Bytes | null | undefined => props.bytes;",
             "export const iconData = (props: BytesIconConstructorProps): Bytes | null | undefined => props.bytes;",
+            "export const media = (props: GtkMediaFileProps): InputStream | null | undefined => props.inputStream;",
         ];
 
         const widerInputs = [
@@ -11945,12 +11965,13 @@ describe("generated bindings", () => {
             "export const implementation: DBusImplementation<typeof XML, 'a.B'> = { Names: frozen };",
             "export const icon = createElement(GBytesIcon, { bytes: new Uint8Array(4) });",
             "export const bytesIcon = new BytesIcon({ bytes: new Uint8Array(4) });",
+            "export const mediaFile = createElement(GtkMediaFile, { inputStream: createElement(GMemoryInputStream) });",
         ];
 
         const consumer = `import { createElement } from "react";
             import {
                 BytesIcon, type BytesIconConstructorProps, type DBusConnection, type DBusImplementation,
-                type DBusSubtreeEnumerateFunc,
+                type DBusSubtreeEnumerateFunc, type InputStream,
             } from "@gtkx/gi/gio";
             import { MemoryTextureBuilder } from "@gtkx/gi/gdk";
             import { Bytes, Variant, type VariantInput } from "@gtkx/gi/glib";
@@ -11959,11 +11980,12 @@ describe("generated bindings", () => {
             } from "@gtkx/gi/gtk";
             import { AdwEnumListModel } from "@gtkx/jsx/adw";
             import {
-                GBytesIcon, type GBytesIconProps, GListStore, type GListStoreProps, GMenu, type GMenuProps,
+                GBytesIcon, type GBytesIconProps, GListStore, type GListStoreProps, GMemoryInputStream, GMenu,
+                type GMenuProps,
             } from "@gtkx/jsx/gio";
             import {
                 type GtkConstraintLayoutProps, GtkDropTarget, type GtkDropTargetProps, GtkLabel, type GtkLabelProps,
-                GtkScale, type GtkScaleProps,
+                GtkMediaFile, type GtkMediaFileProps, GtkScale, type GtkScaleProps,
             } from "@gtkx/jsx/gtk";
             declare const bus: DBusConnection;
             const XML = \`<node><interface name="a.B"><property name="Names" type="as" access="readwrite"/></interface></node>\`;

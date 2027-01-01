@@ -584,10 +584,10 @@ type GtkMediaFileElementProps = {
      */
     file?: Gio.File | null | undefined;
     /**
-     * Stream of media data played when there is no `file`. Changing it throws: give the element a `key` that changes
-     * with it.
+     * Stream of media data played when there is no `file` or, under `future.v3WiderPropTypes`, an element that creates
+     * the stream. Changing the stream throws: give the `GtkMediaFile` a `key` that changes with it.
      */
-    inputStream?: Gio.InputStream | null | undefined;
+    inputStream?: WiderProp<Gio.InputStream, ReactElement> | null | undefined;
 };
 
 /**
@@ -612,7 +612,7 @@ type GtkSvgElementProps = {
      * widget gets as an object, such as the one in the element's `ref`, give it the widget's frame clock with
      * `setFrameClock`.
      */
-    playing?: boolean | null | undefined;
+    playing?: boolean | undefined;
 };
 
 /** Props of a `Gtk.Overlay` element, whose `children` is the widget the overlays sit above. */

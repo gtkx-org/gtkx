@@ -783,16 +783,17 @@ type FutureOptions = {
      * a frozen array fits, also as the `children` of a `ListItem` or the `data` of a `ListSection` of
      * `@gtkx/components`, and a JSX prop that holds a GType also takes a class or an enumeration, as in
      * `<GListStore itemType={Gtk.StringObject}>`. A prop or constructor property that holds a `GLib.Bytes` also takes a
-     * `Uint8Array`, the `icon` and `verbIcon` of a menu item also take a `Gio.Icon`, and the element of a class that
-     * `registerClass` returned takes an element for a property that holds an object. Code that reads such a value out of
-     * its type, as in `const own: string[] = props.cssClasses ?? []`, must copy the array before it changes it, or type
-     * it as `readonly`.
+     * `Uint8Array`, the `icon` and `verbIcon` of a menu item also take a `Gio.Icon`, the `inputStream` of a
+     * `GtkMediaFile` also takes an element, and the element of a class that `registerClass` returned takes an element
+     * for a property that holds an object. Code that reads such a value out of its type, as in
+     * `const own: string[] = props.cssClasses ?? []`, must copy the array before it changes it, or type it as
+     * `readonly`.
      *
      * The flag changes only types. It changes the generated bindings, so projects that share them, such as the apps of
      * a pnpm workspace, must set it alike.
      *
      * @defaultValue `false`: the arrays are mutable, a GType prop takes only a `GObject.Type`, the icon of a menu item
-     * is a name, and the element of a registered class takes only the object itself
+     * is a name, and a `GtkMediaFile` and the element of a registered class take only the object itself
      */
     v3WiderPropTypes?: boolean | undefined;
     /**
