@@ -1,5 +1,5 @@
 import type * as Adw from "@gtkx/gi/adw";
-import type * as Gtk from "@gtkx/gi/gtk";
+import * as Gtk from "@gtkx/gi/gtk";
 import {
     AdwDialog,
     AdwNavigationPage,
@@ -12,7 +12,8 @@ import { GtkBox, GtkButton, GtkEntry, GtkWindow } from "@gtkx/jsx/gtk";
 import { InPortal, OutPortal, rootElement, usePortalNode } from "@gtkx/react";
 import { render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { Activity, createRef, type ReactNode, StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { future } from "virtual:gtkx-config";
+import { describe, expect, it, vi } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 import { findShownDialog } from "../helpers/shown-dialog.js";
 
@@ -330,5 +331,51 @@ describe("a dialog inside another dialog", () => {
         });
 
         expect(criticals).toEqual([]);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("the focus in a dialog on Glitter", () => {
+    it("stays in the upper of two dialogs that mount with their window", async () => {
+        await render(
+            <AdwWindow defaultWidth={800} defaultHeight={600}>
+                <AdwDialog title="Lower">
+                    <GtkButton label="Lower" />
+                </AdwDialog>
+                <AdwDialog title="Upper">
+                    <EffectFields />
+                </AdwDialog>
+            </AdwWindow>,
+            { container: rootElement },
+        );
+
+        await expectFocusedName();
+    });
+
+    it("lets Escape close the dialog after its focused button is disabled", async () => {
+        const onClosed = vi.fn();
+
+        const Saving = () => {
+            const [isSaving, setSaving] = useState(false);
+
+            return (
+                <AdwWindow defaultWidth={800} defaultHeight={600}>
+                    <AdwDialog onClosed={onClosed}>
+                        <GtkButton label="Save" sensitive={!isSaving} onClicked={() => setSaving(true)} />
+                    </AdwDialog>
+                </AdwWindow>
+            );
+        };
+
+        await render(<Saving />, { container: rootElement });
+        const save = await screen.findByRole(Gtk.AccessibleRole.BUTTON, { name: "Save" });
+        await findShownDialog(save);
+        save.grabFocus();
+        await userEvent.click(save);
+        expect(save).toBeDisabled();
+        await userEvent.keyboard("{Escape}");
+
+        await waitFor(() => {
+            expect(onClosed).toHaveBeenCalledOnce();
+        });
     });
 });

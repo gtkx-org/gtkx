@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwCarousel, type AdwCarouselProps, AdwWindow } from "@gtkx/jsx/adw";
-import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 
 type SlidesProps = Pick<AdwCarouselProps, "page" | "onPageChanged" | "revealDuration"> & { names?: string[] };
@@ -282,5 +283,50 @@ describe("carousel page", () => {
         await expectShown("b");
         await rerender(<SlidesWindow page={4} revealDuration={600} names={[...NAMES, "e"]} />);
         await expectShown("e");
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("carousel page on Glitter", () => {
+    it("does not pass the page it scrolls to when pages are added before it", async () => {
+        const { rerender } = await render(<SlidesWindow page={2} />, ANIMATED);
+        await expectShown("c");
+        await rerender(<SlidesWindow />);
+        const distances: number[] = [];
+        const carousel = getCarousel();
+
+        carousel.on("notify::position", () => {
+            const [, bounds] = screen.getByText("b").computeBounds(carousel);
+            distances.push(-bounds.getX() / carousel.getWidth());
+        });
+
+        await turnPage("Up");
+
+        await waitFor(() => {
+            expect(carousel.getPosition()).toBeLessThan(2);
+        });
+
+        await rerender(<SlidesWindow names={["u", "v", "w", "x", "y", "z", ...NAMES]} />);
+        await expectShown("b");
+        expect(Math.min(...distances)).toBeGreaterThan(-0.1);
+    });
+
+    it("shows the page that Tab moves the focus to", async () => {
+        await render(
+            <AdwWindow defaultWidth={300} defaultHeight={200}>
+                <AdwCarousel ref={carouselRef}>
+                    {NAMES.map((name) => (
+                        <GtkButton key={name} label={name} hexpand />
+                    ))}
+                </AdwCarousel>
+            </AdwWindow>,
+        );
+
+        screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "a" }).grabFocus();
+        await userEvent.tab(getCarousel());
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "b" })).toHaveFocus();
+
+        await waitFor(() => {
+            expect(getCarousel().getPosition()).toBe(1);
+        });
     });
 });

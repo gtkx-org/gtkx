@@ -802,7 +802,11 @@ describe("ListView cell renders", () => {
             };
 
             await settle(window, () => counts.renders);
-            await scrollPage();
+
+            for (let page = 0; page < 5; page++) {
+                await scrollPage();
+            }
+
             const before = { ...counts };
 
             for (let page = 0; page < 20; page++) {

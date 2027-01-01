@@ -44,6 +44,7 @@ const ACCESSIBLE_XML = `<node>
     <method name="GetRoleName">
       <arg type="s" name="role" direction="out"/>
     </method>
+    <property name="Name" type="s" access="read"/>
   </interface>
 </node>`;
 
@@ -105,4 +106,16 @@ const findAccessiblePath = async (
     return null;
 };
 
-export { findAccessiblePath, openAccessibilityBus };
+const readAccessibleName = async (application: AccessibleApplication, role: string): Promise<string | null> => {
+    const path = await findAccessiblePath(application, role);
+
+    if (path === null) {
+        return null;
+    }
+
+    const accessible = await Gio.createDBusProxy(application.bus, application.name, path, ACCESSIBLE_XML, ACCESSIBLE);
+
+    return accessible.Name;
+};
+
+export { findAccessiblePath, openAccessibilityBus, readAccessibleName };

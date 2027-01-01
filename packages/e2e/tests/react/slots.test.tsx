@@ -44,6 +44,7 @@ import { act, render, screen, userEvent, waitFor, within } from "@gtkx/testing";
 import { createRef, useState } from "react";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createApplicationRenderer } from "../helpers/application-render.js";
+import { frames } from "../helpers/frames.js";
 
 type UntypedChildHost = {
     name: string;
@@ -114,27 +115,6 @@ const mountedRef = <T,>(ref: RefObject<T | null>): T => {
     }
 
     return widget;
-};
-
-const frames = async (widget: Gtk.Widget, count: number): Promise<void> => {
-    await act(
-        () =>
-            new Promise<void>((resolve) => {
-                let remaining = count;
-
-                widget.addTickCallback(() => {
-                    remaining -= 1;
-
-                    if (remaining > 0) {
-                        return true;
-                    }
-
-                    resolve();
-
-                    return false;
-                });
-            }),
-    );
 };
 
 const expectPanedStartChild = async (label: string) => {
