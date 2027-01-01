@@ -28,6 +28,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parse } from "yaml";
 import { compileShared } from "./compile-shared.js";
@@ -160,11 +161,12 @@ const installAddons = (root: string, addons: Record<string, string>): void => {
     }
 };
 
-const serveRegistry = async (name: string, version: string, tarball: Buffer): Promise<string[]> => {
+const serveRegistryThroughProxy = async (name: string, version: string, tarball: Buffer): Promise<string[]> => {
     const requests: string[] = [];
+    const registry = "http://registry.example";
 
     const server = createServer((request, response) => {
-        const path = decodeURIComponent(request.url ?? "");
+        const path = decodeURIComponent(new URL(request.url ?? "", registry).pathname);
         requests.push(path);
 
         if (path === `/${name}/${version}`) {
@@ -176,8 +178,9 @@ const serveRegistry = async (name: string, version: string, tarball: Buffer): Pr
     }).listen(0, "127.0.0.1");
 
     await once(server, "listening");
-    const registry = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
     vi.stubEnv("npm_config_registry", registry);
+    vi.stubEnv("HTTP_PROXY", `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`);
+    vi.stubEnv("NO_PROXY", "nodejs.org");
 
     onTestFinished(() => {
         vi.unstubAllEnvs();
@@ -850,6 +853,8 @@ describe("gtkx deploy", () => {
 
     it("installs the files that deploy.deb and deploy.rpm list outside the prefix", async () => {
         const manifest = "/etc/chromium/native-messaging-hosts/org.gtkx.example.json";
+        const changelog = "/usr/share/doc/cli-example/changelog.Debian.gz";
+        const changes = gzipSync("cli-example (1.0.0-1) stable; urgency=low\n");
 
         using project = createProject({
             applicationIcon: "icon.svg",
@@ -862,7 +867,10 @@ describe("gtkx deploy", () => {
                 homepage: "https://gtkx.dev",
                 license: "MIT",
                 node: { source: "host", shouldStrip: false },
-                deb: { compression: "none", extraFiles: { [manifest]: "packaging/chromium.json" } },
+                deb: {
+                    compression: "none",
+                    extraFiles: { [manifest]: "packaging/chromium.json", [changelog]: "packaging/changelog.gz" },
+                },
                 rpm: {
                     compression: "zstd",
                     extraFiles: {
@@ -878,6 +886,7 @@ describe("gtkx deploy", () => {
         project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
         project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
         project.write("packaging/chromium.json", '{ "name": "org.gtkx.example" }\n');
+        project.write("packaging/changelog.gz", changes);
         project.write("packaging/sudoers", "%wheel ALL = NOPASSWD: /usr/bin/cli-example\n");
         project.write("packaging/pages/[id].html", "<p>Example</p>\n");
         await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
@@ -895,6 +904,9 @@ describe("gtkx deploy", () => {
         expect(await run("dpkg-deb", "--contents", String(deb))).toContainEqual(
             expect.stringMatching(new RegExp(String.raw`^-rw-r--r-- .* \.${manifest}$`)),
         );
+
+        await run("dpkg-deb", "--extract", String(deb), join(project.root, "extracted"));
+        expect(readFileSync(join(project.root, "extracted", changelog))).toEqual(changes);
 
         expect(
             (
@@ -982,6 +994,74 @@ describe("gtkx deploy", () => {
         for (const query of ["requires", "recommends", "suggests", "provides", "conflicts", "obsoletes"]) {
             expect(await run("rpm", "-qp", `--${query}`, String(rpm))).toContain("cli-example($HOME)");
         }
+    });
+
+    it("writes the releases into the changelogs of a deb and an RPM", async () => {
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                homepage: "https://gtkx.dev",
+                license: "MIT",
+                version: "1.1.0-beta.1",
+                release: "2",
+                epoch: 1,
+                releases: [
+                    { version: "1.0.0", date: "2026-12-20" },
+                    {
+                        version: "1.1.0-beta.1",
+                        date: "2026-12-30",
+                        urgency: "high",
+                        notes: ["Timers continue after a restart.", "Alarms cost $0 in $HOME."],
+                    },
+                ],
+                node: { source: "host", shouldStrip: false },
+                deb: { packageName: "example-deb", compression: "none" },
+                rpm: { compression: "zstd" },
+            },
+        });
+
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        await invoke(["deploy", "--cwd", project.root, "--target", "deb,rpm"]);
+
+        const [deb, rpm] = ["deb", "rpm"].map((packager) =>
+            globSync(join(project.root, `build/out/*.${packager}`)).join(""),
+        );
+
+        const extracted = join(project.root, "extracted");
+        await promisify(execFile)("dpkg-deb", ["--extract", String(deb), extracted]);
+        const changelog = gunzipSync(readFileSync(join(extracted, "usr/share/doc/example-deb/changelog.Debian.gz")));
+
+        expect(
+            changelog
+                .toString()
+                .split("\n")
+                .filter((line) => line.length > 0),
+        ).toEqual([
+            "example-deb (1:1.1.0~beta.1-2) unstable; urgency=high",
+            "  * Timers continue after a restart.",
+            "  * Alarms cost $0 in $HOME.",
+            " -- GTKX <hello@gtkx.dev>  Wed, 30 Dec 2026 12:00:00 +0000",
+            "example-deb (1.0.0) unstable; urgency=medium",
+            "  * New release.",
+            " -- GTKX <hello@gtkx.dev>  Sun, 20 Dec 2026 12:00:00 +0000",
+        ]);
+
+        const { stdout } = await promisify(execFile)("rpm", ["-qp", "--changelog", String(rpm)]);
+
+        expect(stdout.split("\n").filter((line) => line.length > 0)).toEqual([
+            "* Wed Dec 30 2026 GTKX <hello@gtkx.dev> - 1:1.1.0~beta.1-2",
+            "- Timers continue after a restart.",
+            "- Alarms cost $0 in $HOME.",
+            "* Sun Dec 20 2026 GTKX <hello@gtkx.dev> - 1.0.0",
+            "- New release.",
+        ]);
     });
 
     it("requires a shared library with a $ in its name under that name in an RPM", async () => {
@@ -1918,7 +1998,7 @@ describe("gtkx deploy", () => {
         }
     });
 
-    it("packages the installed release of Glitter for another architecture from the npm registry", async () => {
+    it("packages the installed release of Glitter for another architecture from a registry behind a proxy", async () => {
         using cache = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-cache-"));
         using packed = mkdtempDisposableSync(join(tmpdir(), "gtkx-deploy-packed-"));
         const project = createHelperProject({ codegen: true, glitter: true }, {});
@@ -1929,7 +2009,7 @@ describe("gtkx deploy", () => {
         const glitter = realpathSync(join(project.root, "node_modules/@gtkx/glitter"));
         const { version } = JSON.parse(readFileSync(join(glitter, "package.json"), "utf8")) as { version: string };
 
-        const requests = await serveRegistry(
+        const requests = await serveRegistryThroughProxy(
             `@gtkx/glitter-linux-${FOREIGN_ARCH}-gnu`,
             version,
             packForeignGlitter(join(glitter, `../glitter-linux-${process.arch}-gnu/base`), packed.path),
@@ -2233,6 +2313,65 @@ describe("gtkx deploy", () => {
 
         expect(deb).toContainEqual(expect.stringMatching(/^libc6 \(>= 2\.[\d.]+\)$/));
         expect(rpm).toContainEqual(expect.stringMatching(/^glibc >= 2\.[\d.]+$/));
+    });
+
+    it("translates the reason for a location request and gives a file type its icon", async () => {
+        const reason = "Shows the weather at your location.";
+        const translation = "Zeigt das Wetter an Ihrem Ort.";
+
+        using project = createProject({
+            applicationIcon: "icon.svg",
+            deploy: {
+                name: "CLI Example",
+                summary: "Exercises the deployment command",
+                categories: ["Utility"],
+                description: ["An example application used to exercise real deployment output."],
+                developer: { name: "GTKX", email: "hello@gtkx.dev" },
+                license: "MIT",
+                node: { source: "host", shouldStrip: false },
+                desktopEntry: { "X-Geoclue-Reason": reason },
+                fileAssociations: [
+                    {
+                        extension: "forecast",
+                        mimeType: "application/x-forecast",
+                        description: "Forecast",
+                        icon: "org.gtkx.example-forecast",
+                    },
+                ],
+            },
+        });
+
+        linkWorkspaceBindings(project.root);
+        project.write("LICENSE", "MIT License\nCopyright GTKX\nPermission is hereby granted, free of charge.\n");
+        project.write("icon.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>');
+        project.write("po/LINGUAS", "de\n");
+
+        project.write(
+            "po/de.po",
+            String.raw`msgid ""
+msgstr ""
+"Language: de\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "${reason}"
+msgstr "${translation}"
+`,
+        );
+
+        await invoke(["deploy", "--cwd", project.root, "--print-manifests", "--target", "deb"]);
+        const share = join(project.root, "build", process.arch, "stage/share");
+
+        expect(readFileSync(join(share, "applications/org.gtkx.example.desktop"), "utf8").split("\n")).toContain(
+            `X-Geoclue-Reason[de]=${translation}`,
+        );
+
+        expect(readFileSync(join(project.root, "po/de.po"), "utf8").split("\n")).toContain(`msgid "${reason}"`);
+        await promisify(execFile)("update-mime-database", [join(share, "mime")]);
+
+        expect(readFileSync(join(share, "mime/icons"), "utf8").split("\n")).toContain(
+            "application/x-forecast:org.gtkx.example-forecast",
+        );
     });
 
     it("gives the source line in a warning about a message that the metadata also uses", async () => {

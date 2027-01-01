@@ -127,7 +127,12 @@ const releaseFor = (settings: DeploySettings, packager: NfpmPackager): string =>
 const descriptionFor = (settings: DeploySettings, packager: NfpmPackager): string =>
     packager === "rpm" ? rpmDescription(settings) : debDescription(settings);
 
-const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, depends: string[]): NfpmConfig => {
+const renderNfpmConfig = (
+    payload: DeployPayload,
+    packager: NfpmPackager,
+    depends: string[],
+    changelog: string | undefined,
+): NfpmConfig => {
     const settings = payload.settings;
     const isRpm = packager === "rpm";
     const staged = stagedFilesFor(payload, packager);
@@ -151,9 +156,10 @@ const renderNfpmConfig = (payload: DeployPayload, packager: NfpmPackager, depend
         depends: depends.map(literalText),
         ...relationsFor(settings, packager),
         ...optional("scripts", scriptsFor(settings)),
+        ...optional("changelog", changelog),
         [packager]: packagerSettings(settings, packager),
         contents: nfpmContents(PREFIX, staged, isRpm),
     };
 };
 
-export { type NfpmPackager, packageNameFor, renderNfpmConfig, stagedFilesFor };
+export { maintainerFor, type NfpmPackager, packageNameFor, PREFIX, releaseFor, renderNfpmConfig, stagedFilesFor };

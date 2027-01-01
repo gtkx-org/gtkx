@@ -21,6 +21,8 @@ type MetadataTemplate = {
     relativePath: string;
 };
 
+const LOCATION_REASON_KEYWORD = "--keyword=X-Geoclue-Reason";
+
 const metadataTemplates = (project: CatalogProject, metadata: StagedMetadata): MetadataTemplate[] => {
     const template = (kind: MetadataTemplateKind, contents: string): MetadataTemplate => {
         const { relativePath } = metadataTemplateFile(project, kind);
@@ -43,7 +45,7 @@ const mergeCatalogs = (project: CatalogProject, workDir: string, request: MergeR
 
     runCliTool({
         tool: "msgfmt",
-        args: [mode, `--template=${source}`, "-d", project.poDir, `--output-file=${output}`],
+        args: [mode, LOCATION_REASON_KEYWORD, `--template=${source}`, "-d", project.poDir, `--output-file=${output}`],
         target: project.linguasPath,
     });
 
@@ -116,6 +118,7 @@ const extractMetadataMessages = async (
                     `--package-name=${project.domain}`,
                     "--force-po",
                     "--from-code=UTF-8",
+                    LOCATION_REASON_KEYWORD,
                     `--output=${potPath}`,
                     ...templates.map((template) => template.relativePath),
                 ],

@@ -10,16 +10,23 @@ import type {
     StagedFile,
 } from "../types.js";
 import { resolveDepends, resolveSystemLibraries, uncoveredLibraries, uncoveredSchemas } from "../depends.js";
-import { type NfpmPackager, renderNfpmConfig, stagedFilesFor } from "../nfpm/config.js";
+import { renderChangelog } from "../nfpm/changelog.js";
+import { type NfpmPackager, PREFIX, renderNfpmConfig, stagedFilesFor } from "../nfpm/config.js";
 import { packWithNfpm } from "../nfpm/pack.js";
 import { type LibraryUser, runnableBinaries } from "../shared-libraries.js";
 import { TAR } from "../tools.js";
 
+const CHANGELOG_FILENAME = "changelog.yaml";
 const MANIFEST_FILENAME = "nfpm.yaml";
-const PREFIX = "/usr";
 
-const manifestPathFor = (payload: DeployPayload, packager: NfpmPackager): string =>
-    join(payload.settings.paths.targets, packager, MANIFEST_FILENAME);
+const manifestPathFor = (payload: DeployPayload, packager: NfpmPackager, filename = MANIFEST_FILENAME): string =>
+    join(payload.settings.paths.targets, packager, filename);
+
+const changelogManifests = (payload: DeployPayload, packager: NfpmPackager): DeployManifest[] => {
+    const contents = renderChangelog(payload, packager);
+
+    return contents === null ? [] : [{ path: manifestPathFor(payload, packager, CHANGELOG_FILENAME), contents }];
+};
 
 const warnUncoveredLibraries = (
     settings: DeploySettings,
@@ -64,13 +71,10 @@ const renderManifests = (payload: DeployPayload, packager: NfpmPackager): Deploy
 
     warnUncoveredLibraries(settings, systemLibraries, packager);
     warnUncoveredSchemas(settings, staged, packager);
+    const changelogs = changelogManifests(payload, packager);
+    const config = renderNfpmConfig(payload, packager, depends[packager], changelogs[0]?.path);
 
-    return [
-        {
-            path: manifestPathFor(payload, packager),
-            contents: stringify(renderNfpmConfig(payload, packager, depends[packager]), { lineWidth: 0 }),
-        },
-    ];
+    return [{ path: manifestPathFor(payload, packager), contents: stringify(config, { lineWidth: 0 }) }, ...changelogs];
 };
 
 const packPackage = async (payload: DeployPayload, packager: NfpmPackager): Promise<DeployArtifact[]> => [

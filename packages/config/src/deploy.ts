@@ -133,6 +133,14 @@ type DeployFileAssociationOptions = {
      * @defaultValue None: the MIME type has no `comment`
      */
     description?: string | undefined;
+    /**
+     * Icon theme name that file managers use for files of the type. Install the icon with the `applicationIcon` theme
+     * or `extraFiles`. Start its name with the application ID, such as `com.example.Tasks-document`: Flatpak exports no
+     * other icon.
+     *
+     * @defaultValue None: the MIME type has no `icon`
+     */
+    icon?: string | undefined;
 };
 
 /** One desktop launcher action in `deploy.desktopActions`, keyed by its action ID. */
@@ -141,7 +149,9 @@ type DeployDesktopActionOptions = {
     name: string;
     /**
      * Arguments appended to the launch command when the action is chosen. Launchers activate the `app.<id>`
-     * application action of a D-Bus-activatable application instead of running this command.
+     * application action of a D-Bus-activatable application instead of running this command. An AppImage has no D-Bus
+     * activation and always runs the command, so an application packaged as one needs arguments here and a
+     * `command-line` handler that does the same as the action.
      *
      * @defaultValue `[]`
      */
@@ -882,13 +892,15 @@ type DeployOptions = {
      */
     contentRating?: Record<string, "intense" | "mild" | "moderate" | "none"> | undefined;
     /**
-     * AppStream release history, sorted newest first.
+     * Release history for the AppStream metadata and the changelogs of the Debian package and the RPM, sorted newest
+     * first. A `changelog.Debian.gz` that `extraFiles` installs for the Debian package replaces the generated one.
      *
      * @defaultValue One release for the application version, dated on the build day or by `SOURCE_DATE_EPOCH`
      */
     releases?: DeployReleaseOptions[] | undefined;
     /**
-     * Application arguments included in the desktop entry's launch command.
+     * Application arguments included in the desktop entry's launch command. With `isDbusActivatable`, they reach only
+     * an AppImage: a desktop starts any other package through its D-Bus service and ignores the launch command.
      *
      * @defaultValue `[]`
      */
@@ -946,6 +958,9 @@ type DeployOptions = {
     /**
      * Additional desktop entry keys, overriding non-reserved generated values. `DBusActivatable` and `Version`
      * are rejected; use `deploy.isDbusActivatable` for D-Bus activation.
+     *
+     * An `X-Geoclue-Reason`, which GNOME Shell shows when the application asks for the user's location, is translated
+     * from the catalogs in `po/`, as the generated `Name` and `Comment` are.
      *
      * `StartupWMClass` is the program name, which GTKX sets before the entry module runs: the last segment of the
      * production application ID, or of the `gtkx.translationDomain` that `package.json` declares. An application that
@@ -1165,6 +1180,7 @@ const fileAssociationSchema = z.strictObject({
     extension: fileExtension("must be a file extension without a leading dot"),
     mimeType: text("must be a MIME type such as text/plain"),
     description: text("must be a description of the file type").optional(),
+    icon: text("must be an icon name").optional(),
 }) satisfies z.ZodType<DeployFileAssociationOptions>;
 
 const desktopActionSchema = z.strictObject({

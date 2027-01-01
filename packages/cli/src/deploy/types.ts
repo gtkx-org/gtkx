@@ -67,6 +67,7 @@ type DeployFileAssociation = {
     extension: string;
     mimeType: string;
     description: string | null;
+    icon: string | null;
 };
 
 type DeployExtraFile = {
