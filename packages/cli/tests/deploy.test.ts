@@ -776,17 +776,18 @@ describe("gtkx deploy", () => {
         });
     });
 
-    it("warns about the settings schemas that the Flatpak's runtime lacks, and compiles those the app ships for others", async () => {
+    it("warns about the settings schemas that the Flatpak's runtime and Glitter lack, and compiles those the app ships for others", async () => {
         using installation = createFlatpakInstallationInMemory();
         vi.stubEnv("FLATPAK_USER_DIR", join(installation.path, "user"));
-        const schemas = ["org.gtkx.runtime", "org.gtkx.daemon", "org.gtkx.shipped"];
+        const glitterSchema = "org.gtk.gtk4.Settings.FileChooser";
+        const schemas = ["org.gtkx.runtime", "org.gtkx.daemon", "org.gtkx.shipped", glitterSchema];
 
         const project = createSettingsProject(
             {
                 extraFiles: { "share/glib-2.0/schemas": "shipped" },
                 flatpak: { runtime: "org.gtkx.Platform", runtimeVersion: "1" },
             },
-            { settingsSchemas: schemas },
+            { settingsSchemas: schemas, glitter: true },
         );
 
         writeSchemas(join(project.root, "shipped"), { "org.gtkx.shipped": renderSchema("org.gtkx.shipped") });
