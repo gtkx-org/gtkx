@@ -2,13 +2,14 @@ import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import { GtkLabel, GtkToggleButton } from "@gtkx/jsx/gtk";
 import {
+    createNavigationContainerRef,
     createStackNavigator,
     DrawerActions,
     NavigationContainer,
     useDrawerStatus,
     useNavigation,
 } from "@gtkx/navigation";
-import { render, screen, userEvent } from "@gtkx/testing";
+import { act, render, screen, userEvent } from "@gtkx/testing";
 import { describe, expect, it } from "vitest";
 import {
     Drawer,
@@ -23,6 +24,8 @@ import {
     type StateHistory,
     toggleButton,
 } from "./helpers/drawer-fixtures.js";
+
+type DrawerParams = { Inbox: undefined; Settings: undefined };
 
 const InnerStack = createStackNavigator();
 
@@ -177,9 +180,11 @@ describe("drawer - status", () => {
         expect(splitView()).toHaveObjectProperty("show-sidebar", true);
     });
 
-    it("switches content and closes the drawer when a screen navigates while collapsed", async () => {
+    it("switches content and closes the drawer when the app navigates while collapsed", async () => {
+        const ref = createNavigationContainerRef<DrawerParams>();
+
         await render(
-            <NavigationContainer>
+            <NavigationContainer ref={ref}>
                 <Drawer.Navigator collapsed>{drawerScreens([INBOX, SETTINGS])}</Drawer.Navigator>
             </NavigationContainer>,
         );
@@ -187,27 +192,38 @@ describe("drawer - status", () => {
         await screen.findByText("Inbox Content");
         await userEvent.click(toggleButton());
         expect(querySidebarLabel("Settings")).not.toBeNull();
-        await clickButton("Go to settings");
+
+        await act(() => {
+            ref.navigate("Settings");
+        });
+
         await screen.findByText("Settings Content");
         expect(screen.queryByText("Inbox Content")).toBeNull();
         expect(querySidebarLabel("Settings")).toBeNull();
     });
 
     it("returns to the initial status after toggling the sidebar twice", async () => {
+        const ref = createNavigationContainerRef<DrawerParams>();
+
         await render(
-            <NavigationContainer>
+            <NavigationContainer ref={ref}>
                 <Drawer.Navigator collapsed>{drawerScreens([INBOX, SETTINGS])}</Drawer.Navigator>
             </NavigationContainer>,
         );
 
+        const toggle = () =>
+            act(() => {
+                ref.dispatch(DrawerActions.toggleDrawer());
+            });
+
         await screen.findByText("Inbox Content");
         await userEvent.click(toggleButton());
         expect(querySidebarLabel("Settings")).not.toBeNull();
-        await userEvent.click(toggleButton());
+        await toggle();
         expect(querySidebarLabel("Settings")).toBeNull();
         await clickButton("Toggle drawer");
         expect(querySidebarLabel("Settings")).not.toBeNull();
-        await clickButton("Toggle drawer");
+        await toggle();
         expect(querySidebarLabel("Settings")).toBeNull();
     });
 
