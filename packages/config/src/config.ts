@@ -573,22 +573,24 @@ type FutureOptions = {
      * or, when that is empty, by the names of its `labelled-by` targets, taking the text of a target that has none.
      * Role queries with `name`, `getByLabelText`, `toHaveAccessibleName`, `toHaveAccessibleDescription`,
      * `toHaveAccessibleErrorMessage`, the roles that errors and `prettyRoles` print, and the widget tree of the MCP
-     * server that `gtkx dev` runs all follow it. A button is then named by all of its content, so an expanded
-     * `GtkExpander` is named by its title and its content. The button inside a menu, scale or dialog button has the
-     * outer widget's name, and a widget labelled by an entry or a scale is named by its text or value, with a dot for
-     * each character of a password while the entry hides it. Printed trees, MCP answers and failure messages keep the
-     * dots while the entry shows the password. A font dialog button's font, an `AdwPreferencesPage` title, the outer
-     * row of an `AdwExpanderRow` and presentation labels name nothing, and a widget that is unmapped or hidden from
-     * the accessibility tree has no name.
+     * server that `gtkx dev` runs all follow it. A button is then named by all of its content. The button inside a
+     * menu, scale or dialog button has the outer widget's name, and a widget labelled by an entry or a scale is named
+     * by its text or value, with a dot for each character of a password while the entry hides it. Printed trees, MCP
+     * answers and failure messages keep the dots while the entry shows the password. A font dialog button's font, an
+     * `AdwPreferencesPage` title, the outer row of an `AdwExpanderRow` and presentation labels name nothing, and a
+     * widget that is unmapped or hidden from the accessibility tree has no name.
      *
      * Role queries skip a widget whose role is `NONE` or `PRESENTATION` together with everything inside it, because
-     * GTK leaves both out of the accessibility tree, and `isInaccessible` returns `true` for them. The button of an
-     * `AdwSpinRow` is inside such a widget, so `getByRole` finds it only with `hidden: true`.
+     * GTK leaves both out of the accessibility tree, and `isInaccessible` returns `true` for them. The system's
+     * libadwaita puts the button of an `AdwSpinRow` inside such a widget, so `getByRole` finds it there only with
+     * `hidden: true`.
      *
-     * With `v3UseGlitter`, a drop-down is named by its `accessibleLabel`, a widget whose `labelled-by` targets have no
-     * text is named by its own label, and an open popover adds nothing to the name of its button. The system's GTK
-     * names a drop-down after its selected item, ignores the label of a widget with such targets, and counts an open
-     * popover as content.
+     * With `v3UseGlitter`, the `accessibleLabel` of a button, a drop-down, an expander, a tree expander or the child of
+     * a `GtkFrame` is its name. An expander without one is named by its title, a widget whose `labelled-by` targets have
+     * no text is named by its own label, and an open popover adds nothing to the name of its button. The system's GTK
+     * ignores the `accessibleLabel` of these widgets when they show a text or the frame has a label. It names an
+     * expanded `GtkExpander` by its title and its content, ignores the label of a widget with such targets, and counts
+     * an open popover as content.
      *
      * @defaultValue `false`: `@gtkx/testing` computes names itself, and can name a widget that GTK leaves unnamed
      * from its label property, `title` or the labels inside it. Role queries skip only widgets with `accessibleHidden`
@@ -682,7 +684,7 @@ type FutureOptions = {
      *
      * Glitter comes from the project's `@gtkx/glitter` package. The `glitter` option wins over this flag.
      *
-     * Without the package, GTKX downloads Glitter 50.45 from GitHub into `gtkx/glitter` in the user's cache directory.
+     * Without the package, GTKX downloads Glitter 50.49 from GitHub into `gtkx/glitter` in the user's cache directory.
      * This download is deprecated since 2.12: install `@gtkx/glitter`, which `gtkx upgrade` does. It will be removed in
      * 3.0.
      *
@@ -704,6 +706,12 @@ type FutureOptions = {
      * - The open tab of an `AdwInlineViewSwitcher` has the state `selected` instead of `checked`.
      * - Since Glitter 50.42, the text of a `GtkTextView` has the character U+FFFC in place of each widget or picture in
      *   it.
+     * - Since Glitter 50.46, a `GtkEditableLabel` and the text field inside it have the role `TEXT_BOX`, and a
+     *   `GtkCalendar` has the role `GROUP`.
+     * - Since Glitter 50.46, the focused row of a list view stays in the tree when it is scrolled out of view.
+     * - Since Glitter 50.47, an `AdwSpinRow` has the role `LIST_ITEM` instead of `PRESENTATION`, and the tabs of an
+     *   `AdwTabOverview` have the role `TAB` and the title of their page as their name.
+     * - Since Glitter 50.48, a row of a list view that cannot be selected has no selected state.
      *
      * Since Glitter 50.41, `Gio` no longer has `DesktopAppInfo`, `FileDescriptorBased`, `UnixInputStream`,
      * `UnixOutputStream`, `UnixFDMessage`, `UnixMountMonitor` and the functions for Unix mounts, such as
@@ -719,10 +727,23 @@ type FutureOptions = {
      * - A text field that gets the focus back when a dialog, a sheet or a sidebar closes keeps its cursor and selection,
      *   where libadwaita otherwise selects all of its text.
      * - An `AdwBottomSheet` takes the focus when it opens, and Tab turns the page of an `AdwCarousel`.
+     * - Since Glitter 50.46, Enter in the search field of a drop-down or an `AdwComboRow` selects the first match.
+     * - Since Glitter 50.47, Tab and the arrow keys skip a row, a flow box child or a radio button that cannot take the
+     *   focus, and Tab goes through a horizontal box from right to left in a right-to-left layout.
+     * - Since Glitter 50.47, a list box no longer selects the row that gets the focus because the focused widget is
+     *   hidden.
+     * - Since Glitter 50.48, End and Home scroll a list view to its edge also when the focus is there already.
+     * - Since Glitter 50.48, Escape closes the open sidebar of a collapsed `AdwOverlaySplitView` before it leaves the
+     *   page or closes the dialog around it.
+     *
+     * Since Glitter 50.47, a window that takes its size from a `GtkConstraintLayout` opens at the natural sizes of the
+     * children, which can be larger. The CSS node `contents` draws the box of GtkSourceView's popups, so a style for
+     * `GtkSourceAssistant` may have to select `GtkSourceAssistant > contents`.
      *
      * Glitter's GIR files correct some types. `GLibUnix.openPipe` and `GLib.unixOpenPipe` take only the flags, and
      * return the descriptors of the pipe after the boolean. `GLibUnix.signalAddFull` is `signalAdd`, and `GLib.Bytes`
-     * has `newFromBytes` only as a static method. These also include `null`:
+     * has `newFromBytes` only as a static method. The `buffer` of a `GtkSource.Completion` is a `GtkSource.Buffer`.
+     * These also include `null`:
      *
      * - the results of `Gdk.Event.getEventSequence`, `GdkPixbuf.PixbufAnimation.getStaticImage`,
      *   `Gio.AppInfo.getSupportedTypes`, and `lookupCertificateIssuer` and `lookupCertificateForHandleAsync` of
@@ -730,6 +751,8 @@ type FutureOptions = {
      * - the results of the virtual methods `vfuncRead` and `vfuncReadUserValue` of `Gio.SettingsBackend`
      * - the `keys` of `Gio.Settings.vfuncChangeEvent`, and the `connection` of `Gio.BusNameLostCallback` and
      *   `Gio.BusNameVanishedCallback`
+     * - the description, location, state message and default page size of a `Gtk.Printer`, and the `error` of
+     *   `Gtk.PrintJobCompleteFunc`
      *
      * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace,
      * must set it alike.

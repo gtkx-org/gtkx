@@ -1,9 +1,10 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
-import { GtkLabel } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
 import { useAnnouncement } from "@gtkx/react";
-import { render, waitFor } from "@gtkx/testing";
+import { render, screen, waitFor } from "@gtkx/testing";
 import { Activity, StrictMode } from "react";
+import { future } from "virtual:gtkx-config";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { findAccessiblePath, openAccessibilityBus } from "../helpers/accessibility-bus.js";
 
@@ -12,6 +13,7 @@ type StatusProps = { text: string | null; priority?: Gtk.AccessibleAnnouncementP
 const POLITE = 1;
 const ASSERTIVE = 2;
 const announcements: [text: unknown, live: number][] = [];
+let readTree: () => Promise<string | null>;
 
 const recordAnnouncements = (bus: Gio.DBusConnection): void => {
     bus.signalSubscribe(
@@ -37,19 +39,17 @@ const Status = ({ text, priority }: StatusProps) => {
 process.env.GTK_A11Y = "atspi";
 process.env.AT_SPI_BUS_ADDRESS = process.env.DBUS_SESSION_BUS_ADDRESS;
 
+beforeAll(async () => {
+    const { bus, application } = await openAccessibilityBus();
+    recordAnnouncements(bus);
+    readTree = async () => findAccessiblePath(await application, "label");
+});
+
+beforeEach(() => {
+    announcements.length = 0;
+});
+
 describe("useAnnouncement", () => {
-    let readTree: () => Promise<string | null>;
-
-    beforeAll(async () => {
-        const { bus, application } = await openAccessibilityBus();
-        recordAnnouncements(bus);
-        readTree = async () => findAccessiblePath(await application, "label");
-    });
-
-    beforeEach(() => {
-        announcements.length = 0;
-    });
-
     it("announces each change of the text, and nothing on the first render or for null", async () => {
         const { rerender } = await render(<Status text="1 result" />);
         await readTree();
@@ -109,6 +109,23 @@ describe("useAnnouncement", () => {
 
         await waitFor(() => {
             expect(announcements).toEqual([["3 results", POLITE]]);
+        });
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("the announcement of a widget", () => {
+    it("is made when no screen reader has read the widget", async () => {
+        await render(
+            <GtkBox>
+                <GtkButton label="Send" />
+                <GtkLabel name="status" label="Sent" />
+            </GtkBox>,
+        );
+
+        screen.getByName("status").announce("Message sent", Gtk.AccessibleAnnouncementPriority.MEDIUM);
+
+        await waitFor(() => {
+            expect(announcements).toEqual([["Message sent", POLITE]]);
         });
     });
 });

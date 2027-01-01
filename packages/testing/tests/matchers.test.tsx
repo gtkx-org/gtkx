@@ -952,15 +952,16 @@ describe("toHaveAccessibleDescription", () => {
         expect(button).toHaveAccessibleDescription("Invite a guest");
     });
 
-    it("reads a spin row's text for its spin button when the row has no tooltip", async () => {
+    it("describes the spin button of a spin row as GTK does", async () => {
         await render(
             <AdwPreferencesGroup>
                 <AdwSpinRow title="Seats" adjustment={<GtkAdjustment upper={10} />} />
             </AdwPreferencesGroup>,
         );
 
-        const button = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: "Seats", hidden: true });
-        expect(button).toHaveAccessibleDescription("0");
+        const isHidden = !future.v3UseGlitter;
+        const button = screen.getByRole(Gtk.AccessibleRole.SPIN_BUTTON, { name: "Seats", hidden: isHidden });
+        expect(button).toHaveAccessibleDescription(isHidden ? "0" : "");
     });
 
     it("reads a row's subtitle", async () => {

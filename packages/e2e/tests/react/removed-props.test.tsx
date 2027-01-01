@@ -6,7 +6,14 @@ import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
 import * as Pango from "@gtkx/gi/pango";
-import { AdwAboutWindow, AdwPreferencesWindow, AdwTabPage, AdwTabView } from "@gtkx/jsx/adw";
+import {
+    AdwAboutWindow,
+    AdwBanner,
+    AdwInlineViewSwitcher,
+    AdwPreferencesWindow,
+    AdwTabPage,
+    AdwTabView,
+} from "@gtkx/jsx/adw";
 import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
 import {
     GtkApplication,
@@ -39,6 +46,7 @@ import { createPortal, rootElement } from "@gtkx/react";
 import { getHandle, t } from "@gtkx/runtime/internal";
 import { render } from "@gtkx/testing";
 import { createRef, type ReactElement, type ReactNode } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it } from "vitest";
 import { collectCriticals } from "../../../testing/tests/criticals.js";
 
@@ -378,5 +386,15 @@ describe("removing a prop", () => {
         expect(criticals).toEqual([]);
         expect(column.current?.getWidget()).toBeNull();
         expect(given?.getParent()).toBeNull();
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("removing a prop whose default GTK or a library declared wrong", () => {
+    it.each<Case>([
+        { prop: "useMarkup", value: true, removed: false, host: (props) => <AdwBanner {...props} /> },
+        { prop: "canShrink", value: false, removed: true, host: (props) => <AdwInlineViewSwitcher {...props} /> },
+        { prop: "printLineNumbers", value: 5, removed: 0, host: compositor },
+    ])("gives $prop the value of a new object", async (removal) => {
+        await expect(removeProp(removal)).resolves.toHaveObjectProperty(removal.prop, removal.removed);
     });
 });

@@ -29,6 +29,7 @@ import { createElementComponent } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { fireEvent, getWidgetText, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactNode } from "react";
+import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
 
 type ScrolledFixture = {
@@ -82,17 +83,31 @@ const traverseWidgets = function* (root: Gtk.Widget): Generator<Gtk.Widget> {
     }
 };
 
-const getMappedRows = (root: Gtk.Widget): number[] => {
+const isInView = (widget: Gtk.Widget, root: Gtk.Widget): boolean => {
+    const [, bounds] = widget.computeBounds(root);
+
+    return bounds.getY() + bounds.getHeight() > 0 && bounds.getY() < root.getHeight();
+};
+
+const getMappedRows = (root: Gtk.Widget, isIncluded = (_label: Gtk.Label) => true): number[] => {
     const indexes: number[] = [];
 
     for (const node of traverseWidgets(root)) {
-        if (node instanceof Gtk.Label && node.getMapped() && node.getText().startsWith(ROW_PREFIX)) {
+        if (
+            node instanceof Gtk.Label &&
+            node.getMapped() &&
+            node.getText().startsWith(ROW_PREFIX) &&
+            isIncluded(node)
+        ) {
             indexes.push(Number(node.getText().slice(ROW_PREFIX.length)));
         }
     }
 
     return indexes.toSorted((left, right) => left - right);
 };
+
+const getRowsInView = (root: Gtk.Widget): number[] =>
+    getMappedRows(root, (label) => isInView(label.getParent() ?? label, root));
 
 const renderScrolled = async (view: ReactNode, count: number): Promise<ScrolledFixture> => {
     const ref = createRef<Gtk.ScrolledWindow>();
@@ -125,7 +140,7 @@ const renderListView = (): Promise<ScrolledFixture> =>
 
 const expectRowsAt = (fixture: ScrolledFixture, value: number): void => {
     const rowHeight = fixture.adjustment.getUpper() / fixture.count;
-    const mapped = getMappedRows(fixture.window);
+    const mapped = getRowsInView(fixture.window);
     expect(fixture.adjustment.getValue()).toBe(value);
     expect(mapped.length).toBeGreaterThan(0);
     expect(mapped[0]).toBeGreaterThanOrEqual(Math.floor(value / rowHeight) - 1);
@@ -354,17 +369,17 @@ describe("userEvent.scroll over virtualized views", () => {
 
         await userEvent.scroll(fixture.window, { y: 12_000 });
         expectRowsAt(fixture, 12_000);
-        expect(getMappedRows(fixture.window)).not.toContain(0);
+        expect(getRowsInView(fixture.window)).not.toContain(0);
         await userEvent.scroll(fixture.window, { y: -12_000 });
         expectRowsAt(fixture, 0);
-        expect(getMappedRows(fixture.window)[0]).toBe(0);
+        expect(getRowsInView(fixture.window)[0]).toBe(0);
     });
 
     it("moves a Gtk.ListView past its realized band", async () => {
         const fixture = await renderListView();
         await userEvent.scroll(fixture.window, { y: 6000 });
         expectRowsAt(fixture, 6000);
-        expect(getMappedRows(fixture.window)).not.toContain(0);
+        expect(getRowsInView(fixture.window)).not.toContain(0);
     });
 
     it("moves a Gtk.GridView past its realized band", async () => {
@@ -373,9 +388,9 @@ describe("userEvent.scroll over virtualized views", () => {
             GRID_ROW_COUNT,
         );
 
-        const before = getMappedRows(fixture.window);
+        const before = getRowsInView(fixture.window);
         await userEvent.scroll(fixture.window, { y: 8000 });
-        const after = getMappedRows(fixture.window);
+        const after = getRowsInView(fixture.window);
         expect(fixture.adjustment.getValue()).toBe(8000);
         expect(after.length).toBeGreaterThan(0);
         expect(after[0]).toBeGreaterThan(before.at(-1) as number);
@@ -387,22 +402,29 @@ describe("userEvent.scroll over virtualized views", () => {
         const limit = fixture.adjustment.getUpper() - fixture.adjustment.getPageSize();
         await userEvent.scroll(fixture.window, { y: 1_000_000 });
         expect(fixture.adjustment.getValue()).toBe(limit);
-        expect(getMappedRows(fixture.window).at(-1)).toBe(ROW_COUNT - 1);
+        expect(getRowsInView(fixture.window).at(-1)).toBe(ROW_COUNT - 1);
     });
 });
 
 describe("queries over a virtualized view", () => {
     it("matches exactly the rows a Gtk.ListView shows, never a recycled list item", async () => {
         const fixture = await renderListView();
-        expect(screen.queryAllByText("row 0")).toHaveLength(1);
+        expect(screen.queryAllByText("row 1")).toHaveLength(1);
         await userEvent.scroll(fixture.window, { y: 6000 });
 
         await waitFor(() => {
-            expect(getMappedRows(fixture.window)).not.toContain(0);
+            expect(getRowsInView(fixture.window)).not.toContain(0);
         });
 
         expect(getFindableRows()).toEqual(getMappedRows(fixture.window));
-        expect(screen.queryAllByText("row 0")).toHaveLength(0);
+        expect(screen.queryAllByText("row 1")).toHaveLength(0);
+    });
+
+    it.runIf(future.v3UseGlitter)("match the row with the focus, also when it is scrolled out of view", async () => {
+        const fixture = await renderListView();
+        await userEvent.scroll(fixture.window, { y: 6000 });
+        expect(getRowsInView(fixture.window)).not.toContain(0);
+        expect(screen.getByText("row 0").getParent()).toHaveFocus();
     });
 
     it("brings a row back into reach once it is scrolled into view again", async () => {
@@ -410,12 +432,12 @@ describe("queries over a virtualized view", () => {
         await userEvent.scroll(fixture.window, { y: 6000 });
 
         await waitFor(() => {
-            expect(getFindableRows()).not.toContain(0);
+            expect(getFindableRows()).not.toContain(1);
         });
 
         await userEvent.scroll(fixture.window, { y: -6000 });
-        expect(getFindableRows()).toContain(0);
-        await screen.findByText("row 0");
+        expect(getFindableRows()).toContain(1);
+        await screen.findByText("row 1");
     });
 });
 

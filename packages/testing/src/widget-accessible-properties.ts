@@ -598,11 +598,31 @@ const isSelfLabelling = (widget: Gtk.Widget, targets: Gtk.Widget[]): boolean => 
     return targets.every((target) => own.has(target));
 };
 
-const isLabelPreferred = (accessible: Gtk.Accessible): boolean =>
-    future.v3UseGlitter &&
-    accessible instanceof Gtk.DropDown &&
-    Boolean(getWidgetOwnLabel(accessible)) &&
-    isSelfLabelling(accessible, readAccessibleWidgets(accessible, Gtk.AccessibleRelation.LABELLED_BY) ?? []);
+const isNamedByItsContent = (widget: Gtk.Widget): boolean =>
+    widget instanceof Gtk.Button ||
+    widget instanceof Gtk.DropDown ||
+    widget instanceof Gtk.Expander ||
+    widget instanceof Gtk.TreeExpander;
+
+const isFrameLabel = (widget: Gtk.Widget, target: Gtk.Widget): boolean => {
+    const parent = widget.getParent();
+
+    return parent instanceof Gtk.Frame && parent.getLabelWidget() === target;
+};
+
+const isLabelPreferred = (accessible: Gtk.Accessible): boolean => {
+    if (!future.v3UseGlitter || !(accessible instanceof Gtk.Widget) || !getWidgetOwnLabel(accessible)) {
+        return false;
+    }
+
+    const [target, ...others] = readAccessibleWidgets(accessible, Gtk.AccessibleRelation.LABELLED_BY) ?? [];
+
+    return (
+        target !== undefined &&
+        others.length === 0 &&
+        (isFrameLabel(accessible, target) || (isNamedByItsContent(accessible) && target.isAncestor(accessible)))
+    );
+};
 
 const joinTexts = (texts: string[]): string | null => (texts.length > 0 ? texts.join(" ") : null);
 

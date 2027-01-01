@@ -44,7 +44,16 @@ const BoardsApp = ({ onDragEnd, ...navigator }: BoardsAppProps): ReactNode => {
     );
 };
 
-const findTab = (name: string): Promise<Gtk.Widget> => screen.findByRole(Gtk.AccessibleRole.TAB, { name });
+const findTab = async (name: string): Promise<Gtk.Widget> => {
+    const tabs = await screen.findAllByRole(Gtk.AccessibleRole.TAB, { name });
+    const tab = tabs.find((widget) => widget.getCssName() === "tab");
+
+    if (tab === undefined) {
+        throw new Error(`The tab bar has no tab named ${name}`);
+    }
+
+    return tab;
+};
 
 const pointerTargetAt = (widget: Gtk.Widget): Gtk.Widget => {
     let target = widget;

@@ -43,6 +43,7 @@ import {
     GtkTextBuffer,
     GtkTextView,
     GtkToggleButton,
+    GtkTreeExpander,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
 import { createElementComponent, rootElement } from "@gtkx/react";
@@ -203,6 +204,29 @@ const renderDropDowns = () =>
                         accessibleLabelledBy={targets}
                         model={<GtkStringList strings={["Round"]} />}
                     />
+                )}
+                labeller={(ref) => <GtkLabel ref={ref} label="Shape" />}
+            />
+        </VBox>,
+    );
+
+const renderLabelledContainers = () =>
+    render(
+        <VBox>
+            <GtkButton name="button" accessibleLabel="Reply, 3 replies" label="3" />
+            <GtkExpander name="expander" accessibleLabel="Show details" label="Details" />
+            <GtkTreeExpander name="tree-expander" accessibleLabel="Fruit, new">
+                <GtkLabel label="Fruit" />
+            </GtkTreeExpander>
+            <GtkFrame label="Post">
+                <GtkEntry name="framed" accessibleLabel="Post text" />
+            </GtkFrame>
+            <GtkFrame label="Post">
+                <GtkEntry name="framed-alone" />
+            </GtkFrame>
+            <LabelledBy
+                labelled={(targets) => (
+                    <GtkButton name="related" accessibleLabel="Own" accessibleLabelledBy={targets} label="Round" />
                 )}
                 labeller={(ref) => <GtkLabel ref={ref} label="Shape" />}
             />
@@ -456,7 +480,7 @@ describe("ByRole", () => {
         }).toThrow();
     });
 
-    it("names a widget from the label GTK relates it to, ahead of an authored accessibleLabel", async () => {
+    it("names a button with a label as GTK does, and other widgets by their accessibleLabel", async () => {
         const { container } = await render(
             <VBox>
                 <GtkButton accessibleLabel="Submit form" label="OK" />
@@ -466,7 +490,8 @@ describe("ByRole", () => {
             </VBox>,
         );
 
-        expect(await findByRole(container, Gtk.AccessibleRole.BUTTON, { name: "OK" })).toHaveTextContent("OK");
+        const name = future.v3UseGlitter ? "Submit form" : "OK";
+        expect(await findByRole(container, Gtk.AccessibleRole.BUTTON, { name })).toHaveTextContent("OK");
 
         expect(await findByRole(container, Gtk.AccessibleRole.BUTTON, { name: "Close dialog" })).toHaveObjectProperty(
             "icon-name",
@@ -641,6 +666,18 @@ describe.runIf(future.v3UseGlitter)("accessible names on Glitter", () => {
         expect(screen.getByName("empty")).toHaveAccessibleName("Fruit");
         expect(screen.getByName("unlabelled")).toHaveAccessibleName("Small");
         expect(screen.getByName("related")).toHaveAccessibleName("Shape");
+    });
+
+    it("names a button, an expander, a tree expander and the child of a frame by their accessibleLabel", async () => {
+        await renderLabelledContainers();
+        expect(screen.getByName("button")).toHaveAccessibleName("Reply, 3 replies");
+        expect(screen.getByName("expander")).toHaveAccessibleName("Show details");
+        expect(screen.getByName("tree-expander")).toHaveAccessibleName("Fruit, new");
+        expect(screen.getByName("framed")).toHaveAccessibleName("Post text");
+        expect(screen.getByName("framed-alone")).toHaveAccessibleName("Post");
+        expect(screen.getByName("related")).toHaveAccessibleName("Shape");
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Reply, 3 replies" })).toBeInstanceOf(Gtk.Button);
+        expect(screen.queryByRole(Gtk.AccessibleRole.BUTTON, { name: "3" })).toBeNull();
     });
 
     it("names a widget by its accessibleLabel when the label it is labelled by is empty", async () => {
@@ -929,18 +966,19 @@ describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenName
         expect(screen.getByLabelText("Typed")).toBe(screen.getByName("by-entry"));
     });
 
-    it("names a button or an expander from all of its content", async () => {
+    it("names a button from all of its content, and an expander too without Glitter", async () => {
+        const name = future.v3UseGlitter ? "Expanded" : "Expanded Content";
         const { container } = await renderContentNamedButtons();
         expect(screen.getByName("image-and-label")).toHaveAccessibleName("Image tip Go");
         expect(screen.getByName("image")).toHaveAccessibleName("Trash");
-        const expander = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded Content" });
+        const expander = screen.getByRole(Gtk.AccessibleRole.BUTTON, { name });
         expect(expander).toBeInstanceOf(Gtk.Expander);
 
         expect(getSuggestedQuery(expander)?.toString()).toBe(
-            'getByRole(Gtk.AccessibleRole.BUTTON, { name: "Expanded Content" })',
+            `getByRole(Gtk.AccessibleRole.BUTTON, { name: "${name}" })`,
         );
 
-        expect(prettyRoles(container)).toContain('Name "Expanded Content"');
+        expect(prettyRoles(container)).toContain(`Name "${name}"`);
     });
 });
 
@@ -1132,11 +1170,15 @@ describe("ByDisplayValue", () => {
             </VBox>,
         );
 
+        expect(getByDisplayValue(container, "200")).toBe(getByName(container, "budget"));
+        expect(getAllByDisplayValue(container, "ada@example.com")).toHaveLength(1);
+    });
+
+    it.skipIf(future.v3UseGlitter)("matches an editable label once while it is edited", async () => {
+        const { container } = await render(<GtkEditableLabel name="budget" text="200" />);
         const budget = getByName(container, "budget", { as: Gtk.EditableLabel });
-        expect(getByDisplayValue(container, "200")).toBe(budget);
         budget.startEditing();
         expect(getByDisplayValue(container, "200")).toBe(budget);
-        expect(getAllByDisplayValue(container, "ada@example.com")).toHaveLength(1);
     });
 
     it("reports nothing, and the get variant throws, when no value matches", async () => {

@@ -15,7 +15,7 @@ import { getHandle, t } from "@gtkx/runtime/internal";
 import { act, render, screen, userEvent } from "@gtkx/testing";
 import { createRef } from "react";
 import { future } from "virtual:gtkx-config";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { frames } from "../helpers/frames.js";
 
 const listRef = createRef<Gtk.ListView>();
@@ -173,6 +173,41 @@ describe.runIf(future.v3UseGlitter)("a list view whose items change", () => {
         expect(screen.getByText("Grace").getParent()).toHaveFocus();
     });
 
+    it("shows the rows that a handler adds when it hears that others went away", async () => {
+        const onItemsChanged = vi.fn();
+
+        await render(
+            <List
+                model={
+                    <GtkNoSelection
+                        model={<GtkStringList ref={namesRef} strings={sectionNames({ A: 20, B: 3 })} />}
+                        onItemsChanged={onItemsChanged}
+                    />
+                }
+            />,
+        );
+
+        onItemsChanged.mockImplementationOnce(() => namesRef.current?.splice(0, 0, ["Ada", "Alan"]));
+        await spliceNames(0, 20, []);
+        expect(getTexts()).toEqual(["Ada", "Alan", "B 0", "B 1", "B 2"]);
+    });
+
+    it("has no row left once a handler that hears of fewer rows takes its model away", async () => {
+        await render(
+            <List
+                model={
+                    <GtkNoSelection
+                        model={<GtkStringList ref={namesRef} strings={sectionNames({ A: 20 })} />}
+                        onItemsChanged={() => listRef.current?.setModel(null)}
+                    />
+                }
+            />,
+        );
+
+        await spliceNames(10, 5, []);
+        expect(getRows()).toEqual([]);
+    });
+
     it("gives its rows their new position among the rows", async () => {
         await render(
             <List model={<GtkNoSelection model={<GtkStringList ref={namesRef} strings={["Ada", "Grace"]} />} />} />,
@@ -253,5 +288,27 @@ describe.runIf(future.v3UseGlitter)("a list view", () => {
         await rerender(<List model={<GtkNoSelection model={strings} />} />);
         await frames(mounted(listRef), 3);
         expect(hasState()).toEqual([false]);
+    });
+
+    it("gives no selected state to a row that cannot be selected", async () => {
+        const factory = (
+            <GtkSignalListItemFactory
+                onBind={(item) => {
+                    if (item instanceof Gtk.ListItem) {
+                        item.setSelectable(item.getPosition() !== 1);
+                    }
+                }}
+            />
+        );
+
+        await render(
+            <List
+                factory={factory}
+                model={<GtkMultiSelection model={<GtkStringList strings={["Ada", "Alan"]} />} />}
+            />,
+        );
+
+        const hasState = getRows().map((row) => Gtk.testAccessibleHasState(row, Gtk.AccessibleState.SELECTED));
+        expect(hasState).toEqual([true, false]);
     });
 });

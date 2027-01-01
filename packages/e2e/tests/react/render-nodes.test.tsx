@@ -1,0 +1,166 @@
+import * as Gdk from "@gtkx/gi/gdk";
+import * as GLib from "@gtkx/gi/glib";
+import * as Graphene from "@gtkx/gi/graphene";
+import * as Gsk from "@gtkx/gi/gsk";
+import * as Gtk from "@gtkx/gi/gtk";
+import * as Pango from "@gtkx/gi/pango";
+import { future } from "virtual:gtkx-config";
+import { describe, expect, it, onTestFinished } from "vitest";
+
+type Pixels = { bytes: Uint8Array; stride: number };
+
+const RED = [255, 0, 0, 255];
+const GREEN = [0, 255, 0, 255];
+
+const createRect = (x: number, y: number, width: number, height: number): Graphene.Rect =>
+    new Graphene.Rect().init(x, y, width, height);
+
+const realize = <T extends Gsk.Renderer>(renderer: T): T => {
+    renderer.realizeForDisplay(new Gtk.Label().getDisplay());
+
+    onTestFinished(() => {
+        renderer.unrealize();
+    });
+
+    return renderer;
+};
+
+const draw = (renderer: Gsk.Renderer, node: Gsk.RenderNode, viewport: Graphene.Rect): Pixels => {
+    const downloader = Gdk.TextureDownloader.new(renderer.renderTexture(node, viewport));
+    downloader.setFormat(Gdk.MemoryFormat.R8G8B8A8);
+    const [bytes, stride] = downloader.downloadBytes();
+
+    return { bytes: bytes.getData() ?? new Uint8Array(), stride };
+};
+
+const createTexture = (pixels: number[]): Gdk.Texture =>
+    Gdk.MemoryTexture.new(
+        pixels.length / 4,
+        1,
+        Gdk.MemoryFormat.R8G8B8A8,
+        GLib.Bytes.new(new Uint8Array(pixels)),
+        pixels.length,
+    );
+
+const requireNode = (node: Gsk.RenderNode | null | undefined): Gsk.RenderNode => {
+    if (!node) {
+        throw new Error("There is nothing to draw");
+    }
+
+    return node;
+};
+
+const createCircle = (radius: number): Gsk.Path | null => {
+    const control = radius * 0.5522847;
+
+    return Gsk.Path.parse(
+        `M ${String(radius)} 0 C ${[radius, control, control, radius, 0, radius].join(" ")} ` +
+            `C ${[-control, radius, -radius, control, -radius, 0].join(" ")} ` +
+            `C ${[-radius, -control, -control, -radius, 0, -radius].join(" ")} ` +
+            `C ${[control, -radius, radius, -control, radius, 0].join(" ")} Z`,
+    );
+};
+
+describe.runIf(future.v3UseGlitter)("the crossings of two paths", () => {
+    it.each([5, 9])("include those where two curves of a circle of radius %i join", (radius) => {
+        const found: number[] = [];
+
+        createCircle(radius)?.foreachIntersection(Gsk.Path.parse("M -200 0 L 200 0"), (path, point) => {
+            found.push(Math.round(point.getPosition(path).x));
+
+            return true;
+        });
+
+        expect(found.toSorted((a, b) => a - b)).toEqual([-radius, radius]);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("a component transfer node", () => {
+    const identity = Gsk.ComponentTransfer.newIdentity();
+
+    it("uses every value of its tables in the GL renderer", () => {
+        const bounds = createRect(0, 0, 4, 1);
+        const invert = Gsk.ComponentTransfer.newTable(Array.from({ length: 256 }, (_, index) => 1 - index / 255));
+        const grays = createTexture([0, 64, 128, 255].flatMap((value) => [value, value, value, 255]));
+        const child = Gsk.TextureNode.new(grays, bounds);
+        const node = Gsk.ComponentTransferNode.new(child, invert, invert, invert, identity);
+        const { bytes } = draw(realize(Gsk.GLRenderer.new()), node, bounds);
+        expect([0, 4, 8, 12].map((offset) => bytes[offset])).toEqual([255, 191, 127, 0]);
+    });
+
+    it.each([-1, 1])("draws all of its child in the Cairo renderer when it starts at %i", (x) => {
+        const bounds = createRect(x, 0, 2, 1);
+        const child = Gsk.TextureNode.new(createTexture([...RED, ...GREEN]), bounds);
+        const node = Gsk.ComponentTransferNode.new(child, identity, identity, identity, identity);
+        const { bytes } = draw(realize(Gsk.CairoRenderer.new()), node, bounds);
+        expect([...bytes.subarray(0, 8)]).toEqual([...RED, ...GREEN]);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("a node with a perspective transform", () => {
+    it("is drawn up to the edge of the window", () => {
+        const source = `rounded-clip {
+                clip: 0 0 600 400 / 15;
+                child: transform {
+                    transform: translate(400, 200) perspective(900) rotate3d(0, 1, 0, 298) translate3d(-120, -120, -160);
+                    child: rounded-clip {
+                        clip: 0 0 240 240 / 12;
+                        child: container {
+                            color { bounds: 0 0 240 120; color: red; }
+                            color { bounds: 0 120 240 120; color: red; }
+                        }
+                    }
+                }
+            }`;
+
+        const node = requireNode(Gsk.RenderNode.deserialize(new TextEncoder().encode(source), null));
+        const { bytes, stride } = draw(realize(Gsk.GLRenderer.new()), node, createRect(0, 0, 600, 400));
+        const row = bytes.subarray(200 * stride, 201 * stride);
+        const reds = row.filter((value, index) => index % 4 === 0 && value > 200);
+        expect(reds.length).toBeGreaterThan(120);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("a displacement node", () => {
+    it("keeps its bounds when it is saved as text", () => {
+        const errors: unknown[] = [];
+
+        const parse = (text: GLib.Bytes | Uint8Array): Gsk.RenderNode | null =>
+            Gsk.RenderNode.deserialize(text, (_start, _end, error) => {
+                errors.push(error);
+            });
+
+        const saved = parse(
+            new TextEncoder().encode(`displacement {
+                bounds: 10 20 30 40;
+                child: color { bounds: 0 0 100 100; color: red; }
+                displacement: color { bounds: 0 0 100 100; color: blue; }
+            }`),
+        )?.serialize();
+
+        const bounds = saved && parse(saved)?.getBounds();
+        expect(bounds?.equal(createRect(10, 20, 30, 40))).toBe(true);
+        expect(errors).toEqual([]);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("a text node", () => {
+    it("draws nothing above its bounds", () => {
+        const renderer = realize(Gsk.CairoRenderer.new());
+        const sizes = Array.from({ length: 50 }, (_, index) => index + 10);
+
+        const clipped = sizes.filter((size) => {
+            const layout = new Gtk.Label().createPangoLayout("1 × Espresso €2.20");
+            layout.setFontDescription(Pango.FontDescription.fromString(`Sans ${String(size)}px`));
+            const snapshot = Gtk.Snapshot.new();
+            snapshot.appendLayout(layout, new Gdk.RGBA({ red: 0, green: 0, blue: 0, alpha: 1 }));
+            const node = requireNode(snapshot.toNode());
+            const { bytes, stride } = draw(renderer, node, createRect(0, 0, 900, 90));
+            const ink = bytes.findIndex((value, index) => index % 4 === 3 && value > 0);
+
+            return Math.floor(ink / stride) < Math.floor(node.getBounds().getY());
+        });
+
+        expect(clipped).toEqual([]);
+    });
+});

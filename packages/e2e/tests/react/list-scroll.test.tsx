@@ -16,7 +16,7 @@ import {
     GtkWindow,
 } from "@gtkx/jsx/gtk";
 import { useAfterLayout } from "@gtkx/react";
-import { act, render, screen, waitFor } from "@gtkx/testing";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef, type ReactElement, type ReactNode, useState } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
@@ -232,6 +232,28 @@ describe.runIf(future.v3UseGlitter)("the place of a list view", () => {
         });
 
         expect(value).toBe(0);
+    });
+
+    it("goes back to the edge with End and Home when the focus is there already", async () => {
+        await render(<List factory={evenRows()} />);
+        getList().grabFocus();
+
+        const pressFrom = async (key: string, value: number): Promise<number> => {
+            await getScrollAfter(() => {
+                getAdjustment().setValue(value);
+            });
+
+            await userEvent.keyboard(`{${key}}`);
+            await frames(getList(), 5);
+
+            return getAdjustment().getValue();
+        };
+
+        const end = await pressFrom("End", 0);
+        expect(end).toBeGreaterThan(2000);
+        await expect(pressFrom("End", 2000)).resolves.toBe(end);
+        await expect(pressFrom("Home", 2000)).resolves.toBe(0);
+        await expect(pressFrom("Home", 2000)).resolves.toBe(0);
     });
 
     it("stays at the first row when the view shrinks", async () => {

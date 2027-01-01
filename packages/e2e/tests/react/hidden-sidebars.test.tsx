@@ -12,8 +12,8 @@ import {
     AdwSidebarSection,
     AdwWindow,
 } from "@gtkx/jsx/adw";
-import { GtkBox, GtkLabel } from "@gtkx/jsx/gtk";
-import { render, screen, waitFor } from "@gtkx/testing";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { act, render, screen, userEvent, waitFor } from "@gtkx/testing";
 import { createRef } from "react";
 import { future } from "virtual:gtkx-config";
 import { describe, expect, it, vi } from "vitest";
@@ -91,5 +91,30 @@ describe.runIf(future.v3UseGlitter)("a hidden sidebar", () => {
         });
 
         expect(criticals).toEqual([]);
+    });
+});
+
+describe.runIf(future.v3UseGlitter)("the open sidebar of a collapsed AdwOverlaySplitView", () => {
+    it("closes with Escape before the page around it", async () => {
+        const outer = createRef<Adw.NavigationSplitView>();
+        const inner = createRef<Adw.OverlaySplitView>();
+
+        await render(
+            <AdwNavigationSplitView ref={outer} collapsed sidebar={<AdwNavigationPage title="List" />}>
+                <AdwNavigationPage title="Details">
+                    <AdwOverlaySplitView ref={inner} collapsed sidebar={<GtkButton name="filter" label="Filter" />} />
+                </AdwNavigationPage>
+            </AdwNavigationSplitView>,
+        );
+
+        await act(() => {
+            outer.current?.setShowContent(true);
+            inner.current?.setShowSidebar(true);
+        });
+
+        screen.getByName("filter").grabFocus();
+        await userEvent.keyboard("{Escape}");
+        expect(inner.current).toHaveObjectProperty("showSidebar", false);
+        expect(outer.current).toHaveObjectProperty("showContent", true);
     });
 });
