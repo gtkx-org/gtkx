@@ -40,6 +40,8 @@ import {
     GtkSpinButton,
     GtkStringList,
     GtkSwitch,
+    GtkTextBuffer,
+    GtkTextView,
     GtkToggleButton,
     type GtkWidgetProps,
 } from "@gtkx/jsx/gtk";
@@ -803,6 +805,16 @@ describe("text that a password field gives to another widget", () => {
 });
 
 describe.runIf(future.v3SpokenNames)("accessible names under future.v3SpokenNames", () => {
+    it("leaves a cell that holds a text view without a name", async () => {
+        await render(
+            <GtkBox name="cell" accessibleRole={Gtk.AccessibleRole.GRID_CELL}>
+                <GtkTextView buffer={<GtkTextBuffer text="Dear Ada" />} />
+            </GtkBox>,
+        );
+
+        expect(computeAccessibleName(screen.getByName("cell"))).toBe("");
+    });
+
     it("leaves a font button's font, a page title and an outer row naming nothing", async () => {
         await renderUnspokenNames();
         const font = screen.getByRole(Gtk.AccessibleRole.GROUP, { name: "Pick a font" });

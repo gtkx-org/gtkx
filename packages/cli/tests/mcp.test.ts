@@ -220,6 +220,7 @@ describe("gtkx mcp", () => {
                 <GtkBox orientation={Gtk.Orientation.VERTICAL}>
                     <GtkPasswordEntry accessibleLabel="Password" text="secret-1" />
                     <GtkEntry accessibleLabel="Token" visibility={false} text="secret-2" />
+                    <GtkEntry accessibleLabel="Pin" visibility={false} invisibleChar={0} text="secret-4" />
                     <GtkEntry accessibleLabel="User" text="ada" />
                     <GtkListBox>
                         <AdwPasswordEntryRow
@@ -244,6 +245,7 @@ describe("gtkx mcp", () => {
                 expect(fields.map(({ name, text }) => [name, text])).toEqual([
                     ["Password", hidden],
                     ["Token", hidden],
+                    ["Pin", " ".repeat(8)],
                     ["User", "ada"],
                     ["Passphrase", hidden],
                 ]);

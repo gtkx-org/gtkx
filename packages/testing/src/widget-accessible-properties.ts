@@ -185,10 +185,10 @@ const getWidgetText = (widget: Gtk.Accessible): string | null =>
 
 const nonEmptyText = (text: string | null): string | null => (text === null || text === "" ? null : text);
 
-const readDisplayedText = (widget: EditableTarget): string => {
+const readDisplayedText = (widget: Gtk.Editable): string => {
     const field = findTextField(widget);
 
-    return field === null ? readEditableText(widget) : (readAccessibleTextContents(field) ?? "");
+    return field === null ? widget.getText() : (readAccessibleTextContents(field) ?? "");
 };
 
 const getWidgetMaskedText = (widget: Gtk.Accessible): string | null =>
@@ -680,7 +680,7 @@ const getRelatedParts = (
 
 const getControlValueParts = (accessible: Gtk.Accessible, role: Gtk.AccessibleRole): string[] | null => {
     if (role === Gtk.AccessibleRole.TEXT_BOX) {
-        const text = isEditable(accessible) ? readDisplayedText(accessible) : null;
+        const text = accessible instanceof Gtk.Editable ? readDisplayedText(accessible) : null;
 
         return hasVisibleText(text) ? [text] : [];
     }
