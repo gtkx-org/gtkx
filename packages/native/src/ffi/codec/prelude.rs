@@ -307,7 +307,7 @@ pub(super) fn terminated_view_storage(view: &value::TypedView) -> ffi::StashStor
 }
 
 pub(super) fn full_transfer_stash(ptr: *mut c_void, release: ffi::ReleaseKind) -> ffi::Stash {
-    ffi::Stash::Storage(ffi::StashStorage::unit(ptr).with_pending_transfer(ptr, release))
+    ffi::PendingTransfer::new(ptr, release).into_stash()
 }
 
 pub(super) fn finalize_container_stash(

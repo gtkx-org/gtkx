@@ -53,6 +53,10 @@ type SizeOrAllDescriptor = Int64Descriptor & {
     isSizeOrAll: true;
 };
 
+type HeadRoomDescriptor = Uint64Descriptor & {
+    isHeadRoom: true;
+};
+
 type TypeDescriptor = BigUint64Descriptor & {
     type: true;
 };
@@ -141,6 +145,7 @@ const uint32T: Uint32Descriptor = { kind: "uint32" };
 const int64T: Int64Descriptor = { kind: "int64" };
 const uint64T: Uint64Descriptor = { kind: "uint64" };
 const sizeOrAllT: SizeOrAllDescriptor = { kind: "int64", isSizeOrAll: true };
+const headRoomT: HeadRoomDescriptor = { kind: "uint64", isHeadRoom: true };
 const bigint64T: BigInt64Descriptor = { kind: "bigint64" };
 const biguint64T: BigUint64Descriptor = { kind: "biguint64" };
 const gtypeT: TypeDescriptor = { kind: "biguint64", type: true };
@@ -172,6 +177,9 @@ const opaqueTypeName = (name: symbol): string => {
 
 const isSizeOrAllDescriptor = (descriptor: Descriptor): descriptor is SizeOrAllDescriptor =>
     descriptor.kind === "int64" && "isSizeOrAll" in descriptor;
+
+const isHeadRoomDescriptor = (descriptor: Descriptor): descriptor is HeadRoomDescriptor =>
+    descriptor.kind === "uint64" && "isHeadRoom" in descriptor;
 
 const isGtypeDescriptor = (descriptor: Descriptor): descriptor is TypeDescriptor =>
     descriptor.kind === "biguint64" && "type" in descriptor;
@@ -555,11 +563,13 @@ export {
     int64T,
     uint64T,
     sizeOrAllT,
+    headRoomT,
     bigint64T,
     biguint64T,
     gtypeT,
     isGtypeDescriptor,
     isSizeOrAllDescriptor,
+    isHeadRoomDescriptor,
     float32T,
     float64T,
     booleanT,

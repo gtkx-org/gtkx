@@ -94,6 +94,10 @@ fn call_js_function<'e>(
         .map_err(CallbackError::Thrown)
 }
 
+/// What a callback gave its C callers without transferring it, each value under the index of the
+/// output argument it was written to, or under `None` when the callback returned it.
+type KeptOutputs = RefCell<HashMap<Option<usize>, Stash>>;
+
 /// What a callback stands in for on the C side, which decides how a call it cannot run is named.
 #[derive(Clone, Copy, Default)]
 pub(crate) enum CallbackRole {
@@ -212,9 +216,8 @@ pub struct ClosureData {
     failed_in: Cell<Option<u64>>,
     retained_bytes: RefCell<HashMap<CString, *mut c_char>>,
     retained_containers: RefCell<Vec<Stash>>,
-    returned_container: RefCell<Option<Stash>>,
+    kept_outputs: KeptOutputs,
     instance_return_quark: OnceCell<glib::Quark>,
-    retained_transfers: RefCell<Vec<crate::ffi::PendingTransfer>>,
 }
 
 impl Deref for ClosureData {
@@ -247,9 +250,8 @@ impl ClosureData {
             failed_in: Cell::new(None),
             retained_bytes: RefCell::new(HashMap::new()),
             retained_containers: RefCell::new(Vec::new()),
-            returned_container: RefCell::new(None),
+            kept_outputs: KeptOutputs::default(),
             instance_return_quark: OnceCell::new(),
-            retained_transfers: RefCell::new(Vec::new()),
         }
     }
 }
@@ -274,8 +276,7 @@ impl ClosureData {
             unsafe { glib::ffi::g_free(ptr.cast()) };
         }
         self.retained_containers.borrow_mut().clear();
-        self.returned_container.borrow_mut().take();
-        self.retained_transfers.borrow_mut().clear();
+        self.kept_outputs.borrow_mut().clear();
     }
 }
 
@@ -935,8 +936,8 @@ impl ClosureData {
                     .map_err(|e| CallbackError::Infrastructure(e.into()))?)
             };
             let mut written = Vec::new();
-            let returned = self
-                .flush_refs(&env, &ref_slots, &mut written)
+            // SAFETY: as above.
+            let returned = unsafe { self.flush_refs(&env, args, &ref_slots, &mut written) }
                 .and_then(|()| {
                     // SAFETY: as above.
                     unsafe { self.write_return(&env, args, result, &ret) }
@@ -1132,7 +1133,8 @@ impl ClosureData {
     ///
     /// # Safety
     ///
-    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    /// `args` must be the libffi argument array of the invocation this closure is handling, and
+    /// `result` its return word.
     unsafe fn write_return(
         &self,
         env: &Env,
@@ -1146,11 +1148,16 @@ impl ClosureData {
             self.write_retained_bytes_return(result, value);
             return Ok(None);
         }
-        if self.return_type_is_borrowed_container() {
-            // SAFETY: the caller passes the argument array of the invocation being handled.
-            return unsafe { self.write_retained_container_return(env, args, result, value) };
-        }
+        // SAFETY: `result` is the return word of the invocation being handled, as for this function.
         let slot = unsafe { crate::ffi::Slot::new(result) };
+        if is_borrowed_container(&self.return_codec)
+            && let Ok(value) = value
+        {
+            // SAFETY: as for this function, and `slot` is the return word.
+            return unsafe {
+                self.write_kept_container(env, args, None, &self.return_codec, slot, *value)
+            };
+        }
         if let Codec::Array(array) = &self.return_codec {
             return array.write_counted_return(*env, slot, value);
         }
@@ -1196,27 +1203,20 @@ impl ClosureData {
         Ok(())
     }
 
-    fn return_type_is_borrowed_container(&self) -> bool {
-        match &self.return_codec {
-            Codec::Array(array_codec) => array_codec.ownership.is_borrowed(),
-            Codec::HashTable(hash_table_codec) => hash_table_codec.ownership.is_borrowed(),
-            _ => false,
-        }
-    }
-
     pub fn retain_container(&self, stash: Stash) {
         self.retained_containers.borrow_mut().push(stash);
     }
 
-    fn retain_transfer(&self, transfer: crate::ffi::PendingTransfer) {
-        self.retained_transfers.borrow_mut().push(transfer);
-    }
-
     /// Writes each output argument the callback set, and adds the number of elements of each array
     /// it wrote to `written`.
-    fn flush_refs(
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array of the invocation this closure is handling.
+    unsafe fn flush_refs(
         &self,
         env: &Env,
+        args: *const *const c_void,
         ref_slots: &[RefSlot<'_>],
         written: &mut Vec<(CountedArray, usize)>,
     ) -> Result<(), CallbackError> {
@@ -1229,86 +1229,94 @@ impl ClosureData {
                 .get_named_property::<Unknown<'_>>("value")
                 .map_err(|error| CallbackError::Infrastructure(error.into()))?;
             let target = unsafe { crate::ffi::Slot::new(slot.inner_ptr) };
-            let transfer = match slot.inner_codec {
+            let output = match slot.inner_codec {
+                codec if is_borrowed_container(codec) => {
+                    let index = Some(slot.index);
+                    // SAFETY: as for this function, and `target` is the output argument at `index`.
+                    unsafe { self.write_kept_container(env, args, index, codec, target, new_value) }
+                        .map(|extent| (None, extent))
+                }
+                Codec::Bytes(bytes) if bytes.ownership.is_borrowed() => {
+                    self.intern_bytes(new_value).map(|ptr| {
+                        // SAFETY: the slot is the C caller's output argument, which takes a pointer.
+                        unsafe { target.store(ptr.cast()) };
+                        (None, None)
+                    })
+                }
                 Codec::Array(array) => array
                     .write_value_with_extent(*env, target, new_value, slot.init, slot.array_extent)
-                    .map(|(transfer, extent)| {
-                        written.push((CountedArray::Argument(slot.index), extent));
-                        transfer
-                    }),
+                    .map(|(transfer, extent)| (transfer, Some(extent))),
                 Codec::Struct(_) if slot.init.is_initialized() => {
-                    StructCodec::write_lent_back(target, new_value).map(|()| None)
+                    StructCodec::write_lent_back(target, new_value).map(|()| (None, None))
                 }
-                codec => codec.write_value_to_ptr(env, target, new_value, slot.init),
+                codec => codec
+                    .write_value_to_ptr(env, target, new_value, slot.init)
+                    .map(|transfer| (transfer, None)),
             };
-            match transfer {
-                Ok(Some(transfer)) => self.retain_transfer(transfer),
-                Ok(None) => {}
-                Err(error) => return Err(self.rejected_result(*env, error)),
+            let (transfer, extent) = output.map_err(|error| self.rejected_result(*env, error))?;
+            written.extend(extent.map(|extent| (CountedArray::Argument(slot.index), extent)));
+            if let Some(transfer) = transfer {
+                // SAFETY: as for this function.
+                unsafe { self.keep_output(args, Some(slot.index), transfer.into_stash()) }
+                    .map_err(CallbackError::Infrastructure)?;
             }
         }
 
         Ok(())
     }
 
-    /// Writes a returned container the callback keeps alive, and returns the number of elements
-    /// of an array it wrote, or the error that kept the container from being encoded.
+    /// Writes a container that the callback keeps alive into `slot`, and returns the number of
+    /// elements of an array it wrote, or the error that kept the container from being encoded.
+    /// `output` is the index of the argument that holds the slot, or `None` for the result.
     ///
     /// # Safety
     ///
-    /// `args` must be the libffi argument array of the invocation this closure is handling.
-    unsafe fn write_retained_container_return(
+    /// `args` must be the libffi argument array of the invocation this closure is handling, and
+    /// `slot` the location that its C caller reads `output` from.
+    unsafe fn write_kept_container(
         &self,
         env: &Env,
         args: *const *const c_void,
-        result: *mut c_void,
-        value: &Result<Unknown<'_>, ()>,
+        output: Option<usize>,
+        codec: &Codec,
+        slot: crate::ffi::Slot,
+        value: Unknown<'_>,
     ) -> anyhow::Result<Option<usize>> {
-        let built = match (value, &self.return_codec) {
-            (Ok(value), Codec::Array(array)) => {
-                let (stash, extent) = array.encode_owned_counted(*env, *value)?;
-                Some((stash, Some(extent)))
-            }
-            (Ok(value), codec) => Some((codec.encode_owned(env, *value)?, None)),
-            (Err(()), _) => None,
-        };
-        let (ptr, extent) = match built {
-            // SAFETY: the caller passes the argument array of the invocation being handled.
-            Some((stash, extent)) => (
-                unsafe { self.keep_returned_container(args, stash) }?,
-                extent,
-            ),
-            None => (std::ptr::null_mut(), None),
-        };
-        unsafe { crate::ffi::Slot::new(result).store(ptr) };
-        Ok(if ptr.is_null() {
-            matches!(self.return_codec, Codec::Array(_)).then_some(0)
+        let (stash, extent) = if let Codec::Array(array) = codec {
+            let (stash, extent) = array.encode_owned_counted(*env, value)?;
+            (stash, Some(extent))
         } else {
-            extent
-        })
+            (codec.encode_owned(env, value)?, None)
+        };
+        // SAFETY: as for this function.
+        let container = unsafe { self.keep_output(args, output, stash) }?;
+        // SAFETY: as for this function, and the output is a pointer, which the caller does not own.
+        unsafe { slot.store(container) };
+        Ok(extent)
     }
 
-    /// Keeps the storage of a returned container for as long as its C caller can read it, and
-    /// returns the pointer to give the caller. A vfunc implements a getter whose result belongs to
-    /// the instance it was called on, so its storage stays on that instance until the vfunc
-    /// returns other values there or the instance is finalized; another callback's storage stays
-    /// until it returns other values or is freed. A result that holds the values kept already is
-    /// transferred as the kept storage, which an earlier caller may still be reading.
+    /// Keeps the storage of an output for as long as its C caller can read it, and returns the
+    /// pointer to give the caller. What a vfunc gives without transferring it belongs to the
+    /// instance it was called on, so its storage stays on that instance until the vfunc gives other
+    /// values there or the instance is finalized; another callback's storage stays until it gives
+    /// other values or is freed. A container that holds the values kept already is given as the
+    /// kept storage, which an earlier caller may still be reading.
     ///
     /// # Safety
     ///
     /// `args` must be the libffi argument array of the invocation this closure is handling.
-    unsafe fn keep_returned_container(
+    unsafe fn keep_output(
         &self,
         args: *const *const c_void,
+        output: Option<usize>,
         stash: Stash,
     ) -> anyhow::Result<*mut c_void> {
         if !matches!(self.role.get(), CallbackRole::Vfunc) {
-            return keep_changed_container(&self.returned_container, stash);
+            return keep_changed_output(&self.kept_outputs, output, stash);
         }
         // SAFETY: the caller passes the argument array of a vfunc that is running.
         let kept = unsafe { self.instance_return(args) };
-        keep_changed_container(&kept.container, stash)
+        keep_changed_output(&kept.outputs, output, stash)
     }
 
     /// Remembers the object a vfunc returned on its instance, without keeping it alive.
@@ -1351,7 +1359,7 @@ impl ClosureData {
         Some(object as u64)
     }
 
-    /// What this vfunc last returned on the instance it is called on.
+    /// What this vfunc last gave its C callers on the instance it is called on.
     ///
     /// # Safety
     ///
@@ -1371,7 +1379,7 @@ impl ClosureData {
                 gobject_ffi::g_object_get_qdata(instance, quark).cast::<InstanceReturn>();
             if kept.is_null() {
                 kept = Box::into_raw(Box::new(InstanceReturn {
-                    container: RefCell::new(None),
+                    outputs: KeptOutputs::default(),
                     object: glib::WeakRef::new(),
                     owner: Arc::clone(&self.owner),
                 }));
@@ -1386,55 +1394,59 @@ impl ClosureData {
         }
     }
 
-    fn intern_bytes_return(&self, value: &Result<Unknown<'_>, ()>) -> *mut c_char {
-        let Ok(unknown) = value else {
-            return std::ptr::null_mut();
+    /// The copy of a string that this callback gives its C callers without transferring it, which
+    /// stays for as long as the callback, or null for `null`.
+    fn intern_bytes(&self, value: Unknown<'_>) -> anyhow::Result<*mut c_char> {
+        let Some(bytes) = read_bytes(value)? else {
+            return Ok(std::ptr::null_mut());
         };
-        let Ok(Some(bytes)) = read_bytes(*unknown) else {
-            return std::ptr::null_mut();
-        };
-        let Ok(key) = CString::new(bytes) else {
-            return std::ptr::null_mut();
-        };
+        let key = CString::new(bytes)?;
         let mut retained = self.retained_bytes.borrow_mut();
         if let Some(&existing) = retained.get(&key) {
-            return existing;
+            return Ok(existing);
         }
-        let Ok(ptr) = bytes_to_glib_full(key.as_bytes()) else {
-            return std::ptr::null_mut();
-        };
+        let ptr = bytes_to_glib_full(key.as_bytes())?;
         retained.insert(key, ptr);
 
-        ptr
+        Ok(ptr)
     }
 
     fn write_retained_bytes_return(&self, result: *mut c_void, value: &Result<Unknown<'_>, ()>) {
-        let ptr = self.intern_bytes_return(value);
+        let ptr = value
+            .ok()
+            .and_then(|value| self.intern_bytes(value).ok())
+            .unwrap_or(std::ptr::null_mut());
         unsafe { crate::ffi::Slot::new(result).store(ptr.cast()) };
     }
 }
 
-/// Keeps `stash` in `kept` in place of what `kept` held, unless that reads the same values, and
-/// returns the pointer of the storage `kept` holds then.
-fn keep_changed_container(
-    kept: &RefCell<Option<Stash>>,
+/// Whether a callback gives its C caller a container of this codec without transferring it.
+fn is_borrowed_container(codec: &Codec) -> bool {
+    matches!(codec, Codec::Array(_) | Codec::HashTable(_)) && codec.transfer().is_borrowed()
+}
+
+/// Keeps `stash` in `kept` in place of what `kept` held for the same output, unless that reads the
+/// same values, and returns the pointer of the storage `kept` holds then.
+fn keep_changed_output(
+    kept: &KeptOutputs,
+    output: Option<usize>,
     stash: Stash,
 ) -> anyhow::Result<*mut c_void> {
-    let mut kept = kept.borrow_mut();
-    if let Some(previous) = kept.as_ref()
-        && matches!((previous, &stash), (Stash::Storage(a), Stash::Storage(b)) if a.reads_same_as(b))
+    if let Some(Stash::Storage(previous)) = kept.borrow().get(&output)
+        && matches!(&stash, Stash::Storage(built) if previous.reads_same_as(built))
     {
-        return previous.as_ptr("container return");
+        return Ok(previous.ptr());
     }
-    let ptr = stash.as_ptr("container return")?;
-    *kept = Some(stash);
+    let ptr = stash.as_ptr("kept output")?;
+    let replaced = kept.borrow_mut().insert(output, stash);
+    drop(replaced);
     Ok(ptr)
 }
 
-/// What a vfunc last returned on one instance, which the instance holds in its qdata: a container
-/// it keeps for the C caller, or an object to return again from a skipped call.
+/// What a vfunc last gave its C callers on one instance, which the instance holds in its qdata: the
+/// outputs it keeps for them, and an object to return again from a skipped call.
 struct InstanceReturn {
-    container: RefCell<Option<Stash>>,
+    outputs: KeptOutputs,
     object: glib::WeakRef<glib::Object>,
     owner: Arc<Owner>,
 }
@@ -1443,17 +1455,17 @@ impl InstanceReturn {
     fn next_quark() -> glib::Quark {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        glib::Quark::from_str(format!("gtkx-returned-container-{id}"))
+        glib::Quark::from_str(format!("gtkx-kept-outputs-{id}"))
     }
 
-    /// Frees the container once its instance is finalized, on the thread that owns it, since its
+    /// Frees the outputs once their instance is finalized, on the thread that owns it, since its
     /// storage can hold handles that only that thread may release.
     ///
     /// # Safety
     ///
     /// `data` must be a pointer `instance_return` obtained from `Box::into_raw`, passed once.
     unsafe extern "C" fn release(data: *mut c_void) {
-        guard_ffi_boundary("returned container release", || {
+        guard_ffi_boundary("kept output release", || {
             // SAFETY: the caller passes the box `instance_return` stored, once.
             let kept = unsafe { Box::from_raw(data.cast::<Self>()) };
             if kept.owner.is_current_thread() {
@@ -1461,7 +1473,7 @@ impl InstanceReturn {
             }
             let owner = Arc::clone(&kept.owner);
             let address = Box::into_raw(kept) as usize;
-            owner.invoke("returned container release", move || {
+            owner.invoke("kept output release", move || {
                 // SAFETY: `address` came from `Box::into_raw` above, and only this work frees it.
                 drop(unsafe { Box::from_raw(address as *mut Self) });
             });

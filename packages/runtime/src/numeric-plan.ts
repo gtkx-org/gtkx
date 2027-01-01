@@ -1,6 +1,6 @@
 import type { Descriptor } from "./descriptor-types.js";
 import type { Descriptor as NativeDescriptor } from "./native.js";
-import { isGtypeDescriptor, isSizeOrAllDescriptor } from "./descriptors.js";
+import { isGtypeDescriptor, isHeadRoomDescriptor, isSizeOrAllDescriptor } from "./descriptors.js";
 
 type NumericKind =
     | "int8"
@@ -116,10 +116,11 @@ const floatPlan = (descriptor: Extract<Descriptor, { kind: "float32" | "float64"
 
 const wholeNumberPlan = (descriptor: Extract<Descriptor, { kind: "int64" | "uint64" }>): NumericPlan => {
     const range = isSizeOrAllDescriptor(descriptor) ? "sizeOrAll" : descriptor.kind;
+    const encode = (value: unknown): bigint => BigInt(integer(value, range));
 
     return {
         abi: { kind: descriptor.kind === "int64" ? "bigint64" : "biguint64", isDirectWord: true },
-        encode: (value: unknown) => BigInt(integer(value, range)),
+        encode: isHeadRoomDescriptor(descriptor) ? () => 0n : encode,
         decode: exactNumber,
     };
 };

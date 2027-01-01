@@ -1,24 +1,19 @@
 import type * as Gio from "@gtkx/gi/gio";
 import type * as GLib from "@gtkx/gi/glib";
 import type * as GObject from "@gtkx/gi/gobject";
-import { typeFromName } from "@gtkx/runtime";
+import { registerClass, typeFromName } from "@gtkx/runtime";
 import runtimeManifest from "@gtkx/runtime/package.json" with { type: "json" };
 import { resolveExecutable, toCamelIdentifier } from "@gtkx/utils";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
 import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type ContentType = { simple: () => string };
-
-type Filter = Record<
-    "filter" | "complete" | "vfuncFilter" | "vfuncComplete",
-    (input: Uint8Array, prespace: number) => [Iterable<number>, number]
->;
-
+type FilterChain = { chain: (first: Filter, second: Filter, text: string) => string };
 type Address = { addMember: (member: Address) => void; format: () => string };
 type SqlPart = { getName: () => string };
 
@@ -28,6 +23,7 @@ type Stream = {
     setOwner: (isOwner: boolean) => void;
 };
 
+const HEAD_ROOM = 16;
 const directory = mkdtempSync(join(tmpdir(), "gtkx-library-ownership-"));
 const library = join(directory, "libgtkx-library-ownership.so");
 
@@ -132,27 +128,42 @@ const bytes = (length: number, cType: string) =>
 
 const strings = (cType: string) => `<array name="GLib.PtrArray" c:type="${cType}"><type name="utf8"/></array>`;
 
-const filterSignature = signature(
-    nothing,
-    self("MimeFilter", "CamelMimeFilter*"),
-    parameter("in", bytes(1, "const gchar*")),
-    parameter("len", type("gsize", "gsize")),
-    parameter("prespace", type("gsize", "gsize")),
-    output("out", bytes(4, "gchar**")),
-    output("outlen", type("gsize", "gsize*")),
-    output("outprespace", type("gsize", "gsize*")),
-);
+const filterSlot = (symbolPrefix: string, name: string, contents: string) => `
+    ${callable("method", `${symbolPrefix}_${name}`, name, contents)}
+    <virtual-method name="${name}" invoker="${name}">${contents}</virtual-method>`;
 
-const filterSlot = (name: string) => `
-    ${callable("method", `camel_mime_filter_${name}`, name, filterSignature)}
-    <virtual-method name="${name}" invoker="${name}">${filterSignature}</virtual-method>`;
-
-const filterField = (name: string) => `
-    <field name="${name}"><callback name="${name}">${filterSignature
+const filterField = (name: string, contents: string) => `
+    <field name="${name}"><callback name="${name}">${contents
         .replace('<instance-parameter name="self"', '<parameter name="self"')
         .replace("</instance-parameter>", "</parameter>")
         .replace('length="1"', 'length="2"')
         .replace('length="4"', 'length="5"')}</callback></field>`;
+
+const filterClass = (name: string, cType: string, symbolPrefix: string, out: string) => {
+    const filter = type(name, `${cType}*`);
+
+    const contents = signature(
+        nothing,
+        self(name, `${cType}*`),
+        parameter("in", bytes(1, "const gchar*")),
+        parameter("len", type("gsize", "gsize")),
+        parameter("prespace", type("gsize", "gsize")),
+        out,
+        output("outlen", type("gsize", "gsize*")),
+        output("outprespace", type("gsize", "gsize*")),
+    );
+
+    return `
+        <class name="${name}" c:type="${cType}" parent="GObject.Object" glib:type-name="${cType}"
+          glib:get-type="${symbolPrefix}_get_type" glib:type-struct="${name}Class">
+          ${filterSlot(symbolPrefix, "filter", contents)}${filterSlot(symbolPrefix, "complete", contents)}
+        </class>
+        <record name="${name}Class" c:type="${cType}Class" glib:is-gtype-struct-for="${name}">
+          <field name="parent_class">${type("GObject.ObjectClass", "GObjectClass")}</field>
+          ${filterField("filter", contents)}${filterField("complete", contents)}
+        </record>
+        ${callable("function", "camel_mime_filter_chain", "chain", signature(returns(type("utf8", "gchar*")), parameter("first", filter), parameter("second", filter), parameter("text", type("utf8", "const gchar*"))))}`;
+};
 
 const address = type("HeaderAddress", "CamelHeaderAddress*");
 const addresses = `<array c:type="CamelHeaderAddress**">${address}</array>`;
@@ -195,6 +206,13 @@ const expectTaken = async (identifier: string, args: readonly unknown[], text: s
     expect([identifier, Gda.getTaken()]).toEqual([identifier, text]);
 };
 
+declare class Filter extends GObject.Object {
+    filter(input: Uint8Array, prespace: number): [Iterable<number>, number];
+    complete(input: Uint8Array, prespace: number): [Iterable<number>, number];
+    vfuncFilter(input: Uint8Array, prespace: number): [Iterable<number>, number];
+    vfuncComplete(input: Uint8Array, prespace: number): [Iterable<number>, number];
+}
+
 execFileSync(resolveExecutable("gcc"), [
     "-shared",
     "-fPIC",
@@ -225,14 +243,7 @@ repository(
        ${callable("function", "camel_header_address_list_append_list", "list_append_list", signature(nothing, parameter("addrlistp", addresses), parameter("addrs", addresses)))}
        ${callable("function", "camel_header_address_list_clear", "list_clear", signature(nothing, parameter("addrlistp", addresses)))}
      </record>
-     <class name="MimeFilter" c:type="CamelMimeFilter" parent="GObject.Object" glib:type-name="CamelMimeFilter"
-       glib:get-type="camel_mime_filter_get_type" glib:type-struct="MimeFilterClass">
-       ${filterSlot("filter")}${filterSlot("complete")}
-     </class>
-     <record name="MimeFilterClass" c:type="CamelMimeFilterClass" glib:is-gtype-struct-for="MimeFilter">
-       <field name="parent_class">${type("GObject.ObjectClass", "GObjectClass")}</field>
-       ${filterField("filter")}${filterField("complete")}
-     </record>
+     ${filterClass("MimeFilter", "CamelMimeFilter", "camel_mime_filter", output("out", bytes(4, "gchar**")))}
      ${callable("function", "camel_mime_parser_content_type", "parser_content_type", signature(returns(type("ContentType", "CamelContentType*"))))}
      ${callable(
          "function",
@@ -272,7 +283,13 @@ repository(
     "GMime",
     "3.0",
     "g_mime",
-    `<class name="Stream" c:type="GMimeStream" parent="GObject.Object" glib:type-name="GMimeStream"
+    `${filterClass(
+        "Filter",
+        "GMimeFilter",
+        "g_mime_filter",
+        parameter("outbuf", bytes(4, "char**"), 'direction="out" caller-allocates="0" transfer-ownership="none"'),
+    )}
+     <class name="Stream" c:type="GMimeStream" parent="GObject.Object" glib:type-name="GMimeStream"
        glib:get-type="g_mime_stream_get_type">
        ${callable("method", "g_mime_stream_length", "length", signature(returns(type("guint", "guint"), "none"), self("Stream", "GMimeStream*")))}
        ${callable("method", "g_mime_stream_mem_set_byte_array", "set_byte_array", signature(nothing, self("Stream", "GMimeStream*"), parameter("array", byteArray)))}
@@ -421,14 +438,14 @@ await runCodegen({
 const { SimpleAction, Vfs } = (await import(join(linkDir, "gio", "index.js"))) as typeof Gio;
 const { ParamFlags, paramSpecBoolean, Value } = (await import(join(linkDir, "gobject", "index.js"))) as typeof GObject;
 
-const Camel = (await import(join(linkDir, "camel", "index.js"))) as {
+const Camel = (await import(join(linkDir, "camel", "index.js"))) as FilterChain & {
     HeaderAddress: {
         newName: (name: string) => Address;
         listAppend: (list: Address[], address: Address) => void;
         listAppendList: (list: Address[], addresses: Address[]) => void;
         listClear: (list: Address[]) => void;
     };
-    MimeFilter: new () => Filter;
+    MimeFilter: typeof Filter;
     attrList: () => [string[], string[]];
     parserContentType: () => ContentType;
     parserStep: () => [number, Iterable<number>];
@@ -437,7 +454,8 @@ const Camel = (await import(join(linkDir, "camel", "index.js"))) as {
     strstrcase: (haystack: string, needle: string) => string;
 };
 
-const GMime = (await import(join(linkDir, "gmime", "index.js"))) as {
+const GMime = (await import(join(linkDir, "gmime", "index.js"))) as FilterChain & {
+    Filter: typeof Filter;
     getCertificate: () => Gio.SimpleAction;
     streamGioNew: (file: Gio.File) => Stream;
     streamGioNewWithBounds: (file: Gio.File, start: bigint, end: bigint) => Stream;
@@ -487,17 +505,63 @@ test("reads the data and the content type that a Camel parser keeps", async () =
     expect(await expectSameAfterCollection(Camel.parserContentType, (type) => type.simple())).toBe("text/plain");
 });
 
-test("reads the output that a Camel filter keeps, from its methods and its virtual functions", () => {
-    const filter = new Camel.MimeFilter();
+describe.each([
+    ["Camel", Camel.MimeFilter, Camel.chain],
+    ["GMime", GMime.Filter, GMime.chain],
+] as const)("a %s filter", (name, Filter, chain) => {
+    class Doubled extends Filter {
+        override vfuncFilter(input: Uint8Array): [number[], number] {
+            return [[...input, ...input], HEAD_ROOM];
+        }
 
-    for (const name of ["filter", "complete", "vfuncFilter", "vfuncComplete"] as const) {
-        const outputs = ["one", "two"].map((text) => filter[name](encode(text), 2));
-
-        expect(outputs.map(([data, prespace]) => [decode(data), prespace])).toEqual([
-            ["ONE", 2],
-            ["TWO", 2],
-        ]);
+        override vfuncComplete(input: Uint8Array): [Uint8Array, number] {
+            return [Uint8Array.from([...input, ...input]), HEAD_ROOM];
+        }
     }
+
+    class Exclaimed extends Filter {
+        override vfuncFilter(input: Uint8Array, prespace: number): [Iterable<number>, number] {
+            const [output, room] = super.vfuncFilter(input, prespace);
+
+            return [Uint8Array.from([...output, ...encode("!")]), room];
+        }
+    }
+
+    registerClass(Doubled, { typeName: `${name}Doubled` });
+    registerClass(Exclaimed, { typeName: `${name}Exclaimed` });
+
+    test("gives the output it keeps to its methods and its virtual functions", () => {
+        const filter = new Filter();
+
+        for (const method of ["filter", "complete", "vfuncFilter", "vfuncComplete"] as const) {
+            const outputs = ["one", "two"].map((text) => filter[method](encode(text), HEAD_ROOM));
+            expect(outputs.map(([data]) => decode(data))).toEqual(["ONE", "TWO"]);
+        }
+    });
+
+    test("gives the output of virtual functions written in JavaScript", async () => {
+        await expectReleased(() => {
+            const filter = new Doubled();
+
+            for (const method of ["filter", "complete"] as const) {
+                const outputs = ["one", "two", "two", ""].map((text) => filter[method](encode(text), 0));
+                expect(outputs.map(([data]) => decode(data))).toEqual(["oneone", "twotwo", "twotwo", ""]);
+            }
+
+            return [filter];
+        });
+    });
+
+    test("gives the output of its parent class from a virtual function written in JavaScript", () => {
+        const outputs = ["one", "two"].map((text) => new Exclaimed().filter(encode(text), 0));
+        expect(outputs.map(([data]) => decode(data))).toEqual(["ONE!", "TWO!"]);
+    });
+
+    test("keeps each output for the filters after it in a stream", () => {
+        expect(chain(new Doubled(), new Doubled(), "ab")).toBe("abab abababab");
+        expect(chain(new Doubled(), new Filter(), "ab")).toBe("abab ABAB");
+        expect(chain(new Filter(), new Exclaimed(), "ab")).toBe("AB AB!");
+    });
 });
 
 test("reads the strings that Camel keeps and gives it those it takes over", () => {
