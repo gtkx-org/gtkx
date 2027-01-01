@@ -1,0 +1,201 @@
+import type { Meta, Preview, StoryObj } from "@gtkx/storybook";
+import type { ReactNode } from "react";
+import * as Gtk from "@gtkx/gi/gtk";
+import { AdwDialog, AdwWindow } from "@gtkx/jsx/adw";
+import { GtkBox, GtkButton, GtkLabel } from "@gtkx/jsx/gtk";
+import { composeStories, composeStory } from "@gtkx/storybook";
+import { cleanup, screen } from "@gtkx/testing";
+import { useEffect, useState } from "react";
+import { describe, expect, it, onTestFinished } from "vitest";
+
+type GreetingProps = { greeting: string };
+
+const session = { user: "nobody" };
+
+const signIn = () => {
+    session.user = "Ada";
+
+    return () => {
+        session.user = "nobody";
+    };
+};
+
+const Greeting = ({ greeting }: GreetingProps): ReactNode => <GtkLabel>{`${greeting}, ${session.user}`}</GtkLabel>;
+
+const greetingMeta = {
+    component: Greeting,
+    args: { greeting: "Hello" },
+    beforeEach: signIn,
+} satisfies Meta<typeof Greeting>;
+
+describe("run", () => {
+    it("renders the story with the state of its beforeEach and restores it after the test", async () => {
+        onTestFinished(() => {
+            expect(session.user).toBe("nobody");
+        });
+
+        const { SignedIn } = composeStories({ default: greetingMeta, SignedIn: {} });
+        await SignedIn.run();
+        expect(screen.getByText("Hello, Ada")).toBeVisible();
+    });
+
+    it("runs every scope, the story and its play function in order and undoes them in reverse", async () => {
+        const calls: string[] = [];
+
+        const record =
+            (scope: string): NonNullable<Meta["beforeEach"]> =>
+            ({ id, args, globals }) => {
+                calls.push(`${scope} ${id} ${String(args.label)} ${String(globals.theme)}`);
+
+                return () => calls.push(`undo ${scope}`);
+            };
+
+        const Recorder = ({ label }: { label: string }): ReactNode => {
+            useEffect(() => {
+                calls.push(`mount ${label}`);
+
+                return () => {
+                    calls.push(`unmount ${label}`);
+                };
+            }, [label]);
+
+            return <GtkLabel label={label} />;
+        };
+
+        const preview: Preview = { beforeEach: record("preview"), initialGlobals: { theme: "dark" } };
+
+        const { Shown } = composeStories(
+            {
+                default: { title: "Stories", component: Recorder, beforeEach: [record("first"), record("second")] },
+                Shown: {
+                    args: { label: "Save" },
+                    beforeEach: record("story"),
+                    play: () => {
+                        calls.push("play");
+                    },
+                },
+            },
+            preview,
+        );
+
+        await Shown.run();
+        await cleanup();
+
+        expect(calls).toEqual([
+            "preview stories--shown Save dark",
+            "first stories--shown Save dark",
+            "second stories--shown Save dark",
+            "story stories--shown Save dark",
+            "mount Save",
+            "play",
+            "unmount Save",
+            "undo story",
+            "undo second",
+            "undo first",
+            "undo preview",
+        ]);
+    });
+
+    it("plays the story with queries, user events and steps for its widgets", async () => {
+        const Counter = ({ label }: { label: string }): ReactNode => {
+            const [count, setCount] = useState(0);
+
+            return (
+                <GtkBox>
+                    <GtkButton
+                        label={label}
+                        onClicked={() => {
+                            setCount((value) => value + 1);
+                        }}
+                    />
+                    <GtkLabel name="count">{String(count)}</GtkLabel>
+                </GtkBox>
+            );
+        };
+
+        const meta = { component: Counter, args: { label: "Add" } } satisfies Meta<typeof Counter>;
+
+        const Counted: StoryObj<typeof meta> = {
+            play: async ({ args, canvas, canvasElement, step, userEvent }) => {
+                await userEvent.click(canvas.getByRole(Gtk.AccessibleRole.BUTTON, { name: args.label }));
+
+                await step("again", async (context) => {
+                    await context.userEvent.click(
+                        context.canvas.getByRole(Gtk.AccessibleRole.BUTTON, { name: context.args.label }),
+                    );
+                });
+
+                expect(canvasElement).toContainElement(canvas.getByName("count"));
+            },
+        };
+
+        const composed = composeStory(Counted, meta);
+        await composed.run();
+        expect(screen.getByName("count")).toHaveTextContent(/^2$/);
+        await composed.run({ args: { label: "Increase" } });
+        expect(screen.getByRole(Gtk.AccessibleRole.BUTTON)).toHaveAccessibleName("Increase");
+    });
+
+    it("cleans up the story that ran before", async () => {
+        const levels = [0];
+
+        const raise = () => {
+            levels.push(levels.length);
+
+            return () => levels.pop();
+        };
+
+        const { First, Second } = composeStories({
+            default: { beforeEach: raise, render: () => <GtkLabel name="level">{String(levels.at(-1))}</GtkLabel> },
+            First: {},
+            Second: {},
+        });
+
+        await First.run();
+        await Second.run();
+        expect(screen.getByName("level")).toHaveTextContent(/^1$/);
+    });
+
+    it.each([
+        { preview: "window", content: <AdwWindow title="Progress" defaultWidth={300} defaultHeight={200} /> },
+        { preview: "dialog", content: <AdwDialog title="Progress" /> },
+    ])("shows and plays a $preview story in its own window", async ({ preview, content }) => {
+        const played: (string | null)[] = [];
+
+        const Shown = {
+            render: () => content,
+            play: ({ canvasElement }) => {
+                played.push(canvasElement instanceof Gtk.Window ? canvasElement.getTitle() : null);
+            },
+        } satisfies StoryObj;
+
+        await composeStory(Shown, { parameters: { gtkx: { preview } } }).run();
+        expect(screen.getAllByRole(Gtk.AccessibleRole.WINDOW)).toHaveLength(1);
+        expect(played).toEqual(["Progress"]);
+    });
+
+    it("rejects when a beforeEach function fails and undoes the earlier ones", async () => {
+        const { Broken } = composeStories({
+            default: greetingMeta,
+            Broken: {
+                beforeEach: () => {
+                    throw new Error("No connection");
+                },
+            },
+        });
+
+        await expect(Broken.run()).rejects.toThrow();
+        expect(session.user).toBe("Ada");
+        await cleanup();
+        expect(session.user).toBe("nobody");
+    });
+
+    it("rejects when the play function fails", async () => {
+        const { Broken } = composeStories({
+            default: greetingMeta,
+            Broken: { play: () => Promise.reject(new Error("No button")) },
+        });
+
+        await expect(Broken.run()).rejects.toThrow();
+    });
+});

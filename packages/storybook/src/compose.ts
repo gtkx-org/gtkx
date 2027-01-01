@@ -1,3 +1,4 @@
+import { rootElement } from "@gtkx/react";
 import { createElement } from "react";
 import type {
     Args,
@@ -7,13 +8,71 @@ import type {
     Preview,
     StoryAnnotations,
     StoryModule,
+    StoryRender,
 } from "./types.js";
+import { deferCleanups } from "./before-each.js";
+import { previewMode } from "./preview-mode.js";
 import { composeStoryAnnotations, isExportStory } from "./upstream.js";
+
+type StoryScopes<TArgs extends object> = {
+    story: StoryAnnotations<TArgs>;
+    meta: ComponentMeta<TArgs>;
+    preview: Preview;
+    exportName: string | undefined;
+};
+
+type RunContext<TArgs extends object> = Parameters<ComposedStory<TArgs>["run"]>[0];
+
+let currentRun = new AsyncDisposableStack();
+
+const cleanUpRun = (): Promise<void> => currentRun.disposeAsync();
 
 const requireObject = (value: unknown): void => {
     if (value === null || typeof value !== "object" || Array.isArray(value)) {
         throw new TypeError("Expected a CSF3 annotation object");
     }
+};
+
+const componentRender =
+    <TArgs extends object>({ component }: ComponentMeta<TArgs>): StoryRender<TArgs> =>
+    (args) => {
+        if (!component) {
+            throw new TypeError("A story needs a component or render function");
+        }
+
+        return createElement(component, args);
+    };
+
+const runStory = async <TArgs extends object>(
+    { story, meta, preview, exportName }: StoryScopes<TArgs>,
+    context: RunContext<TArgs>,
+): Promise<void> => {
+    const { render, userEvent, within } = await import("@gtkx/testing");
+    const { addToCleanupQueue } = await import("@gtkx/testing/internal");
+    await cleanUpRun();
+    const cleanups = new AsyncDisposableStack();
+    currentRun = cleanups;
+    addToCleanupQueue(cleanUpRun);
+
+    const composed = composeStoryAnnotations(
+        { ...story, beforeEach: deferCleanups(story.beforeEach, cleanups) },
+        { ...meta, beforeEach: deferCleanups(meta.beforeEach, cleanups) },
+        { ...preview, beforeEach: deferCleanups(preview.beforeEach, cleanups) },
+        {
+            render: componentRender(meta),
+            renderToCanvas: async ({ storyContext, unboundStoryFn }) => {
+                const container = previewMode(storyContext) === "content" ? undefined : rootElement;
+                const result = await render(createElement(unboundStoryFn, storyContext), { container });
+                cleanups.defer(result.unmount);
+                const canvas = within(result.container);
+                Object.assign(storyContext, { canvasElement: result.container, canvas, userEvent });
+            },
+        },
+        exportName,
+    );
+
+    const runContext = { canvasElement: rootElement, ...context };
+    await composed.run(runContext);
 };
 
 /**
@@ -38,20 +97,9 @@ const composeStory = <TArgs extends object>(
         throw new TypeError("A story needs a component or render function");
     }
 
-    return composeStoryAnnotations(
-        story,
-        { ...meta },
-        preview,
-        {
-            render: (args) => {
-                if (!meta.component) {
-                    throw new TypeError("A story needs a component or render function");
-                }
-
-                return createElement(meta.component, args);
-            },
-        },
-        exportName,
+    return Object.assign(
+        composeStoryAnnotations(story, { ...meta }, preview, { render: componentRender(meta) }, exportName),
+        { run: (context?: RunContext<TArgs>) => runStory({ story, meta, preview, exportName }, context) },
     );
 };
 

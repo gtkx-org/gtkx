@@ -8,6 +8,7 @@ export {
     readAccessibleString,
 } from "./accessible-native.js";
 export { isUncaughtError } from "./act.js";
+export { addToCleanupQueue } from "./cleanup-registry.js";
 export { type EditableTarget, readMaskedText } from "./editable.js";
 export { prettyAccessibleWidget } from "./pretty-widget.js";
 export { cleanup, render } from "./production.js";

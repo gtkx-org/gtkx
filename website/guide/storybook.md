@@ -7,7 +7,7 @@ description: "Browse native GTKX component stories, edit arguments, record actio
 
 `@gtkx/storybook` runs [CSF3 component stories](https://storybook.js.org/docs/api/csf) in a native Adwaita explorer. It supplies a story navigator, a preview, controls, and an action panel, using the same GTKX runtime and generated bindings as your application.
 
-GTKX reuses Storybook 11's composition APIs. Browser addons, a browser manager, MDX, Autodocs, `play`, loaders, Storybook preview hooks, a toolbar for globals, and static interactive publishing are unsupported.
+GTKX reuses Storybook 11's composition APIs. Browser addons, a browser manager, MDX, Autodocs, `play` in the explorer, loaders, Storybook preview hooks, a toolbar for globals, and static interactive publishing are unsupported.
 
 ## Start the explorer
 
