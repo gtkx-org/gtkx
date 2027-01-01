@@ -64,7 +64,7 @@ import {
 /** Function invoked when a connected GObject signal is emitted. */
 type SignalHandler = (...args: unknown[]) => unknown;
 type SignalHandlerId = bigint;
-type SignalHandlerReference = { id: SignalHandlerId; receiver: WeakRef<object> };
+type SignalHandlerReference = { id: SignalHandlerId; receiver: WeakRef<object>; held?: object };
 
 type TrackedSignalConnection = {
     signal: string;
@@ -301,6 +301,14 @@ const trackSignalListener = (instance: object, handlerId: SignalHandlerId, handl
 
     if (connection !== undefined) {
         connection.listener = handler;
+    }
+};
+
+const holdReceiver = (instance: object, handlerId: SignalHandlerId): void => {
+    const reference = connectionTable.get(instance)?.get(handlerId)?.reference;
+
+    if (reference !== undefined) {
+        reference.held = instance;
     }
 };
 
@@ -876,6 +884,7 @@ export {
     emitSignal,
     emitSignalByName,
     findSignalListener,
+    holdReceiver,
     hasSignalListener,
     installSignalDispatch,
     overrideSignalClassClosure,

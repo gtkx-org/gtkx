@@ -57,7 +57,12 @@ type FnSpecParts = {
 } & Required<
     Pick<
         RuntimeFnSpec,
-        "isReturnSkipped" | "isReturnRequired" | "canThrow" | "returnsCallbackOwner" | "runsWaitingCallbacks"
+        | "isReturnSkipped"
+        | "isReturnRequired"
+        | "canThrow"
+        | "returnsCallbackOwner"
+        | "runsWaitingCallbacks"
+        | "connectsHandler"
     >
 >;
 
@@ -267,12 +272,13 @@ const tFn = (lib: string, cIdentifier: string, spec: FnSpecParts): string => {
     const throwsEntry = spec.canThrow ? ", canThrow: true" : "";
     const ownerEntry = spec.returnsCallbackOwner ? ", returnsCallbackOwner: true" : "";
     const waitingEntry = spec.runsWaitingCallbacks ? ", runsWaitingCallbacks: true" : "";
+    const handlerEntry = spec.connectsHandler ? ", connectsHandler: true" : "";
 
     return pure(
         call("fn", [
             sourceStringLiteral(lib),
             sourceStringLiteral(cIdentifier),
-            `() => ({ args: ${spec.args}, returns: ${spec.returns}${skipEntry}${requiredEntry}${throwsEntry}${ownerEntry}${waitingEntry} })`,
+            `() => ({ args: ${spec.args}, returns: ${spec.returns}${skipEntry}${requiredEntry}${throwsEntry}${ownerEntry}${waitingEntry}${handlerEntry} })`,
         ]),
     );
 };

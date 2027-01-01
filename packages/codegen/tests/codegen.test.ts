@@ -55,6 +55,10 @@ const TYPE_ONLY_MEMBERS = new Set([
 const postOffice = `<type name="Office" c:type="PostOffice*"/>`;
 const sent = `<parameter name="result" transfer-ownership="none"><type name="Gio.AsyncResult" c:type="GAsyncResult*"/></parameter>`;
 const nothing = `<return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>`;
+const FILE = '<type name="Gio.File" c:type="GFile*"/>';
+const TEXT = '<type name="utf8" c:type="const gchar*"/>';
+const NUMBER = '<type name="gint" c:type="int"/>';
+const NULLABLE = 'nullable="1" allow-none="1"';
 const LIBRARY_DIRECTORIES = ["/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib"];
 const GLITTER_PLATFORM = `@gtkx/glitter-linux-${process.arch}-gnu`;
 
@@ -339,6 +343,95 @@ const emitLibrary = (root: string, source: string): void => {
 
 const expectedLines = (lines: string[], isAccepted: boolean): string[] =>
     isAccepted ? lines : lines.flatMap((line) => ["// @ts-expect-error", line]);
+
+const consumerOutput = (root: string): unknown =>
+    JSON.parse(
+        execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: root,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+            env: { ...process.env, TMPDIR: root },
+        }),
+    );
+
+const tasksParameter = (name: string, type: string, attributes = ""): string =>
+    `<parameter name="${name}" transfer-ownership="none" ${attributes}>${type}</parameter>`;
+
+const tasksStart = (name: string, identifier: string, before: string[], after: string[] = []): string => `
+    <function name="${name}" c:identifier="${identifier}">
+      ${nothing}
+      <parameters>
+        ${before.join("")}
+        ${tasksParameter(
+            "callback",
+            '<type name="Gio.AsyncReadyCallback" c:type="GAsyncReadyCallback"/>',
+            `${NULLABLE} scope="async" closure="${String(before.length + 1)}"`,
+        )}
+        ${tasksParameter("user_data", '<type name="gpointer" c:type="gpointer"/>', NULLABLE)}
+        ${after.join("")}
+      </parameters>
+    </function>`;
+
+const tasksFinish = (name: string, identifier: string, source: string, returned: string): string => `
+    <function name="${name}" c:identifier="${identifier}" throws="1">
+      <return-value transfer-ownership="full">${returned}</return-value>
+      <parameters>
+        ${source}
+        ${sent}
+      </parameters>
+    </function>`;
+
+const writeTasksGir = (root: string): string[] => {
+    const file = tasksParameter("file", FILE);
+    const priority = tasksParameter("io_priority", NUMBER);
+    const isDone = '<type name="gboolean" c:type="gboolean"/>';
+
+    const cancellable = tasksParameter(
+        "cancellable",
+        '<type name="Gio.Cancellable" c:type="GCancellable*"/>',
+        NULLABLE,
+    );
+
+    writeFileSync(
+        join(root, "Tasks-1.gir"),
+        `<?xml version="1.0"?>
+         <repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+           xmlns:c="http://www.gtk.org/introspection/c/1.0" xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+           <include name="Gio" version="2.0"/>
+           <namespace name="Tasks" version="1" shared-library="libgio-2.0.so.0" c:identifier-prefixes="G"
+             c:symbol-prefixes="g">
+             ${tasksStart(
+                 "new_tmp_dir_with_flags_async",
+                 "g_file_new_tmp_dir_async",
+                 [tasksParameter("template", TEXT), priority, cancellable],
+                 [tasksParameter("flags", NUMBER)],
+             )}
+             ${tasksFinish("new_tmp_dir_with_flags_finish", "g_file_new_tmp_dir_finish", "", FILE)}
+             ${tasksStart("file_copy", "g_file_copy_async", [
+                 file,
+                 tasksParameter("destination", FILE),
+                 tasksParameter("flags", NUMBER),
+                 priority,
+                 cancellable,
+                 tasksParameter("sender", TEXT, NULLABLE),
+                 tasksParameter("note", TEXT, NULLABLE),
+             ])}
+             ${tasksFinish("file_copy_finish", "g_file_copy_finish", file, isDone)}
+             ${tasksStart("file_delete_async", "g_file_delete_async", [file, priority, cancellable])}
+             ${tasksFinish("file_delete_async_finish", "g_file_delete_finish", file, isDone)}
+             ${tasksStart("file_make_directory", "g_file_make_directory_async", [
+                 tasksParameter("file", FILE, NULLABLE),
+                 priority,
+                 cancellable,
+             ])}
+             ${tasksFinish("file_make_directory_finish", "g_file_make_directory_finish", file, isDone)}
+           </namespace>
+         </repository>`,
+    );
+
+    return resolveGirPath([root], root);
+};
 
 const deprecatedCalls = (root: string, source: string): boolean[] => {
     const file = join(root, "consumer.ts");
@@ -4310,6 +4403,80 @@ describe("generated bindings", () => {
 
         expect(page.outcome === "page" ? page.markdown : "").toContain(
             "function passwordStoreBinary(label: string, cancellable: NativeInstance<Gio.Cancellable> | null, callback: Gio.AsyncReadyCallback | null): void",
+        );
+    });
+
+    it("passes an argument that follows the callback of an async function and resolves its promise", async () => {
+        using directory = createProject();
+        const girPath = writeTasksGir(directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Tasks-1"], girPath, gi });
+
+        const consumer = `import type { File } from "@gtkx/gi/gio";
+            import * as Tasks from "@gtkx/gi/tasks";
+            const created: File = await Tasks.newTmpDirWithFlagsAsync("gtkx-XXXXXX", 0, null, 1);
+            const controller = new AbortController();
+            controller.abort();
+            const aborted = await Tasks.newTmpDirWithFlagsAsync("gtkx-XXXXXX", 0, controller.signal, 1).catch(
+                (error: unknown) => error === controller.signal.reason,
+            );
+            console.log(JSON.stringify([created.getBasename()?.startsWith("gtkx-"), aborted]));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(consumerOutput(directory.path)).toEqual([true, true]);
+    });
+
+    it("promisifies a function whose finish function takes the source object", async () => {
+        using directory = createProject();
+        const girPath = writeTasksGir(directory.path);
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["Tasks-1"], girPath, gi: { ...gi, shouldKeepSources: true } });
+        expect(sourceDiagnostics(gi.storeDir, "tasks")).toEqual([]);
+        writeFileSync(join(directory.path, "source.txt"), "GTKX");
+
+        const consumer = `import { File } from "@gtkx/gi/gio";
+            import { Error as GLibError } from "@gtkx/gi/glib";
+            import * as Tasks from "@gtkx/gi/tasks";
+            const copy = File.newForPath("copy.txt");
+            const copied: boolean = await Tasks.fileCopy(File.newForPath("source.txt"), copy, 0, 0, null, null, null);
+            const text = new TextDecoder().decode(copy.loadContents(null)[1]);
+            const deleted: boolean = await Tasks.fileDeleteAsync(copy, 0);
+            const missing = await Tasks.fileDeleteAsync(copy, 0).catch((error: unknown) => error instanceof GLibError);
+            const made: boolean = await Tasks.fileMakeDirectory(File.newForPath("promise"), 0);
+            const pending = setInterval(() => {}, 1000);
+            const called = await new Promise<boolean>((resolve) => {
+                const folder = File.newForPath("callback");
+                Tasks.fileMakeDirectory(folder, 0, null, (_source, result) =>
+                    resolve(Tasks.fileMakeDirectoryFinish(folder, result)),
+                );
+            });
+            clearInterval(pending);
+            console.log(JSON.stringify([copied, text, deleted, missing, made, called]));
+            export const refused = (): void => {
+                // @ts-expect-error the finish function needs the object
+                void Tasks.fileMakeDirectory(null, 0);
+                Tasks.fileMakeDirectory(null, 0, null, null);
+            };`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+        expect(consumerOutput(directory.path)).toEqual([true, "GTKX", true, true, true, true]);
+
+        expect(
+            deprecatedCalls(
+                directory.path,
+                `import type { File } from "@gtkx/gi/gio";
+                import * as Tasks from "@gtkx/gi/tasks";
+                declare const file: File;
+                void Tasks.fileDeleteAsync(file, 0);
+                Tasks.fileDeleteAsync(file, 0, null, () => {});`,
+            ),
+        ).toEqual([false, true]);
+
+        const reference = loadApiReference({ libraries: ["Tasks-1"], girPath, resolveFrom: directory.path });
+        const page = reference.lookup("Tasks.fileDeleteAsync");
+
+        expect(page.outcome === "page" ? page.markdown : "").toContain(
+            "cancellable: NativeInstance<Gio.Cancellable> | null, callback: Gio.AsyncReadyCallback | null): void",
         );
     });
 
@@ -10193,6 +10360,72 @@ describe("generated bindings", () => {
                 [true, [true, true]],
                 [true, [true, true]],
             ],
+        });
+    });
+
+    it("ends a copy or paste with the promise of its serializer under future.v3AsyncSerializers", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        const girPath = resolveGirPath(undefined, directory.path);
+        await runCodegen({ libraries: ["Gdk-4.0"], girPath, gi, future: { v3AsyncSerializers: true } });
+
+        const consumer = `import * as Gdk from "@gtkx/gi/gdk";
+            import * as Gio from "@gtkx/gi/gio";
+            import * as GLib from "@gtkx/gi/glib";
+            import * as GObject from "@gtkx/gi/gobject";
+            import { registerClass } from "@gtkx/runtime";
+            class NoteBase extends GObject.Object { text = ""; }
+            const Note = registerClass(NoteBase, { typeName: "GtkxSerializedNote" });
+            const noteWith = (text: string) => Object.assign(new Note(), { text });
+            const busy = () => new GLib.Error(Gio.IOErrorEnum, Gio.IOErrorEnum.BUSY, "busy");
+            const failure = (error: unknown): unknown =>
+                error instanceof GLib.Error ? [error.domain === Gio.ioErrorQuark(), error.code === Gio.IOErrorEnum.BUSY, error.message] : String(error);
+            Gdk.contentRegisterSerializer(Note, "text/x-note", async (serializer) => {
+                const { text } = serializer.getValue() as InstanceType<typeof Note>;
+                if (text === "busy") throw busy();
+                if (text === "broken") throw new RangeError("broken");
+                await serializer.getOutputStream().writeBytesAsync(
+                    new TextEncoder().encode(text), serializer.getPriority(), serializer.getCancellable(),
+                );
+            });
+            Gdk.contentRegisterDeserializer("text/x-note", Note, async (deserializer) => {
+                const bytes = await deserializer.getInputStream().readBytesAsync(64, 0, deserializer.getCancellable());
+                const text = new TextDecoder().decode(bytes.getData() ?? undefined);
+                if (text === "busy") throw busy();
+                deserializer.setValue(noteWith(text));
+            });
+            // @ts-expect-error the function returns a promise
+            export const refused = () => Gdk.contentRegisterSerializer(Note, "text/x-other", () => {});
+            const copy = async (text: string): Promise<unknown> => {
+                const stream = Gio.MemoryOutputStream.newResizable();
+                const value = new GObject.Value();
+                value.init(Note);
+                value.setObject(noteWith(text));
+                await Gdk.contentSerializeAsync(stream, "text/x-note", value, GLib.PRIORITY_DEFAULT);
+                stream.close(null);
+                return new TextDecoder().decode(stream.stealAsBytes().getData() ?? undefined);
+            };
+            const paste = async (text: string): Promise<unknown> => {
+                const stream = Gio.MemoryInputStream.newFromBytes(new TextEncoder().encode(text));
+                const note: unknown = await Gdk.contentDeserializeAsync(stream, "text/x-note", Note, GLib.PRIORITY_DEFAULT);
+                return note instanceof Note ? note.text : note;
+            };
+            console.log(JSON.stringify({
+                copied: await copy("milk"),
+                pasted: await paste("milk"),
+                busyCopy: await copy("busy").catch(failure),
+                busyPaste: await paste("busy").catch(failure),
+                broken: ((await copy("broken").catch(failure)) as unknown[]).at(-1),
+            }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        expect(consumerOutput(directory.path)).toEqual({
+            copied: "milk",
+            pasted: "milk",
+            busyCopy: [true, true, "busy"],
+            busyPaste: [true, true, "busy"],
+            broken: "broken",
         });
     });
 

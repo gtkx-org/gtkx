@@ -7,7 +7,8 @@ declare module "../gdk.js" {
     interface ContentDeserializer {
         /**
          * Stores the deserialized object in the `GObject.Value` the operation passes to its reader. The value already
-         * holds the type `getGtype` returns, so `value` must be of that type. Call it before `returnSuccess`.
+         * holds the type `getGtype` returns, so `value` must be of that type. Call it before `returnSuccess`, or
+         * before the promise resolves under `future.v3AsyncSerializers`.
          *
          * @param value the deserialized object
          * @throws If `value` does not fit the type `getGtype` returns.

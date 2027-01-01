@@ -1122,6 +1122,38 @@ type FutureOptions = {
      * calls the missing one
      */
     v3RequiredVfuncs?: boolean | undefined;
+    /**
+     * Whether a search that `forwardAsync` or `backwardAsync` of a `GtkSource.SearchContext` started without a
+     * cancellable rejects with `Gio.IOErrorEnum.CANCELLED` when another search of the same context, a change of its
+     * settings or an edit of the buffer cancels it. Catch the error where a newer search replaces an older one, as in a
+     * find bar that searches on each key press.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * Since 2.18.
+     *
+     * @defaultValue `false`: the promise of such a search never settles, and it keeps Node.js running. Pass an
+     * `AbortSignal` to have it reject
+     */
+    v3CancelledSearchErrors?: boolean | undefined;
+    /**
+     * Whether the promise of a function registered with `Gdk.contentRegisterSerializer` or
+     * `Gdk.contentRegisterDeserializer` ends the copy or paste. The function is then typed to return a promise, as an
+     * `async` function does. When the promise resolves, the operation succeeds, and a rejection is its error.
+     *
+     * Remove the calls to `returnSuccess()` and `returnError()` from these functions: throw the error instead. A
+     * deserializer still stores its object with `setValue()`.
+     *
+     * The flag changes the generated bindings, so projects that share them, such as the apps of a pnpm workspace, must
+     * set it alike.
+     *
+     * Since 2.18.
+     *
+     * @defaultValue `false`: the function must call `returnSuccess()` or `returnError()` itself. Without the call, the
+     * copy or paste never finishes, and an `async` function that throws ends the app
+     */
+    v3AsyncSerializers?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1184,6 +1216,8 @@ type ResolvedConfig = {
         v3MissedPressErrors: boolean;
         v3WindowActivation: boolean;
         v3RequiredVfuncs: boolean;
+        v3CancelledSearchErrors: boolean;
+        v3AsyncSerializers: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1374,6 +1408,8 @@ const futureSchema = z.strictObject({
     v3MissedPressErrors: z.boolean({ error: "must be a boolean" }).optional(),
     v3WindowActivation: z.boolean({ error: "must be a boolean" }).optional(),
     v3RequiredVfuncs: z.boolean({ error: "must be a boolean" }).optional(),
+    v3CancelledSearchErrors: z.boolean({ error: "must be a boolean" }).optional(),
+    v3AsyncSerializers: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1585,6 +1621,8 @@ const resolveFutureFlags = (config: Config): ResolvedConfig["future"] => ({
     v3MissedPressErrors: config.future?.v3MissedPressErrors === true,
     v3WindowActivation: config.future?.v3WindowActivation === true,
     v3RequiredVfuncs: config.future?.v3RequiredVfuncs === true,
+    v3CancelledSearchErrors: config.future?.v3CancelledSearchErrors === true,
+    v3AsyncSerializers: config.future?.v3AsyncSerializers === true,
 });
 
 const resolveMcpSettings = (config: Config): McpSettings => ({
