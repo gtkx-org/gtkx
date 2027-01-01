@@ -20,6 +20,7 @@ const logFailedCheck = t.fn("libglib-2.0.so.0", "g_return_if_fail_warning", () =
 
 /* TODO: Log a critical and draw nothing for a gradient without color stops, as Glitter does. Remove once every GTK
  * release that GTKX supports does so, or GTKX requires Glitter.
+ * https://github.com/gtkx-org/gtkx/issues/4282
  */
 for (const [name, functionName] of GRADIENT_METHODS) {
     const append = snapshotPrototype[name];
