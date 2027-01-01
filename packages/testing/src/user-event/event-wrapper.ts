@@ -96,6 +96,12 @@ const describeWidget = (widget: Gtk.Accessible): string => {
     return `<${getTypeTag(widget)}${accessibleName}${widgetNameAttribute(widget)}${role}>`;
 };
 
+const holdsFocus = (widget: Gtk.Widget): boolean => {
+    const focus = widget.getRoot()?.getFocus();
+
+    return focus?.getMapped() === true && (focus === widget || focus.isAncestor(widget));
+};
+
 const getVisibleDialog = (widget: Gtk.Widget): Adw.Dialog | null => {
     const root = widget.getRoot();
 
@@ -132,6 +138,34 @@ const getPickChain = (widget: Gtk.Widget): Gtk.Widget[] => {
     return chain.slice(0, chain.findIndex((current) => current instanceof Gtk.Native) + 1);
 };
 
+const getCoveredContent = (layer: Gtk.Widget): Gtk.Widget | null => {
+    if (layer instanceof Adw.BottomSheet) {
+        return layer.getOpen() && layer.getModal() ? layer.getContent() : null;
+    }
+
+    return layer instanceof Adw.OverlaySplitView && layer.getCollapsed() && layer.getShowSidebar()
+        ? layer.getContent()
+        : null;
+};
+
+const findLayerFailure = (widget: Gtk.Widget): Failure | null => {
+    const chain = getPickChain(widget);
+
+    const layer = chain.find((current) => {
+        const content = getCoveredContent(current);
+
+        return content !== null && chain.includes(content);
+    });
+
+    if (layer === undefined) {
+        return null;
+    }
+
+    const cover = layer instanceof Adw.BottomSheet ? "open sheet" : "overlay sidebar";
+
+    return blocked(`it is behind the ${cover} of ${describeWidget(layer)}`);
+};
+
 const isUntargetable = (widget: Gtk.Widget): boolean => !widget.getCanTarget();
 
 const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
@@ -152,8 +186,11 @@ const findPointerFailure = (widget: Gtk.Widget): Failure | null => {
 
 const findEventActionabilityFailure = (widget: Gtk.Widget): Failure | null => blocked(findActionabilityFailure(widget));
 
+const findKeyActionabilityFailure: FailureFinder = (widget) =>
+    findEventActionabilityFailure(widget) ?? (holdsFocus(widget) ? null : findLayerFailure(widget));
+
 const findPointerActionabilityFailure: FailureFinder = (widget) =>
-    findEventActionabilityFailure(widget) ?? findPointerFailure(widget);
+    findEventActionabilityFailure(widget) ?? findLayerFailure(widget) ?? findPointerFailure(widget);
 
 const createAimFailureFinder =
     (at: PointerOptions): FailureFinder =>
@@ -213,7 +250,7 @@ const waitForKeys = (findWidget: () => Gtk.Widget): Promise<Gtk.Widget> =>
     runWithActEnvironment(false, async () => {
         await waitForMenuItemRest();
 
-        return waitForActionable(findWidget, findEventActionabilityFailure);
+        return waitForActionable(findWidget, findKeyActionabilityFailure);
     });
 
 const dispatchAfter = (wait: () => Promise<Gtk.Widget>, steps: Iterable<Step>): Promise<void> =>
@@ -245,6 +282,7 @@ export {
     describeWidget,
     getPointerTarget,
     getVisibleDialog,
+    holdsFocus,
     joinSteps,
     waitForKeys,
     waitForPointer,
