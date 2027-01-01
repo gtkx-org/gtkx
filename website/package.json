@@ -41,7 +41,7 @@
         "minisearch": "^7.3.0",
         "react-error-boundary": "^6.1.7",
         "react-reconciler": "^0.34.0",
-        "shiki": "^4.8.2",
+        "shiki": "^4.8.3",
         "typedoc": "^0.28.20",
         "typedoc-plugin-markdown": "^4.14.2",
         "typedoc-plugin-zod": "^1.4.3",
