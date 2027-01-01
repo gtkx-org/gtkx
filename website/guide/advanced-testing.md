@@ -225,7 +225,7 @@ it("opens the built app", { timeout: 30_000 }, async () => {
 });
 ```
 
-`appPath` is the application ID with a `/` for each `.` and a `_` for each `-`. When the app stops, the test fails with what the app printed. The build takes a few seconds for a small app and longer for a large one, so give `beforeAll` a timeout that fits yours.
+`appPath` is the application ID with a `/` for each `.` and a `_` for each `-`. When the app exits with an error, the test fails with what the app printed. The build takes a few seconds for a small app and longer for a large one, so give `beforeAll` a timeout that fits yours.
 
 This test finds only what stops the app at start. To reach a feature that loads later, add a step that runs one of the app's actions and waits for the result:
 

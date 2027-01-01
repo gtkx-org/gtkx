@@ -93,8 +93,9 @@ type ElementBehavior<T extends GObject.Object = GObject.Object, P extends object
      * While such a handler, or another function created in the same scope, refers to `object`, the object is never
      * freed.
      *
-     * No hook reports that React removed the element. A handler connected here to an object that outlives the element,
-     * such as a buffer that two views share, keeps running, so connect it with `useSignal` in a component instead.
+     * GTKX calls no hook to undo this work when React removes the element, and the last call of `update` comes only for
+     * props that hold functions. A handler connected here to an object that outlives the element, such as a buffer that
+     * two views share, therefore keeps running. Connect such a handler with `useSignal` in a component instead.
      */
     init?: (object: T) => void;
     /**
