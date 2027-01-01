@@ -2,10 +2,11 @@ import type {
     Camelized,
     Dashed,
     DescriptorFreePropertySpec,
+    InterfaceInstance,
     ReadableProperties,
     WritableProperties,
 } from "@gtkx/runtime/internal";
-import { type AnyClass, type WrapperClass } from "@gtkx/runtime";
+import { type AnyClass, type Interface, type WrapperClass } from "@gtkx/runtime";
 import { getJsObjectType, newParamSpecOverride, wrapHandle } from "@gtkx/runtime/internal";
 import { type $ParamSpec, type ParamFlags, ParamSpec as GeneratedParamSpec, paramSpecObject } from "../gobject.js";
 
@@ -13,10 +14,8 @@ import { type $ParamSpec, type ParamFlags, ParamSpec as GeneratedParamSpec, para
 interface ParamSpec extends GeneratedParamSpec {}
 
 type SourceInstance<TSource> = [TSource] extends [AnyClass]
-    ? TSource extends {
-          __impl__: (...args: never[]) => infer TInstance;
-      }
-        ? TInstance
+    ? TSource extends Interface<never>
+        ? InterfaceInstance<TSource>
         : TSource extends AnyClass<infer TInstance>
           ? TInstance
           : never

@@ -1,4 +1,5 @@
 import { type AnyClass, getParentClass, walkClassChain } from "@gtkx/utils";
+import type { classStruct, interfaceImpl, InterfaceImplSlot } from "./class-brand.js";
 import type { DeclaredSignalEmitMap, DeclaredSignalMap } from "./declared-signal-types.js";
 import type { Descriptor } from "./descriptor-types.js";
 import type { FutureTypes } from "./future-types.js";
@@ -98,10 +99,22 @@ import {
 } from "./vfunc.js";
 
 /** A generated interface value, such as `Gio.ListModel`, accepted by {@link registerClass}. */
-type Interface<TImpl, TInstance = object> = AnyClass & {
-    /** Type-level slot holding the interface's `Impl` type; no value ever has it. */
-    __impl__: (impl: Partial<TImpl> & object) => TInstance;
-};
+type Interface<TImpl, TInstance = object> = AnyClass &
+    InterfaceImplSlot<TImpl, TInstance> & {
+        /**
+         * @deprecated Since 2.19. Use the `Impl` type of the interface, such as `Gio.ListModelImpl`. It will be removed
+         * in 3.0.
+         */
+        __impl__: (impl: Partial<TImpl> & object) => TInstance;
+    };
+
+/** The instance type of the interface value `TInterface`, such as `Gio.ListModel` for `typeof Gio.ListModel`. */
+type InterfaceInstance<TInterface extends Interface<never>> = TInterface extends {
+    [interfaceImpl]?: (...args: never[]) => infer TInstance;
+    __impl__?: (...args: never[]) => infer TInstance;
+}
+    ? TInstance
+    : never;
 
 /** Property-map keys in the camelCase spelling hooks use. */
 type InstalledNames<TProperties> = string extends keyof TProperties
@@ -220,7 +233,7 @@ type RegisteredMembers<
     infer TInterface extends Interface<never>,
     ...infer TRest extends readonly Interface<never>[],
 ]
-    ? ReturnType<TInterface["__impl__"]> extends infer TInterfaceInstance extends object
+    ? InterfaceInstance<TInterface> extends infer TInterfaceInstance extends object
         ? RegisteredMembers<
               TInstance,
               TProperties,
@@ -333,7 +346,7 @@ type InterfaceWritableProperties<TInterfaces> = TInterfaces extends readonly [
     infer TInterface extends Interface<never>,
     ...infer TRest,
 ]
-    ? WritableProperties<ReturnType<TInterface["__impl__"]>> & InterfaceWritableProperties<TRest>
+    ? WritableProperties<InterfaceInstance<TInterface>> & InterfaceWritableProperties<TRest>
     : object;
 
 /** A props bag that also takes a registered class's declared properties and its interfaces' writable properties. */
@@ -443,8 +456,8 @@ type LowerCaseSignals<TSignals> = {
  * class-struct wrapper of that class, such as `GstTag.TagDemuxClass`, with the members of its ancestors' class
  * structs, or `object` for a class whose ancestors register none.
  */
-type ClassStruct<TInstance> = TInstance extends { __classStruct__?: infer TStruct }
-    ? NonNullable<TStruct> & object
+type ClassStruct<TInstance> = TInstance extends { [classStruct]?: infer TStruct; __classStruct__?: infer TDeclared }
+    ? NonNullable<TStruct> & NonNullable<TDeclared> & object
     : object;
 
 /** What {@link registerClass} adds to the new GType beyond the vtable slots it discovers on the class. */
@@ -1385,6 +1398,7 @@ function getSharedClass<C>(key: symbol, klass: C, register: () => unknown): C {
 export {
     type ClassStruct,
     type Interface,
+    type InterfaceInstance,
     type LowerCaseSignals,
     registerClass,
     type RegisterClassOptions,

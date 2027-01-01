@@ -22,6 +22,12 @@ writeFileSync(
     `export { ${[...components].join(", ")} } from "@gtkx/react/internal";\n`,
 );
 
+writeFileSync(
+    join(directory.path, "declaration-types.ts"),
+    'export type { SettingsKeyValues } from "@gtkx/react/internal";\n' +
+        'export type { InterfaceImplSlot } from "@gtkx/runtime/internal";\n',
+);
+
 const generated = `${basename(directory.path)}/**/*.{js,ts}`;
 const configPath = join(directory.path, "codescythe.json");
 

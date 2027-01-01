@@ -76,7 +76,7 @@ const unsignedT: NativeDescriptor = { kind: "uint32" };
 const typeT: NativeDescriptor = { kind: "biguint64", isDirectWord: false, isType: true };
 const pointerT: Descriptor = { kind: "struct", ownership: "borrowed" };
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-const signalDefaultReturn: unique symbol = Symbol("signalDefaultReturn");
+const signalDefaultReturn: unique symbol = Symbol("gtkx.signalDefaultReturn");
 const enumEncoders: Map<bigint, Conversion> = new Map();
 
 const byteOutputLayouts: Set<Extract<Descriptor, { kind: "array" }>["arrayKind"]> = new Set([

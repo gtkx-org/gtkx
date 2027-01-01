@@ -4,11 +4,12 @@ import { isBorrowedMiniObject, recordExpression } from "../../analysis/descripto
 import { isAdmittedRecord } from "../../analysis/record-admission.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { type GirRecord, isBoxedRecord, isGErrorRecord } from "../../gir/record.js";
-import { indentMembers, privateName } from "../../writer/emit.js";
+import { indentMembers, privateName, renderBlock } from "../../writer/emit.js";
 import { type Callables, dedupeCallables, generateBindings, renderPlainTypeMembers } from "./callables.js";
 import { getDoc } from "./doc-spec.js";
 import { declareFoldedClass } from "./folded.js";
 import { renderSourceGtype } from "./gtype-binding.js";
+import { nativeIdentityMember } from "./native-instance.js";
 import {
     type RecordConstructor,
     renderRecordConstructor,
@@ -77,7 +78,6 @@ const declareFoldedRecord = (context: ModuleContext, options: FoldedRecordOption
         owner: record.name,
         localDeclaration: `${modifier}class ${localName}${heritage} {\n${body}\n}`,
         registrations: context.takeRegistrations(),
-        hasInstanceInterface: true,
         constructorDoc: recordConstructor?.doc,
         constructorParameters: recordConstructor?.parameters,
     });
@@ -93,6 +93,17 @@ const declareEmbeddedRecords = (context: ModuleContext, className: string, embed
     context.declare({
         name: className,
         code: `export interface ${className} {\n    readonly [${embeddedRecords}]?: ${embedded.join(" | ")};\n}`,
+    });
+};
+
+const declareTypeInstanceIdentity = (context: ModuleContext, record: GirRecord, className: string): void => {
+    if (!isTypeInstanceRecord(context, record)) {
+        return;
+    }
+
+    context.declare({
+        name: className,
+        code: renderBlock(`export interface ${className}`, nativeIdentityMember(context, record.name)),
     });
 };
 
@@ -141,6 +152,7 @@ const generateRecord = (context: ModuleContext, record: GirRecord): void => {
     }
 
     declareEmbeddedRecords(context, className, embedded);
+    declareTypeInstanceIdentity(context, record, className);
 
     if (isConstructible) {
         context.declare({
@@ -169,10 +181,6 @@ const renderRecordMembers = (
 
     if (recordConstructor !== undefined) {
         members.unshift(`${recordConstructor.doc}${recordConstructor.member}`);
-    }
-
-    if (isTypeInstanceRecord(context, record)) {
-        members.unshift("declare private __typeInstance: void;");
     }
 
     const { slots } = computeRecordFieldSlots(context, record.fields, record.isUnion);

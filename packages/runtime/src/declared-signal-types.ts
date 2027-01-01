@@ -1,7 +1,7 @@
 import type { AnyClass } from "@gtkx/utils";
 import type { FutureTypes } from "./future-types.js";
 import type { Dashed } from "./property-types.js";
-import type { TypedEnum } from "./type.js";
+import type { GTypeValue, TypedEnum } from "./type.js";
 
 /** The value a signal passes for a parameter declared with the GType, class or enumeration `TType`. */
 type SignalValue<TType> =
@@ -9,7 +9,7 @@ type SignalValue<TType> =
         ? TInstance
         : TType extends TypedEnum
           ? Extract<TType[keyof TType], number>
-          : TType extends { readonly __value__?: infer TValue }
+          : TType extends GTypeValue<infer TValue>
             ? Exclude<TValue, undefined>
             : unknown;
 

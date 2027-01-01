@@ -29,7 +29,7 @@ import { redeclaredInterfaceMethods } from "../../analysis/redeclared-methods.js
 import { ancestorChain, getParentRef, type ResolvedAncestor } from "../../gir/ancestry.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { declaredFunctionName } from "../../gir/function.js";
-import { indentMembers, privateName } from "../../writer/emit.js";
+import { indentMembers, privateName, renderBlock } from "../../writer/emit.js";
 import {
     type Callables,
     constructorMemberName,
@@ -129,6 +129,10 @@ type ExtendsClauseOptions = {
     callables: Callables;
 };
 
+const CLASS_STRUCT_DEPRECATION =
+    "/** @deprecated Since 2.19. Use the type of the class struct, such as `Gtk.WidgetClass`. It will be removed in " +
+    "3.0. */";
+
 const SIGNAL_MEMBER_NAMES = ["connect", "disconnect", "emit", "off", "on", "once"];
 
 const overrideNames = (ref: ImplementedRef): string[] => [
@@ -201,7 +205,6 @@ const declareClass = (context: ModuleContext, options: ClassDeclarationOptions):
         owner: klass.name,
         localDeclaration: `${classModifier(context, klass)}class ${localName}${heritage} {\n${body}\n}`,
         registrations,
-        hasInstanceInterface: true,
         constructorDoc: renderClassConstructorDoc(context, klass, className),
     });
 };
@@ -444,22 +447,33 @@ const appendClassStructDeclaration = (
         .drop(1)
         .some((ancestor) => registeredClassStruct(context.library, ancestor) !== undefined);
 
-    const own = record === undefined ? [] : [sanitizeTypeIdentifier(record.name)];
+    const structParent = hasInheritedStruct ? parent : undefined;
 
-    const inherited =
-        parent === undefined || !hasInheritedStruct
-            ? []
-            : [
-                  `NonNullable<${context.qualify(parent.namespaceName ?? context.namespace.name, sanitizeTypeIdentifier(parent.typeName))}["__classStruct__"]>`,
-              ];
-
-    if (own.length === 0 && (implemented.length === 0 || inherited.length === 0)) {
+    if (record === undefined && (implemented.length === 0 || structParent === undefined)) {
         return;
     }
 
+    const classStruct = context.addRuntimeInternalImport("classStruct");
+    const own = record === undefined ? [] : [sanitizeTypeIdentifier(record.name)];
+
+    const inherited =
+        structParent === undefined
+            ? []
+            : [
+                  `NonNullable<${context.qualify(structParent.namespaceName ?? context.namespace.name, sanitizeTypeIdentifier(structParent.typeName))}[typeof ${classStruct}]>`,
+              ];
+
     context.declare({
         name: className,
-        code: `export interface ${className} {\n    /** The class struct \`classInit\` receives for a subclass. */\n    __classStruct__?: ${[...own, ...inherited].join(" & ")};\n}`,
+        code: renderBlock(
+            `export interface ${className}`,
+            [
+                "/** The class struct `classInit` receives for a subclass. */",
+                `[${classStruct}]?: ${[...own, ...inherited].join(" & ")};`,
+                CLASS_STRUCT_DEPRECATION,
+                `__classStruct__?: ${className}[typeof ${classStruct}];`,
+            ].join("\n"),
+        ),
     });
 };
 

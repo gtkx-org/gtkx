@@ -89,6 +89,7 @@ export {
     propertyReadComplete,
     propertyWriteComplete,
     propertyWriteStart,
+    type RemotePropertyMap,
 } from "./property-brand.js";
 export { createRegexBindings } from "./regex.js";
 export { areReplyDescriptorsClosed, closeReplyDescriptors } from "./reply-descriptors.js";
@@ -133,7 +134,7 @@ export {
 export { retainWrapperClasses };
 export { defineEnumType, defineStatics, resolveEnum, resolveEnumMembers } from "./statics.js";
 export { t } from "./t.js";
-export { resolveType } from "./type.js";
+export { type GTypeValue, resolveType } from "./type.js";
 export { refuseInvalidText } from "./text.js";
 export {
     fromValue,
@@ -149,7 +150,8 @@ export { describeValueKind } from "./value-description.js";
 export { registerUnfillableSlots, unfillableSlots } from "./vfunc.js";
 export { callVfunc } from "./vfunc-call.js";
 export { registerClassOption } from "./class-options.js";
-export { getSharedClass } from "./register-class.js";
+export { classStruct, type InterfaceImplSlot } from "./class-brand.js";
+export { getSharedClass, type InterfaceInstance } from "./register-class.js";
 export {
     connectNativeSignal,
     disconnectNativeSignalHandlers,

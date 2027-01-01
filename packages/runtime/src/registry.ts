@@ -1,5 +1,6 @@
 import { type AnyClass, walkClassChain } from "@gtkx/utils";
 import { markAsUncloneable } from "node:worker_threads";
+import type { InterfaceImplSlot } from "./class-brand.js";
 import type { Descriptor } from "./descriptor-types.js";
 import { reportDroppedClass } from "./dropped-classes.js";
 import { copyLayerMembers, createMixinLayer, createMixinMembers, type Mixin } from "./mixin.js";
@@ -68,9 +69,12 @@ type NativeIdentityKeys<T> = {
 
 type NativeInstance<T> = Pick<T, NativeIdentityKeys<T>>;
 
-type InterfaceClass<C, I> = C & {
-    [Symbol.hasInstance](value: unknown): value is I;
-};
+/**
+ * The type of a generated interface value, such as `Gio.ListModel`: the statics `C`, an `instanceof` that narrows to the
+ * instance type `I`, and the type `TImpl` of the members that a class fills to implement the interface.
+ */
+type InterfaceClass<C, I, TImpl = never> = C &
+    InterfaceImplSlot<TImpl, I> & { [Symbol.hasInstance](value: unknown): value is I };
 
 type VfuncDescriptor = {
     className: string;

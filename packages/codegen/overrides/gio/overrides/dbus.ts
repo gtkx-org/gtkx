@@ -1,6 +1,6 @@
 import type { FutureTypes } from "@gtkx/runtime";
 import { close, Error as GLibError, Variant, type VariantInput, type VariantValue } from "@gtkx/gi/glib";
-import { areReplyDescriptorsClosed } from "@gtkx/runtime/internal";
+import { areReplyDescriptorsClosed, type RemotePropertyMap } from "@gtkx/runtime/internal";
 import type { ContextualInput } from "../../glib/overrides/variant.js";
 import {
     type Cancellable,
@@ -369,8 +369,8 @@ type CachedProperties<Description extends InterfaceDescription> = {
     readonly [Property in Readable<Description>]: VariantValue<Description["properties"][Property]["type"]> | null;
 };
 
-type RemoteProperties<Description extends InterfaceDescription, Cached> = {
-    /** Maps each D-Bus property that `useProperty` follows to the type it returns. */
+type RemoteProperties<Description extends InterfaceDescription, Cached> = RemotePropertyMap<Cached> & {
+    /** @deprecated Since 2.19. Only `useProperty` reads it, and it has no replacement. It will be removed in 3.0. */
     __remoteProperties__: Cached;
     /**
      * Reads the current value of a readable property of the remote object through `org.freedesktop.DBus.Properties.Get`.

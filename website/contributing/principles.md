@@ -124,6 +124,8 @@ Name a function for what it does with its argument: `get<Noun>` reads a value of
 
 Start the name of a boolean variable or parameter with `is`, `has`, `can`, `should` or a similar prefix. Options and other properties keep plain names, as in `minify`, and so do variables destructured from them. ESLint enforces these naming rules. It does not check booleans in tests, samples and `@gtkx/gl`, whose parameters keep their OpenGL names.
 
+Write a special member that app code can read or declare as `__name__`, such as `__type__` and `__signals__`. Key any other special member with a unique symbol, described as `gtkx.name` when it exists at run time. When the type of an exported value includes such a member, declare the member in a named type that the package exports from `internal`: a declaration file can refer to the named type, but cannot write the symbol. The `Symbol.for` key `gtkx:runtime` keeps its name, because it detects a copy of `@gtkx/runtime` from an earlier release. In generated code, start a module-private name with `$`, which no GIR name can contain.
+
 GTKX is GLib-first: omit the `G` prefix from our identifiers, as in `useObjectValue`. Use GTK prefixes where they clarify a name, and preserve upstream names when referencing native APIs.
 
 Lay out a module as imports, types, constants, functions, classes, side effects and one closing export list. A constant that calls a function of its module follows that function. Put a blank line around every statement that spans several lines and before each `return`, and keep single-line statements together. `pnpm eslint --fix <paths>` applies both; the tutorial and the website's figure samples are exempt.

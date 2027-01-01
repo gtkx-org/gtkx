@@ -253,7 +253,7 @@ const unresolvedBindingNames = (
         const symbol = target(exported);
         const value = checker.getTypeOfSymbol(symbol);
         const isClass = value.getConstructSignatures().length > 0;
-        const owners = new Set([exported.name, `$${exported.name}`, `_${exported.name}`]);
+        const owners = new Set([exported.name, `$${exported.name}`]);
 
         const members = isClass
             ? [...value.getProperties(), ...checker.getDeclaredTypeOfSymbol(symbol).getProperties()].filter((member) =>
@@ -13353,7 +13353,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
 
         expect(reference.lookup("Gio.$File")).toMatchObject({ outcome: "page", symbol: { kind: "interface" } });
         expect(reference.lookup("GObject.$ObjectClass")).toMatchObject({ outcome: "page", symbol: { kind: "record" } });
-        expect(reference.lookup("Gio.$ApplicationFlags")).toMatchObject({ outcome: "notFound" });
+        expect(reference.lookup("Gio.$ApplicationFlags")).toMatchObject({ outcome: "page", symbol: { kind: "enum" } });
         expect(reference.lookup("Gio.$busOwnName")).toMatchObject({ outcome: "notFound" });
 
         expect(reference.search({ query: "listProperties" })).toEqual(
@@ -14370,7 +14370,7 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
         expect(JSON.parse(counted)).toEqual([true, true]);
     });
 
-    it("binds a class beside a record named after it with a leading underscore", async () => {
+    it("binds a class and an enumeration beside records named after them with a leading underscore", async () => {
         using directory = createProject();
 
         writeFileSync(
@@ -14392,6 +14392,14 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
                  <record name="_Geo" c:type="_GCancellable">
                    <field name="parent" readable="0" private="1"><type name="GObject.Object" c:type="GObject"/></field>
                  </record>
+                 <enumeration name="Priority" c:type="GNormalizeMode" glib:type-name="GNormalizeMode"
+                   glib:get-type="g_normalize_mode_get_type">
+                   <member name="low" value="0" c:identifier="G_NORMALIZE_DEFAULT"/>
+                   <member name="high" value="1" c:identifier="G_NORMALIZE_DEFAULT_COMPOSE"/>
+                 </enumeration>
+                 <record name="_Priority" c:type="_GCancellable">
+                   <field name="parent" readable="0" private="1"><type name="GObject.Object" c:type="GObject"/></field>
+                 </record>
                </namespace>
              </repository>`,
         );
@@ -14404,20 +14412,23 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             [
                 "--input-type=module",
                 "-e",
-                `import { Geo, _Geo } from "@gtkx/gi/underscored";
-                console.log(JSON.stringify([Geo.new().isCancelled(), Geo.name, typeof _Geo]));`,
+                `import { Geo, _Geo, Priority, _Priority } from "@gtkx/gi/underscored";
+                console.log(JSON.stringify([Geo.new().isCancelled(), Geo.name, typeof _Geo, Priority.HIGH, typeof _Priority]));`,
             ],
             { cwd: directory.path, encoding: "utf8", stdio: "pipe", timeout: 20_000 },
         );
 
-        expect(JSON.parse(used)).toEqual([false, "Geo", "function"]);
+        expect(JSON.parse(used)).toEqual([false, "Geo", "function", 1, "function"]);
 
         expect(
             diagnostics(
                 directory.path,
-                `import { Geo, type _Geo } from "@gtkx/gi/underscored";
+                `import type { _BindingFlags, BindingFlags } from "@gtkx/gi/gobject";
+                import { Geo, type _Geo, Priority, type _Priority } from "@gtkx/gi/underscored";
+                export const bindingFlags = (flags: _BindingFlags): BindingFlags => flags;
                 export const geo: Geo = Geo.new();
-                export type Instance = _Geo;`,
+                export const priority: Priority = Priority.HIGH;
+                export type Instances = [_Geo, _Priority];`,
             ),
         ).toEqual([]);
     });

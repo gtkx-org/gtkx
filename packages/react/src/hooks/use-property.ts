@@ -4,6 +4,7 @@ import { Variant } from "@gtkx/gi/glib";
 import {
     getObjectProperty,
     type ReadableProperties,
+    type RemotePropertyMap,
     type UndeclaredName,
     type WritableProperties,
 } from "@gtkx/runtime/internal";
@@ -13,7 +14,9 @@ import { getPropertyName } from "../reconciler/metadata.js";
 import { useObjectValue } from "./use-object-value.js";
 
 /** The type of every property that can be followed: those `T` declares and, on a D-Bus proxy, those of its interface. */
-type FollowedProperties<T> = T extends { __remoteProperties__: infer TRemoteProperties }
+type FollowedProperties<T> = T extends
+    | RemotePropertyMap<infer TRemoteProperties>
+    | { __remoteProperties__: infer TRemoteProperties }
     ? ReadableProperties<T> & TRemoteProperties
     : ReadableProperties<T>;
 

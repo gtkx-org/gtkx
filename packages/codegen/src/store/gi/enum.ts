@@ -3,8 +3,9 @@ import type { ModuleContext } from "../../writer/context.js";
 import { hasAnnotations } from "../../gir/annotations.js";
 import { isEmittableEntity } from "../../gir/emittable.js";
 import { type EnumMember, enumMemberKey, type GirEnum } from "../../gir/enum.js";
+import { declaredNames } from "../../gir/namespace.js";
 import { renderJsDoc } from "../../writer/doc.js";
-import { indent, pure } from "../../writer/emit.js";
+import { indent, privateName, pure } from "../../writer/emit.js";
 import { callableDoc } from "./callable-doc.js";
 import { annotationSpec, getDoc } from "./doc-spec.js";
 import { type EnumStaticFunction, enumStaticFunctions } from "./function.js";
@@ -191,6 +192,12 @@ const enumObject = (
     return pure(`${resolveEnum}<typeof ${localName}>(${registeredMembers(gtype, members)})`);
 };
 
+const deprecatedTypeExport = (context: ModuleContext, name: string): string =>
+    declaredNames(context.namespace).has(`_${name}`)
+        ? ""
+        : `\n\nexport type {\n    /** @deprecated Since 2.19. Use \`${name}\`. It will be removed in 3.0. */\n` +
+          `    ${privateName(name)} as _${name},\n};`;
+
 const appendEnumWithCompanion = (
     context: ModuleContext,
     enumeration: GirEnum,
@@ -199,7 +206,7 @@ const appendEnumWithCompanion = (
 ): void => {
     const doc = enumDoc(context, enumeration);
     const name = sanitizeTypeIdentifier(enumeration.name);
-    const localName = `_${name}`;
+    const localName = privateName(name);
     const keyword = hasUnknownValue(members) ? "declare enum" : "enum";
     const body = indent(memberDeclarations(context, members).join("\n"), 1);
     const memberTypes = members.map((member) => `type ${member.key} = ${localName}.${member.key};`);
@@ -207,7 +214,7 @@ const appendEnumWithCompanion = (
 
     context.module.appendDeclaration({
         name: localName,
-        code: `${doc}${keyword} ${localName} {\n${body}\n}\n\nexport type { ${localName} };`,
+        code: `${doc}${keyword} ${localName} {\n${body}\n}\n\nexport type { ${localName} };${deprecatedTypeExport(context, name)}`,
         isLocal: true,
     });
 

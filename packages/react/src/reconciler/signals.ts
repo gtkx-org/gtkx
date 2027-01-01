@@ -21,7 +21,7 @@ const NOTIFY_SIGNAL = "notify";
 const NOTIFY_DETAIL_PREFIX = "notify::";
 const VALUE_CHANGED_SIGNAL = "value-changed";
 const VALUE_PROPERTY = "value";
-const CHILD_PLACEMENT = Symbol("child placement");
+const CHILD_PLACEMENT = Symbol("gtkx.childPlacement");
 const SHUTDOWN_SIGNALS: EndSignals = { names: new Set(["shutdown"]), last: "shutdown" };
 const DRAG_END_SIGNALS: EndSignals = { names: new Set(["drag-cancel", "drag-end"]), last: "drag-end" };
 

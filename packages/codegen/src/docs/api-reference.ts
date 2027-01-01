@@ -250,7 +250,7 @@ const API_MEMBER_KINDS: ApiMemberKind[] = [
 const MEMBER_KIND_SET: ReadonlySet<string> = new Set(API_MEMBER_KINDS);
 const DEFAULT_SEARCH_LIMIT = 20;
 const TYPE_ONLY_EXPORT_QUERY = /^([^.]+\.)\$(?=[^.]+$)/;
-const TYPE_ONLY_EXPORT_KINDS: ReadonlySet<string> = new Set(["class", "interface", "record"]);
+const TYPE_ONLY_EXPORT_KINDS: ReadonlySet<string> = new Set(["class", "enum", "interface", "record"]);
 
 const isApiMemberKind = (kind: ApiSymbolKind | ApiMemberKind): kind is ApiMemberKind => MEMBER_KIND_SET.has(kind);
 const isDeclaredEntry = (entry: SymbolEntry): entry is DeclaredSymbolEntry => "declaration" in entry;
@@ -972,10 +972,10 @@ class ApiReference {
      * `File.replaceContentsAsync`, or the JSX element `AdwToast.title` for the class it renders), and a member a
      * class inherits resolves to the ancestor or interface documenting it. A type the bindings declare beside a class,
      * interface or record, such as `Gtk.ButtonConstructorProps` or `Gtk.ButtonSignals`, resolves to a page of kind
-     * `alias` showing its declaration. The type-only `$` export of a class, interface or record, such as `Gtk.$Button`,
-     * resolves to the page of the class, interface or record. Names are matched case-insensitively, and dashes in signal
-     * names are optional; a name several symbols or members answer to is reported as ambiguous rather than picked
-     * between.
+     * `alias` showing its declaration. The type-only `$` export of a class, interface, record or enum, such as
+     * `Gtk.$Button`, resolves to the page of the class, interface, record or enum. Names are matched
+     * case-insensitively, and dashes in signal names are optional; a name several symbols or members answer to is
+     * reported as ambiguous rather than picked between.
      *
      * The first page of a JSX element compiles the modules that declare the element props.
      *
