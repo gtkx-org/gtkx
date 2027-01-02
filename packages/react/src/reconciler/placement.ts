@@ -55,7 +55,6 @@ import {
     isUncommitted,
     LAZY_KIND,
     type LazyNode,
-    lazyTarget,
     leafElement,
     markCommitted,
     type PlaceableNode,
@@ -266,7 +265,7 @@ const applyLazyProps = (entry: PlacedChild): void => {
     }
 
     replaceAdopted(entry.node, entry.adopted);
-    adoptProps(entry.node, entry.adopted);
+    adoptProps(entry.node);
     notifyAdoption(entry.node);
 };
 
@@ -291,11 +290,8 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
         return;
     }
 
-    if (node.adopted !== null) {
-        disconnectAllHandlers(lazyTarget(node, node.adopted));
-    }
-
     if (node.propertyHost !== null) {
+        disconnectAllHandlers(node.propertyHost);
         teardownPlacements(node.propertyHost, false);
         discardAccessible(node.propertyHost);
     }

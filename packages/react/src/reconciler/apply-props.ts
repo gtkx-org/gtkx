@@ -72,7 +72,6 @@ import {
     isPageNode,
     isUncommitted,
     type LazyNode,
-    lazyTarget,
     markCommitted,
     markUncommitted,
     type PlacedChild,
@@ -262,6 +261,7 @@ const refuseUnknownLazyProps = (typeName: string, names: Iterable<string>): void
             (canTakeUnnamedProps ||
                 isReservedName(name, info) ||
                 consumed.has(name) ||
+                Object.hasOwn(info.defaultProps, name) ||
                 isKnownProp(info, wrapperPrototype(typeName), name));
 
         if (!isTaken && !isSlotName(info, name)) {
@@ -1534,27 +1534,30 @@ const restorePageNames = (): void => {
     }
 };
 
-const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, next: Props): void => {
-    const { object } = target;
-    const info = typeInfoFor(node.typeName);
-    const consumed = runBehaviorUpdates(target, info, prev, next);
-    node.behaviorProps = consumed;
+const applyAdoptedValues = (host: ElementNode, prev: Props, next: Props): Set<string> => {
+    const { object } = host;
+    const info = typeInfoFor(host.typeName);
+    const consumed = runBehaviorUpdates(host, info, prev, next);
+    watchControlledProps(host, info, next, consumed);
+    host.behaviorProps = consumed;
+    host.props = next;
 
     eachChangedName(prev, next, (name) => {
         if (
             isSkippedValueName(name, info, consumed) ||
+            Object.hasOwn(info.defaultProps, name) ||
             isSameNativeValue(prev[name], next[name]) ||
-            !isWritableProp(target, info, { name, value: next[name] }, consumed)
+            !isWritableProp(host, info, { name, value: next[name] }, consumed)
         ) {
             return;
         }
 
         if (name === PAGE_NAME_PROP && isStackPage(object)) {
-            applyPlacement(target, () => {
+            applyPlacement(host, () => {
                 takePageName(object, next[name]);
                 setOrReset(object, info, name, next[name]);
             });
-        } else if (next[name] !== undefined || node.propertyHost === null || !isRoutedSlot(node.propertyHost, name)) {
+        } else if (next[name] !== undefined || !isRoutedSlot(host, name)) {
             setOrReset(object, info, name, next[name]);
         }
 
@@ -1562,6 +1565,8 @@ const applyAdoptedValues = (node: LazyNode, target: SignalTarget, prev: Props, n
             releaseSetProp(object, info, name, next);
         }
     });
+
+    return consumed;
 };
 
 const releaseProps = (node: ElementNode | LazyNode, object: GObject.Object | null): void => {
@@ -1579,26 +1584,6 @@ const releaseProps = (node: ElementNode | LazyNode, object: GObject.Object | nul
             behavior.update?.(object, props, next);
         }
     });
-};
-
-const applyAdoptedProps = (node: LazyNode, object: GObject.Object, prev: Props, next: Props): void => {
-    const target = lazyTarget(node, object);
-    const info = typeInfoFor(node.typeName);
-    applyHandlers(target, info, prev, next);
-    releaseAccessible(object, info, next);
-    applyAdoptedValues(node, target, prev, next);
-    applyAccessible(object, info, prev, next);
-};
-
-const adoptProps = (node: LazyNode, object: GObject.Object): void => {
-    const target = lazyTarget(node, object);
-    const info = typeInfoFor(node.typeName);
-    const prev: Props = {};
-    const next = node.props;
-    runInitHooks(object, info);
-    applyAdoptedValues(node, target, prev, next);
-    applyAccessible(object, info, null, next);
-    applyHandlers(target, info, prev, next);
 };
 
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
@@ -2112,6 +2097,36 @@ const writeDefaultProps = (node: ElementNode): void => {
             warnUnreportedProps(node, info);
         }
     }
+};
+
+const applyAdoptedProps = (node: LazyNode, prev: Props, next: Props): void => {
+    const host = node.propertyHost;
+
+    if (host === null) {
+        return;
+    }
+
+    const info = typeInfoFor(node.typeName);
+    applyHandlers(host, info, prev, next);
+    releaseAccessible(host.object, info, next);
+    node.behaviorProps = applyAdoptedValues(host, prev, next);
+    applyAccessible(host.object, info, prev, next);
+};
+
+const adoptProps = (node: LazyNode): void => {
+    const host = node.propertyHost;
+
+    if (host === null) {
+        return;
+    }
+
+    const info = typeInfoFor(node.typeName);
+    checkDefaultValues(node.typeName, info, node.props);
+    runInitHooks(host.object, info);
+    node.behaviorProps = applyAdoptedValues(host, {}, node.props);
+    writeDefaultProps(host);
+    applyAccessible(host.object, info, null, node.props);
+    applyHandlers(host, info, {}, node.props);
 };
 
 const showMountedWindow = (node: ElementNode): void => {

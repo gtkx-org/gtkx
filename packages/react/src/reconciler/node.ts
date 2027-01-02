@@ -65,7 +65,6 @@ type LazyNode = {
     children: PlaceableNode[];
     parent: ParentNode | null;
     adopted: GObject.Object | null;
-    handlers: Map<string, HandlerRecord>;
     dispatch: Dispatch;
     adoptionListeners: Set<() => void>;
     behaviorProps: Set<string>;
@@ -111,7 +110,6 @@ const createLazyNode = (typeName: string, props: Props, dispatch: Dispatch, isPa
     children: [],
     parent: null,
     adopted: null,
-    handlers: new Map(),
     dispatch,
     adoptionListeners: new Set(),
     behaviorProps: new Set(),
@@ -218,13 +216,6 @@ const isBoundaryHidden = (node: AnyNode): boolean =>
     hiddenNodes.has(node) ||
     (node.parent !== null && hidesThroughChildren(node.parent) && isBoundaryHidden(node.parent));
 
-const lazyTarget = (node: LazyNode, adopted: GObject.Object): SignalTarget => ({
-    object: adopted,
-    handlers: node.handlers,
-    typeName: node.typeName,
-    dispatch: node.dispatch,
-});
-
 export {
     ELEMENT_KIND,
     elementNodes,
@@ -247,7 +238,6 @@ export {
     isMounting,
     isPageNode,
     isUncommitted,
-    lazyTarget,
     markCommitted,
     markHidden,
     markRevealed,
