@@ -280,6 +280,7 @@ const SET_PROPS: Record<string, Record<string, string>> = {
  */
 const SIBLING_NAME_PROPS: Record<string, string[]> = {
     AdwNavigationPage: ["tag"],
+    AdwPreferencesPage: ["name"],
     AdwToggle: ["name"],
 };
 
@@ -586,14 +587,17 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     GtkStackPage: {
         isLazy: true,
+        component: internal("createPageComponent"),
     },
     GtkNotebookPage: {
         isLazy: true,
+        component: internal("createPageComponent"),
         props: internal("GtkNotebookPageProps"),
         omittedProps: ["tab"],
     },
     GtkAssistantPage: {
         isLazy: true,
+        component: internal("createPageComponent"),
     },
     GActionGroup: {
         props: internal("ActionGroupProps"),
@@ -749,9 +753,11 @@ const BUILTIN_ELEMENTS: Record<string, ElementConfigOptions> = {
     },
     AdwViewStackPage: {
         isLazy: true,
+        component: internal("createPageComponent"),
     },
     AdwTabPage: {
         isLazy: true,
+        component: internal("createPageComponent"),
         props: { ...internal("AdwTabPageProps"), constructOnly: ["parent"] },
     },
     AdwTabBar: {

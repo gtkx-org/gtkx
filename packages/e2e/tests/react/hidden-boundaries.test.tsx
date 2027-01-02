@@ -8,6 +8,11 @@ import {
     AdwBreakpointBin,
     AdwLayout,
     AdwMultiLayoutView,
+    AdwNavigationPage,
+    AdwNavigationView,
+    AdwPreferencesDialog,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
     AdwShortcutsDialog,
     AdwShortcutsItem,
     AdwShortcutsSection,
@@ -83,6 +88,8 @@ type PagesProps = {
 };
 
 type Tabs = { name: string; Pages: (props: PagesProps) => ReactNode };
+type NamedPage = { text: string; isHidden: boolean };
+type NamedPagesProps = { pages: NamedPage[]; Boundary: (props: BoundaryProps) => ReactNode };
 
 const pending = new Promise<never>(() => undefined);
 const box = createRef<Gtk.Box>();
@@ -613,6 +620,56 @@ const openPage = async (name: string): Promise<void> => {
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB, { name }));
 };
 
+const DayStackPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <GtkStack visibleChildName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <GtkStackPage name="day">
+                    <GtkLabel label={text} />
+                </GtkStackPage>
+            </Boundary>
+        ))}
+    </GtkStack>
+);
+
+const DayViewStackPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwViewStack visibleChildName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwViewStackPage name="day">
+                    <GtkLabel label={text} />
+                </AdwViewStackPage>
+            </Boundary>
+        ))}
+    </AdwViewStack>
+);
+
+const DayLayouts = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwMultiLayoutView layoutName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwLayout name="day">
+                    <GtkLabel label={text} />
+                </AdwLayout>
+            </Boundary>
+        ))}
+    </AdwMultiLayoutView>
+);
+
+const DayPreferencesPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwPreferencesDialog visiblePageName="day" onNotifyVisiblePageName={() => undefined}>
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwPreferencesPage name="day" title="Day">
+                    <AdwPreferencesGroup>
+                        <GtkLabel label={text} />
+                    </AdwPreferencesGroup>
+                </AdwPreferencesPage>
+            </Boundary>
+        ))}
+    </AdwPreferencesDialog>
+);
+
 describe.each(BOUNDARIES)("inside $boundary", ({ Boundary }) => {
     it.each(KINDS)("hides $name and shows it again in its place", async ({ build, read, shown, hidden }) => {
         const view = (isHidden: boolean) => build((content) => <Boundary isHidden={isHidden}>{content}</Boundary>);
@@ -912,6 +969,94 @@ describe("a page whose content is replaced", () => {
         await rerender(view(false));
         expect(mounted(assistant).getCurrentPage()).toBe(1);
         expect(screen.getByText("Week view")).toBeVisible();
+    });
+});
+
+const DAY_PAGES = [
+    { name: "GtkStack", DayPages: DayStackPages },
+    { name: "AdwViewStack", DayPages: DayViewStackPages },
+    { name: "AdwMultiLayoutView", DayPages: DayLayouts },
+    { name: "AdwPreferencesDialog", DayPages: DayPreferencesPages },
+].flatMap((pages) => BOUNDARIES.map((boundary) => ({ ...pages, ...boundary })));
+
+describe.each(DAY_PAGES)("a page of $name in $boundary", ({ DayPages, Boundary }) => {
+    it.each([
+        { place: "before", isBefore: true },
+        { place: "after", isBefore: false },
+    ])("gives its name to a new page $place it until it is revealed", async ({ isBefore }) => {
+        const shown = [{ text: "Old", isHidden: false }];
+        const added = { text: "New", isHidden: false };
+        const hidden = { text: "Old", isHidden: true };
+        const stderr = observeStderr();
+        const { rerender } = await render(<DayPages pages={shown} Boundary={Boundary} />);
+
+        const criticals = await collectCriticals(async () => {
+            for (const pages of [isBefore ? [added, hidden] : [hidden, added], shown]) {
+                await rerender(<DayPages pages={pages} Boundary={Boundary} />);
+                const isReplaced = pages.length > 1;
+                expect(isMapped("Old")()).toBe(!isReplaced);
+                expect(isMapped("New")()).toBe(isReplaced);
+            }
+        });
+
+        expect(criticals).toEqual([]);
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { shown: "first", isSecond: false },
+        { shown: "second", isSecond: true },
+    ])("swaps with another page of its name, with the $shown shown at first", async ({ isSecond }) => {
+        const view = (isSecond: boolean) => (
+            <DayPages
+                pages={[
+                    { text: "First", isHidden: isSecond },
+                    { text: "Second", isHidden: !isSecond },
+                ]}
+                Boundary={Boundary}
+            />
+        );
+
+        const stderr = observeStderr();
+
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(view(isSecond));
+
+            for (const isSwapped of [isSecond, !isSecond, isSecond]) {
+                await rerender(view(isSwapped));
+                expect(isMapped("First")()).toBe(!isSwapped);
+                expect(isMapped("Second")()).toBe(isSwapped);
+            }
+        });
+
+        expect(criticals).toEqual([]);
+        expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe.each(BOUNDARIES)("a page of AdwNavigationView in $boundary", ({ Boundary }) => {
+    it("gives its tag to a new page until it is revealed", async () => {
+        const view = createRef<Adw.NavigationView>();
+
+        const app = (isHidden: boolean) => (
+            <AdwNavigationView ref={view}>
+                {isHidden && <AdwNavigationPage key="new" tag="day" title="New" />}
+                <Boundary key="old" isHidden={isHidden}>
+                    <AdwNavigationPage tag="day" title="Old" />
+                </Boundary>
+            </AdwNavigationView>
+        );
+
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(app(true));
+
+            for (const isHidden of [false, true, false]) {
+                await rerender(app(isHidden));
+                expect(mounted(view).findPage("day")?.title).toBe(isHidden ? "New" : "Old");
+            }
+        });
+
+        expect(criticals).toEqual([]);
     });
 });
 

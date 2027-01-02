@@ -20,7 +20,10 @@ const lazyElementNames: Set<string> = new Set();
 const LAZY_CHILDREN_PROP = {
     name: "children",
     type: "ReactNode",
-    doc: "The widget the parent container attaches, creating this element's object for it.",
+    doc:
+        "The widget the parent container attaches, creating this element's object for it. Another outermost widget " +
+        "gets a new object, so put content that changes its outermost widget inside an `AdwBin`. Page elements do so " +
+        "themselves with the `v3PageContainers` future flag.",
 };
 
 const setLazyElements = (names: string[]): void => {

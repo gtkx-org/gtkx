@@ -12,6 +12,7 @@ import { recordSvgWidget } from "../utils/svg-playback.js";
 import {
     adoptProps,
     discardAccessible,
+    forgetTakenName,
     hidesThroughVisible,
     isReplacedByChild,
     keepsSetupValue,
@@ -44,6 +45,7 @@ import { keepingFocus } from "./focus.js";
 import { keepingMenuPlace } from "./menu-places.js";
 import { getPropertyName, isKnownProp, propertyNameFor, typeInfoFor } from "./metadata.js";
 import {
+    adoptingNodes,
     DEFAULT_SLOT,
     createElementNode,
     ELEMENT_KIND,
@@ -81,7 +83,6 @@ const pendingReattaches: Map<ElementNode, Map<string, PlaceableNode>> = new Map(
 const pendingSlotClears: Map<ElementNode, Set<string>> = new Map();
 const pendingArrangements: Map<ElementNode, Map<ElementBehavior, PlacedChild>> = new Map();
 const placedEntries: WeakMap<PlaceableNode, PlacedChild> = new WeakMap();
-const adoptingNodes: WeakMap<GObject.Object, LazyNode> = new WeakMap();
 const log: Logger = createLogger("react");
 let attachCount = 0;
 const WRAP_ADVICE = "Wrap them in a container such as <GtkBox>";
@@ -292,6 +293,7 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
 
     if (node.propertyHost !== null) {
         disconnectAllHandlers(node.propertyHost);
+        forgetTakenName(node.propertyHost.object);
         teardownPlacements(node.propertyHost, false);
         discardAccessible(node.propertyHost);
     }
@@ -309,8 +311,6 @@ const replaceAdopted = (node: LazyNode, object: GObject.Object | null): void => 
         fillPropertyHost(node.propertyHost, node);
     }
 };
-
-const lazyNodeFor = (object: GObject.Object): LazyNode | undefined => adoptingNodes.get(object);
 
 const notifyAdoption = (node: LazyNode): void => {
     if (node.adoptionListeners.size > 0) {
@@ -409,6 +409,9 @@ const droppedChildAdvice = (
     return canWrap ? `${WRAP_ADVICE}, or ${passAdvice}` : upperFirst(passAdvice);
 };
 
+const describePlace = ({ typeName: name, parent }: ElementNode | LazyNode): string =>
+    parent !== null && isPageNode(parent) ? `The <${name}> in <${parent.typeName}>` : `<${name}>`;
+
 const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>(
     node: ElementNode | LazyNode,
     slot: string,
@@ -428,7 +431,7 @@ const warnDroppedChildren = <T extends Pick<PlacedChild, "object" | "typeName">>
         const outcome = isShownWidget(last) ? "is shown" : "is placed, and it is hidden";
 
         log.warn(
-            `<${node.typeName}> shows one widget ${place} but was given ${String(children.length)}; ` +
+            `${describePlace(node)} shows one widget ${place} but was given ${String(children.length)}; ` +
                 `only the last, <${last.typeName}>, ${outcome}. ${advise(dropped, last)}`,
         );
     }
@@ -1345,7 +1348,6 @@ export {
     flushSlotClears,
     isKeptOut,
     isPlaced,
-    lazyNodeFor,
     queueDroppedCheck,
     queueSlotCheck,
     placeChild,

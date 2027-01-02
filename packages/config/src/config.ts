@@ -1214,6 +1214,24 @@ type FutureOptions = {
      * @defaultValue `false`: they show the private names, such as `Gtk.$Orientation`
      */
     v3PublicEnumNames?: boolean | undefined;
+    /**
+     * Whether the page elements `GtkStackPage`, `AdwViewStackPage`, `AdwTabPage`, `GtkNotebookPage` and
+     * `GtkAssistantPage` keep their content in an `AdwBin` of their own. The page and its tab then stay when the
+     * content changes its outermost widget, as when a spinner gives way to loaded content, and a page has its tab also
+     * while its content is missing or hidden.
+     *
+     * The native page holds the container. `getVisibleChild()` of a stack, `getChild()` of a page and `getNthPage()` of
+     * a notebook or an assistant return the container, whose `getChild()` returns the content. Handlers such as
+     * `onSwitchPage` and `onPrepare` receive it too. A method that takes the child of a page, such as `getPage()`, and
+     * the `visibleChild` prop take the container. To take a page away from the user, pass `visible={false}` to the page
+     * instead of its content. In CSS, a child selector such as `stack > label` no longer matches the content.
+     *
+     * Since 2.20.
+     *
+     * @defaultValue `false`: the page holds the content itself. It is added anew, with its tab, when the outermost
+     * widget of its content changes, and it does not exist while it has no content
+     */
+    v3PageContainers?: boolean | undefined;
 };
 
 type McpSettings = {
@@ -1280,6 +1298,7 @@ type ResolvedConfig = {
         v3AsyncSerializers: boolean;
         v3RequiredConstructProps: boolean;
         v3PublicEnumNames: boolean;
+        v3PageContainers: boolean;
     };
     /** Path of the module exporting per-element configs, or `null` when none is configured. */
     elements: string | null;
@@ -1483,6 +1502,7 @@ const futureSchema = z.strictObject({
     v3AsyncSerializers: z.boolean({ error: "must be a boolean" }).optional(),
     v3RequiredConstructProps: z.boolean({ error: "must be a boolean" }).optional(),
     v3PublicEnumNames: z.boolean({ error: "must be a boolean" }).optional(),
+    v3PageContainers: z.boolean({ error: "must be a boolean" }).optional(),
 }) satisfies z.ZodType<FutureOptions>;
 
 const FUTURE_FLAGS: readonly (keyof FutureOptions)[] = futureSchema.keyof().options;
@@ -1698,6 +1718,7 @@ const resolveFutureFlags = (config: Config): ResolvedConfig["future"] => ({
     v3AsyncSerializers: config.future?.v3AsyncSerializers === true,
     v3RequiredConstructProps: config.future?.v3RequiredConstructProps === true,
     v3PublicEnumNames: config.future?.v3PublicEnumNames === true,
+    v3PageContainers: config.future?.v3PageContainers === true,
 });
 
 const resolveMcpSettings = (config: Config): McpSettings => ({

@@ -53,7 +53,7 @@ const generateElementComponentsSection = (
         components: options.components,
     });
 
-    collectLazyElementExports(collector, lazyElements, elementDocLinksFor(library, targetNamespace));
+    collectLazyElementExports(collector, options, elementDocLinksFor(library, targetNamespace));
     const source = collector.exportLines.join("\n\n");
 
     return { source, exportedNames: collector.exportedNames };
@@ -91,14 +91,14 @@ const collectCandidateExports = (collector: ExportCollector, options: CandidateE
 
 const collectLazyElementExports = (
     collector: ExportCollector,
-    lazyElements: LazyElementSpec[],
+    { lazyElements, components }: { lazyElements: LazyElementSpec[]; components: ElementComponentOverrides },
     links: DocLinks,
 ): void => {
     for (const spec of lazyElements) {
-        collector.imports.addNamed(BUILTIN_COMPONENTS_MODULE, "createElementComponent", false);
         collector.imports.addNamed("react", "ReactNode", true);
-        const classRef = lazyClassRef(collector, spec);
-        collector.exportLines.push(renderLazyElementExport(spec, classRef, links));
+        const args = [sourceStringLiteral(spec.element), lazyClassRef(collector, spec)].join(", ");
+        const element = renderElementComponent(collector.imports, components[spec.element], args);
+        collector.exportLines.push(renderLazyElementExport(spec, element, links));
         collector.exportedNames.add(spec.element);
     }
 };
@@ -111,11 +111,9 @@ const lazyClassRef = (collector: ExportCollector, spec: LazyElementSpec): string
     return `${alias}.${sanitizeTypeIdentifier(spec.className)}`;
 };
 
-const renderLazyElementExport = (spec: LazyElementSpec, classRef: string, links: DocLinks): string => {
+const renderLazyElementExport = (spec: LazyElementSpec, element: string, links: DocLinks): string => {
     const doc = getDoc(links, spec);
-    const args = [sourceStringLiteral(spec.element), classRef];
-    const factory = `/* @__PURE__ */ createElementComponent(${args.join(", ")})`;
-    const component = `${doc}export const ${spec.element}: (props: ${spec.typeName}) => ReactNode = ${factory};`;
+    const component = `${doc}export const ${spec.element}: (props: ${spec.typeName}) => ReactNode = ${element};`;
 
     return `${doc}${spec.typeSource}\n\n${component}`;
 };
