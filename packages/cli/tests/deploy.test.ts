@@ -2938,6 +2938,7 @@ export const cards = (count: number) =>
             "tools/flatpak-builder",
             `#!/bin/sh
             for argument; do case $argument in --repo=*) repository=\${argument#--repo=} ;; esac; done
+            echo built >> ${application}/files/builds
             exec flatpak build-export --disable-fsync --disable-sandbox "$repository" ${application} stable`,
         );
 
