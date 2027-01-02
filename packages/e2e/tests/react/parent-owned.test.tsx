@@ -331,7 +331,7 @@ describe("parent-owned objects", () => {
 
             const { rerender } = await render(app(1));
             await act(() => choice.current?.setSelected(0));
-            expect(select).toHaveBeenCalledWith(0);
+            expect(select).toHaveBeenCalledWith(0, choice.current);
             expect(choice.current?.getSelected()).toBe(1);
             await rerender(app(0));
             expect(choice.current?.getSelected()).toBe(0);
