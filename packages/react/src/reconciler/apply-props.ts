@@ -964,14 +964,14 @@ const clearName = (node: ElementNode, name: string): void => {
     });
 };
 
-const findSiblingNamed = (node: ElementNode, name: string): ElementNode | undefined => {
-    const siblings = node.parent?.kind === ELEMENT_KIND ? (node.parent.placements.get(DEFAULT_SLOT) ?? []) : [];
+const placedChildren = (parent: ElementNode["parent"]): PlacedChild[] =>
+    parent?.kind === ELEMENT_KIND ? (parent.placements.get(DEFAULT_SLOT) ?? []) : [];
 
-    return siblings
+const findSiblingNamed = (node: ElementNode, name: string): ElementNode | undefined =>
+    placedChildren(node.parent)
         .map((entry) => entry.node)
         .filter((sibling) => sibling.kind === ELEMENT_KIND)
         .find((sibling) => sibling !== node && Reflect.get(sibling.object, name) === node.props[name]);
-};
 
 const takeName = (node: ElementNode, name: string): void => {
     const { object } = node;
@@ -996,6 +996,12 @@ const takeName = (node: ElementNode, name: string): void => {
 
         setOrReset(object, typeInfoFor(node.typeName), name, value);
     });
+
+    const entry = placedChildren(node.parent).find((placed) => placed.node === node);
+
+    if (entry !== undefined && node.parent?.kind === ELEMENT_KIND) {
+        writeNamedChild(node.parent, entry);
+    }
 };
 
 const flushWaitingNames = (): void => {
