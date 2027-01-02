@@ -14,7 +14,7 @@ import { ELEMENTS } from "./registry.js";
 type WidgetConstructor = new (props: Props) => GObject.Object;
 
 const log: Logger = createLogger("react");
-const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "visible"]);
+const APPLIED_AFTER_CONSTRUCTION = new Set(["cssClasses", "sensitive", "visible"]);
 
 const STYLE_MANAGER_MESSAGE =
     "<AdwStyleManager> constructs a style manager of its own, which libadwaita does not support beside the one it " +

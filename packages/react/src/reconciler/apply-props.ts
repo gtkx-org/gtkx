@@ -92,6 +92,7 @@ import {
     whileRevealing,
 } from "./on-screen.js";
 import { replaceRemovedPage } from "./removed-pages.js";
+import { allowedValue, SENSITIVE_PROP, watchActionSensitivity, writeSensitive } from "./sensitivity.js";
 import {
     applyMutation,
     applyPlacement,
@@ -489,7 +490,7 @@ const writeValue = (object: GObject.Object, name: string, value: unknown): void 
                 setLayoutManager(object, value);
             } else {
                 keepingMenuPlace(object, name, () => {
-                    writeProperty(object, name, coerceProperty(object, name, value));
+                    writeProperty(object, name, allowedValue(object, name, coerceProperty(object, name, value)));
                 });
             }
         });
@@ -1280,17 +1281,9 @@ const rewriteProps = (node: ElementNode, prev: Props): void => {
     applyValueEntries(node, typeInfoFor(node.typeName), { prev, next: node.props }, node.behaviorProps);
 };
 
-const restoreActionableSensitivity = (node: ElementNode, prev: Props, next: Props): void => {
-    if (prev.actionName === undefined || next.actionName !== undefined) {
-        return;
-    }
-
-    const desired = "sensitive" in next ? next.sensitive : declaredDefault(node.object, "sensitive");
-
-    if (typeof desired === "boolean") {
-        applyWrite("sensitive", () => {
-            Reflect.set(node.object, "sensitive", desired);
-        });
+const restoreActionableSensitivity = ({ object }: ElementNode, prev: Props, next: Props): void => {
+    if (prev.actionName !== undefined && next.actionName === undefined && object instanceof Gtk.Widget) {
+        writeSensitive(object, next[SENSITIVE_PROP] !== false);
     }
 };
 
@@ -1528,6 +1521,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     const consumed = applyConsumedProps(node, info, prev, next);
     watchControlledProps(node, info, next, consumed);
     watchChildPositions(node, info, next);
+    watchActionSensitivity(node, next);
     node.behaviorProps = new Set(consumed);
 
     if (initialized !== undefined) {

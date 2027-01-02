@@ -1,6 +1,7 @@
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import * as GObject from "@gtkx/gi/gobject";
+import * as Gtk from "@gtkx/gi/gtk";
 import { type FutureTypes, getInstanceType } from "@gtkx/runtime";
 import { propertyValueType, type UndeclaredName, type WritableProperties } from "@gtkx/runtime/internal";
 import { kebabCase } from "@gtkx/utils";
@@ -9,6 +10,7 @@ import type { SettingKindValue, SettingsSchema, SettingsSchemaKeys, TypedSetting
 import type { WritablePropertyName } from "./use-property.js";
 import { useSettingsScope } from "../components/settings-context.js";
 import { getPropertyName } from "../reconciler/metadata.js";
+import { bindSensitivity, SENSITIVE_PROP } from "../reconciler/sensitivity.js";
 import { useConnection } from "./use-connection.js";
 
 type NumberKind = (typeof NUMBER_KEY_TYPES)[number];
@@ -113,6 +115,9 @@ const isBindable = (valueType: bigint, keyType: string, flags: Gio.SettingsBindF
  * Pass the object itself; a mutable ref object is not a subscription target. The bind stays while a `Suspense` boundary
  * around the component shows its fallback, and a hidden `Activity` removes it until it is shown again.
  *
+ * A bound widget is insensitive while its `sensitive` prop is `false` or the key is locked. With
+ * `Gio.SettingsBindFlags.NO_SENSITIVITY`, or when `property` is `sensitive` itself, a locked key does not count.
+ *
  * GSettings binds a key only to a property of a matching type: `b` to a boolean; `n`, `q`, `i`, `u`, `x`, `t`, `h`
  * or `d` to an integer or a double; `y` to a char; `s`, `ay`, `o` or `g` to a string; `as` to a string array; `s` to
  * an enum; and `as` to a flags type. It binds no key to a float property. `tsc` rejects the pairs it can tell apart,
@@ -151,10 +156,24 @@ function useBindSetting<
             );
         }
 
-        settings.bind(key, target, propertyName, flags);
+        if (
+            !(target instanceof Gtk.Widget) ||
+            propertyName === SENSITIVE_PROP ||
+            (flags & Gio.SettingsBindFlags.NO_SENSITIVITY) !== 0
+        ) {
+            settings.bind(key, target, propertyName, flags);
+
+            return () => {
+                Gio.Settings.unbind(target, propertyName);
+            };
+        }
+
+        settings.bind(key, target, propertyName, flags | Gio.SettingsBindFlags.NO_SENSITIVITY);
+        const unbindSensitivity = bindSensitivity(target, settings, key);
 
         return () => {
             Gio.Settings.unbind(target, propertyName);
+            unbindSensitivity();
         };
     }, [settings, key, object, property, flags]);
 
