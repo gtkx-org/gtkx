@@ -1221,10 +1221,10 @@ type FutureOptions = {
      * while its content is missing or hidden.
      *
      * The native page holds the container. `getVisibleChild()` of a stack, `getChild()` of a page and `getNthPage()` of
-     * a notebook or an assistant return the container, whose `getChild()` returns the content. A method that takes the
-     * child of a page, such as `getPage()`, and the `visibleChild` prop take the container. To take a page away from the
-     * user, pass `visible={false}` to the page instead of its content. In CSS, a child selector such as
-     * `stack > label` no longer matches the content.
+     * a notebook or an assistant return the container, whose `getChild()` returns the content. Handlers such as
+     * `onSwitchPage` and `onPrepare` receive it too. A method that takes the child of a page, such as `getPage()`, and
+     * the `visibleChild` prop take the container. To take a page away from the user, pass `visible={false}` to the page
+     * instead of its content. In CSS, a child selector such as `stack > label` no longer matches the content.
      *
      * Since 2.20.
      *
