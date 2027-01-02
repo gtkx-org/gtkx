@@ -83,6 +83,8 @@ type PagesProps = {
 };
 
 type Tabs = { name: string; Pages: (props: PagesProps) => ReactNode };
+type NamedPage = { text: string; isHidden: boolean };
+type NamedPagesProps = { pages: NamedPage[]; Boundary: (props: BoundaryProps) => ReactNode };
 
 const pending = new Promise<never>(() => undefined);
 const box = createRef<Gtk.Box>();
@@ -613,6 +615,30 @@ const openPage = async (name: string): Promise<void> => {
     await userEvent.click(screen.getByRole(Gtk.AccessibleRole.TAB, { name }));
 };
 
+const DayStackPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <GtkStack visibleChildName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <GtkStackPage name="day">
+                    <GtkLabel label={text} />
+                </GtkStackPage>
+            </Boundary>
+        ))}
+    </GtkStack>
+);
+
+const DayViewStackPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwViewStack visibleChildName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwViewStackPage name="day">
+                    <GtkLabel label={text} />
+                </AdwViewStackPage>
+            </Boundary>
+        ))}
+    </AdwViewStack>
+);
+
 describe.each(BOUNDARIES)("inside $boundary", ({ Boundary }) => {
     it.each(KINDS)("hides $name and shows it again in its place", async ({ build, read, shown, hidden }) => {
         const view = (isHidden: boolean) => build((content) => <Boundary isHidden={isHidden}>{content}</Boundary>);
@@ -914,33 +940,6 @@ describe("a page whose content is replaced", () => {
         expect(screen.getByText("Week view")).toBeVisible();
     });
 });
-
-type NamedPage = { text: string; isHidden: boolean };
-type NamedPagesProps = { pages: NamedPage[]; Boundary: (props: BoundaryProps) => ReactNode };
-
-const DayStackPages = ({ pages, Boundary }: NamedPagesProps) => (
-    <GtkStack visibleChildName="day">
-        {pages.map(({ text, isHidden }) => (
-            <Boundary key={text} isHidden={isHidden}>
-                <GtkStackPage name="day">
-                    <GtkLabel label={text} />
-                </GtkStackPage>
-            </Boundary>
-        ))}
-    </GtkStack>
-);
-
-const DayViewStackPages = ({ pages, Boundary }: NamedPagesProps) => (
-    <AdwViewStack visibleChildName="day">
-        {pages.map(({ text, isHidden }) => (
-            <Boundary key={text} isHidden={isHidden}>
-                <AdwViewStackPage name="day">
-                    <GtkLabel label={text} />
-                </AdwViewStackPage>
-            </Boundary>
-        ))}
-    </AdwViewStack>
-);
 
 const DAY_PAGES = [
     { name: "GtkStack", DayPages: DayStackPages },
