@@ -44,6 +44,10 @@ const cx: Css["cx"] = instance.cx;
  * again does not make them win over styles inserted since. Set a value that changes while the app runs, such as a
  * theme color, through a widget's `style` prop instead. When you edit a module's rules under `gtkx dev`, the earlier
  * ones stay beside the edited ones until the app restarts.
+ *
+ * The styles stay until the app ends, also after the component that inserted them unmounts. When they belong to one part
+ * of the app, such as the page of a plugin, nest the same selectors in a `css` class on its root widget instead: they
+ * then apply only to the widgets inside it, and to none once it unmounts.
  */
 const injectGlobal: Css["injectGlobal"] = instance.injectGlobal;
 

@@ -124,6 +124,10 @@ type Config = {
      * `gtkx build` builds it as a library. An application element without an `applicationId` prop takes this one, or its
      * `$development` override under `gtkx dev`.
      *
+     * The ID of production builds is also the gettext domain, which names the translation template. To give two builds
+     * with different IDs, such as a release and a nightly version, the same domain and template, set it in
+     * `package.json`: `"gtkx": { "translationDomain": "com.example.Tasks" }`.
+     *
      * @defaultValue None: the project loads as a package, with `isApplication` set to `false`
      */
     applicationId?: string | undefined;

@@ -30,6 +30,11 @@ type ImmediateHandler<H> = H extends (...args: infer A) => infer R ? (...args: P
  * object is not a subscription target. The signal stays connected while a `Suspense` boundary around the component shows
  * its fallback, and a hidden `Activity` disconnects it until it is shown again.
  *
+ * To keep the object's default handler from running, such as the one of `copy-clipboard` that copies the selected text,
+ * call `GObject.signalStopEmissionByName(object, "copy-clipboard")` in the handler, which also skips the handlers
+ * connected after it. The handler of an `on…` prop can do the same. Returning `true` has this effect only for some
+ * signals whose handlers return a boolean, such as `close-request`.
+ *
  * A `notify` handler on a `Gtk.ListItem`, `Gtk.ColumnViewCell`, `Gtk.ColumnViewRow` or `Gtk.ListHeader` runs in a
  * microtask after the notification, so it can change the list.
  *
@@ -56,6 +61,11 @@ function useSignal<T extends Pick<GObject.Object, "__signals__" | "__type__">, S
  * handler never reconnects the signal. Pass the instance itself, such as state set from a callback ref; a mutable ref
  * object is not a subscription target. The signal stays connected while a `Suspense` boundary around the component shows
  * its fallback, and a hidden `Activity` disconnects it until it is shown again.
+ *
+ * To keep the object's default handler from running, such as the one of `copy-clipboard` that copies the selected text,
+ * call `GObject.signalStopEmissionByName(object, "copy-clipboard")` in the handler, which also skips the handlers
+ * connected after it. The handler of an `on…` prop can do the same. Returning `true` has this effect only for some
+ * signals whose handlers return a boolean, such as `close-request`.
  *
  * A `notify` handler on a `Gtk.ListItem`, `Gtk.ColumnViewCell`, `Gtk.ColumnViewRow` or `Gtk.ListHeader` runs in a
  * microtask after the notification, so it can change the list.

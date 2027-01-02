@@ -2353,6 +2353,26 @@ describe("generated bindings", () => {
         expect(block).toContain("`boolean | undefined`");
     });
 
+    it("documents the elements that slots take when a pattern or another type declares them", async () => {
+        using directory = createProject();
+        const outDir = join(directory.path, "reference");
+
+        writeDocs({
+            ...(await resolveElementOptions({}, directory.path)),
+            libraries: ["Adw-1"],
+            girPath: resolveGirPath(undefined, directory.path),
+            resolveFrom: directory.path,
+            outDir,
+        });
+
+        const propBlock = (page: string, prop: string): string | undefined =>
+            readFileSync(join(outDir, page), "utf8").split(`### \`${prop}\``)[1]?.split("### ")[0];
+
+        const slotType = "`(ReactElement | ReactElement[]) | null | undefined`";
+        expect(propBlock("adw/multi-layout-view.md", "${string}Slot")).toContain(slotType);
+        expect(propBlock("gtk/application.md", "actions")).toContain(slotType);
+    });
+
     it("constructs records with new through their new constructor like GJS", async () => {
         using directory = createProject();
 

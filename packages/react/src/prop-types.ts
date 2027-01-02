@@ -169,7 +169,7 @@ type DropTargetSetup = {
     types: ArrayProp<GObject.Type | AnyClass<TypedClass> | TypedEnum> | BigUint64Array;
 };
 
-/** @deprecated Since 2.15. Use {@link DropTargetSetup}. It will be removed in 3.0. */
+/** @deprecated Since 2.15. Use `DropTargetSetup`. It will be removed in 3.0. */
 type TabExtraDropTarget = DropTargetSetup;
 
 /** One command-line option a `Gtk.Application` accepts. */
@@ -361,6 +361,12 @@ type GtkWidgetProps = {
      * [`Gtk.ShortcutScope`](https://docs.gtk.org/gtk4/enum.ShortcutScope.html) names.
      *
      * A controller whose element is removed leaves the widget once the signal handlers that are running have returned.
+     *
+     * A `Gtk.EventControllerKey` on a `Gtk.TextView` gets a key before the view's input method, and one on an entry does
+     * so in the capture phase. Its handler then also takes the Enter, Tab and arrow keys of a user who is composing a
+     * character. On a text view, return `false` while the last text passed to `onPreeditChanged` is not empty. On an
+     * entry, keep the default phase for Up, Down, Tab and Escape, and use `onActivate` for Enter. For a key that the
+     * entry handles itself, such as Backspace, add the controller to the widget that the entry's `getDelegate` returns.
      */
     controllers?: SlotNode | null | undefined;
     /**
@@ -521,6 +527,10 @@ type GtkEventControllerKeyProps = {
      * while the widget is realized. Unrealizing the widget or removing the element unsets both, once the signal
      * handlers that are running have returned.
      *
+     * GTK can ask for the text around the cursor in the call that inserts text, before React commits the state that
+     * `onCommit` sets. When `onRetrieveSurrounding` answers from state, set that state inside `flushSync` in the input
+     * method's handlers. Otherwise the answer lacks the inserted text, and the user can lose characters.
+     *
      * @example
      * ```tsx
      * <GtkDrawingArea
@@ -642,6 +652,10 @@ type GtkOverlayLayoutChildProps = {
      * `onGetChildPosition` of the overlay places stays where that puts it. GTK calls `position` each time it lays the
      * overlay out, so it must be quick and must not set state.
      *
+     * To move the widget with a spring, wrap `GtkOverlayLayoutChild` with `animated` of `@gtkx/animated` and interpolate
+     * the function, such as `position={x.to((left) => () => ({ x: left, y: 0 }))}`. Each step lays the overlay out again,
+     * while each step of a `transform` in `style` makes GTK style every widget on the display again.
+     *
      * @example
      * ```tsx
      * <GtkOverlay
@@ -702,6 +716,10 @@ type GtkTextTagProps = {
      * The text that the tag styles. Elements with the same `name` in a buffer share one native tag, which has the props
      * of the last of them, so give each style a name when it styles many ranges of a text. The style of a tag
      * inside another one wins over the style of the outer tag, because GTKX gives it a higher priority in the buffer.
+     *
+     * The `name` of an element cannot change. Leave it out of a tag whose style changes, such as that of a paragraph
+     * which the user turns into a heading: the tag then takes the new style in place, and the widgets in its text keep
+     * their state.
      */
     children?: ReactNode;
 };
@@ -782,6 +800,10 @@ type GtkConstraintLayoutProps = {
  *
  * GTK cannot move an anchor within its buffer, so a render that moves a keyed anchor past another anchor of the same
  * buffer throws and leaves the buffer as it was. Give the anchor that moves a new key so it is created anew.
+ *
+ * The bottom edge of the widget is on the baseline of the text, so a text inside the widget is higher than the text
+ * around it, whatever the widget's `valign`. To lower the widget, put the anchor in a `GtkTextTag` with a negative
+ * `rise`, such as `rise={-12 * Pango.SCALE}` for 12 pixels.
  */
 type GtkTextChildAnchorProps = {
     /** Image inserted into the buffer instead of an anchored widget; giving both is an error. */
@@ -790,7 +812,11 @@ type GtkTextChildAnchorProps = {
     replacement?: string | undefined;
 } & ChildrenProps;
 
-/** Props of a `Gtk.HeaderBar`, `Adw.HeaderBar` or `Gtk.ActionBar` element. */
+/**
+ * Props of a `Gtk.HeaderBar`, `Adw.HeaderBar` or `Gtk.ActionBar` element. An element that appears before others in
+ * `start`, `end` or `children` ends a press or a drag on them, because GTKX takes them out of the bar and adds them
+ * again; elements in a `GtkBox` in the slot keep the press.
+ */
 type GtkHeaderBarProps = {
     /**
      * Widgets packed at the start of the bar. The element packs its `children` there too, so pass widgets whose
@@ -801,7 +827,11 @@ type GtkHeaderBarProps = {
     end?: SlotNode | null | undefined;
 };
 
-/** Props of a `Gtk.ActionBar` element. */
+/**
+ * Props of a `Gtk.ActionBar` element. An element that appears before others in `start`, `end` or `children` ends a press
+ * or a drag on them, because GTKX takes them out of the bar and adds them again; elements in a `GtkBox` in the slot keep
+ * the press.
+ */
 type GtkActionBarProps = {
     /** Widget shown in the middle of the bar. */
     center?: SlotNode | null | undefined;
@@ -1052,9 +1082,13 @@ type GtkApplicationProps = {
     actionAccels?: ArrayProp<ActionAccel> | null | undefined;
     /**
      * Components that mount when the application starts, before it activates and its `children` mount, and stay until
-     * it shuts down. Use it for work that needs no window, such as answering D-Bus calls or ringing an alarm: an
+     * it shuts down. Use it for work that starts without a window, such as answering D-Bus calls or ringing an alarm: an
      * application launched with `--gapplication-service`, as D-Bus activation does and an autostart entry can, starts
      * without activating. A second launch defers to the primary instance without starting, so it never mounts them.
+     *
+     * Render a window that this work opens here too, such as the folder that a D-Bus call asks a file manager to show:
+     * among the `children`, it appears only once the application activates. When the work should open the windows in
+     * `children`, call the application's `activate()`, which mounts them.
      *
      * The application still ends when it has no window and no hold. Call its `hold()` when the work starts and its
      * `release()` once when it ends.
@@ -1200,6 +1234,10 @@ type GListStoreProps = {
 /**
  * Props of a `Gtk.DragSource` element. When the element unmounts during a drag, such as when the drop moves the dragged
  * item, its `onDragCancel` and `onDragEnd` still run when the drag ends.
+ *
+ * In a `GtkScrolledWindow`, a finger that moves at once scrolls, and a drag starts only after the finger has rested on
+ * the widget for the time of a long press. For a drag handle that works at once, claim the touch with
+ * `onBegin={(_sequence, source) => source.setState(Gtk.EventSequenceState.CLAIMED)}`.
  */
 type GtkDragSourceProps = {
     /**
@@ -1237,7 +1275,11 @@ type AdwAlertDialogProps = {
     children?: ReactNode;
 };
 
-/** Props of the rows that place prefix and suffix widgets: `Adw.ActionRow`, `Adw.EntryRow` and `Adw.ExpanderRow`. */
+/**
+ * Props of the rows that place prefix and suffix widgets: `Adw.ActionRow`, `Adw.EntryRow` and `Adw.ExpanderRow`. An
+ * element that appears before others in `prefix` or `suffix` ends a press or a drag on them, because GTKX takes them out
+ * of the row and adds them again; elements in a `GtkBox` in the slot keep the press.
+ */
 type AdwPrefixSuffixRowProps = {
     /**
      * Widgets added at the start of the row, before its title. An `Adw.ActionRow` or `Adw.EntryRow` shows them in the
@@ -1252,13 +1294,21 @@ type AdwPrefixSuffixRowProps = {
     suffix?: SlotNode | null | undefined;
 };
 
-/** Props of an `Adw.ExpanderRow` element. */
+/**
+ * Props of an `Adw.ExpanderRow` element. An element that appears before others in `prefix` or `suffix` ends a press or a
+ * drag on them, because GTKX takes them out of the row and adds them again; elements in a `GtkBox` in the slot keep the
+ * press.
+ */
 type AdwExpanderRowProps = {
     /** Widgets added to the area the row reveals when it expands. */
     children?: ReactNode;
 } & AdwPrefixSuffixRowProps;
 
-/** Props of an `Adw.ToolbarView` element, whose `children` is the content the bars surround. */
+/**
+ * Props of an `Adw.ToolbarView` element, whose `children` is the content the bars surround. An element that appears
+ * before others in `top` or `bottom` ends a press or a drag on them, because GTKX takes them out of the view and adds
+ * them again; elements in a `GtkBox` in the slot keep the press.
+ */
 type AdwToolbarViewProps = {
     /** Widgets stacked above the content. */
     top?: SlotNode | null | undefined;
