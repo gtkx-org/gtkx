@@ -97,7 +97,7 @@ describe("Region.getRectangle", () => {
 
         const child = spawnSync(
             process.execPath,
-            ["--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
+            [...process.execArgv, "--import", WORKSPACE_LOADER, "--input-type=module", "--eval", script],
             { encoding: "utf8", timeout: 60_000 },
         );
 

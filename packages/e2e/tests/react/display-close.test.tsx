@@ -18,7 +18,7 @@ const runFixture = async (
 ): Promise<string> => {
     const { stdout } = await promisify(execFile)(
         process.execPath,
-        ["--expose-gc", "--import", loader, join(import.meta.dirname, "../fixtures", name), ...args],
+        [...process.execArgv, "--import", loader, join(import.meta.dirname, "../fixtures", name), ...args],
         { env: { ...process.env, ...env }, signal, killSignal: "SIGKILL" },
     );
 

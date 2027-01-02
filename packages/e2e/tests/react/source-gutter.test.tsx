@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as GtkSource from "@gtkx/gi/gtksource";
-import { GtkTextTag } from "@gtkx/jsx/gtk";
+import { GtkScrolledWindow, GtkTextTag } from "@gtkx/jsx/gtk";
 import {
     GtkSourceBuffer,
     GtkSourceMark,
@@ -182,6 +182,32 @@ describe.runIf(future.v3UseGlitter)("the completion of a GtkSourceView", () => {
         await waitFor(() => {
             expect(onHide).toHaveBeenCalled();
         });
+    });
+
+    it("opens its list at a word that is at the right edge of a view with gutters", async () => {
+        const language = GtkSource.LanguageManager.getDefault().getLanguage("c");
+
+        await render(
+            <GtkScrolledWindow>
+                <GtkSourceView
+                    name="view"
+                    showLineNumbers
+                    buffer={<GtkSourceBuffer language={language}>{`${"-".repeat(1000)} `}</GtkSourceBuffer>}
+                />
+            </GtkScrolledWindow>,
+        );
+
+        const view = screen.getByName("view", { as: GtkSource.View });
+        view.setGutter(Gtk.TextWindowType.TOP, new Gtk.Label({ label: "Top" }));
+        view.getCompletion().addProvider(new GtkSource.CompletionSnippets());
+        view.scrollMarkOnscreen(view.getBuffer().getInsert());
+        await frames(view, 2);
+        await userEvent.type(view, "gpl");
+        const proposal = await screen.findByText("gpl3");
+        const [, word] = proposal.getAncestor(Gtk.Popover)?.getPointingTo() ?? [];
+        const text = view.getIterLocation(view.getBuffer().getIterAtOffset(1001));
+        const [x, y] = view.bufferToWindowCoords(Gtk.TextWindowType.WIDGET, text.x, text.y);
+        expect(word).toMatchObject({ x, y });
     });
 });
 

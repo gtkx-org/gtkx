@@ -35,7 +35,7 @@ describe.each(runloopBackends)("the Wayland connection on the $name backend", ({
     it("keeps frames coming while another thread reads the same connection", async ({ signal }) => {
         const { stdout } = await run(
             process.execPath,
-            ["--import", loader, join(fixtures, "display-reader.ts"), library],
+            [...process.execArgv, "--import", loader, join(fixtures, "display-reader.ts"), library],
             { env, signal },
         );
 
@@ -47,7 +47,7 @@ describe.each(runloopBackends)("the Wayland connection on the $name backend", ({
 
         const { stdout } = await run(
             process.execPath,
-            ["--import", loader, join(fixtures, "closed-displays.ts"), String(displays)],
+            [...process.execArgv, "--import", loader, join(fixtures, "closed-displays.ts"), String(displays)],
             { env, signal },
         );
 
