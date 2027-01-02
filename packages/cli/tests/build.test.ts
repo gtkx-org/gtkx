@@ -1,3 +1,4 @@
+import { resolveGirPath } from "@gtkx/codegen";
 import { resolveGlitterDirs } from "@gtkx/config/internal";
 import { downloadGlitterGir } from "@gtkx/utils";
 import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
@@ -34,11 +35,36 @@ import { invoke } from "./invoke.js";
 import { createPnpmWorkspace, createProject, linkWorkspaceBindings, writeBehaviorsApp } from "./project.js";
 
 const MAX_BUNDLE_LINE_LENGTH = 500;
+const NEWER_THAN_GTK_4_20 = String.raw`4\.(?:2[1-9]|[3-9]\d)`;
+
+const NEWER_VERSIONS = {
+    "Adw-1": String.raw`1\.(?:9|\d\d)`,
+    "Gdk-4.0": NEWER_THAN_GTK_4_20,
+    "Gsk-4.0": NEWER_THAN_GTK_4_20,
+    "Gtk-4.0": NEWER_THAN_GTK_4_20,
+};
 
 const builtModules = (root: string): string[] =>
     readdirSync(join(root, "dist"), { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile() && entry.name.endsWith(".mjs"))
         .map((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8"));
+
+const readOlderGir = (library: string, newerVersions: string): string => {
+    const file = resolveGirPath(undefined)
+        .map((directory) => join(directory, `${library}.gir`))
+        .find(existsSync);
+
+    if (file === undefined) {
+        throw new Error(`${library}.gir is not installed`);
+    }
+
+    const newerElement = new RegExp(
+        String.raw`^( *)<([\w:-]+)(?=\s[^>]*\sversion="${newerVersions}")(?:[^>]*/>|[^>]*>[^]*?^\1</\2>)\n`,
+        "gm",
+    );
+
+    return readFileSync(file, "utf8").replace(newerElement, "");
+};
 
 const installPackage = (
     project: ReturnType<typeof createProject>,
@@ -760,6 +786,46 @@ describe("gtkx build", () => {
             }
         },
     );
+
+    it("renders an app built from the GIR files of GTK 4.20 and libadwaita 1.8", async () => {
+        using project = createProject({ codegen: true, glitter: false, girPath: ["gir"] });
+
+        for (const [library, newerVersions] of Object.entries(NEWER_VERSIONS)) {
+            project.write(`gir/${library}.gir`, readOlderGir(library, newerVersions));
+        }
+
+        project.write(
+            "src/index.tsx",
+            `import * as Adw from "@gtkx/gi/adw";
+            import * as Gtk from "@gtkx/gi/gtk";
+            import { useReducedMotion } from "@gtkx/animated";
+            import { AdwApplication, AdwApplicationWindow } from "@gtkx/jsx/adw";
+            import { GtkLabel } from "@gtkx/jsx/gtk";
+            import { createRoot, quit } from "@gtkx/react";
+            const report = (label: Gtk.Widget) => {
+                const names = ["Sidebar" in Adw, "Svg" in Gtk];
+                process.stdout.write(JSON.stringify({ names, label: (label as Gtk.Label).getLabel() }));
+                quit();
+            };
+            const Status = () => <GtkLabel label={useReducedMotion() === null ? "No display" : "Shown"} onMap={report} />;
+            createRoot().render(
+                <AdwApplication>
+                    <AdwApplicationWindow>
+                        <Status />
+                    </AdwApplicationWindow>
+                </AdwApplication>,
+            );`,
+        );
+
+        await invoke(["build", "--cwd", project.root]);
+        const stopDisplay = await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" }));
+
+        try {
+            expect(JSON.parse(await runBundle(project.root))).toEqual({ names: [false, false], label: "Shown" });
+        } finally {
+            stopDisplay();
+        }
+    });
 
     it.each([
         ["loads a .ui file that names a C function", false],

@@ -1,12 +1,14 @@
 import { sourceStringLiteral } from "@gtkx/utils";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { declaredNames, type GirNamespace, namespaceDirectory } from "../../gir/namespace.js";
 
 type Override = {
     module: string;
     exports: "*" | string[];
     needsBootstrap?: boolean;
     interfaces?: Record<string, string>;
+    requires?: string;
 };
 
 type InterfaceExtension = {
@@ -17,7 +19,7 @@ type InterfaceExtension = {
 const OVERRIDES: Record<string, Override[]> = {
     adw: [
         { module: "application", exports: ["Application"], needsBootstrap: true },
-        { module: "sidebar", exports: "*", needsBootstrap: true },
+        { module: "sidebar", exports: "*", needsBootstrap: true, requires: "Sidebar" },
         { module: "combo-row", exports: "*", needsBootstrap: true },
         { module: "tab-bar", exports: "*", needsBootstrap: true },
         { module: "tab-thumbnail", exports: [], needsBootstrap: true },
@@ -130,7 +132,7 @@ const OVERRIDES: Record<string, Override[]> = {
             interfaces: { TreeDragSource: "extendTreeDragSource" },
         },
         { module: "snapshot", exports: [], needsBootstrap: true },
-        { module: "svg", exports: [], needsBootstrap: true },
+        { module: "svg", exports: [], needsBootstrap: true, requires: "Svg" },
         { module: "tree-view", exports: [], needsBootstrap: true },
         { module: "widget-class", exports: ["WidgetClass"], needsBootstrap: true },
         { module: "text-view", exports: "*", needsBootstrap: true },
@@ -205,7 +207,10 @@ const UNION_MEMBER_TAGS: Record<string, Record<string, Record<string, string[]>>
 
 const OVERRIDES_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "overrides");
 
-const namespaceOverrides = (directory: string): Override[] => OVERRIDES[directory] ?? [];
+const namespaceOverrides = (namespace: GirNamespace): Override[] =>
+    (OVERRIDES[namespaceDirectory(namespace)] ?? []).filter(
+        ({ requires }) => requires === undefined || declaredNames(namespace).has(requires),
+    );
 
 const overrideModulePath = (directory: string, module: string): string =>
     join(OVERRIDES_ROOT, directory, "overrides", `${module}.ts`);
@@ -223,13 +228,13 @@ const unionMemberTags = (directory: string, unionName: string): Readonly<Record<
 
 const overrideImportPath = (override: Override): string => sourceStringLiteral(`./overrides/${override.module}.js`);
 
-const renderOverrideImports = (directory: string): string[] =>
-    namespaceOverrides(directory)
+const renderOverrideImports = (namespace: GirNamespace): string[] =>
+    namespaceOverrides(namespace)
         .filter((override) => override.needsBootstrap === true)
         .map((override) => `import ${overrideImportPath(override)};`);
 
-const renderOverrideExports = (directory: string): string[] =>
-    namespaceOverrides(directory)
+const renderOverrideExports = (namespace: GirNamespace): string[] =>
+    namespaceOverrides(namespace)
         .filter((override) => override.exports === "*" || override.exports.length > 0)
         .map((override) => {
             const exports = override.exports === "*" ? "*" : `{ ${override.exports.join(", ")} }`;
@@ -237,8 +242,8 @@ const renderOverrideExports = (directory: string): string[] =>
             return `export ${exports} from ${overrideImportPath(override)};`;
         });
 
-const interfaceExtension = (directory: string, className: string): InterfaceExtension | undefined => {
-    for (const override of namespaceOverrides(directory)) {
+const interfaceExtension = (namespace: GirNamespace, className: string): InterfaceExtension | undefined => {
+    for (const override of namespaceOverrides(namespace)) {
         const name = override.interfaces?.[className];
 
         if (name !== undefined) {

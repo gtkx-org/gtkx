@@ -12,11 +12,13 @@ import {
     resolveType,
     t,
 } from "@gtkx/runtime/internal";
+import { keepFollowed, keepModelOwner } from "../../gtk/overrides/pages.js";
 import { Sidebar, type SidebarItem, SidebarSection } from "../adw.js";
 
 type WatchedLists = Map<ListBox, ListModel>;
 
 const sidebarChildren: WeakMap<Sidebar, ListModel> = new WeakMap();
+const sidebarType = resolveType("libadwaita-1.so.0", "adw_sidebar_get_type");
 
 const getData = t.fn("libgobject-2.0.so.0", "g_object_get_data", () => ({
     args: [{ type: t.object("borrowed", undefined, "GObject"), isRequired: true }, { type: t.string("borrowed") }],
@@ -137,12 +139,13 @@ Object.defineProperty(SidebarSection.prototype, initializeWrapper, {
     },
 });
 
+keepModelOwner(SidebarSection.prototype, "getItems", "items", keepFollowed);
+
 /* TODO: A sidebar of libadwaita 1.9 reports its sections as removed when it goes away, while its model still has them,
  * which ends the app if a list shows that model. Remove the sections first. Remove once GTKX requires Glitter 50.48, or a
  * libadwaita release whose sidebar empties the model before it reports the removal.
  * https://github.com/gtkx-org/gtkx/issues/4219
  */
-clearBeforeDispose(
-    resolveType("libadwaita-1.so.0", "adw_sidebar_get_type"),
-    resolveFunction("libadwaita-1.so.0", "adw_sidebar_remove_all"),
-);
+if (sidebarType !== 0n) {
+    clearBeforeDispose(sidebarType, resolveFunction("libadwaita-1.so.0", "adw_sidebar_remove_all"));
+}

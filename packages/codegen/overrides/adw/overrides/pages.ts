@@ -3,7 +3,6 @@ import {
     ApplicationWindow,
     Leaflet,
     NavigationView,
-    SidebarSection,
     Squeezer,
     TabView,
     ToggleGroup,
@@ -20,6 +19,5 @@ for (const { prototype } of [ApplicationWindow, Window]) {
 }
 
 keepModelOwner(NavigationView.prototype, "getNavigationStack", "navigation-stack", keepFollowed);
-keepModelOwner(SidebarSection.prototype, "getItems", "items", keepFollowed);
 keepModelOwner(TabView.prototype, "getPages", "pages", keepFollowed);
 keepModelOwner(ToggleGroup.prototype, "getToggles", "toggles", keepFollowed);

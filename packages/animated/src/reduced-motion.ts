@@ -9,10 +9,11 @@ const REDUCED_MOTION_MINOR = 22;
 const tracker: Tracker = { settings: null, isReduced: null, areAnimationsEnabled: true };
 const listeners: Set<Listener> = new Set();
 
-const hasReducedMotionSetting = (): boolean => Gtk.checkVersion(4, REDUCED_MOTION_MINOR, 0) === null;
+const hasReducedMotionSetting = (settings: Gtk.Settings): boolean =>
+    Gtk.checkVersion(4, REDUCED_MOTION_MINOR, 0) === null && "gtkInterfaceReducedMotion" in settings;
 
 const isReduceMotionPreferred = (settings: Gtk.Settings): boolean =>
-    hasReducedMotionSetting() && settings.gtkInterfaceReducedMotion === Gtk.ReducedMotion.REDUCE;
+    hasReducedMotionSetting(settings) && settings.gtkInterfaceReducedMotion === Gtk.ReducedMotion.REDUCE;
 
 const sync = (): void => {
     const { settings } = tracker;
@@ -44,7 +45,7 @@ const watch = (settings: Gtk.Settings): void => {
     tracker.settings = settings;
     settings.on("notify::gtk-enable-animations", sync);
 
-    if (hasReducedMotionSetting()) {
+    if (hasReducedMotionSetting(settings)) {
         settings.on("notify::gtk-interface-reduced-motion", sync);
     }
 

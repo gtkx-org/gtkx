@@ -100,7 +100,7 @@ const overrideExports = (namespaces: GirNamespace[]): DeclaredSymbolEntry[] => {
         namespaces.map((namespace) => {
             const directory = namespaceDirectory(namespace);
 
-            return [overrideIndexPath(directory), { namespace, source: barrelSource(directory) }] as const;
+            return [overrideIndexPath(directory), { namespace, source: barrelSource(namespace) }] as const;
         }),
     );
 

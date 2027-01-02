@@ -39,6 +39,9 @@
             "path": "../forms/tsconfig.lib.json"
         },
         {
+            "path": "../animated/tsconfig.lib.json"
+        },
+        {
             "path": "../runtime/tsconfig.lib.json"
         },
         {
