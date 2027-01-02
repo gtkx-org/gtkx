@@ -115,6 +115,7 @@ export { isRootElement } from "./reconciler/root-element.js";
 export { commitSync, isAlreadyRendering, onQuit } from "./reconciler/root.js";
 export { afterRendering, applyWrite, isApplyingWrite } from "./reconciler/signals.js";
 export { flushStyles, styleRuleFor } from "./reconciler/style.js";
+export { accessibleChecks } from "./utils/accessible-attributes.js";
 export { withAppHandlerName } from "./utils/dismissal.js";
 export { takeTabPageOrigin } from "./utils/tab-page-origins.js";
 export type {

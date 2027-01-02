@@ -1,3 +1,4 @@
+/// <reference types="@gtkx/react/env" />
 import type * as GtkSource from "@gtkx/gi/gtksource";
 import type { ReactElement, Ref } from "react";
 import * as Adw from "@gtkx/gi/adw";
@@ -6,18 +7,20 @@ import * as Gio from "@gtkx/gi/gio";
 import { ParamFlags, paramSpecObject } from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
 import { AdwApplication, AdwApplicationWindow, AdwStyleManager, AdwToggle, AdwToggleGroup } from "@gtkx/jsx/adw";
-import { GtkBox, GtkDropDown, GtkLabel, GtkSingleSelection, GtkStringList } from "@gtkx/jsx/gtk";
+import { GtkBox, GtkDropDown, GtkLabel, GtkSingleSelection, GtkStringList, GtkSwitch } from "@gtkx/jsx/gtk";
 import { GtkSourceCompletion, GtkSourceSpaceDrawer, GtkSourceView } from "@gtkx/jsx/gtksource";
 import { createElementComponent, rootElement } from "@gtkx/react";
 import { registerClass } from "@gtkx/runtime";
 import { act, render } from "@gtkx/testing";
-import { Activity, createRef } from "react";
+import { Activity, createRef, useState } from "react";
+import { future } from "virtual:gtkx-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getChildLabels } from "../helpers/child-labels.js";
 
 type SelectionHolder = InstanceType<typeof SelectionHolder>;
 type ToolbarHolder = InstanceType<typeof ToolbarHolder>;
 type ChoiceHolder = InstanceType<typeof ChoiceHolder>;
+type SwitchHolder = InstanceType<typeof SwitchHolder>;
 type ViewHolder = InstanceType<typeof ViewHolder>;
 
 const AbandonedRender = (): ReactElement => {
@@ -86,6 +89,26 @@ const ChoiceHolderElement = createElementComponent<{
     ref?: Ref<ChoiceHolder | null>;
     choice?: ReactElement;
 }>("GtkxChoiceHolder", ChoiceHolder);
+
+class SwitchHolderBase extends Gtk.Widget {
+    readonly #toggle = new Gtk.Switch();
+
+    get toggle(): Gtk.Switch {
+        return this.#toggle;
+    }
+}
+
+const SwitchHolder = registerClass(SwitchHolderBase, {
+    typeName: "GtkxSwitchHolder",
+    properties: {
+        toggle: paramSpecObject("toggle", null, null, Gtk.Switch, ParamFlags.READABLE),
+    },
+});
+
+const SwitchHolderElement = createElementComponent<{
+    ref?: Ref<SwitchHolder | null>;
+    toggle?: ReactElement;
+}>("GtkxSwitchHolder", SwitchHolder);
 
 class ViewHolderBase extends Gtk.Widget {
     readonly #views = new Adw.ToggleGroup();
@@ -249,6 +272,71 @@ describe("parent-owned objects", () => {
         await rerender(<ChoiceHolderElement ref={holder} />);
         expect(holder.current?.choice.getModel()).toBe(model);
     });
+
+    it("starts at its default values and keeps the user's changes when the element renders again", async () => {
+        const choice = createRef<Gtk.DropDown>();
+        const toggle = createRef<Gtk.Switch>();
+
+        const app = () => (
+            <GtkBox>
+                <ChoiceHolderElement choice={<GtkDropDown ref={choice} defaultSelected={1} />} />
+                <SwitchHolderElement toggle={<GtkSwitch ref={toggle} defaultActive />} />
+            </GtkBox>
+        );
+
+        const { rerender } = await render(app());
+        expect(choice.current?.getSelected()).toBe(1);
+        expect(toggle.current?.getActive()).toBe(true);
+
+        await act(() => {
+            choice.current?.setSelected(0);
+            toggle.current?.setActive(false);
+        });
+
+        await rerender(app());
+        expect(choice.current?.getSelected()).toBe(0);
+        expect(toggle.current?.getActive()).toBe(false);
+    });
+
+    it("follows a value its handler renders", async () => {
+        const choice = createRef<Gtk.DropDown>();
+
+        const Choice = () => {
+            const [selected, setSelected] = useState(1);
+
+            return (
+                <ChoiceHolderElement
+                    choice={<GtkDropDown ref={choice} selected={selected} onNotifySelected={setSelected} />}
+                />
+            );
+        };
+
+        await render(<Choice />);
+        expect(choice.current?.getSelected()).toBe(1);
+        await act(() => choice.current?.setSelected(0));
+        expect(choice.current?.getSelected()).toBe(0);
+    });
+
+    it.runIf(future.v3ControlledRestore)(
+        "returns to the value it renders when its handler ignores a change",
+        async () => {
+            const choice = createRef<Gtk.DropDown>();
+            const select = vi.fn();
+
+            const app = (selected: number) => (
+                <ChoiceHolderElement
+                    choice={<GtkDropDown ref={choice} selected={selected} onNotifySelected={select} />}
+                />
+            );
+
+            const { rerender } = await render(app(1));
+            await act(() => choice.current?.setSelected(0));
+            expect(select).toHaveBeenCalledWith(0, choice.current);
+            expect(choice.current?.getSelected()).toBe(1);
+            await rerender(app(0));
+            expect(choice.current?.getSelected()).toBe(0);
+        },
+    );
 
     it("places the children of the element in the object and removes them with the element", async () => {
         const holder = createRef<ToolbarHolder>();

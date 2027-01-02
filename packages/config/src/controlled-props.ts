@@ -12,10 +12,11 @@ type ControlledProp = {
     reportedBy?: string[] | undefined;
     /**
      * Prop of the widget the user changes the value through, the element itself or the text view showing a buffer,
-     * that keeps the user from changing it while false, such as `editable` for text. In development, an element whose
-     * widget has it set to false does not warn about a missing handler.
+     * that keeps the user from changing it while false, such as `editable` for text. Pass an array when the user is
+     * kept from it only while every one of several props is false. In development, an element whose widget has them
+     * set to false does not warn about a missing handler.
      */
-    enabledBy?: string | undefined;
+    enabledBy?: string | string[] | undefined;
     /**
      * Props holding the lowest and highest value the widget currently accepts. A third one, such as the `pageSize` of
      * an adjustment, holds a length to subtract from the highest. GTKX writes the rendered value clamped to them, and
@@ -110,7 +111,9 @@ const CONTROLLED_PROPS: Record<string, Record<string, ControlledProp>> = {
     GtkMenuButton: { active: { signal: "notify::active", isAnchored: true } },
     GtkNotebook: { page: { signal: "notify::page", reportedBy: ["switch-page"], positionIn: "pages" } },
     GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
-    GtkPopover: { visible: { signal: "notify::visible", reportedBy: ["closed"] } },
+    GtkPopover: {
+        visible: { signal: "notify::visible", reportedBy: ["closed"], enabledBy: ["autohide", "canFocus"] },
+    },
     GtkSpinButton: { value: { signal: "value-changed", reportedBy: ["changed"] } },
     GtkSwitch: { active: { signal: "notify::active", reportedBy: ["state-set"] } },
     GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },

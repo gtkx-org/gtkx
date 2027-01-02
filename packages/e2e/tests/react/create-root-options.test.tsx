@@ -405,7 +405,7 @@ describe("createRoot options", () => {
         await renderFailingWrite(root);
 
         await waitFor(() => {
-            expect(errors[0]).toHaveProperty("cause.cause", expect.any(TypeError));
+            expect(errors[0]).toHaveProperty("cause", expect.any(TypeError));
         });
     });
 

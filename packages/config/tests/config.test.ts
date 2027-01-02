@@ -636,7 +636,13 @@ describe("project configuration", () => {
                 }),
             );
 
-        const value = { signal: "value-changed", reportedBy: ["notify::value"], range: ["lower", "upper", "pageSize"] };
+        const value = {
+            signal: "value-changed",
+            reportedBy: ["notify::value"],
+            enabledBy: ["sensitive", "canFocus"],
+            range: ["lower", "upper", "pageSize"],
+        };
+
         write(missingSignal.path, { value: { reportedBy: ["value-changed"] } });
         write(shortRange.path, { value: { signal: "value-changed", range: ["lower"] } });
         write(accepted.path, { value });

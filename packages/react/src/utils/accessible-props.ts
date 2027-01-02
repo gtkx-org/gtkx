@@ -3,12 +3,19 @@ import * as Gtk from "@gtkx/gi/gtk";
 import type { Props } from "../reconciler/registry.js";
 import { runPropWrite } from "../reconciler/commit-errors.js";
 import { isWidgetProperty, type TypeInfo } from "../reconciler/metadata.js";
+import { isSameNativeValue } from "../reconciler/native-values.js";
+import {
+    type AccessibleAttribute,
+    type AccessibleAttributeValue,
+    readAccessibleAttribute,
+} from "./accessible-attributes.js";
 
 /**
  * Accessibility props available on every widget. Each member maps to a GTK4 accessible attribute
  * (a `Gtk.AccessibleProperty`, `Gtk.AccessibleState`, or `Gtk.AccessibleRelation`) and is applied
- * to the widget's accessible interface. Setting a member to `null` or `undefined`, or dropping it from the
- * props, resets that attribute to its default.
+ * to the widget's accessible interface, in place of the value the widget gives the attribute itself, such as the
+ * text of a `GtkLabel` for its label. A member that is `undefined` or left out leaves the widget's own value, and
+ * brings it back when it was set before. Setting a member to `null` leaves the attribute without a value.
  */
 type AccessibleProps = {
     /** How the widget completes the text being typed into it. */
@@ -126,71 +133,62 @@ type AccessibleProps = {
 
 type AccessibleValue = NonNullable<AccessibleProps[keyof AccessibleProps]>;
 
-type AccessiblePropertyDescriptor = {
-    kind: "property";
-    property: Gtk.AccessibleProperty;
+type HeldAttribute = {
+    given: AccessibleValue | null;
+    written: AccessibleAttributeValue | null;
+    own: AccessibleAttributeValue | null;
 };
 
-type AccessibleStateDescriptor = {
-    kind: "state";
-    state: Gtk.AccessibleState;
-};
+const heldAttributes: WeakMap<Gtk.Accessible, Map<keyof AccessibleProps, HeldAttribute>> = new WeakMap();
 
-type AccessibleRelationDescriptor = {
-    kind: "relation";
-    relation: Gtk.AccessibleRelation;
-};
-
-type AccessibleDescriptor = AccessiblePropertyDescriptor | AccessibleStateDescriptor | AccessibleRelationDescriptor;
-
-const ACCESSIBLE_PROP_MAP: Record<keyof AccessibleProps, AccessibleDescriptor> = {
-    accessibleAutocomplete: buildProperty(Gtk.AccessibleProperty.AUTOCOMPLETE),
-    accessibleDescription: buildProperty(Gtk.AccessibleProperty.DESCRIPTION),
-    accessibleHasPopup: buildProperty(Gtk.AccessibleProperty.HAS_POPUP),
-    accessibleKeyShortcuts: buildProperty(Gtk.AccessibleProperty.KEY_SHORTCUTS),
-    accessibleLabel: buildProperty(Gtk.AccessibleProperty.LABEL),
-    accessibleLevel: buildProperty(Gtk.AccessibleProperty.LEVEL),
-    accessibleModal: buildProperty(Gtk.AccessibleProperty.MODAL),
-    accessibleMultiLine: buildProperty(Gtk.AccessibleProperty.MULTI_LINE),
-    accessibleMultiSelectable: buildProperty(Gtk.AccessibleProperty.MULTI_SELECTABLE),
-    accessibleOrientation: buildProperty(Gtk.AccessibleProperty.ORIENTATION),
-    accessiblePlaceholder: buildProperty(Gtk.AccessibleProperty.PLACEHOLDER),
-    accessibleReadOnly: buildProperty(Gtk.AccessibleProperty.READ_ONLY),
-    accessibleRequired: buildProperty(Gtk.AccessibleProperty.REQUIRED),
-    accessibleRoleDescription: buildProperty(Gtk.AccessibleProperty.ROLE_DESCRIPTION),
-    accessibleSort: buildProperty(Gtk.AccessibleProperty.SORT),
-    accessibleValueMax: buildProperty(Gtk.AccessibleProperty.VALUE_MAX),
-    accessibleValueMin: buildProperty(Gtk.AccessibleProperty.VALUE_MIN),
-    accessibleValueNow: buildProperty(Gtk.AccessibleProperty.VALUE_NOW),
-    accessibleValueText: buildProperty(Gtk.AccessibleProperty.VALUE_TEXT),
-    accessibleHelpText: buildProperty(Gtk.AccessibleProperty.HELP_TEXT),
-    accessibleBusy: buildState(Gtk.AccessibleState.BUSY),
-    accessibleChecked: buildState(Gtk.AccessibleState.CHECKED),
-    accessibleDisabled: buildState(Gtk.AccessibleState.DISABLED),
-    accessibleExpanded: buildState(Gtk.AccessibleState.EXPANDED),
-    accessibleHidden: buildState(Gtk.AccessibleState.HIDDEN),
-    accessibleInvalid: buildState(Gtk.AccessibleState.INVALID),
-    accessiblePressed: buildState(Gtk.AccessibleState.PRESSED),
-    accessibleSelected: buildState(Gtk.AccessibleState.SELECTED),
-    accessibleVisited: buildState(Gtk.AccessibleState.VISITED),
-    accessibleActiveDescendant: buildRelation(Gtk.AccessibleRelation.ACTIVE_DESCENDANT),
-    accessibleColCount: buildRelation(Gtk.AccessibleRelation.COL_COUNT),
-    accessibleColIndex: buildRelation(Gtk.AccessibleRelation.COL_INDEX),
-    accessibleColIndexText: buildRelation(Gtk.AccessibleRelation.COL_INDEX_TEXT),
-    accessibleColSpan: buildRelation(Gtk.AccessibleRelation.COL_SPAN),
-    accessibleControls: buildRelation(Gtk.AccessibleRelation.CONTROLS),
-    accessibleDescribedBy: buildRelation(Gtk.AccessibleRelation.DESCRIBED_BY),
-    accessibleDetails: buildRelation(Gtk.AccessibleRelation.DETAILS),
-    accessibleErrorMessage: buildRelation(Gtk.AccessibleRelation.ERROR_MESSAGE),
-    accessibleFlowTo: buildRelation(Gtk.AccessibleRelation.FLOW_TO),
-    accessibleLabelledBy: buildRelation(Gtk.AccessibleRelation.LABELLED_BY),
-    accessibleOwns: buildRelation(Gtk.AccessibleRelation.OWNS),
-    accessiblePosInSet: buildRelation(Gtk.AccessibleRelation.POS_IN_SET),
-    accessibleRowCount: buildRelation(Gtk.AccessibleRelation.ROW_COUNT),
-    accessibleRowIndex: buildRelation(Gtk.AccessibleRelation.ROW_INDEX),
-    accessibleRowIndexText: buildRelation(Gtk.AccessibleRelation.ROW_INDEX_TEXT),
-    accessibleRowSpan: buildRelation(Gtk.AccessibleRelation.ROW_SPAN),
-    accessibleSetSize: buildRelation(Gtk.AccessibleRelation.SET_SIZE),
+const ACCESSIBLE_PROP_MAP: Record<keyof AccessibleProps, AccessibleAttribute> = {
+    accessibleAutocomplete: property(Gtk.AccessibleProperty.AUTOCOMPLETE, "int"),
+    accessibleDescription: property(Gtk.AccessibleProperty.DESCRIPTION, "string"),
+    accessibleHasPopup: property(Gtk.AccessibleProperty.HAS_POPUP, "boolean"),
+    accessibleKeyShortcuts: property(Gtk.AccessibleProperty.KEY_SHORTCUTS, "string"),
+    accessibleLabel: property(Gtk.AccessibleProperty.LABEL, "string"),
+    accessibleLevel: property(Gtk.AccessibleProperty.LEVEL, "int"),
+    accessibleModal: property(Gtk.AccessibleProperty.MODAL, "boolean"),
+    accessibleMultiLine: property(Gtk.AccessibleProperty.MULTI_LINE, "boolean"),
+    accessibleMultiSelectable: property(Gtk.AccessibleProperty.MULTI_SELECTABLE, "boolean"),
+    accessibleOrientation: property(Gtk.AccessibleProperty.ORIENTATION, "int"),
+    accessiblePlaceholder: property(Gtk.AccessibleProperty.PLACEHOLDER, "string"),
+    accessibleReadOnly: property(Gtk.AccessibleProperty.READ_ONLY, "boolean"),
+    accessibleRequired: property(Gtk.AccessibleProperty.REQUIRED, "boolean"),
+    accessibleRoleDescription: property(Gtk.AccessibleProperty.ROLE_DESCRIPTION, "string"),
+    accessibleSort: property(Gtk.AccessibleProperty.SORT, "int"),
+    accessibleValueMax: property(Gtk.AccessibleProperty.VALUE_MAX, "double"),
+    accessibleValueMin: property(Gtk.AccessibleProperty.VALUE_MIN, "double"),
+    accessibleValueNow: property(Gtk.AccessibleProperty.VALUE_NOW, "double"),
+    accessibleValueText: property(Gtk.AccessibleProperty.VALUE_TEXT, "string"),
+    accessibleHelpText: property(Gtk.AccessibleProperty.HELP_TEXT, "string"),
+    accessibleBusy: state(Gtk.AccessibleState.BUSY, "boolean"),
+    accessibleChecked: state(Gtk.AccessibleState.CHECKED, "int"),
+    accessibleDisabled: state(Gtk.AccessibleState.DISABLED, "boolean"),
+    accessibleExpanded: state(Gtk.AccessibleState.EXPANDED, "int"),
+    accessibleHidden: state(Gtk.AccessibleState.HIDDEN, "boolean"),
+    accessibleInvalid: state(Gtk.AccessibleState.INVALID, "int"),
+    accessiblePressed: state(Gtk.AccessibleState.PRESSED, "int"),
+    accessibleSelected: state(Gtk.AccessibleState.SELECTED, "int"),
+    accessibleVisited: state(Gtk.AccessibleState.VISITED, "int"),
+    accessibleActiveDescendant: relation(Gtk.AccessibleRelation.ACTIVE_DESCENDANT, "object"),
+    accessibleColCount: relation(Gtk.AccessibleRelation.COL_COUNT, "int"),
+    accessibleColIndex: relation(Gtk.AccessibleRelation.COL_INDEX, "int"),
+    accessibleColIndexText: relation(Gtk.AccessibleRelation.COL_INDEX_TEXT, "string"),
+    accessibleColSpan: relation(Gtk.AccessibleRelation.COL_SPAN, "int"),
+    accessibleControls: relation(Gtk.AccessibleRelation.CONTROLS, "list"),
+    accessibleDescribedBy: relation(Gtk.AccessibleRelation.DESCRIBED_BY, "list"),
+    accessibleDetails: relation(Gtk.AccessibleRelation.DETAILS, "list"),
+    accessibleErrorMessage: relation(Gtk.AccessibleRelation.ERROR_MESSAGE, "list"),
+    accessibleFlowTo: relation(Gtk.AccessibleRelation.FLOW_TO, "list"),
+    accessibleLabelledBy: relation(Gtk.AccessibleRelation.LABELLED_BY, "list"),
+    accessibleOwns: relation(Gtk.AccessibleRelation.OWNS, "list"),
+    accessiblePosInSet: relation(Gtk.AccessibleRelation.POS_IN_SET, "int"),
+    accessibleRowCount: relation(Gtk.AccessibleRelation.ROW_COUNT, "int"),
+    accessibleRowIndex: relation(Gtk.AccessibleRelation.ROW_INDEX, "int"),
+    accessibleRowIndexText: relation(Gtk.AccessibleRelation.ROW_INDEX_TEXT, "string"),
+    accessibleRowSpan: relation(Gtk.AccessibleRelation.ROW_SPAN, "int"),
+    accessibleSetSize: relation(Gtk.AccessibleRelation.SET_SIZE, "int"),
 };
 
 const NEUTRAL_WIDGET_PROPS = new Set([
@@ -221,25 +219,16 @@ const NEUTRAL_WIDGET_PROPS = new Set([
     "widthRequest",
 ]);
 
-function buildProperty(property: Gtk.AccessibleProperty): AccessiblePropertyDescriptor {
-    return {
-        kind: "property",
-        property,
-    };
+function property(id: Gtk.AccessibleProperty, type: AccessibleAttribute["type"]): AccessibleAttribute {
+    return { kind: "property", id, type };
 }
 
-function buildState(state: Gtk.AccessibleState): AccessibleStateDescriptor {
-    return {
-        kind: "state",
-        state,
-    };
+function state(id: Gtk.AccessibleState, type: AccessibleAttribute["type"]): AccessibleAttribute {
+    return { kind: "state", id, type };
 }
 
-function buildRelation(relation: Gtk.AccessibleRelation): AccessibleRelationDescriptor {
-    return {
-        kind: "relation",
-        relation,
-    };
+function relation(id: Gtk.AccessibleRelation, type: AccessibleAttribute["type"]): AccessibleAttribute {
+    return { kind: "relation", id, type };
 }
 
 const isAccessibleProp = (name: string): name is keyof AccessibleProps => Object.hasOwn(ACCESSIBLE_PROP_MAP, name);
@@ -257,91 +246,113 @@ const hasAccessibleProps = (props: Props): boolean => {
     return false;
 };
 
-function applyDescriptor(widget: Gtk.Accessible, descriptor: AccessibleDescriptor, value: AccessibleValue): void {
-    switch (descriptor.kind) {
+const updateAttribute = (widget: Gtk.Accessible, { kind, id }: AccessibleAttribute, value: AccessibleValue): void => {
+    switch (kind) {
         case "property": {
-            widget.updateProperty([descriptor.property], [value]);
+            widget.updateProperty([id], [value]);
             break;
         }
         case "state": {
-            widget.updateState([descriptor.state], [value]);
+            widget.updateState([id], [value]);
             break;
         }
         case "relation": {
-            widget.updateRelation([descriptor.relation], [value]);
+            widget.updateRelation([id], [value]);
             break;
         }
-    }
-}
-
-function resetDescriptor(widget: Gtk.Accessible, descriptor: AccessibleDescriptor): void {
-    switch (descriptor.kind) {
-        case "property": {
-            widget.resetProperty(descriptor.property);
-            break;
-        }
-        case "state": {
-            widget.resetState(descriptor.state);
-            break;
-        }
-        case "relation": {
-            widget.resetRelation(descriptor.relation);
-            break;
-        }
-    }
-}
-
-const applyChangedProp = (widget: Gtk.Accessible, name: keyof AccessibleProps, newValue: unknown): void => {
-    if (newValue == null) {
-        resetDescriptor(widget, ACCESSIBLE_PROP_MAP[name]);
-    } else {
-        applyDescriptor(widget, ACCESSIBLE_PROP_MAP[name], newValue as AccessibleValue);
     }
 };
 
-const applyChangedProps = (widget: Gtk.Accessible, newProps: Props, isChanged: (name: string) => boolean): void => {
-    for (const name in newProps) {
-        if (!isAccessibleProp(name) || !isChanged(name)) {
+const resetAttribute = (widget: Gtk.Accessible, { kind, id }: AccessibleAttribute): void => {
+    switch (kind) {
+        case "property": {
+            widget.resetProperty(id);
+            break;
+        }
+        case "state": {
+            widget.resetState(id);
+            break;
+        }
+        case "relation": {
+            widget.resetRelation(id);
+            break;
+        }
+    }
+};
+
+const writeAttribute = (
+    widget: Gtk.Accessible,
+    attribute: AccessibleAttribute,
+    value: AccessibleValue | null,
+): void => {
+    if (value === null) {
+        resetAttribute(widget, attribute);
+    } else {
+        updateAttribute(widget, attribute, value);
+    }
+};
+
+const holdAccessibleProp = (
+    widget: Gtk.Accessible,
+    held: Map<keyof AccessibleProps, HeldAttribute>,
+    name: keyof AccessibleProps,
+    given: AccessibleValue | null,
+): void => {
+    const attribute = ACCESSIBLE_PROP_MAP[name];
+    const last = held.get(name);
+    const current = readAccessibleAttribute(widget, attribute);
+    const isHeld = last !== undefined && isSameNativeValue(current, last.written);
+
+    if (isHeld && isSameNativeValue(given, last.given)) {
+        return;
+    }
+
+    writeAttribute(widget, attribute, given);
+    const written = readAccessibleAttribute(widget, attribute);
+    held.set(name, { given, written, own: isHeld ? last.own : current });
+};
+
+const holdAccessibleProps = (
+    widget: Gtk.Accessible,
+    props: Props,
+    isDue: (name: string) => boolean = () => true,
+): void => {
+    for (const name in props) {
+        if (!isAccessibleProp(name) || props[name] === undefined || !isDue(name)) {
             continue;
         }
 
-        runPropWrite(widget, name, newProps[name], () => {
-            applyChangedProp(widget, name, newProps[name]);
+        const given = props[name] as AccessibleValue | null;
+        const held = heldAttributes.getOrInsertComputed(widget, () => new Map());
+
+        runPropWrite(widget, name, given, () => {
+            holdAccessibleProp(widget, held, name, given);
         });
     }
 };
 
-const isRemovedAccessibleProp = (name: string, oldProps: Props, newProps: Props): name is keyof AccessibleProps =>
-    !Object.hasOwn(newProps, name) && isAccessibleProp(name) && oldProps[name] !== undefined;
+const releaseAccessibleProps = (widget: Gtk.Accessible, props: Props): void => {
+    const held = heldAttributes.get(widget);
 
-const resetRemovedProps = (widget: Gtk.Accessible, oldProps: Props, newProps: Props): void => {
-    for (const name in oldProps) {
-        if (!isRemovedAccessibleProp(name, oldProps, newProps)) {
+    for (const [name, { written, own }] of held ?? []) {
+        if (props[name] !== undefined) {
             continue;
         }
 
-        resetDescriptor(widget, ACCESSIBLE_PROP_MAP[name]);
+        const attribute = ACCESSIBLE_PROP_MAP[name];
+        held?.delete(name);
+
+        if (isSameNativeValue(readAccessibleAttribute(widget, attribute), written)) {
+            writeAttribute(widget, attribute, own);
+        }
     }
-};
-
-const applyAccessibleProps = (widget: Gtk.Accessible, oldProps: Props | null, newProps: Props): void => {
-    applyChangedProps(widget, newProps, () => true);
-
-    if (oldProps) {
-        resetRemovedProps(widget, oldProps, newProps);
-    }
-};
-
-const updateAccessibleProps = (widget: Gtk.Accessible, oldProps: Props, newProps: Props): void => {
-    applyChangedProps(widget, newProps, (name) => !Object.is(oldProps[name], newProps[name]));
-    resetRemovedProps(widget, oldProps, newProps);
 };
 
 export {
     isAccessibleProp,
     isNeutralWidgetProp,
     hasAccessibleProps,
-    applyAccessibleProps,
-    updateAccessibleProps,
+    holdAccessibleProps,
+    releaseAccessibleProps,
     type AccessibleProps,
 };

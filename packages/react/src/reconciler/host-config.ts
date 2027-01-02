@@ -71,7 +71,6 @@ import {
     isUncommitted,
     LAZY_KIND,
     type LazyNode,
-    lazyTarget,
     markUncommitted,
     nodeObject,
     PROP_KIND,
@@ -295,7 +294,6 @@ const hostConfig = {
             flushPlacedPositions();
             flushControlledProps();
             flushTextHosts(rewriteProps);
-            flushAccessible();
             flushStyles();
             flushAdoptions();
 
@@ -305,6 +303,7 @@ const hostConfig = {
 
             flushDefaultProps();
             flushControlledProps();
+            flushAccessible();
             flushWindows();
             flushEmptiedLists();
             flushEditing();
@@ -543,12 +542,12 @@ const removedNodes = (node: AnyNode): AnyNode[] => [
 
 const isElement = (node: AnyNode): node is ElementNode => node.kind === ELEMENT_KIND;
 
-const signalTargets = (node: AnyNode): SignalTarget[] => {
+const signalTargets = (node: AnyNode): ElementNode[] => {
     if (node.kind === ELEMENT_KIND) {
         return [node];
     }
 
-    return node.kind === LAZY_KIND && node.adopted !== null ? [lazyTarget(node, node.adopted)] : [];
+    return node.kind === LAZY_KIND && node.propertyHost !== null ? [node.propertyHost] : [];
 };
 
 const releaseListModel = (object: GObject.Object): void => {
@@ -673,8 +672,8 @@ const takeOut = (removal: Removal, detach: () => void): void => {
     const { child, nodes } = removal;
     const targets = nodes.flatMap(signalTargets);
 
-    for (const node of nodes.filter(isElement)) {
-        discardAccessible(node);
+    for (const target of targets) {
+        discardAccessible(target);
     }
 
     releaseTextResources(child);
@@ -829,10 +828,7 @@ const updateLazy = (node: LazyNode, prev: Props, next: Props): void => {
     }
 
     node.props = next;
-
-    if (node.adopted !== null) {
-        applyAdoptedProps(node, node.adopted, prev, next);
-    }
+    applyAdoptedProps(node, prev, next);
 };
 
 const updateInstance = (instance: ElementNode | LazyNode, prev: Props, next: Props): void => {

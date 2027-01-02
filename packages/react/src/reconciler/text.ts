@@ -4,7 +4,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { drain, indexBeforeOrEnd } from "@gtkx/utils";
 import type { ContentChild, ContentKind, ElementNode, Instance, TextNode } from "./node.js";
 import type { Props } from "./registry.js";
-import { applyAccessibleProps } from "../utils/accessible-props.js";
+import { holdAccessibleProps } from "../utils/accessible-props.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { ELEMENT_KIND, isBoundaryHidden, isUncommitted, TEXT_KIND } from "./node.js";
 import { applyMutation, applyPlacement, applyWrite } from "./signals.js";
@@ -369,7 +369,7 @@ const rebuildLabel = (node: ElementNode): void => {
         });
     });
 
-    applyAccessibleProps(label, null, node.props);
+    holdAccessibleProps(label, node.props);
 };
 
 const syncTextHost = (host: ElementNode): void => {

@@ -1,18 +1,14 @@
 import * as Gtk from "@gtkx/gi/gtk";
+import { accessibleChecks } from "@gtkx/react/internal";
 import { t } from "@gtkx/runtime/internal";
 
 type CheckInt = (accessible: Gtk.Accessible, attribute: number, expected: number) => string | null;
-type CheckString = (accessible: Gtk.Accessible, attribute: number, expected: string | null) => string | null;
 type CheckDouble = (accessible: Gtk.Accessible, attribute: number, expected: number) => string | null;
-type CheckRelation = (accessible: Gtk.Accessible, relation: Gtk.AccessibleRelation, target: null) => string | null;
 type PrintAddress = (format: "%p", accessible: Gtk.Accessible) => string;
 /** A value GTK holds for an accessible property: a string, a number, a token, or a boolean. */
 type AccessibleAttributeValue = boolean | number | string;
 type PropertyReader = (accessible: Gtk.Accessible, property: Gtk.AccessibleProperty) => AccessibleAttributeValue | null;
-type NativeCall = (...inputs: unknown[]) => unknown;
-type CheckArg = typeof DOUBLE_ARG | typeof INT_ARG | typeof OBJECT_ARG | typeof STRING_ARG;
 
-const GTK_LIB = "libgtk-4.so.1";
 const PRINTED_ADDRESS = /(?<=<)0x[\da-f]+(?=>)/g;
 const UNDEFINED_VALUE = -1;
 const INT_SENTINEL = -2_147_483_648;
@@ -88,31 +84,15 @@ const NUMBER_PROPERTIES: Set<Gtk.AccessibleProperty> = new Set<Gtk.AccessiblePro
     Gtk.AccessibleProperty.VALUE_NOW,
 ]);
 
-const OBJECT_ARG = { type: t.object("borrowed") };
-const ACCESSIBLE_ARG = { ...OBJECT_ARG, isRequired: true };
-const INT_ARG = { type: t.int32 };
-const DOUBLE_ARG = { type: t.float64 };
-const STRING_ARG = { type: t.string("borrowed") };
-const CHECK_PROPERTY = "gtk_test_accessible_check_property";
-const checkStateInt = buildAccessibleCheck("gtk_test_accessible_check_state", [INT_ARG]) as CheckInt;
-const checkPropertyInt = buildAccessibleCheck(CHECK_PROPERTY, [INT_ARG]) as CheckInt;
-const checkPropertyDouble = buildAccessibleCheck(CHECK_PROPERTY, [DOUBLE_ARG]) as CheckDouble;
-const checkPropertyString = buildAccessibleCheck(CHECK_PROPERTY, [STRING_ARG]) as CheckString;
-const checkRelation = buildAccessibleCheck("gtk_test_accessible_check_relation", [OBJECT_ARG]) as CheckRelation;
+const checkStateInt = accessibleChecks.state.int;
+const checkRelation = accessibleChecks.relation.object;
+const { double: checkPropertyDouble, int: checkPropertyInt, string: checkPropertyString } = accessibleChecks.property;
 
 const printAddress = t.fn("libglib-2.0.so.0", "g_strdup_printf", {
-    args: [STRING_ARG, OBJECT_ARG],
+    args: [{ type: t.string("borrowed") }, { type: t.object("borrowed") }],
     returns: t.string("full"),
     fixedArgCount: 1,
 }) as PrintAddress;
-
-function buildAccessibleCheck(symbol: string, varargs: CheckArg[]): NativeCall {
-    return t.fn(GTK_LIB, symbol, {
-        args: [ACCESSIBLE_ARG, INT_ARG, ...varargs],
-        returns: t.string("full"),
-        fixedArgCount: 2,
-    });
-}
 
 const readAccessibleRelation = (
     accessible: Gtk.Accessible,

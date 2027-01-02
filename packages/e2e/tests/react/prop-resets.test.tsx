@@ -2,8 +2,10 @@ import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
+import * as GObject from "@gtkx/gi/gobject";
 import * as Gtk from "@gtkx/gi/gtk";
-import { AdwSplitButton, AdwStatusPage } from "@gtkx/jsx/adw";
+import * as Pango from "@gtkx/gi/pango";
+import { AdwBreakpoint, AdwBreakpointBin, AdwCarousel, AdwSplitButton, AdwStatusPage } from "@gtkx/jsx/adw";
 import { GMenu, GMenuItem } from "@gtkx/jsx/gio";
 import {
     GtkBox,
@@ -12,6 +14,8 @@ import {
     GtkCalendar,
     GtkCellRendererText,
     GtkCheckButton,
+    GtkDropTarget,
+    GtkDropTargetAsync,
     GtkEntry,
     GtkImage,
     type GtkImageProps,
@@ -293,6 +297,64 @@ describe("a prop that replaces another", () => {
         expect(entry.current?.getIconName(Gtk.EntryIconPosition.PRIMARY)).toBe("edit-find");
     });
 
+    it.each<[string, (shown: Gdk.Paintable | null) => ReactNode]>([
+        ["a status page", (shown) => <AdwStatusPage name="host" iconName="edit-copy" paintable={shown} />],
+        ["an image", (shown) => <GtkImage name="host" iconName="edit-copy" paintable={shown} />],
+    ])("shows a paintable that replaces null and comes after the icon of %s", async (_name, app) => {
+        const { rerender } = await render(app(null));
+        await rerender(app(paintable));
+        const host = screen.getByName<Adw.StatusPage | Gtk.Image>("host");
+        expect(host.getPaintable()).toBe(paintable);
+        expect(host.getIconName()).toBeNull();
+        await rerender(app(null));
+        expect(host.getIconName()).toBe("edit-copy");
+    });
+
+    it("shows an image's gicon that replaces null and comes after its icon name", async () => {
+        const image = createRef<Gtk.Image>();
+        const gicon = Gio.ThemedIcon.new("edit-find");
+        const app = (shown: Gio.Icon | null) => <GtkImage ref={image} iconName="edit-copy" gicon={shown} />;
+        const { rerender } = await render(app(null));
+        await rerender(app(gicon));
+        expect(image.current?.getGicon()).toBe(gicon);
+        expect(image.current?.getIconName()).toBeNull();
+    });
+
+    it("shows an entry's paintable that replaces null and comes after its icon name", async () => {
+        const entry = createRef<Gtk.Entry>();
+
+        const app = (shown: Gdk.Paintable | null) => (
+            <GtkEntry ref={entry} primaryIconName="edit-find" primaryIconPaintable={shown} />
+        );
+
+        const { rerender } = await render(app(null));
+        await rerender(app(paintable));
+        expect(entry.current?.getIconPaintable(Gtk.EntryIconPosition.PRIMARY)).toBe(paintable);
+        expect(entry.current?.getIconName(Gtk.EntryIconPosition.PRIMARY)).toBeNull();
+    });
+
+    it.each<[string, GtkImageProps, GtkImageProps]>([
+        ["a paintable set before its icon", { paintable: null, iconName: "a" }, { paintable, iconName: "a" }],
+        ["a paintable set after its icon", { iconName: "a", paintable: null }, { iconName: "a", paintable }],
+        ["an icon changed before its paintable", { iconName: "a", paintable }, { iconName: "b", paintable }],
+        ["an icon changed after its paintable", { paintable, iconName: "a" }, { paintable, iconName: "b" }],
+    ])("shows what a new image shows for %s", async (_name, before, after) => {
+        const fresh = createRef<Gtk.Image>();
+        const updated = createRef<Gtk.Image>();
+
+        const app = (props: GtkImageProps) => (
+            <GtkBox>
+                <GtkImage ref={fresh} {...after} />
+                <GtkImage ref={updated} {...props} />
+            </GtkBox>
+        );
+
+        const { rerender } = await render(app(before));
+        await rerender(app(after));
+        expect(updated.current?.getIconName()).toBe(fresh.current?.getIconName());
+        expect(updated.current?.getPaintable()).toBe(fresh.current?.getPaintable());
+    });
+
     it("returns a paintable element once the icon in its place has gone", async () => {
         const image = createRef<Gtk.Image>();
         const app = (iconName?: string) => <GtkImage ref={image} iconName={iconName} paintable={<GtkMediaFile />} />;
@@ -511,6 +573,94 @@ describe("an equal boxed value", () => {
         expect(shownDay()).toBe("2026-12-24");
         await rerender(calendar(instant?.toTimezone(GLib.TimeZone.newOffset(7200)) ?? null));
         expect(shownDay()).toBe("2026-12-25");
+    });
+});
+
+describe("an equal boxed value without an equal method", () => {
+    const params = (damping: number) => Adw.SpringParams.newFull(damping, 1, 200);
+    const textFormats = () => Gdk.ContentFormats.newForGtype(GObject.TYPE_STRING);
+
+    it.each<[string, () => ReactNode]>([
+        ["tabs", () => <GtkLabel name="host" tabs={Pango.TabArray.fromString("300px")} />],
+        ["scrollParams", () => <AdwCarousel name="host" scrollParams={params(20)} />],
+    ])("is not written again for %s", async (_name, app) => {
+        const { rerender } = await render(app());
+        const write = vi.fn();
+        screen.getByName("host").connect("notify", write);
+        await rerender(app());
+        expect(write).not.toHaveBeenCalled();
+    });
+
+    it("is not written again for the condition of a breakpoint", async () => {
+        const breakpoint = createRef<Adw.Breakpoint>();
+
+        const app = (length: number) => (
+            <AdwBreakpointBin
+                widthRequest={100}
+                heightRequest={100}
+                breakpoints={
+                    <AdwBreakpoint
+                        ref={breakpoint}
+                        condition={Adw.BreakpointCondition.parse(`max-width: ${length}px`)}
+                    />
+                }
+            />
+        );
+
+        const { rerender } = await render(app(400));
+        const write = vi.fn();
+        breakpoint.current?.connect("notify::condition", write);
+        await rerender(app(400));
+        expect(write).not.toHaveBeenCalled();
+        await rerender(app(500));
+        expect(breakpoint.current?.getCondition()?.toString()).toBe("max-width: 500px");
+    });
+
+    it("is not written again for the formats of an asynchronous drop target", async () => {
+        const target = createRef<Gtk.DropTargetAsync>();
+
+        const app = (formats: Gdk.ContentFormats) => (
+            <GtkLabel label="Drop here" controllers={<GtkDropTargetAsync ref={target} formats={formats} />} />
+        );
+
+        const { rerender } = await render(app(textFormats()));
+        const write = vi.fn();
+        target.current?.connect("notify::formats", write);
+        await rerender(app(textFormats()));
+        expect(write).not.toHaveBeenCalled();
+        await rerender(app(Gdk.ContentFormats.new(["image/png"])));
+        expect(target.current?.getFormats()?.getMimeTypes()).toEqual(["image/png"]);
+    });
+
+    it("keeps a drop target whose construct-only formats are equal", async () => {
+        const target = createRef<Gtk.DropTarget>();
+
+        const app = (formats: Gdk.ContentFormats) => (
+            <GtkLabel label="Drop here" controllers={<GtkDropTarget ref={target} formats={formats} />} />
+        );
+
+        const { rerender } = await render(app(textFormats()));
+        const mounted = target.current;
+        await rerender(app(textFormats()));
+        expect(target.current).toBe(mounted);
+        await expect(rerender(app(Gdk.ContentFormats.new(["image/png"])))).rejects.toThrow();
+    });
+
+    it("is written once it differs", async () => {
+        const label = createRef<Gtk.Label>();
+        const carousel = createRef<Adw.Carousel>();
+
+        const app = (stop: number, damping: number) => (
+            <GtkBox>
+                <GtkLabel ref={label} tabs={Pango.TabArray.fromString(`${stop}px`)} />
+                <AdwCarousel ref={carousel} scrollParams={params(damping)} />
+            </GtkBox>
+        );
+
+        const { rerender } = await render(app(300, 20));
+        await rerender(app(200, 10));
+        expect(label.current?.getTabs()?.toString()).toBe("200px");
+        expect(carousel.current?.getScrollParams().getDamping()).toBe(10);
     });
 });
 

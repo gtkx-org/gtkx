@@ -58,10 +58,10 @@ const isAnimatable = (
     return name === STYLE_PROP ? object instanceof Gtk.Widget : hasSetter(Reflect.getPrototypeOf(object), name);
 };
 
-const applyAnimatedLazyProps = (node: LazyNode, object: GObject.Object, values: Props): void => {
+const applyAnimatedLazyProps = (node: LazyNode, values: Props): void => {
     const prev = node.props;
     node.props = { ...prev, ...values };
-    applyAdoptedProps(node, object, prev, node.props);
+    applyAdoptedProps(node, prev, node.props);
 };
 
 const didApplyAnimatedProps = (object: object, held: Props, next: Props): boolean => {
@@ -84,7 +84,7 @@ const didApplyAnimatedProps = (object: object, held: Props, next: Props): boolea
     }
 
     if (node.kind === LAZY_KIND) {
-        applyAnimatedLazyProps(node, object, values);
+        applyAnimatedLazyProps(node, values);
     } else {
         applyAnimatedProps(node, values);
     }
