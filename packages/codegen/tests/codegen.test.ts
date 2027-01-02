@@ -1,6 +1,7 @@
 import type { Config, ControlledProp } from "@gtkx/config";
 import { CONTROLLED_PROPS, defaultPropName } from "@gtkx/config/elements";
 import { resolveExecutable, upperFirst } from "@gtkx/utils";
+import { resolveHeadlessOptions, startHeadlessDisplay } from "@gtkx/vitest/headless";
 import { execFileSync } from "node:child_process";
 import {
     closeSync,
@@ -15506,6 +15507,8 @@ Some \`Refs.Source\`s have a \`Refs.Source.menuModel\` and emit \`${setupMenu}\`
             `import { Sidebar, TabView } from "@gtkx/gi/adw";
             console.log(JSON.stringify([Sidebar.name, TabView.name]));`,
         );
+
+        onTestFinished(await startHeadlessDisplay(resolveHeadlessOptions({ size: "640x480" })));
 
         const output = execFileSync(process.execPath, ["consumer.ts"], {
             cwd: directory.path,

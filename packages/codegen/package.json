@@ -74,7 +74,8 @@
     },
     "devDependencies": {
         "vitest": "catalog:",
-        "@gtkx/react": "workspace:*"
+        "@gtkx/react": "workspace:*",
+        "@gtkx/vitest": "workspace:*"
     },
     "peerDependencies": {
         "@gtkx/react": "workspace:*"

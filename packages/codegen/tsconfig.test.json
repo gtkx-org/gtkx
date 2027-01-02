@@ -8,6 +8,9 @@
             "path": "../cairo/tsconfig.lib.json"
         },
         {
+            "path": "../vitest/tsconfig.lib.json"
+        },
+        {
             "path": "../utils/tsconfig.lib.json"
         },
         {

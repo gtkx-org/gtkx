@@ -19,7 +19,7 @@
     ],
     "nx": {
         "sync": {
-            "ignoredDependencies": ["@gtkx/react", "@gtkx/cairo"]
+            "ignoredDependencies": ["@gtkx/react", "@gtkx/cairo", "@gtkx/vitest"]
         }
     }
 }
