@@ -1018,9 +1018,10 @@ describe.each(DAY_PAGES)("a page of $name in $boundary", ({ DayPages, Boundary }
         );
 
         const stderr = observeStderr();
-        const { rerender } = await render(view(isSecond));
 
         const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(view(isSecond));
+
             for (const isSwapped of [isSecond, !isSecond, isSecond]) {
                 await rerender(view(isSwapped));
                 expect(isMapped("First")()).toBe(!isSwapped);
@@ -1046,12 +1047,16 @@ describe.each(BOUNDARIES)("a page of AdwNavigationView in $boundary", ({ Boundar
             </AdwNavigationView>
         );
 
-        const { rerender } = await render(app(false));
+        const criticals = await collectCriticals(async () => {
+            const { rerender } = await render(app(true));
 
-        for (const isHidden of [true, false, true]) {
-            await rerender(app(isHidden));
-            expect(mounted(view).findPage("day")?.title).toBe(isHidden ? "New" : "Old");
-        }
+            for (const isHidden of [false, true, false]) {
+                await rerender(app(isHidden));
+                expect(mounted(view).findPage("day")?.title).toBe(isHidden ? "New" : "Old");
+            }
+        });
+
+        expect(criticals).toEqual([]);
     });
 });
 

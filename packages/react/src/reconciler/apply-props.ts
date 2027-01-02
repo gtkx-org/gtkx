@@ -1698,6 +1698,7 @@ const releaseProps = (node: ElementNode | LazyNode, object: GObject.Object | nul
 const isRestorableProp = (node: ElementNode, info: TypeInfo, name: string, value: unknown): boolean =>
     value !== undefined &&
     !(value === null && info.selfFilledProps.has(name)) &&
+    waitingNames.get(node) !== name &&
     !isPastSetup(node.object, info, name) &&
     isReadableProperty(info, name) &&
     info.construct.has(name) &&
