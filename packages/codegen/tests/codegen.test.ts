@@ -5528,6 +5528,33 @@ describe("generated bindings", () => {
         expect(JSON.parse(output)).toEqual({ before: [1, 1], ended: [true, false] });
     });
 
+    it("writes the times of an SDP message with and without repeats", async () => {
+        using directory = createProject();
+        const { gi } = resolveStore(directory.path);
+        await runCodegen({ libraries: ["GstSdp-1.0"], girPath: resolveGirPath(undefined, directory.path), gi });
+
+        const consumer = `import * as GstSdp from "@gtkx/gi/gstsdp";
+            const [, message] = GstSdp.SDPMessage.new();
+            const isAdded = [message.addTime("0", "0", []), message.addTime("1", "2", ["7d", "1h"])].every(
+                (result) => result === GstSdp.SDPResult.OK,
+            );
+            const [, copy] = message.copy();
+            const texts = [message.asText(), copy.asText()];
+            console.log(JSON.stringify({ isAdded, texts }));`;
+
+        expect(diagnostics(directory.path, consumer)).toEqual([]);
+
+        const output = execFileSync(process.execPath, ["consumer.ts"], {
+            cwd: directory.path,
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 20_000,
+        });
+
+        const text = "t=0 0\r\nt=1 2\r\nr=7d 1h\r\n";
+        expect(JSON.parse(output)).toEqual({ isAdded: true, texts: [text, text] });
+    });
+
     it("keeps the values of SDP elements when their message or media changes", async () => {
         using directory = createProject();
         const { gi } = resolveStore(directory.path);
