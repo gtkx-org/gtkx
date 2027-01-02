@@ -23,6 +23,7 @@ import {
     GtkBox,
     GtkCheckButton,
     GtkDropDown,
+    GtkEmojiChooser,
     GtkEntry,
     GtkExpander,
     GtkLabel,
@@ -30,6 +31,7 @@ import {
     GtkNotebook,
     GtkNotebookPage,
     GtkPopover,
+    GtkPopoverMenu,
     GtkScale,
     GtkSpinButton,
     GtkStack,
@@ -358,6 +360,29 @@ describe("a controlled window, popover or menu without a change handler", () => 
         );
 
         expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it("does not warn about a popover that only the app can close", async () => {
+        const stderr = observeStderr();
+
+        await render(
+            <GtkEntry>
+                <GtkPopover autohide={false} canFocus={false} visible>
+                    <GtkLabel>Popover</GtkLabel>
+                </GtkPopover>
+            </GtkEntry>,
+        );
+
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["Escape", <GtkPopoverMenu key="menu" autohide={false} visible />],
+        ["a click outside it", <GtkEmojiChooser key="chooser" canFocus={false} visible />],
+    ])("warns about a popover that %s closes", async (_name, popover) => {
+        const stderr = observeStderr();
+        await render(<GtkEntry>{popover}</GtkEntry>);
+        expectWarned(stderr);
     });
 
     it("warns about a popover without onClosed or onNotifyVisible", async () => {

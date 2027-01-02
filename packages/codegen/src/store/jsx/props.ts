@@ -180,7 +180,7 @@ const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => 
 
 const validateControlledProp = (element: ControlledElement, jsName: string, controlled: ControlledProp): void => {
     const { glibName, properties, members, editing } = element;
-    const { signal, reportedBy = [], refusedSignal, enabledBy, range = [], positionIn, refusedUnless } = controlled;
+    const { signal, reportedBy = [], refusedSignal, enabledBy = [], range = [], positionIn, refusedUnless } = controlled;
     const path = `elements.config.${glibName}.controlledProps.${jsName}`;
     const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
 
@@ -204,8 +204,10 @@ const validateControlledProp = (element: ControlledElement, jsName: string, cont
         throw new Error(`${path} lists '${unknownProp}', which is not a prop of ${glibName}`);
     }
 
-    if (enabledBy !== undefined && !hasProp(editing, enabledBy)) {
-        throw new Error(`${path}.enabledBy is '${enabledBy}', which the widget that edits it does not have`);
+    const unknownEnabler = [enabledBy].flat().find((name) => !hasProp(editing, name));
+
+    if (unknownEnabler !== undefined) {
+        throw new Error(`${path}.enabledBy lists '${unknownEnabler}', which the widget that edits it does not have`);
     }
 };
 

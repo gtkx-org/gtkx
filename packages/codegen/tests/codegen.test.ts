@@ -12784,6 +12784,7 @@ describe("generated bindings", () => {
             },
             GtkEditable: { text: { signal: "changed", reportedBy: ["show"], enabledBy: "sensitive" } },
             GtkTextBuffer: { text: { signal: "changed", enabledBy: "editable" } },
+            GtkPopover: { visible: { signal: "closed", enabledBy: ["autohide", "canFocus"] } },
             GtkPaned: { position: { signal: "notify::position", range: ["minPosition", "maxPosition"] } },
             GtkNotebook: { page: { signal: "notify::page", positionIn: "pages" } },
             GtkWindow: {
@@ -12809,6 +12810,10 @@ describe("generated bindings", () => {
 
         await expect(
             generate({ GtkScaleButton: { value: { signal: "value-changed", enabledBy: "sensitve" } } }),
+        ).rejects.toThrow();
+
+        await expect(
+            generate({ GtkPopover: { visible: { signal: "closed", enabledBy: ["autohide", "canFocs"] } } }),
         ).rejects.toThrow();
 
         await expect(

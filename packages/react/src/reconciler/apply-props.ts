@@ -1608,12 +1608,18 @@ const routedExclusiveProps = (node: ElementNode, info: TypeInfo): [string, unkno
         .filter(([slot, entries]) => info.exclusiveProps.has(slot) && entries.length > 0)
         .map(([slot, entries]) => [slot, entries.at(-1)?.object]);
 
+const isReplacedByLater = (info: TypeInfo, name: string, later: [string, unknown][]): boolean => {
+    const group = info.exclusiveProps.get(name);
+
+    return group !== undefined && later.some(([other, value]) => value !== null && group.includes(other));
+};
+
 const restorableProps = (node: ElementNode): [string, unknown][] => {
     const info = typeInfoFor(node.typeName);
 
-    return [...routedExclusiveProps(node, info), ...Object.entries(node.props)].filter(([name, value]) =>
-        isRestorableProp(node, info, name, value),
-    );
+    return [...routedExclusiveProps(node, info), ...Object.entries(node.props)]
+        .filter(([name, value]) => isRestorableProp(node, info, name, value))
+        .filter(([name], index, entries) => !isReplacedByLater(info, name, entries.slice(index + 1)));
 };
 
 const placeDependingProps = (node: ElementNode, write: () => void, returning: readonly string[] = []): void => {
@@ -1982,11 +1988,14 @@ const changeHandlerNames = (
 const editingWidget = (node: ElementNode): Gtk.Widget | null =>
     node.object instanceof Gtk.Widget ? node.object : node.bufferView;
 
-const canUserChange = (node: ElementNode, { enabledBy }: ControlledProp): boolean => {
+const canUserChange = (node: ElementNode, { enabledBy = [] }: ControlledProp): boolean => {
     const widget = editingWidget(node);
+    const names = [enabledBy].flat();
 
     return (
-        widget !== null && widget.isSensitive() && (enabledBy === undefined || Reflect.get(widget, enabledBy) !== false)
+        widget !== null &&
+        widget.isSensitive() &&
+        (names.length === 0 || names.some((name) => Reflect.get(widget, name) !== false))
     );
 };
 

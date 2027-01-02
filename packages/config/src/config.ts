@@ -1364,7 +1364,11 @@ const controlledPropSchema = z.strictObject(
     {
         signal: text("must be a non-empty signal name"),
         reportedBy: textList("signal name", "must be an array of signal names").optional(),
-        enabledBy: text("must be a non-empty prop name").optional(),
+        enabledBy: z
+            .union([text("must be a non-empty prop name"), textList("prop name", "must be an array of prop names")], {
+                error: "must be a prop name or an array of prop names",
+            })
+            .optional(),
         range: z
             .tuple(
                 [
