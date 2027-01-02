@@ -87,6 +87,7 @@
         "variant-from-bytes.test.ts",
         "variant-type-strings.test.ts",
         "variant-values.test.ts",
+        "vfunc-answers.test.ts",
         "vfuncs-interfaces.test.ts",
         "view-lifetime.test.ts",
         "vtable-handles.test.ts",

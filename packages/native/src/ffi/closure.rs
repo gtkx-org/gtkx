@@ -958,22 +958,42 @@ impl ClosureData {
             returned.map(drop)
         })();
 
-        if let Err(error) = outcome {
-            let error = match error {
-                CallbackError::Thrown(error) => error,
-                CallbackError::Infrastructure(error) => napi::Error::new(
-                    Status::GenericFailure,
-                    format!("callback: {error:#} (return type: {})", self.return_codec),
-                ),
-            };
-            // SAFETY: as above.
-            unsafe {
-                self.deliver_thrown(&env, error, args);
-                self.fail(&env, args, result);
+        // SAFETY: as above, and a call that succeeded has written its result.
+        unsafe {
+            match outcome {
+                Ok(()) => self.explain_failure(args, result.cast()),
+                Err(error) => {
+                    self.deliver_thrown(&env, self.thrown_error(error), args);
+                    self.fail(&env, args, result);
+                }
             }
         }
 
         state_ptr
+    }
+
+    fn thrown_error(&self, error: CallbackError) -> napi::Error {
+        match error {
+            CallbackError::Thrown(error) => error,
+            CallbackError::Infrastructure(error) => napi::Error::new(
+                Status::GenericFailure,
+                format!("callback: {error:#} (return type: {})", self.return_codec),
+            ),
+        }
+    }
+
+    /// Gives the C caller an error when the callback returned a failure without throwing.
+    ///
+    /// # Safety
+    ///
+    /// As for [`Self::report_failure`], and `result` must hold what the call returned.
+    unsafe fn explain_failure(&self, args: *const *const c_void, result: *const u64) {
+        // SAFETY: the caller passes the argument array and the return word of a running call.
+        unsafe {
+            if self.failure_return == Some(result.read()) {
+                self.ensure_error(args, "failed without throwing an error");
+            }
+        }
     }
 
     /// Empties the outputs that the callback writes through a reference, so that one it does not
@@ -1005,6 +1025,16 @@ impl ClosureData {
             // SAFETY: an integer result is a full `u64` word, as `closure_entry` writes it.
             unsafe { result.write(word) };
         }
+        // SAFETY: the caller passes the argument array of a running call.
+        unsafe { self.ensure_error(args, "did not return a result") };
+    }
+
+    /// Gives the C caller of a callback that can fail an error, unless it takes none or has one.
+    ///
+    /// # Safety
+    ///
+    /// `args` must be the libffi argument array, in logical order, of a call that is running.
+    unsafe fn ensure_error(&self, args: *const *const c_void, reason: &str) {
         if !self.can_throw {
             return;
         }
@@ -1013,7 +1043,7 @@ impl ClosureData {
         unsafe {
             let error_out = self.error_slot(args);
             if !error_out.is_null() && (*error_out).is_null() {
-                let message = format!("{} did not return a result", self.label);
+                let message = format!("{} {reason}", self.label);
                 *error_out = glib::ffi::g_error_new_literal(
                     glib::Quark::from_str("gtkx-js-error-quark").into_glib(),
                     0,

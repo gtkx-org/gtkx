@@ -563,16 +563,20 @@ const fallbackReturnOption = (context: ModuleContext, ref: TypeId | undefined): 
     return value === undefined ? [] : [`fallbackReturn: ${value}`];
 };
 
-const errorReturnOption = (context: ModuleContext, callback: GirCallback): string[] => {
+const callbackErrorReturn = (context: ModuleContext, callback: GirCallback): string | undefined => {
     const type = callback.throws ? underlyingType(context.library, callback.returnValue.type) : undefined;
 
     if (type?.kind === "enum") {
-        const value = errorReturnValue(type.value);
-
-        return value === undefined ? [] : [`errorReturn: ${value}`];
+        return errorReturnValue(type.value);
     }
 
-    return type?.kind === "primitive" && SIGNED_INTEGER_CATEGORIES.has(type.category) ? ["errorReturn: -1"] : [];
+    return type?.kind === "primitive" && SIGNED_INTEGER_CATEGORIES.has(type.category) ? "-1" : undefined;
+};
+
+const errorReturnOption = (context: ModuleContext, callback: GirCallback): string[] => {
+    const value = callbackErrorReturn(context, callback);
+
+    return value === undefined ? [] : [`errorReturn: ${value}`];
 };
 
 const hiddenArgsOption = (parameters: GirParameter[]): string[] => {
@@ -1268,6 +1272,7 @@ const aliasExpression = (
 };
 
 export {
+    callbackErrorReturn,
     isEmptyWhenNull,
     callbackBorrower,
     isBorrowedMiniObject,

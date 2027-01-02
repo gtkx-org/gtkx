@@ -4,11 +4,13 @@ import type { GirField } from "../../gir/field.js";
 import type { GirFunction } from "../../gir/function.js";
 import type { Library } from "../../gir/library.js";
 import type { GirRecord } from "../../gir/record.js";
+import type { GirType } from "../../gir/type.js";
 import type { ModuleContext } from "../../writer/context.js";
 import type { JsDocSpec } from "../../writer/doc.js";
 import { hasCallbackType, isSupportedCallback } from "../../analysis/callback-shape.js";
 import { isCallerAllocatedContainer } from "../../analysis/caller-allocated.js";
 import {
+    callbackErrorReturn,
     errorReturnOption,
     isConstRecordPosition,
     isInlineCallbackRef,
@@ -86,6 +88,7 @@ type VtableSlot = {
     canCall: boolean;
     note: string | undefined;
     isRequired: boolean;
+    canAnswerNegatively: boolean;
     hasInstanceArg: boolean;
     pair?: AsyncPair;
 };
@@ -174,6 +177,25 @@ const SLOT_NOTES: Map<string, string> = new Map([
         "An override must close `stream` once it has written the data. The stream otherwise stays open until JavaScript " +
             "collects its object, and the app that reads the data waits until then.",
     ],
+]);
+
+const NEGATIVE_ANSWERS: Set<string> = new Set([
+    "Camel.SaslClass.try_empty_password_sync",
+    "Camel.SessionClass.addressbook_contains_sync",
+    "Camel.StoreClass.can_refresh_folder",
+    "EDataBook.BookBackendSyncClass.contains_email_sync",
+    "GUPnP.AclInterface.is_allowed_finish",
+    "Gcr.PromptInterface.prompt_password_finish",
+    "Gio.TlsDatabaseClass.lookup_certificate_issuer",
+    "Gio.TlsDatabaseClass.lookup_certificate_issuer_finish",
+    "NM.VpnPluginOldClass.need_secrets",
+    "NM.VpnServicePluginClass.need_secrets",
+    "Polkit.SubjectIface.exists_finish",
+    "Polkit.SubjectIface.exists_sync",
+    "Secret.BackendInterface.clear_finish",
+    "Secret.BackendInterface.lookup_finish",
+    "Secret.ServiceClass.prompt_finish",
+    "Secret.ServiceClass.prompt_sync",
 ]);
 
 const vfuncMemberName = (fieldName: string): string => `vfunc${pascalCase(fieldName)}`;
@@ -387,6 +409,7 @@ const collectVtableSlots = (
                 canCall: name !== "OSTree.RepoFinderInterface.resolve_finish",
                 note: SLOT_NOTES.get(name),
                 isRequired: REQUIRED_VFUNCS.has(name),
+                canAnswerNegatively: NEGATIVE_ANSWERS.has(name),
             });
         }
     }
@@ -1051,6 +1074,45 @@ const renderAsyncPair = (context: ModuleContext, vtable: Vtable, slot: VtableSlo
 const renderVtableSlotDescriptor = (context: ModuleContext, vtable: Vtable, slot: VtableSlot): string =>
     `${slot.key}: ${renderBraced(slotDescriptorLines(context, vtable, slot).join("\n"))},`;
 
+const failsWithZero = (type: GirType | undefined, isNullable: boolean): boolean => {
+    switch (type?.kind) {
+        case "primitive":
+            return type.category === "boolean" || (type.category === "string" && !isNullable);
+        case "carray":
+            return type.isZeroTerminated && !isNullable;
+        case "class":
+        case "interface":
+        case "record":
+            return !isNullable;
+        default:
+            return false;
+    }
+};
+
+const failureReturn = (context: ModuleContext, { callback, canAnswerNegatively }: VtableSlot): string | undefined => {
+    const type = underlyingType(context.library, callback.returnValue.type);
+
+    if (canAnswerNegatively || (type?.kind === "enum" && type.value.kind === "bitfield")) {
+        return undefined;
+    }
+
+    return failsWithZero(type, callback.returnValue.nullable) ? "0" : callbackErrorReturn(context, callback);
+};
+
+const slotErrorLines = (context: ModuleContext, slot: VtableSlot): string[] => {
+    if (!slot.callback.throws) {
+        return [];
+    }
+
+    const failure = failureReturn(context, slot);
+
+    return [
+        "canThrow: true,",
+        ...errorReturnOption(context, slot.callback).map((option) => `${option},`),
+        ...(failure === undefined ? [] : [`failureReturn: ${failure},`]),
+    ];
+};
+
 const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: VtableSlot): string[] => {
     const { field, callback, byteOffset, pair } = slot;
     const plan = slotParamPlan(context, callback);
@@ -1095,9 +1157,7 @@ const slotDescriptorLines = (context: ModuleContext, vtable: Vtable, slot: Vtabl
         lines.push("canCall: false,");
     }
 
-    if (callback.throws) {
-        lines.push("canThrow: true,", ...errorReturnOption(context, callback).map((option) => `${option},`));
-    }
+    lines.push(...slotErrorLines(context, slot));
 
     if (isVfuncReturnRequired(namespaceDirectory(context.namespace), vtable.structName, field.name)) {
         lines.push("isReturnRequired: true,");

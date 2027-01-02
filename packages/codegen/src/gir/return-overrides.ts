@@ -23,6 +23,12 @@ const EMISSION_HOOKS: Map<string, string> = new Map([["GObject.SignalEmissionHoo
 const USER_DATA_IGNORED: Set<string> = new Set(["g_log_default_handler"]);
 
 const ERROR_RETURN_OVERRIDES: Map<string, string> = new Map([
+    ["CamelAuthenticationResult", "CAMEL_AUTHENTICATION_ERROR"],
+    ["CamelJunkStatus", "CAMEL_JUNK_STATUS_ERROR"],
+    ["ESourceAuthenticationResult", "E_SOURCE_AUTHENTICATION_ERROR"],
+    ["GConverterResult", "G_CONVERTER_ERROR"],
+    ["GESAssetLoadingReturn", "GES_ASSET_LOADING_ERROR"],
+    ["GPollableReturn", "G_POLLABLE_RETURN_FAILED"],
     ["GTlsInteractionResult", "G_TLS_INTERACTION_FAILED"],
     ["GTlsCertificateFlags", "G_TLS_CERTIFICATE_GENERIC_ERROR"],
 ]);
