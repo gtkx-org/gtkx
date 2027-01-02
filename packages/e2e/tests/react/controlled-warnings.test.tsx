@@ -501,6 +501,22 @@ describe("a prop that takes the name of a child", () => {
         expect(stack.current?.getVisibleChildName()).toBe("details");
     });
 
+    it("tells a named page without content from a page that is missing", async () => {
+        const stderr = observeStderr();
+
+        const warningsFor = async (name: string, pages: ReactNode) => {
+            stderr.mockClear();
+            await render(<GtkStack visibleChildName={name}>{pages}</GtkStack>);
+
+            return stderr.mock.calls.map(([text]) => String(text).replaceAll(name, "page"));
+        };
+
+        const empty = await warningsFor("empty-page", <GtkStackPage name="empty-page">{null}</GtkStackPage>);
+        const missing = await warningsFor("missing-page", null);
+        expect(empty).toHaveLength(missing.length);
+        expect(empty).not.toEqual(missing);
+    });
+
     it("warns when the page a preferences dialog names is removed", async () => {
         const dialog = (names: string[]) => (
             <AdwPreferencesDialog visiblePageName="details" onNotifyVisiblePageName={ignoreChange}>

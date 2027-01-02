@@ -915,6 +915,87 @@ describe("a page whose content is replaced", () => {
     });
 });
 
+type NamedPage = { text: string; isHidden: boolean };
+type NamedPagesProps = { pages: NamedPage[]; Boundary: (props: BoundaryProps) => ReactNode };
+
+const DayStackPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <GtkStack visibleChildName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <GtkStackPage name="day">
+                    <GtkLabel label={text} />
+                </GtkStackPage>
+            </Boundary>
+        ))}
+    </GtkStack>
+);
+
+const DayViewStackPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwViewStack visibleChildName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwViewStackPage name="day">
+                    <GtkLabel label={text} />
+                </AdwViewStackPage>
+            </Boundary>
+        ))}
+    </AdwViewStack>
+);
+
+const DAY_PAGES = [
+    { name: "GtkStack", DayPages: DayStackPages },
+    { name: "AdwViewStack", DayPages: DayViewStackPages },
+].flatMap((pages) => BOUNDARIES.map((boundary) => ({ ...pages, ...boundary })));
+
+describe.each(DAY_PAGES)("a page of $name in $boundary", ({ DayPages, Boundary }) => {
+    it.each([
+        { place: "before", isBefore: true },
+        { place: "after", isBefore: false },
+    ])("gives its name to a new page $place it until it is revealed", async ({ isBefore }) => {
+        const shown = [{ text: "Old", isHidden: false }];
+        const added = { text: "New", isHidden: false };
+        const hidden = { text: "Old", isHidden: true };
+        const stderr = observeStderr();
+        const { rerender } = await render(<DayPages pages={shown} Boundary={Boundary} />);
+
+        for (const pages of [isBefore ? [added, hidden] : [hidden, added], shown]) {
+            await rerender(<DayPages pages={pages} Boundary={Boundary} />);
+            const isReplaced = pages.length > 1;
+            expect(isMapped("Old")()).toBe(!isReplaced);
+            expect(screen.queryAllByText("New").length).toBe(isReplaced ? 1 : 0);
+            expect(screen.getByText(isReplaced ? "New" : "Old")).toBeVisible();
+        }
+
+        expect(stderr).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { shown: "first", isSecond: false },
+        { shown: "second", isSecond: true },
+    ])("swaps with another page of its name, with the $shown shown at first", async ({ isSecond }) => {
+        const view = (isSecond: boolean) => (
+            <DayPages
+                pages={[
+                    { text: "First", isHidden: isSecond },
+                    { text: "Second", isHidden: !isSecond },
+                ]}
+                Boundary={Boundary}
+            />
+        );
+
+        const stderr = observeStderr();
+        const { rerender } = await render(view(isSecond));
+
+        for (const isSwapped of [isSecond, !isSecond, isSecond]) {
+            await rerender(view(isSwapped));
+            expect(screen.getByText(isSwapped ? "Second" : "First")).toBeVisible();
+            expect(isMapped(isSwapped ? "First" : "Second")()).toBe(false);
+        }
+
+        expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
 describe("nested boundaries", () => {
     it("keeps the content of a page hidden that a boundary inside it still hides", async () => {
         const view = (isPageHidden: boolean, isContentHidden: boolean) => (

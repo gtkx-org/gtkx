@@ -18,8 +18,14 @@ const COLLECT_WRAPPERS_TESTS = [
     "tests/react/created-owners.test.tsx",
     "tests/react/layout-slots.test.tsx",
     "tests/react/sidebar-rows.test.tsx",
-    "tests/react/tab-lifecycle.test.tsx",
     "tests/react/wrapper-collection.test.tsx",
+];
+
+const PAGE_CONTAINERS_TESTS = [
+    "tests/react/hidden-boundaries.test.tsx",
+    "tests/react/page-containers.test.tsx",
+    "tests/react/page-tabs.test.tsx",
+    "tests/react/shown-page.test.tsx",
 ];
 
 const BEHAVIORS_MODULE_TEST = "tests/react/behaviors-module.test.tsx";
@@ -84,6 +90,7 @@ export default defineConfig({
                 [MISPLACED_ELEMENTS_TEST],
                 "gtkx.child-placement-errors.config.ts",
             ),
+            project("react-e2e-page-containers", PAGE_CONTAINERS_TESTS, "gtkx.page-containers.config.ts"),
             project("react-e2e-closed-reply-descriptors", [DBUS_TEST], "gtkx.closed-reply-descriptors.config.ts"),
             project(
                 "react-e2e-provided-object-errors",
