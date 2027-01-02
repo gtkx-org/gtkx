@@ -7,15 +7,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, test } from "vitest";
 import { resolveGirPath, runCodegen } from "../../../codegen/src/index.js";
-import { expectReleased } from "./helpers/memory.js";
+import { drainGC, expectReleased } from "./helpers/memory.js";
 
 type TocEntry = {
     getUid: () => string;
+    getToc: () => Toc | null;
+    getParent: () => TocEntry | null;
     getSubEntries: () => TocEntry[];
     appendSubEntry: (entry: TocEntry) => void;
 };
 
-type Toc = { getEntries: () => TocEntry[]; appendEntry: (entry: TocEntry) => void };
+type Toc = {
+    findEntry: (uid: string) => TocEntry | null;
+    getEntries: () => TocEntry[];
+    appendEntry: (entry: TocEntry) => void;
+};
 
 type Buffer = {
     getSize: () => number;
@@ -107,6 +113,80 @@ test("an entry joins a table of contents, and its wrapper ends with the referenc
     expect(entries.flatMap((entry) => entry.getSubEntries()).map((entry) => entry.getUid())).toEqual(["chapter"]);
     expect(() => chapter.getUid()).toThrow();
     expect(() => toc.appendEntry(edition)).toThrow();
+});
+
+test.each<{ name: string; read: (toc: Toc, edition: TocEntry) => TocEntry | null | undefined }>([
+    {
+        name: "found in its table",
+        read: (toc, edition) => {
+            toc.appendEntry(edition);
+
+            return toc.findEntry("chapter");
+        },
+    },
+    {
+        name: "read from its parent",
+        read: (toc, edition) => {
+            toc.appendEntry(edition);
+
+            return toc.getEntries()[0]?.getSubEntries()[0];
+        },
+    },
+    {
+        name: "read before its parent joined the table",
+        read: (toc, edition) => {
+            const [chapter] = edition.getSubEntries();
+            toc.appendEntry(edition);
+
+            return chapter;
+        },
+    },
+])("an entry $name keeps its parent and its table of contents", async ({ read }) => {
+    const readChapter = () => {
+        const edition = Gst.TocEntry.new(Gst.TocEntryType.EDITION, "edition");
+        edition.appendSubEntry(Gst.TocEntry.new(Gst.TocEntryType.CHAPTER, "chapter"));
+
+        return read(Gst.Toc.new(Gst.TocScope.GLOBAL), edition);
+    };
+
+    const chapters = Array.from({ length: 20 }, readChapter);
+    await drainGC();
+    const parents = chapters.map((chapter) => chapter?.getParent());
+    chapters.length = 0;
+    await drainGC();
+    const tables = parents.map((parent) => parent?.getToc());
+    expect(parents.map((parent) => parent?.getUid())).toEqual(parents.map(() => "edition"));
+    expect(tables.map((toc) => toc?.findEntry("chapter")?.getUid())).toEqual(tables.map(() => "chapter"));
+});
+
+test("an entry keeps its parent after the parent joins another entry", async () => {
+    const readChapter = () => {
+        const part = Gst.TocEntry.new(Gst.TocEntryType.CHAPTER, "part");
+        const edition = Gst.TocEntry.new(Gst.TocEntryType.EDITION, "edition");
+        part.appendSubEntry(Gst.TocEntry.new(Gst.TocEntryType.CHAPTER, "chapter"));
+        const [chapter] = part.getSubEntries();
+        edition.appendSubEntry(part);
+
+        return chapter;
+    };
+
+    const chapters = Array.from({ length: 20 }, readChapter);
+    await drainGC();
+    const parents = chapters.map((chapter) => chapter?.getParent());
+    expect(parents.map((parent) => parent?.getUid())).toEqual(parents.map(() => "part"));
+    expect(parents.map((parent) => parent?.getParent()?.getUid())).toEqual(parents.map(() => "edition"));
+});
+
+test("a table of contents and its entries are released together", async () => {
+    await expectReleased(() => {
+        const toc = Gst.Toc.new(Gst.TocScope.GLOBAL);
+        const edition = Gst.TocEntry.new(Gst.TocEntryType.EDITION, "edition");
+        edition.appendSubEntry(Gst.TocEntry.new(Gst.TocEntryType.CHAPTER, "chapter"));
+        toc.appendEntry(edition);
+        const entries = toc.getEntries();
+
+        return [toc, edition, ...entries, ...entries.flatMap((entry) => entry.getSubEntries())];
+    });
 });
 
 test("an entry the same call already uses cannot be transferred, and stays usable", () => {

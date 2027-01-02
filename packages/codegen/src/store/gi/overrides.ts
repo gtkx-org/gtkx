@@ -101,6 +101,7 @@ const OVERRIDES: Record<string, Override[]> = {
     gst: [
         { module: "child-proxy", exports: [], interfaces: { ChildProxy: "extendChildProxy" } },
         { module: "device-monitor", exports: [], needsBootstrap: true },
+        { module: "toc", exports: [], needsBootstrap: true },
     ],
     gstsdp: [
         { module: "sdp-message", exports: [], needsBootstrap: true },
