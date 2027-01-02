@@ -15,14 +15,13 @@ import { nameComponent } from "./named-component.js";
  *     view.getIterLocation(view.getBuffer().getIterAtLine(line)[1]);
  *
  * <GtkTextView
+ *     buffer={<GtkTextBuffer>{note}</GtkTextBuffer>}
  *     overlay={tasks.map(({ line, title }) => (
  *         <GtkTextViewOverlayChild key={title} position={(view) => startOfLine(view, line)}>
  *             <GtkCheckButton accessibleLabel={title} />
  *         </GtkTextViewOverlayChild>
  *     ))}
- * >
- *     <GtkTextBuffer>{note}</GtkTextBuffer>
- * </GtkTextView>
+ * />
  * ```
  */
 const GtkTextViewOverlayChild: (props: GtkTextViewOverlayChildProps) => ReactNode = nameComponent(

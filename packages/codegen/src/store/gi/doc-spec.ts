@@ -102,6 +102,26 @@ const PROP_NOTES: Map<string, string> = new Map([
             "edit together with the text a handler rendered for it. Text rendered for any other reason clears the undo " +
             "history.",
     ],
+    [
+        "GtkCalendar:date",
+        [
+            "For a day stored as ISO 8601 text, such as `2026-12-24`, convert it in both directions:",
+            "",
+            "```tsx",
+            "<GtkCalendar",
+            "    date={GLib.DateTime.newFromIso8601(`${day}T00:00:00Z`, null) ?? undefined}",
+            '    onNotifyDate={(date) => setDay(date?.format("%F") ?? day)}',
+            "/>",
+            "```",
+            "",
+            REMOVED_PROP_NOTE,
+        ].join("\n"),
+    ],
+    [
+        "GtkSourceSearchContext:highlight",
+        "The matches stay highlighted after the element unmounts, until JavaScript collects the search context. To clear " +
+            "them at once, keep the element mounted and turn this prop off, such as with `highlight={isFinding}`.",
+    ],
     ["GtkFileChooser:filter", "A `GtkFileChooserNative` keeps its last filter when it is removed or set to `null`."],
     [
         "GtkWidget:layout-manager",

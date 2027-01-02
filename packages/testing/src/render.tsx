@@ -346,6 +346,10 @@ const mountTree = async (
  * With `rootElement` as the container, waits up to `windowActivationTimeout` for the tree's first
  * window, which can wait in turn for data the tree suspends on or for its application to activate.
  *
+ * Rejects for a launch that opens no window, as D-Bus activation and an autostart entry can start an app. Render such an
+ * app with `createRoot` inside `act`, and end the test with `quit()`: after `root.unmount()` alone, the application can
+ * keep its ID for some seconds, and a test that renders the app again then fails.
+ *
  * Waits for layout and activation before resolving, so focus and other platform state can be
  * read immediately. A new harness waits for its topmost window's activation; a caller-owned or rendered
  * window waits for application activation, since only presentation can claim it. Either wait also ends

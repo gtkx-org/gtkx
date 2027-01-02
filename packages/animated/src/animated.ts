@@ -12,6 +12,10 @@ type Animated = <T extends Exclude<ElementType, string>>(component: T) => Animat
  * that does not forward its `ref` or gives the element another value than its own, re-render with the current values.
  * GTK paints both in the frame that computes the values. The wrapper of a given component is created once and reused.
  *
+ * An item of a second React renderer, such as a shape on a canvas that draws its own JSX, shows each value one frame
+ * later when `animated` wraps it. Wrap such items with `createHost` of `@react-spring/animated` instead, and give it an
+ * `applyAnimatedValues` that writes the values to the item and queues a draw of the canvas.
+ *
  * A value written this way counts as rendered: it stays when React renders something else, and under
  * `future.v3ControlledRestore` the element returns to it after a change the user makes.
  *

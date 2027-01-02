@@ -110,7 +110,7 @@ type SettingsKeyValues<T extends object> = { readonly [settingsKeyValues]?: T };
 /** The part of a {@link TypedSettingsSchema} that has the value types of its keys. */
 type TypedSettingsValues<T extends object> = {
     id: string & SettingsKeyValues<T>;
-    /** @deprecated Since 2.19. Use {@link TypedSettingsSchema}. It will be removed in 3.0. */
+    /** @deprecated Since 2.19. Use `TypedSettingsSchema`. It will be removed in 3.0. */
     readonly __values__?: T;
 };
 
@@ -153,7 +153,7 @@ type TypedSettingsSchema<T extends object> = OptionalPath<
     TypedSettingsValues<T>;
 
 /**
- * @deprecated Since 2.5. Use {@link TypedSettingsSchema}. It will be removed in 3.0.
+ * @deprecated Since 2.5. Use `TypedSettingsSchema`. It will be removed in 3.0.
  */
 type SettingsSchemaOf<T extends object> = TypedSettingsSchema<T>;
 

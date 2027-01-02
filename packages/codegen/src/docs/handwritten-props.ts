@@ -123,9 +123,30 @@ const spellOutFlaggedTypes = (node: ts.Node): ts.Node => {
     return name === "ArrayProp" && element !== undefined ? ts.factory.createArrayTypeNode(element) : visited;
 };
 
-const propertyTypeText = (context: ExportContext, property: ts.Symbol, type: ts.Type): string => {
-    const declaration = property.valueDeclaration;
-    const node = declaration !== undefined && ts.isPropertySignature(declaration) ? declaration.type : undefined;
+const declaredTypeNode = (
+    checker: ts.TypeChecker,
+    declaration: ts.Declaration | undefined,
+): ts.TypeNode | undefined => {
+    if (
+        declaration === undefined ||
+        !(ts.isPropertySignature(declaration) || ts.isIndexSignatureDeclaration(declaration))
+    ) {
+        return undefined;
+    }
+
+    const { type } = declaration;
+
+    if (type === undefined || !ts.isIndexedAccessTypeNode(type) || !ts.isLiteralTypeNode(type.indexType)) {
+        return type;
+    }
+
+    const property = checker.getSymbolAtLocation(type.indexType.literal);
+
+    return declaredTypeNode(checker, property?.valueDeclaration) ?? type;
+};
+
+const declaredTypeText = (context: ExportContext, declaration: ts.Declaration | undefined, type: ts.Type): string => {
+    const node = declaredTypeNode(context.checker, declaration);
 
     return node === undefined || isDerivedType(context.checker, node)
         ? formatType(context, type)
@@ -175,7 +196,7 @@ const toPropTypeField = (context: ExportContext, field: ts.Symbol): PropTypeFiel
 
     return {
         name: field.name,
-        type: propertyTypeText(context, field, checker.getTypeOfSymbol(field)),
+        type: declaredTypeText(context, field.valueDeclaration, checker.getTypeOfSymbol(field)),
         ...symbolDocComment(checker, [field]),
         isOptional: (field.flags & ts.SymbolFlags.Optional) !== 0,
     };
@@ -239,7 +260,7 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
 
             return {
                 name: property.name,
-                type: propertyTypeText(context, property, propertyType),
+                type: declaredTypeText(context, property.valueDeclaration, propertyType),
                 ...symbolDocComment(checker, [property]),
                 shapes: propTypeShapes(context, propertyType),
             };
@@ -250,7 +271,7 @@ const declaredProps = (context: ExportContext): HandwrittenProp[] => {
         .filter((info) => (info.keyType.flags & ts.TypeFlags.ESSymbolLike) === 0)
         .map((info) => ({
             name: formatType(context, info.keyType).replaceAll("`", ""),
-            type: formatType(context, info.type),
+            type: declaredTypeText(context, info.declaration, info.type),
             ...nodeDocComment(info.declaration === undefined ? [] : [info.declaration]),
             shapes: propTypeShapes(context, info.type),
         }));
