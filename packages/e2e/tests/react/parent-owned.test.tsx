@@ -325,9 +325,7 @@ describe("parent-owned objects", () => {
 
             const app = (selected: number) => (
                 <ChoiceHolderElement
-                    choice={
-                        <GtkDropDown ref={choice} selected={selected} onNotifySelected={(value) => select(value)} />
-                    }
+                    choice={<GtkDropDown ref={choice} selected={selected} onNotifySelected={select} />}
                 />
             );
 

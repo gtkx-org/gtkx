@@ -40,11 +40,6 @@ const TOKENS: Map<string, number> = new Map([
     ["other", Gtk.AccessibleSort.OTHER],
 ]);
 
-/**
- * GTK's comparisons of an accessible's attribute with an expected value. Each returns null when the two are equal
- * and the attribute's printed value otherwise. An accessible without an accessible context has no attributes to
- * compare, so check that the attribute is set first.
- */
 const accessibleChecks: Record<AccessibleAttribute["kind"], AccessibleChecks> = {
     property: buildChecks("gtk_test_accessible_check_property"),
     relation: buildChecks("gtk_test_accessible_check_relation"),
@@ -89,7 +84,6 @@ const readInt = (text: string | null): number => (text === null ? 0 : (TOKENS.ge
 const readTargets = (text: string | null): Gtk.Accessible[] =>
     [...(text ?? "").matchAll(PRINTED_ADDRESS)].map(([address]) => refAddress(Number(address)));
 
-/** Returns the value GTK has for an accessible's attribute, or null when the attribute is unset. */
 const readAccessibleAttribute = (
     accessible: Gtk.Accessible,
     attribute: AccessibleAttribute,

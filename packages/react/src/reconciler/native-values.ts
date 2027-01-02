@@ -4,11 +4,12 @@ import { type AnyClass, getClassType, TYPE_BOXED, TYPE_INVALID, typeIsA } from "
 import { isUint8Array } from "node:util/types";
 
 type EquatableValue = { equal: (other: EquatableValue) => boolean };
+type BoxedValue = { toString: () => string };
 
 const isEquatableValue = (value: unknown): value is EquatableValue =>
     typeof value === "object" && value !== null && typeof Reflect.get(value, "equal") === "function";
 
-const isBoxedValue = (value: unknown): value is object =>
+const isBoxedValue = (value: unknown): value is BoxedValue =>
     typeof value === "object" && value !== null && typeIsA(getClassType(value.constructor as AnyClass), TYPE_BOXED);
 
 const isSameArray = (prev: unknown[], next: unknown[]): boolean =>
@@ -25,7 +26,7 @@ const isSameSpring = (prev: Adw.SpringParams, next: Adw.SpringParams): boolean =
     prev.getMass() === next.getMass() &&
     prev.getStiffness() === next.getStiffness();
 
-const isSameBoxedValue = (prev: object, next: object): boolean =>
+const isSameBoxedValue = (prev: BoxedValue, next: BoxedValue): boolean =>
     prev instanceof Adw.SpringParams && next instanceof Adw.SpringParams
         ? isSameSpring(prev, next)
         : prev.toString !== Object.prototype.toString && prev.toString() === next.toString();

@@ -74,7 +74,6 @@ type AccessibleLayer = Pick<Accessible, "announce" | "getAtContext"> & {
 };
 
 type EncodedValue = Value | AccessibleList;
-
 type AttributeType = "string" | "boolean" | "optionalBoolean" | "int" | "double" | "object" | "list";
 
 const TEST_CONTEXT_TYPE_NAME = "GtkTestATContext";

@@ -488,7 +488,6 @@ describe("the accessible values a widget sets itself", () => {
     const { LABELLED_BY } = Gtk.AccessibleRelation;
     const { LABEL, ORIENTATION, PLACEHOLDER, VALUE_MAX, VALUE_NOW } = Gtk.AccessibleProperty;
     const { MIXED, TRUE } = Gtk.AccessibleTristate;
-
     type Case = { element: (authored: AccessibleProps) => ReactNode; authored: AccessibleProps; expectOwn: () => void };
 
     const cases: [string, Case][] = [
