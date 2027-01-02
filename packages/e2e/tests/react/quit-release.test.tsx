@@ -8,9 +8,11 @@ const TSX_LOADER = new URL("../../../../scripts/register-workspace-loader.ts", i
 const fixturePath = (name: string): string => fileURLToPath(new URL(`../fixtures/${name}.ts`, import.meta.url));
 
 const runFixture = async (name: string): Promise<string> => {
-    const { stdout } = await promisify(execFile)(process.execPath, ["--import", TSX_LOADER, fixturePath(name)], {
-        timeout: 30_000,
-    });
+    const { stdout } = await promisify(execFile)(
+        process.execPath,
+        [...process.execArgv, "--import", TSX_LOADER, fixturePath(name)],
+        { timeout: 30_000 },
+    );
 
     return stdout;
 };

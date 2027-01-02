@@ -332,7 +332,7 @@ describe("render - SourceView", () => {
         const quitAfterCompletion = (...args: string[]) =>
             promisify(execFile)(
                 process.execPath,
-                ["--expose-gc", "--import", TSX_LOADER, COMPLETION_QUIT_FIXTURE, ...args],
+                [...process.execArgv, "--import", TSX_LOADER, COMPLETION_QUIT_FIXTURE, ...args],
                 {
                     env: { ...process.env, G_DEBUG: "fatal-criticals" },
                     timeout: 30_000,
