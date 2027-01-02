@@ -3,7 +3,7 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { drain } from "@gtkx/utils";
 import { type Ref, type RefObject, useCallback } from "react";
 import type { Props } from "../reconciler/registry.js";
-import { applyAccessibleProps, hasAccessibleProps } from "../utils/accessible-props.js";
+import { hasAccessibleProps, holdAccessibleProps } from "../utils/accessible-props.js";
 import { useLatestRef } from "./use-latest-ref.js";
 
 type AccessibleMapTarget = {
@@ -16,7 +16,7 @@ const pendingMap: Set<AccessibleMapTarget> = new Set();
 const applyMappedAccessible = (): void => {
     drain(pendingMap, ({ object, props }) => {
         if (object.getMapped()) {
-            applyAccessibleProps(object, null, props.current);
+            holdAccessibleProps(object, props.current);
         }
     });
 };

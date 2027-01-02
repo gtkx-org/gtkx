@@ -1,3 +1,4 @@
+import type { AccessibleProps } from "@gtkx/react";
 import type { ReactNode, RefObject } from "react";
 import * as Adw from "@gtkx/gi/adw";
 import * as Gdk from "@gtkx/gi/gdk";
@@ -8,8 +9,11 @@ import {
     GtkAdjustment,
     GtkBox,
     GtkButton,
+    GtkCheckButton,
+    GtkDrawingArea,
     GtkDropDown,
     GtkEntry,
+    GtkGestureClick,
     GtkInscription,
     GtkLabel,
     GtkProgressBar,
@@ -86,7 +90,7 @@ const DescribedRows = ({ round, changed, rowRefs }: DescribedRowsProps): ReactNo
                 key={index}
                 ref={rowRef}
                 label={index === changed ? `${String(index)}:${String(round)}` : String(index)}
-                accessibleDescription="Shape name"
+                accessibleLabel="Shape name"
             />
         ))}
     </GtkBox>
@@ -318,7 +322,7 @@ describe("accessible props across re-renders", () => {
         expect(update).not.toHaveBeenCalled();
     });
 
-    it("writes the accessible props again only on the row whose other props changed", async () => {
+    it("writes the accessible label again only on the row whose text changed", async () => {
         const { rows, rerender } = await renderDescribedRows();
         const update = spyOnAccessibleWrites();
         await rerender(1, 3);
@@ -417,9 +421,199 @@ describe("accessible props across re-renders", () => {
     it("puts back an accessible prop app code changed at the next commit that writes the element", async () => {
         const { rows, rerender } = await renderDescribedRows();
         const row = rows[3]?.current;
-        row?.updateProperty([Gtk.AccessibleProperty.DESCRIPTION], ["Changed by the app"]);
+        row?.updateProperty([Gtk.AccessibleProperty.LABEL], ["Changed by the app"]);
         await rerender(1, 3);
-        expect(row).toHaveAccessibleProperty(Gtk.AccessibleProperty.DESCRIPTION, "Shape name");
+        expect(row).toHaveAccessibleProperty(Gtk.AccessibleProperty.LABEL, "Shape name");
+    });
+});
+
+describe("accessible props an update leaves as they are", () => {
+    const names = Array.from({ length: 2 }, () => new Gtk.Label());
+
+    it.each<[string, (round: number) => ReactNode]>([
+        [
+            "children",
+            (round) => (
+                <GtkButton accessibleLabel="Open">
+                    <GtkLabel label={String(round)} />
+                </GtkButton>
+            ),
+        ],
+        [
+            "controllers",
+            (round) => (
+                <GtkButton
+                    accessibleLabel="Open"
+                    controllers={<GtkGestureClick onPressed={() => void round} button={round} />}
+                />
+            ),
+        ],
+        [
+            "a draw function",
+            (round) => (
+                <GtkDrawingArea
+                    accessibleRole={Gtk.AccessibleRole.IMG}
+                    accessibleLabel="Chart"
+                    drawFunc={() => void round}
+                />
+            ),
+        ],
+        ["a tooltip", (round) => <GtkButton accessibleLabel="Open" tooltipText={`Open ${String(round)}`} />],
+    ])("are not written again for %s", async (_name, app) => {
+        const { rerender } = await render(app(1));
+        const update = spyOnAccessibleWrites();
+        await rerender(app(2));
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    it("are not written again for an equal list of related widgets", async () => {
+        const app = (spacing: number) => (
+            <GtkBox accessibleRole={Gtk.AccessibleRole.GROUP} accessibleLabelledBy={[...names]} spacing={spacing} />
+        );
+
+        const { rerender } = await render(app(1));
+        const update = vi.spyOn(Gtk.Widget.prototype, "updateRelation");
+
+        onTestFinished(() => {
+            update.mockRestore();
+        });
+
+        await rerender(app(2));
+        expect(update).not.toHaveBeenCalled();
+    });
+});
+
+describe("the accessible values a widget sets itself", () => {
+    const { CHECKED, DISABLED } = Gtk.AccessibleState;
+    const { LABELLED_BY } = Gtk.AccessibleRelation;
+    const { LABEL, ORIENTATION, PLACEHOLDER, VALUE_MAX, VALUE_NOW } = Gtk.AccessibleProperty;
+    const { MIXED, TRUE } = Gtk.AccessibleTristate;
+
+    type Case = { element: (authored: AccessibleProps) => ReactNode; authored: AccessibleProps; expectOwn: () => void };
+
+    const cases: [string, Case][] = [
+        [
+            "a label",
+            {
+                element: (authored) => <GtkLabel name="host" label="7" {...authored} />,
+                authored: { accessibleLabel: "7 overdue cards" },
+                expectOwn: () => {
+                    expect(screen.getByName("host")).toHaveAccessibleProperty(LABEL, "7");
+                },
+            },
+        ],
+        [
+            "a checked box",
+            {
+                element: (authored) => <GtkCheckButton name="host" label="All" defaultActive {...authored} />,
+                authored: { accessibleChecked: MIXED },
+                expectOwn: () => {
+                    expect(screen.getByName("host")).toHaveAccessibleState(CHECKED, TRUE);
+                },
+            },
+        ],
+        [
+            "an insensitive button",
+            {
+                element: (authored) => <GtkButton name="host" label="Send" sensitive={false} {...authored} />,
+                authored: { accessibleDisabled: false },
+                expectOwn: () => {
+                    expect(screen.getByName("host")).toHaveAccessibleState(DISABLED, true);
+                },
+            },
+        ],
+        [
+            "a scale",
+            {
+                element: (authored) => (
+                    <GtkScale name="host" adjustment={<GtkAdjustment upper={10} value={2.5} />} {...authored} />
+                ),
+                authored: { accessibleValueNow: 7, accessibleValueMax: 70, accessibleOrientation: 1 },
+                expectOwn: () => {
+                    const host = screen.getByName("host");
+                    expect(host).toHaveAccessibleProperty(VALUE_NOW, 2.5);
+                    expect(host).toHaveAccessibleProperty(VALUE_MAX, 10);
+                    expect(host).toHaveAccessibleProperty(ORIENTATION, Gtk.Orientation.HORIZONTAL);
+                },
+            },
+        ],
+        [
+            "an entry",
+            {
+                element: (authored) => <GtkEntry name="host" placeholderText="Name" {...authored} />,
+                authored: { accessiblePlaceholder: "Your name" },
+                expectOwn: () => {
+                    expect(screen.getByRole(Gtk.AccessibleRole.TEXT_BOX)).toHaveAccessibleProperty(PLACEHOLDER, "Name");
+                },
+            },
+        ],
+        [
+            "a row",
+            {
+                element: (authored) => (
+                    <AdwPreferencesGroup>
+                        <AdwActionRow name="host" title="Wi-Fi" {...authored} />
+                    </AdwPreferencesGroup>
+                ),
+                authored: { accessibleLabelledBy: [] },
+                expectOwn: () => {
+                    const isLabelled = Gtk.testAccessibleHasRelation(screen.getByName("host"), LABELLED_BY);
+                    expect(isLabelled).toBe(true);
+                },
+            },
+        ],
+    ];
+
+    const unset = (authored: AccessibleProps): AccessibleProps =>
+        Object.fromEntries(Object.keys(authored).map((name) => [name, undefined]));
+
+    it.each(cases)("stay while the props of %s are undefined", async (_name, { element, authored, expectOwn }) => {
+        await render(element(unset(authored)));
+        expectOwn();
+    });
+
+    it.each(cases)("return once the props of %s are removed", async (_name, { element, authored, expectOwn }) => {
+        const { rerender } = await render(element(authored));
+        expect(expectOwn).toThrow();
+        await rerender(element({}));
+        expectOwn();
+        await rerender(element(authored));
+        expect(expectOwn).toThrow();
+        await rerender(element(unset(authored)));
+        expectOwn();
+    });
+
+    it("follow the widget while a prop hides them", async () => {
+        const app = (label: string, accessibleLabel?: string) => (
+            <GtkLabel name="host" label={label} accessibleLabel={accessibleLabel} />
+        );
+
+        const { rerender } = await render(app("7", "Overdue"));
+        await rerender(app("8", "Overdue"));
+        expect(screen.getByName("host")).toHaveAccessibleProperty(LABEL, "Overdue");
+        await rerender(app("8"));
+        expect(screen.getByName("host")).toHaveAccessibleProperty(LABEL, "8");
+    });
+
+    it("follow a change made as the prop is removed", async () => {
+        const app = (label: string, accessibleLabel?: string) => (
+            <GtkLabel name="host" label={label} accessibleLabel={accessibleLabel} />
+        );
+
+        const { rerender } = await render(app("7", "8"));
+        await rerender(app("8"));
+        expect(screen.getByName("host")).toHaveAccessibleProperty(LABEL, "8");
+    });
+
+    it("give way to null and return after it", async () => {
+        const app = (accessibleLabel?: string | null) => (
+            <GtkLabel name="host" label="7" accessibleLabel={accessibleLabel} />
+        );
+
+        const { rerender } = await render(app(null));
+        expect(screen.getByName("host")).not.toHaveAccessibleProperty(LABEL);
+        await rerender(app());
+        expect(screen.getByName("host")).toHaveAccessibleProperty(LABEL, "7");
     });
 });
 

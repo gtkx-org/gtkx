@@ -40,10 +40,10 @@ import { closestMatch } from "leven";
 import { Fragment, isValidElement, type ReactElement } from "react";
 import type { ElementBehavior, Props } from "./registry.js";
 import {
-    applyAccessibleProps,
+    holdAccessibleProps,
     isAccessibleProp,
     isNeutralWidgetProp,
-    updateAccessibleProps,
+    releaseAccessibleProps,
 } from "../utils/accessible-props.js";
 import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
 import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
@@ -1282,9 +1282,15 @@ const applyAccessible = (object: GObject.Object, info: TypeInfo, prev: Props | n
     }
 
     if (prev === null || changesRewritingProp(info, prev, next)) {
-        applyAccessibleProps(object as Gtk.Accessible, prev, next);
+        holdAccessibleProps(object as Gtk.Accessible, next);
     } else {
-        updateAccessibleProps(object as Gtk.Accessible, prev, next);
+        holdAccessibleProps(object as Gtk.Accessible, next, (name) => isChangedProp(name, prev, next));
+    }
+};
+
+const releaseAccessible = (object: GObject.Object, info: TypeInfo, next: Props): void => {
+    if (info.isAccessible) {
+        releaseAccessibleProps(object as Gtk.Accessible, next);
     }
 };
 
@@ -1451,6 +1457,7 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
 
     if (initialized === undefined) {
         applyHandlers(node, info, prev, next);
+        releaseAccessible(node.object, info, next);
     } else {
         markUncommitted(node);
         checkDefaultValues(node.typeName, info, next);
@@ -1578,6 +1585,7 @@ const applyAdoptedProps = (node: LazyNode, object: GObject.Object, prev: Props, 
     const target = lazyTarget(node, object);
     const info = typeInfoFor(node.typeName);
     applyHandlers(target, info, prev, next);
+    releaseAccessible(object, info, next);
     applyAdoptedValues(node, target, prev, next);
     applyAccessible(object, info, prev, next);
 };

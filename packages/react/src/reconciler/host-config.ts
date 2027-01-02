@@ -295,7 +295,6 @@ const hostConfig = {
             flushPlacedPositions();
             flushControlledProps();
             flushTextHosts(rewriteProps);
-            flushAccessible();
             flushStyles();
             flushAdoptions();
 
@@ -305,6 +304,7 @@ const hostConfig = {
 
             flushDefaultProps();
             flushControlledProps();
+            flushAccessible();
             flushWindows();
             flushEmptiedLists();
             flushEditing();
