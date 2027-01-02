@@ -10,4 +10,15 @@ declare class DeviceMonitor {
     stop(): void;
 }
 
-export { DeviceMonitor, State, version };
+declare class Toc {
+    appendEntry(entry: TocEntry): void;
+    getEntries(): TocEntry[];
+}
+
+declare class TocEntry {
+    appendSubEntry(subentry: TocEntry): void;
+    getParent(): TocEntry | null;
+    getSubEntries(): TocEntry[];
+}
+
+export { DeviceMonitor, State, Toc, TocEntry, version };
