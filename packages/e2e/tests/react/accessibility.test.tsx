@@ -502,9 +502,21 @@ describe("the accessible values a widget sets itself", () => {
             },
         ],
         [
-            "a checked box",
+            "a check box checked by default",
             {
                 element: (authored) => <GtkCheckButton name="host" label="All" defaultActive {...authored} />,
+                authored: { accessibleChecked: MIXED },
+                expectOwn: () => {
+                    expect(screen.getByName("host")).toHaveAccessibleState(CHECKED, TRUE);
+                },
+            },
+        ],
+        [
+            "a controlled check box",
+            {
+                element: (authored) => (
+                    <GtkCheckButton name="host" label="All" active onToggled={() => undefined} {...authored} />
+                ),
                 authored: { accessibleChecked: MIXED },
                 expectOwn: () => {
                     expect(screen.getByName("host")).toHaveAccessibleState(CHECKED, TRUE);
