@@ -180,6 +180,7 @@ const getEditingChain = (context: GirIndex, members: GirClass[]): GirClass[] => 
 
 const validateControlledProp = (element: ControlledElement, jsName: string, controlled: ControlledProp): void => {
     const { glibName, properties, members, editing } = element;
+
     const {
         signal,
         reportedBy = [],
@@ -189,6 +190,7 @@ const validateControlledProp = (element: ControlledElement, jsName: string, cont
         positionIn,
         refusedUnless,
     } = controlled;
+
     const path = `elements.config.${glibName}.controlledProps.${jsName}`;
     const property = properties.find((candidate) => toCamelIdentifier(candidate.name) === jsName);
 
