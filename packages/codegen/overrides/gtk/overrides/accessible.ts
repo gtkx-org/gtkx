@@ -1,5 +1,6 @@
-import { TYPE_BOOLEAN, TYPE_DOUBLE, TYPE_INT, TYPE_OBJECT, TYPE_STRING, Value } from "@gtkx/gi/gobject";
+import { Value } from "@gtkx/gi/gobject";
 import { type AnyClass, getInstanceType, type NativeInstance, typeName } from "@gtkx/runtime";
+import { t, toValue, wrapHandle } from "@gtkx/runtime/internal";
 import {
     type Accessible,
     type AccessibleAnnouncementPriority,
@@ -67,28 +68,30 @@ declare module "../gtk.js" {
 }
 
 type AccessibleLayer = Pick<Accessible, "announce" | "getAtContext"> & {
-    updateProperty: (properties: readonly AccessibleProperty[] | Uint32Array, values: Value[]) => void;
-    updateRelation: (relations: readonly AccessibleRelation[] | Uint32Array, values: Value[]) => void;
-    updateState: (states: readonly AccessibleState[] | Uint32Array, values: Value[]) => void;
+    updateProperty: (properties: readonly AccessibleProperty[] | Uint32Array, values: EncodedValue[]) => void;
+    updateRelation: (relations: readonly AccessibleRelation[] | Uint32Array, values: EncodedValue[]) => void;
+    updateState: (states: readonly AccessibleState[] | Uint32Array, values: EncodedValue[]) => void;
 };
+
+type EncodedValue = Value | AccessibleList;
 
 type AttributeType = "string" | "boolean" | "optionalBoolean" | "int" | "double" | "object" | "list";
 
 const TEST_CONTEXT_TYPE_NAME = "GtkTestATContext";
 
-const ENCODERS: Record<AttributeType, (plain: AttributeValue) => Value> = {
-    string: (plain) => initValue(TYPE_STRING, (value) => value.setString(plain as string)),
-    boolean: (plain) => initValue(TYPE_BOOLEAN, (value) => value.setBoolean(plain as boolean)),
-    optionalBoolean: (plain) => initValue(TYPE_INT, (value) => value.setInt(Number(plain))),
-    int: (plain) => initValue(TYPE_INT, (value) => value.setInt(plain as number)),
-    double: (plain) => initValue(TYPE_DOUBLE, (value) => value.setDouble(plain as number)),
-    object: (plain) => initValue(TYPE_OBJECT, (value) => value.setObject(plain as NativeInstance<Accessible>)),
-    list: (plain) => {
-        const list = AccessibleList.newFromList(plain as readonly NativeInstance<Accessible>[]);
-
-        return initValue(AccessibleList, (value) => value.setBoxed(list));
-    },
+const ENCODERS: Record<AttributeType, (plain: AttributeValue) => EncodedValue> = {
+    string: encoderFor(t.string("borrowed")),
+    boolean: encoderFor(t.boolean),
+    optionalBoolean: (plain) => ENCODERS.int(Number(plain)),
+    int: encoderFor(t.int32),
+    double: encoderFor(t.float64),
+    object: encoderFor(t.object("borrowed")),
+    list: (plain) => AccessibleList.newFromList(plain as readonly NativeInstance<Accessible>[]),
 };
+
+function encoderFor(descriptor: Parameters<typeof toValue>[0]): (plain: AttributeValue) => Value {
+    return (plain) => wrapHandle(toValue(descriptor, plain), Value);
+}
 
 const usesTestContext = (accessible: AccessibleLayer): boolean =>
     typeName(getInstanceType(accessible.getAtContext())) === TEST_CONTEXT_TYPE_NAME;
@@ -172,19 +175,11 @@ const relationType = (relation: AccessibleRelation): AttributeType => {
     }
 };
 
-const initValue = (type: Parameters<Value["init"]>[0], populate: (value: Value) => void): Value => {
-    const value = new Value();
-    value.init(type);
-    populate(value);
-
-    return value;
-};
-
 const encodeValues = <A extends number>(
     attributeType: (attribute: A) => AttributeType,
     attributes: ArrayLike<A>,
     values: readonly (Value | AttributeValue)[],
-): Value[] =>
+): EncodedValue[] =>
     values.map((value, index) => {
         const attribute = attributes[index];
 
