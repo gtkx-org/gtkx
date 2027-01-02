@@ -8,6 +8,11 @@ import {
     AdwBreakpointBin,
     AdwLayout,
     AdwMultiLayoutView,
+    AdwNavigationPage,
+    AdwNavigationView,
+    AdwPreferencesDialog,
+    AdwPreferencesGroup,
+    AdwPreferencesPage,
     AdwShortcutsDialog,
     AdwShortcutsItem,
     AdwShortcutsSection,
@@ -639,6 +644,32 @@ const DayViewStackPages = ({ pages, Boundary }: NamedPagesProps) => (
     </AdwViewStack>
 );
 
+const DayLayouts = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwMultiLayoutView layoutName="day">
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwLayout name="day">
+                    <GtkLabel label={text} />
+                </AdwLayout>
+            </Boundary>
+        ))}
+    </AdwMultiLayoutView>
+);
+
+const DayPreferencesPages = ({ pages, Boundary }: NamedPagesProps) => (
+    <AdwPreferencesDialog visiblePageName="day" onNotifyVisiblePageName={() => undefined}>
+        {pages.map(({ text, isHidden }) => (
+            <Boundary key={text} isHidden={isHidden}>
+                <AdwPreferencesPage name="day" title="Day">
+                    <AdwPreferencesGroup>
+                        <GtkLabel label={text} />
+                    </AdwPreferencesGroup>
+                </AdwPreferencesPage>
+            </Boundary>
+        ))}
+    </AdwPreferencesDialog>
+);
+
 describe.each(BOUNDARIES)("inside $boundary", ({ Boundary }) => {
     it.each(KINDS)("hides $name and shows it again in its place", async ({ build, read, shown, hidden }) => {
         const view = (isHidden: boolean) => build((content) => <Boundary isHidden={isHidden}>{content}</Boundary>);
@@ -944,6 +975,8 @@ describe("a page whose content is replaced", () => {
 const DAY_PAGES = [
     { name: "GtkStack", DayPages: DayStackPages },
     { name: "AdwViewStack", DayPages: DayViewStackPages },
+    { name: "AdwMultiLayoutView", DayPages: DayLayouts },
+    { name: "AdwPreferencesDialog", DayPages: DayPreferencesPages },
 ].flatMap((pages) => BOUNDARIES.map((boundary) => ({ ...pages, ...boundary })));
 
 describe.each(DAY_PAGES)("a page of $name in $boundary", ({ DayPages, Boundary }) => {
@@ -957,14 +990,16 @@ describe.each(DAY_PAGES)("a page of $name in $boundary", ({ DayPages, Boundary }
         const stderr = observeStderr();
         const { rerender } = await render(<DayPages pages={shown} Boundary={Boundary} />);
 
-        for (const pages of [isBefore ? [added, hidden] : [hidden, added], shown]) {
-            await rerender(<DayPages pages={pages} Boundary={Boundary} />);
-            const isReplaced = pages.length > 1;
-            expect(isMapped("Old")()).toBe(!isReplaced);
-            expect(screen.queryAllByText("New").length).toBe(isReplaced ? 1 : 0);
-            expect(screen.getByText(isReplaced ? "New" : "Old")).toBeVisible();
-        }
+        const criticals = await collectCriticals(async () => {
+            for (const pages of [isBefore ? [added, hidden] : [hidden, added], shown]) {
+                await rerender(<DayPages pages={pages} Boundary={Boundary} />);
+                const isReplaced = pages.length > 1;
+                expect(isMapped("Old")()).toBe(!isReplaced);
+                expect(isMapped("New")()).toBe(isReplaced);
+            }
+        });
 
+        expect(criticals).toEqual([]);
         expect(stderr).not.toHaveBeenCalled();
     });
 
@@ -985,13 +1020,38 @@ describe.each(DAY_PAGES)("a page of $name in $boundary", ({ DayPages, Boundary }
         const stderr = observeStderr();
         const { rerender } = await render(view(isSecond));
 
-        for (const isSwapped of [isSecond, !isSecond, isSecond]) {
-            await rerender(view(isSwapped));
-            expect(screen.getByText(isSwapped ? "Second" : "First")).toBeVisible();
-            expect(isMapped(isSwapped ? "First" : "Second")()).toBe(false);
-        }
+        const criticals = await collectCriticals(async () => {
+            for (const isSwapped of [isSecond, !isSecond, isSecond]) {
+                await rerender(view(isSwapped));
+                expect(isMapped("First")()).toBe(!isSwapped);
+                expect(isMapped("Second")()).toBe(isSwapped);
+            }
+        });
 
+        expect(criticals).toEqual([]);
         expect(stderr).not.toHaveBeenCalled();
+    });
+});
+
+describe.each(BOUNDARIES)("a page of AdwNavigationView in $boundary", ({ Boundary }) => {
+    it("gives its tag to a new page until it is revealed", async () => {
+        const view = createRef<Adw.NavigationView>();
+
+        const app = (isHidden: boolean) => (
+            <AdwNavigationView ref={view}>
+                {isHidden && <AdwNavigationPage key="new" tag="day" title="New" />}
+                <Boundary key="old" isHidden={isHidden}>
+                    <AdwNavigationPage tag="day" title="Old" />
+                </Boundary>
+            </AdwNavigationView>
+        );
+
+        const { rerender } = await render(app(false));
+
+        for (const isHidden of [true, false, true]) {
+            await rerender(app(isHidden));
+            expect(mounted(view).findPage("day")?.title).toBe(isHidden ? "New" : "Old");
+        }
     });
 });
 

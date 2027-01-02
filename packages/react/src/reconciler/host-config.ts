@@ -33,6 +33,7 @@ import {
     leaveHeldValues,
     releaseProps,
     releaseHandovers,
+    flushWaitingNames,
     restorePageNames,
     restoreControlledProps,
     rewriteProps,
@@ -282,6 +283,7 @@ const hostConfig = {
                 runCommitWork(node, readoptLayoutChildren);
             }
 
+            flushWaitingNames();
             restorePageNames();
             flushRemovedPages();
             flushMenus();

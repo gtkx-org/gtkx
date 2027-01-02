@@ -76,6 +76,7 @@ import {
     markCommitted,
     markUncommitted,
     type PlacedChild,
+    PROP_KIND,
     type SignalTarget,
 } from "./node.js";
 import {
@@ -113,7 +114,7 @@ import { isContentPaintableProp, flushTextHosts, markTextDirty } from "./text.js
 type PropDelta = { name: string; value: unknown; prevValue: unknown };
 type Handover = { replaced?: unknown; take: () => void };
 type LeftHolder = { holder: WeakRef<GObject.Object>; name: string };
-type StackPage = Gtk.StackPage | Adw.ViewStackPage;
+type NamedPage = Gtk.StackPage | Adw.ViewStackPage | Adw.Layout;
 type Choice = Gtk.DropDown | Adw.ComboRow;
 type BehaviorUpdateContext = { target: SignalTarget; prev: Props; next: Props; consumed: Set<string> };
 type PropChange = { prev: Props; next: Props };
@@ -158,7 +159,8 @@ const leftHolders: WeakMap<Gtk.Widget | Gtk.LayoutManager, LeftHolder[]> = new W
 const pendingHandovers: Map<ElementNode, Map<string, Handover>> = new Map();
 const ownLayouts: WeakMap<GObject.Object, OwnLayout> = new WeakMap();
 const waitingModels: Map<GObject.Object, unknown> = new Map();
-const takenPageNames: Map<StackPage, { name: unknown; interim: string }> = new Map();
+const takenPageNames: Map<NamedPage, { name: unknown; interim: string }> = new Map();
+const waitingNames: Map<ElementNode, string> = new Map();
 const log: Logger = createLogger("react");
 
 const FOREIGN_PROPS: Map<string, string> = new Map([
@@ -956,24 +958,64 @@ const flushHandovers = (): ElementNode[] => {
     return managed;
 };
 
-const yieldName = (node: ElementNode, name: string): void => {
+const clearName = (node: ElementNode, name: string): void => {
+    applyPlacement(node, () => {
+        writeValue(node.object, name, null);
+    });
+};
+
+const findSiblingNamed = (node: ElementNode, name: string): ElementNode | undefined => {
+    const siblings = node.parent?.kind === ELEMENT_KIND ? (node.parent.placements.get(DEFAULT_SLOT) ?? []) : [];
+
+    return siblings
+        .map((entry) => entry.node)
+        .filter((sibling) => sibling.kind === ELEMENT_KIND)
+        .find((sibling) => sibling !== node && Reflect.get(sibling.object, name) === node.props[name]);
+};
+
+const takeName = (node: ElementNode, name: string): void => {
     const { object } = node;
+    const value = node.props[name];
+    const holder = typeof value === "string" ? findSiblingNamed(node, name) : undefined;
+
+    if (holder !== undefined && isBoundaryHidden(node)) {
+        waitingNames.set(node, name);
+
+        return;
+    }
+
+    if (holder !== undefined && isBoundaryHidden(holder)) {
+        clearName(holder, name);
+        waitingNames.set(holder, name);
+    }
 
     applyPlacement(node, () => {
-        writeValue(object, name, null);
+        if (object instanceof Adw.NavigationPage && typeof value === "string") {
+            replaceRemovedPage(object, value);
+        }
+
+        setOrReset(object, typeInfoFor(node.typeName), name, value);
     });
+};
+
+const flushWaitingNames = (): void => {
+    for (const [node, name] of [...waitingNames]) {
+        waitingNames.delete(node);
+
+        if (node.parent !== null) {
+            runCommitWork(node, () => {
+                takeName(node, name);
+            });
+        }
+    }
+};
+
+const yieldName = (node: ElementNode, name: string): void => {
+    clearName(node, name);
 
     queueHandover(node, name, {
         take: () => {
-            const value = node.props[name];
-
-            applyPlacement(node, () => {
-                if (object instanceof Adw.NavigationPage && typeof value === "string") {
-                    replaceRemovedPage(object, value);
-                }
-
-                setOrReset(object, typeInfoFor(node.typeName), name, value);
-            });
+            takeName(node, name);
         },
     });
 };
@@ -1514,10 +1556,25 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
     }
 };
 
-const isStackPage = (object: GObject.Object): object is StackPage =>
-    object instanceof Gtk.StackPage || object instanceof Adw.ViewStackPage;
+const isNamedPage = (object: GObject.Object): object is NamedPage =>
+    object instanceof Gtk.StackPage || object instanceof Adw.ViewStackPage || object instanceof Adw.Layout;
 
-const findNameHolder = (page: StackPage, name: unknown): StackPage | null => {
+const findLayoutNamed = (layout: Adw.Layout, name: string): Adw.Layout | null => {
+    const parent = lazyNodeFor(layout)?.parent;
+    const view = parent?.kind === PROP_KIND ? parent.parent : parent;
+
+    return view?.kind === ELEMENT_KIND && view.object instanceof Adw.MultiLayoutView
+        ? view.object.getLayoutByName(name)
+        : null;
+};
+
+const findNameHolder = (page: NamedPage, name: unknown): NamedPage | null => {
+    if (page instanceof Adw.Layout) {
+        const named = typeof name === "string" ? findLayoutNamed(page, name) : null;
+
+        return named === page ? null : named;
+    }
+
     const child = page.getChild();
     const stack = child.getParent();
 
@@ -1530,7 +1587,7 @@ const findNameHolder = (page: StackPage, name: unknown): StackPage | null => {
     return named === null || named === child ? null : stack.getPage(named);
 };
 
-const takePageName = (page: StackPage, name: unknown): void => {
+const takePageName = (page: NamedPage, name: unknown): void => {
     const holder = findNameHolder(page, name);
 
     if (holder !== null) {
@@ -1540,13 +1597,13 @@ const takePageName = (page: StackPage, name: unknown): void => {
     }
 };
 
-const isHiddenPage = (page: StackPage): boolean => {
+const isHiddenPage = (page: NamedPage): boolean => {
     const node = lazyNodeFor(page);
 
     return node !== undefined && isBoundaryHidden(node);
 };
 
-const restorePageName = (page: StackPage, name: unknown): void => {
+const restorePageName = (page: NamedPage, name: unknown): void => {
     const holder = findNameHolder(page, name);
 
     if (holder !== null && isHiddenPage(page)) {
@@ -1575,7 +1632,7 @@ const restorePageNames = (): void => {
 };
 
 const forgetTakenName = (object: GObject.Object): void => {
-    if (isStackPage(object)) {
+    if (isNamedPage(object)) {
         takenPageNames.delete(object);
     }
 };
@@ -1598,7 +1655,7 @@ const applyAdoptedValues = (host: ElementNode, prev: Props, next: Props): Set<st
             return;
         }
 
-        if (name === PAGE_NAME_PROP && isStackPage(object)) {
+        if (name === PAGE_NAME_PROP && isNamedPage(object)) {
             applyPlacement(host, () => {
                 takePageName(object, next[name]);
                 setOrReset(object, info, name, next[name]);
@@ -2253,6 +2310,7 @@ export {
     placeLayoutManager,
     releaseHandovers,
     forgetTakenName,
+    flushWaitingNames,
     restorePageNames,
     returningProps,
     leaveHeldValues,

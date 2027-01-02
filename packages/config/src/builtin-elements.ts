@@ -280,6 +280,7 @@ const SET_PROPS: Record<string, Record<string, string>> = {
  */
 const SIBLING_NAME_PROPS: Record<string, string[]> = {
     AdwNavigationPage: ["tag"],
+    AdwPreferencesPage: ["name"],
     AdwToggle: ["name"],
 };
 
