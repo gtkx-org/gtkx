@@ -333,22 +333,26 @@ describe("a prop that replaces another", () => {
         expect(entry.current?.getIconName(Gtk.EntryIconPosition.PRIMARY)).toBeNull();
     });
 
-    it.each<[string, (shown: Gdk.Paintable | null) => ReactNode]>([
-        ["before", (shown) => <GtkImage name="host" paintable={shown} iconName="edit-copy" />],
-        ["after", (shown) => <GtkImage name="host" iconName="edit-copy" paintable={shown} />],
-    ])("shows what a new image shows when the paintable comes %s the icon", async (_name, app) => {
-        const shown = () => {
-            const image = screen.getByName<Gtk.Image>("host");
+    it.each<[string, GtkImageProps, GtkImageProps]>([
+        ["a paintable set before its icon", { paintable: null, iconName: "a" }, { paintable, iconName: "a" }],
+        ["a paintable set after its icon", { iconName: "a", paintable: null }, { iconName: "a", paintable }],
+        ["an icon changed before its paintable", { iconName: "a", paintable }, { iconName: "b", paintable }],
+        ["an icon changed after its paintable", { paintable, iconName: "a" }, { paintable, iconName: "b" }],
+    ])("shows what a new image shows for %s", async (_name, before, after) => {
+        const fresh = createRef<Gtk.Image>();
+        const updated = createRef<Gtk.Image>();
 
-            return { iconName: image.getIconName(), paintable: image.getPaintable() };
-        };
+        const app = (props: GtkImageProps) => (
+            <GtkBox>
+                <GtkImage ref={fresh} {...after} />
+                <GtkImage ref={updated} {...props} />
+            </GtkBox>
+        );
 
-        const { unmount } = await render(app(paintable));
-        const mounted = shown();
-        await unmount();
-        const { rerender } = await render(app(null));
-        await rerender(app(paintable));
-        expect(shown()).toEqual(mounted);
+        const { rerender } = await render(app(before));
+        await rerender(app(after));
+        expect(updated.current?.getIconName()).toBe(fresh.current?.getIconName());
+        expect(updated.current?.getPaintable()).toBe(fresh.current?.getPaintable());
     });
 
     it("returns a paintable element once the icon in its place has gone", async () => {
@@ -576,13 +580,13 @@ describe("an equal boxed value without an equal method", () => {
     const params = (damping: number) => Adw.SpringParams.newFull(damping, 1, 200);
     const textFormats = () => Gdk.ContentFormats.newForGtype(GObject.TYPE_STRING);
 
-    it.each<[string, string, () => ReactNode]>([
-        ["tabs", "notify::tabs", () => <GtkLabel name="host" tabs={Pango.TabArray.fromString("300px")} />],
-        ["scrollParams", "notify::scroll-params", () => <AdwCarousel name="host" scrollParams={params(20)} />],
-    ])("is not written again for %s", async (_name, signal, app) => {
+    it.each<[string, () => ReactNode]>([
+        ["tabs", () => <GtkLabel name="host" tabs={Pango.TabArray.fromString("300px")} />],
+        ["scrollParams", () => <AdwCarousel name="host" scrollParams={params(20)} />],
+    ])("is not written again for %s", async (_name, app) => {
         const { rerender } = await render(app());
         const write = vi.fn();
-        screen.getByName("host").connect(signal, write);
+        screen.getByName("host").connect("notify", write);
         await rerender(app());
         expect(write).not.toHaveBeenCalled();
     });

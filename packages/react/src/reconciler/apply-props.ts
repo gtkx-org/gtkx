@@ -1195,12 +1195,24 @@ const rewriteShorthands = (node: ElementNode, info: TypeInfo, { prev, next }: Pr
     }
 };
 
+const isReplacedByLater = (info: TypeInfo, name: string, props: [string, unknown][]): boolean => {
+    const group = info.exclusiveProps.get(name);
+    const later = props.slice(props.findIndex(([other]) => other === name) + 1);
+
+    return group !== undefined && later.some(([other, value]) => value != null && group.includes(other));
+};
+
+const isPlainValue = (value: unknown): boolean => typeof value !== "object" && value !== undefined;
+
 const applyValueEntries = (node: ElementNode, info: TypeInfo, change: PropChange, consumed: Set<string>): void => {
     eachChangedName(change.prev, change.next, (name) => {
         if (
             isSkippedValueName(name, info, consumed) ||
             Object.hasOwn(info.defaultProps, name) ||
-            isSameNativeValue(change.prev[name], change.next[name])
+            isSameNativeValue(change.prev[name], change.next[name]) ||
+            (info.exclusiveProps.has(name) &&
+                isPlainValue(change.next[name]) &&
+                isReplacedByLater(info, name, Object.entries(change.next)))
         ) {
             return;
         }
@@ -1601,18 +1613,12 @@ const routedExclusiveProps = (node: ElementNode, info: TypeInfo): [string, unkno
         .filter(([slot, entries]) => info.exclusiveProps.has(slot) && entries.length > 0)
         .map(([slot, entries]) => [slot, entries.at(-1)?.object]);
 
-const isReplacedByLater = (info: TypeInfo, name: string, later: [string, unknown][]): boolean => {
-    const group = info.exclusiveProps.get(name);
-
-    return group !== undefined && later.some(([other, value]) => value !== null && group.includes(other));
-};
-
 const restorableProps = (node: ElementNode): [string, unknown][] => {
     const info = typeInfoFor(node.typeName);
 
     return [...routedExclusiveProps(node, info), ...Object.entries(node.props)]
         .filter(([name, value]) => isRestorableProp(node, info, name, value))
-        .filter(([name], index, entries) => !isReplacedByLater(info, name, entries.slice(index + 1)));
+        .filter(([name], _index, entries) => !isReplacedByLater(info, name, entries));
 };
 
 const placeDependingProps = (node: ElementNode, write: () => void, returning: readonly string[] = []): void => {
