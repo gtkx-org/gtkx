@@ -92,6 +92,7 @@ const TEXT_KIND = "text";
 const LAZY_KIND = "lazy";
 const DEFAULT_SLOT = "children";
 const elementNodes: WeakMap<GObject.Object, ElementNode> = new WeakMap();
+const adoptingNodes: WeakMap<GObject.Object, LazyNode> = new WeakMap();
 const uncommittedNodes: WeakMap<SignalTarget | LazyNode, number> = new WeakMap();
 const commits = { count: 0 };
 const hiddenNodes: WeakSet<AnyNode> = new WeakSet();
@@ -161,6 +162,7 @@ const isLayoutChildNode = (node: AnyNode): node is LazyNode =>
     node.kind === LAZY_KIND && typeIsA(typeFromName(node.typeName), getClassType(Gtk.LayoutChild));
 
 const isPageNode = (node: AnyNode): node is LazyNode => node.kind === LAZY_KIND && !isLayoutChildNode(node);
+const lazyNodeFor = (object: GObject.Object): LazyNode | undefined => adoptingNodes.get(object);
 
 const childNodes = (node: AnyNode): AnyNode[] => {
     if (node.kind === TEXT_KIND) {
@@ -216,7 +218,11 @@ const isBoundaryHidden = (node: AnyNode): boolean =>
     hiddenNodes.has(node) ||
     (node.parent !== null && hidesThroughChildren(node.parent) && isBoundaryHidden(node.parent));
 
+const childrenNamed = (object: GObject.Object, name: unknown): ElementChild[] =>
+    (elementNodes.get(object)?.children ?? []).filter((child) => child.kind !== TEXT_KIND && child.props.name === name);
+
 export {
+    adoptingNodes,
     ELEMENT_KIND,
     elementNodes,
     PROP_KIND,
@@ -230,6 +236,7 @@ export {
     leafElement,
     nodeObject,
     childNodes,
+    childrenNamed,
     countCommit,
     hidesThroughChildren,
     isBoundaryHidden,
@@ -238,6 +245,7 @@ export {
     isMounting,
     isPageNode,
     isUncommitted,
+    lazyNodeFor,
     markCommitted,
     markHidden,
     markRevealed,

@@ -38,13 +38,21 @@ const describeElement = (object: GObject.Object, props: Props): string => {
         : `<${getTypeName(object)}>`;
 };
 
-const warnMissingChild = ({ object, props }: DescribedElement, prop: string, value: unknown, child: string): void => {
+const warnUnappliedName = (
+    { object, props }: DescribedElement,
+    prop: string,
+    value: unknown,
+    { child, isEmpty = false }: { child: string; isEmpty?: boolean },
+): void => {
     const name = String(value);
+
+    const reason = isEmpty
+        ? `its ${child} with that name is empty. GTKX applies ${prop} once it has a child.`
+        : `has no ${child} with that name. GTKX applies ${prop} once one is added.`;
 
     warnDismissal(
         `${getTypeName(object)}:${prop}:${name}`,
-        `${describeElement(object, props)} is given ${prop}="${name}", but has no ${child} with that name. GTKX ` +
-            `applies ${prop} once one is added.`,
+        `${describeElement(object, props)} is given ${prop}="${name}", but ${reason}`,
     );
 };
 
@@ -83,7 +91,7 @@ export {
     describeElement,
     getTypeName,
     warnDismissal,
-    warnMissingChild,
+    warnUnappliedName,
     watchDismissal,
     withAppHandlerName,
 };

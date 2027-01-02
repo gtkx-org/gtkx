@@ -896,12 +896,6 @@ const adoptContainer = (container: GObject.Object): ElementNode => {
 const getOrCreateContainerNode = (container: GObject.Object): ElementNode =>
     elementNodes.getOrInsertComputed(container, adoptContainer);
 
-const hidesChildNamed = (object: GObject.Object, name: unknown): boolean =>
-    elementNodes
-        .get(object)
-        ?.children.some((child) => child.kind !== TEXT_KIND && child.props.name === name && isBoundaryHidden(child)) ===
-    true;
-
 const routedObject = (node: PropNode | undefined): GObject.Object | null => {
     const [child] = node?.children ?? [];
 
@@ -968,4 +962,4 @@ const createNode = (type: string, props: Props, isParentOwned: boolean): Instanc
     return node;
 };
 
-export { dispatchEvent, getOrCreateContainerNode, hidesChildNamed, isMutatingTree, reconciler, type InspectionConfig };
+export { dispatchEvent, getOrCreateContainerNode, isMutatingTree, reconciler, type InspectionConfig };

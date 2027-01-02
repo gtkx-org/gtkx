@@ -45,7 +45,7 @@ import {
     isNeutralWidgetProp,
     releaseAccessibleProps,
 } from "../utils/accessible-props.js";
-import { describeElement, warnDismissal, warnMissingChild } from "../utils/dismissal.js";
+import { describeElement, warnDismissal, warnUnappliedName } from "../utils/dismissal.js";
 import { replacedPropsFor, slotNameFor, valuePropFor } from "./behaviors.js";
 import { runCommitWork, runPropWrite } from "./commit-errors.js";
 import { startEditing, watchHiddenFocus } from "./focus.js";
@@ -72,6 +72,7 @@ import {
     isPageNode,
     isUncommitted,
     type LazyNode,
+    lazyNodeFor,
     markCommitted,
     markUncommitted,
     type PlacedChild,
@@ -157,7 +158,7 @@ const leftHolders: WeakMap<Gtk.Widget | Gtk.LayoutManager, LeftHolder[]> = new W
 const pendingHandovers: Map<ElementNode, Map<string, Handover>> = new Map();
 const ownLayouts: WeakMap<GObject.Object, OwnLayout> = new WeakMap();
 const waitingModels: Map<GObject.Object, unknown> = new Map();
-const takenPageNames: Map<StackPage, { name: string; interim: string }> = new Map();
+const takenPageNames: Map<StackPage, { name: unknown; interim: string }> = new Map();
 const log: Logger = createLogger("react");
 
 const FOREIGN_PROPS: Map<string, string> = new Map([
@@ -1160,7 +1161,7 @@ const warnMissingChildren = (node: ElementNode, info: TypeInfo): void => {
 
         if (namesMissingChild(node, info, name, value)) {
             const given = isWaitingDefault(node, name) ? defaultPropName(name) : name;
-            warnMissingChild(node, given, value, "child");
+            warnUnappliedName(node, given, value, { child: "child" });
         }
     }
 };
@@ -1516,33 +1517,66 @@ const applyElementProps = (node: ElementNode, prev: Props, next: Props, initiali
 const isStackPage = (object: GObject.Object): object is StackPage =>
     object instanceof Gtk.StackPage || object instanceof Adw.ViewStackPage;
 
-const takePageName = (page: StackPage, name: unknown): void => {
+const findNameHolder = (page: StackPage, name: unknown): StackPage | null => {
     const child = page.getChild();
     const stack = child.getParent();
 
     if (typeof name !== "string" || !(stack instanceof Gtk.Stack || stack instanceof Adw.ViewStack)) {
-        return;
+        return null;
     }
 
     const named = stack.getChildByName(name);
 
-    if (named !== null && named !== child) {
+    return named === null || named === child ? null : stack.getPage(named);
+};
+
+const takePageName = (page: StackPage, name: unknown): void => {
+    const holder = findNameHolder(page, name);
+
+    if (holder !== null) {
         const interim = crypto.randomUUID();
-        const other = stack.getPage(named);
-        takenPageNames.set(other, { name, interim });
-        writeValue(other, PAGE_NAME_PROP, interim);
+        takenPageNames.set(holder, { name, interim });
+        writeValue(holder, PAGE_NAME_PROP, interim);
     }
+};
+
+const isHiddenPage = (page: StackPage): boolean => {
+    const node = lazyNodeFor(page);
+
+    return node !== undefined && isBoundaryHidden(node);
+};
+
+const restorePageName = (page: StackPage, name: unknown): void => {
+    const holder = findNameHolder(page, name);
+
+    if (holder !== null && isHiddenPage(page)) {
+        return;
+    }
+
+    takenPageNames.delete(page);
+
+    applyMutation(() => {
+        if (holder !== null && isHiddenPage(holder)) {
+            takePageName(page, name);
+        }
+
+        writeValue(page, PAGE_NAME_PROP, name);
+    });
 };
 
 const restorePageNames = (): void => {
     for (const [page, { name, interim }] of takenPageNames) {
-        takenPageNames.delete(page);
-
         if (page.name === interim) {
-            applyMutation(() => {
-                writeValue(page, PAGE_NAME_PROP, name);
-            });
+            restorePageName(page, name);
+        } else {
+            takenPageNames.delete(page);
         }
+    }
+};
+
+const forgetTakenName = (object: GObject.Object): void => {
+    if (isStackPage(object)) {
+        takenPageNames.delete(object);
     }
 };
 
@@ -2218,6 +2252,7 @@ export {
     placeDependingProps,
     placeLayoutManager,
     releaseHandovers,
+    forgetTakenName,
     restorePageNames,
     returningProps,
     leaveHeldValues,

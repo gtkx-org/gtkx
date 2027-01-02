@@ -6,8 +6,7 @@ import { isAccessibleProp } from "../utils/accessible-props.js";
 import { applyAdoptedProps, applyAnimatedProps, isEmptyNode } from "./apply-props.js";
 import { getOrCreateContainerNode } from "./host-config.js";
 import { hasSetter } from "./metadata.js";
-import { type ElementNode, LAZY_KIND, type LazyNode, TEXT_KIND } from "./node.js";
-import { lazyNodeFor } from "./placement.js";
+import { type ElementNode, LAZY_KIND, type LazyNode, lazyNodeFor, TEXT_KIND } from "./node.js";
 import { markTextDirty } from "./text.js";
 
 const CHILDREN_PROP = "children";

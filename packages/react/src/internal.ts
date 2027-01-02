@@ -22,6 +22,7 @@ export { createElementComponent } from "./components/element.js";
 export { createMediaFileComponent, createMediaStreamComponent } from "./components/media-stream.js";
 export { createCustomChildrenComponent, createMenuComponent, createMenuItemComponent } from "./components/menu.js";
 export { createNavigationPageComponent } from "./components/navigation-page.js";
+export { createPageComponent } from "./components/page.js";
 export { createPortaledComponent, createSlotPortal } from "./components/portaled.js";
 export { createCallbackActionComponent, createShortcutTriggerComponent } from "./components/shortcut.js";
 export { createCustomLayoutComponent } from "./components/custom-layout.js";
