@@ -48,7 +48,7 @@
         "packages/vitest/src/dbus-native.d.ts",
         "packages/native/tools/**/*.ts"
     ],
-    "exclude": ["tutorial"],
+    "exclude": ["**/build", "tutorial"],
     "compilerOptions": {
         "composite": false,
         "noEmit": true,
